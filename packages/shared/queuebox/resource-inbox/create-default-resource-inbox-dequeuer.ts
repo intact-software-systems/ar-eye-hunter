@@ -4,6 +4,7 @@ import { RateLimiter } from '../../resilience/rate-limiter.ts';
 import { toErrorSummaryLine } from '../../resilience/to-error.ts';
 import { DequeueController, Reservator } from '../dequeue/dequeue-controller.ts';
 import { toDequeuedKeyText, type DequeueLaneFlight } from '../dequeue/dequeue-lane-flight.ts';
+import type { FailedDequeueReleases } from '../dequeue/failed-dequeue-releases.ts';
 import {
     toSaturatedResourceInboxFairnessScanBudget,
     type DequeueResourceEntryRepository,
@@ -143,6 +144,8 @@ export interface ResourceInboxDequeuerInput<V> {
      * at most once.
      */
     readonly standingFlight?: DequeueLaneFlight<Resource.Key, ResourceInboxAttempt, V>;
+    /** The rows whose release failed, kept by the owner across passes. Absent, such a row waits until its claim lapses. */
+    readonly failedReleases?: FailedDequeueReleases<Resource.Key, ResourceInboxAttempt>;
 }
 
 export interface DequeueResourceEntryOptions {
@@ -204,9 +207,11 @@ export function createDefaultResourceInboxDequeuer<V>(
         jitterUnit: options.jitterUnit ?? Math.random,
         recordReservationTelemetry: options.onReservationTelemetry ?? recordResourceInboxReservation
     };
+    input.failedReleases?.forgetBefore(dependencies.nowEpochMs() - dependencies.resilience.reservationLeaseMs);
     const contextClaims = createResourceInboxContextClaims(dependencies, input);
     return createResourceInboxFinalizationController<V>(dependencies, input)
         .withStandingFlight(input.standingFlight)
+        .withFailedReleases(input.failedReleases)
         .onNewEntriesReserveDo(async (types, maxToReserve) => {
             const attempts = await reserveResourceInboxAttempts(dependencies, {
                 types,
@@ -262,10 +267,11 @@ interface ResourceInboxContextClaims {
 /**
  * A standing flight excludes the contexts it holds a row of, so a context's next row is claimed once its head is
  * released, in whichever pass that is. A row whose release failed may still be reserved, so its context stays excluded
- * until that row's lease could have expired and the TIMEOUT lane can reclaim it. TIMEOUT therefore skips only the
- * contexts with a row in flight: a peer's lapsed row of such a context would run beside it, while the row whose release
- * failed must stay reclaimable. Without a flight, a pass serves a context's head at most once: its next row waits for
- * the next pass, and RETRY claims in queue order.
+ * until it is released late or its lease could have expired and the TIMEOUT lane can reclaim it; once released late, it
+ * runs again before NEW serves its context. TIMEOUT therefore skips only the contexts with a row in flight: a peer's
+ * lapsed row of such a context would run beside it, while the row whose release failed must stay reclaimable. Without a
+ * flight, a pass serves a context's head at most once: its next row waits for the next pass, and RETRY claims in queue
+ * order.
  */
 function createResourceInboxContextClaims<V>(
     dependencies: ResourceInboxDequeueDependencies,
@@ -273,15 +279,20 @@ function createResourceInboxContextClaims<V>(
 ): ResourceInboxContextClaims {
     const flight = input.standingFlight;
     if (flight !== undefined) {
-        flight.forgetReleaseFailuresBefore(dependencies.nowEpochMs() - dependencies.resilience.reservationLeaseMs);
-        const getInFlightClaim = () => {
-            const heldKeys = [...flight.getUnreleasedKeys(), ...flight.getReleaseFailedKeys()];
-            return { excludedContextIds: new Set(heldKeys.map((key) => key.contextId)) };
-        };
+        const toContextIds = (keys: readonly Resource.Key[]) => new Set(keys.map((key) => key.contextId));
+        const getReservedKeys = () => [
+            ...flight.getUnreleasedKeys(),
+            ...input.failedReleases?.getUnreleasedKeys() ?? []
+        ];
         return {
-            getNewContextClaim: getInFlightClaim,
-            getRetryContextClaim: getInFlightClaim,
-            getTimeoutExcludedContextIds: () => new Set(flight.getUnreleasedKeys().map((key) => key.contextId)),
+            getNewContextClaim: () => ({
+                excludedContextIds: toContextIds([
+                    ...getReservedKeys(),
+                    ...input.failedReleases?.getRunningAgainKeys() ?? []
+                ])
+            }),
+            getRetryContextClaim: () => ({ excludedContextIds: toContextIds(getReservedKeys()) }),
+            getTimeoutExcludedContextIds: () => toContextIds(flight.getUnreleasedKeys()),
             recordServedContexts: () => {}
         };
     }

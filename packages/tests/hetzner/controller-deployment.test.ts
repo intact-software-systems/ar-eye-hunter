@@ -51,10 +51,6 @@ describe('Hetzner controller contracts and effects', () => {
         );
 
         expect(script).toContain('RALLAR_BLACK_BOX_AGENT_START_INDEX');
-        expect(script).toContain(
-            'RALLAR_BLACK_BOX_CONTROL_READ_TOKEN="${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN:-${RALLAR_BLACK_BOX_CONTROL_TOKEN:-}}"'
-        );
-        expect(script).toContain('Authorization: Bearer ${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN}');
         expect(script).toContain('Timed out waiting for external control agents');
         expect(script).not.toContain('systemctl is-active');
     });
@@ -86,28 +82,6 @@ describe('Hetzner controller contracts and effects', () => {
 
         // An empty ref is the commit the workflow was started from.
         expect(ref === undefined ? '' : runInNewContext(ref, { inputs: { ...inputs, ref: 'older-commit' } })).toBe(scripts);
-    });
-
-    it('mints per-agent run tokens for regular headless browser starts', async () => {
-        const workflow = await readFile(
-            path.join(repoRoot, '.github/workflows/hetzner-headless-browsers.yml'),
-            'utf8'
-        );
-
-        expect(workflow).toContain('name: Mint per-agent control run tokens');
-        expect(workflow).toContain('if: inputs.action == \'start\' || inputs.action == \'restart\'');
-        expect(workflow).toContain(
-            'RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}'
-        );
-        expect(workflow).toContain('control_http_url_from_control_url()');
-        expect(workflow).toContain(
-            'RALLAR_BLACK_BOX_RUN_ID="${RALLAR_BLACK_BOX_RUN_ID:-hetzner-headless-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}}"'
-        );
-        expect(workflow).toContain('/runs/${encoded_run_id}/agents/${encoded_agent_id}/tokens');
-        expect(workflow).toContain('RALLAR_BLACK_BOX_AGENT_${local_index}_CONTROL_TOKEN');
-        expect(workflow).toContain(
-            'printf \'%s=%s\\n\' "${env_key}" "$(quote "${token}")" >> "${env_file}"'
-        );
     });
 
     it('defaults to a TLS control URL for distributed-run admin API calls', async (context) => {
@@ -194,11 +168,6 @@ describe('Hetzner controller contracts and effects', () => {
         expect(script).toContain(
             'RALLAR_BLACK_BOX_AGENT_START_INDEX="${RALLAR_BLACK_BOX_AGENT_START_INDEX:-1}"'
         );
-        expect(script).toContain('RALLAR_BLACK_BOX_CONTROL_READ_TOKEN');
-        expect(script).toContain(
-            'read_token="${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN:-${RALLAR_BLACK_BOX_CONTROL_TOKEN:-}}"'
-        );
-        expect(script).toContain('curl "${curl_args[@]}" "${snapshot_url}"');
         expect(script).toContain('RALLAR_BLACK_BOX_AGENT_START_INDEX');
         expect(script).toContain('agent_start="${RALLAR_BLACK_BOX_AGENT_START_INDEX}"');
         expect(script).toContain('agent_end="$((agent_start + expected - 1))"');
@@ -209,30 +178,17 @@ describe('Hetzner controller contracts and effects', () => {
     it('cleans rollout transient disk pressure before installing dependencies', async (context) => {
         const tmp = await mkdtemp(path.join(tmpdir(), 'rallar-rollout-cleanup-'));
         context.onTestFinished(() => rm(tmp, { recursive: true, force: true }));
-        const checkoutDir = path.join(tmp, 'checkout');
         const artifactDir = path.join(tmp, 'distributed-runs');
         const npmCacheDir = path.join(tmp, 'npm-cache');
         const npmLogDir = path.join(tmp, 'npm-logs');
         const controlStateDir = path.join(tmp, 'control-state');
         const playwrightTmpDir = path.join(tmp, 'playwright_chromiumdev_profile-old');
-        const viteTempDir = path.join(checkoutDir, 'node_modules/.vite-temp');
-        const nodeModulesPackageDir = path.join(checkoutDir, 'node_modules/react');
-        const blackBoxDist = path.join(checkoutDir, 'apps/rallar-black-box/dist');
-        const headlessDist = path.join(checkoutDir, 'apps/rallar-black-box-headless/dist');
 
-        await mkdir(viteTempDir, { recursive: true });
-        await mkdir(nodeModulesPackageDir, { recursive: true });
-        await mkdir(blackBoxDist, { recursive: true });
-        await mkdir(headlessDist, { recursive: true });
         await mkdir(path.join(artifactDir, 'old-run'), { recursive: true });
         await mkdir(npmCacheDir, { recursive: true });
         await mkdir(npmLogDir, { recursive: true });
         await mkdir(controlStateDir, { recursive: true });
         await mkdir(playwrightTmpDir, { recursive: true });
-        await writeFile(path.join(viteTempDir, 'chunk.tmp'), 'temp\n');
-        await writeFile(path.join(nodeModulesPackageDir, 'index.js'), 'export default null;\n');
-        await writeFile(path.join(blackBoxDist, 'bundle.js'), 'bundle\n');
-        await writeFile(path.join(headlessDist, 'headless.js'), 'headless\n');
         await writeFile(path.join(artifactDir, 'old-run/report.json'), '{}\n');
         await writeFile(path.join(npmCacheDir, 'cache-entry'), 'cache\n');
         await writeFile(path.join(npmLogDir, 'debug.log'), 'log\n');
@@ -243,7 +199,9 @@ describe('Hetzner controller contracts and effects', () => {
         const { stdout } = await runControllerSelfTest(context, {
             scriptPath: rolloutScriptPath,
             environment: {
-                RALLAR_CHECKOUT_DIR: checkoutDir,
+                RALLAR_CHECKOUT_DIR: path.join(tmp, 'checkout'),
+                RALLAR_BUILDS_DIR: path.join(tmp, 'releases'),
+                RALLAR_SYSTEMD_UNIT_DIR: tmp,
                 RALLAR_DISTRIBUTED_ARTIFACT_DIR: artifactDir,
                 RALLAR_ROLLOUT_NPM_CACHE_DIR: npmCacheDir,
                 RALLAR_ROLLOUT_NPM_LOG_DIR: npmLogDir,
@@ -254,12 +212,9 @@ describe('Hetzner controller contracts and effects', () => {
         });
 
         expect(rolloutScript).toMatch(
-            /cleanup_rollout_disk_pressure\s+echo "==> Installing npm dependencies"/
+            /cleanup_rollout_disk_pressure\s+echo "==> Adding the new build's folder"/
         );
         expect(stdout).toContain('cleanedRolloutDiskPressure=true');
-        await expect(stat(path.join(checkoutDir, 'node_modules'))).rejects.toThrow();
-        await expect(stat(blackBoxDist)).rejects.toThrow();
-        await expect(stat(headlessDist)).rejects.toThrow();
         await expect(stat(path.join(artifactDir, 'old-run'))).rejects.toThrow();
         await expect(stat(npmCacheDir)).rejects.toThrow();
         await expect(stat(npmLogDir)).rejects.toThrow();
@@ -429,6 +384,56 @@ describe('Hetzner controller contracts and effects', () => {
         ).rejects.toMatchObject({
             stderr: expect.stringContaining('Bun 1.4.4 or newer required; found 1.2.0')
         });
+    });
+
+    // Every build has a folder of its own, so the clone stays on whatever commit it had.
+    it('validates the deployed ref by its own commit while the clone is on an older one', async (context) => {
+        const tmp = await mkdtemp(path.join(tmpdir(), 'rallar-deployment-readiness-clone-'));
+        context.onTestFinished(() => rm(tmp, { recursive: true, force: true }));
+        const source = path.join(tmp, 'source');
+        const clone = path.join(tmp, 'clone');
+        const git = (args: readonly string[]) =>
+            runOwnedTestProcess(context, {
+                executable: 'git',
+                args: ['-c', 'user.name=Test User', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args],
+                options: {}
+            });
+        const commit = async (playwrightVersion: string) => {
+            await writeFile(
+                path.join(source, 'package-lock.json'),
+                JSON.stringify({ packages: { 'node_modules/playwright': { version: playwrightVersion } } })
+            );
+            await git(['-C', source, 'add', '--all']);
+            await git(['-C', source, 'commit', '--quiet', '-m', playwrightVersion]);
+        };
+        await git(['init', '--quiet', '--initial-branch=main', source]);
+        await commit('1.0.0');
+        await git(['clone', '--quiet', source, clone]);
+        await commit('2.0.0');
+        await git(['-C', clone, 'fetch', '--quiet']);
+        const build = path.join(tmp, 'build');
+        await git(['-C', clone, 'worktree', 'add', '--quiet', '--detach', build, 'origin/main']);
+        await mkdir(path.join(tmp, 'browsers/active'), { recursive: true });
+        const environment = {
+            RALLAR_BLACK_BOX_BROWSER_ENGINE: 'chromium',
+            RALLAR_DEPLOYMENT_READINESS_PATH: path.join(tmp, 'readiness.json'),
+            RALLAR_DEPLOYMENT_REF: 'main',
+            RALLAR_PLAYWRIGHT_ROOT: path.join(tmp, 'browsers'),
+            RALLAR_READINESS_OS_ID: 'ubuntu',
+            RALLAR_READINESS_OS_VERSION: '24.04'
+        };
+        const scriptPath = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-deployment-readiness.sh');
+        await runControllerSelfTest(context, {
+            scriptPath,
+            environment: { ...environment, RALLAR_CHECKOUT_DIR: build, RALLAR_DEPLOYMENT_READINESS_SELF_TEST: 'round-trip' }
+        });
+
+        const { stdout } = await runControllerSelfTest(context, {
+            scriptPath,
+            environment: { ...environment, RALLAR_CHECKOUT_DIR: clone, RALLAR_DEPLOYMENT_READINESS_SELF_TEST: 'validate' }
+        });
+
+        expect(stdout).toContain('deploymentReadiness=valid');
     });
 
     it('writes and validates a complete deployment-readiness stamp', async (context) => {

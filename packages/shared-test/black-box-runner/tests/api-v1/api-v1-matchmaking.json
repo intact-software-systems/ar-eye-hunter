@@ -203,6 +203,7 @@
           "action": "start-party",
           "searchId": "party-forged",
           "partyId": "unowned-{runId}",
+          "opponents": true,
           "rosterRevision": 0
         }
       },

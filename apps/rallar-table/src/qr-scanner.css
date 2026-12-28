@@ -1,0 +1,23 @@
+.qr-scanner {
+    max-width: 34rem;
+}
+.qr-scanner h1 {
+    font-size: clamp(2.3rem, 6vw, 3.6rem);
+}
+.qr-scanner p {
+    margin: 1rem 0;
+}
+.qr-scanner video {
+    width: 100%;
+    aspect-ratio: 1;
+    max-height: 50dvh;
+    object-fit: contain;
+    border-radius: 1rem;
+    background: var(--ink);
+}
+.qr-scanner > div {
+    display: flex;
+    gap: .6rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}

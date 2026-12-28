@@ -1,4 +1,8 @@
-import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import { AppInboxCommandTooLargeError } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import {
+    toTerminalAppInboxFailure,
+    type AppInboxFailure
+} from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
@@ -21,7 +25,7 @@ import type { SessionRouteClaim } from '@shared-server/rallar-system/websocket/s
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import type { Either } from '@shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connection-holds.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -239,6 +243,9 @@ async function writeAuthorisedWsConnect(
         return await input.appClientInboxService.writeAuthorisedWsClientConnect(connect.enqueue);
     }
     catch (error) {
+        if (error instanceof AppInboxCommandTooLargeError) {
+            return Either.ofLeft(toTerminalAppInboxFailure(error));
+        }
         console.error('Authorised WebSocket connect failed before its result', error);
         return undefined;
     }

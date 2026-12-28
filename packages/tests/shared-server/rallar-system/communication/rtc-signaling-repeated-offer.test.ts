@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { createManualTimers } from '../../../shared/resilience/manual-timers.ts';
 import {
     connectRtcSignalingReceiver,
     createLiveWsNoticeBus,
@@ -17,6 +17,8 @@ import {
 } from './rtc-signaling-relay-fixture.ts';
 
 const OTHER_SHARED_ROOM: GroupRef = { ...RTC_SIGNALING_ROOM, groupId: 'other-shared-room' };
+/** When a page sends the copies of an unanswered offer (RTC3), counted from the offer. */
+const COPIES_AT_MS = [2_000, 6_000, 14_000, 30_000] as const;
 
 /** One process holding both sessions, whose store answers with the members the test gives each room. */
 async function relayBetweenRooms(...rooms: readonly GroupSnapshot[]) {
@@ -25,6 +27,7 @@ async function relayBetweenRooms(...rooms: readonly GroupSnapshot[]) {
     const bus = createLiveWsNoticeBus();
     const timing: RallarTimingEvent[] = [];
     const reads: string[] = [];
+    const timers = createManualTimers(0);
     const store = new Map(rooms.map((room) => [room.group.groupId, room]));
     installRtcSignalingWsTopic({
         service: fixture.service,
@@ -35,7 +38,7 @@ async function relayBetweenRooms(...rooms: readonly GroupSnapshot[]) {
             return store.get(groupId);
         },
         nowEpochMs: Date.now,
-        timers: createDefaultTimers(),
+        timers,
         timing: (event) => timing.push(event)
     });
     /** Hands the relay the offer or a copy of it, which the page sends as a message of its own, and waits for its row. */
@@ -49,7 +52,7 @@ async function relayBetweenRooms(...rooms: readonly GroupSnapshot[]) {
     const write = (room: GroupSnapshot): void => {
         store.set(room.group.groupId, room);
     };
-    return { receiver, bus, timing, reads, send, write };
+    return { receiver, bus, timers, timing, reads, send, write };
 }
 
 describe('the RTC signaling relay and an offer that is sent again', () => {
@@ -80,10 +83,11 @@ describe('the RTC signaling relay and an offer that is sent again', () => {
     });
 
     it('neither writes nor publishes the copy of an offer it relayed, once a member has left the room', async () => {
-        const { receiver, bus, timing, send, write } = await relayBetweenRooms(createRtcSignalingRoom());
+        const { receiver, bus, timers, timing, send, write } = await relayBetweenRooms(createRtcSignalingRoom());
 
         const offer = await send({ isRepeated: false });
         write(createRtcSignalingRoom(['receiver']));
+        await timers.advanceTo(COPIES_AT_MS[0]);
         await send({ isRepeated: true });
 
         expect(timing.map(({ operation, status }) => ({ operation, status }))).toEqual([
@@ -94,11 +98,12 @@ describe('the RTC signaling relay and an offer that is sent again', () => {
         expect(bus.published).toEqual([]);
     });
 
-    it('reads the room once for the offer and once for each copy', async () => {
-        const { receiver, reads, send } = await relayBetweenRooms(createRtcSignalingRoom());
+    it('reads the room once for the offer and once for each copy: no read is remembered from one to the next', async () => {
+        const { receiver, timers, reads, send } = await relayBetweenRooms(createRtcSignalingRoom());
 
         const sent = [await send({ isRepeated: false })];
-        for (let copy = 1; copy <= 4; copy++) {
+        for (const copyAtMs of COPIES_AT_MS) {
+            await timers.advanceTo(copyAtMs);
             sent.push(await send({ isRepeated: true }));
         }
 

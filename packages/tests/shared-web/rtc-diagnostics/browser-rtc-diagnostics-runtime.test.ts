@@ -385,7 +385,7 @@ describe('Rallar RTC diagnostics', () => {
         vi.spyOn(nativePeer, 'getStats').mockResolvedValue(createRelayStats());
         const peer = createBrowserRtcPeerTestDouble({
             peerId: 'peer-1',
-            status: { state: 'Open', pc: nativePeer },
+            status: { state: 'Open', pc: nativePeer, canTrickleIceCandidates: true },
             channels: [['reliable', { readHealth: vi.fn(() => reliableHealth) }]]
         });
         vi.spyOn(peer.connection, 'readDiagnostics').mockReturnValue({

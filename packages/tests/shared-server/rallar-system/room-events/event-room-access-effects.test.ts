@@ -2,9 +2,6 @@ import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/ha
 import { toEventCourtGuestCredential, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
-import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
-import { writeGuardedViewPublication } from '@shared-server/rallar-system/websocket/outbox/guarded-view-publication.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -19,6 +16,7 @@ import {
     seedRetentionRoom,
     type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
+import { commitEventChange } from './commit-event-change.ts';
 
 it('creates private courts, admits only the claimed same-identity seat and revokes it before reopening the court', async () => {
     const f = await createRetentionDatabaseFixture();
@@ -42,8 +40,6 @@ it('creates private courts, admits only the claimed same-identity seat and revok
         const credential = await toRoomGuestCredential(lobbyRef, '1'.repeat(64));
         const court = await toEventCourtGuestCredential(courtRef, credential.clientId, '3'.repeat(64));
         const sessions = new AuthSessionPersistence(f.runtime);
-        const events = new RoomEventRepository(f.runtime);
-        const effects = new EventRoomAccessEffects({ groups: f.repository, sessions, serviceId: 'events', finishedRetentionMs: 3_600_000 });
         const command = {
             action: 'create',
             courts: [{ groupId: courtRef.groupId, capacity: 1 }],
@@ -52,28 +48,14 @@ it('creates private courts, admits only the claimed same-identity seat and revok
         } as const;
         let event = createRoomEvent({ command, lobby: lobbyRef, organizerId: 'owner', nowEpochMs: f.nowEpochMs });
         const write = async (before: RoomEvent | null, command: RoomEvent.Command) => {
-            const changed = await effects.prepare({
+            await commitEventChange(f, {
                 before,
                 after: event,
                 command,
-                lobbyRef,
-                requestId: 'test-' + event.revision,
+                audience: ['owner', credential.clientId],
                 actor: { principalId: command.action === 'claim' ? credential.clientId : 'owner', sessionId: 'owner-session' },
                 actorGuestLease: { admittedAtEpochMs: f.nowEpochMs - 3_600_000, expiresAtEpochMs: f.nowEpochMs + 10_800_000 },
-                guestTransport: { sessionId: court.sessionId, accessTokenDigest: await hashAuthSecret(court.accessToken) },
-                nowEpochMs: f.nowEpochMs,
-                traceId: 'trace'
-            });
-            const eventChange = events.prepare(await events.read(lobbyRef), event, [], {
-                createdAtEpochMs: f.nowEpochMs,
-                retentionMs: 3_600_000,
-                traceId: 'trace',
-                serviceId: 'events',
-                audience: ['owner', credential.clientId]
-            });
-            await f.storage.sql.begin(async (tx) => {
-                await writeGuardedViewPublication(tx, eventChange);
-                await effects.write(tx, changed);
+                guestTransport: { sessionId: court.sessionId, accessTokenDigest: await hashAuthSecret(court.accessToken) }
             });
         };
         await write(null, command);

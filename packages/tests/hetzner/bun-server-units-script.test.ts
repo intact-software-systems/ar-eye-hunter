@@ -11,6 +11,9 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScriptPath = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 const controlStateDir = '/var/lib/rallar-black-box-control';
 
+// Caddy fronts every Bun server, so none is reachable around it.
+const loopbackBind = ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'];
+
 // The systemd sandbox that replaces Deno's --allow-net/--allow-env/--allow-read flags on every Bun server.
 const bunServerHardening = [
     'Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0',
@@ -45,7 +48,7 @@ async function renderRoleUnits(context: TestContext, role: string, checkout: Bui
                 LANG: 'C',
                 LC_ALL: 'C',
                 RALLAR_CONTROLLER_ROLE: role,
-                RALLAR_CHECKOUT_DIR: checkout.directory,
+                RALLAR_BUILD_DIR: checkout.directory,
                 RALLAR_SYSTEMD_UNIT_DIR: unitDir,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units'
             }
@@ -78,8 +81,7 @@ describe('Bun server systemd units', () => {
                 name,
                 app: 'apps/api-v1',
                 execStart: `ExecStart=/usr/bin/env PORT=${port} /usr/local/bin/bun run src/main.ts`,
-                // Caddy fronts the replicas, so none of them is reachable around it.
-                bind: ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'],
+                bind: loopbackBind,
                 // Each of the three replicas enforces its share of the fleet's per-client limits.
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
                 // The optional secrets file carries the Metered TURN credentials 13-configure-metered-turn.sh writes.
@@ -94,7 +96,8 @@ describe('Bun server systemd units', () => {
                 app: 'apps/rallar-black-box-control-server',
                 replicas: [],
                 bind: [],
-                execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
+                execStart: 'ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=127.0.0.1 RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 ' +
+                    'RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts',
                 environment: ['EnvironmentFile=/etc/rallar/control-server.env'],
                 writes: [`ReadWritePaths=${controlStateDir}`]
             }]
@@ -106,7 +109,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-ar-eye-hunter-server-v1.service',
                     app: 'apps/ar-eye-hunter-server-v1',
                     replicas: [],
-                    bind: [],
+                    bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
                     writes: []
@@ -115,7 +118,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-relic-hunter-server-v1.service',
                     app: 'apps/relic-hunter-server-v1',
                     replicas: [],
-                    bind: [],
+                    bind: loopbackBind,
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],
                     writes: []

@@ -118,11 +118,10 @@ require_rallar_bun_runnable_commit() {
 	fi
 }
 
-# Moves the checkout to the ref only once the ref proves runnable by the role's Bun units, so a refused ref leaves
-# the checkout and every service as they were. A branch follows the remote exactly: a rebased branch no longer
-# fast-forwards.
-update_rallar_bun_checkout() {
-	local checkout_dir="$1"
+# Fetches and prints the commit a ref names on the remote, once that commit proves runnable by the role's Bun units.
+# It moves no checkout.
+resolve_rallar_bun_runnable_commit() {
+	local clone_dir="$1"
 	local repo_ref="$2"
 	local app_dirs=() app_dir commit
 
@@ -130,26 +129,22 @@ update_rallar_bun_checkout() {
 		app_dirs+=("${app_dir}")
 	done < <(rallar_role_app_dirs)
 	if ((${#app_dirs[@]} == 0)); then
-		echo "No app directories for role ${RALLAR_CONTROLLER_ROLE:-unset}; refusing the checkout." >&2
+		echo "No app directories for role ${RALLAR_CONTROLLER_ROLE:-unset}; refusing the ref." >&2
 		return 1
 	fi
 
-	git -C "${checkout_dir}" fetch --prune origin
+	git -C "${clone_dir}" fetch --prune origin >&2 || return 1
 	if [[ "${repo_ref}" =~ ^[0-9a-fA-F]{40}$ ]]; then
-		commit="${repo_ref}"
+		commit="${repo_ref,,}"
 	else
-		commit="$(git -C "${checkout_dir}" rev-parse --verify "origin/${repo_ref}^{commit}")"
+		commit="$(git -C "${clone_dir}" rev-parse --verify "origin/${repo_ref}^{commit}")" || return 1
 	fi
-	require_rallar_bun_runnable_commit "${checkout_dir}" "${commit}" "${app_dirs[@]}"
-	if [[ "${commit}" == "${repo_ref}" ]]; then
-		git -C "${checkout_dir}" checkout --detach "${commit}"
-	else
-		git -C "${checkout_dir}" checkout -B "${repo_ref}" "origin/${repo_ref}"
-	fi
+	require_rallar_bun_runnable_commit "${clone_dir}" "${commit}" "${app_dirs[@]}" || return 1
+	printf '%s\n' "${commit}"
 }
 
 # The sandbox every Bun server unit runs in, in place of Deno's --allow-net/--allow-env/--allow-read: the system,
-# the checkout and the service user's home are read-only, devices, kernel and cgroup settings are out of reach, no
+# the build and the service user's home are read-only, devices, kernel and cgroup settings are out of reach, no
 # privilege can be gained, and only IP and UNIX sockets open. Each argument is a directory the service writes; the
 # transpiler cache would write under the read-only home, so it is off.
 # One number bounds a Bun server's stop: the server exits 1 at this deadline, and systemd's SIGKILL comes after it.
@@ -180,15 +175,16 @@ EOF
 	done
 }
 
-# States the checkout's build in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
+# States the build of its folder in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
+# The command says where the server listens and that it asks for a token.
 write_rallar_control_server_unit() {
-	local checkout_dir="$1"
+	local build_dir="$1"
 	local storage_dir="$2"
 	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 
-	read_rallar_checkout_build "${checkout_dir}" || return 1
+	read_rallar_checkout_build "${build_dir}" || return 1
 
-	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF
+	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF || return 1
 [Unit]
 Description=Rallar Black Box control server
 After=network-online.target
@@ -198,11 +194,11 @@ Wants=network-online.target
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${checkout_dir}/apps/rallar-black-box-control-server
+WorkingDirectory=${build_dir}/apps/rallar-black-box-control-server
 EnvironmentFile=/etc/rallar/control-server.env
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
-ExecStart=/usr/local/bin/bun run src/main.ts
+ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME} RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
 $(print_rallar_bun_service_hardening "${storage_dir}")

@@ -50,10 +50,10 @@ jobs:
       - name: Check workspace and test types
         run: npm run typecheck
 
+  # No lane waits for the Governance Gate, so that all start at once. The result needs its success (TOOL8).
   validation-evidence:
     name: Select validation evidence
-    needs: governance-gate
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -85,6 +85,7 @@ jobs:
           --base-branch "${{ github.event.pull_request.base.ref }}"
           --base "${{ github.event.pull_request.base.sha }}"
           --head "${{ github.event.pull_request.head.sha }}"
+          --main-ref refs/remotes/origin/main
           --current-run-id "$GITHUB_RUN_ID"
           --now "$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')"
           --output "$GITHUB_OUTPUT"
@@ -168,10 +169,9 @@ jobs:
   release-gate:
     name: Release Gate
     needs:
-      - governance-gate
       - validation-evidence
       - alm-changes
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.validation-evidence.outputs.mode == 'broad' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' }}
     uses: ./.github/workflows/release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
@@ -186,10 +186,9 @@ jobs:
   games-release-gate:
     name: Games Release Gate
     needs:
-      - governance-gate
       - validation-evidence
       - game-changes
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.validation-evidence.outputs.mode == 'broad' && needs.game-changes.outputs.run_games == 'true' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' && needs.game-changes.outputs.run_games == 'true' }}
     uses: ./.github/workflows/games-release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
@@ -197,7 +196,6 @@ jobs:
   games-release-result:
     name: Games Release Gate result
     needs:
-      - governance-gate
       - validation-evidence
       - game-changes
       - games-release-gate
@@ -210,7 +208,7 @@ jobs:
       - name: Resolve games gate outcome
         id: resolve
         run: |
-          if [[ "${{ needs.governance-gate.result }}" != "success" || "${{ needs.game-changes.result }}" != "success" ]]; then
+          if [[ "${{ needs.game-changes.result }}" != "success" ]]; then
             echo "result=failure" >> "$GITHUB_OUTPUT"
           elif [[ "${{ needs.validation-evidence.outputs.mode }}" != "broad" ]]; then
             echo "result=skipped" >> "$GITHUB_OUTPUT"
@@ -226,9 +224,8 @@ jobs:
   navigation-report-observation:
     name: IDE navigation report observation
     needs:
-      - governance-gate
       - validation-evidence
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.validation-evidence.outputs.mode == 'broad' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' }}
     uses: ./.github/workflows/navigation-report-observation.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
@@ -240,7 +237,7 @@ jobs:
       - validation-evidence
       - release-gate
       - games-release-result
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.release-gate.result == 'success' && needs.games-release-result.outputs.result != 'failure' && needs.validation-evidence.outputs.mode == 'broad' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.release-gate.result == 'success' && needs.games-release-result.outputs.result != 'failure' && needs.validation-evidence.outputs.mode == 'broad' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -275,9 +272,8 @@ jobs:
   rtc-observation-integrity:
     name: RTC observation integrity
     needs:
-      - governance-gate
       - validation-evidence
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.validation-evidence.outputs.mode == 'rtc-observation' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'rtc-observation' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -336,6 +332,32 @@ jobs:
               --index-entry=.artifacts/rtc-observation/index-entry.jsonl
           done
 
+  # An earlier green run counts for this head (TOOL7). These are the checks its result does not cover: the documents
+  # as they are now, and the types of the pull request's code beside what main brought in.
+  reused-evidence-checks:
+    name: Documentation tests and type checks
+    needs:
+      - validation-evidence
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'reuse' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+      - name: Run documentation tests
+        run: npm run test:unit:docs
+      - name: Check workspace and test types
+        run: npm run typecheck
+
   branch-release-result:
     name: Branch Release Gate result
     needs:
@@ -345,6 +367,7 @@ jobs:
       - games-release-result
       - publish-validation-evidence
       - rtc-observation-integrity
+      - reused-evidence-checks
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -375,3 +398,4 @@ jobs:
           --publication-result "${{ needs.publish-validation-evidence.result }}"
           --rtc-observation-result "${{ needs.rtc-observation-integrity.result }}"
           --games-result "${{ needs.games-release-result.outputs.result }}"
+          --reuse-checks-result "${{ needs.reused-evidence-checks.result }}"

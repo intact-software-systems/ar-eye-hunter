@@ -129,7 +129,10 @@ describe('state heartbeat HTTP workflow', () => {
 
         expect(refreshed.groups.map((snapshot) => snapshot.group.groupId)).toEqual(['group-1']);
         expect(calls.filter((call) => call.url.includes('/groups/group-1/'))).toHaveLength(1);
-        expect(refreshed.refusals).toEqual([{ groupId: 'group-2', error: expect.objectContaining({ status }) }]);
+        expect(refreshed.refusals).toEqual([{
+            observed: expect.objectContaining({ group: expect.objectContaining({ groupId: 'group-2' }) }),
+            error: expect.objectContaining({ status })
+        }]);
         expect(refreshed.retryableFailure).toBeUndefined();
     });
 

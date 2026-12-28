@@ -231,6 +231,12 @@ export namespace QRtcPeerConnection {
         mediaPolicy: QRtcMediaPolicy | undefined;
         makingOffer: boolean;
         ignoreOffer: boolean;
+        /**
+         * What `pc` answered after its last applied description. It is kept because each read of the native attribute waits
+         * for another browser thread, and in Chromium only a description was seen to change it (D1389). Undefined without
+         * a native connection.
+         */
+        canTrickleIceCandidates: boolean | null | undefined;
         /** Remote candidates held until the native connection holds the remote description of their generation. */
         iceCandidateQueue: QRtcIceCandidateSignal[];
         reconnectAttempts: number;
@@ -267,11 +273,6 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
      * connection lives.
      */
     private highestAppliedRemoteGeneration: number | undefined;
-    /**
-     * Whether this native connection had a local description. The peer knows nothing of one that had none, so a fresh
-     * connection can take its place unnoticed.
-     */
-    private hadLocalDescription = false;
     /** Whether this page created a data channel on this native connection; a fresh connection would lose it. */
     private hasLocalDataChannel = false;
     /** The offers this native connection answered: a copy of one gets its answer again and is not applied twice. */
@@ -356,6 +357,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             mediaPolicy: undefined,
             makingOffer: false,
             ignoreOffer: false,
+            canTrickleIceCandidates: undefined,
             iceCandidateQueue: [],
             reconnectAttempts: 0,
             reconnectTimer: undefined,
@@ -456,7 +458,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
 
     private startNativeConnection(pc: RTCPeerConnection): void {
         this.status.pc = pc;
-        this.hadLocalDescription = false;
+        this.status.canTrickleIceCandidates = null;
         this.hasLocalDataChannel = false;
         this.answeredOfferIds.clear();
         pc.onnegotiationneeded = () => {
@@ -481,6 +483,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         const binding = this.nativeBindingFor(pc);
         try {
             await this.captureNativeInvocation(nativeBatch, apply);
+            if (this.status.pc === pc) {
+                this.status.canTrickleIceCandidates = pc.canTrickleIceCandidates;
+            }
             if (binding && !binding.retired) {
                 this.observeNativeState(binding, 'transport-attached', nativeBatch);
             }
@@ -500,7 +505,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.diagnostics.negotiationNeededCount++;
         const nativeBatch = this.createNativeOperationBatch();
         try {
-            if (this.status.makingOffer || pc.signalingState !== 'stable') {
+            if (this.isFirstOfferOfOtherPage(pc) || this.status.makingOffer || pc.signalingState !== 'stable') {
                 this.diagnostics.negotiationSkippedCount++;
                 return;
             }
@@ -509,7 +514,6 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             if (this.status.pc !== pc) {
                 return;
             }
-            this.hadLocalDescription = true;
             const offerId = this.dependencies.createOfferId();
             this.outstandingOfferId = offerId;
             this.diagnostics.offerCreatedCount++;
@@ -526,6 +530,15 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             }
             this.endNativeObservationBatch(nativeBatch);
         }
+    }
+
+    /**
+     * Two pages that both make the first offer collide, and the one that gives way throws its own away. So that page waits:
+     * the other one creates the data channels and offers anyway (D1422). Its own tracks go into its answer, or into an offer
+     * after it, for which the browser asks again.
+     */
+    private isFirstOfferOfOtherPage(pc: RTCPeerConnection): boolean {
+        return this.input.isPolite && !this.hasLocalDataChannel && pc.remoteDescription === null;
     }
 
     /**
@@ -1020,11 +1033,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     ): Promise<QRtcPeerConnection.NativeSignalCapture> {
         const lifetime = this.signalingLifetime.signal;
         try {
-            const answered = await this.answerOnUsableConnection(capture, signal, heldCandidates);
-            if (this.status.pc === answered.pc) {
-                this.hadLocalDescription = true;
-            }
-            return answered;
+            return await this.answerOnUsableConnection(capture, signal, heldCandidates);
         }
         catch (caught) {
             if (!lifetime.aborted) {
@@ -1047,7 +1056,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
                 return current;
             }
             catch (caught) {
-                const isReplaceable = this.status.pc === pc && !this.hadLocalDescription && !this.hasLocalDataChannel;
+                // The peer knows nothing of a connection that never answered, so a fresh one takes its place unnoticed.
+                const isReplaceable = this.status.pc === pc && pc.currentLocalDescription === null &&
+                    !this.hasLocalDataChannel;
                 if (!isReplaceable || replacements === MAX_REFUSED_ANSWER_REPLACEMENTS) {
                     throw caught;
                 }

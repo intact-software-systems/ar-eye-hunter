@@ -32,6 +32,7 @@ function registerPlanGroupRoute(app: Hono, dependencies: GroupStateRouteDependen
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -58,6 +59,7 @@ function registerConnectGroupRoute(app: Hono, dependencies: GroupStateRouteDepen
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -84,6 +86,7 @@ function registerActivateGroupRoute(app: Hono, dependencies: GroupStateRouteDepe
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -110,6 +113,7 @@ function registerReconfigureGroupRoute(app: Hono, dependencies: GroupStateRouteD
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -136,6 +140,7 @@ function registerPauseGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -162,6 +167,7 @@ function registerResumeGroupRoute(app: Hono, dependencies: GroupStateRouteDepend
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -188,6 +194,7 @@ function registerResetGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
@@ -214,6 +221,7 @@ function registerStartGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
+                principalId: authSession.clientId,
                 written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({

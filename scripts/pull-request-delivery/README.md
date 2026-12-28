@@ -48,8 +48,8 @@ Classify failed checks before changing code or rerunning jobs. A failed `alm-ful
 once its cause is written down; the `publishing-plan-progress` skill states that rule. For code
 fixes, return the PR to draft before pushing the revision batch, then mark ready again when
 complete. `converted_to_draft` cancels the superseded broad run. A push while still ready runs
-validation for the new candidate; earlier results do not approve it. Existing verified-content reuse
-and RTC observation policies remain unchanged for ready PRs. Review and merge permissions remain
+validation for the new candidate; earlier results do not approve it. Verified-content reuse
+(`scripts/validation-evidence/README.md`) and RTC observation policies remain unchanged for ready PRs. Review and merge permissions remain
 unchanged.
 
 ## Commands

@@ -92,59 +92,16 @@ defaults-config.json
 `prod` uses production infrastructure with public registration and bundled ordinary users, while
 `prod-hardened` always enables hardening. API-v1 hardening is owned only by the selected profile.
 
-The exact non-secret override allowlist is:
+The [API-v1 environment reader](../apps/api-v1/src/configuration/read-api-v1-configuration-environment.ts)
+defines the complete allowlist. Look up a profile override in `ENVIRONMENT_SETTINGS` and a
+server secret in `SECRET_SETTING_KEYS`. The sections below explain how to configure them.
 
-- HTTP/public API: `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_BUILD_ID`,
-  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
-- Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
-  `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
-  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
-- Authentication/state: `AUTH_REGISTRATION_MODE`, `AUTH_ADMIN_CLIENT_IDS`,
-  `AUTH_STATIC_CLIENTS_MODE`, `RALLAR_LOGIN_IP_RATE_LIMIT`,
-  `RALLAR_LOGIN_USER_RATE_LIMIT`, `RALLAR_REGISTRATION_IP_RATE_LIMIT`,
-  `RALLAR_REGISTRATION_USER_RATE_LIMIT`, `RALLAR_STATE_STRICT_READ_AUTH`,
-  `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`,
-  `RALLAR_AUTH_MAX_CONCURRENT_PASSWORD_DERIVATIONS`.
-- Group: `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`, `RALLAR_EVENT_HANDOVER_WINDOW_MS`, `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`,
-  `RALLAR_GROUP_CURRENT_SNAPSHOT_CACHE_MAX_ENTRIES`,
-  `RALLAR_GROUP_JOIN_ADMISSION_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_JOIN_ADMISSION_GROUP_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_GROUP_RATE_LIMIT`.
-- Topology: `RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT`,
-  `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT`,
-  `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE`, `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`,
-  `RALLAR_RTC_TOPOLOGY_MESH_PARAM_K`,
-  `RALLAR_RTC_TOPOLOGY_MESH_EXIT_WIDTH`,
-  `RALLAR_RTC_TOPOLOGY_TREE_EXIT_WIDTH`,
-  `RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS`,
-  `RALLAR_RTC_TOPOLOGY_RECOMPUTE_DEBOUNCE_MS`,
-  `RALLAR_RTC_TOPOLOGY_RECOMPUTE_MAX_WAIT_MS`,
-  `RALLAR_RTC_TOPOLOGY_RTT_REFINEMENT_MIN_INTERVAL_MS`,
-  `RALLAR_RTC_TOPOLOGY_RTT_VIVALDI_DELTA_MS`,
-  `RALLAR_RTC_TOPOLOGY_REPLAY`, `RALLAR_API_QUEUE_WORKERS`.
-- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
-  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
-  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`.
-- AppInbox/observability: `RALLAR_APP_INBOX_PHASE_TIMING`,
-  `RALLAR_APP_INBOX_NEW_LANE_CONCURRENCY`,
-  `RALLAR_APP_INBOX_NEW_LANE_HELD_ROWS`,
-  `RALLAR_APP_INBOX_WAIT_MAX_ELAPSED_MS`,
-  `RALLAR_APP_INBOX_WAIT_RETRY_INTERVAL_MS`,
-  `RALLAR_APP_INBOX_WAIT_MAX_RETRY_INTERVAL_MS`,
-  `RALLAR_APP_INBOX_WAIT_JITTER_RATIO`, `RALLAR_APP_INBOX_FINISHED_RETENTION_MS`,
-  `RALLAR_TIMING_LOGS`.
-- ICE/CRDT/black-box: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`,
-  `METERED_REGION`, `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`, `RALLAR_GRANTED_WS_TOPICS_JSON`,
-  `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, `RALLAR_WS_CAPACITY_LIMITS_JSON`,
-  `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`,
-  `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS`.
-
-Only `DATABASE_URL`, `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY`, and
-`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` are secret inputs. They must remain in
-the process secret store and never in committed profile JSON. Startup summaries
-and errors report names and safe resolved modes, never secret values.
+Keep `DATABASE_URL`, `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY` and
+`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` in the process secret store. The optional
+`RALLAR_WEB_PUSH_VAPID_JSON` belongs there too. It enables Web Push for court alerts and
+must contain exactly `subject`, `publicKey` and `privateKey`. Use a `mailto:` or HTTPS subject
+and a matching VAPID key pair. Omit this secret to leave push disabled. Keep all secrets
+out of committed profiles and browser builds.
 
 `ENVIRONMENT`, the unprefixed server `API_BASE_URL`, formation damping
 variables, dissemination mode variables, and old web-config resources are not
@@ -153,11 +110,15 @@ readers.
 
 ### Server
 
+Set `RALLAR_SERVER_CLOCK_PEER_ID` when a browser should verify that HTTP and WebSocket
+clock samples come from a specific API node. See
+[public WebSocket authority](../apps/api-v1/src/configuration/README.md#public-websocket-authority).
+
 | Variable                             | Required          | Default          | Usage                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------ | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RALLAR_API_CONFIGURATION_PROFILE`   | No                | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                  |
 | `RALLAR_API_REPLICA_COUNT`           | No                | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list. |
-| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                         |
+| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica and game server units set `127.0.0.1` because Caddy fronts them.                                                                                                                                         |
 | `PORT`                               | No                | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                            |
 | `RALLAR_SHUTDOWN_DEADLINE_MS`        | No                | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                 |
 | `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
@@ -195,6 +156,9 @@ without them bakes in none, and a build with one alone or an invalid one fails.
 
 ### Auth And Rate Limits
 
+`RALLAR_AUTH_MAX_CONCURRENT_PASSWORD_DERIVATIONS` sets a positive fleet limit on concurrent
+password derivations. Each API replica enforces its share.
+
 | Variable                                          | Required                     | Default                                                                                         | Usage                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AUTH_REGISTRATION_MODE`                          | No                           | Profile-owned                                                                                   | Exact values are `public` or `admin`. `admin` requires an authenticated admin client for `/api/auth/register`; any other value rejects startup.                                                                                                                                                                                                                               |
@@ -207,10 +171,25 @@ without them bakes in none, and a build with one alone or an invalid one fails.
 | `RALLAR_REGISTRATION_USER_RATE_LIMIT`             | No                           | `5`                                                                                             | Registration attempts per client IP plus username per 60 seconds. Must be a positive integer.                                                                                                                                                                                                                                                                                 |
 | `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS` | No                           | `604800000` (7 days)                                                                            | How long a disconnected client session row stays before the runtime-state expiry sweep removes it, so presence and audience reads scan only recent sessions. A reconnect within it still needs a newer generation. Positive integer no greater than the auth session TTL; other values reject startup.                                                                        |
 
+### Event Invitations And Nearby Discovery
+
+Both features default to disabled. Configure each independently and restart all participating replicas.
+
+- `RALLAR_EVENT_INVITATION_SCOPES_JSON` is an operational override. Supply the application and
+  workspace pairs allowed to exchange [event invitations](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery).
+- `RALLAR_NEARBY_JSON` is a server secret. Keep it in the process secret store and use the same
+  value across replicas. Check the [nearby discovery policy](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery)
+  for direct connections and trusted proxies before enabling discovery.
+
 ### Realtime Topology And Group Formation
+
+`RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON` supplies the complete array of room-owned data
+bindings. Each store must have a unique owner. `RALLAR_TOURNAMENT_PROFILES_JSON` supplies
+the array of scoped [tournament game profiles](../packages/shared-server/rallar-system/tournaments/tournament-game-profile.ts).
 
 | Variable                                               | Required | Default         | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------ | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`      | No       | Profile setting | Complete guest event policy table by application ID. Include each enabled application. For example, `{"rallar-table":{"workspaceId":"default","maximumCourts":2,"defaultCapacity":6,"maximumCapacity":6}}`. Set `workspaceId` to one valid route ID to restrict creation to that workspace. Omit it to allow all workspaces of the application. Set `{}` to disable guest hosting.                                                                                                                          |
 | `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`   | No       | Profile setting | Complete temporary-room policy table keyed by application ID. Include every application that should offer temporary rooms on this deployment. For example, `{"sketchbook":{"defaultCapacity":3},"grumpy-town":{}}`.                                                                                                                                                                                                                                                                                         |
 | `RALLAR_EVENT_HANDOVER_WINDOW_MS`                      | No       | `600000`        | Positive event organizer handover offer lifetime in milliseconds. Each offer also expires when its event closes.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`                     | No       | `256`           | Default group member cap applied when a group stores `maxMembers: null`. Positive integer; `0` disables the default so null-cap groups stay uncapped. A stored `maxMembers` always wins over the default. Over-cap admission answers the existing `group-full` 403.                                                                                                                                                                                                                                         |
@@ -333,6 +312,9 @@ The process logs these events as JSON lines:
 
 ### ICE / WebRTC
 
+`RALLAR_ICE_RATE_LIMIT_REQUESTS` sets a positive request allowance for each ICE rate-limit
+window. Each API replica enforces its share.
+
 | Variable                                  | Required                                                                          | Default                                       | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `RALLAR_ICE_MODE`                         | No                                                                                | Profile-owned                                 | ICE provider. Supported values: `metered`, `local`. `local` returns an empty ICE server list and avoids Metered API calls.                                                                                                                                                                                                                                                                                                                                                           |
@@ -345,6 +327,12 @@ The process logs these events as JSON lines:
 | `RALLAR_WS_CAPACITY_LIMITS_JSON`          | No                                                                                | `{}`                                          | JSON object of WS server capacity figures, sparse over `{ "connection"?: {...}, "sender"?: {...} }` with exact keys and each rate whole as `{ "perSecond", "burst" }`. It replaces the whole `wsCapacityLimits` value, which is then merged over the ruled defaults. Per server, not divided among replicas. An unknown key, a non-number, a half-given rate or a figure the limits refuse rejects startup.                                                                          |
 
 ### Timing And App Inbox Tuning
+
+`RALLAR_APP_INBOX_MAX_ATTEMPTS` includes the first delivery.
+`RALLAR_APP_INBOX_MAX_RETRY_DELAY_MS` sets the ordinary retry delay cap before jitter.
+`RALLAR_APP_INBOX_CONFLICT_MAX_RETRY_DELAY_MS` caps the final delay for optimistic conflicts.
+See [AppInbox retry settings](../apps/api-v1/src/configuration/README.md#environment-allowlist)
+for defaults and bounds.
 
 | Variable                                      | Required | Default    | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------------------- | -------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -498,7 +486,9 @@ Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH
 ### Browser Runtime Bootstrap
 
 Every runtime bootstrap value can also be supplied as a URL query parameter.
-Query parameters take precedence over environment variables.
+Query parameters take precedence over environment variables. The three addresses `controlUrl`,
+`apiBaseUrl` and `reportUploadUrl` do so only when the page was built with their origin, or when the
+page and the address are both loopback; otherwise the page keeps its own and says so (D1398).
 
 | Variable                                                                                      | Required                                                         | Default                                                              | Usage                                                                                                                                              |
 | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -571,9 +561,8 @@ safe values to browser agents as URL parameters.
 | `RALLAR_BLACK_BOX_EXIT_MODE`                                                                                                                                                                           | No                                                                                                      | `signal`                                                                                          | Worker shutdown policy. Use `after-target-distributed-run-terminal` in GitHub Actions so a headless shard exits when the target distributed run reaches `passed`, `failed`, `cancelled`, or `timed-out`; use `after-idle-ms` for a fixed lease.                                      |
 | `RALLAR_BLACK_BOX_TARGET_DISTRIBUTED_RUN_ID`                                                                                                                                                           | Required when `RALLAR_BLACK_BOX_EXIT_MODE=after-target-distributed-run-terminal`                        | None                                                                                              | Distributed run id polled by GitHub-hosted headless workers before exiting.                                                                                                                                                                                                          |
 | `RALLAR_CONTROL_HTTP_URL`                                                                                                                                                                              | No                                                                                                      | Derived from `RALLAR_BLACK_BOX_CONTROL_URL` by converting `ws:` to `http:` and `wss:` to `https:` | Control-server HTTP base URL used for distributed-run polling. In GitHub Actions this should point at the public Hetzner control URL, for example `https://control.rallar.intactss.com`.                                                                                             |
-| `RALLAR_BLACK_BOX_CONTROL_TOKEN`                                                                                                                                                                       | No                                                                                                      | None                                                                                              | Legacy shared bearer token used as the browser-agent registration fallback and, when no read token is configured, Node-side control-server read polling fallback. Do not set this to a permanent admin token for public browser agents.                                              |
-| `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`                                                                                                                                                                  | No                                                                                                      | None                                                                                              | Bearer token used only by the Node-side headless worker and controller wait scripts for protected control-server reads. Use an admin/operator token here when `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1`.                                                                               |
-| `RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN`                                                                                                                                                             | No                                                                                                      | Falls back to `RALLAR_BLACK_BOX_CONTROL_TOKEN`                                                    | Per-local-agent run token forwarded as the browser `controlToken` URL parameter. GitHub-hosted shards and the Hetzner headless browser workflow mint these automatically before launch.                                                                                              |
+| `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`                                                                                                                                                                  | No                                                                                                      | None                                                                                              | Admin or operator token with which the Node-side headless worker reads its run. The controller scripts also issue run tokens with it, before the admin token of the host they run on.                                                                                                |
+| `RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN`                                                                                                                                                             | No                                                                                                      | None                                                                                              | The run token the local agent N joins its run with. `09-start-headless-workers.sh` and the GitHub agents' workflow issue them before the worker starts.                                                                                                                              |
 | `RALLAR_BLACK_BOX_IDLE_EXIT_MS`                                                                                                                                                                        | Required when `RALLAR_BLACK_BOX_EXIT_MODE=after-idle-ms`; optional fallback for distributed-run polling | None                                                                                              | Positive millisecond timeout for fixed-lease workers. When supplied with distributed-run polling, it bounds how long a GitHub shard can wait for the operator-created run to become terminal.                                                                                        |
 | `RALLAR_BLACK_BOX_DISTRIBUTED_POLL_INTERVAL_MS`                                                                                                                                                        | No                                                                                                      | `5000`                                                                                            | Positive millisecond interval between distributed-run status polls. GitHub Actions may lower this for faster shard shutdown after a short smoke run.                                                                                                                                 |
 | `RALLAR_BLACK_BOX_SPA_URL`                                                                                                                                                                             | Yes                                                                                                     | None                                                                                              | Black-box SPA base URL the agents open (`/headless/` is appended for the headless entry).                                                                                                                                                                                            |
@@ -591,7 +580,7 @@ safe values to browser agents as URL parameters.
 | `RALLAR_BLACK_BOX_TRANSPORT`                                                                                                                                                                           | No                                                                                                      | `realtime`                                                                                        | `realtime` or `messages.rtc`.                                                                                                                                                                                                                                                        |
 | `RALLAR_BLACK_BOX_STATS_INTERVAL_MS` / `RALLAR_BLACK_BOX_HEARTBEAT_INTERVAL_MS`                                                                                                                        | No                                                                                                      | Browser defaults                                                                                  | Positive intervals forwarded to agents.                                                                                                                                                                                                                                              |
 | `RALLAR_BLACK_BOX_BROWSER_CENSUS_INTERVAL_MS`                                                                                                                                                          | No                                                                                                      | `0` (off)                                                                                         | Interval of every agent page's browser census, `0` or 5000 to 600000, forwarded as `browserCensusIntervalMs`. Each census opens and counts every IndexedDB database of the page and reads `performance.memory`, so it stays off except for growth runs. Other values reject startup. |
-| `RALLAR_BLACK_BOX_REPORT_UPLOAD_URL`                                                                                                                                                                   | No                                                                                                      | None                                                                                              | Forwarded as `reportUploadUrl`.                                                                                                                                                                                                                                                      |
+| `RALLAR_BLACK_BOX_REPORT_UPLOAD_URL`                                                                                                                                                                   | No                                                                                                      | None                                                                                              | Forwarded as `reportUploadUrl`; it must be on the control or API origin the page was built with.                                                                                                                                                                                     |
 | `RALLAR_BLACK_BOX_ENVIRONMENT`                                                                                                                                                                         | No                                                                                                      | None                                                                                              | Forwarded as `environment`.                                                                                                                                                                                                                                                          |
 | `RALLAR_AGENT_HOST_ID`, `RALLAR_AGENT_POOL_ID`, `RALLAR_AGENT_DEPLOYMENT_ID`, `RALLAR_AGENT_BROWSER_NAME`, `RALLAR_AGENT_BROWSER_VERSION`, `RALLAR_AGENT_OS` (each also as `RALLAR_BLACK_BOX_AGENT_*`) | No                                                                                                      | Browser name defaults to the engine                                                               | Fleet facts forwarded as `fleetHostId`, `fleetAgentPoolId`, `fleetDeploymentId`, `fleetBrowserName`, `fleetBrowserVersion`, `fleetOs`.                                                                                                                                               |
 | `RALLAR_BLACK_BOX_REGISTER`, `RALLAR_BLACK_BOX_RESTORE_SESSION`, `RALLAR_BLACK_BOX_LOGOUT_ON_CLOSE`, `RALLAR_BLACK_BOX_LEAVE_ROOM_ON_CLOSE`                                                            | No                                                                                                      | `false`                                                                                           | Agent auth lifecycle booleans.                                                                                                                                                                                                                                                       |
@@ -643,21 +632,15 @@ topology metadata, role map, and expected participant count, but changes only
 `distributedRunId`, display/catalog labels, and `barrier.timeoutMs` to
 `60000`.
 
-Each GitHub agent shard always mints short-lived per-agent run tokens with
-`POST /runs/{runId}/agents/{agentId}/tokens` and exposes them as
-`RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN` before launching the headless worker,
-so the workflow works whether or not the control server sets
-`RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1`.
-Set the GitHub secret `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` to an admin/operator
-token when protected reads or token minting require authorization. The workflow
-falls back to the legacy `RALLAR_BLACK_BOX_CONTROL_TOKEN` secret for older
-deployments, but that token is no longer passed directly into browser-agent
-URLs by the GitHub Free workflow.
+Each GitHub agent shard issues a run token for each of its agents before it
+launches the headless worker, and passes them as
+`RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN`. The GitHub secret
+`RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` holds the admin token it does so with;
+`RALLAR_BLACK_BOX_CONTROL_TOKEN` is used only when that one is not set.
 
-The regular `.github/workflows/hetzner-headless-browsers.yml` workflow uses the
-same token endpoint for `action=start` and `action=restart`, including when the
-dispatch leaves `run_id` blank and the workflow generates one before copying the
-remote worker environment.
+The regular `.github/workflows/hetzner-headless-browsers.yml` workflow starts its
+workers with `09-start-headless-workers.sh`, which issues the run tokens and names
+the run when the dispatch leaves `run_id` blank.
 
 ### Full-Stack Playwright Startup
 
@@ -803,17 +786,18 @@ variables in the shell or through the parent script/process.
 | Variable                                        | Required | Default                           | Usage                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------------- | -------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                                          | No       | `5180`                            | HTTP and WebSocket listen port. Parsed with `Number(...)`.                                                                                                                                                                                                                                |
+| `RALLAR_HTTP_HOSTNAME`                          | No       | `0.0.0.0`                         | Bind address. Every interface by default, as local dev, CI and containers need; the Hetzner control unit sets `127.0.0.1` because Caddy fronts it.                                                                                                                                        |
 | `RALLAR_BUILD_ID`                               | No       | None                              | The full commit id the process was started from, stated as `build.id` on `GET /health`. Both or neither; without them it states `build: null`, and the server refuses one alone or an invalid one at startup. The Hetzner control unit sets both.                                         |
 | `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`            | No       | None                              | That commit's committer time in epoch milliseconds, stated as `build.committedAtEpochMs`.                                                                                                                                                                                                 |
 | `RALLAR_PRODUCTION_HARDENING`                   | No       | Disabled                          | `1`, `true`, `yes`, or `on` enables production startup validation for black-box control.                                                                                                                                                                                                  |
 | `RALLAR_BLACK_BOX_ALLOWED_COMMANDS`             | No       | All command kinds                 | Comma-separated allow-list of command kinds accepted by the control service.                                                                                                                                                                                                              |
 | `RALLAR_BLACK_BOX_ALLOWED_ORIGINS`              | No       | No origin restriction             | Comma-separated request origins accepted by the general request policy.                                                                                                                                                                                                                   |
 | `RALLAR_BLACK_BOX_REQUIRE_TLS`                  | No       | Disabled                          | Boolean. Rejects non-HTTPS requests unless `x-forwarded-proto` is `https`.                                                                                                                                                                                                                |
-| `RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN`            | No       | Disabled                          | Boolean. Requires a valid run token for run/agent operations even when no token has been issued yet.                                                                                                                                                                                      |
-| `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN`           | No       | Disabled                          | Boolean. When enabled, run, fleet, distributed-run, and artifact GET routes require the same admin/operator authorization as mutations. `/health` and docs remain public.                                                                                                                 |
+| `RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN`            | No       | Disabled                          | Boolean. Requires a valid run token for run/agent operations, and `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` to sign them. The Hetzner control unit enables it.                                                                                                                             |
+| `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN`           | No       | Disabled                          | Boolean. Run, fleet, distributed-run, and artifact GET routes require the same admin/operator authorization as mutations. `/health` and docs remain public. The Hetzner control unit enables it.                                                                                          |
 | `RALLAR_BLACK_BOX_ADMIN_TOKEN`                  | No       | None                              | Admin token for creating distributed runs and other admin operations. Admin authorization is open only when both this and `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` are unset (local use). Prefer operator tokens plus optional break-glass admin token in production.                     |
-| `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`        | No       | None                              | HMAC secret for accepting logged-in operator tokens issued by API-v1. Keep this equal to API-v1 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`.                                                                                                                                                 |
-| `RALLAR_BLACK_BOX_RUN_TOKEN_TTL_MS`             | No       | `900000`                          | Default issued run-token TTL in milliseconds. Non-negative integer.                                                                                                                                                                                                                       |
+| `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`        | No       | None                              | HMAC secret for accepting logged-in operator tokens issued by API-v1, and for signing run tokens. Keep this equal to API-v1 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`. Without it run tokens last until the process ends; changing it ends all of them.                                    |
+| `RALLAR_BLACK_BOX_RUN_TOKEN_TTL_MS`             | No       | `900000`                          | Default issued run-token TTL in milliseconds. Non-negative integer. A request can name another, a day at most.                                                                                                                                                                            |
 | `RALLAR_BLACK_BOX_MAX_REQUEST_BYTES`            | No       | `2000000`                         | Max JSON request body size. Integer of at least `2000000`, the frame limit the control client applies; the server refuses a lower value at startup.                                                                                                                                       |
 | `RALLAR_BLACK_BOX_COMMAND_RATE_LIMIT_MAX`       | No       | `120`                             | Max accepted commands per rate-limit window. Non-negative integer.                                                                                                                                                                                                                        |
 | `RALLAR_BLACK_BOX_COMMAND_RATE_LIMIT_WINDOW_MS` | No       | `60000`                           | Command rate-limit window in milliseconds. Non-negative integer.                                                                                                                                                                                                                          |

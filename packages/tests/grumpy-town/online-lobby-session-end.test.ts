@@ -6,8 +6,9 @@ import { OnlineLobby } from '../../../apps/grumpy-town/src/online/online-lobby.t
 import type { OnlineSession } from '../../../apps/grumpy-town/src/online/online-session.ts';
 
 const SESSION_ENDED = 'Your session has ended. Sign in to continue.';
-const lobby = vi.hoisted((): { state: OnlineSession.State | undefined; render: () => void; } => ({
+const lobby = vi.hoisted((): { state: OnlineSession.State | undefined; render: () => void; reconnects: number; } => ({
     state: undefined,
+    reconnects: 0,
     render: () => {}
 }));
 
@@ -19,6 +20,9 @@ vi.mock('../../../apps/grumpy-town/src/online/online-session.ts', () => ({
             lobby.render = listener;
             listener();
             return () => {};
+        }
+        reconnect(): void {
+            lobby.reconnects += 1;
         }
         async start(): Promise<void> {}
         async stop(): Promise<void> {}
@@ -32,6 +36,7 @@ function lobbyState(username: string | undefined, resourceError: string | null):
         ownsTown: false,
         invitation: null,
         connected: true,
+        connection: { kind: 'steady' },
         busy: false,
         error: '',
         rooms: { rooms: [], shownRoom: undefined, members: [] },
@@ -65,4 +70,15 @@ it('says beside the sign-in form that the session has ended, and shows a panel e
 
     show(lobbyState(undefined, null));
     expect(readAlert()).toBe('');
+});
+
+it('tells a registered player that the connection is lost, and asks for it when the player presses', () => {
+    const root = document.createElement('div');
+    lobby.state = { ...lobbyState('anna', null), connection: { kind: 'returning' } };
+    const page = new OnlineLobby(root, () => {});
+    onTestFinished(() => page.stop());
+    const bar = root.querySelector('#town-connection')!;
+    expect(bar.textContent).toContain('Connection lost.');
+    bar.querySelector('button')!.click();
+    expect(lobby.reconnects).toBe(1);
 });

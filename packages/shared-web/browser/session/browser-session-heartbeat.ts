@@ -2,14 +2,19 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import type { RallarSessionHeartbeat } from '@shared-web/browser/rallar-connection-facade.ts';
+import { isRoomReadDenied } from '@shared-web/browser/rooms/read-room-membership-revocation.ts';
 import {
     refreshStateHeartbeat,
     type RefreshStateHeartbeatResult,
+    type RoomHeartbeatFailure,
     type StateHeartbeatWorkflowValue
 } from '@shared-web/browser/session/refresh-state-heartbeat.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
-import { reconcileCompleteStateSnapshotCollections } from '@shared-web/browser/state-read/reconciliation.ts';
+import {
+    reconcileCompleteStateSnapshotCollections,
+    removeMissingRoomSnapshot
+} from '@shared-web/browser/state-read/reconciliation.ts';
 import { findStateGroup, listStateGroups } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
@@ -60,13 +65,16 @@ interface SessionLease {
 interface FirstHeartbeatRenewalInput {
     readonly nowEpochMs: number;
     /** Undefined until a client snapshot names the own client-session lease. */
-    readonly leaseExpiresAtEpochMs: number | undefined;
+    readonly lease: SessionLease | undefined;
     /** The issued access token's expiry: the browser's only bound until the client snapshot names the lease. */
     readonly accessTokenExpiresAtEpochMs: number | undefined;
     /** The earliest lapse among the cached snapshots of the groups this session joined, when any is cached. */
     readonly remainingCacheMs: number;
     readonly cacheTtlMs: number;
     readonly marginMs: number;
+    readonly intervalMs: number;
+    /** From 0 up to 1: which part of one interval this page renews before its deadline. */
+    readonly offset: number;
 }
 
 interface HeartbeatRenewalInput {
@@ -81,6 +89,7 @@ type HeartbeatRenewalDecision = 'renew' | 'skip';
 interface BrowserStateHeartbeatRuntimeDependencies {
     readonly timers: Timers;
     readonly newGenerationId: () => string;
+    readonly random: () => number;
 }
 
 let activeHeartbeat: RallarSessionHeartbeat | undefined;
@@ -94,6 +103,7 @@ class BrowserStateHeartbeatRuntime {
     /** A room still needs the retry although the client session, renewed by now, does not need a round. */
     #roomRetryDue = false;
     readonly #timers: Timers;
+    readonly #random: () => number;
     #stopped = false;
     #cancelFirstRenewal: (() => void) | undefined;
     #stopRepeating: (() => void) | undefined;
@@ -104,6 +114,7 @@ class BrowserStateHeartbeatRuntime {
         dependencies: BrowserStateHeartbeatRuntimeDependencies
     ) {
         this.#timers = dependencies.timers;
+        this.#random = dependencies.random;
         this.#clientData = clientData;
         this.#options = options;
         this.#scope = options.scope ?? defaultStateScope();
@@ -119,11 +130,13 @@ class BrowserStateHeartbeatRuntime {
         this.#groupRecoveryAtEpochMs = this.readGroupCacheDeadline();
         const firstRenewalDelayMs = computeFirstHeartbeatRenewalDelayMs({
             nowEpochMs: this.#options.expiryEpochMs(),
-            leaseExpiresAtEpochMs: this.readOwnSessionLease()?.expiresAtEpochMs,
+            lease: this.readOwnSessionLease(),
             accessTokenExpiresAtEpochMs: this.#options.authSession?.expiresAtEpochMs,
             remainingCacheMs: this.#groupRecoveryAtEpochMs - this.#timers.nowMs(),
             cacheTtlMs: BROWSER_STATE_CACHE_TTL_MS,
-            marginMs: SESSION_HEARTBEAT_RENEWAL_MARGIN_MS
+            marginMs: SESSION_HEARTBEAT_RENEWAL_MARGIN_MS,
+            intervalMs: SESSION_HEARTBEAT_INTERVAL_MS,
+            offset: this.#random()
         });
         this.#cancelFirstRenewal = this.#timers.schedule(
             () => this.startRepeatingRenewals(),
@@ -267,12 +280,20 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
-        for (const { groupId, error } of refreshed.refusals) {
-            console.warn(`State heartbeat refused for group ${groupId}:`, error);
-        }
+        await this.settleRoomRefusals(refreshed.refusals);
         this.#roomRetryDue = refreshed.retryableFailure !== undefined;
         if (refreshed.retryableFailure) {
             throw refreshed.retryableFailure;
+        }
+    }
+
+    /** A room the server no longer shows this member is forgotten now; any other is left to the next room list. */
+    private async settleRoomRefusals(refusals: readonly RoomHeartbeatFailure[]): Promise<void> {
+        for (const { observed, error } of refusals) {
+            console.warn(`State heartbeat refused for group ${observed.group.groupId}:`, error);
+            if (isRoomReadDenied(error)) {
+                await removeMissingRoomSnapshot(observed.group, observed);
+            }
         }
     }
 
@@ -349,7 +370,8 @@ export async function initHeartbeat(
     activeHeartbeat?.stop();
     const runtime = new BrowserStateHeartbeatRuntime(clientData, options, {
         timers: createDefaultTimers(),
-        newGenerationId: () => crypto.randomUUID()
+        newGenerationId: () => crypto.randomUUID(),
+        random: Math.random
     });
     activeHeartbeat = runtime.handle;
     runtime.start();
@@ -364,16 +386,23 @@ export function stopHeartbeat(
 
 /**
  * The renewal keeps the session lease and the browser cache alive, so the first one runs before the lease, a joined
- * group's cached snapshot or a snapshot written now would lapse.
+ * group's cached snapshot or a snapshot written now would lapse. Each page renews up to one interval before that
+ * deadline, so pages that start together do not all renew in the same seconds from then on; it does not renew while the
+ * lease is so fresh that `resolveHeartbeatRenewal` skips the round.
  */
 function computeFirstHeartbeatRenewalDelayMs(input: FirstHeartbeatRenewalInput): number {
-    const leaseExpiry = input.leaseExpiresAtEpochMs ?? input.accessTokenExpiresAtEpochMs ?? Number.POSITIVE_INFINITY;
+    const leaseExpiry = input.lease?.expiresAtEpochMs ?? input.accessTokenExpiresAtEpochMs ?? Number.POSITIVE_INFINITY;
     const remainingMs = Math.min(
         leaseExpiry - input.nowEpochMs,
         input.remainingCacheMs,
         input.cacheTtlMs
     );
-    return Math.max(0, remainingMs - input.marginMs);
+    const latestDelayMs = Math.max(0, remainingMs - input.marginMs);
+    const freshLeaseMs = input.lease === undefined
+        ? 0
+        : Math.max(0, input.lease.stampedAtEpochMs + input.intervalMs - input.nowEpochMs);
+    const offsetRangeMs = Math.min(input.intervalMs, Math.max(0, latestDelayMs - freshLeaseMs));
+    return latestDelayMs - Math.floor(input.offset * offsetRangeMs);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 
 import { computeBuildAffectingTreeDigest } from './build-affecting-tree.mjs';
+import { readJoinedMainTree } from './joined-main-tree.ts';
 import { inspectRtcObservationChange } from './rtc-observation-change.mjs';
 import { readValidationEvidence } from './validation-evidence-record.mjs';
 
@@ -41,7 +42,7 @@ export function selectValidationEvidence(input) {
     return { ...selected, mode: selected.reuse ? 'reuse' : 'broad' };
 }
 
-export function selectReusableValidationEvidence({ repoRoot, candidate, runs, readArtifact, now }) {
+export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef, runs, readArtifact, now }) {
     validateCandidate(candidate);
     const nowTime = readIsoTime(now, 'selection time');
     const buildTreeDigest = computeBuildAffectingTreeDigest({ repoRoot, headSha: candidate.head });
@@ -56,6 +57,7 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, runs, re
         const result = validateRunEvidence({
             repoRoot,
             candidate,
+            mainRef,
             run,
             source: readArtifact(run),
             buildTreeDigest,
@@ -70,7 +72,7 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, runs, re
     return { reuse: false, reason, buildTreeDigest };
 }
 
-function validateRunEvidence({ repoRoot, candidate, run, source, buildTreeDigest, nowTime }) {
+function validateRunEvidence({ repoRoot, candidate, mainRef, run, source, buildTreeDigest, nowTime }) {
     if (typeof source !== 'string') {
         return rejected('validation-evidence-artifact-unavailable');
     }
@@ -95,17 +97,22 @@ function validateRunEvidence({ repoRoot, candidate, run, source, buildTreeDigest
     if (!isAncestor(repoRoot, evidence.head, candidate.head)) {
         return rejected('validation-evidence-head-is-not-ancestor');
     }
-    const sourceBuildTreeDigest = computeBuildAffectingTreeDigest({
+    // Computed anew from the green head: the digest in the artifact may rest on an older list of build-affecting files.
+    if (computeBuildAffectingTreeDigest({ repoRoot, headSha: evidence.head }) === buildTreeDigest) {
+        return { reuse: true, reason: 'reusable-validation-evidence', evidence };
+    }
+    const mainTree = readJoinedMainTree({
         repoRoot,
-        headSha: evidence.head
+        mainRef,
+        greenHead: evidence.head,
+        candidateHead: candidate.head
     });
-    if (evidence.buildTreeDigest !== sourceBuildTreeDigest) {
-        return rejected('validation-evidence-source-digest-mismatch');
+    if (!mainTree.joined) {
+        return rejected(mainTree.reason);
     }
-    if (evidence.buildTreeDigest !== buildTreeDigest) {
-        return rejected('build-tree-digest-mismatch');
-    }
-    return { reuse: true, reason: 'reusable-validation-evidence', evidence };
+    return mainTree.buildTreeDigest === buildTreeDigest
+        ? { reuse: true, reason: 'reusable-validation-evidence-after-main-merge', evidence }
+        : rejected('build-tree-digest-mismatch');
 }
 
 function validateTrustedRun(run, candidate) {

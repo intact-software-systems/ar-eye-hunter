@@ -54,6 +54,7 @@ function movePlayer(event: RoomEvent, previous: string, next: string): RoomEvent
     const replace = (id: string) => id === previous ? next : id;
     return { ...withoutEventAlerts(event, consent => consent.principalId === previous || consent.principalId === next),
         transferred: [...(event.transferred ?? []).filter(id => id !== next), previous],
+        ...(event.guestClaims && { guestClaims: event.guestClaims.map(row => ({ ...row, principalId: replace(row.principalId) })) }),
         queue: event.queue.map(party => ({ ...party, players: party.players.map(replace) })),
         // A proposal naming both devices cannot preserve its distinct players and consent after the move.
         proposals: event.proposals.filter(party => !(party.players.includes(previous) && party.players.includes(next))).map(party => ({ ...party, players: party.players.map(replace), accepted: party.accepted.map(replace) })),

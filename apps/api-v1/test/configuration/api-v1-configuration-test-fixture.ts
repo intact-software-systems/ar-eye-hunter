@@ -95,7 +95,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         rateLimits: {
             windowMs: 60_000,
             request: 300,
-            eventList: 60
+            eventList: 60,
+            refusedLogin: 6_000
         },
         circuitBreaker: {
             failureThreshold: 10,
@@ -113,6 +114,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPoliciesByApplication: {},
+        eventInvitationScopes: [],
         temporaryRoomPoliciesByApplication: {},
         defaultMaxMembers: 256,
         currentSnapshotCacheMaxEntries: 512,

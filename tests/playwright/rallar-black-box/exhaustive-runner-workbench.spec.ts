@@ -1405,7 +1405,7 @@ test.describe('exhaustive runner workbench tabs', () => {
             await expect(panel.getByLabel('Transport')).toBeVisible();
             await expect(panel.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
             const initialDraftText = await page.evaluate(() =>
-                window.localStorage.getItem('rallar-black-box.ui.manual-draft.v1')
+                window.localStorage.getItem('rallar-black-box.ui.manual-draft.v2')
             );
             const initialDraft = decodeRecord(JSON.parse(initialDraftText ?? 'null'));
             expect(decodeRecord(initialDraft.values).rtcCaptureMode).toBeUndefined();
@@ -1554,7 +1554,7 @@ test.describe('exhaustive runner workbench tabs', () => {
             await expect(panel.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
             await expect.poll(async () => {
                 const text = await page.evaluate(() =>
-                    window.localStorage.getItem('rallar-black-box.ui.manual-draft.v1')
+                    window.localStorage.getItem('rallar-black-box.ui.manual-draft.v2')
                 );
                 const stored = decodeRecord(JSON.parse(text ?? 'null'));
                 return decodeRecord(stored.values).rtcCaptureMode;

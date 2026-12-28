@@ -51,8 +51,9 @@ successful socket write could reach an obsolete connection.
 [D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache with only a TTL could not
 replace that check. Since #1229 the relay asks the session route before it writes, and the route
 reads nothing ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The relay's one read is the
-room's: a signal names its room and is relayed only between current members of that room, with one
-room read for each signal ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). The worker
+room's: a signal names its room and is relayed only between current members of that room
+([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). One room read answers for the signals of
+the next second ([D1278](../../docs/decisions/alm/d1278.md#d1278), #1380). The worker
 stays, and a recipient with no connection on the relay's process still goes through PostgreSQL
 publication.
 
@@ -62,8 +63,8 @@ Browser outbox → WS ingress → volatile inbox → worker → relay
   local  → socket write → durable currentness read → publish if stale
   remote → PostgreSQL NOTIFY → receiving replica → socket
 
-Since slice 1 (#1229, D1256)
-Browser outbox → WS ingress → volatile inbox → worker → one room read → relay
+Since slice 1 (#1229, D1256, D1278)
+Browser outbox → WS ingress → volatile inbox → worker → a room read of the last second → relay
   local  → route decision in memory → socket write
   remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
 
@@ -565,7 +566,7 @@ Which of the two meets each condition of "Done when" below:
 | No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signaling-cluster-delivery.test.ts` the third process). |
 | No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                                  |
 | No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                                     |
-| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send beside its room read (D1256), and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                  |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send beside its room read (D1256), if it made one (D1278), and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                          |
 | Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                                         |
 | Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -648,7 +649,7 @@ the merged sequence: its first step sends over the links straight from arrival (
 Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
 messages and zero database operations on the path, and the public API snapshot, the browser
 bundle check and the new lane cell are in the same change. What "zero database operations" means
-beside the one room read of D1256 is open (see "To be decided before code").
+beside the room read of D1256 is open (see "To be decided before code").
 
 #### What slice 1 left, and the steps of slice 2
 
@@ -783,14 +784,21 @@ To be decided before code. Each is named here, not decided:
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
 - **How "zero database operations on the path" stands beside D1256**, before step 1. A signal is
-  relayed only between current members of the room it names, and the relay reads that room once for
-  each signal: one statement, two when the room's row changed. (a) The read stays, and slice 2's
-  condition reads "one room read and no other database operation". The candidate is then written
-  after an `await`, and it waits while the database does: 1 s at most before the relay goes on with the
-  other signals, and longer for its own room. (b) The rule is answered from the room
-  list the process holds in memory, which notices refresh. That needs no read, and the list can lack
-  a session that joined and can name one that left until a lease ends (D1235, D1243), so D1256 would
-  be amended.
+  relayed only between current members of the room it names, and one room read answers for the
+  signals of the next second (D1278): one statement, two when the room's row changed. (a) The read
+  stays, and slice 2's condition reads "a room read at most and no other database operation". The
+  candidate that needs the read waits while the database does: 1 s at most before the relay goes on
+  with the other signals, and longer for its own room. The check is `RtcSignalRoomCheck`, which the
+  direct path can call as the relay does. The relay handles one signal at a time and the direct path
+  many at once, so there the signals that find no remembered room at the same moment have to share
+  one read, and a pair that a shared read refuses needs a read of its own. Two more things the relay
+  does not need: reads of one room then overlap, and one that started earlier and answers later must
+  not replace the newer room; and a failed or late read has no lane that hands the signal again, so
+  what happens to the signals that waited for it is to be stated and tested (dropped and counted, or
+  read once more). (b) The rule
+  is answered from the room list the process holds in memory, which notices refresh. That needs no
+  read, and the list can lack a session that joined and can name one that left until a lease ends
+  (D1235, D1243), so D1256 would be amended.
 - **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
   capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
   unicast is dropped for that reason only on the server, where the process's own lease is not
@@ -1013,7 +1021,7 @@ link's own certificate checks and opens no database and no port. The rollout wri
 API's environment file beside the live ones, and `systemd-run` runs the check with the properties of
 each written unit, so user, sandbox, file rights and the order of environment files are the unit's.
 A refusal ends the rollout with the build's own reason; the services, units, environment file and
-certificates are as they were. A build that has no check is refused before the checkout changes.
+certificates are as they were. A build that has no check is refused before anything changes.
 Going back runs the scripts of the commit it goes back to, so an older build never meets this script
 on a supported way (D1276).
 
@@ -1026,10 +1034,6 @@ process.
 
 What stays open:
 
-- A refused rollout has already moved the checkout and its `node_modules` to the new build. The old
-  processes run on from memory, but a restart before the next good rollout starts the new build with
-  the old unit. This was so for every rollout that failed before the stop. "Each build in its own
-  folder" below ends it.
 - The check cannot see a port that is taken, a database that is down or a migration that fails.
 - The check reads the unit the scripts write, not the drop-in files (`<unit>.d/*.conf`) a server may
   have besides. systemd adds those at the start, so a setting that only a drop-in changes is not
@@ -1041,20 +1045,22 @@ What stays open:
 
 ### Each build in its own folder
 
-**A slice of its own, to merge before the first traffic step.** Not built.
+**A slice of its own, to merge before the first traffic step**
+([D1277](../../docs/decisions/alm/d962-onwards.md#d1277)). Built in its own pull request.
 
-Today there is one checkout per host. A rollout moves it to the new commit and replaces its packages
-while the old servers still run from it, and only then builds, checks and stops. So until the stop,
-and after every rollout that ends before it, a process that restarts by itself (`Restart=always`, 5 s
-after its end) or with the host does not come back as the build that was running:
+**The problem.** Before this slice there was one checkout per host. A rollout moved it to the new commit and
+replaced its packages while the old servers still ran from it, and only then built, checked and stopped. So
+until the stop, and after every rollout that ended before it, a process that restarted by itself
+(`Restart=always`, 5 s after its end) or with the host did not come back as the build that was running:
 
-- When the build refuses its configuration, that process ends and restarts every 5 s. With one API
+- When the build refused its configuration, that process ended and restarted every 5 s. With one API
   process down Caddy uses the other two; with one game server down that game is down; after a reboot
   everything is.
-- When the check itself failed, the new build starts with the old unit, on a database that was not
-  migrated, and states the old build id.
-- While the packages are being replaced, which took 45 to 50 s on the API host on 2026-12-25, no
-  process can start at all.
+- When the check itself failed, the new build started with the old unit, on a database that was not
+  migrated, and stated the old build id.
+- While the packages were being replaced, which took 45 to 50 s on the API host on 2026-12-25, a
+  process could not start. Measured with real API processes: it ended at once with "Cannot find
+  package", again and again until its packages were back.
 - The first traffic step raises the link protocol from 2 to 3. One restarted process then has no link
   to the two old ones: that step's own measurement saw 0 of 50 signals arrive from new to old. D1265
   says that old and new never meet, and nothing would report that they did.
@@ -1064,24 +1070,83 @@ failure into a quiet one. A restart in that window is not likely: PostgreSQL on 
 up since 16 October, so the host was not rebooted in over two months. How often a process crashed was
 not counted.
 
-What to build:
+**The design** ([script](../../scripts/hosted-rallar/controller/rallar-build-folders.sh)).
 
-- Each build gets a folder of its own, for example `/opt/rallar/releases/<commit>`, with the checkout,
-  `npm ci`, the SPA build and the check. Nothing in the running build's folder changes.
-- `WorkingDirectory` in the unit names that folder, so the unit and its build change together at the
-  stop, and until then the old unit always starts the old build with its own packages.
-- Going back to a build whose folder is still there needs no install. Older folders are removed after
-  a good rollout. Both hosts have 38 GB disks with 17 and 27 GB free; a build's packages are about
-  0.7 GB.
-- The other scripts that read `RALLAR_CHECKOUT_DIR` (deploy, status, headless workers, the readiness
-  file, the store scripts) follow the running build.
+- **Layout.** `/opt/rallar/ar-eye-hunter` stays the host's one clone. Each rollout adds a git worktree of it
+  at `/opt/rallar/releases/<commit>-<six characters>`, and installs, builds and checks there. The folder is
+  always new, also for a commit that ran before, so no rollout installs into a folder a server runs from
+  and no folder needs a mark that it is complete.
+- **The unit names the folder.** `WorkingDirectory` is the only record of which build runs: there is no
+  `current` link that could say something else. Status, headless workers and the rollout itself read it
+  there.
+- **What changes when.** Up to the stop nothing but the new folder and the clone's `.git` changes, and the link
+  certificates in the year they are renewed, which the old build accepts too. After
+  the stop come the units, the environment file, the migration and the start. The units used to be
+  written before the stop.
+- **Nothing starts on a store that is not migrated.** Each unit has the condition that its store failure
+  file is absent. The rollout writes that file before the unit that names the new build, and the
+  migration removes it when it has succeeded. Each game's unit changes right before that game's own
+  migration, so when the first game's migration fails, the second goes on as the old build.
+- **A unit is whole or unchanged.** The new units are written to a folder beside the live ones and put in
+  place by renames, and every failed write ends the rollout. The API's environment file changes the same
+  way: writing it in place could lose the database address and the secrets on a full disk.
+- **First rollout.** The old units name the clone, so the clone is simply the running build's folder. The
+  new build gets its own folder like any other. Nothing is moved or converted.
+- **Going back to a commit from before this slice.** The workflows run that commit's own rollout
+  scripts. They know only the clone, which is still a clean checkout: they move it, install there and write units that
+  name it. The build they replace is in its own folder, so it is untouched until they stop it. They have
+  the old weakness only for a rollout that follows while the clone is the running folder.
+- **Forward again.** The same as the first rollout. Going from a new commit to a new commit is a rollout
+  like any other, with its own install of about 45 s.
+- **Removal.** At the start of a rollout, before the new folder is made. Kept is every folder that a unit
+  file of the host names and every folder in which a process runs; the rest goes, by
+  `git worktree remove`, which by itself refuses the clone and anything that is not a worktree of it. A
+  removal that was killed leaves a folder without its `.git` file, which git refuses too; so
+  `git worktree repair` runs first, which writes that file again for the worktrees git knows. It also does
+  so when somebody replaced a build by hand with a worktree of another repository at the same path, and
+  that one would go. The script has no `rm` of its own for a build folder. When the units cannot be read nothing is removed.
+  Nor is it when a living process does not show its folder: a rollout is root, which normally sees every process, so
+  that is a state nobody foresaw, and a folder too many is the cheaper mistake. A process that ended says
+  nothing and hides no other. The clone's own `node_modules` goes when nothing runs from it.
+- **Disk.** One build is about 1 GB (0.7 to 0.8 GB packages, 155 MB files; the history is shared). A host holds the
+  running and the previous build, one more when the headless workers' unit names an older one. The hosts
+  have 17 (API), 27 (games) and 30 GB (control server) free.
+- **Owners.** The build folder belongs to `rallar`, as the checkout did. The servers' sandbox keeps it
+  read-only for them.
+
+**A rollout that is killed**, by step:
+
+| Killed                                                   | What runs              | After a crash or a reboot                                                                                |
+| -------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| Before the stop, at any step                             | The old build          | The old build. The next rollout removes the rest                                                         |
+| Between the stop and a server's store failure file       | Nothing                | The old build, on its database                                                                           |
+| Between that file and the server's new unit              | Nothing                | Nothing: the old unit has the same condition. The next rollout brings it up                              |
+| Between a server's new unit and the end of its migration | Nothing                | Nothing: its store failure file is there before the unit, and only a migration that succeeded removes it |
+| The same, for the other game                             | Nothing                | The first game: the new build, migrated. The second: the old build, on its database                      |
+| After it                                                 | The new build, in part | The new build                                                                                            |
+
+**The followers.** The games change detection and the build-id check ask the running servers for their
+build id, so they need no change. The workflows of the games and of the control server
+([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)) also state the commit that is installed; they read it
+from the folder that the server's unit names, because the clone no longer says anything about what runs. The readiness check reads the packages' hash and the
+Playwright version from the commit, not from a folder. The headless workers run from the servers' build
+and lose their `npm_ci` option, which would have replaced the running servers' packages. The migration runs
+from the new folder.
+
+**The control server** is on a host of its own, with its own clone, and is rolled out by the same script in
+its role. It had the same defect (its first rollout, on 2026-12-26, ran `npm ci` for 26 s in the folder it runs
+from), and gets the same folders with no rule of its own. It has no database, so no
+store failure file: a kill between the stop and its new unit leaves the old build, and after the unit the new
+one. An old build may not read runs that a new one stored (D1371), so the copy of the stored runs still comes
+before the stop. The headless workers of that host go on from the folder of the build they were started with.
+
+**The smaller alternative** was to put the checkout back after a failed rollout and run `npm ci` again. It
+does not meet "Done when": during the install, 34 to 44 s on the hosts, no process can start, and the
+repair adds a second such time. Two fixed folders used in turn would need no removal, but the headless
+workers' unit can hold the one while the servers hold the other, and then there is none left.
 
 Done when: a rollout that is refused, or that fails in `npm ci`, leaves a host on which killing a
 server's process starts the old build again, and a restart during `npm ci` succeeds.
-
-**The smaller alternative**, if this must wait: when a rollout fails before the stop, put the checkout
-back to the revision it had and run `npm ci` again. It costs about a minute, can fail itself, and
-leaves the time during the install as it is.
 
 ### Steps
 

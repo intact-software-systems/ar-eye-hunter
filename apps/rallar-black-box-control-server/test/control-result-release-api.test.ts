@@ -5,11 +5,15 @@ import { readFile, rm } from 'node:fs/promises';
 import { createDefaultRallarBlackBoxControlClient } from '@shared-test/rallar-bb-test/control-client.ts';
 import { releaseControlResults } from '@shared-test/rallar-bb-test/result-release/release-control-results.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
-import { ADMIN_TOKEN, adminHeaders, startControlServer } from './support/control-api-test-server.ts';
+import { ADMIN_TOKEN, adminHeaders, OPERATOR_TOKEN_SECRET, startControlServer } from './support/control-api-test-server.ts';
 
 // This end-to-end test spawns the shared black-box runner (`scenario-black-box.ts`) under Bun.
 test('explicit authenticated release waits for browser acknowledgement and preserves artifacts', async () => {
-    const server = await startControlServer({ RALLAR_BLACK_BOX_ADMIN_TOKEN: ADMIN_TOKEN, RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1' });
+    const server = await startControlServer({
+        RALLAR_BLACK_BOX_ADMIN_TOKEN: ADMIN_TOKEN,
+        RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: OPERATOR_TOKEN_SECRET,
+        RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1'
+    });
     const identity = { runId: 'release-api', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime();
     const client = createDefaultRallarBlackBoxControlClient({

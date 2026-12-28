@@ -142,6 +142,29 @@ jobs:
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
 
+  docs:
+    name: Documentation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+
+      - name: Run documentation tests
+        run: npm run test:unit:docs
+
   bun:
     name: Bun tests
     runs-on: ubuntu-latest
@@ -554,6 +577,14 @@ jobs:
         env:
           RALLAR_POSTGRES_INTEGRATION: '1'
         run: bun test test/db/api-v1-query-planning.test.ts test/db/suspended-transaction.test.ts
+
+      - name: Verify game clocks beside player requests of the same id on PostgreSQL
+        env:
+          RALLAR_POSTGRES_INTEGRATION: '1'
+        run: |
+          (cd apps/api-v1 && bun test test/tournaments/tournament-clock-request-id.test.ts)
+          (cd apps/ar-eye-hunter-server-v1 && bun test test/arena-tournament-clock-request-id.test.ts)
+          (cd apps/relic-hunter-server-v1 && bun test test/relic-tournament-request-id.test.ts)
 
       # Run twice to prove retained outbox rows cannot contaminate a later invocation.
       # Keep this last because other outbox workers would see those fixed-ID rows.

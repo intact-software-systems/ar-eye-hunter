@@ -4,8 +4,17 @@ import assert from 'node:assert/strict';
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
 
+import {
+    createAuthorityHarness,
+    createRoom,
+    listRoomEvents,
+    SCOPE,
+    writeAuthenticated
+} from '../../../../packages/tests/shared-server/rallar-system/group-state/inbox/group-state-inbox-test-runtime.ts';
+
 import type { GroupStateRouteAuthSession } from '../../src/group-state/group-state-route-contracts.ts';
 import { toGroupStateCommand } from '../../src/group-state/to-group-state-command.ts';
+import { toApiMutationRouteFailure } from '../../src/routes/api-mutation-route-failure.ts';
 
 import {
     captureGroupStateRouteWrite,
@@ -231,6 +240,53 @@ test(
         assert.deepEqual(enqueued, EXPECTED_MEMBERSHIP_COMMANDS);
     }
 );
+
+test('the self-service member route requires a membership to leave', async () => {
+    const harness = await createAuthorityHarness(['owner', 'visitor']);
+    const ref = { ...SCOPE, groupId: 'membership-required-room' };
+    await createRoom(harness, ref.groupId, 'Membership required');
+    const before = await harness.repository.readSnapshot(ref);
+    const eventsBefore = await listRoomEvents(harness, ref.groupId);
+    const visitor = harness.sessions.visitor!;
+    const { app } = createGroupStateRouteTestRuntime({
+        session: visitor,
+        writeGroupAppInbox: async (_authority, input) => {
+            const written = await writeAuthenticated({
+                service: harness.service,
+                reader: harness.reader,
+                authority: visitor,
+                input
+            });
+            return written.fold((failure) => {
+                throw toApiMutationRouteFailure(failure);
+            }, (result) => result);
+        }
+    });
+    const memberPath = `/api/state/apps/${ref.applicationId}/workspaces/${ref.workspaceId}/groups/${ref.groupId}/members/visitor`;
+    const leave = (requestId: string) => putGroupStateMutation(app, memberPath, { status: 'left', reason: 'visitor-reason', requestId });
+
+    for (const requestId of ['leave-without-membership-1', 'leave-without-membership-1', 'leave-without-membership-2']) {
+        const response = await leave(requestId);
+
+        assert.equal(response.status, 403);
+        assert.deepEqual(await response.json(), {
+            type: 'api-mutation-failure',
+            version: 'canonical.v2',
+            code: 'member-not-active',
+            status: 403,
+            message: 'A group membership is required to leave the group.',
+            issues: null,
+            denial: {
+                code: 'member-not-active',
+                message: 'A group membership is required to leave the group.',
+                details: null
+            },
+            retry: null
+        });
+    }
+    assert.deepEqual(await harness.repository.readSnapshot(ref), before);
+    assert.deepEqual(await listRoomEvents(harness, ref.groupId), eventsBefore);
+});
 
 test(
     'group governance routes enqueue safe workflows with authenticated actors',

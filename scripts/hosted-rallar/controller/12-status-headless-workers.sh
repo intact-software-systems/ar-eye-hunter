@@ -6,6 +6,8 @@ ENV_FILE="${RALLAR_HEADLESS_ENV_FILE:-/etc/rallar/headless-worker.env}"
 RALLAR_HEADLESS_LOG_LINES="${RALLAR_HEADLESS_LOG_LINES:-80}"
 RALLAR_SHOW_HEADLESS_RUN="${RALLAR_SHOW_HEADLESS_RUN:-1}"
 
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/rallar-control-server.sh"
+
 bool_enabled() {
 	local value="${1:-0}"
 	[[ "${value}" == "1" || "${value}" == "true" || "${value}" == "yes" || "${value}" == "on" ]]
@@ -17,33 +19,8 @@ load_env_file_if_present() {
 		# shellcheck disable=SC1090
 		source "${ENV_FILE}"
 		set +a
+		read_rallar_control_token
 	fi
-}
-
-control_run_snapshot_url() {
-	local control_url="$1"
-	local run_id="$2"
-	local scheme rest host encoded_run_id
-
-	if [[ "${control_url}" == ws://* ]]; then
-		scheme="http"
-		rest="${control_url#ws://}"
-	elif [[ "${control_url}" == wss://* ]]; then
-		scheme="https"
-		rest="${control_url#wss://}"
-	elif [[ "${control_url}" == http://* ]]; then
-		scheme="http"
-		rest="${control_url#http://}"
-	elif [[ "${control_url}" == https://* ]]; then
-		scheme="https"
-		rest="${control_url#https://}"
-	else
-		return 1
-	fi
-
-	host="${rest%%/*}"
-	encoded_run_id="$(jq -nr --arg v "${run_id}" '$v|@uri')"
-	printf '%s://%s/runs/%s' "${scheme}" "${host}" "${encoded_run_id}"
 }
 
 load_env_file_if_present
@@ -73,11 +50,10 @@ ps -eo pid,ppid,pcpu,pmem,rss,comm,args |
 
 if bool_enabled "${RALLAR_SHOW_HEADLESS_RUN}" && command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
 	if [[ -n "${RALLAR_BLACK_BOX_CONTROL_URL:-}" && -n "${RALLAR_BLACK_BOX_RUN_ID:-}" ]]; then
-		snapshot_url="$(control_run_snapshot_url "${RALLAR_BLACK_BOX_CONTROL_URL}" "${RALLAR_BLACK_BOX_RUN_ID}" || true)"
-		if [[ -n "${snapshot_url:-}" ]]; then
+		if RALLAR_CONTROL_HTTP_URL="$(to_rallar_control_http_url "${RALLAR_BLACK_BOX_CONTROL_URL}")"; then
 			echo
-			echo "==> Run snapshot: ${snapshot_url}"
-			curl -fsS "${snapshot_url}" | jq '{runId, agents: [.agents[]? | {agentId, connected, status}]}' || true
+			echo "==> Run snapshot: run ${RALLAR_BLACK_BOX_RUN_ID} at ${RALLAR_CONTROL_HTTP_URL}"
+			read_control_run "${RALLAR_BLACK_BOX_RUN_ID}" | jq '{runId, agents: [.agents[]? | {agentId, connected, status}]}' || true
 		fi
 	fi
 fi

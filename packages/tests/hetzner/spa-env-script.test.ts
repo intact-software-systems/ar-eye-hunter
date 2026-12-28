@@ -26,7 +26,8 @@ const cloudflareWorkerOrigins = [
     'https://ar-eye-hunter.intact-software-systems.workers.dev',
     'https://relic-hunters-v1.intact-software-systems.workers.dev',
     'https://grumpy-town.intact-software-systems.workers.dev',
-    'https://dropworks.intact-software-systems.workers.dev'
+    'https://dropworks.intact-software-systems.workers.dev',
+    'https://rallar-table.intact-software-systems.workers.dev'
 ];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
@@ -142,6 +143,11 @@ describe('Hetzner SPA public env wiring', () => {
         });
         expect(await readFile(destination, 'utf8')).toBe(
             prefix + `api.example.test {
+\t@heartbeats {
+\t\tmethod POST
+\t\tvars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
+\t}
+\tencode @heartbeats zstd gzip
 \treverse_proxy 127.0.0.1:8080 127.0.0.1:8081 127.0.0.1:8082 {
 \t\tlb_policy round_robin
 \t\tlb_try_duration 5s
@@ -180,11 +186,19 @@ spa.example.test {
         {
             role: 'games',
             expected: `relic.example.test {
-\treverse_proxy 127.0.0.1:8090
+\treverse_proxy 127.0.0.1:8090 {
+\t\theader_up X-Real-IP {remote_host}
+\t\theader_up -Cf-Connecting-Ip
+\t\theader_up -Forwarded
+\t}
 }
 
 ar-eye.example.test {
-\treverse_proxy 127.0.0.1:8091
+\treverse_proxy 127.0.0.1:8091 {
+\t\theader_up X-Real-IP {remote_host}
+\t\theader_up -Cf-Connecting-Ip
+\t\theader_up -Forwarded
+\t}
 }
 `
         }
