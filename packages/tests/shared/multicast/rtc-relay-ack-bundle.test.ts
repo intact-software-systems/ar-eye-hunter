@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import type { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
+import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 
 import { signTestALReceiptControl, toTestSignatureProof } from '../../al-control-test-payloads.ts';
 import {
@@ -49,7 +49,7 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         expect(origin.settlements.at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
     });
 
-    it('takes a child\'s frame apart: each ACK goes up as signed, and the origin refuses only the forged one', async () => {
+    it('passes on each ACK of a child\'s frame as signed, and the origin refuses only the forged one', async () => {
         const { origin, relay, message, leafAcks: [own, ...others] } = await createAnsweringRelay();
         const forged = toControlMessage({
             type: 'ack',
@@ -91,31 +91,40 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         expect(relay.getSentFrames('a').length - before).toBe(1);
     });
 
-    it('takes the other ACKs of a frame when the admission of one throws', async () => {
-        let refused = false;
-        const { relay, leafAcks: [own, other] } = await createAnsweringRelay({
-            readRoomAuthority: () => ({ snapshot: undefined, acceptedLayout: undefined }),
-            beforeInboundAdmission: (message) => {
-                if (!refused && parseALControlMessage(message)?.type === 'ack') {
-                    refused = true;
-                    throw new Error('The first ACK finds the page unable to take it');
-                }
-                return undefined;
-            },
-            afterInboundAdmission: () => Promise.resolve(false),
-            removePeer: () => {},
-            dispose: () => {}
-        });
-        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
-        vi.spyOn(console, 'error').mockImplementation(() => {});
+    it('puts the ACKs of two frames that reach it within one mark in one frame', async () => {
+        const { relay, leafAcks: [own, other, third] } = await createAnsweringRelay();
+        await relay.readSent('a');
+        await vi.advanceTimersByTimeAsync(MARK_MS - Date.now() % MARK_MS + 1);
+        const before = relay.getSentFrames('a').length;
 
-        await relay.receive(frame!, 'b').catch(() => undefined);
+        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
+        await relay.receive(frame!, 'b');
+        await relay.receive(third!, 'd');
         await vi.advanceTimersByTimeAsync(MARK_MS);
 
-        const passedOn = toControlTuples(await relay.readSentControls('a'));
-        expect(refused).toBe(true);
-        expect(passedOn).toContainEqual(['ack', 'c', 'delivered']);
-        expect(passedOn).not.toContainEqual(['ack', 'b', 'delivered']);
+        expect(relay.getSentFrames('a').length - before).toBe(1);
+        expect(toControlTuples(await relay.readSentControls('a')).slice(-3).toSorted())
+            .toEqual([['ack', 'b', 'delivered'], ['ack', 'c', 'delivered'], ['ack', 'd', 'delivered']]);
+    });
+
+    it('offers its sending side every ACK of a frame, also when it cannot take one', async () => {
+        const { relay, leafAcks: [own, other] } = await createAnsweringRelay();
+        const offered: string[] = [];
+        const accept = WebRtcOverlayMulticastManager.prototype.acceptControlMessage;
+        vi.spyOn(WebRtcOverlayMulticastManager.prototype, 'acceptControlMessage').mockImplementation(async function (this: WebRtcOverlayMulticastManager, msg) {
+            const control = parseALControlMessage(msg);
+            offered.push(control?.type === 'ack' ? control.payload.logicalRecipientPeerId : 'no ACK');
+            if (offered.length === 1) {
+                throw new Error('The first ACK finds the sending side unable to take it');
+            }
+            return await accept.call(this, msg);
+        });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
+
+        await relay.receive(frame!, 'b').catch(() => undefined);
+
+        expect(offered).toEqual(['b', 'c']);
     });
 
     it('takes nothing from a frame that names another sender than its channel', async () => {
@@ -132,15 +141,14 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
 });
 
 /** The origin `a`, its relay `r`, and what the leaves below it sign about `a`'s message, not delivered yet. */
-async function createAnsweringRelay(roomAuthorityRefresh?: WebRtcRxStreamerService.RoomAuthorityRefresh) {
+async function createAnsweringRelay() {
     const chain = await createOriginRelayChain({}, ['a', ...COUNTED]);
     const { origin, keys } = chain;
     const relay = createRtcRelayOverlayFixture({
         selfPeerId: 'r',
         snapshot: chain.snapshot,
         neighbourPeerIds: ['a', ...LEAVES],
-        publicationCrypto: keys.r,
-        roomAuthorityRefresh
+        publicationCrypto: keys.r
     });
     const message = await sendFrozenReceipted(origin, 'bundled', COUNTED);
     await relay.receive(origin.channels.r!.sent[0]!, 'a');

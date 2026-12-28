@@ -5,7 +5,9 @@ import { decodeALInboundMessageReference } from './al-inbound-canonical-message.
 import { toALInboundPendingAdmissionId, toALInboundPendingControlId } from './al-inbound-pending-admission.ts';
 import { decodeALInboundSource } from './al-inbound-source-validation.ts';
 
+import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
 import { decodeALControlMessage, parseALControlMessage } from '../../al-contracts/al-control.ts';
 import {
     decodePersistedALMessageValue,
@@ -131,6 +133,9 @@ function computeALInboundReadyAtMs({ payload, carrier, observedAtMs }: ALInbound
 
 /** Any ACK but a leaf's own `delivered`, which has nobody below it whose ACK could come along. */
 function isALRelayAck(msg: ALMessage): boolean {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        return true;
+    }
     const control = parseALControlMessage(msg);
     return control?.type === 'ack' && !(control.payload.status === 'delivered' && isALOwnWord(control.payload));
 }
@@ -269,6 +274,18 @@ function decodeALInboundWorkCarrier(entry: ResourceEntry, namespace: string): AL
     return carrier;
 }
 
+/** A control a row holds: one message, or a bundle of ACKs. */
+function decodeALStoredControl(value: PersistedALValue): ALMessage {
+    const msg = decodePersistedALMessageValue(value);
+    const rejection = msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID
+        ? decodeALAcks(msg).left
+        : decodeALControlMessage(msg).left;
+    if (rejection) {
+        throw new TypeError(rejection.message);
+    }
+    return msg;
+}
+
 function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEffect {
     const effect = decodeALAdmissionRecord(value, ['kind'], [
         'msg',
@@ -306,11 +323,7 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
         }
         case 'admit-control': {
             decodeALAdmissionRecord(effect, ['kind', 'msg', 'carrier', 'expiresAtMs']);
-            const msg = decodePersistedALMessageValue(effect.msg);
-            const validated = decodeALControlMessage(msg);
-            if (validated.left) {
-                throw new TypeError(validated.left.message);
-            }
+            const msg = decodeALStoredControl(effect.msg);
             return {
                 kind: effect.kind,
                 msg,
@@ -320,11 +333,7 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
         }
         case 'send-control': {
             decodeALAdmissionRecord(effect, ['kind', 'msg']);
-            const msg = decodePersistedALMessageValue(effect.msg);
-            const validated = decodeALControlMessage(msg);
-            if (validated.left) {
-                throw new TypeError(validated.left.message);
-            }
+            const msg = decodeALStoredControl(effect.msg);
             return { kind: effect.kind, msg };
         }
         case 'forward-message': {

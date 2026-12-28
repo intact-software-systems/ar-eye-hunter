@@ -1,9 +1,11 @@
 import type {
     ALAckPayload,
+    ALCompletedPendingAck,
     ALControlAcceptance,
     ALNackPayload,
     ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
+import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { resolveExpireAtTimestampWithFallback, toExpireAtTimestampFromNow } from '../../ALStoreRetention.ts';
@@ -14,14 +16,18 @@ import type {
     ALInboundMessageOwner
 } from '../al-inbound-admission-store.ts';
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
-import { acceptALPendingAckPayload, type ALPendingAckTransition } from '../transition-al-pending-ack.ts';
+import { acceptALPendingAckPayload } from '../transition-al-pending-ack.ts';
 import type { AcksControlValue, PendingControlValue } from './al-inbound-control-rows.ts';
 import { toALInboundUpwardControlWork, type ALInboundUpwardControl } from './to-al-inbound-upward-control-work.ts';
+import { validateALInboundAcknowledgement } from './validate-al-inbound-control-admission.ts';
 
 export interface ALInboundControlAdmissionRead {
     readonly namespace: string;
-    /** The acknowledgement as this store received it, stamped with the carrier it arrived on. */
-    readonly ack: ALAckPayload;
+    /**
+     * The acknowledgements one child stated about one message in one control, stamped with the carrier it arrived on:
+     * one or more.
+     */
+    readonly arrived: readonly ALAckPayload[];
     readonly controlOwners: ALInboundControlOwnerIndex;
     readonly owner: ALInboundMessageOwner;
     readonly pending: ALPendingAckSnapshot | undefined;
@@ -34,43 +40,78 @@ export interface ALInboundControlAdmissionRead {
 
 export interface ALInboundControlAdmissionCandidate {
     readonly read: ALInboundControlAdmissionRead;
+    /** Why each refused acknowledgement was refused; the others are admitted without it. */
+    readonly refusals: readonly (readonly ALMessageRejection[])[];
     readonly acks: AcksControlValue;
     readonly pending: PendingControlValue | undefined;
-    /** The controls this admission sends toward the origin: the child ACK it forwards, then its own if it completed. */
+    /** The controls this admission sends toward the origin: the child ACKs it forwards, then its own if it completed. */
     readonly upwardEffects: readonly ALInboundDurableEffectWrite[];
     readonly acceptance: ALControlAcceptance;
     readonly controlExpireAtTimestamp: number;
     readonly pendingExpireAtTimestamp: number;
 }
 
+/** What the acknowledgements judged so far left: the row's state and history, and what goes upward. */
+interface ALInboundAcknowledgementFold {
+    readonly pending: ALPendingAckSnapshot | undefined;
+    readonly acks: readonly ALAckPayload[];
+    readonly forwarded: readonly ALAckPayload[];
+    readonly completed: ALCompletedPendingAck | undefined;
+    readonly refusals: readonly (readonly ALMessageRejection[])[];
+}
+
 export function computeALInboundControlAdmission(
     read: ALInboundControlAdmissionRead,
     retention: NormalizedALRuntimeStoreRetentionConfig
 ): ALInboundControlAdmissionCandidate {
-    const retainedAcks = read.acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1));
-    const acks = [...retainedAcks, read.ack];
-    const transition = acceptALPendingAckPayload({
-        current: read.pending,
-        acks: read.acks,
-        nacks: read.nacks,
-        ack: read.ack
-    });
-    const completed = transition.completed;
+    const { pending, acks, forwarded, completed, refusals } = read.arrived.reduce(
+        (fold, ack) => foldAcknowledgement(read, fold, ack),
+        {
+            pending: read.pending,
+            acks: read.acks,
+            forwarded: [],
+            completed: undefined,
+            refusals: []
+        } as ALInboundAcknowledgementFold
+    );
     return {
         read,
+        refusals,
         acks: { kind: 'acks', values: acks },
-        pending: transition.pending === undefined ? undefined : { kind: 'pending', value: transition.pending },
-        upwardEffects: computeUpwardAcknowledgementWork(read, transition, retention),
+        pending: pending === undefined ? undefined : { kind: 'pending', value: pending },
+        upwardEffects: computeUpwardAcknowledgementWork(read, { pending, forwarded, completed }, retention),
         acceptance: {
             handled: true,
             completedPendingAcks: completed ? [completed] : []
         },
         controlExpireAtTimestamp: toExpireAtTimestampFromNow(retention.controlHistoryTtlMs, read.nowMs),
         pendingExpireAtTimestamp: resolveExpireAtTimestampWithFallback(
-            transition.pending?.expireAtTimestamp,
+            pending?.expireAtTimestamp,
             retention.controlPendingTtlMs,
             read.nowMs
         )
+    };
+}
+
+/** One acknowledgement judged against what those before it left, as if each had come alone. */
+function foldAcknowledgement(
+    read: ALInboundControlAdmissionRead,
+    fold: ALInboundAcknowledgementFold,
+    ack: ALAckPayload
+): ALInboundAcknowledgementFold {
+    const { pending, acks } = fold;
+    const issues = validateALInboundAcknowledgement({ ack, pending, acks, nacks: read.nacks, owner: read.owner });
+    if (issues.length > 0) {
+        return { ...fold, refusals: [...fold.refusals, issues] };
+    }
+    const transition = acceptALPendingAckPayload({ current: pending, acks, nacks: read.nacks, ack });
+    const forwards = transition.relayedRecipientPeerIds.length > 0 || transition.relayedOutsidePeerIds.length > 0;
+    return {
+        ...fold,
+        pending: transition.pending,
+        acks: [...acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1)), ack],
+        forwarded: forwards ? [...fold.forwarded, ack] : fold.forwarded,
+        completed: transition.completed ?? fold.completed
     };
 }
 
@@ -78,15 +119,16 @@ export function computeALInboundControlAdmission(
 export function toALInboundControlCommitBundle(
     candidate: ALInboundControlAdmissionCandidate
 ): ALInboundCommitBundle {
-    const { ack, owner } = candidate.read;
+    const { arrived: [first], owner } = candidate.read;
+    const msgId = first!.ackedMsgId;
     return {
         admissionExpiresAtMs: null,
         senderId: owner.senderId,
-        observations: toALInboundControlObservations(ack.ackedMsgId, candidate.read),
+        observations: toALInboundControlObservations(msgId, candidate.read),
         mutations: [
             {
                 kind: 'set-control-acks',
-                msgId: ack.ackedMsgId,
+                msgId,
                 senderId: owner.senderId,
                 value: candidate.acks,
                 expireAtTimestamp: candidate.controlExpireAtTimestamp
@@ -94,7 +136,7 @@ export function toALInboundControlCommitBundle(
             // A candidate without a row never validates: an acknowledgement is admitted only against its row.
             ...(candidate.pending === undefined ? [] : [{
                 kind: 'set-control-pending' as const,
-                msgId: ack.ackedMsgId,
+                msgId,
                 senderId: owner.senderId,
                 value: candidate.pending,
                 expireAtTimestamp: candidate.pendingExpireAtTimestamp
@@ -133,31 +175,29 @@ export function toALInboundControlObservations(
 }
 
 /**
- * The relay forwards the child's ACK when it relays a recipient or records one outside, the hop-end that implies its
- * `not-subscribed` NACK; the two never coincide. Then its own terminal ACK once its row completed (D40).
+ * The relay forwards a child's ACK when it relays a recipient or records one outside, the hop-end that implies its
+ * `not-subscribed` NACK; the two never coincide. All it forwards of one control goes in one work row, then its own
+ * terminal ACK, which it signs, in another once its row completed (D40).
  */
 function computeUpwardAcknowledgementWork(
     read: ALInboundControlAdmissionRead,
-    transition: ALPendingAckTransition,
+    { pending, forwarded, completed }: Pick<ALInboundAcknowledgementFold, 'pending' | 'forwarded' | 'completed'>,
     retention: NormalizedALRuntimeStoreRetentionConfig
 ): readonly ALInboundDurableEffectWrite[] {
-    const pending = transition.pending;
     if (pending === undefined) {
         return [];
     }
-    const forwards = transition.relayedRecipientPeerIds.length > 0 || transition.relayedOutsidePeerIds.length > 0;
+    const { ackedMsgId, toPeerId } = read.arrived[0]!;
     const controls: readonly ALInboundUpwardControl[] = [
-        ...(forwards ? [{ kind: 'forwarded' as const, control: { type: 'ack' as const, payload: read.ack } }] : []),
-        ...(transition.completed === undefined
-            ? []
-            : [{ kind: 'own-ack' as const, status: transition.completed.status }])
+        ...(forwarded.length === 0 ? [] : [{ kind: 'forwarded-acks' as const, acks: forwarded }]),
+        ...(completed === undefined ? [] : [{ kind: 'own-ack' as const, status: completed.status }])
     ];
     return toALInboundUpwardControlWork(
         {
             namespace: read.namespace,
-            msgId: read.ack.ackedMsgId,
+            msgId: ackedMsgId,
             owner: read.owner,
-            relayPeerId: read.ack.toPeerId,
+            relayPeerId: toPeerId,
             pending,
             nowMs: read.nowMs,
             controlMsgId: read.controlMsgId,

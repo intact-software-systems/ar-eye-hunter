@@ -410,7 +410,7 @@ describe('inbound control admission', () => {
         const candidate = computeALInboundControlAdmission({
             traceId: 'trace-al-inbound-control-admission',
             namespace: 'inbound',
-            ack: toAck('leaf', 'leaf'),
+            arrived: [toAck('leaf', 'leaf')],
             controlOwners: TRACKED_CONTROL_OWNERS,
             owner: {
                 msgId: message.id.msgId,
@@ -490,7 +490,7 @@ describe('inbound control admission', () => {
             computeALInboundControlAdmission({
                 traceId: 'trace-al-inbound-control-admission',
                 namespace: 'inbound',
-                ack,
+                arrived: [ack],
                 controlOwners: TRACKED_CONTROL_OWNERS,
                 owner: {
                     msgId: message.id.msgId,
@@ -524,7 +524,7 @@ describe('inbound control admission', () => {
         const candidate = computeALInboundControlAdmission({
             traceId: 'trace-al-inbound-control-admission',
             namespace: 'inbound',
-            ack: toTestALAckPayload({
+            arrived: [toTestALAckPayload({
                 ackedMsgId: message.id.msgId,
                 originPeerId: message.id.senderId,
                 logicalRecipientPeerId: 'leaf',
@@ -533,7 +533,7 @@ describe('inbound control admission', () => {
                 status: 'delivered',
                 observedAtEpochMs: nowMs,
                 carrier: 'rtc'
-            }),
+            })],
             controlOwners: TRACKED_CONTROL_OWNERS,
             owner: {
                 msgId: message.id.msgId,
@@ -568,48 +568,51 @@ describe('inbound control admission', () => {
 
     it('names the origin of its own ACK from its message-owner row, and refuses a child control that claims another', () => {
         const nowMs = 1_800_000_000_000;
-        const candidate = computeALInboundControlAdmission({
-            traceId: 'trace-al-inbound-control-admission',
-            namespace: 'inbound',
-            ack: toTestALAckPayload({
-                ackedMsgId: message.id.msgId,
-                originPeerId: 'B',
-                logicalRecipientPeerId: 'receiver',
-                fromPeerId: 'receiver',
-                toPeerId: 'self',
-                status: 'delivered',
-                observedAtEpochMs: nowMs,
-                carrier: 'ws'
-            }),
-            controlOwners: TRACKED_CONTROL_OWNERS,
-            owner: {
-                msgId: message.id.msgId,
-                senderId: message.id.senderId,
-                source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-                supersedenceKey: null,
-                deliveredLocally: true
-            },
-            pending: {
-                toPeerId: message.id.senderId,
-                status: 'subtree-complete',
-                localReady: true,
-                expectedFromPeerIds: ['receiver'],
-                ackedFromPeerIds: [],
-                outsideAudiencePeerIds: [],
-                carrier: 'ws'
-            },
-            acks: [],
-            nacks: [],
-            nowMs,
-            controlMsgId: 'control'
-        }, normalizeALRuntimeStoreRetention());
+        const computeFor = (originPeerId: string) =>
+            computeALInboundControlAdmission({
+                traceId: 'trace-al-inbound-control-admission',
+                namespace: 'inbound',
+                arrived: [toTestALAckPayload({
+                    ackedMsgId: message.id.msgId,
+                    originPeerId,
+                    logicalRecipientPeerId: 'receiver',
+                    fromPeerId: 'receiver',
+                    toPeerId: 'self',
+                    status: 'delivered',
+                    observedAtEpochMs: nowMs,
+                    carrier: 'ws'
+                })],
+                controlOwners: TRACKED_CONTROL_OWNERS,
+                owner: {
+                    msgId: message.id.msgId,
+                    senderId: message.id.senderId,
+                    source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
+                    supersedenceKey: null,
+                    deliveredLocally: true
+                },
+                pending: {
+                    toPeerId: message.id.senderId,
+                    status: 'subtree-complete',
+                    localReady: true,
+                    expectedFromPeerIds: ['receiver'],
+                    ackedFromPeerIds: [],
+                    outsideAudiencePeerIds: [],
+                    carrier: 'ws'
+                },
+                acks: [],
+                nacks: [],
+                nowMs,
+                controlMsgId: 'control'
+            }, normalizeALRuntimeStoreRetention());
 
-        const upstream = candidate.upwardEffects.map((effect) =>
+        const upstream = computeFor(message.id.senderId).upwardEffects.map((effect) =>
             effect.payload.kind === 'send-control' ? parseALControlMessage(effect.payload.msg) : undefined
         );
         expect(upstream.map((control) => control?.type === 'ack' ? control.payload.originPeerId : undefined))
-            .toEqual(['B', message.id.senderId]);
-        expect(validateALInboundControlAdmission(candidate).map((issue) => issue.message))
+            .toEqual([message.id.senderId, message.id.senderId]);
+        const claiming = computeFor('B');
+        expect(claiming.upwardEffects).toEqual([]);
+        expect(validateALInboundControlAdmission(claiming).map((issue) => issue.message))
             .toContain('Inbound acknowledgement names another origin than the message it acknowledges');
     });
 
@@ -619,7 +622,7 @@ describe('inbound control admission', () => {
         const candidate = computeALInboundControlAdmission({
             traceId: 'trace-al-inbound-control-admission',
             namespace: 'inbound',
-            ack: toTestALAckPayload({
+            arrived: [toTestALAckPayload({
                 ackedMsgId: message.id.msgId,
                 originPeerId: message.id.senderId,
                 logicalRecipientPeerId: 'stranger',
@@ -628,7 +631,7 @@ describe('inbound control admission', () => {
                 status: 'delivered',
                 observedAtEpochMs: nowMs,
                 carrier: 'ws'
-            }),
+            })],
             controlOwners: { ambiguous: false, values: [{ peerId: 'stranger', senderId: message.id.senderId }] },
             owner: {
                 msgId: message.id.msgId,
@@ -700,7 +703,7 @@ describe('the relay\'s statement rule (S8ii-R1)', () => {
         return computeALInboundControlAdmission({
             traceId: 'trace-al-inbound-control-admission',
             namespace: 'inbound',
-            ack,
+            arrived: [ack],
             controlOwners: TRACKED_CONTROL_OWNERS,
             owner: {
                 msgId: message.id.msgId,
@@ -798,7 +801,7 @@ function admitRelayAcknowledgements(
         const candidate = computeALInboundControlAdmission({
             traceId: 'trace-al-inbound-control-admission',
             namespace: 'inbound',
-            ack: { ...ack, toPeerId: row.selfPeerId },
+            arrived: [{ ...ack, toPeerId: row.selfPeerId }],
             controlOwners: TRACKED_CONTROL_OWNERS,
             owner: toRelayArrivalOwner(row),
             pending,

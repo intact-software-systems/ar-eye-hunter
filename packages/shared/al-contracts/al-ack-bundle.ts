@@ -4,7 +4,12 @@ import { Either } from '../resilience/Either.ts';
 import type { ALMessage } from './al-contract.ts';
 import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from './al-control-type-ids.ts';
 import { decodeALAckBundlePayload } from './al-control-value-codec.ts';
-import { newALAckControlMessage, parseALControlMessage, type ALAckPayload } from './al-control.ts';
+import {
+    decodeALControlMessage,
+    newALAckControlMessage,
+    parseALControlMessage,
+    type ALAckPayload
+} from './al-control.ts';
 import type { ALMessageRejection } from './al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from './al-message-resource-limits.ts';
 
@@ -12,33 +17,79 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from './al-message-resource-limits.ts';
 export type ALBundledAck = Pick<ALAckPayload, 'logicalRecipientPeerId' | 'status' | 'observedAtEpochMs' | 'proof'>;
 
 /**
- * Several ACKs of one message that one peer sends one neighbour over RTC, in one frame. The envelope names both peers,
- * and each ACK is rebuilt where the frame arrives, so no rule about ACKs knows of it.
+ * Several ACKs of one message that one peer sends one neighbour over RTC, in one frame. The envelope names both peers.
+ * A relay admits the ACKs of a frame in one step (`decodeALAcks`), a lone ACK as a bundle of one.
  */
 export interface ALAckBundlePayload extends Pick<ALAckPayload, 'ackedMsgId' | 'originPeerId'> {
     readonly confirmations: readonly ALBundledAck[];
 }
 
-interface ALAckToSend {
-    readonly msg: ALMessage;
-    readonly ack: ALAckPayload;
+interface ToALAckMessagesInput {
+    readonly id: ALMessage['id'];
+    /** Of one message, from one peer to one neighbour, over RTC when they are several; never none. */
+    readonly acks: readonly ALAckPayload[];
 }
 
 /** The controls to send, with the RTC ACKs of one message to one neighbour in one frame, in the place of their first. */
 export function toALAckBundles(controls: readonly ALMessage[]): readonly ALMessage[] {
-    const groups = new Map<string, ALMessage[]>();
+    const groups = new Map<string, { readonly msgs: ALMessage[]; readonly acks: ALAckPayload[]; }>();
     for (const msg of controls) {
-        const ack = readRtcAck(msg);
-        const key = ack === undefined
+        const acks = readRtcAcks(msg);
+        const [first] = acks;
+        const key = first === undefined
             ? JSON.stringify([msg.id.msgId])
-            : JSON.stringify([ack.fromPeerId, ack.toPeerId, ack.originPeerId, ack.ackedMsgId]);
-        groups.set(key, [...groups.get(key) ?? [], msg]);
+            : JSON.stringify([first.fromPeerId, first.toPeerId, first.originPeerId, first.ackedMsgId]);
+        const group = groups.get(key) ?? { msgs: [], acks: [] };
+        group.msgs.push(msg);
+        group.acks.push(...acks);
+        groups.set(key, group);
     }
-    return [...groups.values()].flatMap(toFrames);
+    return [...groups.values()].flatMap(({ msgs, acks }) =>
+        msgs.length === 1 ? msgs : toALAckMessages({ id: { ...msgs[0]!.id, msgId: toFrameId(msgs) }, acks })
+    );
+}
+
+/** One message for all the ACKs, or halves of them while that one would pass a limit; a lone one in its own form. */
+export function toALAckMessages({ id, acks }: ToALAckMessagesInput): readonly ALMessage[] {
+    if (acks.length === 1) {
+        return [newALAckControlMessage(id, acks[0]!)];
+    }
+    const bundle = toBundle(id, acks);
+    if (
+        acks.length <= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries &&
+        computeUtf8ByteLength(bundle.payload.resource) <= AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
+    ) {
+        return [bundle];
+    }
+    const half = Math.ceil(acks.length / 2);
+    return [
+        ...toALAckMessages({ id: { ...id, msgId: `${id.msgId}:0` }, acks: acks.slice(0, half) }),
+        ...toALAckMessages({ id: { ...id, msgId: `${id.msgId}:1` }, acks: acks.slice(half) })
+    ];
+}
+
+/** The ACKs an ACK message states, a lone one as a bundle of one; any other message is refused `unsupported`. */
+export function decodeALAcks(msg: ALMessage): Either<ALMessageRejection, readonly ALAckPayload[]> {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        return decodeALBundledAcks(msg);
+    }
+    return decodeALControlMessage(msg).fold<Either<ALMessageRejection, readonly ALAckPayload[]>>(
+        (rejection) => Either.ofLeft(rejection),
+        (control) =>
+            control.type === 'ack'
+                ? Either.ofRight([control.payload])
+                : Either.ofLeft({ code: 'unsupported', message: 'AL control states no acknowledgement' })
+    );
 }
 
 /** The ACKs of one bundle, each as its peer would have sent it alone. */
 export function decodeALAckBundle(msg: ALMessage): Either<ALMessageRejection, readonly ALMessage[]> {
+    return decodeALBundledAcks(msg).mapRight((acks) =>
+        acks.map((ack, index) => newALAckControlMessage({ ...msg.id, msgId: `${msg.id.msgId}:${index}` }, ack))
+    );
+}
+
+function decodeALBundledAcks(msg: ALMessage): Either<ALMessageRejection, readonly ALAckPayload[]> {
     try {
         if (msg.targets?.mode !== 'unicast') {
             throw new TypeError('ACK bundle is addressed to no single receiver');
@@ -46,16 +97,14 @@ export function decodeALAckBundle(msg: ALMessage): Either<ALMessageRejection, re
         const { toPeerId } = msg.targets;
         const { ackedMsgId, originPeerId, confirmations } = decodeALAckBundlePayload(JSON.parse(msg.payload.resource));
         return Either.ofRight(
-            confirmations.map((confirmation, index) =>
-                newALAckControlMessage({ ...msg.id, msgId: `${msg.id.msgId}:${index}` }, {
-                    ...confirmation,
-                    ackedMsgId,
-                    originPeerId,
-                    fromPeerId: msg.id.senderId,
-                    toPeerId,
-                    carrier: 'rtc'
-                })
-            )
+            confirmations.map((confirmation) => ({
+                ...confirmation,
+                ackedMsgId,
+                originPeerId,
+                fromPeerId: msg.id.senderId,
+                toPeerId,
+                carrier: 'rtc'
+            }))
         );
     }
     catch (error) {
@@ -66,47 +115,35 @@ export function decodeALAckBundle(msg: ALMessage): Either<ALMessageRejection, re
     }
 }
 
-function readRtcAck(msg: ALMessage): ALAckPayload | undefined {
-    if (msg.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
-        return undefined;
+function readRtcAcks(msg: ALMessage): readonly ALAckPayload[] {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        return decodeALBundledAcks(msg).right ?? [];
     }
-    const control = parseALControlMessage(msg);
-    return control?.type === 'ack' && control.payload.carrier === 'rtc' ? control.payload : undefined;
+    const control = msg.payload.typeId === AL_CONTROL_ACK_TYPE_ID ? parseALControlMessage(msg) : undefined;
+    return control?.type === 'ack' && control.payload.carrier === 'rtc' ? [control.payload] : [];
 }
 
-/** One frame for the whole group, or halves of it while that one would pass a limit. */
-function toFrames(group: readonly ALMessage[]): readonly ALMessage[] {
-    if (group.length === 1) {
-        return group;
-    }
-    const acks = group.map((msg) => ({ msg, ack: readRtcAck(msg)! }));
-    const bundle = toBundle(acks);
-    if (
-        group.length <= AL_MESSAGE_RESOURCE_LIMITS.collectionEntries &&
-        computeUtf8ByteLength(bundle.payload.resource) <= AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
-    ) {
-        return [bundle];
-    }
-    const half = Math.ceil(group.length / 2);
-    return [...toFrames(group.slice(0, half)), ...toFrames(group.slice(half))];
+/** Named by the messages in it, so handing the same ones over again names the same frame. */
+function toFrameId(msgs: readonly ALMessage[]): string {
+    return `acks:${fnv1a64(JSON.stringify(msgs.map(({ id }) => id.msgId)))}`;
 }
 
-/** Named by the ACKs in it, so handing the same ones over again names the same frame. */
-function toBundle(acks: readonly ALAckToSend[]): ALMessage {
-    const { msg, ack: { ackedMsgId, originPeerId } } = acks[0]!;
+function toBundle(id: ALMessage['id'], acks: readonly ALAckPayload[]): ALMessage {
+    const [first] = acks;
+    const { ackedMsgId, originPeerId } = first!;
     const payload: ALAckBundlePayload = {
         ackedMsgId,
         originPeerId,
-        confirmations: acks.map(({ ack: { logicalRecipientPeerId, status, observedAtEpochMs, proof } }) => ({
+        confirmations: acks.map(({ logicalRecipientPeerId, status, observedAtEpochMs, proof }) => ({
             logicalRecipientPeerId,
             status,
             observedAtEpochMs,
             proof
         }))
     };
+    const lone = newALAckControlMessage(id, first!);
     return {
-        ...msg,
-        id: { ...msg.id, msgId: `acks:${fnv1a64(JSON.stringify(acks.map((each) => each.msg.id.msgId)))}` },
-        payload: { ...msg.payload, typeId: AL_CONTROL_ACK_BUNDLE_TYPE_ID, resource: JSON.stringify(payload) }
+        ...lone,
+        payload: { ...lone.payload, typeId: AL_CONTROL_ACK_BUNDLE_TYPE_ID, resource: JSON.stringify(payload) }
     };
 }
