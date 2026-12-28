@@ -31,6 +31,7 @@ const controllerDirectory = path.join(repoRoot, 'scripts/hosted-rallar/controlle
 const helperScriptPath = path.join(controllerDirectory, 'rallar-api-prod-profile.sh');
 const statusScriptPath = path.join(controllerDirectory, '07-status-controller.sh');
 const rolloutScriptPath = path.join(controllerDirectory, '08-rollout-controller.sh');
+const lifecycleScriptPath = path.join(repoRoot, 'packages/tests/hetzner/api-prod-profile-lifecycle.sh');
 const controllerDatabaseUrlPattern = /^postgres:\/\/rallar:[0-9a-f]{64}@127\.0\.0\.1:5432\/rallar_api_v1$/u;
 
 // Every stub appends its argv, and runuser also its stdin and the DATABASE_URL it inherited, to one ordered log.
@@ -395,18 +396,41 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         expect(await readEnvValue(envFile, 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS')).toBe('effective-operator');
     });
 
-    it('executes deploy and rollout lifecycle gates through owned command ports', async (context) => {
+    // Each scenario runs in a container of its own, so a slow runner has the whole limit for every one of them.
+    it.for([
+        'deploy-success',
+        'deploy-initial',
+        'deploy-stop-api-fail',
+        'deploy-still-active',
+        'deploy-configuration-refused',
+        'deploy-migration-fail',
+        'deploy-secret-directory',
+        'deploy-api-on-control-host',
+        'deploy-control-success',
+        'deploy-games-success',
+        'rollout-success',
+        'rollout-metered-preserve',
+        'rollout-configuration-refused',
+        'rollout-install-fail',
+        'rollout-migration-fail',
+        'rollout-secret-directory',
+        'rollout-secret-syntax',
+        'rollout-public-preserve',
+        'rollout-public-missing',
+        'rollout-public-malformed',
+        'rollout-public-mirror',
+        'rollout-public-api-cors',
+        'rollout-public-control-cors',
+        'rollout-public-spa-origin',
+        'rollout-public-syntax'
+    ])('runs the lifecycle scenario %s', { timeout: 30_000 }, async (scenario, context) => {
         const { stdout } = await runOwnedTestProcess(context, {
             executable: 'bash',
-            args: [path.join(repoRoot, 'packages/tests/hetzner/api-prod-profile-lifecycle.sh')],
+            args: [lifecycleScriptPath, scenario],
             options: { cwd: repoRoot }
         });
-        expect(stdout).toContain('deployAndRolloutLifecycle=passed');
-        expect(stdout).toContain('stopFailureFence=passed');
-        expect(stdout).toContain('configPreflight=passed');
-        expect(stdout).toContain('migrationFailureFence=passed');
-        expect(stdout).toContain('publicPreservation=passed');
-    }, 30_000);
+        expect(stdout).toContain(`${scenario}=passed`);
+    });
 
     it('names the lifecycle scenario that failed, with what it printed', async (context) => {
         const stubDirectory = await createStubDirectory(context, {
@@ -414,7 +438,7 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         });
         await expect(runOwnedTestProcess(context, {
             executable: 'bash',
-            args: [path.join(repoRoot, 'packages/tests/hetzner/api-prod-profile-lifecycle.sh')],
+            args: [lifecycleScriptPath, 'deploy-initial'],
             options: { cwd: repoRoot, env: { ...process.env, PATH: `${stubDirectory}/bin:${process.env.PATH}` } }
         })).rejects.toThrow('the last lines of the container\nThe scenario deploy-initial failed.');
     });

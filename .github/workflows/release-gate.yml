@@ -141,8 +141,8 @@ jobs:
         with:
           bun: 'true'
 
-      # Tests start this image; its first download must not count against their time limits.
-      - name: Fetch the PostgreSQL image
+      # Else the first test that starts a container downloads the image within its own limit.
+      - name: Fetch the image of the container tests
         run: docker pull --quiet postgres:16
 
       - name: Run tooling unit tests
