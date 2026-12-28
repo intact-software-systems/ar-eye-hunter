@@ -153,5 +153,5 @@ The figures are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmation
 
 - **IndexedDB again**, B and O at 30 pages. In the first round both ways failed the lowest rate, 14 a second, only because 13 of 14 rounds to less than 95 %. The new round starts at 28 a second, in steps of 14, and compares unrounded counts of confirmations.
 - **How often a frame is parked and its retry cut off**, on the bench: the three dropout rounds with O again, counting every parked control, every retry and every hand-over that did not finish.
-- **The code of set 1 to 4 is `e546972a`.** A later change only touches the retry of a parked control (hand it over again when it was cut off), so those runs are not repeated. The two rounds above run with it.
+- **The code of set 1 to 4 is `e546972a`.** A later change only touches the retry of a parked control (hand it over again when it was cut off), so those runs are not repeated in full. The two rounds above run with it (`29653677`), and to show that nothing moved, so do one more limit at 30 pages from 389 a second up, beside the earlier code, and one round of 15 pages in browsers, 21450.
 - **All three ways have the hand-over to the server as it was before `f52696030` on main**, which now sends only what is missing. That is fair between them, and none of them is today's main.
