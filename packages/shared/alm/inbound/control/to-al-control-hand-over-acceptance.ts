@@ -13,7 +13,7 @@ export function toALControlHandOverAcceptance(
     if (admitted.kind === 'committed') {
         return admitted.acceptance;
     }
-    const isOwnersToSettle = admitted.kind === 'not-handled' ||
+    const isDueUnadmitted = admitted.kind === 'not-handled' ||
         (admitted.kind === 'rejected' && !isALControlIdentityConflict(admitted));
-    return isOwnersToSettle ? { handled: false, completedPendingAcks: [] } : undefined;
+    return isDueUnadmitted ? { handled: false, completedPendingAcks: [] } : undefined;
 }

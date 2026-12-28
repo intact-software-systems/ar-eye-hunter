@@ -64,6 +64,35 @@ describe('inbound control whose outbound store cannot persist it', () => {
         expect(handedOver).toEqual(['control-ack', 'control-ack']);
     });
 
+    it('leaves the hand-over of a replay that its runtime closed on to the next runtime of the store', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        const handedOver: string[] = [];
+        const recordHandOver = async (msg: ALMessage) => {
+            handedOver.push(msg.id.msgId);
+        };
+        const { runtime } = createRuntime(stores, recordHandOver);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementationOnce(async (bundle) => {
+                const committed = await commitBundle(bundle);
+                runtime.dispose();
+                return committed;
+            })
+            .mockImplementation(commitBundle);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
+        expect(handedOver).toEqual([]);
+        vi.setSystemTime(Date.now() + 60_000);
+        await createRuntime(stores, recordHandOver).runtime.ready();
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(handedOver).toEqual(['control-ack']);
+    });
+
     it('hands a parked control over when the relay row it answers is gone by its replay', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         const stores = createDefaultInMemoryALInboundRuntimeStores();

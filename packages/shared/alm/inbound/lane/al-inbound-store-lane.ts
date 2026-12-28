@@ -679,8 +679,8 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * A hand-over that failed or was cut off retries this claim. Its admission is committed by then, so the retry is
-     * refused as admitted before and hands the control over all the same, as an arrival does with a refused one.
+     * A hand-over that failed or was cut off, by this lane's end too, retries this claim. Its admission is committed by
+     * then, so the retry is refused as admitted before and hands the control over all the same, as an arrival does.
      */
     private async replayControl(
         payload: ALInboundPendingControl,
@@ -701,10 +701,10 @@ export class ALInboundStoreLane {
         if (replayed.wroteWork) {
             this.commitWork();
         }
-        if (this.disposed) {
-            return replayed.outcome;
-        }
         const acceptance = toALControlHandOverAcceptance(replayed.admitted);
+        if (this.disposed) {
+            return acceptance === undefined ? replayed.outcome : { status: 'retry' };
+        }
         const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
