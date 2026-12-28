@@ -73,14 +73,14 @@ describe('npm run check:decision-records', () => {
 
     it('lets a new area link the decisions of another one', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/rooms.md': '# Rooms\n\n- [D1](sample/d1-onwards.md#d1) the first\n\n### RM1\n\n- Status: In force\n' });
+        commitFiles(root, { 'docs/decisions/made-up-rooms.md': '# Rooms\n\n- [D1](sample/d1-onwards.md#d1) the first\n\n### RM1\n\n- Status: In force\n' });
 
         expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
     });
 
     it('lets a new area start with several entries in one file', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/rooms.md': '# Rooms\n\n### RM1\n\n- Status: In force\n\n### RM2\n\n- Status: In force\n' });
+        commitFiles(root, { 'docs/decisions/made-up-rooms.md': '# Rooms\n\n### RM1\n\n- Status: In force\n\n### RM2\n\n- Status: In force\n' });
 
         expect(runCheck(root).status).toBe(0);
     });
