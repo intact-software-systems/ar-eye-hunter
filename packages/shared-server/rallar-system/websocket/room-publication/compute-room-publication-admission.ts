@@ -1,8 +1,8 @@
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
-import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { resolveGroupPublicationPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupTopicSubscription } from '@shared/api/group-publication/group-topic-subscriptions.ts';
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { GroupPublicationAuthority } from '../../group-state/group-state-service-contracts.ts';
@@ -46,22 +46,24 @@ export namespace RoomPublicationAdmission {
  * generations (D489). A group that is not active (archived, deleted, expired) holds no effective grant (D485). A
  * `server` topic admits only a listed server producer and reaches every member session on the connection generation
  * its room presence records, while that generation is live. Targeting and the leader receipt only narrow any audience.
+ * `computeAudience` is for a caller whose publications share one audience.
  */
 export function computeRoomPublicationAdmission(
-    input: RoomPublicationAdmission.Input
+    input: RoomPublicationAdmission.Input,
+    computeAudience: typeof computeRoomPublicationAudience = computeRoomPublicationAudience
 ): Either<RoomPublicationAdmission.Refusal, RallarServerWsRoomAudience> {
     const publisher = input.publisher;
     if (publisher.kind === 'session') {
-        const member = input.snapshot.members.find(candidate => candidate.principalId === publisher.principalId);
+        const member = input.snapshot.members.find((candidate) => candidate.principalId === publisher.principalId);
         if (member?.guestLease && roomGuestAccessMode(input.snapshot.group, member, input.nowEpochMs) === 'expired') {
             return Either.ofLeft({ code: 'topic-not-granted', logMessage: 'Guest room access has ended.' });
         }
     }
     if (input.topic.participation === 'members') {
-        return Either.ofRight(computeRoomPublicationAudience(input));
+        return Either.ofRight(computeAudience(input));
     }
     const refusal = resolveRestrictedPublisherRefusal(input, input.topic);
-    return refusal === undefined ? Either.ofRight(computeRoomPublicationAudience(input)) : Either.ofLeft(refusal);
+    return refusal === undefined ? Either.ofRight(computeAudience(input)) : Either.ofLeft(refusal);
 }
 
 /** The subscribe half of the decision, which a dispatch step re-reads for a row the server itself published. */

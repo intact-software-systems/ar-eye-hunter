@@ -22,6 +22,14 @@ export class WsQueueBoxServerTargetResolution {
         return this.#socket.connections.get(connectionId)?.generationId;
     }
 
+    /** The generations of the connections open here that a message to `peerId` is written to. */
+    resolveOpenPeerGenerations(message: ALMessage, peerId: string): readonly string[] {
+        return this.resolvePeerRecipients(peerId, message).flatMap(({ connectionId }) => {
+            const connection = this.#socket.connections.get(connectionId);
+            return connection?.isOpen === true ? [connection.generationId] : [];
+        });
+    }
+
     /** Whether the socket this process holds for a session is open and of the generation a send observed for it. */
     isOpenSessionGeneration(sessionId: string, generationId: string | undefined): boolean {
         const connection = this.#socket.connections.get(sessionId);

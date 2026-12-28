@@ -873,7 +873,8 @@ function createChannel(input: ChannelInput): ChannelFixture {
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        edgeOrder: { declareEdgeOrder: () => {} }
+        edgeOrder: { declareEdgeOrder: () => {} },
+        noneKeptLosses: { declare: () => {} }
     });
     return {
         originalRoom: admission.originalRoom,

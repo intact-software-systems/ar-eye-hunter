@@ -1,9 +1,11 @@
+import { isSameGroupRef } from '../api/api-type-utils.ts';
+import type { GroupRef } from '../api/group-types.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { toStrictAppInboxQueueKey } from '../queuebox/AppQueueIdentity.ts';
 import { isKeysEqual } from '../queuebox/ResourceEntry.ts';
 import { Either } from '../resilience/Either.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
-import type { ALMessage } from './al-contract.ts';
+import { readALTargetGroupRef, type ALMessage } from './al-contract.ts';
 import {
     AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
@@ -54,7 +56,8 @@ export type ALNackReason =
     | 'no-publish-grant'
     | 'not-subscribed'
     | 'before-entry'
-    | 'identity-conflict';
+    | 'identity-conflict'
+    | 'none-kept';
 export type ALRepairReason = 'missing-seq' | 'retransmit' | 'resync';
 
 /** `proof: null`: no recipient signature; the carrier's admission authenticates this control's sender. */
@@ -74,6 +77,25 @@ export interface ALAckPayload {
     readonly status: ALAckStatus;
     readonly observedAtEpochMs: number;
     readonly proof: SignatureProof | null;
+}
+
+/** An origin whose values of the channel the NACK's sender keeps none of. */
+export interface ALNackRefusedOrigin {
+    readonly peerId: string;
+    /**
+     * How long after its deadline the newest refused value came, `AL_NONE_KEPT_MAX_LATE_MS` at most. The receiver measured it and
+     * no one can check it: a member of the room can state a false figure, about its own copies only.
+     */
+    readonly lateByMs: number;
+}
+
+/** The room, topic and type of the refused values: what the server judges a `none-kept` NACK by, as it kept nothing of them. */
+export interface ALNackRefusedChannel {
+    readonly groupRef: GroupRef;
+    readonly topicId: string;
+    readonly typeId: string;
+    /** Each once, `AL_MESSAGE_RESOURCE_LIMITS.collectionEntries` at most. The server hands each a NACK that names it alone. */
+    readonly origins: readonly [ALNackRefusedOrigin, ...ALNackRefusedOrigin[]];
 }
 
 /** `originPeerId`: the refused message's sender, checked against the owner row at a relay and at the origin as an ACK's is. */
@@ -97,6 +119,8 @@ export interface ALNackPayload {
      */
     readonly relayHopsLeft?: number;
     readonly serverSnapshotVersion?: number;
+    /** Present exactly on a `none-kept`. It names a channel and no single value, so its `msgId` is its own. */
+    readonly refusedChannel?: ALNackRefusedChannel;
     readonly proof: SignatureProof | null;
 }
 
@@ -370,6 +394,8 @@ interface ALControlAddress {
     /** The sender the payload names; a server control names none, since its server stays anonymous. */
     readonly senderPeerId: string | undefined;
     readonly toPeerId: string;
+    /** The room a `none-kept` NACK is addressed in; undefined for every other control. */
+    readonly groupRef: GroupRef | undefined;
 }
 
 const AL_CONTROL_TYPE_IDS: Readonly<Record<ALParsedControlMessage['type'], string>> = {
@@ -385,7 +411,11 @@ function computeALControlMessage(input: ALControlMessageInput): ALMessage {
     return {
         id: input.id,
         route: toALControlRoute(address),
-        targets: { mode: 'unicast', toPeerId: address.toPeerId },
+        targets: {
+            mode: 'unicast',
+            toPeerId: address.toPeerId,
+            ...(address.groupRef === undefined ? {} : { groupRef: address.groupRef })
+        },
         qos: {
             delivery: { algo: 'best-effort' },
             durability: { algo: 'volatile' },
@@ -405,21 +435,30 @@ function toALControlAddress(control: ALParsedControlMessage): ALControlAddress {
             return {
                 referencedMsgId: control.payload.ackedMsgId,
                 senderPeerId: control.payload.fromPeerId,
-                toPeerId: control.payload.toPeerId
+                toPeerId: control.payload.toPeerId,
+                groupRef: undefined
             };
         case 'nack':
+            return {
+                referencedMsgId: control.payload.msgId,
+                senderPeerId: control.payload.fromPeerId,
+                toPeerId: control.payload.toPeerId,
+                groupRef: control.payload.refusedChannel?.groupRef
+            };
         case 'repair':
             return {
                 referencedMsgId: control.payload.msgId,
                 senderPeerId: control.payload.fromPeerId,
-                toPeerId: control.payload.toPeerId
+                toPeerId: control.payload.toPeerId,
+                groupRef: undefined
             };
         case 'receipt':
         case 'ordering-report':
             return {
                 referencedMsgId: control.payload.msgId,
                 senderPeerId: undefined,
-                toPeerId: control.payload.originPeerId
+                toPeerId: control.payload.originPeerId,
+                groupRef: undefined
             };
     }
 }
@@ -432,6 +471,13 @@ function validateControlEnvelope(msg: ALMessage, control: ALParsedControlMessage
     }
     if (msg.targets?.mode !== 'unicast' || address.toPeerId !== msg.targets.toPeerId) {
         issues.push('Control payload receiver does not match its unicast target');
+    }
+    const targetGroupRef = readALTargetGroupRef(msg);
+    if (
+        address.groupRef !== undefined &&
+        (targetGroupRef === undefined || !isSameGroupRef(targetGroupRef, address.groupRef))
+    ) {
+        issues.push('Control payload room does not match its unicast target');
     }
     if (!isKeysEqual(msg.route, toALControlRoute(address))) {
         issues.push('Control route does not match its payload identities');

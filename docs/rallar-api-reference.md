@@ -1838,6 +1838,78 @@ per opportunity, it does not promise delivered history. When the connect
 closes or the session ends, each staged value ends `failed` with
 `failure: { kind: 'skipped', reason: 'disposed' }`.
 
+**A player that keeps none of the values.** A live value asks for no receipt, so
+its handle reads `transport-accepted` also when every copy reached a far player
+too late and was refused there as expired. `onNoneKept`, optional and on a
+`live` channel only (`$.onNoneKept` `unsupported` on another purpose,
+`invalid-none-kept-handler` when it is no function), hears of that. The
+lifetime itself is the `ttlMs` of each send: a channel definition has none.
+
+```ts
+let ttlMs = 250;
+let from = ttlMs;
+let changedAtMs = 0;
+const poses = rallar.messages.room<Pose>({
+    topicId: 'room.live',
+    typeId: 'pose',
+    purpose: 'live',
+    access: 'members',
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    onNoneKept: ({ lateByMs }) => {
+        // Reports within a second of a change count from the lifetime before it, so the largest decides and they do not add up.
+        if (Date.now() - changedAtMs > 1_000) {
+            from = ttlMs;
+        }
+        // 50 ms are the margin, and nothing older than 1 s is worth showing here.
+        const neededMs = Math.min(from + lateByMs + 50, 1_000);
+        if (neededMs > ttlMs) {
+            ttlMs = neededMs;
+            changedAtMs = Date.now();
+        }
+    }
+});
+await poses.send(pose, { resourceId: 'avatar', ttlMs });
+```
+
+It is called when the player `peerId` tells this page that it kept nothing of
+the channel for 3 s and refused at least three values as expired. While that lasts it tells again after at least 30 s and
+at most 60 s, at random, and later if its turns are taken. `lateByMs` is how far past its deadline the newest
+refused value came, by the clock that refused it, at most 60 000.
+
+- **The largest hole: over `rtc`, and on the RTC leg of `rtc-with-ws-fallback`,
+  a player behind a relay that drops the expired copy sees nothing and reports
+  nothing.** In recorded sessions with 350 ms between players and a lifetime of
+  250 ms that was 60 of the 100 lost pairs.
+- **It tells of losses only and never of a recovery; silence means nothing.** So
+  do not mark a player as too far and wait for the mark to clear.
+- **`lateByMs` is for the one value it names.** Another value or another player can need more: add a
+  margin, and lengthen again at a later report. Any player of the room can state a
+  false figure, about its own copies only, so keep a limit of your own.
+- **The example never shortens the lifetime again,** and it has one lifetime for
+  all. One player that is far, or that lies, makes older values visible to
+  everybody, up to the limit you set.
+- **Reports that take longer than a second can add up.** From about 450 ms one way, or with
+  values waiting in a queue, the example can lengthen further than needed, up to its limit.
+- **What a longer `ttlMs` helps.** It helps with distance over `ws`, at the price
+  of showing older values. If the figure is large or grows, the values wait in a queue: send less.
+  Over `rtc` at a long distance a longer lifetime may not help. The default of
+  1,000 ms already covers 350 ms between players over `ws`, so an app that sets no
+  `ttlMs` has nothing to stretch there.
+- **A player reports once a second at most, whatever it lost.** One report is for
+  one channel and names up to 256 senders that the player lost on it, so a second
+  channel, or more senders, wait for the next second.
+- **A sender is told of ten players at once, and of ten a second after that.**
+  The server drops what is over, and those it drops report again after 30 to 60 s.
+- The report goes over `ws` whatever carried the values, and can be lost. The
+  server hands it on only between two sessions of the room the values were sent
+  in, on a granted topic only from a session that may receive it, and only to a
+  sender connected to the same API process. Values sent without a room are not reported.
+- The latest callback declared for a topic and type stands, for every room; a
+  declaration without one changes nothing, and what it throws is logged. Rallar
+  Game's live channel (`livePublication`) cannot declare it today.
+
+What it does not cover is on the [limits page](./rallar-alm-limits.md#carriers).
+
 The session holds at most 64 streams, 1 000 staged values and 4 MiB of staged
 envelopes across its live channels (`AL_PUBLICATION_STAGE_LIMITS`), counted
 after the value's own stream drops what it displaces, so a value that displaces

@@ -16,7 +16,12 @@ import type { ALInboundAdmissionRead, ALInboundCommitBundle, ALInboundPlanner } 
 import { toALInboundMessageWithDeadline } from './al-inbound-message-deadline.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId, type ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
-import { computeALInboundPlanningObservations, type ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
+import {
+    computeALInboundPlanningObservations,
+    toALInboundKeptValueCode,
+    type ALInboundArrivalPlanningObservations,
+    type ALInboundDuplicateCause
+} from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
@@ -56,13 +61,6 @@ const REPLAY_LOST_EVERY_WRITE: ALInboundMessageAdmission.ReplayResult = {
 
 /** One replay attempt's answer: `conflict` when its write lost, so the next attempt asks its authority and reads again. */
 type ALInboundReplayAttempt = ALInboundMessageAdmission.ReplayResult | 'conflict';
-
-/** A message past its deadline, found before its write or by the write itself: nothing was written for it. */
-const ATTEMPT_EXPIRED: ALInboundMessageAdmission.Attempt = {
-    kind: 'completed',
-    acceptance: { kind: 'not-admitted', reason: 'expired' },
-    wroteWork: false
-};
 
 export namespace ALInboundMessageAdmission {
     export interface Dependencies extends
@@ -136,7 +134,7 @@ interface ALInboundAttemptDecision {
     readonly read: ALInboundAdmissionRead;
     readonly plan: ALMessageHandlingPlan;
     readonly deadline: number;
-    readonly duplicateCause: ALInboundDuplicateCause | undefined;
+    readonly observations: ALInboundArrivalPlanningObservations;
 }
 
 interface ALInboundAttemptRouting {
@@ -188,7 +186,7 @@ export class ALInboundMessageAdmission {
         const deadline = resolveALMessageExpireAtMs(admitted, plan.effective) ??
             nowMs + read.retention.durableEffectTtlMs;
         if (deadline <= this.dependencies.clock.nowMs()) {
-            return Either.ofRight(ATTEMPT_EXPIRED);
+            return Either.ofRight(toExpiredAttempt(observations));
         }
         const ordering = read.observations.ordering;
         if (ordering?.unreadable === true) {
@@ -203,7 +201,7 @@ export class ALInboundMessageAdmission {
             read,
             plan,
             deadline,
-            duplicateCause: observations.duplicateCause
+            observations
         });
     }
 
@@ -270,7 +268,7 @@ export class ALInboundMessageAdmission {
         );
         const status = await this.dependencies.admissionStore.commitBundle(signed);
         if (status === 'expired') {
-            return Either.ofRight(ATTEMPT_EXPIRED);
+            return Either.ofRight(toExpiredAttempt(decision.observations));
         }
         if (status === 'conflict') {
             return Either.ofRight({
@@ -282,7 +280,7 @@ export class ALInboundMessageAdmission {
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
             kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
+            acceptance: toAdmissionAcceptance(plan, decision.observations.duplicateCause),
             wroteWork: signed.durableEffects.length > 0
         });
     }
@@ -513,6 +511,18 @@ function toPendingAdmission(
     source: ALInboundMessageRuntime.Source
 ): ALInboundPendingAdmission {
     return { kind: 'admit-message', msg: toALInboundMessageWithDeadline(msg, deadline), source };
+}
+
+/**
+ * A message past its deadline, found before its write or by the write itself: nothing was written for it. Its plan does
+ * not say whether its value was kept, since a carrier's plan can refuse a late copy for its proof.
+ */
+function toExpiredAttempt(observations: ALInboundArrivalPlanningObservations): ALInboundMessageAdmission.Attempt {
+    return {
+        kind: 'completed',
+        acceptance: { kind: 'not-admitted', reason: 'expired', ...toALInboundKeptValueCode(observations) },
+        wroteWork: false
+    };
 }
 
 function toAdmissionAcceptance(

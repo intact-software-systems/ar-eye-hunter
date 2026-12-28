@@ -16,6 +16,7 @@ import {
     type ALMessagePlanningObservations,
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
+import { readALNoneKeptReport, type ALNoneKeptReport } from '../al-contracts/none-kept/read-al-none-kept-report.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
@@ -35,6 +36,7 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import { ALNoneKeptReporter } from '../alm/inbound/none-kept/al-none-kept-reporter.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import {
     AL_SESSION_NO_APP_HAND_OVERS,
@@ -72,6 +74,7 @@ import { NonRetryableException } from '../queuebox/resource-inbox/create-default
 import type { ResourceInboxResilience } from '../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { ResourceEntry } from '../queuebox/ResourceEntry.ts';
 import { Either } from '../resilience/Either.ts';
+import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
 import {
     createPassThroughWebSocketSubmissionReadinessFaultPort,
     type WebSocketSubmissionReadinessFaultPort
@@ -215,6 +218,8 @@ export namespace WsQueueBoxClientService {
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
         readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         readonly appHandOvers: ALSessionAppHandOvers;
+        /** Runs the turns of this session's none-kept reports. */
+        readonly schedule: Timers['schedule'];
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly reconnect: ReconnectOptions;
     }
@@ -238,6 +243,8 @@ export class WsQueueBoxClientService {
     private readonly onAnyInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
 
     private readonly inboundRuntime: ALInboundMessageRuntime;
+    private readonly noneKeptReporter: ALNoneKeptReporter;
+    private onNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     /** The messages `enqueueHandedOverIfAbsent` is admitting now: each is planned at stage `hand-over`. */
     private readonly handedOverMsgIds = new Set<string>();
@@ -259,6 +266,13 @@ export class WsQueueBoxClientService {
         this.dependencies = dependencies;
         this.reconnectOwner = new WsClientReconnect(dependencies);
         this.outboundRuntime = this.createOutboundRuntime(dependencies.outboundRuntime);
+        this.noneKeptReporter = new ALNoneKeptReporter({
+            selfPeerId: this.sessionId,
+            timers: { nowMs: () => dependencies.inboundRuntime.workClock.nowMs(), schedule: dependencies.schedule },
+            newControlId: dependencies.inboundRuntime.effectPreparation.newControlId,
+            random: dependencies.inboundRuntime.random,
+            send: (report) => this.sendLive(report) === 'sent'
+        });
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
     }
 
@@ -334,6 +348,7 @@ export class WsQueueBoxClientService {
                 onResyncRequired: this.dependencies.onResyncRequired,
                 onOrderingSkip: this.dependencies.onOrderingSkip,
                 appHandOvers: this.dependencies.appHandOvers,
+                onDataAdmission: (msg, admission) => this.recordDataAdmission(msg, admission),
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -484,6 +499,20 @@ export class WsQueueBoxClientService {
         return this.onAnyInboxMessageCallbacks.delete(id);
     }
 
+    /** The latest listener stands. It hears each receiver that says it keeps none of this session's live values. */
+    onNoneKeptDo(listener: (report: ALNoneKeptReport) => void): WsQueueBoxClientService {
+        this.onNoneKept = listener;
+        return this;
+    }
+
+    /**
+     * What another carrier's inbound runtime of this session decided about a data message: a copy may arrive over
+     * either, so one reporter judges both, and reports over this socket.
+     */
+    recordDataAdmission(msg: ALMessage, admission: ALInboundMessageRuntime.Admission): void {
+        this.noneKeptReporter.recordAdmission(msg, admission);
+    }
+
     readHealth(): WsQueueBoxClientService.Health {
         const readyStateCode = this.socket.ws?.readyState;
         return {
@@ -508,6 +537,7 @@ export class WsQueueBoxClientService {
 
     async close(code?: number, reason?: string): Promise<void> {
         this.closed = true;
+        this.noneKeptReporter.dispose();
         this.disableReconnect();
         const disposals = [this.outboundRuntime.dispose(), this.inboundRuntime.dispose()];
         const failures: Error[] = [];
@@ -570,6 +600,12 @@ export class WsQueueBoxClientService {
         const message = decoded.right!;
         if (message.id.senderId === this.sessionId) {
             return Either.ofRight({ kind: 'duplicate', cause: 'own-echo' });
+        }
+        // Never admitted: it is no receipt's, and nothing about a live value is kept to count it in.
+        const noneKeptReport = readALNoneKeptReport(message);
+        if (noneKeptReport?.toPeerId === this.sessionId) {
+            this.onNoneKept?.(noneKeptReport);
+            return Either.ofRight({ kind: 'control', handled: this.onNoneKept !== undefined });
         }
         return await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' });
     }
@@ -885,6 +921,7 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS,
+        schedule: createDefaultTimers().schedule,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
     });

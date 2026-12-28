@@ -20,12 +20,14 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import type { ALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from '../../connection/browser-server-clock-fixture.ts';
@@ -78,6 +80,8 @@ export interface EdgeOrderPage {
      * acknowledges when it admits a message, so a test can say this before it delivers the message to that page.
      */
     acknowledge(carrier: ALDeliveryCarrier, message: ALMessage): void;
+    /** The server hands this page a receiver's `none-kept` report over its socket. */
+    hearNoneKept(report: ALNoneKeptReport): void;
     /** The carrier settles a message this page sent `superseded`: a newer one replaced it before it left. */
     supersede(carrier: ALDeliveryCarrier, message: ALMessage): void;
     /** The connect goes away: what the lifecycle composition runs at detach, then the end of the connect's clock. */
@@ -103,6 +107,8 @@ export interface EdgeOrderPage {
 export interface EdgeOrderPageInput {
     readonly sessionId: string;
     readonly maxPayloadBytes?: number;
+    /** The engine a live channel's values are paced on; a page that sends none needs none. */
+    readonly queueEngine?: InboxOutboxEngine;
 }
 
 export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
@@ -122,10 +128,12 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         readWorkEpochMs: () => connect.clock.readWorkEpochMs(),
         close: async (reason) => await connect.clock.close(reason)
     };
+    let hearNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: input.sessionId },
         serverTime,
         middleware: {
+            ...(input.queueEngine === undefined ? {} : { qboxEngine: input.queueEngine }),
             rtcRxStreamer: { enqueueOutboxIfAbsent: admit('rtc') },
             webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') },
             wsTopicPolicy: {
@@ -133,6 +141,11 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
             }
         }
     });
+    const { webSocketQueueBox } = context.middleware;
+    webSocketQueueBox.onNoneKeptDo = (listener) => {
+        hearNoneKept = listener;
+        return webSocketQueueBox;
+    };
     const rtcCallbacks = new Map<string, Parameters<typeof context.middleware.rtcRxStreamer.onInboxMessageDo>[1]>();
     vi.mocked(context.middleware.rtcRxStreamer.onInboxMessageDo).mockImplementation((typeId, callback) => {
         rtcCallbacks.set(typeId, callback);
@@ -254,6 +267,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 complete: true,
                 traceId: message.id.traceId
             }),
+        hearNoneKept: (report) => hearNoneKept?.(report),
         supersede: (carrier, message) =>
             settlementEpoch.settlements[carrier]({
                 kind: 'superseded',

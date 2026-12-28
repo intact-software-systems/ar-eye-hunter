@@ -1,17 +1,19 @@
+import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 /** Unscoped acknowledgments derive their authority from the room message they answer. */
 export class RoomGuestDeliveryControls {
     private readonly deliveredOrigins = new Map<string, string>();
     private readonly submittedOrigins = new Map<string, string>();
     private readonly serverPeerId: string;
-    private readonly sessionId: string;
+    private readonly guest: RoomGuestRequest;
 
-    constructor(serverPeerId: string, sessionId: string) {
+    constructor(serverPeerId: string, guest: RoomGuestRequest) {
         this.serverPeerId = serverPeerId;
-        this.sessionId = sessionId;
+        this.guest = guest;
     }
 
     permits(frame: ALMessage, direction: 'inbound' | 'outbound'): boolean {
@@ -19,13 +21,20 @@ export class RoomGuestDeliveryControls {
         if (!control) {
             return false;
         }
-        const own = this.sessionId;
+        const own = this.guest.sessionId;
         if (control.type === 'receipt' || control.type === 'ordering-report') {
             return direction === 'outbound' && frame.id.senderId === this.serverPeerId &&
                 control.payload.originPeerId === own && this.submittedOrigins.has(control.payload.msgId);
         }
         const msgId = control.type === 'ack' ? control.payload.ackedMsgId : control.payload.msgId;
         const body = control.payload;
+        // It names its room itself and answers a live value, which no socket remembers.
+        if ('refusedChannel' in body && body.refusedChannel !== undefined) {
+            return isSameGroupRef(body.refusedChannel.groupRef, this.guest.roomRef) &&
+                (direction === 'inbound'
+                    ? frame.id.senderId === own && body.fromPeerId === own
+                    : body.toPeerId === own);
+        }
         if (direction === 'inbound') {
             const origin = this.deliveredOrigins.get(msgId);
             return origin !== undefined && frame.id.senderId === own && body.fromPeerId === own &&
