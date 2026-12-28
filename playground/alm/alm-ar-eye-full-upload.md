@@ -1,11 +1,12 @@
 # AR Eye Hunter: fewer positions only while the director's upload is full
 
-**Build neither of the two changes tried here for pages that keep up; for a busy device it is open** (D1445). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
+**Build neither of the two changes tried here, for a busy device either** (D1445). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
 "Build and measure". This is the measurement. The code of the trial is not in the repository.
 
 - **Sending half as often while the upload is full** helps at 1.25 Mbit/s, gains nothing over today at 1.0, and at 0.75 it is about 43 points worse than today: 38 % of the director's position frames arrive within a second, not 81 %.
 - **Not sending the director's own position twice** was thought to be free. It is not: at 1.0 Mbit/s 48 % arrive in time, not 77 %, and a player who joins late sees the director 2.6 s after the other guest on average, today at once.
-- **A busy device is another case, and open.** On a machine over 90 % busy, where the pages send a fifth fewer frames, today's way fell to 32 % at 1.0 Mbit/s, and sending half as often, always, reached 95 %. See [On a busy machine the comparison turns](#on-a-busy-machine-the-comparison-turns).
+- **A busy device was measured in a second round,** see [AR Eye Hunter: a busy device with a full upload](alm-ar-eye-busy-device.md). None of the ways is to be built there either: sending less helps clearly at 1.25 Mbit/s only, is 25 to 55 points worse than today at 0.75, and makes the picture worse at every upload.
+- **What this first round got wrong:** it concluded from a few runs with painting pages that on a busy machine the comparison turns. Painting had slowed the players who watch too. See [Painting pages](#painting-pages).
 - **The lead for later:** an old position frame should not hold up a newer one. See [Where a frame waits](#where-a-frame-waits-on-paper-only).
 
 It follows #1413, a trial that is not merged: there a sender moves to the server path for a minute while a link is full, the "server path hold". Its way R changes AR Eye Hunter instead and sends half the position frames on every network. The figures of every run are in [`alm-ar-eye-full-upload-values.csv`](alm-ar-eye-full-upload-values.csv).
@@ -112,7 +113,7 @@ at 1.0 Mbit/s were known by then. Both rows run after the series, five repeats e
 
 ## Results
 
-**Neither part is to be built as it is for pages that keep up.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 43 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
+**Neither part is to be built as it is.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 43 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
 
 165 runs on 27 and 28 December 2026: 160 counted, five per row and way, and the five of the first LARGE, void because they proved nothing. None failed, and none was over the limit of 85 % (busiest run 76 % on average). The tables can be recomputed from the values file, see [The values](#the-values).
 An independent check of the first 155 runs wrote its own scripts from the raw files and came to the same figures; where it found a row that proved nothing, the row was run again. LARGE2 and SHORT2 are such repeats, see [What the check found](#what-the-check-found).
@@ -176,6 +177,7 @@ The share of the director's frames that went out over the server instead of the 
 |        | D   | 12 %            | 82 %                       | 47 %                           |
 |        | F   | 2 %             | 100 %                      | 92 %                           |
 
+- **"Over the peer links" includes the frames that one player was never sent,** see [the second round](alm-ar-eye-busy-device.md#frames-that-were-sent-to-one-player-only).
 - **A clogged peer link is the worst place for a frame.** It waits there in order behind older ones. Over the server a frame goes up once for all players and compressed to about a twelfth of its size, and it does not wait in the page's own send queue.
 - **Today's surplus pushes the links so far over the limit that most frames take the server path.** Who sends somewhat less stays just below that limit, on the clogged links. So there is a valley: a little less is worse, and only much less, below what the upload carries, is better.
   F passes the valley at 1.25 Mbit/s and lands in it at 0.75. The figures support this for the frames at 1.0 Mbit/s (about 24 of the 30 points between A and D). It is observed, nobody forced a frame onto a path, and at 1.25 Mbit/s A and D have equal frames in time in spite of different shares.
@@ -188,7 +190,7 @@ D is the simplest part and it fails too. What it saves on a good network is abou
 - For the late joiner alone, the smallest repair would be to keep sending the position on the fast lane once a second. It would not repair the full upload.
 - For the full upload the smallest repair is not to remove the second send. A form that sends it only while the upload is full would save bytes only where there are enough, for more code. It is not proposed.
 
-### On a busy machine the comparison turns
+### Painting pages
 
 The comparison of the server path hold (#1413) had way R at 96 % at 1.0 Mbit/s and today's way at 31 %. Here they had 74 and 77 %. So 24 extra runs, three each, that count for no rule. Frames in time, and what the director offered:
 
@@ -205,10 +207,11 @@ The comparison of the server path hold (#1413) had way R at 96 % at 1.0 Mbit/s a
 
 - **Painting makes the large difference, not the newer state of `main`.** It loads the machine to over 90 %, the pages run slower, and the director sends 11 % (R) to 20 % (today) fewer frames. Without painting the older base was 10 to 14 points lower; three runs each do not explain that.
 - **R stands on the edge at 1.0 Mbit/s,** which is 125 kB/s. Over its 17 runs, 113 to 118 kB/s gave 92 to 100 % in time and 124 to 125 kB/s gave 51 to 75 % (correlation -0.81). Between them it scatters, 70 to 93 %, and over the 11 runs without painting the correlation is -0.74. So its 96 % holds only below the full rate. #1413 says so too since 28 December.
-- **Today's way did worse on the busy machine.** With painting 38 % of its frames went over the server, without 79 %. That fits the valley above. Whether the lower rate or the load itself did it was not separated.
-  #1413 calculates that today's way would do worse at the full rate; at 1.0 Mbit/s these runs show the opposite, at 1.25 they are about the same (55 against 53 %).
-- **So on a busy device the comparison turns.** At 1.0 Mbit/s with painting, R had 95 % in time and today 32 %, and a position less than 1 s old for 76 % of the time, not 26 %. The director still stood longer under R, 40 % of the time, not 26 %.
-  These runs were over the limit of 85 % at which a run is void here, only three each, at one upload, and D and F were not run that way. A phone that cannot keep the full rate may be such a case; none was measured.
+- **Today's way did worse on the busy machine.** With painting 38 % of its frames went over the server, without 79 %. That fits the valley above. The second round separates the two: the lower rate alone is enough at 1.0 Mbit/s.
+  #1413 calculates that today's way would do worse at the full rate; at 1.0 Mbit/s these runs show the opposite, at 1.25 the first round has 55 against 53 %, and the second round, at the lower rate, 35 to 40 %.
+- **This was first read as "on a busy device the comparison turns", and that was wrong.** With painting R had 95 % in time and today 32 %. But painting loads the whole machine, over the limit of 85 % at which a run is void here, so the players who watch, the server and the simulated network were slowed too, and only one upload was run.
+  With only the director slowed it is 84 against 60 % at 1.0 Mbit/s, and 33 against 83 % at 0.75: see [the second round](alm-ar-eye-busy-device.md).
+- **Rounds differ.** R without painting had 74 % in the counted runs here and 58 % in the second round, in the same cell. Differences of 15 points between rounds are possible.
 
 ### The snapshots, on paper only
 
@@ -250,7 +253,7 @@ No build and no new run; read from the code and from the counted runs. The age i
 
 ### What the check found
 
-- **The row LARGE proved nothing at first.** The bench sent its 60 kB message on a lane that the director no longer uses under F, so nothing went out, in the pilot too. The row was repeated with a repaired helper that records each send (LARGE2). SHORT was repeated with a longer recording, because its end lay outside the first one (SHORT2). These ten runs and the twelve of today's way under "On a busy machine the comparison turns" came after the check. What F costs there: after a pinch of 3 s it sometimes runs a whole minute at half the pace, and the director stands 17 to 19 % of that time (11 to 15 % of the whole recording).
+- **The row LARGE proved nothing at first.** The bench sent its 60 kB message on a lane that the director no longer uses under F, so nothing went out, in the pilot too. The row was repeated with a repaired helper that records each send (LARGE2). SHORT was repeated with a longer recording, because its end lay outside the first one (SHORT2). These ten runs and the twelve of today's way under "Painting pages" came after the check. What F costs there: after a pinch of 3 s it sometimes runs a whole minute at half the pace, and the director stands 17 to 19 % of that time (11 to 15 % of the whole recording).
 - The limit of 1 s for "in time" equals the 1 s queue of the simulated network. With a limit of 0.5 s the gain in rule 1 at 1.0 Mbit/s would not be clear (+8 ± 19). The harm at 0.75 Mbit/s stays at every limit tried.
 - The five differences pair runs that share nothing random, so pairing adds no strength. Five repeats is a small number, and four players scatter widely (A: 38 to 74 %).
 
@@ -265,6 +268,7 @@ An independent review of the code found, beside the late joiner: with only one o
 - **Units.** `frames_`, `events_` and `intents_in_1s`, `fresh`, `stands`, `processor` and `first_by_motion_lane` are percent. `offered_kb_per_s` is what the director's peer links were given, in 1,000 bytes; it is empty for GONE.
 - **Paths.** `due_by_server` and `due_by_peers` count one arrival per frame and player, by the path the frame was sent on; the `in_1s_` columns say how many came in time. `first_by_motion_lane` is the share of the shown positions of the director that came first by the second send, filled for the counted runs of today's way.
   `processor` leaves out the first 5 s of the window. `position_age_ms` is the mean of the medians of the players who watch.
+- **Never sent.** `not_sent_to_a_player` is the percent of the due frames that the director sent to a player by no path. It is empty for GONE and JOIN.
 - **Slower pace.** `slow_from_s` and `slow_to_s` are seconds of the measured window; an empty end means that it lasted to the end of the recording.
 - **JOIN** has only the two times of the newcomer, counted from the click on "Quick Join".
 
@@ -279,7 +283,7 @@ A share by path is the sum of its counts over the five lines. A difference with 
 
 ### Limits
 
-- **Pages that keep up.** The verdict is for pages that keep up. On a machine over 90 % busy today's way did much worse, see [above](#on-a-busy-machine-the-comparison-turns).
+- **Pages that keep up.** This round measured pages at their full rate. For a busy device see [the second round](alm-ar-eye-busy-device.md).
 - **Room size.** Measured with three players, a few rows with four. Two players were not measured, and the code review shows a weakness there. For 5 to 200 players nothing here is evidence: the machine cannot carry them.
 - Pages without painting at 19 frames a second, a server that keeps its data in memory, one machine, 50 ms each way, no loss but in LOSS and from a full queue, no jitter. How well the server path does depends on its compression.
 - A cap that lasts much longer than a minute was not measured. The slower pace ends 60 s after the upload was last judged full, and while it holds the upload often is no longer full. So with a lasting cap F must be expected to return to the full pace for some seconds each minute.
@@ -287,7 +291,8 @@ A share by path is the sum of its counts over the five lines. A difference with 
 
 ### Recommendation
 
-1. **Build neither part for pages that keep up.** Leave the director as it is today.
-2. Before anyone sends less on a slow device, measure one that cannot keep the full rate: there the comparison may turn.
+1. **Build neither part.** The second round finds the same for a busy device. Leave the director as it is today.
+2. Look first at the frames that one player never gets: when only one link is over its limit, the frame goes neither there nor over the server. With today's way that was 4 to 14 % of the due frames at full uploads of 1.0 Mbit/s and more. See [the figures](alm-ar-eye-busy-device.md#frames-that-were-sent-to-one-player-only) and
+   [`plans/active/alm-per-recipient-fallback.md`](../../plans/active/alm-per-recipient-fallback.md).
 3. If the full upload is taken up again, begin with where a frame waits and not with how many are sent: a frame that is older than the next one should not hold it up, and the switch to the server path should not depend on a surplus. That concerns the platform and is a question of its own.
 4. The arena's layout and the old events in every snapshot are the next plain candidate inside the game, with its own rules and runs.
