@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import { hostParty } from './gathering/households.ts';
 import {
     copyInvitation,
     createGameNight,
+    hostGameNight,
     openInvitation
 } from './guest-lobby.ts';
 
@@ -26,6 +28,7 @@ test('a lost creation response keeps the original host, game and tables visible 
     const original = await first;
     const pending = page.getByRole('alert');
     await expect(pending).toContainText(/Battleship.*Alex.*two tables with a computer at Table 2/i);
+    await expect(pending).toContainText(/private/i);
 
     await page.reload();
     await page.getByRole('button', { name: 'Host Game Night' }).click();
@@ -44,6 +47,66 @@ test('a lost creation response keeps the original host, game and tables visible 
     await openInvitation(visitor, await copyInvitation(page));
     await expect(visitor.getByText(/Battleship evening started by Alex/)).toBeVisible();
     await visitor.close();
+});
+
+test('private hosting warns about a pending matched invitation and allows discard after losing party access', async ({ page, browser }) => {
+    test.skip(
+        process.env.TABLE_MATCHMAKING === 'false' || process.env.TABLE_PARTIES === 'false',
+        'Requires party matching'
+    );
+    const other = await browser.newPage();
+    try {
+        await Promise.all([
+            hostParty(page, 'Blue house', '192.0.2.11'),
+            hostParty(other, 'Red house', '192.0.2.12')
+        ]);
+        await page.getByRole('button', { name: 'Find another party' }).click();
+        await expect(page.getByText(/Searching for another party/)).toBeVisible();
+        await other.getByRole('button', { name: 'Find another party' }).click();
+        await page.getByRole('button', { name: 'Host matched Game Night' }).click();
+        await page.getByLabel('Display name').fill('Alex');
+        const creation = '**/guest-events/requests/*';
+        const original = page.waitForRequest(creation);
+        await page.route(creation, (route) => route.abort(), { times: 1 });
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+        await page.getByRole('button', { name: 'Back to library' }).click();
+        await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeVisible();
+
+        await page.evaluate(async ({ store, proof, source }) => {
+            const { browserCredentialStore } = await import(store);
+            const { guestRoomProofKey } = await import(proof);
+            await browserCredentialStore.remove(guestRoomProofKey(source, location.origin) + '.event-access');
+        }, {
+            store: '/@id/@shared-web/browser/auth/browser-credential-store.ts',
+            proof: '/@id/@shared-web/browser/rooms/entry/guest-room-requests.ts',
+            source: (await original).postDataJSON().match.source
+        });
+        const attempts: boolean[] = [];
+        page.on('request', (request) => {
+            if (request.url().includes('/guest-events/requests/')) {
+                attempts.push(Boolean(request.postDataJSON().match));
+            }
+        });
+        await hostGameNight(page, 2);
+        const alert = page.getByRole('alert');
+        await expect(alert).toContainText(/retry.*invite.*matched party/i);
+        await page.getByRole('button', { name: 'Retry' }).click();
+        await expect(alert).toContainText(/could not connect/i);
+        const discard = page.getByRole('button', { name: 'Discard saved request' });
+        await expect(discard).toBeEnabled();
+        await expect(alert).toContainText(/lose access/i);
+        await discard.click();
+        await page.getByLabel('Display name').fill('Bea');
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+        expect(attempts).toEqual([false]);
+        await expect(other.getByRole('button', { name: 'Accept invitation' })).toBeHidden();
+        await other.getByRole('button', { name: 'Cancel search' }).click();
+    }
+    finally {
+        await other.close();
+    }
 });
 
 for (const state of ['cleared', 'replaced']) {

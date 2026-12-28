@@ -31,6 +31,8 @@ interface StockCommand {
 const COMMAND: StockCommand = { warehouse: 'warehouse-1', requestId: 'request-1', quantity: 3, capturedAt: null };
 const TYPE = 'app:inventory:reserve';
 const TRACE_ID = 'trace-public-app-inbox';
+/** Above the queue's 64 KiB for one command. */
+const TOO_LARGE_CHARACTERS = 70_000;
 
 let storage: ResourceInboxTestStorage;
 beforeEach(async () => {
@@ -51,6 +53,36 @@ describe('public application AppInbox', () => {
         const [row] = await storage.sql<{ ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_type_id = 'APP_INBOX'`;
         expect(JSON.parse(row.ri_resource).id.traceId).toBe('trace-public-app-inbox-request');
         expect(harness.traces).toEqual(['trace-public-app-inbox-request']);
+    });
+
+    it.each([
+        ['as it is sent', TOO_LARGE_CHARACTERS, 0],
+        ['once its facts are captured', 0, TOO_LARGE_CHARACTERS]
+    ])('refuses a command too large for the queue %s and stores nothing', async (_moment, sentCharacters, capturedCharacters) => {
+        const { inbox } = createHarness(storage.sql);
+        const operation = registerNote(inbox, 'x'.repeat(capturedCharacters));
+        inbox.start();
+
+        const refused = await operation.enqueue({ command: 'x'.repeat(sentCharacters), traceId: TRACE_ID });
+
+        expect(refused.left).toMatchObject({ code: 'app-inbox-command-too-large', status: 400 });
+        expect(await storage.sql`select ri_row_id from resource_inbox`).toEqual([]);
+    });
+
+    it('stores a command that fills one queue message and refuses the next longer one', async () => {
+        const { inbox } = createHarness(storage.sql);
+        const operation = registerNote(inbox, '');
+        inbox.start();
+        await operation.enqueue({ command: '', traceId: TRACE_ID });
+        const [empty] = await readStoredPayloads();
+        await storage.sql`delete from resource_inbox`;
+        const twoByteCharacters = (64 * 1024 - empty.bytes) / 2;
+        const largest = 'é'.repeat(Math.floor(twoByteCharacters)) + 'x'.repeat(empty.bytes % 2);
+
+        expect((await operation.enqueue({ command: `${largest}x`, traceId: TRACE_ID })).left?.code).toBe('app-inbox-command-too-large');
+        expect((await operation.enqueue({ command: largest, traceId: TRACE_ID })).left).toBeUndefined();
+
+        expect(await readStoredPayloads()).toEqual([{ bytes: 64 * 1024 }]);
     });
 
     it('leaves another application pending until a cold owning worker can replay its captured facts', async () => {
@@ -528,6 +560,30 @@ interface Harness {
     failWrite: boolean;
     failAfterCommit: boolean;
     alwaysConflict: boolean;
+}
+
+function registerNote(inbox: RallarServerAppInbox, capturedText: string) {
+    return inbox.register({
+        type: 'app:inventory:note',
+        decodeEnvelope: ({ data }) => String(data),
+        encodeEnvelope: (note: string) => ({ data: note }),
+        toBinding: () => ({ contextId: 'warehouse-1', resourceId: 'request-1' }),
+        toLogicalCommand: () => 'note',
+        materialize: (note) => note + capturedText,
+        encodeResult: (result: string) => result,
+        decodeResult: String,
+        writeQueuedCommand: async () => {
+            throw new Error('These commands are only admitted');
+        }
+    });
+}
+
+async function readStoredPayloads(): Promise<{ bytes: number; }[]> {
+    return [
+        ...await storage.sql<{ bytes: number; }[]>`
+        select octet_length(ri_resource::jsonb #>> '{payload,resource}')::int as bytes from resource_inbox
+    `
+    ];
 }
 
 function createHarness(

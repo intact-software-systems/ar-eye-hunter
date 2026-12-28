@@ -1193,12 +1193,10 @@ fault that was only read before building its repair.
   leader-rooting or update-failure rebuild and the unconditional mesh rebuild both skip #810's gate), run 09's
   full coverage (22 agents recorded) and a browser-level reproduction, which needs a new spec.
   [run: 43382453664 and 43383760956]
-- The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
-  the whole base and the whole head for its per-file rules. A range that
-  touches a navigation product source also builds the type-checked program at
-  both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
-  maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel. [read in code, not run]
+- The changed-range style check (`scripts/check-changed-repo-style.mjs`) builds the type-checked program of the whole head for
+  a range that touches a navigation product source, and that of the whole base when a navigation finding then looks new. Ruled
+  by the maintainer (2026-11-13): scan base and head in parallel; the other half, scanning the changed files only, is #1477.
+  [read in code, not run]
 - Layout-stamped hops: a frame carries the layout it was planned on, so a receiver can tell a replaced
   layout's frame from an unauthorized one without a time window. Later.
 - The two server re-plan paths without the tree-keeping gate, leader rooting after a failed update and the mesh

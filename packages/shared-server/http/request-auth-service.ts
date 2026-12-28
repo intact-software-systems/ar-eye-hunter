@@ -4,6 +4,9 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 
 const BEARER_PREFIX = 'Bearer ';
 
+/** By request: the client a login check accepted it for. The state quota counts the request by that client. */
+const acceptedClientIds = new WeakMap<object, string>();
+
 export interface ApiAuthCredentialProof {
     readonly accessToken: string;
     readonly clientId: string;
@@ -53,6 +56,15 @@ export function authorizationDenied(
     return new RequestAuthFailure({ kind: 'authorization', code, status: 403, message });
 }
 
+/** Every check that accepts a request's login, an account's or a guest's, records its client here. */
+export function setAcceptedClientId(request: object, clientId: string): void {
+    acceptedClientIds.set(request, clientId);
+}
+
+export function getAcceptedClientId(request: object): string | undefined {
+    return acceptedClientIds.get(request);
+}
+
 export function readApiAuthCredentialProof(request: {
     header(name: string): string | undefined;
 }): ApiAuthCredentialProof | undefined {
@@ -86,6 +98,7 @@ export async function requireApiAuthSession(
         throw unauthorized('Access token does not match x-client-id');
     }
 
+    setAcceptedClientId(request, session.clientId);
     return session;
 }
 
@@ -112,7 +125,7 @@ export function toAuthErrorResponse(
     return context.json({ error: message }, status);
 }
 
-function readBearerToken(authorization?: string): string | undefined {
+export function readBearerToken(authorization?: string): string | undefined {
     if (!authorization?.startsWith(BEARER_PREFIX)) {
         return undefined;
     }

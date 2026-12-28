@@ -1,13 +1,29 @@
 import { readCourtAlertLaunch } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
+import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { scope } from '../table-participants.ts';
 
+export type RoomVisitKind = 'game-night' | 'party';
+
+export type GameNightScreen =
+    | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
+    | { readonly mode: 'pair'; readonly link: string; }
+    | { readonly mode: 'night'; readonly link: string; };
+
+export function readPartyId(value: ApiJsonValue | undefined): string | undefined {
+    return typeof value === 'string' && validateRallarRouteId(value).ok ? value : undefined;
+}
+
 interface Destination {
     readonly gameNight?: string;
+    readonly sourceParty?: string;
+    readonly match?: GuestEventMatch;
     readonly pausedGameNight?: string;
+    readonly pausedParty?: string;
     readonly alert?: CourtAlertMessage;
     readonly library?: boolean;
 }
@@ -17,19 +33,58 @@ interface Destination {
 class GameNightNavigation {
     private readonly browser: Window;
     private current: Destination;
-    private tabOnly?: string;
+    private readonly tabOnly: Record<RoomVisitKind, string | undefined>;
 
     constructor(browser: Window) {
         this.browser = browser;
         this.current = browser.history.state ?? {};
+        this.tabOnly = {
+            'game-night': this.current.pausedGameNight,
+            party: readPartyId(this.current.pausedParty)
+        };
     }
 
     get active() {
         return this.current.gameNight;
     }
 
-    get paused() {
-        return this.current.pausedGameNight;
+    get match() {
+        if (this.current.match !== undefined) {
+            return decodeGuestEventMatch(this.current.match, scope);
+        }
+    }
+
+    get sourceParty() {
+        return this.match?.source.groupId ?? readPartyId(this.current.sourceParty);
+    }
+
+    shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
+        if (this.active || this.current.match) {
+            return { mode: 'night', link: '' };
+        }
+        if (nearbyEnabled && query.has('find')) {
+            return { mode: 'gathering', action: 'find', value: '' };
+        }
+        const groupId = query.get('party');
+        if (partiesEnabled && groupId) {
+            return { mode: 'gathering', action: 'resume', value: groupId };
+        }
+    }
+
+    findNearby() {
+        this.replace({}, '?find');
+    }
+
+    openParty(groupId: string) {
+        this.replace({}, '?party=' + encodeURIComponent(groupId));
+    }
+
+    hostFromParty(source: string | GuestEventMatch) {
+        this.replace(typeof source === 'string' ? { sourceParty: source } : { match: source });
+    }
+
+    getPausedVisit(kind: RoomVisitKind) {
+        return this.tabOnly[kind];
     }
 
     get alert() {
@@ -86,28 +141,30 @@ class GameNightNavigation {
         }
     }
 
-    keepInTab(groupId: string) {
-        this.tabOnly = groupId;
+    keepInTab(kind: RoomVisitKind, groupId: string) {
+        this.tabOnly[kind] = groupId;
     }
 
-    forget(groupId: string) {
-        if (this.tabOnly === groupId) {
-            this.tabOnly = undefined;
+    forget(kind: RoomVisitKind, groupId: string) {
+        if (this.tabOnly[kind] === groupId) {
+            this.tabOnly[kind] = undefined;
         }
-        if (this.active === groupId || this.paused === groupId) {
+        if (kind === 'game-night' && this.active === groupId) {
             this.replace({});
         }
     }
 
     returnToLibrary(keepPlace: boolean) {
-        const pausedGameNight = this.active ? (keepPlace ? this.tabOnly : undefined) : this.paused;
-        this.replace({ library: true, pausedGameNight });
+        if (!keepPlace && this.active === this.tabOnly['game-night']) {
+            this.tabOnly['game-night'] = undefined;
+        }
+        this.replace({ library: true, pausedGameNight: this.tabOnly['game-night'], pausedParty: this.tabOnly.party });
         // A fresh page restores the stored friend login without ending either account.
         this.browser.location.reload();
     }
 
-    private replace(destination: Destination) {
-        this.browser.history.replaceState(destination, '', this.browser.location.pathname);
+    private replace(destination: Destination, search = '') {
+        this.browser.history.replaceState(destination, '', this.browser.location.pathname + search);
         this.current = destination;
     }
 }

@@ -150,7 +150,10 @@ function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
             {busy && pending && <p role="status">Pending {pending.description}…</p>}
             {retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
             {view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
-            <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
+            <p>
+                Your place stays reserved while you’re away. Return from the library
+                {visit.invitationSecret !== null && ' or reopen your invitation'}.
+            </p>
             <button onClick={() => gameNightNavigation.returnToLibrary(true)}>Back to library</button>
         </>
     );

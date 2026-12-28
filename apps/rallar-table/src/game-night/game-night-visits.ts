@@ -5,15 +5,15 @@ import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 
 import { scope } from '../table-participants.ts';
-import { gameNightNavigation } from './game-night-navigation.ts';
+import { gameNightNavigation, type RoomVisitKind } from './game-night-navigation.ts';
 
 const data = createRallarDataFacade({
     manager: new RepositoryManager(),
     resolveScopeKey: () => JSON.stringify([scope.applicationId, scope.workspaceId])
 });
 
-function openVisits() {
-    return data.open<number>('game-night-visits', {
+function openVisits(kind: RoomVisitKind) {
+    return data.open<number>(kind + '-visits', {
         scope: 'app',
         sync: true,
         hydrate: 'eager',
@@ -22,14 +22,14 @@ function openVisits() {
     });
 }
 
-export function useGameNightVisits(enabled: boolean): readonly string[] {
+export function useRoomVisits(enabled: boolean, kind: RoomVisitKind): readonly string[] {
     const [visits, setVisits] = useState<readonly string[]>([]);
     useEffect(() => {
         if (!enabled) {
             return;
         }
         const lifetime = new AbortController();
-        void openVisits().then((store) => {
+        void openVisits(kind).then((store) => {
             if (lifetime.signal.aborted) {
                 return;
             }
@@ -41,8 +41,8 @@ export function useGameNightVisits(enabled: boolean): readonly string[] {
             // Keep the tab's own paused lobby available when device storage cannot open.
         });
         return () => lifetime.abort();
-    }, [enabled]);
-    const paused = gameNightNavigation.paused;
+    }, [enabled, kind]);
+    const paused = gameNightNavigation.getPausedVisit(kind);
     if (!enabled) {
         return [];
     }
@@ -54,23 +54,23 @@ function toRecentVisits(store: RallarDataStore<number>) {
         .sort(([, a], [, b]) => b - a).map(([id]) => id);
 }
 
-export async function writeGameNightVisit(groupId: string, visitedAt: number) {
+export async function writeRoomVisit(kind: RoomVisitKind, groupId: string, visitedAt: number) {
     try {
-        await (await openVisits()).set(groupId, visitedAt);
+        await (await openVisits(kind)).set(groupId, visitedAt);
     }
     catch {
         // A quota failure must not prevent an admitted guest from playing in this tab.
-        gameNightNavigation.keepInTab(groupId);
+        gameNightNavigation.keepInTab(kind, groupId);
     }
 }
 
-export async function forgetGameNightVisit(groupId: string) {
-    gameNightNavigation.forget(groupId);
+export async function forgetRoomVisit(kind: RoomVisitKind, groupId: string) {
+    gameNightNavigation.forget(kind, groupId);
     try {
-        await (await openVisits()).delete(groupId);
+        await (await openVisits(kind)).delete(groupId);
     }
     catch {
-        // A stale shortcut still requires a valid guest grant before the event opens.
+        // A stale shortcut still requires a valid guest grant before a room opens.
     }
 }
 

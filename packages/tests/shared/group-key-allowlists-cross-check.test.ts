@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { validatePersistedGroupPresenceSession } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group-presence.ts';
 import { validatePersistedGroup } from '@shared-server/rallar-system/group-state/persistence/validate-persisted-group.ts';
-import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
+import { validateAuthoritativeGroupEventPage, validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { createTestGroup } from '../create-test-group.ts';
@@ -13,8 +13,8 @@ import {
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { RFC_7517_PRIVATE_D, RFC_7517_PUBLICATION_KEY } from './api/group-presence/group-presence-publication-key-fixtures.ts';
 
-// The aggregate's four key allowlists are hand-maintained and compiler-blind
-// (two module-private GROUP_KEYS, STORED_GROUP_KEYS, the OpenAPI required
+// The aggregate's three key allowlists are hand-maintained and compiler-blind
+// (the shared GROUP_KEYS, STORED_GROUP_KEYS, the OpenAPI required
 // block). `createTestGroup` is annotated `Group`, so a new required field is
 // a compile error here — and driving that compile-complete group through all
 // three validators makes each list's drift a test failure in this file:
@@ -30,6 +30,11 @@ describe('group key allowlists against keyof Group', () => {
     it('accepts a compile-complete group through the authoritative snapshot list', () => {
         const snapshot = createGroupSnapshotFixture({ ...ref, sessionIds: ['alice'] });
         expect(() => validateAuthoritativeGroupSnapshot(snapshot, ref)).not.toThrow();
+    });
+
+    it('rejects an event page whose first unexpected key is empty', () => {
+        const page = { events: [], hasMore: false, '': 0, rogue: 1 };
+        expect(() => validateAuthoritativeGroupEventPage(page, ref)).toThrow('GroupEventPage has unexpected');
     });
 
     it('accepts a compile-complete group through the delta list', () => {

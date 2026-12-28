@@ -115,6 +115,54 @@ After deployment reopen from the Home Screen. Confirm **Resume Game Night**
 restores the same guest, check an outstanding alert, and verify **Turn off alerts**
 still works. Rebuild without the relevant override to resume offering the feature.
 
+## Gather two parties
+
+Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The local API
+accepts `TABLE_PARTIES=true`. On a deployed API, enable temporary room creation explicitly
+for `rallar-table`, including a return window covering the evening. Enable guest events
+and `RALLAR_EVENT_INVITATION_SCOPES_JSON` for the `rallar-table` / `default` scope.
+The local API uses six places per room and a four-hour lifetime and return window for parties.
+
+For **Find nearby**, also enable `VITE_TABLE_NEARBY=true` and configure
+[trusted API ingress](../../apps/api-v1/src/configuration/README.md) for this scope. A
+shared network exit is a hint. Anyone on that exit might see your public label. Use a
+temporary label and check each applicant's code before approval. Private links work
+independently. For one gathering, simply advertise an existing Game Night.
+
+1. At each house, choose **Host party**. Share a party link privately or select **Show nearby**.
+   Members at that house use **Find nearby** and request approval.
+2. One host chooses **Host Game Night** inside the party, creates the game and selects
+   **Invite another party**. Send the pairing link privately to the second host.
+3. Open it on the second host's phone, check the party and select **Offer party**.
+   Compare the displayed code with the first host. The first host confirms the invitation
+   and the second host accepts. This reserves no seats.
+4. Each member chooses **Join Game Night** or **Stay in party**. Return through **Back to
+   library** and **Resume party**. A change of roster or organizer requires fresh consent.
+
+The organizers retain independent control of their own parties. The Game Night organizer
+manages its lobby and tables. A game still uses the Table referee. For the pre-rollout
+check see [two households](field-test.md#connect-two-households).
+
+### Find an opponent
+
+To enable public matching for parties, also set `VITE_TABLE_MATCHMAKING=true` and start
+the local API with `TABLE_MATCHMAKING=true`. In deployment use the
+[platform settings](../api-v1/src/configuration/README.md) with strict reads, application
+`rallar-table`, activity `checkers`, capacity 6 and court capacities `[2, 2]`. The local API
+and host form use the layout in `src/game-night/table-layout.ts`. Omit the activity and
+disable the switch to pause new searches. Existing visits and private invitations still work.
+
+The hosts choose **Find another party**. The earlier host selects **Host matched Game Night**
+and **Create**. The second host can decline or accept. Each guest chooses whether to play.
+Select **Play next** to face a player from the other party. To move an offer, open the
+**Transfer link** on a new device and enter the separate code before the seat expires.
+Keep both private. No invitation link is needed between the two parties.
+
+Exercise the browser flow with discovery disabled using
+`TABLE_NEARBY=false npm --workspace rallar-table run test:browser -- game-night/evening.spec.ts`.
+The Playwright fixtures enable matching by default. Set `TABLE_MATCHMAKING=false` to verify
+the private route independently.
+
 ## Game Night pilot
 
 Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.

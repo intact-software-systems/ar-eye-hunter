@@ -1,4 +1,5 @@
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
+import type { PlainJsonRecord } from '../../repository/compare-plain-json.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -8,15 +9,22 @@ import {
     requireString
 } from '../exact-object-decoding.ts';
 import type { GroupRef } from '../group-types.ts';
+import { decodeMatchSide } from '../matchmaking/match-side.ts';
 import { decodePartyRef } from '../parties/party-request.ts';
 import type { PartyRef } from '../parties/party.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { isGuestInvitationVerifier, isRoomGuestAccess, type RoomGuestAccess } from '../room-guests/invitation.ts';
+import {
+    isGuestInvitationVerifier,
+    isRoomGuestAccess,
+    type RoomGuestAccess
+} from '../room-guests/invitation.ts';
 import type { RoomEvent } from './room-event.ts';
 
 export const invitationStates = ['pairing', 'offered', 'pending', 'accepted', 'declined', 'revoked'] as const;
 
 export interface EventInvitationView {
+    /** Present only when the hosts authorized this activity through matchmaking. */
+    readonly matchedActivity?: string;
     readonly invitationId: string;
     readonly status: typeof invitationStates[number];
     readonly side: 'sender' | 'recipient';
@@ -72,19 +80,45 @@ export function decodeEventInvitationId(input: unknown): string {
 }
 
 /** The private binding survives replacement invitations until the event ends. */
-export function decodeGuestClaims(value: unknown, guestHosted: boolean): RoomEvent.GuestClaim[] {
-    if (!guestHosted || !Array.isArray(value) || !value.length) {
+export function decodeGuestClaims(
+    event: PlainJsonRecord
+): Pick<RoomEvent, 'guestClaims' | 'opposingInvitationId' | 'matchedActivity'> {
+    const { guestClaims, opposingInvitationId, matchedActivity, guestHosted, organizerId } = event;
+    if (opposingInvitationId === undefined && matchedActivity !== undefined) {
+        throw new TypeError('A matched activity requires an opposing invitation.');
+    }
+    if (guestClaims === undefined && opposingInvitationId === undefined) {
+        return {};
+    }
+    if (!guestHosted || !Array.isArray(guestClaims) || !guestClaims.length) {
         throw new TypeError('Inconsistent event guest claims.');
     }
-    const claims = value.map((entry) => {
+    const opposing = opposingInvitationId !== undefined;
+    const fields = opposing ? ['claim', 'principalId', 'matchSide'] : ['claim', 'principalId'];
+    const claims = guestClaims.map((entry) => {
         const row = requireRecord(entry, 'Event guest claim');
-        requireExactKeys(row, ['claim', 'principalId'], 'Event guest claim');
-        return { claim: decodeEventInvitationId(row.claim), principalId: assertValidRallarRouteId(row.principalId) };
+        requireExactKeys(row, fields, 'Event guest claim');
+        return {
+            claim: decodeEventInvitationId(row.claim),
+            principalId: assertValidRallarRouteId(row.principalId),
+            ...(opposing && { matchSide: decodeMatchSide(row.matchSide) })
+        };
     });
     if (new Set(claims.map((row) => row.claim)).size !== claims.length) {
         throw new TypeError('Duplicate event guest claim.');
     }
-    return claims;
+    if (!opposing) {
+        return { guestClaims: claims };
+    }
+    const principals = new Set(claims.map((row) => row.principalId));
+    if (principals.size !== claims.length || !claims.some((row) => row.principalId === organizerId)) {
+        throw new TypeError('An opposing event requires one side per guest including the organizer.');
+    }
+    return {
+        guestClaims: claims,
+        opposingInvitationId: decodeEventInvitationId(opposingInvitationId),
+        matchedActivity: assertValidRallarRouteId(matchedActivity)
+    };
 }
 
 export function decodeEventDecision(input: unknown): EventInvitationDecision {
@@ -144,7 +178,7 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
     if (input === null) {
         return null;
     }
-    const view = requireRecord(input, 'Invitation');
+    const { matchedActivity, ...view } = requireRecord(input, 'Invitation');
     requireExactKeys(view, invitationViewFields, 'Invitation');
     const { leader, counterpart, matchingCode, title, available, placesNeeded, admitted } = view;
     const { observedAtEpochMs, expiresAtEpochMs } = view;
@@ -167,6 +201,7 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
     }
     return {
         invitationId: decodeEventInvitationId(view.invitationId),
+        ...(matchedActivity !== undefined && { matchedActivity: assertValidRallarRouteId(matchedActivity) }),
         status: requireOneOf(view.status, invitationStates, 'Invitation status'),
         side: requireOneOf(view.side, ['sender', 'recipient'], 'Side'),
         leader,

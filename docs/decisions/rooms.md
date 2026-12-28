@@ -1,11 +1,18 @@
 # Rooms
 
-| Decision    | Title                                           | Status   |
-| ----------- | ----------------------------------------------- | -------- |
-| [RM1](#rm1) | Discovery is a temporary view of a private room | In force |
-| [RM2](#rm2) | Guest consent belongs to group membership       | In force |
-| [RM3](#rm3) | A shared destination has one consent decision   | In force |
-| [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
+| Decision      | Title                                           | Status   |
+| ------------- | ----------------------------------------------- | -------- |
+| [RM1](#rm1)   | Discovery is a temporary view of a private room | In force |
+| [RM2](#rm2)   | Guest consent belongs to group membership       | In force |
+| [RM3](#rm3)   | A shared destination has one consent decision   | In force |
+| [RM4](#rm4)   | Commit before the earliest admission deadline   | In force |
+| [RM5](#rm5)   | Match two whole parties in the existing pool    | In force |
+| [RM6](#rm6)   | Each matched member carries their own side      | In force |
+| [RM7](#rm7)   | One guest manager reserves one whole gathering  | In force |
+| [RM8](#rm8)   | A live proposal authorizes one pending invite   | In force |
+| [RM9](#rm9)   | Opposing players take individual seats          | In force |
+| [RM10](#rm10) | The match selects the activity                  | In force |
+| [RM11](#rm11) | Only assigned players can re-enter a team match | In force |
 
 ### RM1
 
@@ -95,3 +102,140 @@
   `packages/tests/shared-server/rallar-system/nearby/nearby-admission-races.test.ts`,
   `packages/tests/shared-server/rallar-system/room-events/invitations/invitation-consent.test.ts`
 - Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), deadline review.
+
+### RM5
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can one application offer ordinary matchmaking and equal opposing parties?
+- Options: Change the seat count, maintain separate pools or retain the choice in each party binding.
+- Decision: An application allows specific roster sizes through `opposingPartySizes`. The leader
+  requests `opponents: true` on a party search. Bind that choice to the current roster. Pair the
+  earliest compatible distinct parties of equal size in the existing scoped queue. Keep their
+  searches out of ordinary seat filling through policy changes. Disabling a size refuses new
+  starts while pending searches can still cancel or expire and proposals can finish.
+- Reason, as the plan states it: An exact seat total also allows a full party on its own or
+  opponents assembled from solo players. Changing that total would change party capacity.
+- Code and tests: `packages/shared/api/matchmaking/matchmaking-policy.ts`,
+  `packages/shared-server/rallar-system/matchmaking/compute-matchmaking-search.ts`,
+  `packages/tests/shared-server/rallar-system/matchmaking/party-matchmaking.test.ts`,
+  `packages/tests/shared-server/rallar-system/parties/party-matchmaking-service.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM6
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Where can a game recover opponents after the account starts its next search?
+- Options: Retain party pointers, attach both rosters to the group or store a side on the admitted member.
+- Decision: Derive the match-local side from the selected party binding. Show it at confirmation
+  and assign it to the member through trusted cohort admission. Preserve that member's side through
+  subsequent lifecycle writes. The game reads the authorized roster. A later party edit affects
+  only future matches.
+- Reason, as the tests show: The latest matchmaking view changes on a new search. Existing
+  membership visibility limits which player records the reader may see. Keeping the assignment on
+  each member avoids a second roster visible in the group's aggregate fields.
+- Code and tests: `packages/shared-server/rallar-system/matchmaking/matchmaking-party-search.ts`,
+  `packages/shared-server/rallar-system/group-state/mutation/membership/read-new-group-cohort-admission.ts`,
+  `packages/tests/shared-server/rallar-system/parties/party-matchmaking-service.test.ts`,
+  `apps/api-v1/test/matchmaking/matchmaking-integration.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM7
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How do temporary parties of different sizes find an opponent without guest accounts?
+- Options: Queue every guest separately, add a guest queue or let the current manager enter one
+  existing search with an authoritative roster term.
+- Decision: Give the current manager one ticket in the application and workspace pool. Use a
+  scoped room credential and the same manager, roster, session, invitation slot and expiry checks
+  used for private sharing. The server resolves an activity to an exact capacity and court layout.
+  Pair the oldest compatible sources that fit together. Never use network proximity. Expiry and
+  cancellation release the proposal without entering anyone. The host must still choose to host.
+- Reason, as the tests show: Two managers can recover a 3+2 proposal while keeping the other
+  gathering's room, names and credentials private. Existing room-access invalidations and deadline
+  reads suffice for private updates. Account confirmation can never admit this pair.
+- Code and tests: `packages/shared-server/rallar-system/matchmaking/event-match-authority.ts`,
+  `packages/shared-server/rallar-system/room-events/invitations/read-event-invitation.ts`,
+  `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM8
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What authorizes a pending invitation between strangers?
+- Options: Exchange a pairing secret, grant general entry to the lobby or consume one live proposal
+  when its designated manager creates the event.
+- Decision: The guest creation request proves control of the source session and binds the destination
+  organizer credential. Recheck both managers, roster terms, slots, format and proposal deadline.
+  One AppInbox commit settles the match, creates the lobby and courts and publishes a pending
+  invitation. The receiving manager accepts before the proposal expires. Existing invitation claims
+  then govern voluntary entry. Only the organizer starts in the lobby. Keep the side in each
+  private event claim. The lobby rejects generic entry, advertising and fresh pairing.
+- Reason, as the tests show: Concurrent retries recover one lobby. A changed recipient or wrong
+  layout fails before creation. A member may stay home. Revocation stops new claims and preserves
+  existing admissions under RM3. The original event idle and close deadlines bound abandoned rooms.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/matched-event.ts`,
+  `packages/shared-server/rallar-system/room-events/temporary-event-service.ts`,
+  `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM9
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can an event rotate opponents without splitting or exposing either gathering?
+- Options: Preassign permanent pairs, run a separate queue per side or constrain the existing court choice.
+- Decision: Keep one event queue. Opposing players request one seat each. Use each private claim's
+  side to fill the oldest compatible human vacancy by offer revision. When no opponent is
+  waiting, take the first empty court. One-seat computer tables need no opponent.
+  Within one mutation, each opposing offer advances the logical revision to preserve queue order
+  across simultaneous releases and expiries. The storage guard still uses the entry revision.
+  Device transfer moves the claim together with the offer. Ordinary events retain multi-player
+  queue entries.
+- Reason, as the tests show: Capacity alone seats the first two arrivals together even when both
+  came from one gathering. Requiring one claim per queued player also prevents a bundled request
+  from bypassing the order. Expiry, removal and requeue continue through the existing allocator.
+- Code and tests: `packages/shared/api/room-events/room-event-courts.ts`,
+  `packages/shared/api/room-events/opposing-courts.ts`,
+  `packages/tests/shared/api/room-events/opposing-courts.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM10
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How does a game enforce the agreed activity when the host supplies a display name?
+- Options: Parse the title, interpret game rules in the platform or carry the selected activity
+  through the event and its private views.
+- Decision: Copy the live ticket's activity into the event when consuming the proposal. Provide
+  `matchedActivity` to authorized invitation and event readers. Keep titles as presentation.
+  The application resolves its game and rules from the agreed activity.
+- Reason, as the tests show: Two games can use identical court layouts. A host could choose a
+  different title without changing the layout. Clients and referees need the same trusted value
+  after reload and after searches have been disabled.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/matched-event.ts`,
+  `packages/shared/api/room-events/event-invitation.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/matched-event-handoff.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM11
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Who can take a vacated place in a match between two signed-in parties?
+- Options: Admit any player who fits, store a separate roster or use the original side assignments.
+- Decision: Keep the two sides fixed. Only the initial cohort admission can assign a side.
+  A returning player keeps the stored assignment and still needs ordinary room permission.
+  Invitations, direct membership changes, waiting and spectator entry cannot add outsiders.
+  Ordinary seat filling and rotating guest events retain their existing admission rules.
+- Reason, as the tests show: Checking capacity alone let an outsider join after a departure.
+  An outsider could also receive the roster through a membership request without joining.
+- Code and tests: `packages/shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts`,
+  `packages/tests/shared-server/rallar-system/group-state/mutation/matched-membership.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-party-matchmaking.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

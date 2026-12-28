@@ -306,7 +306,7 @@ describe('ALM conformance lane action', () => {
 
     it('starts the lane\'s API with the longest RTT re-plan age the server accepts, unless the caller states one', () => {
         const scripts = readPackageScripts();
-        // `docs/environment-variables.md`: the server accepts a re-plan age of 0 to 120000 ms.
+        // The server accepts a re-plan age of 0 to 120000 ms.
         const replanAge = 'RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=' +
             '${RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS:-120000}';
 
