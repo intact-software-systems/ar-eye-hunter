@@ -526,7 +526,7 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 | Held ones that never left                              | 533 of 1,680 | 14 of 911  |
 
 - **Who sends the burst:** the returning page. In the 16 s it sends about 265 to 280 frames for its commands, notifications and rtc-only messages, of which about 100 different ones were answered: the last ones of the silence, whose senders still
-  wait, and the new ones. Each copy is sent up to four times, since no confirmation came in time.
+  wait, and the new ones. So a message goes out about three times, since no confirmation came in time.
 - **Why it grows:** every such copy draws a full round of confirmations again, one frame for each recipient and state. In seed 5 a message of the returning page got 22 frames at the median, for 7 different contents. So a late confirmation causes a
   retry, and the retry causes more confirmations.
 - **Do ended ones stay on the lane?** No sign of it: no confirmation was tried after the end of its life (last try 3 ms or more before it), each was tried at most 10 times. The recorder does not see the removal of the row itself.
