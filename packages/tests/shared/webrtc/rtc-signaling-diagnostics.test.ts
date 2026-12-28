@@ -207,9 +207,9 @@ describe('owned RTC signaling observations', () => {
         }
     });
 
-    it('records real service admission and reuse without publishing policy reason or envelope secrets', async () => {
+    it('records real service admission and reuse without publishing envelope secrets', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        let inboundDecision: WebRtcConnectionService.InboundPeerCreationDecision = { decision: 'retry', reason: 'private-policy' };
+        let inboundDecision: WebRtcConnectionService.InboundPeerCreationDecision = 'retry';
         const { service, runtime, sent, receive } = createObservedService(
             (event) => events.push(event),
             { ...UNGATED_TEST_PEER_ADMISSION, decideInbound: () => inboundDecision }
@@ -245,7 +245,7 @@ describe('owned RTC signaling observations', () => {
                 if (inboundPolicy === 'throw') {
                     throw new Error('private-policy');
                 }
-                return inboundPolicy === 'deny' ? { decision: 'deny', reason: 'private-policy' } : 'allow';
+                return inboundPolicy === 'deny' ? 'deny' : 'allow';
             }
         });
         await service.connectSignaler();

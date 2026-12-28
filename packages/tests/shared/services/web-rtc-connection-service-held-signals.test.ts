@@ -20,10 +20,9 @@ import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.
 interface HeldSignalFixture {
     readonly service: WebRtcConnectionService;
     readonly sent: readonly QRtcSignalingMessage[];
-    /** The peers the creation policy admits; every other peer is refused for its entry in `refusalReasons`. */
+    /** The peers the creation policy admits; every other peer is refused for now, or for good when it is in `deniedPeerIds`. */
     readonly admittedPeerIds: Set<string>;
     readonly deniedPeerIds: Set<string>;
-    readonly refusalReasons: Map<string, string>;
     /** The peers whose offers no room lets this page answer, also once it has a connection to them. */
     readonly unanswerablePeerIds: Set<string>;
     /** What the admission answers for a new peer at a full cap. */
@@ -32,8 +31,6 @@ interface HeldSignalFixture {
 }
 
 const SELF = 'a-self';
-const LAYOUT_REASON = 'stage-layout-mismatch';
-const OTHER_REASON = 'other-hold-reason';
 const SIGNAL_TTL_MS = 60_000;
 
 let nativeRuntime: NativeRtcRuntime;
@@ -87,7 +84,7 @@ it('applies a held signal within about a second when nothing announces that its 
     const fixture = await createHeldSignalFixture(1);
     fixture.admittedPeerIds.add('x-peer').add('z-peer');
     fixture.service.ensurePeerConnectionStarted('x-peer');
-    fixture.fullCapDecision.current = { decision: 'retry', reason: OTHER_REASON };
+    fixture.fullCapDecision.current = 'retry';
     await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
     expect(fixture.service.knownPeerIds()).toEqual(['x-peer']);
 
@@ -127,23 +124,18 @@ it('drops and reports a signal past what it holds for one peer', async () => {
     );
 });
 
-it.each([LAYOUT_REASON, OTHER_REASON])(
-    'keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer (%s)',
-    async (reason) => {
-        const fixture = await createHeldSignalFixture();
-        fixture.refusalReasons.set('0-peer', reason);
+it('keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer', async () => {
+    const fixture = await createHeldSignalFixture();
+    await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'));
+    await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-candidate', 'candidate-1'));
+    fixture.admittedPeerIds.add('0-peer');
+    fixture.service.releaseHeldInboundSignals();
+    expect(nativeRuntime.createdConnections).toEqual([]);
 
-        await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'));
-        await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-candidate', 'candidate-1'));
-        fixture.admittedPeerIds.add('0-peer');
-        fixture.service.releaseHeldInboundSignals();
-        expect(nativeRuntime.createdConnections).toEqual([]);
-
-        fixture.service.ensurePeerConnectionStarted('0-peer');
-        await nativeRuntime.createdConnections[0]!.onnegotiationneeded?.(new Event('negotiationneeded'));
-        expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Offer']);
-    }
-);
+    fixture.service.ensurePeerConnectionStarted('0-peer');
+    await nativeRuntime.createdConnections[0]!.onnegotiationneeded?.(new Event('negotiationneeded'));
+    expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Offer']);
+});
 
 it.each([
     { side: 'answers', peerId: 'z-peer', applied: [{ type: 'offer', sdp: 'offer-1-sdp' }] },
@@ -241,7 +233,6 @@ async function createHeldSignalFixture(
     const sent: QRtcSignalingMessage[] = [];
     const admittedPeerIds = new Set<string>();
     const deniedPeerIds = new Set<string>();
-    const refusalReasons = new Map<string, string>();
     const unanswerablePeerIds = new Set<string>();
     const fullCapDecision: HeldSignalFixture['fullCapDecision'] = { current: 'deny' };
     const service = new WebRtcConnectionService(signaler, {
@@ -267,10 +258,10 @@ async function createHeldSignalFixture(
                 }
                 return deniedPeerIds.has(peerId)
                     ? 'deny'
-                    : { decision: 'retry', reason: refusalReasons.get(peerId) ?? LAYOUT_REASON };
+                    : 'retry';
             },
             decideInboundAtCap: () => fullCapDecision.current,
-            decideOfferToKnownPeer: ({ peerId }) => unanswerablePeerIds.has(peerId) ? { decision: 'retry', reason: LAYOUT_REASON } : 'allow',
+            decideOfferToKnownPeer: ({ peerId }) => unanswerablePeerIds.has(peerId) ? 'retry' : 'allow',
             decideOutbound: ({ peerId }) => admittedPeerIds.has(peerId)
         }
     });
@@ -280,7 +271,6 @@ async function createHeldSignalFixture(
         sent,
         admittedPeerIds,
         deniedPeerIds,
-        refusalReasons,
         unanswerablePeerIds,
         fullCapDecision,
         deliver: async (envelope) => await connected!.callbacks.onMessage(SELF, 'test-token', envelope)

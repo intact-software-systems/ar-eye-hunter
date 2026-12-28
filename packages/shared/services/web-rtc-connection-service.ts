@@ -35,7 +35,7 @@ import {
     type OpenPeerLane
 } from '../webrtc/wait-for-rtc-peer-lane.ts';
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
-import { RtcPeerAdmission, type PeerCreationAdmission } from './rtc-connection/rtc-peer-admission.ts';
+import { RtcPeerAdmission, type InboundSignalAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
 import {
     RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
@@ -306,12 +306,8 @@ export namespace WebRtcConnectionService {
             reason?: string;
         }>;
 
-    export type InboundPeerCreationDecision =
-        | PeerCreationDecision
-        | Readonly<{
-            decision: 'retry';
-            reason?: string;
-        }>;
+    /** It names no reason: a refused signal is held or dropped, and nobody waits for an answer. */
+    export type InboundPeerCreationDecision = boolean | 'allow' | 'deny' | 'retry';
 
     export interface PeerLifecycleCallback {
         onCreated(peer: WebRtcConnectionService.Peer): void;
@@ -685,7 +681,7 @@ export class WebRtcConnectionService {
     private holdRetriedSignal(
         signal: QRtcSignalingMessage,
         envelope: ALMessage,
-        admission: PeerCreationAdmission
+        admission: InboundSignalAdmission
     ): void {
         if (admission.retryInboundSignal) {
             this.holdSignal(signal, envelope);
