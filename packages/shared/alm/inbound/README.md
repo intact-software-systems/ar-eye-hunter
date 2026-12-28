@@ -1886,10 +1886,11 @@ or the outbound owner it is handed to, cannot persist answers its carrier as an 
 its `admission-outcome` reads `not-handled` with reason `storage-unavailable: <cause>`; inside an
 `admit-control` replay claim the outbound failure retries the claim instead. That retry finds the
 inbound admission already committed and hands the control over again, as an arrival does with one it
-refuses; a replay that its lane's end cut off is left for that retry too. The failure is recorded on the pair's health, as is a work batch that fails for its storage; every
-admission that wrote work and every flushed batch is a recovery point. `ready()` answers a pair that
-cannot open as a value, and the next call opens again; until then the lane starts no work and its
-idle readiness probe answers no work without touching storage.
+refuses; a replay that its lane's end cut off is left for that retry too. The failure is recorded on
+the pair's health, as is a work batch that fails for its storage; every admission that wrote work
+and every flushed batch is a recovery point. `ready()` answers a pair that cannot open as a value,
+and the next call opens again; until then the lane starts no work and its idle readiness probe
+answers no work without touching storage.
 
 The worker holds one 16-entry observation page. It reads through QueueBox's
 `readWorkPage` port and

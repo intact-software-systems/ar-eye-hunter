@@ -711,7 +711,7 @@ export class ALInboundStoreLane {
             payload,
             Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
-        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        return this.disposed || handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }
 
     /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
