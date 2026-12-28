@@ -421,5 +421,5 @@ meter and the two budgets.
   time, a survivor could not date the loss of a director whose connection died silently, for up to about a minute.
 - Condition: takeover is no slower than before, and two claimants still give one director, both shown by test. The maintainer is
   asked again before the merge.
-- Code and tests: not built when this was recorded
+- Code and tests: draft PR 1474, not merged. Two claimants give one director; that takeover is no slower is not shown yet
 - Source: the maintainer's answer in the session that ran the compression trial
