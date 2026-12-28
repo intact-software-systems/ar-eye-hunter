@@ -1,4 +1,5 @@
 import { initServerProcessShutdown } from '@shared-server/process/init-server-process-shutdown.ts';
+import { stopServerProcess } from '@shared-server/process/stop-server-process.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { Hono } from 'hono';
@@ -7,7 +8,7 @@ import type { ApiV1Runtime } from '../composition/api-v1-runtime.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import { computeApiShutdownGraceMs } from '../configuration/compute-api-shutdown-grace-ms.ts';
 import { startApiProcess } from './api-process-startup.ts';
-import { stopApiOnRtcTopologyDeliveryHealthFailure } from './rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+import { stopApiAfterHealthFailure } from './rtc-topology/rtc-topology-delivery-health-shutdown.ts';
 import { stopApiHttpServer } from './stop-api-http-server.ts';
 import { toApiBunServeOptions } from './to-api-bun-serve-options.ts';
 
@@ -106,8 +107,24 @@ function installHealthShutdown(
     if (!rallar.runtime.healthFailure) {
         return;
     }
-    void stopApiOnRtcTopologyDeliveryHealthFailure({
-        healthFailure: rallar.runtime.healthFailure,
+    void rallar.runtime.healthFailure.catch((healthFailure: Error) =>
+        stopServerProcess({
+            process,
+            stop: () => stopApiOnHealthFailure(input, httpServer, healthFailure),
+            log: console,
+            timers: createDefaultBackgroundTimers(),
+            deadlineMs: input.configuration.http.shutdownDeadlineMs
+        })
+    );
+}
+
+async function stopApiOnHealthFailure(
+    { rallar }: ServeApiApplicationInput,
+    httpServer: Bun.Server<BunWebSocketData>,
+    healthFailure: Error
+): Promise<void> {
+    await stopApiAfterHealthFailure({
+        healthFailure,
         onHealthFailure: (error) => console.error('RTC topology delivery health failed; stopping API process:', error),
         stopReceivingClusterNotices: rallar.runtime.stopReceivingClusterNotices,
         stopQueueWorkers: () => rallar.runtime.qboxEngine.stop(),
@@ -118,6 +135,7 @@ function installHealthShutdown(
             ),
         stopBackgroundTasks: () => rallar.runtime.backgroundTasks.stop(),
         shutdownHttp: async () => await httpServer.stop(),
+        closeRemainingHttp: async () => await httpServer.stop(true),
         onShutdownStepFailure: (step, error) =>
             console.error(`RTC topology delivery shutdown step ${step} failed:`, error)
     });
