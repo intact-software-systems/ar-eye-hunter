@@ -78,7 +78,7 @@ describe('inbound control whose outbound store cannot persist it', () => {
             .mockResolvedValueOnce('conflict')
             .mockImplementationOnce(async (bundle) => {
                 const committed = await commitBundle(bundle);
-                runtime.dispose();
+                void runtime.dispose();
                 return committed;
             })
             .mockImplementation(commitBundle);
@@ -99,7 +99,9 @@ describe('inbound control whose outbound store cannot persist it', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         await seedPendingAcknowledgement(stores);
         vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
-        const { runtime } = createRuntime(stores, async () => runtime.dispose());
+        const { runtime } = createRuntime(stores, async () => {
+            void runtime.dispose();
+        });
 
         await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
