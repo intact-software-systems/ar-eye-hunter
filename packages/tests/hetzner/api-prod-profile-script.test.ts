@@ -353,6 +353,32 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         expect(await readEnvValue(envFile, 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS')).toBe(operatorClientIds);
     });
 
+    it('limits hosted CRDT access to three Fjordfall scopes and keeps an operator override intact', async (context) => {
+        const stubDirectory = await createStubDirectory(context, {});
+        const envFile = path.join(stubDirectory, 'api-v1.env');
+        const key = 'RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON';
+        const database = `DATABASE_URL=postgres://rallar:${'a'.repeat(64)}@127.0.0.1:5432/rallar_api_v1\n`;
+        const scope = { applicationId: 'fjordfall', workspaceId: 'default', rollout: 'production' };
+        const deny = { documentType: '*', rollout: 'disabled' };
+        const hosted = [
+            { ...scope, documentType: 'fjordfall', scope: 'room' },
+            { ...scope, documentType: 'fjordfall-library', scope: 'principal' },
+            { ...scope, documentType: 'fjordfall-copy', scope: 'app' },
+            deny
+        ];
+        for (const override of [undefined, [deny]]) {
+            await writeFile(envFile, database + (override ? `${key}=${JSON.stringify(override)}\n` : ''));
+            for (const selfTest of ['normalize-api-environment', 'write-api-prod-environment', 'normalize-api-environment']) {
+                await runScript(context, {
+                    scriptPath: rolloutScriptPath,
+                    stubDirectory,
+                    environment: { RALLAR_ROLLOUT_SCRIPT_SELF_TEST: selfTest, RALLAR_API_ENV_FILE: envFile }
+                });
+            }
+            expect(JSON.parse(await readEnvValue(envFile, key) ?? 'null')).toEqual(override ?? hosted);
+        }
+    });
+
     it('declares the publication workload\'s granted topic, and no other, at every rollout and deploy', async (context) => {
         const stubDirectory = await createStubDirectory(context, {});
         const envFile = path.join(stubDirectory, 'api-v1.env');

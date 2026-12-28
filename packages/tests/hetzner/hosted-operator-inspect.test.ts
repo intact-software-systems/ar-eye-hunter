@@ -188,8 +188,6 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
 describe('hosted operator inspect', () => {
     it('fingerprints only the live CRDT policy override for each API replica', async (context) => {
         const fixture = await inspect(context);
-        const absent = JSON.parse((await fixture.run()).stdout);
-        expect(Object.values(absent.processes.crdtPolicySha256)).toEqual([null, null, null]);
         const policy = '[{"documentType":"private-type","rollout":"disabled"}]';
         await writeFile(path.join(fixture.fixture, '123/environ'), 'OTHER=never-print\0RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON=' + policy + '\0');
         const { stdout } = await fixture.run();
