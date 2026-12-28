@@ -1,5 +1,10 @@
 import { compareGroupCausalRevision, readGroupCausalRevision } from '@shared/api/group-client-views.ts';
 import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import {
+    isRoomDirectorLeaseRenewal,
+    toLeaseInsensitiveDirectorMetadata,
+    toMetadataWithLaterDirectorLease
+} from '@shared/api/room-directors/room-director-lease.ts';
 import { StateSnapshotRevisionConflictError, type StateSnapshotRevisionDecision } from './state-snapshot-revision.ts';
 import { jsonEquals } from './state-utils.ts';
 
@@ -65,11 +70,14 @@ export function isGroupSnapshotCausalRevisionCovered(
 }
 
 /** A current authoritative acquisition may advance leases without inventing a causal revision. */
-export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
+export function isGroupSnapshotLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
     if (!jsonEquals(toLeaseInsensitiveSnapshot(current), toLeaseInsensitiveSnapshot(acquired))) {
         return false;
     }
-    let advanced = false;
+    if (isRoomDirectorLeaseRenewal(acquired.group.metadata, current.group.metadata)) {
+        return false;
+    }
+    let advanced = isRoomDirectorLeaseRenewal(current.group.metadata, acquired.group.metadata);
     for (let index = 0; index < current.activeSessions.length; index += 1) {
         const previous = current.activeSessions[index];
         const next = acquired.activeSessions[index];
@@ -86,13 +94,14 @@ export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acqui
 }
 
 /**
- * The held snapshot with every later session lease the answer carries; the held one itself when it carries none. Leases
- * advance without a causal revision, so an answer older than the held snapshot can still hold the newest lease. A
- * session whose content differs, such as after a reconnect or a drain, keeps what is held.
+ * The held snapshot with every later session and director lease the answer carries; the held one itself when it carries
+ * none. Leases advance without a causal revision, so an answer older than the held snapshot can still hold the newest
+ * lease. A session or a director whose content differs, such as after a reconnect, a drain or a loss, keeps what is held.
  */
 export function toGroupSnapshotWithLaterLeases(held: GroupSnapshot, answer: GroupSnapshot): GroupSnapshot {
     const answered = new Map(answer.activeSessions.map((session) => [session.sessionId, session]));
-    let advanced = false;
+    const metadata = toMetadataWithLaterDirectorLease(held.group.metadata, answer.group.metadata);
+    let advanced = metadata !== held.group.metadata;
     const activeSessions = held.activeSessions.map((session) => {
         const next = answered.get(session.sessionId);
         if (
@@ -106,14 +115,13 @@ export function toGroupSnapshotWithLaterLeases(held: GroupSnapshot, answer: Grou
         advanced = true;
         return next;
     });
-    return advanced ? { ...held, activeSessions } : held;
+    return advanced ? { ...held, group: { ...held.group, metadata }, activeSessions } : held;
 }
 
 /**
- * Session lease fields are the liveness plane, not snapshot content: two
- * assemblies at one causal tuple may legitimately differ only in
- * lastHeartbeatAtEpochMs/expiresAtEpochMs (and in read-time expiry filtering,
- * which the reduction predicate below covers).
+ * Lease fields are the liveness plane, not snapshot content: two assemblies at one causal tuple may legitimately differ
+ * only in a session's lastHeartbeatAtEpochMs/expiresAtEpochMs, in the director's lease end, and in read-time expiry
+ * filtering, which the reduction predicate below covers.
  */
 export function isTuplePreservingGroupLivenessReduction(
     reduced: GroupSnapshot,
@@ -160,6 +168,7 @@ export function isTuplePreservingGroupLivenessReduction(
 function toLeaseInsensitiveSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
     return {
         ...snapshot,
+        group: { ...snapshot.group, metadata: toLeaseInsensitiveDirectorMetadata(snapshot.group.metadata) },
         activeSessions: snapshot.activeSessions.map(toLeaseInsensitiveSession)
     };
 }

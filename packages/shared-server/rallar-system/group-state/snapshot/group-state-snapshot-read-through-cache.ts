@@ -138,7 +138,9 @@ export class GroupStateSnapshotReadThroughCache {
                 ? await this.snapshots.refresh(key)
                 : await this.snapshots.get(key);
             await this.snapshots.whenIdle();
-            return findGroupStateSnapshotByRef(ref, this.options.manager) ?? snapshot;
+            // A renewed lease raises no revision, so the held snapshot can outlive its leases while the loaded one is live.
+            const latest = findGroupStateSnapshotByRef(ref, this.options.manager);
+            return this.isPresenceFresh(latest) ? latest : snapshot;
         }
         catch (error) {
             if (error instanceof GroupStateSnapshotNotFoundError) {

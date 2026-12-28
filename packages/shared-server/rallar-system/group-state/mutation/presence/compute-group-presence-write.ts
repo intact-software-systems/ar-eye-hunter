@@ -1,5 +1,6 @@
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { Group, GroupEventType, GroupPresenceSession } from '@shared/api/group-types.ts';
+import { isRoomDirectorLeaseRenewal } from '@shared/api/room-directors/room-director-lease.ts';
 import {
     observeRoomDirectorLoss,
     observeRoomDirectorPresence
@@ -46,7 +47,8 @@ export function computeGroupPresenceWrite({
     const current = requireGroup(read, command.aggregateRef).value;
     const guard = computePresenceGuard(read, session, operation);
     const input = { command, facts, session, current };
-    const revised = computeDirectorPresenceRevision(input);
+    const directorPresenceGroup = computeDirectorPresenceGroup(input);
+    const eventGroup = directorPresenceGroup ?? current;
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -55,8 +57,8 @@ export function computeGroupPresenceWrite({
         members: [],
         initialPresenceSummary: null,
         eventType,
-        eventGroup: revised ?? current,
-        directorPresenceGroup: revised,
+        eventGroup,
+        directorPresenceGroup,
         lifecyclePolicy: null,
         publicationGrantEffects: [],
         subscriptionEffects: [],
@@ -66,7 +68,7 @@ export function computeGroupPresenceWrite({
             ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts })
         ],
         presenceAdmission,
-        presenceSummaryWork: revised ? 'enqueue' : presenceSummaryWork
+        presenceSummaryWork: eventGroup.snapshotVersion === current.snapshotVersion ? presenceSummaryWork : 'enqueue'
     });
 }
 
@@ -94,8 +96,12 @@ interface PresenceWriteInput {
     readonly current: Group;
 }
 
-/** The group revised by the appointed director's presence or loss; undefined when its metadata does not change. */
-function computeDirectorPresenceRevision({ command, facts, session, current }: PresenceWriteInput): Group | undefined {
+/**
+ * The group as the appointed director's presence or loss leaves it; undefined when its metadata does not change. A
+ * renewal that only moves the lease end keeps the revision, so nothing is published: members learn the later end from
+ * their own heartbeat answers. A loss and a recovery raise it.
+ */
+function computeDirectorPresenceGroup({ command, facts, session, current }: PresenceWriteInput): Group | undefined {
     const appointment = readRallarGroupDirectorAppointment(current.metadata);
     let metadata = current.metadata;
     if (
@@ -106,7 +112,10 @@ function computeDirectorPresenceRevision({ command, facts, session, current }: P
             ? observeRoomDirectorLoss(metadata, Math.min(facts.attemptAtEpochMs, session.expiresAtEpochMs))
             : observeRoomDirectorPresence(metadata, session, facts.attemptAtEpochMs);
     }
-    return metadata === current.metadata ? undefined : {
+    if (metadata === current.metadata) {
+        return undefined;
+    }
+    return isRoomDirectorLeaseRenewal(current.metadata, metadata) ? { ...current, metadata } : {
         ...current,
         metadata,
         snapshotVersion: current.snapshotVersion + 1,

@@ -167,7 +167,8 @@ export function computeGroupMutationWriteResult(
             facts,
             members: input.members,
             publicationGrantEffects: input.publicationGrantEffects,
-            directorPresenceChanged: input.directorPresenceGroup !== undefined
+            directorPresenceChanged: input.directorPresenceGroup !== undefined &&
+                input.directorPresenceGroup.snapshotVersion !== read.group?.value.snapshotVersion
         });
     const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;

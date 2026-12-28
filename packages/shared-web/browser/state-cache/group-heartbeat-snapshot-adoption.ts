@@ -1,6 +1,7 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { compareGroupCausalRevision } from '@shared/api/group-client-views.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { isRoomDirectorLeaseRenewal } from '@shared/api/room-directors/room-director-lease.ts';
 import {
     isGroupSnapshotCausalRevisionCovered,
     isTuplePreservingGroupLivenessReduction,
@@ -93,11 +94,11 @@ export function isGroupHeartbeatSnapshotRenewal(
     observed: GroupSnapshot,
     returned: GroupSnapshot
 ): boolean {
-    if (!isTuplePreservingGroupLivenessReduction(returned, observed)) {
+    if (!isTuplePreservingGroupLivenessReduction(returned, observed) || isDirectorLeaseOlder(observed, returned)) {
         return false;
     }
 
-    let leaseAdvanced = false;
+    let leaseAdvanced = isRoomDirectorLeaseRenewal(observed.group.metadata, returned.group.metadata);
     for (const returnedSession of returned.activeSessions) {
         const observedSession = observed.activeSessions.find(
             (session) => session.sessionId === returnedSession.sessionId
@@ -119,7 +120,8 @@ export function isGroupHeartbeatSnapshotRenewal(
 function isGroupHeartbeatSessionReappearance(observed: GroupSnapshot, returned: GroupSnapshot): boolean {
     if (
         returned.activeSessions.length <= observed.activeSessions.length ||
-        !isTuplePreservingGroupLivenessReduction(observed, returned)
+        !isTuplePreservingGroupLivenessReduction(observed, returned) ||
+        isDirectorLeaseOlder(observed, returned)
     ) {
         return false;
     }
@@ -129,4 +131,8 @@ function isGroupHeartbeatSessionReappearance(observed: GroupSnapshot, returned: 
             current.lastHeartbeatAtEpochMs >= previous.lastHeartbeatAtEpochMs &&
             current.expiresAtEpochMs >= previous.expiresAtEpochMs;
     });
+}
+
+function isDirectorLeaseOlder(observed: GroupSnapshot, returned: GroupSnapshot): boolean {
+    return isRoomDirectorLeaseRenewal(returned.group.metadata, observed.group.metadata);
 }

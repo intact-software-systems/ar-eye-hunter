@@ -85,7 +85,7 @@ export function computeHeartbeatGroupPresence(
 
 /**
  * Skip roster expansion when a renewal leaves membership and publication unchanged.
- * A director lease that also changes room metadata still publishes in computeGroupPresenceWrite.
+ * A director's loss or recovery still publishes in computeGroupPresenceWrite.
  */
 export function isPureLeaseRenewalHeartbeat(
     command: Extract<GroupMutationCommand, { operation: 'heartbeatPresence'; }>,

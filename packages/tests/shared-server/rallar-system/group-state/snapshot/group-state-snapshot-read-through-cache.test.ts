@@ -36,6 +36,29 @@ interface CacheConvergenceCommandConstruction {
 }
 
 describe('GroupStateSnapshotReadThroughCache', () => {
+    it('serves the stored later leases when the leases it holds at the same revision have ended', async () => {
+        configureTestCacheRepositories();
+        let now = 1_000;
+        const snapshotAt = (expiresAtEpochMs: number): GroupSnapshot => {
+            const snapshot = createGroupSnapshot(1, ['session-a']);
+            return {
+                ...snapshot,
+                activeSessions: snapshot.activeSessions.map((session) => ({ ...session, lastHeartbeatAtEpochMs: now, expiresAtEpochMs }))
+            };
+        };
+        const cache = createGroupStateSnapshotReadThroughCache({
+            groupsRepository: { readSnapshot: async () => snapshotAt(now + 11_000) },
+            now: () => now
+        });
+        const first = await cache.findOrLoadByRef(snapshotAt(0).group);
+        expect(first?.activeSessions[0]?.expiresAtEpochMs).toBe(12_000);
+
+        now = 13_000;
+        const renewed = await cache.findOrLoadByRef(snapshotAt(0).group);
+        expect(renewed?.activeSessions[0]?.expiresAtEpochMs).toBe(24_000);
+        expect(cache.findByRef(snapshotAt(0).group)).toEqual(renewed);
+    });
+
     it('hydrates and refreshes by durable state revision', async () => {
         configureTestCacheRepositories();
         const repository = createTestGroupStateRepository(new FakeRuntimeStateRepository());

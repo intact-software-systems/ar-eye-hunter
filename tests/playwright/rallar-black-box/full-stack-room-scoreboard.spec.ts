@@ -38,53 +38,73 @@ async function submitCourtEntry(
     await expect(screen.getByRole('heading', { name: groupId, exact: true })).toBeVisible();
 }
 
-test('a guest watches the same director renew the room lease', async ({ page, browser, baseURL }) => {
+test('a guest learns renewed director leases from its own presence, and its watch reports only director changes', async ({ page, browser, baseURL }) => {
     test.skip(!config.enabled, config.skipReason);
     const guest = await browser.newPage({ baseURL });
     const court = 'court-' + crypto.randomUUID();
     const room = { applicationId: 'room-scoreboard', workspaceId: 'default', groupId: court };
     const sdkUrl = '/@fs' + fileURLToPath(new URL('../../../packages/shared-web/browser/rallar.ts', import.meta.url));
     try {
-        await page.goto(url);
-        await page.evaluate(async ({ sdkUrl, room }) => {
-            const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
-            rallar.setDefaults({
-                applicationId: room.applicationId,
-                workspaceId: room.workspaceId,
-                groupPresence: { leaseMs: 30_000, renewalIntervalMs: 2_000, requestTimeoutMs: 3_000, retryMs: 1_000 }
-            });
-        }, { sdkUrl, room });
+        // One room uses one presence policy: each page learns the other pages' leases from its own renewals.
+        for (const screen of [page, guest]) {
+            await screen.goto(url);
+            await screen.evaluate(async ({ sdkUrl, room }) => {
+                const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
+                rallar.setDefaults({
+                    applicationId: room.applicationId,
+                    workspaceId: room.workspaceId,
+                    groupPresence: {
+                        leaseMs: 30_000,
+                        renewalIntervalMs: 2_000,
+                        requestTimeoutMs: 3_000,
+                        retryMs: 1_000
+                    }
+                });
+            }, { sdkUrl, room });
+        }
         await submitCourtEntry(page, config.userA, 'Create room', court);
-        await guest.goto(url);
         await submitCourtEntry(guest, config.userB, 'Enter room', court);
         await page.getByRole('button', { name: 'Take clock control' }).click();
         await expect(page.getByRole('button', { name: 'Start 10 minutes' })).toBeEnabled();
-        const configured = await page.evaluate(async ({ sdkUrl, room }) => {
-            const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
-            const expectedDirectorEpoch = rallar.director.status(room).appointment!.epoch;
-            return rallar.rooms.changeDirector(room, {
-                operation: 'configure',
-                expectedDirectorEpoch,
-                expectedRevision: 0,
-                deputyPrincipalId: null
-            }, crypto.randomUUID());
-        }, { sdkUrl, room });
+        const configure = (expectedRevision: number, reconnectWindowMs: number) =>
+            page.evaluate(async ({ sdkUrl, room, expectedRevision, reconnectWindowMs }) => {
+                const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
+                const expectedDirectorEpoch = rallar.director.status(room).appointment!.epoch;
+                return rallar.rooms.changeDirector(room, {
+                    operation: 'configure',
+                    expectedDirectorEpoch,
+                    expectedRevision,
+                    reconnectWindowMs,
+                    deputyPrincipalId: null
+                }, crypto.randomUUID());
+            }, { sdkUrl, room, expectedRevision, reconnectWindowMs });
+        const configured = await configure(0, 30_000);
         const watch = await guest.evaluateHandle(async ({ sdkUrl, room }) => {
             const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
-            const leases: number[] = [];
+            const reported: Extract<
+                Parameters<Parameters<typeof rallar.rooms.watchDirector>[1]>[0]['value'],
+                object
+            >[] = [];
             const stop = rallar.rooms.watchDirector(room, ({ status, value }) => {
-                const lease = value?.succession?.directorLeaseExpiresAtEpochMs;
-                if (status === 'current' && lease != null) {
-                    leases.push(lease);
+                if (status === 'current' && value) {
+                    reported.push(value);
                 }
             });
-            return { leases, stop };
+            return { reported, stop };
         }, { sdkUrl, room });
+        const readGuestLease = () =>
+            guest.evaluate(async ({ sdkUrl, room }) => {
+                const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
+                const succession = rallar.rooms.current()?.group.metadata.rallarDirectorSuccession as
+                    | { readonly directorLeaseExpiresAtEpochMs: number | null; }
+                    | undefined;
+                return {
+                    lease: succession?.directorLeaseExpiresAtEpochMs ?? 0,
+                    active: rallar.director.status(room).active
+                };
+            }, { sdkUrl, room });
         try {
-            await expect.poll(() => watch.evaluate((state) => state.leases.length)).toBeGreaterThan(0);
-            const firstLease = await watch.evaluate((state) => state.leases[0]!);
-            await expect.poll(() => watch.evaluate((state) => state.leases.at(-1))).toBeGreaterThan(firstLease);
-            const previousLease = await watch.evaluate((state) => state.leases.at(-1)!);
+            await expect.poll(() => watch.evaluate((state) => state.reported.length)).toBe(1);
             const pointReadPath = '/api/state/apps/room-scoreboard/workspaces/default/groups/' + court;
             const roomReads: string[] = [];
             guest.on('request', (request) => {
@@ -92,25 +112,45 @@ test('a guest watches the same director renew the room lease', async ({ page, br
                     roomReads.push(request.url());
                 }
             });
-            await page.waitForResponse((response) => {
-                const path = new URL(response.url()).pathname;
-                return path.includes('/groups/' + court + '/sessions/') && path.includes('/heartbeat/requests/') &&
-                    response.request().method() === 'POST' && response.ok();
-            });
-            await expect.poll(() => watch.evaluate((state) => state.leases.at(-1))).toBeGreaterThan(previousLease);
+            const first = await readGuestLease();
+            await expect.poll(async () => (await readGuestLease()).lease).toBeGreaterThan(first.lease);
+            const second = await readGuestLease();
+            await expect.poll(async () => (await readGuestLease()).lease).toBeGreaterThan(second.lease);
+            expect(await readGuestLease()).toMatchObject({ active: true });
             expect(roomReads).toHaveLength(0);
+            expect(await watch.evaluate((state) => state.reported.length)).toBe(1);
+
             const renewed = await guest.evaluate(async ({ sdkUrl, room }) => {
                 const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
                 return rallar.rooms.readDirector(room);
             }, { sdkUrl, room });
             expect(renewed.appointment).toEqual(configured.appointment);
             expect(renewed.succession?.revision).toBe(configured.succession?.revision);
-            const renewedLease = renewed.succession?.directorLeaseExpiresAtEpochMs;
-            expect(renewedLease).toBeGreaterThan(previousLease);
-            await expect.poll(() => watch.evaluate((state) => state.leases.at(-1)), {
+            expect(renewed.succession?.directorLeaseExpiresAtEpochMs).toBeGreaterThan(second.lease);
+
+            // The quiet watch is alive: it reports the next policy and, once the director's page closes, the loss.
+            const changed = await configure(configured.succession!.revision, 200);
+            await expect.poll(() => watch.evaluate((state) => state.reported.at(-1)?.succession?.revision))
+                .toBe(changed.succession!.revision);
+            await page.close();
+            await expect.poll(() => watch.evaluate((state) => state.reported.at(-1)?.succession?.loss?.directorEpoch), {
                 timeout: 15_000,
-                message: 'The guest watch must deliver the renewed lease while the same director stays connected'
-            }).toBeGreaterThanOrEqual(renewedLease!);
+                message: 'The guest watch must report the lost director'
+            }).toBe(configured.appointment!.epoch);
+            const claim = () =>
+                guest.evaluate(async ({ sdkUrl, room, expectedDirectorEpoch }) => {
+                    const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(sdkUrl);
+                    const taken = await rallar.rooms.changeDirector(room, {
+                        operation: 'claim-player',
+                        expectedDirectorEpoch
+                    }, crypto.randomUUID());
+                    return taken.appointment?.epoch;
+                }, { sdkUrl, room, expectedDirectorEpoch: configured.appointment!.epoch });
+            await expect(async () => expect(await claim()).toBe(configured.appointment!.epoch + 1)).toPass({
+                timeout: 15_000
+            });
+            await expect.poll(() => watch.evaluate((state) => state.reported.at(-1)?.appointment?.epoch))
+                .toBe(configured.appointment!.epoch + 1);
         }
         finally {
             await watch.evaluate((state) => state.stop());

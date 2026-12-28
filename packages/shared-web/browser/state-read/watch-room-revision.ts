@@ -32,10 +32,11 @@ interface WatchRoomRevisionInput<T> extends Pick<RallarRoomEventOptions, 'eventT
     project(group: ObservedRoomMetadata): T | null;
     listener(observation: { status: 'current' | 'stale'; value: T | null; }): void;
     regresses(previous: T, next: T): boolean;
-    onDelta?(previous: T, next: T): 'ignore' | 'publish' | 'refresh';
+    /** Whether an announced change matters to this watch; absent, every one does. */
+    onDelta?(previous: T, next: T): 'ignore' | 'refresh';
 }
 
-/** Read on entry and recovery. Scoped server deltas can publish a projection or invalidate the read. */
+/** Read on entry and recovery. A scoped server delta invalidates the read, unless the watch ignores its change. */
 export function watchRoomRevision<T extends { readonly revision: number; }>(
     input: WatchRoomRevisionInput<T>
 ): () => void {
@@ -157,19 +158,10 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
         if (!announced) {
             return;
         }
-        const action = observed && input.onDelta?.(observed, announced);
-        if (action === 'ignore') {
+        if (observed && input.onDelta?.(observed, announced) === 'ignore') {
             return;
         }
         announcedRevision = announced.revision;
-        if (
-            action === 'publish' && observed && status === 'current' && !request && !isInactive() &&
-            !input.regresses(observed, announced)
-        ) {
-            fence.assertCurrent();
-            publish('current', announced);
-            return;
-        }
         publish('stale');
         wake();
     }, { roomRef: room, scope: room, eventTypes: input.eventTypes });

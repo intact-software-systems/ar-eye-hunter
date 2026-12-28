@@ -33,6 +33,10 @@ export interface RoomDirectorOperations {
         options?: { readonly signal?: AbortSignal; }
     ): Promise<RoomDirectorOperations.View>;
     readDirector(room: GroupRef, options?: { readonly signal?: AbortSignal; }): Promise<RoomDirectorOperations.View>;
+    /**
+     * Reports each appointment, policy change, loss, recovery and takeover, not the director's lease renewals: the lease
+     * end in a view is the one stored when it was read. `readDirector` reads the current one.
+     */
     watchDirector(
         room: GroupRef,
         listener: (observation: RoomDirectorOperations.Observation) => void,
@@ -112,16 +116,10 @@ export function createRoomDirectorOperations(
                 listener,
                 project: directorView,
                 onDelta(previous, next) {
-                    if (
-                        previous.appointment?.epoch !== next.appointment?.epoch ||
-                        previous.succession?.revision !== next.succession?.revision
-                    ) {
-                        return 'refresh';
-                    }
-                    return previous.succession?.directorLeaseExpiresAtEpochMs ===
-                            next.succession?.directorLeaseExpiresAtEpochMs
+                    return previous.appointment?.epoch === next.appointment?.epoch &&
+                            previous.succession?.revision === next.succession?.revision
                         ? 'ignore'
-                        : 'publish';
+                        : 'refresh';
                 },
                 regresses: (previous, next) =>
                     (next.appointment?.epoch ?? 0) < (previous.appointment?.epoch ?? 0) ||
