@@ -20,13 +20,16 @@ it already uses the [tournament panel](../../apps/relic-hunters-v1/src/game/hud/
 and [Watch controls](../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx).
 Checkers demonstrates why visitors need to distinguish a game from its parent app.
 
-## Boundaries shared with Game Night and Cards
+## Boundaries with Game Night and the games
 
 The [shared Game Night proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508)
-defines the audience choices and mixed-visibility exercise for all three apps.
+defines the audience choices and mixed-visibility exercise across all four plans.
 The [Cards proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520)
-owns the Hearts pilot and private views. Both are separate drafts. The Arena
-showcase and Relic Hunters pilot can proceed without either app running.
+owns Hearts and its private views. [Rallar Party](https://github.com/intact-software-systems/ar-eye-hunter/pull/1521)
+owns Trivia and its reveal. Label the game **Trivia** under **Rallar Party**.
+Reserve **Parties** for approved group offers. Keep the account roster in the existing
+[party feature](../../packages/shared-web/browser/parties/rallar-party.ts).
+The showcase and Relic Hunters pilot can proceed independently.
 
 | Arena surface              | Source of truth                                                                                                           | What Arena does                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -36,11 +39,11 @@ showcase and Relic Hunters pilot can proceed without either app running.
 | Tournaments                | Rallar tournaments own publication, bracket changes and accepted results.                                                 | Display permitted progress. Never derive a bracket from game scores or evening points.                |
 | TV                         | Games authorize exhibitions. Game Night owns private paired displays.                                                     | Compose only approved exhibitions. Never accept a paired screen grant as permission to broadcast.     |
 
-Cards phases 1–3 complete Game Night phase 4. They prove private play only.
-Cards phase 4 integrates with the host and grants no Arena access. Arena
-phase 4 can display a Hearts session only when Cards phase 5 provides a safe
-listing. The cross-app seat exchange in Game Night phase 5 is unnecessary
-for a public game description or link. Arena never relays player credentials.
+Arena phase 1 can use game descriptions without live sessions. Cards and
+Party each prove standalone play in phases 1–3. Their respective phase 5
+listings can enter Arena phase 4 independently. Apply Arena phase 3 for
+Watch and phase 5 for exhibitions. Neither game's phase 4 event launch
+grants Arena access. Arena never relays player credentials.
 
 ## What appears in Discover
 
@@ -189,8 +192,8 @@ appear in discovery, including after navigating Back.
 
 ## Phase 4 — Add independent game sources
 
-Validate a second tournament source with AR Eye Hunter. Add Cards and Game
-Night only for capabilities they explicitly publish. For a party or event,
+Validate a second tournament source with AR Eye Hunter. Add Cards, Party
+and Game Night only for capabilities they explicitly publish. For a party or event,
 use only the host-approved offer from the owning feature. Never enumerate
 private parties or treat matchmaking and Nearby as publication. Preserve full application,
 workspace and resource references. Keep each source's cursor, authorization
@@ -211,7 +214,9 @@ One offline source cannot hide another source's results.
 
 For a separate public Hearts session, test listing with Watch disabled,
 then explicit spectator admission through Cards. Check that discovery
-creates no seat or membership. No four-player Hearts tournament is assumed.
+creates no seat or membership. Repeat with Trivia. A public group
+offer must reveal no private quiz, even through counts or previews.
+Keep four-player Hearts and six-player Trivia out of tournament registration.
 The existing [tournament binding](../../packages/shared/api/tournaments/tournament-types.ts)
 uses two entrants. Returning to an evening remains a Game Night action.
 
@@ -220,13 +225,15 @@ uses two entrants. Returning to an evening remains a Game Night action.
 Begin with one separately approved exhibition. Add multiple views only after proving
 that each game supports safe embedding and bounded rendering cost. Use the
 game-owned presentation or a link to it. Keep private paired displays in
-Game Night. Clear each tile on loss of permission, rotation or expiry.
+Game Night and standalone spectator sessions in their games. Clear each tile on loss of permission, rotation or expiry.
 
 **Acceptance**
 
 If Hearts is included, use only the separately approved trick and scores.
 Inspect the network for hands, pass selections and private result identities.
-Revoke one source while another is playing on a TV. Its tile clears, the other
+For Trivia, reconnect before and after reveal. Only the game can publish
+the correct option after scoring. No individual answers or future prompts
+reach the exhibition. Revoke one source while another is playing on a TV. Its tile clears, the other
 continues and no hidden fields reach the screen client. Verify remote or keyboard
 navigation, reconnect and bounded subscriptions when rotating views.
 
@@ -235,7 +242,7 @@ navigation, reconnect and bounded subscriptions when rotating views.
 Start with one game that already retains enough approved public history.
 The game owns reconstruction and redaction. Require separate replay consent
 and recheck publication and player choices before every playback. Keep
-Hearts replay disabled without a safe source. A checkpoint or transport log
+Hearts and Trivia replays disabled without a safe source. A checkpoint or transport log
 alone does not establish replay availability. Defer recording until retention,
 consent, deletion and revocation have an approved owner.
 
