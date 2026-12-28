@@ -717,6 +717,11 @@ export class WebRtcOverlayMulticastManager {
         return await this.#publications.verifyPublicationProof(msg);
     }
 
+    /** Whether its origin signed a frame that is past its deadline, which no plan judges. */
+    async isSignedByItsOrigin(msg: ALMessage): Promise<boolean> {
+        return await this.#publications.isSignedByItsOrigin(msg);
+    }
+
     /** A forward its store could not persist throws into the inbound claim, which retries it. */
     async forwardIfRequired(
         msg: ALMessage,

@@ -275,6 +275,11 @@ export namespace ALInboundMessageRuntime {
          * work batch returns. Absence means nothing follows a replay's admission.
          */
         readonly onReplayAdmitted?: (admitted: ReplayedAdmission) => Promise<void>;
+        /**
+         * Hears what ingress decided about each data message, once decided. Absence means nothing follows it: a server,
+         * which keeps no receiver's losses.
+         */
+        readonly onDataAdmission?: (msg: ALMessage, admission: Admission) => void;
         /** How this composition authenticates the ACKs and NACKs its counted recipient sends about itself. */
         readonly receiptProofs: ALInboundReceiptProofs;
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
@@ -426,6 +431,9 @@ export class ALInboundMessageRuntime {
             fromPeerId: toALInboundSourcePeerId(source, msg),
             admitted
         });
+        if (admitted.right !== undefined && !isALControlTypeId(msg.payload.typeId)) {
+            this.dependencies.onDataAdmission?.(msg, admitted.right);
+        }
     }
 
     private async admitDecodedMessage(

@@ -9,6 +9,7 @@ import {
 import type { WsQueueBoxServerCapacityCounts } from './ws-queue-box-server-capacity-counts.ts';
 import {
     createWsQueueBoxServerRateLimiter,
+    type WsQueueBoxServerCapacityRate,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerConnectionCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
@@ -23,8 +24,15 @@ export interface WsQueueBoxServerFrameHold {
 }
 
 /**
+ * How often one session's `none-kept` reports are written to one connection: three at once, and one more every two
+ * seconds, so a few sessions leave room in that connection's rate for the reports of others.
+ */
+const NONE_KEPT_REPORTER_SHARE: WsQueueBoxServerCapacityRate = Object.freeze({ perSecond: 0.5, burst: 3 });
+
+/**
  * One connection's gate state: its two frame buckets, the frames and bytes whose handling has not settled, the bytes of
- * refused frames the server still reads, and the budget of the refusal NACKs the server writes to it.
+ * refused frames the server still reads, the budget of the refusal NACKs the server writes to it, and the rates of the
+ * `none-kept` reports it sends and is written.
  */
 interface WsQueueBoxServerConnectionFrameState {
     readonly frameRate: RateLimiter;
@@ -32,6 +40,10 @@ interface WsQueueBoxServerConnectionFrameState {
     /** Holds as much as `frameBytes`: refused frames cost at most as much reading as admitted ones. */
     readonly refusedReads: RateLimiter;
     readonly refusalNacks: RateLimiter;
+    readonly sentNoneKeptReports: RateLimiter;
+    readonly heardNoneKeptReports: RateLimiter;
+    /** By the session that reports: its share of `heardNoneKeptReports`, held until it is refilled. */
+    readonly noneKeptReporterShares: Map<string, RateLimiter>;
     framesInFlight: number;
     bytesInFlight: number;
 }
@@ -44,11 +56,14 @@ interface WsQueueBoxServerConnectionFrameState {
  */
 export class WsQueueBoxServerConnectionCapacity {
     readonly #limits: WsQueueBoxServerConnectionCapacityLimits;
+    /** A page sends one report a second whatever it loses, so a single stream's floor holds its reports. */
+    readonly #noneKeptReportRate: WsQueueBoxServerCapacityRate;
     readonly #counts: WsQueueBoxServerCapacityCounts;
     readonly #statesByConnectionKey = new Map<string, WsQueueBoxServerConnectionFrameState>();
 
     constructor(counts: WsQueueBoxServerCapacityCounts) {
         this.#limits = counts.limits.connection;
+        this.#noneKeptReportRate = counts.limits.sender.streamSendRate;
         this.#counts = counts;
     }
 
@@ -93,6 +108,33 @@ export class WsQueueBoxServerConnectionCapacity {
     /** Spends one token for a refusal NACK written to a socket, in the turn that read the budget holding it. */
     spendRefusalNack(connectionKey: string, nowEpochMs: number): void {
         this.readState(connectionKey, nowEpochMs).refusalNacks.allowAt(nowEpochMs);
+    }
+
+    /** Spends one token of the rate of the reports the connection sends; false when it holds none. */
+    admitSentNoneKeptReport(connectionKey: string, nowEpochMs: number): boolean {
+        return this.readState(connectionKey, nowEpochMs).sentNoneKeptReports.allowAt(nowEpochMs);
+    }
+
+    /**
+     * Spends one token of the rate of the reports written to the connection, at the figure of the refusal NACKs written
+     * to it, and one of the reporter's share of it; false when either holds none, and then neither is spent.
+     */
+    admitHeardNoneKeptReport(connectionKey: string, reporterPeerId: string, nowEpochMs: number): boolean {
+        const { heardNoneKeptReports, noneKeptReporterShares } = this.readState(connectionKey, nowEpochMs);
+        const share = noneKeptReporterShares.get(reporterPeerId) ??
+            createWsQueueBoxServerRateLimiter(NONE_KEPT_REPORTER_SHARE, nowEpochMs);
+        if (!share.isAllowedAt(nowEpochMs) || !heardNoneKeptReports.allowAt(nowEpochMs)) {
+            return false;
+        }
+        // A share is held only for a report that is written, so the connection's rate bounds how many are held.
+        for (const [peerId, held] of noneKeptReporterShares) {
+            if (held.computeTokensAt(nowEpochMs) === NONE_KEPT_REPORTER_SHARE.burst) {
+                noneKeptReporterShares.delete(peerId);
+            }
+        }
+        share.allowAt(nowEpochMs);
+        noneKeptReporterShares.set(reporterPeerId, share);
+        return true;
     }
 
     /** A frame that settles after its connection closed releases the dropped state, never a later connection's. */
@@ -143,6 +185,9 @@ export class WsQueueBoxServerConnectionCapacity {
             frameBytes: createWsQueueBoxServerRateLimiter(this.#limits.frameBytes, nowEpochMs),
             refusedReads: createWsQueueBoxServerRateLimiter(this.#limits.frameBytes, nowEpochMs),
             refusalNacks: createWsQueueBoxServerRateLimiter(this.#limits.refusalNackRate, nowEpochMs),
+            sentNoneKeptReports: createWsQueueBoxServerRateLimiter(this.#noneKeptReportRate, nowEpochMs),
+            heardNoneKeptReports: createWsQueueBoxServerRateLimiter(this.#limits.refusalNackRate, nowEpochMs),
+            noneKeptReporterShares: new Map<string, RateLimiter>(),
             framesInFlight: 0,
             bytesInFlight: 0
         };

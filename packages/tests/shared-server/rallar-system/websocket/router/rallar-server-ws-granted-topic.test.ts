@@ -13,10 +13,12 @@ import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/rou
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { createGroupRoomWsAuthorizer } from '@shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts';
 import { newALBroadcastMessage, newALEventRoute, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
-import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALNackControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupTopicSubscription } from '@shared/api/group-publication/group-topic-subscriptions.ts';
@@ -30,6 +32,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
 import { createTestGroup } from '../../../../create-test-group.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
@@ -56,6 +59,8 @@ interface GrantedFixture {
     readonly outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
     readonly sockets: Readonly<Record<SessionId, TestWebSocket>>;
     readonly authorizations: RallarServerWsRoomAuthorizationInput[];
+    /** What the room authorizer read, in order. */
+    readonly roomReads: ('snapshot' | 'authority' | 'pre-activation policy')[];
     /** The snapshot each authority read answers, in read order; the last repeats. */
     readonly snapshots: GroupSnapshot[];
     /** The sessions holding a live subscription to FEED asserted by their live generation; every session by default. */
@@ -425,6 +430,146 @@ describe('a granted WS topic (D486, D487)', () => {
     });
 });
 
+describe('who a receiver\'s none-kept report reaches', () => {
+    it('is the origin of a granted topic\'s value, from a subscriber that publishes nothing itself', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        await fixture.service.acceptIncomingMessage(noneKeptReport({ from: 'bob', to: 'alice', topicId: FEED }), 'bob');
+
+        expect(readNacks(fixture.sockets.alice)).toEqual([{ msgId: 'refused-value', reason: 'none-kept' }]);
+    });
+
+    it.each<[string, (fixture: GrantedFixture) => void, SessionId, SessionId, string]>([
+        ['a reporter whose principal holds no subscribe on the topic', () => undefined, 'carol', 'alice', FEED],
+        ['a reporter that never elected to receive the topic', (fixture) => fixture.subscribed.delete('bob'), 'bob', 'alice', FEED],
+        ['an origin that may not publish on the topic', () => undefined, 'alice', 'bob', FEED],
+        ['a stranger in no room of the reporter\'s', (fixture) => fixture.snapshots.push(withoutSession('alice')), 'bob', 'alice', 'room.chat'],
+        ['a room the reporter has left', (fixture) => fixture.snapshots.push(withoutSession('bob')), 'bob', 'alice', 'room.chat'],
+        ['a reserved topic', () => undefined, 'bob', 'alice', AppTopics.rtcSignaling]
+    ])('is nobody for %s, and the reporter is not answered', async (_, arrange, from, to, topicId) => {
+        const fixture = createGrantedFixture('live-only');
+        arrange(fixture);
+
+        const refused = await fixture.service.acceptIncomingMessage(noneKeptReport({ from, to, topicId }), from);
+
+        expect(refused.right).toBeUndefined();
+        expect(Object.values(fixture.sockets).flatMap(readNacks)).toEqual([]);
+    });
+
+    it.each<[string, (fixture: GrantedFixture) => void, SessionId, readonly string[], string, readonly SessionId[]]>([
+        ['an origin that may not publish on the topic', () => undefined, 'bob', ['carol', 'alice', 'dan', 'alice-2'], FEED, ['alice', 'alice-2']],
+        ['a stranger in no room of the reporter\'s', (fixture) => fixture.snapshots.push(withoutSession('alice')), 'bob', ['alice', 'carol'], 'room.chat', [
+            'carol'
+        ]],
+        ['an origin that does not exist', () => undefined, 'bob', ['nobody', 'alice', 'nobody-2'], 'room.chat', ['alice']],
+        ['a spectator, who publishes nothing', () => undefined, 'bob', ['dan', 'alice'], 'room.chat', ['alice']],
+        ['a guest whose lease has ended', (fixture) => fixture.snapshots.push(withEndedGuestLease('carol')), 'bob', ['carol', 'alice'], 'room.chat', ['alice']]
+    ])('is each permitted origin of a report that also names %s', async (_, arrange, from, named, topicId, reached) => {
+        const fixture = createGrantedFixture('live-only');
+        arrange(fixture);
+
+        await fixture.service.acceptIncomingMessage(noneKeptReport({ from, to: named, topicId }), from);
+
+        expect(Object.entries(fixture.sockets).filter(([, socket]) => socket.sent.length > 0).map(([sessionId]) => sessionId)).toEqual(reached);
+        reached.forEach((sessionId) => expect(readReportedOrigins(fixture.sockets[sessionId])).toEqual([[sessionId]]));
+    });
+
+    it.each<[string, SessionId, readonly string[]]>([
+        ['whose reporter holds no subscribe on the topic', 'carol', ['alice', 'alice-2']],
+        ['whose reporter never elected to receive the topic', 'alice-2', ['alice', 'bob']]
+    ])('is none of those named in a report %s', async (_, from, named) => {
+        const fixture = createGrantedFixture('live-only');
+        fixture.subscribed.delete('alice-2');
+
+        const refused = await fixture.service.acceptIncomingMessage(noneKeptReport({ from, to: named, topicId: FEED }), from);
+
+        expect(refused.left?.code).toBe('unauthorized');
+        expect(Object.values(fixture.sockets).flatMap(readNacks)).toEqual([]);
+    });
+
+    it.each([['open to members', 'room.chat'], ['granted', FEED]])('costs one read of the room for 199 names on a topic %s', async (_, topicId) => {
+        const fixture = createGrantedFixture('live-only');
+        const snapshot = createSnapshot();
+        fixture.snapshots.push({ ...snapshot, group: { ...snapshot.group, lifecycleState: 'forming' } });
+        const strangers = Array.from({ length: 198 }, (_, index) => `stranger-${index}`);
+
+        await fixture.service.acceptIncomingMessage(noneKeptReport({ from: 'bob', to: [...strangers, 'alice'], topicId }), 'bob');
+
+        expect(readReportedOrigins(fixture.sockets.alice)).toEqual([['alice']]);
+        expect(fixture.authorizations).toHaveLength(199);
+        expect(fixture.roomReads).toEqual([topicId === FEED ? 'authority' : 'snapshot', 'pre-activation policy']);
+    });
+
+    it('is answered the same for an origin that does not exist and one that is not connected', async () => {
+        const fixture = createGrantedFixture('live-only');
+        fixture.snapshots.push(withoutSession('alice'));
+        const answers = await Promise.all(
+            ['alice', 'nobody'].map(async (to) => await fixture.service.acceptIncomingMessage(noneKeptReport({ from: 'bob', to, topicId: 'room.chat' }), 'bob'))
+        );
+
+        expect(answers[0]?.left?.code).toBe('unauthorized');
+        expect(answers.map((answer) => answer.left?.code)).toEqual(['unauthorized', 'unauthorized']);
+        expect(readNacks(fixture.sockets.bob)).toEqual([]);
+    });
+
+    it('is nobody for another NACK that names a room in its envelope', async () => {
+        const fixture = createGrantedFixture('live-only');
+        const other = newALNackControlMessage(
+            { v: 4, msgId: 'other-nack', ts: 1, senderId: 'bob', traceId: 'trace-none-kept-report' },
+            toTestALNackPayload({ msgId: 'refused-value', fromPeerId: 'bob', toPeerId: 'alice', reason: 'expired' })
+        );
+
+        await fixture.service.acceptIncomingMessage({ ...other, targets: { mode: 'unicast', toPeerId: 'alice', groupRef: ROOM } }, 'bob');
+
+        expect(Object.values(fixture.sockets).flatMap(readNacks)).toEqual([]);
+    });
+
+    it('is the origin of a members topic\'s value, a spectator\'s report included', async () => {
+        const fixture = createGrantedFixture('live-only');
+
+        await fixture.service.acceptIncomingMessage(noneKeptReport({ from: 'dan', to: 'alice', topicId: 'room.chat' }), 'dan');
+
+        expect(readNacks(fixture.sockets.alice)).toEqual([{ msgId: 'refused-value', reason: 'none-kept' }]);
+    });
+});
+
+function noneKeptReport(input: { readonly from: SessionId; readonly to: string | readonly string[]; readonly topicId: string; }): ALMessage {
+    const [first, ...others] = [input.to].flat().map((peerId) => ({ peerId, lateByMs: 110 }));
+    return newALNackControlMessage(
+        { v: 4, msgId: `report-${input.from}`, ts: 1, senderId: input.from, traceId: 'trace-none-kept-report' },
+        toTestALNackPayload({
+            msgId: 'refused-value',
+            fromPeerId: input.from,
+            toPeerId: first!.peerId,
+            reason: 'none-kept',
+            refusedChannel: { groupRef: ROOM, topicId: input.topicId, typeId: 'feed.v1', origins: [first!, ...others] }
+        })
+    );
+}
+
+/** Whom each report written to the socket names. */
+function readReportedOrigins(socket: TestWebSocket): readonly (readonly string[])[] {
+    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+        const report = readALNoneKeptReport(sent);
+        return report === undefined ? [] : [report.refusedChannel.origins.map(({ peerId }) => peerId)];
+    });
+}
+
+function withoutSession(sessionId: SessionId): GroupSnapshot {
+    const snapshot = createSnapshot();
+    return { ...snapshot, activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== sessionId) };
+}
+
+function withEndedGuestLease(principalId: string): GroupSnapshot {
+    const snapshot = createSnapshot();
+    return {
+        ...snapshot,
+        members: snapshot.members.map((member) =>
+            member.principalId === principalId ? { ...member, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: 2 } } : member
+        )
+    };
+}
+
 interface GrantedFixtureOptions {
     readonly livePublication?: RallarServerWsRouterOptions['livePublication'];
     /** False leaves the router without a server publish audience reader, as a members-only composition is built. */
@@ -463,10 +608,20 @@ function createGrantedFixture(fanout: RallarServerWsFanout, options: GrantedFixt
     });
     onTestFinished(() => service.dispose());
     const authorizations: RallarServerWsRoomAuthorizationInput[] = [];
+    const roomReads: GrantedFixture['roomReads'] = [];
     const authorizeGroupRoom = createGroupRoomWsAuthorizer({
-        readGroupSnapshot: () => readSnapshot(),
-        readPublicationAuthority,
-        readPreActivationAppData: () => 'allowed',
+        readGroupSnapshot: () => {
+            roomReads.push('snapshot');
+            return readSnapshot();
+        },
+        readPublicationAuthority: async (ref, topicId) => {
+            roomReads.push('authority');
+            return await readPublicationAuthority(ref, topicId);
+        },
+        readPreActivationAppData: () => {
+            roomReads.push('pre-activation policy');
+            return 'allowed';
+        },
         nowEpochMs: Date.now
     });
     const router = new RallarServerWsRouter(service, {
@@ -498,6 +653,7 @@ function createGrantedFixture(fanout: RallarServerWsFanout, options: GrantedFixt
         outboundStores,
         sockets,
         authorizations,
+        roomReads,
         snapshots,
         subscribed,
         subscriptionReads

@@ -541,6 +541,16 @@ is counted as a no-op, not refused (outbound README, "Server receipts on WS"). T
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.
 
+**A `none-kept` NACK** is no control this runtime admits. A receiver sends it over WS alone about the unreceipted live
+values it keeps none of; the WS server hands each origin's socket its part at its ingress, and the WS client gives it to its
+listener (`onNoneKeptDo`) before admission, so neither side stores anything of it. A copy that arrives over RTC is
+refused `unauthorized`. Each carrier's runtime tells what it decided about a data message to `onDataAdmission`; in a
+browser both tell the WS client's one [`ALNoneKeptReporter`](./none-kept/al-none-kept-reporter.ts), whose rule is
+[`ALNoneKeptStreams`](./none-kept/al-none-kept-streams.ts). An expired copy (`not-admitted` with the reason
+`expired`) counts as refused, a second copy of a kept value too, and each kept value ends the count. An expired RTC copy
+that could count, a live value without a receipt that names this page, counts only once the RTC receiver has checked its
+origin's signature.
+
 **A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
 `toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,
 compared without the per-copy transport fields a relay or outbox rewrites (`toALMessageWithoutTransport`), waits on it

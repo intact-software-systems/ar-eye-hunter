@@ -45,6 +45,8 @@ export const AL_RECEIPT_PROOF_FIELD_CLASSES = {
         fromPeerId: 'excluded',
         toPeerId: 'excluded',
         relayHopsLeft: 'excluded',
+        // A none-kept NACK travels over WS alone, which signs no control, so the signed form of the others stays as it was.
+        refusedChannel: 'excluded',
         proof: 'excluded'
     } satisfies Record<keyof ALNackPayload, SignedFieldClass>
 } as const;
