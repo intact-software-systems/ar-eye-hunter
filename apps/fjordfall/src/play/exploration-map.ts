@@ -1,5 +1,5 @@
 import type { TerrainMaterial } from '../terrain/landscapes.ts';
-import { shellBank } from '../terrain/shell-bank.ts';
+import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
@@ -76,34 +76,56 @@ interface MapFeatures {
     readonly showShellBank: boolean;
 }
 
-export function landmarks(world: FjordWorld, poses: readonly Location[], features?: MapFeatures) {
-    const spawn = features?.spawn ?? SPAWN;
-    const places: Waypoint[] = [{ name: 'Spawn', x: spawn.x, z: spawn.z }];
-    if (features?.showShellBank) {
+export function distanceLabel(from: GroundPoint, to: GroundPoint) {
+    // Round outwards so a spot just outside a given radius never appears to be within it.
+    const metres = Math.hypot(to.x - from.x, to.z - from.z);
+    return Math.ceil(metres * 10) / 10 + ' m';
+}
+
+export function placementLandmarks(world: FjordWorld) {
+    const visible = !world.game && hasShellBank(world.terrain, world.objects.map((item) => ({ item })));
+    return fixedLandmarks(world, visible);
+}
+
+function fixedLandmarks(world: FjordWorld, showShellBank: boolean) {
+    const places: Waypoint[] = [];
+    if (showShellBank) {
         places.push({ name: 'Big rock by the shell', ...shellBank });
     }
     if (!world.terrain) {
         places.push({ name: 'Bridge', x: 0, z: -14 }, { name: 'Far bank', x: 0, z: -30 });
+        return places;
     }
-    else if (world.terrain.landscape === 'Archipelago') {
-        const dock = { name: 'Dock', x: 17.5, z: 37.5 };
-        if (mapSurface(world, dock) === 'Wood') {
-            places.push(dock);
-        }
-        if (world.terrain.edits['9,6,14'] === 'Rock' && world.terrain.edits['6,1,16'] === 'Wood') {
-            places.push({ name: 'Cabin', x: 9.5, z: 17.5 });
-        }
+    if (world.terrain.landscape !== 'Archipelago') {
+        return places;
     }
+    const dock = { name: 'Dock', x: 17.5, z: 37.5 };
+    if (mapSurface(world, dock) === 'Wood') {
+        places.push(dock);
+    }
+    if (world.terrain.edits['9,6,14'] === 'Rock' && world.terrain.edits['6,1,16'] === 'Wood') {
+        places.push({ name: 'Cabin', x: 9.5, z: 17.5 });
+    }
+    return places;
+}
+
+export function landmarks(world: FjordWorld, poses: readonly Location[], features?: MapFeatures) {
+    const spawn = features?.spawn ?? SPAWN;
+    const places: Waypoint[] = [
+        { name: 'Spawn', x: spawn.x, z: spawn.z },
+        ...fixedLandmarks(world, features?.showShellBank ?? false)
+    ];
     for (const object of world.objects) {
         const pose = poses.find((p) => p.id === object.id);
-        if (pose) {
-            let name = object.name;
-            let number = 2;
-            while (places.some((p) => p.name === name)) {
-                name = object.name + ' · ' + number++;
-            }
-            places.push({ name, x: pose.x, z: pose.z, object: object.id });
+        if (!pose) {
+            continue;
         }
+        let name = object.name;
+        let number = 2;
+        while (places.some((p) => p.name === name)) {
+            name = object.name + ' · ' + number++;
+        }
+        places.push({ name, x: pose.x, z: pose.z, object: object.id });
     }
     return places;
 }

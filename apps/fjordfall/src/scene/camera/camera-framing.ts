@@ -1,3 +1,5 @@
+import { Vector3, type Camera } from 'three';
+
 import { computeChaseOffset, coveYaw } from '../../play/travel/compute-chase-offset.ts';
 import type { Point } from '../../play/visibility.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
@@ -142,6 +144,7 @@ interface Following {
     readonly bounds: ReturnType<typeof frameBounds> | undefined;
     readonly center: Point;
     readonly fixed: boolean;
+    readonly terrainLens: Camera | undefined;
     readonly elevation: number;
     readonly yaw: number;
     readonly view: CameraView | 'Free';
@@ -156,6 +159,20 @@ interface DrawingFrame {
 
 export function computeDrawingFrame(frame: Following): DrawingFrame {
     const { previous, item, floor, previousFloor, companions, bounds, center, fixed, view } = frame;
+    // A terrain tap fixes the ground under the pointer. Recenter only if a later
+    // adjustment would take the spot out of sight, preserving the angle and zoom.
+    const moved = previous.x !== item.x || previous.z !== item.z;
+    if (frame.terrainLens && moved && (fixed || !bounds)) {
+        const spot = new Vector3(item.x, floor, item.z).project(frame.terrainLens);
+        if (Math.max(Math.abs(spot.x), Math.abs(spot.y), Math.abs(spot.z)) > 1) {
+            return {
+                bounds: bounds && frameBounds(item, floor, companions),
+                center: { x: item.x, y: floor, z: item.z },
+                view,
+                poseChanged: true
+            };
+        }
+    }
     if (!bounds || (previous === item && floor === previousFloor && !companions?.length)) {
         return { bounds, center, view, poseChanged: false };
     }

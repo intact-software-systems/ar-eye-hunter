@@ -312,23 +312,27 @@ it.each([true, false])('keeps the placement overview local after rotation (cove 
 
 it('frames the entire group when placing, rotating, resizing and refocusing on a phone', () => {
     const build = new BuildCamera(perspective(.65), tab());
-    for (const turns of [0, 1]) {
-        const anchor = { ...item, turns, scale: turns ? .5 : 1 };
-        const other = { ...anchor, id: 'other', x: turns ? 2 : 12, z: turns ? -1 : 4 };
+    const placements = [
+        { turns: 0, scale: 1, x: 12, z: 4, halfWidth: 1.6, halfDepth: .2 },
+        { turns: 1, scale: .5, x: 2, z: -1, halfWidth: .1, halfDepth: .8 }
+    ];
+    for (const { turns, scale, x, z, halfWidth, halfDepth } of placements) {
+        const anchor = { ...item, turns, scale };
+        const other = { ...anchor, id: 'other', x, z };
         build.open({ worldId: world.id, mode: 'Build', purpose: 'placement', item: anchor, companions: [{ item: other, floor: 3 }] });
-        for (const focus of [false, true]) {
-            if (focus) {
-                build.focus(anchor);
-            }
-            for (const member of [anchor, other]) {
+        function expectGroupInView() {
+            for (const [member, height] of [[anchor, 0], [other, 4]] as const) {
                 for (const sign of [-1, 1]) {
-                    const point = new THREE.Vector3(member.x + (turns ? .1 : 1.6) * sign, member === anchor ? 0 : 4, member.z + (turns ? .8 : .2) * sign)
+                    const point = new THREE.Vector3(member.x + halfWidth * sign, height, member.z + halfDepth * sign)
                         .project(build.camera);
                     expect(Math.abs(point.x)).toBeLessThan(1);
                     expect(Math.abs(point.y)).toBeLessThan(1);
                 }
             }
         }
+        expectGroupInView();
+        build.focus(anchor);
+        expectGroupInView();
     }
 });
 
@@ -405,4 +409,26 @@ it.each(['opening', 'refocusing'])('shows the creation past the Archipelago pine
         const grass = new THREE.Vector3(x, 0, pending.z).project(camera);
         expect(Math.max(Math.abs(grass.x), Math.abs(grass.y))).toBeLessThan(1);
     }
+});
+
+it.each(['3D', 'Top'])('keeps an adjusted spot in sight after tapping the edge of the %s placement view', (view) => {
+    const build = new BuildCamera(perspective(568 / 1128));
+    const workspace = { worldId: 'islands', mode: 'Build', purpose: 'placement', item } as const;
+    build.open(workspace);
+    if (view === 'Top') {
+        build.snap('Top');
+    }
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(.6, -.9), build.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3())!;
+    const edge = { ...item, x: hit.x, z: hit.z };
+    build.releaseFrame();
+    build.open({ ...workspace, item: edge });
+    expect(hit.clone().project(build.camera).y).toBeCloseTo(-.9);
+    const angle = build.angles;
+    const nearby = { ...edge, z: edge.z + (view === 'Top' ? -6 : 6) };
+    build.open({ ...workspace, item: nearby });
+    const point = new THREE.Vector3(nearby.x, .6, nearby.z).project(build.camera);
+    expect(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))).toBeLessThan(1);
+    expect(build.angles).toEqual(angle);
 });

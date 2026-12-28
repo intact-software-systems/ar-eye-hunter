@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import {
+    distanceLabel,
     landmarks,
     mapArea,
     mapPosition,
@@ -10,6 +11,7 @@ import {
     navigate,
     Navigation,
     observer,
+    placementLandmarks,
     pointOnMap
 } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -192,4 +194,21 @@ it('does not mistake the bank camera or another player for elevated feet', () =>
     const direction = map.update({ ...frame, players: [{ id: 'other', x: 0, y: 20, z: 0, yaw: 0 }] }, play.walkingPosition(), undefined);
     expect(direction).toContain('Ahead');
     expect(direction).not.toMatch(/below|above/);
+});
+
+it('shows only fixed landmarks during placement and omits the rock after a shore edit', () => {
+    const terrain = starterTerrain('Archipelago');
+    const world = { ...home, terrain };
+    const places = placementLandmarks(world);
+    expect(places.map((place) => place.name)).toContain('Dock');
+    expect(places.some((place) => place.name === 'Spawn')).toBe(false);
+    expect(places.find((place) => place.name === 'Big rock by the shell')).toMatchObject(shellBank);
+    const edits = { ...terrain.edits, '-3,-1,17': 'Water' as const };
+    const edited = placementLandmarks({ ...world, terrain: { ...terrain, edits } });
+    expect(edited.some((place) => place.name === 'Big rock by the shell')).toBe(false);
+});
+
+it('does not understate a landmark distance just over ten metres', () => {
+    expect(distanceLabel({ x: -8.3, z: 25.7 }, shellBank)).toBe('10.1 m');
+    expect(distanceLabel({ x: -2.5, z: 27.5 }, shellBank)).toBe('10 m');
 });
