@@ -73,6 +73,7 @@ function createFallbackFixture(
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {

@@ -1,6 +1,7 @@
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EntityStatus, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PSqlSql, PSqlTransactionWrite } from '../postgres/p-sql-sql.ts';
@@ -9,6 +10,7 @@ import {
     validateAppInboxCommandIdentity
 } from '../rallar-system/app-inbox/app-inbox-command-identity.ts';
 import {
+    AppInboxCommandTooLargeError,
     AppInboxIdempotencyConflictError,
     isAppInboxType,
     type AppInboxEnqueue,
@@ -21,6 +23,7 @@ import type {
     AppInboxEntryRepository,
     AppInboxResultRepository
 } from '../rallar-system/app-inbox/app-inbox-persistence-ports.ts';
+import { encodeAppInboxCommand } from '../rallar-system/app-inbox/app-inbox-registration-codecs.ts';
 import type { AppInboxResultWaiter } from '../rallar-system/app-inbox/client/app-inbox-result-waiter.ts';
 import {
     createAppInboxClientRuntime,
@@ -316,10 +319,7 @@ export class RallarServerAppInbox {
             return Either.ofRight(this.createAdmission(registration, reservation));
         }
         catch (error) {
-            if (error instanceof AppInboxIdempotencyConflictError) {
-                return Either.ofLeft(toTerminalAppInboxFailure(error));
-            }
-            throw error;
+            return Either.ofLeft(toRefusedCommandFailure(toError(error)));
         }
     }
 
@@ -336,10 +336,7 @@ export class RallarServerAppInbox {
             return retained ? Either.ofRight(this.createAdmission(registration, retained)) : undefined;
         }
         catch (error) {
-            if (error instanceof AppInboxIdempotencyConflictError) {
-                return Either.ofLeft(toTerminalAppInboxFailure(error));
-            }
-            throw error;
+            return Either.ofLeft(toRefusedCommandFailure(toError(error)));
         }
     }
 
@@ -486,6 +483,14 @@ async function readBoundResult(repository: AppInboxResultRepository, key: Key): 
     return result;
 }
 
+/** The answer to a command that is refused before it is stored; throws any other error again. */
+function toRefusedCommandFailure(error: Error): AppInboxFailure {
+    if (error instanceof AppInboxIdempotencyConflictError || error instanceof AppInboxCommandTooLargeError) {
+        return toTerminalAppInboxFailure(error);
+    }
+    throw error;
+}
+
 function detachWireValue(value: JsonWireValue): JsonWireValue {
-    return decodeJsonWireText(JSON.stringify(encodeJsonWireValue(value)));
+    return decodeJsonWireText(JSON.stringify(encodeAppInboxCommand(value, 'Application AppInbox command')));
 }

@@ -85,6 +85,79 @@ describe('npm run check:decision-records', () => {
         expect(runCheck(root).status).toBe(0);
     });
 
+    it('fails when an entry is gone', () => {
+        const root = createTopic();
+        commitFiles(root, { [rangeFile]: baseRangeText.replace('\n### D2\n\n- Status: In force\n', '') });
+
+        const checked = runCheck(root);
+
+        expect(checked.status).toBe(1);
+        expect(checked.stderr).toContain(`no line "### D2" is left; it was in ${rangeFile}`);
+        expect(checked.stderr).not.toContain('--move');
+    });
+
+    it('fails when a file with an entry is gone', () => {
+        const root = createTopic({ 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });
+        rmSync(path.join(root, 'docs/decisions/made-up/d3.md'));
+        commitAll(root, 'change');
+
+        expect(runCheck(root).stderr).toContain('no line "### D3" is left; it was in docs/decisions/made-up/d3.md');
+    });
+
+    it.each([
+        ['before another entry', baseRangeText.replace('### D1\n\n- Status: In force\n', '### D1\n'), 'D1'],
+        ['at the end of the file', baseRangeText.replace('### D2\n\n- Status: In force\n', '### D2\n'), 'D2']
+    ])('fails when an entry %s has lost its text', (_where, text, id) => {
+        const root = createTopic();
+        commitFiles(root, { [rangeFile]: text });
+
+        const checked = runCheck(root);
+
+        expect(checked.status).toBe(1);
+        expect(checked.stderr).toContain(`${id} in ${rangeFile} has no text directly below its heading any more`);
+    });
+
+    it('reports an own file whose heading broke once', () => {
+        const root = createTopic({ 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });
+        commitFiles(root, { 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.').replace('### D3', '### D3: third') });
+
+        const { stderr } = runCheck(root);
+
+        expect(stderr).toContain('docs/decisions/made-up/d3.md has no line "### D3"');
+        expect(stderr).toContain('FAIL: decision record: 1 issues');
+    });
+
+    it('passes an entry that moved to another file', () => {
+        const root = createTopic();
+        commitFiles(root, {
+            [rangeFile]: baseRangeText.replace('\n### D2\n\n- Status: In force\n', ''),
+            'docs/decisions/made-up/d2.md': toOwnFile('D2', 'Second.')
+        });
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
+    });
+
+    it('does not miss an entry that only main has', () => {
+        const root = createTopic();
+        commitFiles(root, { 'src.txt': 'topic\n' });
+        runGit(root, ['switch', '--quiet', 'main']);
+        commitFiles(root, { 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });
+        runGit(root, ['switch', '--quiet', 'topic']);
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
+    });
+
+    it('fails when a merge of main lost an entry that main had added', () => {
+        const root = createTopic();
+        commitFiles(root, { 'src.txt': 'topic\n' });
+        runGit(root, ['switch', '--quiet', 'main']);
+        commitFiles(root, { 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });
+        runGit(root, ['switch', '--quiet', 'topic']);
+        runGit(root, ['merge', '--quiet', '--strategy', 'ours', '--message', 'merge', 'main']);
+
+        expect(runCheck(root).stderr).toContain('no line "### D3" is left; it was in docs/decisions/made-up/d3.md');
+    });
+
     it('fails an id that names two entries only once the branch is joined with main', () => {
         const root = createTopic();
         commitFiles(root, { 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });

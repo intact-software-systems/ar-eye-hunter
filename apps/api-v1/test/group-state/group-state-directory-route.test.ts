@@ -303,6 +303,22 @@ test('group directory reports an RTT storage outage as an uncached server error'
         code: 'directory-latency-unavailable'
     });
 });
+test('group directory answers 503 when the RTT storage cannot be reached', async () => {
+    const response = await readDirectory([openSnapshot('bobs-arena', ['bob'])], {
+        path: `${DIRECTORY_PATH}?order=peer-rtt`,
+        rtcRttRepository: {
+            listMeasurementEntriesForEndpoints: () => Promise.reject(Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }))
+        }
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+        error: 'The service is temporarily unavailable',
+        code: 'database-unavailable'
+    });
+});
+
 test('group directory fails closed on corrupt persisted RTT instead of reporting unknown', async () => {
     const runtime = new FakeRuntimeStateRepository();
     const rtcRttRepository = new RtcRttRepository(runtime, { now: () => 100_000 });

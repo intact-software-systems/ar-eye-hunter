@@ -77,8 +77,11 @@ These scans read through that mask:
 
 Other rules fail when a finding is new or worsened against the merge base. `boundary.unknown` and
 `construction.forward-capture` also fail when a file in the diff still carries either finding,
-including one that already existed on the base. A file the diff leaves untouched keeps the
-new-or-worsened comparison. A structural-lineage target keeps that comparison too: inherited
+including one that already existed on the base. The per-file rules scan only the files in the diff and
+the sources they were copied from: a file the diff leaves untouched has the same findings on both sides.
+Layout and navigation findings can change in an untouched file, so they are compared over the whole
+repository. For navigation the base is scanned from the files that have findings now, and as a whole only
+when one of those then looks new. A structural-lineage target keeps that comparison too: inherited
 findings are judged against the source file, and only growth fails.
 
 `boundary.unknown` keys include the symbol. A file whose total `boundary.unknown` magnitude stays

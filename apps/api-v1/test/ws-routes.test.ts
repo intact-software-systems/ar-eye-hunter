@@ -3,6 +3,7 @@ import { upgradeWebSocket, websocket } from 'hono/bun';
 import type { WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { AppInboxCommandTooLargeError } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { toUnexpectedAppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import type { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import {
@@ -193,6 +194,21 @@ test.each<[outcome: string, writeConnect: () => ConnectOutcome]>([
     assert.equal(route.socketServer.expectedConnections.hasExpectations(), false);
 });
 
+test('websocket route answers a connect too large for the queue with 400 and upgrades nothing', async () => {
+    const route = createConnectRouteApp({
+        writeConnect: () => {
+            throw new AppInboxCommandTooLargeError('the payload limit');
+        },
+        upgrade: async () => new Response(null)
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    assert.equal(response.status, 400);
+    assert.equal(route.upgrades.length, 0);
+    assert.equal(route.socketServer.expectedConnections.hasExpectations(), false);
+});
+
 test.each<[outcome: 'inactive' | 'ticket-rejected', status: number]>([
     ['inactive', 409],
     ['ticket-rejected', 401]
@@ -342,8 +358,11 @@ test('a written connect claims its session from the process that still holds an 
     }]);
 });
 
-test('a written connect whose predecessors cannot be read upgrades nothing, claims nothing and is disconnected', async () => {
-    const other = createOtherProcess(() => Promise.reject(new Error('the database is away')));
+test.each<[failure: string, error: Error, status: number]>([
+    ['the read fails', new Error('the read failed'), 500],
+    ['the database cannot be reached', Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }), 503]
+])('a written connect whose predecessors stay unread because %s upgrades nothing, claims nothing and is disconnected', async (_failure, error, status) => {
+    const other = createOtherProcess(() => Promise.reject(error));
     const route = createConnectRouteApp({
         writeConnect: toWrittenConnect,
         upgrade: () => Promise.reject(new Error('A connect with unread predecessors must not upgrade')),
@@ -353,7 +372,7 @@ test('a written connect whose predecessors cannot be read upgrades nothing, clai
     try {
         const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
 
-        assert.equal(response.status, 500);
+        assert.equal(response.status, status);
         assert.deepEqual(route.upgrades, []);
         assert.deepEqual(other.published, []);
         assert.deepEqual(route.ends.map((end) => end.reason), ['websocket-predecessors-unread']);

@@ -1,0 +1,37 @@
+.room-copy-actions {
+    display: grid;
+    gap: 8px;
+    flex: none;
+    text-align: left;
+    font-size: var(--editor-detail);
+}
+.room-copy-actions p {
+    margin: 0;
+}
+.room-copy-actions .row {
+    flex-wrap: wrap;
+}
+.room-copy-actions .row button {
+    flex: auto;
+}
+.room-copy-actions button, .hud .room-copy-actions button {
+    min-height: 48px;
+    touch-action: manipulation;
+    white-space: normal;
+}
+.guest-departure .row {
+    justify-content: space-between;
+}
+dialog.guest-departure[open] {
+    pointer-events: auto;
+    gap: 8px;
+}
+@media (max-height: 420px) {
+    dialog.guest-departure[open] {
+        width: min(94vw, 540px);
+        padding: 12px;
+    }
+    .guest-departure .room-copy-actions button {
+        min-height: 44px;
+    }
+}

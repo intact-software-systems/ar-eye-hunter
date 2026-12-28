@@ -122,7 +122,7 @@ export class BrowserRallarDeliveryRegistry {
         this.fallback = new BrowserMessageFallbackController(input.timers);
     }
 
-    /** Returns the existing handle for the same msgId, because a fallback re-sends the same envelope. */
+    /** Returns the existing handle for the same msgId, because a fallback re-sends the same message. */
     open(input: BrowserRallarDeliveryRegistry.Open): RallarMessageHandle {
         const { message } = input;
         const existing = this.entries.get(message.id.msgId);

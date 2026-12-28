@@ -383,6 +383,47 @@ describe('presence drain', () => {
             .toThrow('Group presence session not found: alice-session');
     });
 
+    describe('a disconnect of a presence that is gone', () => {
+        const disconnect = () =>
+            createMutationCommand({
+                operation: 'disconnectPresence',
+                sessionId: 'alice-session',
+                input: {
+                    actorPrincipalId: 'alice',
+                    actorSessionId: 'alice-session',
+                    reason: 'left',
+                    principalId: 'alice',
+                    generationId: 'generation-1',
+                    generationVersion: null,
+                    observedExpiresAtEpochMs: null,
+                    disconnectedAtEpochMs: null,
+                    lastHeartbeatAtEpochMs: null,
+                    expiresAtEpochMs: null
+                }
+            });
+        const gone = (): GroupMutationRead => ({ ...createHeartbeatRead(), targetPresence: null });
+
+        it('changes nothing for a member, and publishes nothing', () => {
+            const computed = computeGroupMutation({ command: disconnect(), read: gone(), facts: createMutationFacts() });
+
+            expect(computed).toMatchObject({ outcome: 'no-op', receipt: { eventId: null, outboxIds: [], rejection: null } });
+        });
+
+        it('is refused as before for one who has no membership', () => {
+            const read: GroupMutationRead = { ...gone(), actorMember: null, actorMemberEntry: null, targetMember: null, targetMemberEntry: null };
+
+            expect(() => computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() })).toThrow(
+                'Group presence session not found: alice-session'
+            );
+        });
+
+        it('leaves a presence alone that came back since, under its own generation', () => {
+            const read = withStoredSession(createHeartbeatRead(), presenceFor('alice', 'alice-session', 'generation-2'));
+
+            expect(computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() }).outcome).toBe('no-op');
+        });
+    });
+
     it('keeps the drain instant across a heartbeat', () => {
         const read = createHeartbeatRead();
         const draining = withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 });

@@ -539,7 +539,9 @@ shape to `resource_inbox_results`.
 An AppInbox claim holds a 60 s reservation lease
 (`APP_INBOX_RESERVATION_LEASE_MS`); both outboxes keep the five-minute default.
 A claim that outlives its lease is reclaimed by the TIMEOUT lane for a new
-attempt. There is no heartbeat and no lease renewal. The abandoned attempt's
+attempt. A row whose release failed, as when the database goes out of reach
+while it runs, is released again once the database answers (D1431).
+There is no heartbeat and no lease renewal. The abandoned attempt's
 late finish fails its attempt guard and rolls back, so a transactional handler
 never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must

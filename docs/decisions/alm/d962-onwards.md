@@ -5685,7 +5685,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1278
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5781,8 +5781,8 @@ The question and its options, word for word as put to the maintainer:
   - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
     "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
     follow-up is built directly after it.
-  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
-    A member that just left would pass for up to that second.
+  - The follow-up is D1278 ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
+    A member that just left passes for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
     and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
     played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as
@@ -15246,6 +15246,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-24
 - Status: In force; amended by [RTC3](../rtc.md#rtc3): the offering page sends its offer again after 2 s, and the answering page takes
   it, whichever side of the pair it is, so it tries again before the establishment timeout.
+  Amended by [D1422](d1422.md): a page without a data channel of its own makes no first offer, so there is none to
+  withdraw; a connection that has answered once is never replaced.
 - Question: What does a page do when the browser refuses the answer it is about to give? RTC2 covers a refused offer only.
 - Evidence. Chromium 159 can refuse the answering page's `setLocalDescription` as it can the offering page's ("Fingerprint
   provided but no identity available"): 10 times in 19,045 connections of plain pages and 15 times in 29,255. The page
@@ -17433,7 +17435,7 @@ Card G, a dead tab's message, asked on its own after the six:
   opens that late in played rooms was not measured.
 - Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
   the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
-- Code: `createDirectorSnapshotAcceptance` in
+- Code: `createDirectorArenaAcceptance` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.
@@ -18055,6 +18057,25 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/group-topology-read-through.test.ts`.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
+### D1405
+
+- Date: 2026-12-26
+- Status: In force
+- Question: When is an AppInbox command that is too large for one queue message refused?
+- Options: Before its row is stored, or when a worker reads the row.
+- Decision: Before it is stored. Every writer of an AppInbox row passes the message through
+  `toStorableAppInboxMessage`, which holds it to the limits the reader decodes it under, by the reader's own
+  function. A command above them is refused with 400 and the code `app-inbox-command-too-large`, no row of it stays,
+  and its request id is free again. This also holds for a command that grows too large only when the server's facts
+  are added to it.
+- Reason: The reader takes no message above these limits, so no command that can run is refused. Measured at the edge: a
+  command one byte below the limit was stored and ran.
+- Code and tests: `packages/shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts`,
+  `packages/tests/shared-server/rallar-server/rallar-server-app-inbox.test.ts`,
+  `apps/api-v1/test/app-inbox-command-size.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-lifecycle-policy.json`
+- Source: the pull request "A command too large for the queue is refused before it is stored"
+
 ### D1416
 
 - Date: 2026-12-27
@@ -18452,8 +18473,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
   for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
 - Limits:
-  - A registered player who presses "Leave town" without a connection reads that it failed, and the page returns to that
-    town. AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). In `plans/backlog.md`.
+  - "Leave town" without a connection: D1410.
   - An outage in which nothing arrives and the socket stays open is noticed later: the bar came after 21 s in a round and
     after 32 s in the lobby (one run each). In a round the game says "Connection paused" after about 4 s in either case.
   - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"

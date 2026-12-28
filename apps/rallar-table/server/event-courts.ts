@@ -1,8 +1,7 @@
-import { WebSocket } from 'ws';
-
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
 import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
@@ -96,10 +95,10 @@ export class EventCourts {
         };
     }
 
-    async connect(socket: WebSocket, ticket: ApiJsonValue) {
+    async connect(socket: TableSocket, ticket: ApiJsonValue) {
         const { target, timers } = this.dependencies;
         const access = await verifyRound(target, ticket);
-        if (socket.readyState !== WebSocket.OPEN) {
+        if (socket.readyState !== socketOpen) {
             return;
         }
         if (typeof access === 'number') {

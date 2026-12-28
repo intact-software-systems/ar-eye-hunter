@@ -25,6 +25,16 @@ export function readDecisionEntries(repoRoot: string, revision: string): readonl
         .map(({ path: entryPath, line }) => ({ id: line.slice('### '.length), path: entryPath }));
 }
 
+/** The entries that have nothing below their heading. */
+export function readEntriesWithoutText(repoRoot: string, revision: string): readonly DecisionEntry[] {
+    const lines = readMatchingLines(repoRoot, revision, '[^[:space:]]');
+    return lines.flatMap(({ path: entryPath, line }, index) => {
+        const next = lines.at(index + 1);
+        const hasText = next?.path === entryPath && !/^#{1,3} /u.test(next.line);
+        return /^### [A-Z]+\d+$/u.test(line) && !hasText ? [{ id: line.slice('### '.length), path: entryPath }] : [];
+    });
+}
+
 /** Headings that start with an id and go on, so that `grep '^### D515$'` does not find them. */
 export function readInexactHeadings(repoRoot: string, revision: string): readonly DecisionEntry[] {
     return readMatchingLines(repoRoot, revision, '^##+ *[A-Z]+[0-9]+([^A-Za-z0-9].*)?$')
