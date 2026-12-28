@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { createTableHost } from '../server/create-table-host.ts';
 import { EdgeSocket } from './edge-socket.ts';
 
@@ -56,7 +57,10 @@ export default {
         if (url.pathname !== '/api/config' || !response.ok || request.method !== 'GET') {
             return response;
         }
-        const settings = await response.json<Record<string, unknown>>();
+        const settings = await response.json<ApiJsonValue>();
+        if (!isApiJsonObject(settings)) {
+            return new Response('Invalid API configuration', { status: 502 });
+        }
         return Response.json({ ...settings, apiBaseUrl: url.origin, wsBaseUrl: 'wss://' + url.host }, {
             headers: { 'Cache-Control': 'no-store' }
         });

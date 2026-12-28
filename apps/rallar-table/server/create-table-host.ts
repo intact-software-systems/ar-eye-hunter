@@ -36,7 +36,12 @@ interface TableRequest {
     readonly frame: string;
 }
 
-export function createTableHost(target: string, snapshots?: () => Promise<TableSnapshotStore>) {
+interface TableHost {
+    connect(ws: TableSocket, path: string): void;
+    close(): void;
+}
+
+export function createTableHost(target: string, snapshots?: () => Promise<TableSnapshotStore>): TableHost {
     const rooms = new Map<string, Room>();
     const offers = new Offers();
     const timers = createDefaultBackgroundTimers();
