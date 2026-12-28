@@ -54,6 +54,22 @@ independent behavior coverage. Review changed files in full, including any
 support files changed during cleanup. Leave unrelated code alone. Raise
 incompatible public contract changes separately.
 
+## Implementation order and parallel work
+
+- **Wave 1.** Prepare question content, scoring examples and phone layouts
+  alongside Cards. Keep common admission work with the Rallar owners.
+- **Waves 2–3.** Build phases 1–2 in order while Cards proves Hearts.
+  Reuse Game Night phases 1–2 findings where available. Qualify the
+  standalone spectator in phase 3 without waiting for host pairing.
+- **Wave 4.** Prefer phase 5 before phase 4. After phase 3, supply an
+  approved Trivia view to Arena phase 4 while Game Night builds its
+  independent host. Test publication and withdrawal with Arena once.
+- **Wave 5.** Phase 4 requires phase 3, Game Night phase 6 and a configured
+  six-seat court. Neither integration blocks the other. Omit event launch
+  where capacity is unsupported.
+- **Wave 6.** Evaluate phase 6 from the Trivia pilot independently of
+  Arena replay or a second card game.
+
 ## Phase 1 — Join privately and play one timed question
 
 1. Create an independently buildable React and Vite app under
