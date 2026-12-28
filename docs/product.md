@@ -324,7 +324,7 @@ remain visible until accepted start. Reset and the old start controls cannot byp
 Both games offer four-account tournaments with two registration-order semifinals and a final.
 The organizer creates and shares the bracket; each player registers explicitly. The organizer
 schedules each match, both competitors check in, and the organizer starts at or after its scheduled
-time. Enter match opens the admitted room without removing earlier room memberships. The bracket
+time. Enter tournament match opens the admitted room without removing earlier room memberships. The bracket
 and accepted results survive reload and account sessions.
 
 The game server decides native scores: AR Eye runs a one-minute arena match; Relic runs ten rounds.
@@ -340,7 +340,8 @@ checked-in opponent may advance, including when the other entrant withdrew. Neit
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
 an explicit withdrawal. While a match is played, its room keeps both seats for the two competitors
 and stays open. A match also runs on to its result, a tie included, when a competitor leaves its
-room or chooses to watch; that competitor can do nothing in it until they join again as a player.
+room or chooses to watch; that competitor can do nothing in it until they join again as a player,
+which "Enter tournament match" in the bracket does while the match runs. Leaving is no withdrawal.
 Cancellation stops unfinished play and keeps completed evidence available.
 
 ## Guest-hosted events
