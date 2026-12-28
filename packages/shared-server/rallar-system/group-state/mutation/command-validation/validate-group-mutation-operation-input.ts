@@ -24,6 +24,9 @@ import { validateGroupLobbyInput } from './validate-group-lobby-input.ts';
 import { validateGroupMetadataInput } from './validate-group-metadata-input.ts';
 import { validateGroupLifecyclePolicyInputShape } from './validate-group-lifecycle-policy-input-shape.ts';
 
+/** A refused grant's text names its first problem in at most this many characters. */
+const MAX_GRANT_ISSUE_LENGTH = 512;
+
 interface GroupMutationOperationInput {
     readonly operation: GroupMutationCommand['operation'];
     readonly input: JsonWireObject;
@@ -218,9 +221,10 @@ function validateUserTopicIdInput(
 /** D494: the creator's declared grant, each key one exact user topic naming publish, subscribe or both, at most 64. */
 export function validateCreationPublicationGrants(value: JsonWireValue | undefined): readonly TypeError[] {
     return decodeGroupPublicationTopicGrants(value).fold(
-        (
-            issues
-        ) => [new TypeError(`Group createGroup publicationGrants is invalid: ${formatRallarValidation(issues)}`)],
+        (issues) => {
+            const issue = formatRallarValidation(issues.slice(0, 1)).slice(0, MAX_GRANT_ISSUE_LENGTH);
+            return [new TypeError(`Group createGroup publicationGrants is invalid: ${issue}`)];
+        },
         () => []
     );
 }

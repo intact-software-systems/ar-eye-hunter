@@ -7,7 +7,7 @@ const digestPattern = /^[0-9a-f]{64}$/u;
 export function createValidationEvidence({ repoRoot, context }) {
     validateContext(context);
     return {
-        schemaVersion: 'validation-evidence-v2',
+        schemaVersion: 'validation-evidence-v3',
         repository: context.repository,
         pullRequestNumber: context.pullRequestNumber,
         workflow: {
@@ -16,6 +16,7 @@ export function createValidationEvidence({ repoRoot, context }) {
             runAttempt: context.runAttempt
         },
         head: context.head,
+        lanes: context.lanes,
         buildTreeDigest: computeBuildAffectingTreeDigest({ repoRoot, headSha: context.head }),
         completedAt: toCanonicalIsoTime(context.completedAt)
     };
@@ -47,11 +48,12 @@ export function validateValidationEvidence(evidence) {
         'pullRequestNumber',
         'workflow',
         'head',
+        'lanes',
         'buildTreeDigest',
         'completedAt'
     ]);
-    if (evidence.schemaVersion !== 'validation-evidence-v2') {
-        issues.push('validation evidence schemaVersion must be validation-evidence-v2');
+    if (evidence.schemaVersion !== 'validation-evidence-v3') {
+        issues.push('validation evidence schemaVersion must be validation-evidence-v3');
     }
     if (!isRepositoryName(evidence.repository)) {
         issues.push('validation evidence repository must be an owner/name pair');
@@ -62,6 +64,9 @@ export function validateValidationEvidence(evidence) {
     validateWorkflow(issues, evidence.workflow);
     if (!fullCommitSha.test(evidence.head ?? '')) {
         issues.push('validation evidence head must be a full commit SHA');
+    }
+    if (!isLaneList(evidence.lanes)) {
+        issues.push('validation evidence lanes must name at least one lane');
     }
     if (!digestPattern.test(evidence.buildTreeDigest ?? '')) {
         issues.push('validation evidence buildTreeDigest must be a SHA-256 digest');
@@ -90,6 +95,9 @@ function validateContext(context) {
     }
     if (!fullCommitSha.test(context.head ?? '')) {
         throw new Error('workflow head must be a full commit SHA');
+    }
+    if (!isLaneList(context.lanes)) {
+        throw new Error('lanes must name at least one lane');
     }
     if (!isIsoTime(context.completedAt)) {
         throw new Error('completion time must be an ISO timestamp');
@@ -123,6 +131,10 @@ function requireExactFields(issues, value, expected) {
 
 function isRepositoryName(value) {
     return typeof value === 'string' && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(value);
+}
+
+function isLaneList(value) {
+    return Array.isArray(value) && value.length > 0 && value.every((lane) => typeof lane === 'string' && lane !== '');
 }
 
 function isPositiveInteger(value) {

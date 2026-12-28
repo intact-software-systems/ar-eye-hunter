@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 
+import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
+
 /** The key of a test certificate: the curve or the size a deployment might pick. */
 export type TestKeyKind = 'ec-p256' | 'ec-p384' | 'rsa-2048' | 'rsa-3072' | 'ed25519';
 
@@ -146,4 +148,16 @@ export function writeTestTlsFiles(tls: ReplicaLinkTlsMaterial): TestTlsFiles {
     writeFileSync(files.privateKeyPath, tls.privateKey);
     writeFileSync(files.certificateAuthorityPath, tls.certificateAuthority);
     return { ...files, remove: () => rmSync(directory, { recursive: true, force: true }) };
+}
+
+/** The six settings, as a deployment's environment gives them, of a server that links over loopback at `port`. */
+export function toReplicaLinkEnvironmentSource(files: Omit<TestTlsFiles, 'remove'>, port: number) {
+    return readApiV1ConfigurationEnvironment({
+        RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '127.0.0.1',
+        RALLAR_REPLICA_LINK_LISTEN_PORT: String(port),
+        RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: `wss://127.0.0.1:${port}`,
+        RALLAR_REPLICA_LINK_CERTIFICATE_PATH: files.certificatePath,
+        RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: files.privateKeyPath,
+        RALLAR_REPLICA_LINK_CA_PATH: files.certificateAuthorityPath
+    }).environmentSource;
 }

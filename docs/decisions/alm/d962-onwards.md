@@ -5622,7 +5622,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1149
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1420
 - Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
   lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
   writes no row).
@@ -5685,7 +5685,8 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force; amended by D1278
+- Status: In force; amended by D1278 and D1279. The relay and its lane, which the text below names, are deleted
+  (D1270): the check is now a step of the direct delivery, and D1279 says how a signal waits for the read.
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5824,12 +5825,12 @@ The question and its options, word for word as put to the maintainer:
   - The check is in the relay and not in the topic's `authorize` hook: the router runs room authorization at ingress
     and again when it routes, and the ruling is one read for each signal.
 - Code and tests: `packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts`,
-  `install-rtc-signaling-ws-topic.ts` and `decode-rtc-signaling-route.ts` beside it;
+  `rtc-signal-room-check.ts`, `rtc-signal-delivery.ts` and `validate-rtc-signaling-message.ts` beside it;
   `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
   `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
-  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
-  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
+  `rtc-signaling-room-read.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `validate-rtc-signaling-message.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
   `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
@@ -5841,7 +5842,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1254
 
 - Date: 2026-12-23
-- Status: In force; amended by D1256
+- Status: In force; amended by D1256 and D1420
 - Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
   answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
   messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
@@ -5873,7 +5874,7 @@ The question and its options, word for word as put to the maintainer:
     D1132 relies on (`apps/api-v1/src/composition/create-api-v1-runtime.ts:332`), and always true where no other
     process exists (`apps/api-v1/src/composition/create-api-v1-session-route-handover.ts:31`).
   - No delivery asks the view. The relay writes to the socket here and then reads the session's row
-    (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts:176`). The server's own
+    (`install-rtc-signaling-ws-topic.ts`, deleted by D1270). The server's own
     unicast does the same (`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts:116`,
     `:159`). A process that receives a publication writes to any open, authorised socket of the session
     (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
@@ -5921,7 +5922,7 @@ The question and its options, word for word as put to the maintainer:
     wins over an awaited holder.
   - One decision, `SessionRouteHandover.decideDelivery` (`write`, `refuse`, `not-here`;
     `packages/shared-server/rallar-system/websocket/session-route/session-route-delivery.ts`), asked by the four
-    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`), the server's own unicast
+    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`, since D1270 `rtc-signal-delivery.ts`), the server's own unicast
     and the local copy of a client's unicast (`publishUnicastLiveWsNotice` in
     `publish-rallar-server-live-ws-notice.ts`), and the subscriber of a published unicast
     (`filter-eligible-live-ws-session-ids.ts`).
@@ -7627,10 +7628,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force; amended by D1251
+- Status: In force; amended by D1251 and, for the order in which RTC signals move, by the maintainer on 2026-12-25 (D1270)
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence. (Amended on 2026-12-25: all three kinds of RTC signal move at once, D1270.)
 - Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
 - Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -7838,7 +7839,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1122
 
 - Date: 2026-12-19
-- Status: In force; amended by D1254
+- Status: In force; amended by D1254, and for RTC signals by D1256 (with D1278 and D1279): whether sender and recipient
+  are in the room is read from the database, not from the evidence in memory
 - Question: When may a replica deliver a live message?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
@@ -7953,10 +7955,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1123
 
 - Date: 2026-12-19
-- Status: In force; confirmed by D1259
+- Status: In force; confirmed by D1259; amended for signals by the maintainer on 2026-12-25 (D1271)
 - Question: How do Rallar Server replicas communicate?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. (Amended on 2026-12-25 for signals: RTC signals use the direct links only, D1271. Other live traffic is not decided by that.) No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
 - Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
 - Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -8046,7 +8048,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
 - Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
-- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Code and tests: `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundary). The queue analysis this entry named went with the queue (D1270).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
 
 > How much instrumentation should the lightweight live path include?
@@ -10076,6 +10078,13 @@ Record, the question as it was put and the answer, word for word:
 - Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
   - The authority lasts 3,650 days, a leaf 730. A rollout issues a new leaf when less than 365 days
     are left, and a new authority when the present one would end before a new leaf.
+  - Both start one day before they are made (added 2026-12-28, by the session that repaired the release
+    gate). A process refuses a certificate that has not started by its own clock, and that clock can be
+    behind the one that made it: after a clock is set back, or on another host. The check itself is
+    unchanged. `openssl` starts a certificate at the present second unless told otherwise.
+  - New ones pass the check of the live ones before they are installed (added 2026-12-28), and an authority
+    counts only when it may issue certificates. A step of making them can fail unnoticed, and the deploy
+    script installs before its own configuration check.
   - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its

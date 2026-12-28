@@ -58,6 +58,8 @@ export interface ServerIngressFixtureOptions {
     readonly inboundVolatileStores?: WsQueueBoxServerService.Input['inboundVolatileStores'];
     readonly inboundDiagnostics?: WsQueueBoxServerService.Input['inboundDiagnostics'];
     readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+    /** The messages the sender gate charges nothing; none when absent. */
+    readonly isExemptSignal?: WsQueueBoxServerService.Input['isExemptSignal'];
 }
 
 export async function createServerIngressFixture(
@@ -108,7 +110,8 @@ export async function createServerIngressFixture(
             ? undefined
             : new WsQueueBoxServerCapacityCounts(options.capacityLimits),
         inboundDiagnostics: options.inboundDiagnostics,
-        receiptObserver: options.receiptObserver
+        receiptObserver: options.receiptObserver,
+        isExemptSignal: options.isExemptSignal
     };
     const service = createDefaultWsQueueBoxServerService(input);
     const delivered: ALMessage[] = [];

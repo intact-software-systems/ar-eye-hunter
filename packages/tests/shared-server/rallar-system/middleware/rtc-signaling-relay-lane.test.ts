@@ -8,11 +8,7 @@ import {
 } from 'vitest';
 
 import { createPSqlALInboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
-import {
-    installRtcSignalingWsTopic,
-    type InstallRtcSignalingWsTopicInput
-} from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
-import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
+import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
@@ -31,10 +27,9 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
@@ -44,10 +39,14 @@ import {
     type RecordedPGliteStatements
 } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
-import { runTurnsUntil } from '../../../shared/run-turns-until.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createPSqlAdmissionTestStorage } from '../../al-runtime/postgres/create-p-sql-admission-test-storage.ts';
-import { admitRoomNamingSignals, createRtcSignalingRoom } from '../communication/rtc-signaling-relay-fixture.ts';
+import {
+    admitRoomNamingSignals,
+    createRoomCheckOfMembers,
+    createRtcSignalingMessage,
+    NO_RTC_SIGNAL_LINKS
+} from '../communication/rtc-signaling-fixture.ts';
 import { LIVE_ROOM_REF, LiveRoom } from '../websocket/router/live-room.ts';
 import { createRecordingLiveWsPublication } from '../websocket/router/recording-live-ws-publication.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
@@ -108,21 +107,42 @@ interface RelayServer {
 }
 
 describe('the WS server relay lane', () => {
-    it('admits and relays a best-effort RTC signal in memory, issuing no SQL statement', async () => {
-        const server = await createRelayServer();
-        // The first arrival also starts the durable lane, whose recovery scans its work pages once.
-        const warmup = signalingMessage('offer-0');
-        await server.sender.receive(JSON.stringify(warmup));
-        await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(warmup)]);
-        const signal = signalingMessage('offer-1');
+    it.each([
+        { size: 'small', sdp: 'sdp' },
+        { size: 'larger than one PostgreSQL notice', sdp: 'v=0\r\n'.repeat(2_000) }
+    ])('writes an RTC signal that is $size to its recipient in its ingress turn, issuing no SQL statement and storing it nowhere', async (
+        { sdp }
+    ) => {
+        const server = await createRelayServer('one-of-many');
+        const signal = createRtcSignalingMessage('offer-1', { sdp, room: ROOM });
         const before = server.statements();
 
         await server.sender.receive(JSON.stringify(signal));
 
-        await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(signal)]);
+        expect(server.receiver.sent).toEqual([JSON.stringify(signal)]);
         expect(server.statements() - before).toBe(0);
-        expect(await server.volatile.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
-            .toMatchObject({ msg: { id: { msgId: signal.id.msgId } } });
+        expect(await server.durable.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
+            .toBeUndefined();
+    });
+
+    it('writes every RTC signal of a burst past the 20 messages a second a sender has for data', async () => {
+        const server = await createRelayServer('one-of-many');
+        const signals = Array.from({ length: 100 }, (_, index) => JSON.stringify(createRtcSignalingMessage(`offer-${index}`, { room: ROOM })));
+
+        for (const signal of signals) {
+            await server.sender.receive(signal);
+        }
+
+        expect(server.receiver.sent).toEqual(signals);
+    });
+
+    it('writes no RTC signal whose deadline is past the 60 s a signal may have', async () => {
+        const server = await createRelayServer('one-of-many');
+        const signal = createRtcSignalingMessage('offer-1', { room: ROOM });
+
+        await server.sender.receive(JSON.stringify({ ...signal, constraints: { ...signal.constraints, expiresAtMs: Date.now() + 120_000 } }));
+
+        expect(server.receiver.sent).toEqual([]);
     });
 
     it('keeps a local-inbox message in the durable store', async () => {
@@ -140,29 +160,13 @@ describe('the WS server relay lane', () => {
             .toBeUndefined();
     });
 
-    it('beside other instances, still admits and relays a relay-only RTC signal in memory, issuing no SQL statement', async () => {
-        const server = await createRelayServer(CLUSTER);
-        const warmup = signalingMessage('offer-0');
-        await server.sender.receive(JSON.stringify(warmup));
-        await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(warmup)]);
-        const signal = signalingMessage('offer-1');
-        const before = server.statements();
-
-        await server.sender.receive(JSON.stringify(signal));
-
-        await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(signal)]);
-        expect(server.statements() - before).toBe(0);
-        expect(await server.durable.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
-            .toBeUndefined();
-    });
-
     it('baseline, beside other instances: an application best-effort unicast event costs 23 SQL statements (33 with each BEGIN and COMMIT) and one notice', async () => {
         // The engine's timers and the store's clock advance together: the count is taken once every round has run.
         vi.useFakeTimers();
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const server = await createRelayServer(CLUSTER, undefined, 'installed-by-the-test');
+        const server = await createRelayServer('one-of-many', 'installed-by-the-test');
         const publication = createRecordingLiveWsPublication();
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
@@ -222,7 +226,7 @@ describe('the WS server relay lane', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const server = await createRelayServer(CLUSTER, undefined, 'installed-by-the-test');
+        const server = await createRelayServer('one-of-many', 'installed-by-the-test');
         const room = new LiveRoom(['sender', 'receiver']);
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
             grantedTopics: new WsGrantedTopicSet(),
@@ -267,61 +271,8 @@ describe('the WS server relay lane', () => {
         expect(readWritten()).toEqual(writtenInAll);
     });
 
-    // Slice 2 step 1 writes an eligible candidate in its ingress turn and deletes this test.
-    it('baseline of the worker path, beside other instances: writes an ICE candidate after its ingress has returned, before any timer', async () => {
-        // Timers are held and never advanced: whatever is written below was written without one.
-        vi.useFakeTimers();
-        onTestFinished(() => {
-            vi.useRealTimers();
-        });
-        const earlierNotice = Promise.withResolvers<void>();
-        let notices = 0;
-        const server = await createRelayServer(CLUSTER, {
-            transport: {
-                publish: async () => {
-                    notices += 1;
-                    await earlierNotice.promise;
-                },
-                subscribe: async () => {}
-            },
-            channel: 'ws-channel',
-            publisherId: 'server-a'
-        });
-        // No connection here holds the earlier signal's session, so the relay publishes its notice and waits for it.
-        const earlier = signalingMessage('offer-0', 'sdp', 'session-not-here');
-        await server.sender.receive(JSON.stringify(earlier));
-        await runTurnsUntil(() => notices === 1);
-        const candidate = candidateMessage('candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host');
-
-        const ingress = server.sender.receive(JSON.stringify(candidate));
-
-        expect(server.receiver.sent).toEqual([]);
-        // The ingress does not wait for the write: the worker is held on the earlier signal's unanswered notice, and
-        // the candidate's ingress still returns.
-        await ingress;
-        await runTurnsUntil(() => false);
-        expect(notices).toBe(1);
-        expect(server.receiver.sent).toEqual([]);
-        earlierNotice.resolve();
-        await runTurnsUntil(() => server.receiver.sent.length === 1);
-        expect(server.receiver.sent).toEqual([JSON.stringify(candidate)]);
-    });
-
-    it('beside other instances, keeps a signal too large for an inline notice in the shared store', async () => {
-        const server = await createRelayServer(CLUSTER);
-        const signal = signalingMessage('offer-1', 'v=0\r\n'.repeat(2_000));
-
-        await server.sender.receive(JSON.stringify(signal));
-
-        await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(signal)]);
-        expect(await server.durable.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
-            .toMatchObject({ msg: { id: { msgId: signal.id.msgId } } });
-        expect(await server.volatile.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
-            .toBeUndefined();
-    });
-
     it('beside other instances, keeps an acknowledged volatile message in the shared store', async () => {
-        const server = await createRelayServer(CLUSTER);
+        const server = await createRelayServer('one-of-many', 'installed-by-the-test');
         const message = acknowledgedMessage();
 
         await server.sender.receive(JSON.stringify(message));
@@ -334,12 +285,8 @@ describe('the WS server relay lane', () => {
     });
 });
 
-/** What api-v1 keeps in memory beside other instances: only an instance-local RTC signal. */
-const CLUSTER: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = isInstanceLocalRtcSignal;
-
 async function createRelayServer(
-    keepsVolatileMessageInMemory: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = undefined,
-    publication: InstallRtcSignalingWsTopicInput['publication'] = undefined,
+    deployment: 'single' | 'one-of-many' = 'single',
     inboundAuthority: 'admits-signals' | 'installed-by-the-test' = 'admits-signals'
 ): Promise<RelayServer> {
     const storage = await createPSqlAdmissionTestStorage();
@@ -366,20 +313,21 @@ async function createRelayServer(
                 ? { scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
                 : undefined,
         inboundStores: durable,
-        inboundVolatileStores: volatile,
-        keepsVolatileMessageInMemory
+        // What api-v1 passes: beside other instances every message takes the shared store.
+        inboundVolatileStores: deployment === 'single' ? volatile : undefined
     });
     if (inboundAuthority === 'admits-signals') {
         admitRoomNamingSignals(runtime.wsQBoxServerService);
     }
-    installRtcSignalingWsTopic({
+    installRtcSignalDelivery({
         service: runtime.wsQBoxServerService,
-        publication,
+        links: NO_RTC_SIGNAL_LINKS,
         decideDelivery: deliverToOpenSocket,
-        readRoom: async () => createRtcSignalingRoom(['sender', 'receiver', 'session-not-here'], ROOM),
+        roomCheck: createRoomCheckOfMembers('sender', 'receiver'),
+        turns: new KeyedSerialRuns(),
         nowEpochMs: Date.now,
-        timers: createDefaultTimers(),
-        timing: undefined
+        timing: undefined,
+        ownStreamId: 'server-a'
     });
     onTestFinished(() => runtime.wsQBoxServerService.dispose());
     // Each transaction also runs a BEGIN and a COMMIT.
@@ -402,60 +350,6 @@ function createResilience(): CreateRallarMiddlewareOptions['resilience'] {
 
 function toReference(message: ALMessage): { readonly senderId: string; readonly msgId: string; } {
     return { senderId: message.id.senderId, msgId: message.id.msgId };
-}
-
-/** The signal as a client's WS carrier writes it. */
-function signalingMessage(offerId: string, sdp = 'sdp', toId = 'receiver'): ALMessage {
-    const message = newALUnicastMessage(
-        {
-            createdAtEpochMs: Date.now(),
-            senderId: 'sender',
-            route: newALEventRoute(AppTopics.rtcSignaling, toId, 'offer'),
-            toPeerId: toId,
-            typeId: AppTopics.rtcSignaling,
-            resource: {
-                channel: 'RtcSignal',
-                type: 'Signal',
-                fromId: 'sender',
-                toId: toId,
-                sessionId: 'sender',
-                token: 'fixture-ticket',
-                signalType: 'Offer',
-                offerId,
-                connectionGeneration: 1,
-                payload: { description: { type: 'offer', sdp }, candidate: null }
-            },
-            options: { groupRef: ROOM }
-        }
-    );
-    // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
-    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
-}
-
-/** One ICE candidate as a client's WS carrier writes it. */
-function candidateMessage(candidate: string): ALMessage {
-    const message = newALUnicastMessage(
-        {
-            createdAtEpochMs: Date.now(),
-            senderId: 'sender',
-            route: newALEventRoute(AppTopics.rtcSignaling, 'receiver'),
-            toPeerId: 'receiver',
-            typeId: AppTopics.rtcSignaling,
-            resource: {
-                channel: 'RtcSignal',
-                type: 'Signal',
-                fromId: 'sender',
-                toId: 'receiver',
-                sessionId: 'sender',
-                token: 'fixture-ticket',
-                signalType: 'IceCandidate',
-                connectionGeneration: 1,
-                payload: { description: null, candidate: { candidate } }
-            },
-            options: { groupRef: ROOM }
-        }
-    );
-    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
 }
 
 /** A room unicast on an application topic: best-effort, acknowledged by no one, not stored, with a deadline. */

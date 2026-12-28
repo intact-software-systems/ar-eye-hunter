@@ -1,5 +1,5 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
-import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
+import { createProofRtcSignal } from '../rtc-signals/create-proof-rtc-signal.mts';
 import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 
 export namespace SessionOwnershipSignalBatch {
@@ -46,7 +46,9 @@ export class SessionOwnershipSignalBatch {
     static send(input: SessionOwnershipSignalBatch.Input): SessionOwnershipSignalBatch {
         const messageIds = new Set<string>();
         for (let index = 0; index < input.signalCount; index += 1) {
-            messageIds.add(input.sender.sendSignal(toIceCandidateSignal(input, index), input.room).id.msgId);
+            const signal = createProofRtcSignal({ ...input, index, createdAtEpochMs: Date.now() });
+            input.sender.send(signal);
+            messageIds.add(signal.id.msgId);
         }
         return new SessionOwnershipSignalBatch(input, messageIds);
     }
@@ -78,26 +80,4 @@ export class SessionOwnershipSignalBatch {
             signalsOnSeveralSockets: [...socketsBySignal.values()].filter((sockets) => sockets > 1).length
         };
     }
-}
-
-/** The signal a browser sends for one gathered candidate; the relay reads only its identities. */
-function toIceCandidateSignal(input: SessionOwnershipSignalBatch.Input, index: number): QRtcSignalingMessage {
-    return {
-        channel: 'RtcSignal',
-        type: 'Signal',
-        fromId: input.senderSessionId,
-        toId: input.recipientSessionId,
-        sessionId: input.senderSessionId,
-        token: 'session-ownership-proof',
-        signalType: 'IceCandidate',
-        connectionGeneration: 1,
-        payload: {
-            description: null,
-            candidate: {
-                candidate: `candidate:${index} 1 udp 2122260223 192.0.2.1 ${50_000 + index} typ host`,
-                sdpMid: '0',
-                sdpMLineIndex: 0
-            }
-        }
-    };
 }

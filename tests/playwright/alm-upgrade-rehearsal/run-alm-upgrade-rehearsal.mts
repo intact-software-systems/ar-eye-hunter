@@ -33,6 +33,7 @@ import {
     stopManagedApiServer,
     type ManagedApiServer
 } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-process-lifecycle.mts';
+import { createManagedReplicaLinkEnvironment } from '../../../packages/shared-test/black-box-runner/managed-api/create-managed-replica-link-environment.mts';
 import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
 import type { PlatformBuild, ServerTimeResponse } from '../../../packages/shared/api/api-config.ts';
 
@@ -176,6 +177,7 @@ async function startApi(
             RALLAR_SQL_BACKEND: 'postgres',
             RALLAR_PGLITE_SCHEMA_INIT: 'disabled',
             RALLAR_DB_PUBSUB: 'postgres',
+            ...createManagedReplicaLinkEnvironment(input.artifactDir, process.env)(input.apiPort),
             CORS_ORIGINS: input.spaBaseUrl,
             PORT: String(input.apiPort),
             RALLAR_API_BASE_URL: input.apiBaseUrl,

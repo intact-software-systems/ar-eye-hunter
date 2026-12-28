@@ -5,36 +5,12 @@ import type { WebRtcConnectionService } from '../services/web-rtc-connection-ser
 import type { QRtcSignalingMessage, QRtcSignalingType } from './qrtc-signaling-contracts.ts';
 import { RtcNativeObservationScope } from './rtc-native-observation-scope.ts';
 
-/**
- * Aggregate database client timings within one relay, or within its room read. They overlap the relay's wall-clock
- * phases.
- */
-export interface RtcSignalingQueryDetails {
-    readonly queryCount: number;
-    readonly queryPreSendMs: number;
-    readonly queryResponseMs: number;
-    readonly queryCompletionMs: number;
-}
-
 /** Server timing operations shared by signal producers and the allowlisted artifact decoder. */
 export const RTC_SIGNALING_STAGES = {
-    queue: [
-        'queued',
-        'dequeued',
-        'expired',
-        'expired-unclaimed',
-        'plan-dropped',
-        'local-disabled',
-        'port-threw',
-        'port-retry',
-        'plan-retry',
-        'consumer-unavailable',
-        'shutdown'
-    ],
     relay: [
         'expired-before-dispatch',
         'local-send',
-        'cluster-notice',
+        'link-send',
         'undelivered'
     ],
     receiver: [

@@ -3,7 +3,6 @@ import { computeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-e
 import { createALInboundWorkSelector } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { browserClaims } from '../../../apps/rallar-black-box/scripts/postgres-observation/browser-claim-observation.ts';
 
 export async function runBrowserClaimFixture() {
     let now = 100;
@@ -15,7 +14,6 @@ export async function runBrowserClaimFixture() {
     const namespace = admissionStore.namespace;
 
     const delivered = dispatch(namespace, 'delivered');
-    await browserClaims.prepare('dispatch:peer:delivered');
     await queue.enqueue(delivered);
     const port = createALWorkQueuePort({
         queue,
@@ -38,9 +36,6 @@ export async function runBrowserClaimFixture() {
     selector.requestHeadRead();
     await selector.selectReady(port, 1);
     await walk;
-    if (browserClaims.beforePage(namespace, 'volatile')) {
-        throw new Error('Settled selector delay was retained');
-    }
     await selector.readNextReadyAtMs(port, now);
     now = 101;
     await selector.readNextReadyAtMs(port, now);
