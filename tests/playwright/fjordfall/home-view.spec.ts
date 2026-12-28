@@ -84,6 +84,53 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await expect(resume).not.toContainText(landmark);
 });
 
+test('Continue shows the unfinished trout instead of the world portrait and landmark', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colour #cc4144').click();
+    await page.getByLabel('Drawing canvas').click();
+    for (
+        const name of [
+            'Wake up',
+            'Save to album',
+            'Back to editing',
+            'Keep movement',
+            'Place preview',
+            'Place here',
+            'Home screen',
+            'My view of home',
+            'Creation 1',
+            'Postcard 1',
+            'Use on Continue'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const resume = button(page, 'Continue');
+    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    for (const name of ['Continue', 'Draw another', 'Try the trout', 'Make 3D']) {
+        await button(page, name).click();
+    }
+    const title = page.getByLabel('Object name', { exact: true });
+    await title.fill('Ripple');
+    await title.blur();
+    await button(page, 'Place preview').click();
+    await button(page, 'Home screen').click();
+    await page.reload();
+    await expect(button(page, 'My view of home')).toBeEnabled();
+    await expect(resume).toHaveAccessibleDescription('Place preview · Fjordfall · Ripple');
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2500 });
+    await resume.click();
+    await expect(page.getByText('Place Ripple')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Home screen').click();
+    await expect(button(page, 'My view of home')).toBeEnabled();
+    await expect.soft(resume).toHaveAccessibleDescription('Workshop · Fjordfall · Ripple');
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible();
+    await resume.click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
+});
+
 test('a missing landmark falls back to the world and a fresh choice', async ({ page }) => {
     await page.goto('/#studio');
     for (

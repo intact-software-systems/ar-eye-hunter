@@ -64,6 +64,7 @@ Switching projects or reloading ends that run. In **Play → Design**,
 
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
 to open a canvas. **Continue** reopens the world and task shown on the card.
+**Workshop** reopens your unfinished 3D creation.
 **Place preview** lets you finish placing a new creation. **Move preview**
 lets you finish moving an existing one.
 

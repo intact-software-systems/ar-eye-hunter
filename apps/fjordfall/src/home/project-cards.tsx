@@ -52,17 +52,18 @@ interface ContinueProps {
 export function Continue({ home, studio, resume, resumeCue }: ContinueProps) {
     const { mode, world, pending, draft, worlds, placement } = studio.snapshot();
     const name = savedWorldName(worlds, world);
-    const cover = home.views?.get(world.id);
     const roster = useSaveRoster(studio);
     const placing = mode === 'Build' ? pending : undefined;
     const previewCue = placement === 'move' ? 'Move preview' : 'Place preview';
-    const cue = resumeCue ?? (placing ? previewCue : mode);
+    const stage = mode === 'Create' ? 'Workshop' : mode;
+    const cue = resumeCue ?? (placing ? previewCue : stage);
     const work = mode === 'Create' ? draft : placing;
+    const cover = work ? undefined : home.views?.get(world.id);
     const saved = !work && mode !== 'Draw' && !cover?.portrait && !cover?.landmark
         ? resolveSaveIdentity(world, roster)
         : undefined;
     const paper = mode === 'Draw' ? createObject(world, 'preview', { x: 0, z: 0 }) : undefined;
-    const preview = cover?.landmark ?? work ?? paper ?? saved?.item;
+    const preview = work ?? cover?.landmark ?? paper ?? saved?.item;
     const label = work?.name ?? cover?.landmark?.name ?? saved?.label;
     return (
         <div className="resume-row">
