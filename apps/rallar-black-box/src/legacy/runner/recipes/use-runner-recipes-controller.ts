@@ -107,6 +107,8 @@ export function useRunnerRecipesController({
     const {
         agentRunId,
         setAgentRunId,
+        operatorRunIdRef,
+        setOperatorRunId,
         agentPrefix,
         setAgentPrefix,
         agentCount,
@@ -283,6 +285,15 @@ export function useRunnerRecipesController({
         }
     };
 
+    /** The run to use among those the control server knows. A run that a person chose is never replaced by another one. */
+    const resolveKnownRunId = (serverSnapshot: ControlServerSnapshot): string => {
+        const knownRunIds = new Set(serverSnapshot.runs.map((run) => run.runId));
+        const candidates = operatorRunIdRef.current === undefined
+            ? [controlRunId, agentRunId, control.runId, bootstrap.runId, serverSnapshot.runs[0]?.runId]
+            : [operatorRunIdRef.current];
+        return candidates.find((candidate) => candidate && knownRunIds.has(candidate)) ?? '';
+    };
+
     const refreshReadiness = async (): Promise<void> => {
         const request = readinessRequests.begin();
         setBusyAction('refresh-readiness');
@@ -392,29 +403,21 @@ export function useRunnerRecipesController({
                     status: 'online',
                     detail: `${serverSnapshot.runs.length} run(s)`
                 });
-                const knownRunIds = new Set(
-                    serverSnapshot.runs.map((run) => run.runId)
-                );
-                const knownPreferredRunId = [
-                    controlRunId,
-                    agentRunId,
-                    control.runId,
-                    bootstrap.runId,
-                    serverSnapshot.runs[0]?.runId
-                ].find(
-                    (candidate) => candidate && knownRunIds.has(candidate)
-                ) ?? '';
-                const nextRunId = knownPreferredRunId || agentRunId;
-                setControlRunId(nextRunId);
+                const operatorRunId = operatorRunIdRef.current;
+                const knownPreferredRunId = resolveKnownRunId(serverSnapshot);
+                setControlRunId(knownPreferredRunId || (operatorRunId ?? agentRunId));
                 if (knownPreferredRunId) {
-                    // The operator may have typed another run while the server answered.
-                    setAgentRunId((current) => current === agentRunId ? knownPreferredRunId : current);
+                    if (operatorRunId === undefined) {
+                        setAgentRunId(knownPreferredRunId);
+                    }
                     const controlRunOutcome = await readControlRunSnapshot({
                         ...controlEndpoint,
                         runId: knownPreferredRunId,
                         bounds: RUN_MANAGER_SNAPSHOT_BOUNDS
                     });
-                    if (!request.isCurrent()) {
+                    const operatorChoseAnotherRun =
+                        (operatorRunIdRef.current ?? knownPreferredRunId) !== knownPreferredRunId;
+                    if (!request.isCurrent() || operatorChoseAnotherRun) {
                         return;
                     }
                     const nextControlRun = controlRunOutcome.right;
@@ -558,18 +561,7 @@ export function useRunnerRecipesController({
                 return;
             }
             setControlSnapshot(serverSnapshot);
-            const knownRunIds = new Set(
-                serverSnapshot.runs.map((run) => run.runId)
-            );
-            const nextRunId = [
-                controlRunId,
-                agentRunId,
-                control.runId,
-                bootstrap.runId,
-                serverSnapshot.runs[0]?.runId
-            ].find(
-                (candidate) => candidate && knownRunIds.has(candidate)
-            ) ?? '';
+            const nextRunId = resolveKnownRunId(serverSnapshot);
             if (!nextRunId) {
                 throw new Error('Control run missing.');
             }
@@ -722,7 +714,7 @@ export function useRunnerRecipesController({
         controlRun,
         agentIds,
         agentLaunchMessage,
-        setAgentRunId,
+        setOperatorRunId,
         setControlRunId,
         setControlRun,
         setAgentPrefix,

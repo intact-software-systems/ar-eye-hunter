@@ -43,7 +43,7 @@ export function RunnerRecipesPanel({
         controlRun,
         agentIds,
         agentLaunchMessage,
-        setAgentRunId,
+        setOperatorRunId,
         setControlRunId,
         setControlRun,
         setAgentPrefix,
@@ -123,7 +123,7 @@ export function RunnerRecipesPanel({
                 controlRun={controlRun}
                 agentIds={agentIds}
                 agentLaunchMessage={agentLaunchMessage}
-                setAgentRunId={setAgentRunId}
+                setOperatorRunId={setOperatorRunId}
                 setControlRunId={setControlRunId}
                 setControlRun={setControlRun}
                 setAgentPrefix={setAgentPrefix}

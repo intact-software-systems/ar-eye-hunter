@@ -1,7 +1,7 @@
 import type { RallarBlackBoxBootstrapConfig } from '@shared-test/rallar-bb-test/browser-control-agent-config.ts';
 import type { RallarBlackBoxControlSnapshot } from '@shared-test/rallar-bb-test/control-client.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { runnerAgentId, runnerNewAgentLaunchSuffix } from '../../../runner-agent-launch.ts';
 import { safeIdSegment } from '../../shared/safe-id-segment.ts';
 import { runnerControlWsUrlFromHttpBaseUrl } from './runner-endpoints.ts';
@@ -20,6 +20,12 @@ export function useRunnerAgentLaunchState({
     const [agentRunId, setAgentRunId] = useState(
         control.runId ?? bootstrap.runId ?? 'manual-demo-run'
     );
+    // Absent until a person enters the Run ID field. From then on the field is theirs, and no server answer changes it.
+    const operatorRunIdRef = useRef<string | undefined>(undefined);
+    const setOperatorRunId = (value: string): void => {
+        operatorRunIdRef.current = value.trim();
+        setAgentRunId(value);
+    };
     const [agentPrefix, setAgentPrefix] = useState(
         bootstrap.runnerAgentPrefix ??
             `${safeIdSegment(authSession?.username ?? bootstrap.actor ?? 'agent')}-agent`
@@ -47,6 +53,8 @@ export function useRunnerAgentLaunchState({
     return {
         agentRunId,
         setAgentRunId,
+        operatorRunIdRef,
+        setOperatorRunId,
         agentPrefix,
         setAgentPrefix,
         agentCount,
