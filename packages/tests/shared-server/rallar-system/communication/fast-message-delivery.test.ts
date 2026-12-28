@@ -79,6 +79,16 @@ describe('a fast message', () => {
         expect(sockets.map((socket) => socket.sent.length)).toEqual([1, 0, 0]);
     });
 
+    it('sent as a room broadcast does not come back to its sender, as a stored one does not', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        const one = await process.connect('one');
+
+        await process.hand({ ...createFastMessage('jump'), targets: { mode: 'broadcast', scope: 'room', groupRef: FAST_ROOM } });
+
+        expect([process.ingress.socket.sent.length, one.sent.length]).toEqual([0, 1]);
+        expect(process.fastMessages.getCounts()).toMatchObject({ accepted: 1, written: 1 });
+    });
+
     it('goes to members on other processes in one frame a process, with no room read there', async () => {
         const cluster = createCluster();
         const room = createRtcSignalingRoom(['sender', 'here', 'on-b-1', 'on-b-2', 'on-c', 'away']);

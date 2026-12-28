@@ -4,6 +4,7 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { filterLiveWsRoomRecipientSessionIds } from '../queue-pubsub/live-ws-audience.ts';
 import { authorizeRallarServerWsIngress } from '../websocket/router/decode-rallar-server-ws-ingress.ts';
+import { toRallarServerWsClientDeliveryPeerIds } from '../websocket/router/rallar-server-ws-publication-audience.ts';
 import { createGroupRoomWsAuthorizer } from '../websocket/ws-topic-room-authorizer.ts';
 
 /**
@@ -39,7 +40,7 @@ export async function resolveFastMessageRecipients(
     const recipients = filterLiveWsRoomRecipientSessionIds(
         targets,
         id.senderId,
-        resolveALAdmittedRoomAudience(message, members)
+        toRallarServerWsClientDeliveryPeerIds(message, resolveALAdmittedRoomAudience(message, members))
     );
     return targets.mode === 'unicast' && recipients.length === 0 ? undefined : recipients;
 }
