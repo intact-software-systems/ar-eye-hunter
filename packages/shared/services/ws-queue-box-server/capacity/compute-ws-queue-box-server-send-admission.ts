@@ -43,7 +43,7 @@ export interface WsQueueBoxServerSendAdmissionInput {
     readonly connectionPeerId: string;
     readonly nowEpochMs: number;
     readonly durableEffectTtlMs: number;
-    /** The injected judgement of a relay-only signal: best-effort, acknowledged by no one, small. */
+    /** The injected judgement of an RTC signal, of any size: it is in no store, and the connection gate bounds it. */
     readonly isExemptSignal: (message: ALMessage) => boolean;
     readonly reading: WsQueueBoxServerSendCapacityReading;
 }

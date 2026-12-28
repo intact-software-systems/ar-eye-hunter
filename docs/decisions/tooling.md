@@ -129,7 +129,7 @@ This list is closed. A new decision has a file of its own in `docs/decisions/too
 ### TOOL5
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by TOOL9
 - Question: "should I limit the Fjordfall browser lanes to relevant changes on this branch, with a 4-shard smoke set on
   PRs and the full suite nightly?" The full solo suite is 3,628 tests on 20 runners and took 344 minutes of test time in
   its last green run (6dcbb2575). It ran on every ready pull request the games gate selects, 99 of the last 100 merges.

@@ -10,6 +10,7 @@ import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-
 import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
 import {
     CONFIGURATION_SECRET_SENTINELS,
+    REPLICA_LINK_SOURCE,
     validConfigurationProfileSource,
     validDecodeApiV1ConfigurationInput,
     type MutableApiV1ConfigurationSourceObject,
@@ -75,7 +76,8 @@ test('committed profiles resolve their intended database, delivery, and ICE mode
             environmentSource: {
                 authentication: { adminClientIds: ['production-operator'] },
                 ice: { appName: 'rallar-production', region: 'eu' },
-                blackBox: { operatorToken: { allowedClientIds: ['production-operator'] } }
+                blackBox: { operatorToken: { allowedClientIds: ['production-operator'] } },
+                replicaLink: REPLICA_LINK_SOURCE
             },
             secretsSource: {
                 authenticationCredentialSecret: 'production-auth-credential-secret-at-least-32-characters',
@@ -91,7 +93,8 @@ test('committed profiles resolve their intended database, delivery, and ICE mode
                 http: { corsOrigins: ['https://browser.example.test'] },
                 authentication: { adminClientIds: ['production-operator'] },
                 ice: { appName: 'rallar-production', region: 'eu' },
-                blackBox: { operatorToken: { allowedClientIds: ['production-operator'] } }
+                blackBox: { operatorToken: { allowedClientIds: ['production-operator'] } },
+                replicaLink: REPLICA_LINK_SOURCE
             },
             secretsSource: {
                 authenticationCredentialSecret: 'production-auth-credential-secret-at-least-32-characters',

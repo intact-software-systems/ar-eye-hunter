@@ -1226,6 +1226,17 @@ calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
 the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
+A send whose settings can never do what they ask throws at the call, before a
+handle opens, with an issue that names the setting (D1384):
+
+| Setting                                                            | Issue                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `ttlMs: 0`, on a reply too                                         | `$.ttlMs` `expires-at-once`                                   |
+| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                      | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
+| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
+| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc` | `$.fanoutLimit` `invalid-fanout-limit`                        |
+| every session of `recipientPeerIds` also in `exceptPeerIds`        | `$.recipientPeerIds` `empty-audience`                         |
+
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
@@ -1793,7 +1804,7 @@ A `live` channel declares a required `publication` policy,
 `{ cadenceMs, retainNewest, drain: { messages, bytes } }`: every field is a
 positive safe integer within `AL_PUBLICATION_POLICY_LIMITS` (a cadence of at
 most 60 000 ms, `retainNewest` and `drain.messages` at most 64, `drain.bytes`
-at most 4 MiB), and no field has a default. `publication` on a `command` or
+from 512, below which no live message fits, to 4 MiB), and no field has a default. `publication` on a `command` or
 `notification` channel is refused `$.publication` `unsupported`, a live channel
 without it `missing-publication`, and a live channel with a durability other
 than `volatile` `$.durability` `invalid-durability`. A live send is
@@ -3872,7 +3883,7 @@ admission (because no neighbour's link is open, or as `circuit-open`,
 resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
 before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
-`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
+`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`, from 1. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a
 `signal` that aborts starts no further copy, and a WS send that throws rejects
 the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
@@ -4442,7 +4453,7 @@ Optional:
 - `createAppAuthInboxService`, `createAppAdminInboxService`, and
   `createAppCrdtInboxService`: configured feature inbox factories.
 - `appInboxDequeueOptions`.
-- `wsDeliveryDiagnostics`, `wsOutboundDiagnostics`, `wsInboundDiagnostics`.
+- `wsDeliveryDiagnostics`, `wsOutboundDiagnostics`.
 - `rtcTopologyPublicationRepository`, `rtcTopologyExecutionRepository`,
   `rtcTopologyDelivery`, `rtcTopologyReplay`.
 - `queuePubSubBridge`, `readiness`, `healthFailure`.
@@ -4602,17 +4613,34 @@ Read routes:
   warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
-  `replicaLinks` is this process's links to the other API processes (they carry no traffic yet): `mode` is
-  `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, otherwise `mutual-tls`;
-  `links` has one entry per other process with a valid delivery stream lease and a link address
-  (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
+  `rtcSignals.counts` is what became of the RTC signals (offers, answers, ICE candidates) this process took since it
+  started: `accepted` from its own clients, `received` over a link, `written` to a socket here, `forwarded`, one for
+  each link a signal was sent over, `notHere`, the received ones whose recipient is not connected here, and `dropped`
+  by reason. A dropped signal is not tried again: `expired` (its deadline passed, on the way or while it
+  waited for a read of its room), `not-members` (sender and recipient are not both current members of the room it names), `lease-not-valid` (this process may not serve the
+  recipient's connection), `not-written` (the recipient's connection is here and did not get it: its socket is closing or over its byte
+  bound, its login expired, or it belongs to another scope), `recipient-not-here` (and
+  this process has no link), `link-down`, `link-full` (the peer has not answered for 8 MiB, or for 6 MiB of the same sender) and `too-large`, each one
+  for each link, `pair-full` (512 of one sender to one recipient waited), `process-full` (the signals that wait
+  in this process hold 64 MiB), `invalid` and `failed`. `waiting` is what waits in this process at the moment of the read,
+  for a read of its room or behind another signal of its pair: how many `signals`, and the memory they take in `bytes`.
+  `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
+  it let no signal pass.
+  `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
+  `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
+  requires, otherwise `mutual-tls`;
+  `links` has one entry per other process with a valid delivery stream lease and a link address, for each address
+  the newest (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
   `refusals` counts the inbound connections the process closed without making them a link, by cause (`busy`,
   `silent`, `hello-refused`, `unknown-peer`, `proof-refused`, `verifier-refused`, `out-of-turn`,
   `frame-too-large`), since it started; `proofRefusals` splits the `proof-refused` count by what was wrong
   (`not-a-certificate`, `wrong-authority`, `not-yet-valid`, `expired`, `bad-signature`), and the process logs
   one line per refused proof (`api-v1.replica-link-proof-refused`, with the stream id claimed and the cause).
-  A connection that TLS itself refused is not counted. A process that
-  stopped without retiring its lease stays listed, `down`, until the lease expires.
+  A connection that TLS itself refused is not counted. `notices` counts the notices this process sent the others about
+  sessions that move, one for each link: how many were `sent`, and how many `dropped` by the reasons `link-down`
+  and `link-full`. A claim also goes as a PostgreSQL NOTIFY; a release goes only back the way its claim came. A claim
+  that nobody answers is repeated, which makes good a dropped claim or release. A process that
+  stopped stays listed, `down`, until its lease expires or a new process registers with its address.
 - `GET /api/admin/operations/state` and
   `GET /api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId`
   return client, group, and state-event aggregates.

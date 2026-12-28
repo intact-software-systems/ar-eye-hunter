@@ -462,8 +462,8 @@ jobs:
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          for script in rallar-api-rollout-cause.sh 09-start-headless-workers.sh rallar-control-server.sh \
-            rallar-headless-worker-env.sh rallar-build-folders.sh 17-export-run-journals.sh 22-export-own-run-journals.sh; do
+          for script in rallar-api-rollout-cause.sh rallar-public-rollout.sh 09-start-headless-workers.sh \
+            rallar-control-server.sh rallar-headless-worker-env.sh rallar-build-folders.sh 17-export-run-journals.sh 22-export-own-run-journals.sh; do
             scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
               "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           done
@@ -616,6 +616,7 @@ jobs:
           set +a
           source ./rallar-deployment-readiness.sh
           source ./rallar-api-rollout-cause.sh
+          source ./rallar-public-rollout.sh
 
           bool_enabled() {
             local value="${1:-0}"
@@ -660,7 +661,7 @@ jobs:
             fi
             echo "RALLAR_WORKER_LIFECYCLE_STARTED=true"
             ./10-stop-headless-workers.sh || true
-            ./08-rollout-controller.sh
+            run_rallar_public_rollout
             echo "Rollout completed; skipping duplicate Playwright install during headless worker start."
             RALLAR_INSTALL_PLAYWRIGHT=0
             export RALLAR_INSTALL_PLAYWRIGHT

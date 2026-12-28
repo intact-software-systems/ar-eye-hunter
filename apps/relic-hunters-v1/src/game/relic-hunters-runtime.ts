@@ -11,6 +11,7 @@ import {
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import type { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { watchPageInterruption } from '@shared-web/browser/connection/server-clock/watch-page-interruption.ts';
 import type {
@@ -528,12 +529,13 @@ export class RelicHuntersRuntime {
             if (!this.current(attempt)) {
                 return;
             }
-            // A page hidden during its connect cannot finish it.
-            if (watch.stop()) {
+            const failure = toError(error);
+            // The page was hidden during its connect, or the server could not serve it then.
+            if (watch.stop() || isTemporaryApiFailure(failure)) {
                 this.tabReturn.resume();
                 return;
             }
-            this.operationFailed(toError(error));
+            this.operationFailed(failure);
         }
         finally {
             watch.stop();

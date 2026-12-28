@@ -116,7 +116,15 @@ async function createRunnerFixture(context: TestContext) {
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const controller = path.join(directory, 'rallar-controller');
     await mkdir(controller);
-    for (const name of ['rallar-api-rollout-cause.sh', 'rallar-api-effective-env.sh', 'rallar-public-spa-env.sh']) {
+    for (
+        const name of [
+            'rallar-api-rollout-cause.sh',
+            'rallar-public-rollout.sh',
+            'rallar-controller-lock.sh',
+            'rallar-api-effective-env.sh',
+            'rallar-public-spa-env.sh'
+        ]
+    ) {
         await writeFile(path.join(controller, name), await readFile(path.join(controllerDir, name), 'utf8'));
     }
     const ports = {
@@ -160,6 +168,8 @@ async function createRunnerFixture(context: TestContext) {
 
 function toRunnerEnvironment(directory: string): Readonly<Record<string, string>> {
     return {
+        HOME: directory,
+        RALLAR_CONTROLLER_LOCK_ROOT: directory,
         PATH: `${directory}:${process.env.PATH}`,
         EFFECTS: path.join(directory, 'effects'),
         RUNNER_TEMP: directory,

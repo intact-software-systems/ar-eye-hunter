@@ -242,7 +242,7 @@ jobs:
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           for script in 09-start-headless-workers.sh rallar-control-server.sh rallar-headless-worker-env.sh \
-            rallar-build-folders.sh; do
+            rallar-build-folders.sh rallar-public-rollout.sh; do
             scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
               "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           done
@@ -375,7 +375,8 @@ jobs:
           if should_rollout; then
             echo "Rolling out ${RALLAR_REPO_REF:-main} before ${action}."
             ./10-stop-headless-workers.sh || true
-            ./08-rollout-controller.sh
+            source ./rallar-public-rollout.sh
+            run_rallar_public_rollout
             echo "Rollout completed; skipping duplicate Playwright install during headless worker start."
             RALLAR_INSTALL_PLAYWRIGHT=0
             export RALLAR_INSTALL_PLAYWRIGHT

@@ -17,9 +17,11 @@ import {
     type ResourceEntry
 } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { isPostgresServerFailure } from '../../../postgres/postgres-failure.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { validateAppInboxCommandIdentity } from '../../app-inbox/app-inbox-command-identity.ts';
 import {
@@ -29,9 +31,14 @@ import {
 } from '../../app-inbox/app-inbox-contracts.ts';
 import {
     classifyAppInboxError,
+    toAppInboxErrorCode,
     type AppInboxErrorClassification
 } from '../../app-inbox/app-inbox-error-classification.ts';
-import { toUnexpectedAppInboxFailure, type AppInboxFailure } from '../../app-inbox/app-inbox-failure.ts';
+import {
+    toUnavailableAppInboxFailure,
+    toUnexpectedAppInboxFailure,
+    type AppInboxFailure
+} from '../../app-inbox/app-inbox-failure.ts';
 import type { AppInboxOptions } from '../../app-inbox/app-inbox-options.ts';
 import type { AppInboxEntryRepository, AppInboxResultRepository } from '../../app-inbox/app-inbox-persistence-ports.ts';
 import { toStorableAppInboxMessage } from '../../app-inbox/app-inbox-queue-entry.ts';
@@ -593,7 +600,7 @@ export class AppAuthInboxService {
             );
         }
         catch (error) {
-            return Either.ofLeft(toAuthBoundaryFailure(classifyAppInboxError(error)));
+            return Either.ofLeft(toAuthBoundaryFailure(classifyAppInboxError(error), toError(error)));
         }
         if (persisted.left !== undefined) {
             return Either.ofLeft(persisted.left);
@@ -648,7 +655,10 @@ export class AppAuthInboxService {
             });
         }
         catch (error) {
-            return Either.ofLeft(toAuthBoundaryFailure(classifyAppInboxError(error)));
+            const classification = classifyAppInboxError(error);
+            const failure = toError(error);
+            reportRefusedAuthReservation(reservation, classification, failure);
+            return Either.ofLeft(toAuthBoundaryFailure(classification, failure));
         }
     }
 
@@ -670,11 +680,29 @@ export class AppAuthInboxService {
     }
 }
 
+/** No queue logs a command whose row was never written, so its boundary does, by type, request id and codes. */
+function reportRefusedAuthReservation(
+    { type, requestId }: AuthCommandReservation,
+    classification: AppInboxErrorClassification,
+    error: Error
+): void {
+    if (classification.kind === 'terminal' && classification.queueFailure === 'operational') {
+        console.error(`Auth command ${type} ${requestId} failed before its row was written`, {
+            code: classification.code,
+            errorCode: toAppInboxErrorCode(error)
+        });
+    }
+}
+
 function toAuthBoundaryFailure(
-    classification: AppInboxErrorClassification
+    classification: AppInboxErrorClassification,
+    error: Error
 ): AppInboxFailure {
-    return classification.kind === 'terminal'
-        ? classification.result
+    if (classification.kind === 'terminal') {
+        return classification.result;
+    }
+    return isPostgresServerFailure(error)
+        ? { ...toUnavailableAppInboxFailure(), message: 'The service is temporarily unavailable' }
         : toUnexpectedAppInboxFailure();
 }
 

@@ -61,6 +61,7 @@ import {
     groupStatePresenceAdmissionStorageKey,
     groupStatePresenceSessionStorageKey
 } from './presence/group-presence-storage-keys.ts';
+import { toEndedPresenceSessionsSelector, toLapsedPresenceSessionIds } from './presence/lapsed-presence-sessions.ts';
 import {
     canonicalStoredPublicationGrant,
     canonicalStoredPublicationGrants
@@ -85,6 +86,8 @@ export interface GroupStateMutationExactReadInput {
     readonly includeScheduledLobby?: boolean;
     /** The whole roster and every session as well, so the group's snapshot comes from the same statement. */
     readonly includeGroupSnapshot: boolean;
+    /** The sessions the stored presence summary lists although their lease ended lately. */
+    readonly includeLapsedPresenceSessions: boolean;
     /** The authenticated session the attempt re-checks, selected by the same statement; null for internal authority. */
     readonly authSessionId: string | null;
     readonly requestIds: readonly string[];
@@ -136,6 +139,7 @@ export interface GroupStateMutationExactEntries {
     readonly retiredGroup: RetiredGroupIdentity | null;
     readonly expiredGroupEntry: RuntimeStateEntry | null;
     readonly presenceSummaries: readonly RuntimeStateEntryValue<GroupPresenceSummary>[];
+    readonly lapsedPresenceSessionIds: readonly string[];
     readonly idempotency: readonly ExactEntry<string, GroupMutationIdempotencyRecord>[];
     readonly members: readonly ExactEntry<string, GroupMember>[];
     readonly presenceSessions: readonly ExactEntry<string, GroupPresenceSession>[];
@@ -197,6 +201,7 @@ type AggregateSlotKind =
     | 'scheduled-lobby'
     | 'roster'
     | 'sessions'
+    | 'ended-sessions'
     | 'publication-grants'
     | 'auth-session';
 
@@ -259,7 +264,7 @@ export async function readGroupStateMutationExactEntries({
             input.subscriptionPrincipalIds,
             'subscription principal IDs'
         )
-    });
+    }, observedAtEpochMs);
     const liveSelections = toGroupStateReadBatchLiveSelections(
         selectors,
         await repository.readRuntimeStateBatch(selectors),
@@ -276,6 +281,7 @@ function toExactReadResult(
 ): GroupStateMutationExactEntries {
     const group = findSlotSelection(selections, 'group');
     const summary = findSlotSelection(selections, 'presence-summary');
+    const presenceSummaries = (summary?.entries ?? []).map((entry) => decoders.presenceSummary(entry));
     const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
     return {
@@ -290,7 +296,12 @@ function toExactReadResult(
         ),
         retiredGroup: retirement && isRetiredGroupIdentity(retirement.value) ? retirement.value : null,
         expiredGroupEntry: group?.expiredEntries[0] ?? null,
-        presenceSummaries: (summary?.entries ?? []).map((entry) => decoders.presenceSummary(entry)),
+        presenceSummaries,
+        lapsedPresenceSessionIds: toLapsedPresenceSessionIds(
+            liveSlotEntries(selections, 'ended-sessions'),
+            presenceSummaries[0]?.value,
+            decoders.presenceSession
+        ),
         idempotency: toExactEntries(selections, 'idempotency', decoders.idempotency),
         members: toExactEntries(selections, 'member', decoders.member),
         presenceSessions: toExactEntries(selections, 'presence', decoders.presenceSession),
@@ -441,7 +452,8 @@ function toExactEntries<Value>(
 
 function createSelectors(
     input: GroupStateMutationExactReadInput,
-    identities: ExactReadIdentities
+    identities: ExactReadIdentities,
+    observedAtEpochMs: number
 ): ExactReadSelectorSet {
     const selectors: RuntimeStateReadBatchSelector[] = [];
     const slots: ReadSlot[] = [];
@@ -450,6 +462,9 @@ function createSelectors(
         slots.push(slot);
     };
     addAggregateSelectors(input, add);
+    if (input.includeLapsedPresenceSessions) {
+        add(toEndedPresenceSessionsSelector(input.aggregateRef, observedAtEpochMs), { kind: 'ended-sessions' });
+    }
     addIdentitySelectors(input, identities, add);
     addContainingSelectors(input.aggregateRef, identities, add);
     if (input.authSessionId !== null) {

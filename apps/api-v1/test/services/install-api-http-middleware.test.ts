@@ -48,6 +48,20 @@ test('API HTTP middleware does not authorize a disallowed origin', async () => {
     assert.equal(response.headers.get('access-control-allow-origin'), null);
 });
 
+for (const [levels, status] of [[1_000, 200], [1_001, 400]] as const) {
+    test(`API HTTP middleware answers ${status} to a JSON body of ${levels} levels`, async () => {
+        const response = await createTimedApp([]).request('/api/auth/login/requests/request-levels-0001', {
+            method: 'POST',
+            headers: { origin: ALLOWED_ORIGIN, 'content-type': 'application/json' },
+            body: '['.repeat(levels) + ']'.repeat(levels)
+        });
+
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
+        assert.equal((await response.json()).code, status === 400 ? 'json-too-many-levels' : undefined);
+    });
+}
+
 function createTimedApp(events: RallarTimingEvent[]): Hono {
     const configuration = decodeApiV1Configuration(validDecodeApiV1ConfigurationInput());
     const app = new Hono();
