@@ -7,20 +7,34 @@ import {
 
 import type { SetupProps } from '../game-setup.tsx';
 import { History, MatchActions } from '../game-table.tsx';
-import { backgammonGame, checkersGame, chessGame, mancalaGame, shogiGame, xiangqiGame } from '../games.ts';
+import {
+    backgammonGame,
+    checkersGame,
+    chessGame,
+    mancalaGame,
+    shogiGame,
+    xiangqiGame
+} from '../games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
-import {
-    createMatch,
-    playTurn,
-    resign,
-    type BoardProps,
-    type Match,
-    type TableRules,
-    type TurnState
+import type {
+    BoardProps,
+    Match,
+    TurnState
 } from '../table-match.ts';
-import { layouts, resolveHandover, type Layout } from './handover.ts';
+import { layouts } from './handover.ts';
 import type { LocalNavigation } from './local-navigation.ts';
+import {
+    isPrivateGame,
+    PrivateChoice,
+    type PrivateDraft
+} from './private-turn.ts';
+import {
+    useLocalTurn,
+    type LayoutOptions,
+    type LocalSetup,
+    type LocalTurn
+} from './use-local-turn.ts';
 import './pass-and-play.css';
 
 export interface PassAndPlayProps<P extends TurnState<number>, A, V extends TurnState<number>>
@@ -28,15 +42,6 @@ export interface PassAndPlayProps<P extends TurnState<number>, A, V extends Turn
     readonly definition: Pick<PartyGame<P, A, V>, 'id' | 'counts' | 'colours' | 'rules' | 'view'>;
     readonly Board: ComponentType<BoardProps<V, A, P['side']>>;
     readonly navigation: LocalNavigation;
-}
-
-interface LayoutOptions {
-    readonly layout: Layout;
-    readonly rotate: boolean;
-}
-
-interface LocalSetup extends LayoutOptions {
-    readonly names: readonly string[];
 }
 
 interface LocalPlayersProps {
@@ -61,11 +66,6 @@ interface LocalRoundProps<P extends TurnState<number>, A, V extends TurnState<nu
     readonly colours: readonly string[];
     change(options: LayoutOptions): void;
     rematch(): void;
-}
-
-interface LocalTurn<P extends TurnState<number>> {
-    readonly match: Match<P>;
-    readonly previous: number | undefined;
 }
 
 export function PassAndPlay<P extends TurnState<number>, A, V extends TurnState<number>>(
@@ -138,6 +138,12 @@ function SetupScreen(
                     <h1>{game.name}</h1>
                     <h2 tabIndex={-1} ref={focusHeading}>Same Screen</h2>
                     <p>{players.setup.names.length} players · Leaving or reloading ends this game.</p>
+                    {isPrivateGame(id) && (
+                        <p>
+                            A TV can’t keep a hand or fleet private. Choose Pass and play on a handheld device, or ask
+                            everyone else to look away before Ready.
+                        </p>
+                    )}
                     <LocalPlayers {...players} id={id} />
                 </div>
             </section>
@@ -244,58 +250,40 @@ function LayoutChoice({ layout, rotate, canRotate, locked, change }: LayoutChoic
 }
 
 function LocalRound<P extends TurnState<number>, A, V extends TurnState<number>>(props: LocalRoundProps<P, A, V>) {
-    const { definition, round, setup, navigation } = props;
-    const [rules] = useState(() => definition.rules(setup.names.length));
-    const [turn, setTurn] = useState<LocalTurn<P>>(() => ({
-        match: createMatch(rules, String(round)),
-        previous: undefined
-    }));
+    const { turn, waiting, privateTurn, change, play, ready, resignTurn } = useLocalTurn(props);
     const [pending, setPending] = useState(false);
-    const { match, previous } = turn;
-    const { result, position } = match;
-    const waiting =
-        resolveHandover({ layout: setup.layout, previous, next: position.side, privateTurn: false, result }) ===
-            'ready';
-    useLayoutEffect(() => {
-        if (result && navigation.screen === 'playing') {
-            navigation.finish();
-        }
-    }, [result, navigation]);
-
     return (
         <main
             className="table local-table"
-            data-game={rules.id}
-            data-layout={setup.layout}
-            onKeyDown={(event) => {
-                if (event.key === 'Enter' && event.repeat) {
-                    event.preventDefault();
-                }
-            }}
+            data-game={props.definition.id}
+            data-layout={props.setup.layout}
+            onKeyDown={preventRepeatedTurn}
         >
             <LocalBoard
+                key={privateTurn ? turn.match.position.side : 0}
                 {...props}
                 turn={turn}
                 waiting={waiting}
                 setPending={setPending}
-                play={(action) =>
-                    setTurn((current) => current === turn && !waiting ? advanceTurn(rules, turn, action) : current)}
+                play={play}
             />
             <LocalControls
                 {...props}
-                match={match}
+                match={turn.match}
                 waiting={waiting}
                 pending={pending}
-                ready={() => setTurn((current) => current === turn ? { match, previous: position.side } : current)}
-                resignTurn={() =>
-                    setTurn((current) =>
-                        current === turn
-                            ? { ...turn, match: resign(match, position.side, setup.names) }
-                            : current
-                    )}
+                change={change}
+                ready={ready}
+                resignTurn={resignTurn}
             />
         </main>
     );
+}
+
+function preventRepeatedTurn(event: React.KeyboardEvent) {
+    if (event.key === 'Enter' && event.repeat) {
+        event.preventDefault();
+    }
 }
 
 interface LocalControlsProps<P extends TurnState<number>, A, V extends TurnState<number>>
@@ -311,18 +299,24 @@ function LocalControls<P extends TurnState<number>, A, V extends TurnState<numbe
     { game, navigation, match, setup, waiting, ready, resignTurn, pending, definition, change, rematch }:
         LocalControlsProps<P, A, V>
 ) {
+    const covered = isPrivateGame(definition.id) && waiting;
     return (
         <aside>
             <LocalLinks navigation={navigation} />
             <div className="table-head">
                 <h1>{game.name}</h1>
             </div>
-            <TurnPrompt match={match} setup={setup} waiting={waiting} />
+            <TurnPrompt match={match} setup={setup} waiting={waiting} covered={covered} />
+            {covered && <p>Everyone else, look away before Ready.</p>}
             {waiting && (
                 <button
                     className="primary local-ready"
                     autoFocus
-                    onClick={ready}
+                    onClick={(event) => {
+                        if (event.detail < 2 && !document.hidden && !navigation.overlay) {
+                            ready();
+                        }
+                    }}
                 >
                     Ready · {setup.names[match.position.side]}
                 </button>
@@ -335,25 +329,15 @@ function LocalControls<P extends TurnState<number>, A, V extends TurnState<numbe
                     change={change}
                 />
             )}
-            <History match={match} />
+            {!covered && <History match={match} />}
             <MatchActions
                 match={match}
-                pending={waiting}
+                pending={waiting && navigation.overlay !== 'resign'}
                 onRematch={rematch}
                 onResign={resignTurn}
             />
         </aside>
     );
-}
-
-function advanceTurn<P extends TurnState<number>, A>(
-    rules: TableRules<P, A>,
-    turn: LocalTurn<P>,
-    action: A
-): LocalTurn<P> {
-    const { id, revision, position } = turn.match;
-    const match = playTurn(rules, turn.match, { id, revision, seat: position.side, action });
-    return match === turn.match ? turn : { match, previous: position.side };
 }
 
 interface LocalBoardProps<P extends TurnState<number>, A, V extends TurnState<number>>
@@ -369,6 +353,10 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
 ) {
     const { match, previous } = turn;
     const { position, result } = match;
+    const draft = useState<PrivateDraft>({});
+    if (isPrivateGame(definition.id) && (waiting || result)) {
+        return null;
+    }
     const facing = waiting && previous !== undefined ? previous : position.side;
     const orientation = setup.layout === 'Pass and play' && setup.rotate && facing === 1 ? 1 : 0;
     const seats = colours.map((_, seat) => seat);
@@ -388,15 +376,17 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
             <div className="local-seats">
                 {top.map(label)}
             </div>
-            <Board
-                position={definition.view(position, position.side)}
-                seat={position.side}
-                orientation={orientation}
-                ended={!!result}
-                disabled={waiting || !!result}
-                onTurn={play}
-                onActionPending={setPending}
-            />
+            <PrivateChoice.Provider value={isPrivateGame(definition.id) ? draft : undefined}>
+                <Board
+                    position={definition.view(position, position.side)}
+                    seat={position.side}
+                    orientation={orientation}
+                    ended={!!result}
+                    disabled={waiting || !!result}
+                    onTurn={play}
+                    onActionPending={setPending}
+                />
+            </PrivateChoice.Provider>
             <div className="local-seats">
                 {bottom.map(label)}
             </div>
@@ -405,12 +395,13 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
 }
 
 interface TurnPromptProps {
+    readonly covered: boolean;
     readonly match: Match<TurnState<number>>;
     readonly setup: LocalSetup;
     readonly waiting: boolean;
 }
 
-function TurnPrompt({ match, setup, waiting }: TurnPromptProps) {
+function TurnPrompt({ match, setup, waiting, covered }: TurnPromptProps) {
     const prompt = useRef<HTMLDivElement>(null);
     const { result, position, history } = match;
     const name = setup.names[position.side];
@@ -428,7 +419,7 @@ function TurnPrompt({ match, setup, waiting }: TurnPromptProps) {
         <div role="status" tabIndex={-1} ref={prompt}>
             <strong>{status}</strong>
             {result && <p>{result.reason}</p>}
-            {history.length > 0 && <p>Last move: {history.at(-1)}</p>}
+            {!covered && history.length > 0 && <p>Last move: {history.at(-1)}</p>}
         </div>
     );
 }

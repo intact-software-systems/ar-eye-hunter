@@ -316,18 +316,23 @@ their own deadlines. Releasing an unfinished table awards no points.
 
 ## Same Screen
 
-Open Checkers, Four in a Row, Chess or Ludo and choose **Same Screen**.
-For Ludo choose two, three or four players. Keep the suggested
-names or enter a different name for each player, then choose **Start game**. No account
-is needed. Once the board has loaded, play can continue offline.
+Open a game and choose **Same Screen**. Every game starts with two seats.
+Ludo also supports three or four players. Chinese Checkers supports three,
+four or six. Keep the suggested names or enter a different name for each
+player, then choose **Start game**. No account is needed. Once the board
+has loaded, play can continue offline.
 
 **Tabletop** keeps the board fixed for players on opposite sides. Choose
 **Couch** when both players face the display. In **Pass and play**, hand the
-device to the named player and wait for them to press **Ready**. In Checkers
-you can also turn the board toward that player after Ready.
+device to the named player and wait for them to press **Ready**. Where
+available, **Face the active player** rotates the board after Ready.
 
-**Rematch** moves everyone one seat forward. Choose **Stay** to cancel an exit. Leaving or
-reloading discards the round.
+In Battleship and Dominoes, every layout requires **Ready** before revealing
+a player's fleet or hand. Ask everyone else to look away. A shared TV cannot
+prevent someone from watching. For more privacy, pass a handheld device.
+
+**Rematch** moves everyone one seat forward. Choose **Stay** to cancel an
+exit. Leaving or reloading discards the round.
 
 ## Tournament Night
 

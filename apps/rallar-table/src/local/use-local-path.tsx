@@ -5,10 +5,7 @@ import {
 } from 'react';
 
 import type { TableSelection } from '../main.tsx';
-import { battleshipGame, dominoesGame } from '../party/games.ts';
 import { LocalNavigation, type LocalEntry } from './local-navigation.ts';
-
-const privateGames = new Set<string>([battleshipGame.id, dominoesGame.id]);
 
 export function useLocalPath(other: TableSelection | undefined, setOther: (selection: TableSelection) => void) {
     const [entry, publish] = useState<LocalEntry>({ screen: 'library' });
@@ -24,7 +21,7 @@ export function useLocalPath(other: TableSelection | undefined, setOther: (selec
         }
     }, [entry.screen, active, selection]);
     function setCurrent(next: TableSelection) {
-        if (next.mode === 'setup' && !privateGames.has(next.game.id)) {
+        if (next.mode === 'setup') {
             scroll.current = window.scrollY;
             select(next);
             navigation.choose();

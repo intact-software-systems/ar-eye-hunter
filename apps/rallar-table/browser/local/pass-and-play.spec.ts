@@ -84,13 +84,6 @@ test('on a landscape tablet a complete jump stays with the player until the last
     await expect(page.getByText('Ari · Ivory')).toBeVisible();
 });
 
-test('private hands stay off the shared screen', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /Battleship/ }).click();
-    await expect(page.getByRole('heading', { name: 'Battleship' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Same Screen', exact: true })).toHaveCount(0);
-});
-
 test('names stay readable on a small screen through a drawn round', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await chooseLocalGame(page, /Four in a Row/);

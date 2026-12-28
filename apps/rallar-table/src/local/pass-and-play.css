@@ -179,3 +179,8 @@
 .local-table .ludo .board-frame {
     width: 100%;
 }
+
+.local-table:not(:has(.play)) {
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
+}
