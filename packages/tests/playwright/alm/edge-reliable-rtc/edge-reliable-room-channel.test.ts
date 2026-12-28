@@ -41,6 +41,7 @@ class TestRoom {
     readonly stays = new Map<string, string>();
     /** Whether the copy arrives; every one does unless the test says otherwise. */
     arrives: (copy: Copy) => boolean = () => true;
+    toTravelMs: (copy: Copy) => number = () => LINK_MS;
     /** Whether the carrier refuses the whole send. */
     refuses: (carrier: Carrier, from: string) => boolean = () => false;
     private readonly policy: EdgeSenderPolicy;
@@ -146,7 +147,7 @@ class TestRoom {
             this.copies.push(copy);
             if (this.arrives(copy) && this.stays.has(to)) {
                 this.timers.push({
-                    atMs: this.nowMs + LINK_MS,
+                    atMs: this.nowMs + this.toTravelMs(copy),
                     run: () => {
                         this.listeners.get(`${sent.carrier}/${sent.typeId}/${to}`)!(
                             payload,
@@ -231,21 +232,16 @@ describe('a reliable room message of the two ends', () => {
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
     });
 
-    it('is given once when the server brings it first and RTC later', async () => {
+    it('is given once when the server brings it first and a slow link later', async () => {
         const room = new TestRoom();
+        room.toTravelMs = ({ carrier, to }) => carrier === 'rtc' && to === 'c' ? 9_000 : LINK_MS;
         const { a, c } = openThree(room);
-        let isFirst = true;
-        room.refuses = (carrier) => carrier === 'rtc' && isFirst;
         a.channel.send(HELLO);
-        isFirst = false;
-        await room.runUntil(500);
-        expect(toTexts(c)).toEqual(['hello ws']);
+        await room.runUntil(31_000);
 
-        // The same position again, as a copy that waited on a slow link.
-        a.channel.send({ ...HELLO, payload: { text: 'next' } });
-        await room.runUntil(1_000);
-        expect(toTexts(c)).toEqual(['hello ws', 'next first-copy']);
-        expect(a.ends.map(({ state }) => state)).toEqual(['acknowledged', 'acknowledged']);
+        expect(toTexts(c)).toEqual(['hello ws']);
+        expect(c.given[0]!.atMs).toBe(7_010);
+        expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
     });
 
     it('goes to the server at once when RTC refuses it', async () => {
