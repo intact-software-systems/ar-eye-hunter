@@ -1,14 +1,26 @@
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
-import { colours, legalTurns, mancala, pitNumber, rows, stores, toScore, type Position } from './mancala.ts';
+import {
+    colours,
+    legalTurns,
+    mancala,
+    pitNumber,
+    rows,
+    stores,
+    toScore,
+    type Position
+} from './mancala.ts';
 import './mancala.css';
 
-export function MancalaBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, number>) {
-    const opponent = seat === 0 ? 1 : 0;
+export function MancalaBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn }: BoardProps<Position, number>
+) {
+    const top = orientation === 0 ? 1 : 0;
     const available = disabled ? [] : legalTurns(position);
-    const pits = [...rows[opponent].toReversed(), ...rows[seat]];
-    const order = [...pits, stores[opponent], stores[seat]];
+    const pits = [...rows[top].toReversed(), ...rows[orientation]];
+    const order = [...pits, stores[top], stores[orientation]];
     const { canvas, visible } = useBoardScene(order.map((index) => position.board[index]), loadScene);
+    const direction = seat === orientation ? 'Sow right →' : 'Sow left ←';
     return (
         <div className="mancala">
             <div className="mancala-frame">
@@ -30,7 +42,7 @@ export function MancalaBoard({ position, seat, disabled, ended, onTurn }: BoardP
                             </button>
                         );
                     })}
-                    {[opponent, seat].map((player) => (
+                    {[top, orientation].map((player) => (
                         <div
                             key={player}
                             className={'mancala-store side' + player}
@@ -44,12 +56,12 @@ export function MancalaBoard({ position, seat, disabled, ended, onTurn }: BoardP
                 </div>
             </div>
             {!position.result && <p aria-live="polite">{toScore(position.board)}</p>}
-            {!ended && <p>{disabled ? 'Your store is on the right →' : 'Choose a pit in your row · Sow right →'}</p>}
+            {!ended && !disabled && <p>Choose a pit in your row · {direction}</p>}
+            {!ended && disabled && seat === orientation && <p>Your store is on the right →</p>}
         </div>
     );
 }
 
 async function loadScene() {
     const { MancalaScene } = await import('./mancala-scene.ts');
-    return (canvas: HTMLCanvasElement) => new MancalaScene(canvas);
 }

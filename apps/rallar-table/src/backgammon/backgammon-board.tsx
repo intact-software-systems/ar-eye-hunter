@@ -46,7 +46,7 @@ const pips = [
 ];
 
 export function BackgammonBoard(
-    { position, seat, orientation = seat, disabled, ended, onTurn }: BoardProps<Position, Action>
+    { position, seat, orientation = seat, disabled, ended, onTurn, onActionPending }: BoardProps<Position, Action>
 ) {
     const [draft, setDraft] = useState<Draft>(start);
     const { played, from } = draft;
@@ -54,6 +54,10 @@ export function BackgammonBoard(
     // A refreshed snapshot can have a new object identity without changing the roll.
     const roll = JSON.stringify([position.points, position.bar, position.dice]);
     useLayoutEffect(() => setDraft(start), [locked, roll, seat]);
+    const pending = from !== undefined || played.length > 0;
+    useLayoutEffect(() => {
+        onActionPending?.(pending);
+    }, [pending, onActionPending]);
     const preview = played.reduce(playStep, position);
     const turns = useMemo(() => locked ? [] : legalTurns(position), [locked, position]);
     const pass = turns[0]?.length === 0;

@@ -7,7 +7,7 @@ import {
 
 import type { SetupProps } from '../game-setup.tsx';
 import { History, MatchActions } from '../game-table.tsx';
-import { checkersGame, chessGame } from '../games.ts';
+import { backgammonGame, checkersGame, chessGame, mancalaGame, shogiGame, xiangqiGame } from '../games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { PlayerCount } from '../party/player-count.tsx';
 import {
@@ -42,7 +42,7 @@ interface LocalSetup extends LayoutOptions {
 interface LocalPlayersProps {
     readonly counts: readonly number[];
     readonly colours: readonly string[];
-    readonly canRotate: boolean;
+    readonly id: string;
     readonly setup: LocalSetup;
     change(setup: LocalSetup): void;
     start(setup: LocalSetup): void;
@@ -118,14 +118,16 @@ export function PassAndPlay<P extends TurnState<number>, A, V extends TurnState<
 }
 
 function canRotateBoard(id: string) {
-    return id === checkersGame.id || id === chessGame.id;
+    return [checkersGame, chessGame, backgammonGame, mancalaGame, shogiGame, xiangqiGame].some((game) =>
+        game.id === id
+    );
 }
 
 function SetupScreen(
     { game, id, navigation, ...players }: Pick<SetupProps, 'game'> & {
         readonly id: string;
         readonly navigation: LocalNavigation;
-    } & Omit<LocalPlayersProps, 'canRotate'>
+    } & Omit<LocalPlayersProps, 'id'>
 ) {
     return (
         <main className="page">
@@ -136,7 +138,7 @@ function SetupScreen(
                     <h1>{game.name}</h1>
                     <h2 tabIndex={-1} ref={focusHeading}>Same Screen</h2>
                     <p>{players.setup.names.length} players · Leaving or reloading ends this game.</p>
-                    <LocalPlayers {...players} canRotate={canRotateBoard(id)} />
+                    <LocalPlayers {...players} id={id} />
                 </div>
             </section>
         </main>
@@ -156,7 +158,7 @@ function LocalLinks({ navigation }: { readonly navigation: LocalNavigation; }) {
     );
 }
 
-function LocalPlayers({ counts, colours, canRotate, setup, change, start }: LocalPlayersProps) {
+function LocalPlayers({ counts, colours, id, setup, change, start }: LocalPlayersProps) {
     const names = setup.names.map((name) => name.trim());
     const ready = counts.includes(names.length) && names.length === colours.length && names.every(Boolean) &&
         new Set(names.map((name) => name.toLowerCase())).size === names.length;
@@ -191,11 +193,15 @@ function LocalPlayers({ counts, colours, canRotate, setup, change, start }: Loca
             <LayoutChoice
                 {...setup}
                 locked={false}
-                canRotate={canRotate}
+                canRotate={canRotateBoard(id)}
                 change={(options) => change({ ...setup, ...options })}
             />
             <p aria-live="polite">
-                {ready ? names[0] + ' starts as ' + colours[0] + '.' : 'Choose different names for each player.'}
+                {!ready
+                    ? 'Choose different names for each player.'
+                    : id === backgammonGame.id
+                    ? 'The higher opening die decides who starts.'
+                    : names[0] + ' starts as ' + colours[0] + '.'}
             </p>
             <button type="submit" className="primary" disabled={!ready}>Start game →</button>
         </form>

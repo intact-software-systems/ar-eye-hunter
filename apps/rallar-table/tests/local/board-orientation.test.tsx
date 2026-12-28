@@ -34,10 +34,19 @@ it('lets Onyx enter from the upper bar and finish both dice on the fixed board',
     const root = createRoot(board);
     onTestFinished(() => root.unmount());
     const turns: Action[] = [];
+    let pending = false;
     const position: Position = { points: Array(24).fill(0), bar: [1, 1], dice: [2, 3], off: [14, 14], side: 1 };
     flushSync(() =>
         root.render(
-            <BackgammonBoard position={position} seat={1} orientation={0} disabled={false} ended={false} onTurn={(turn) => turns.push(turn)} />
+            <BackgammonBoard
+                onActionPending={(value) => pending = value}
+                position={position}
+                seat={1}
+                orientation={0}
+                disabled={false}
+                ended={false}
+                onTurn={(turn) => turns.push(turn)}
+            />
         )
     );
     const bar = board.querySelector<HTMLButtonElement>('[aria-label="Onyx bar, 1 available"]')!;
@@ -47,7 +56,10 @@ it('lets Onyx enter from the upper bar and finish both dice on the fixed board',
     const entry = board.querySelector<HTMLButtonElement>('[aria-label^="Point 2,"]')!;
     expect(entry.style.gridRow).toBe('2');
     flushSync(() => entry.click());
+    expect(pending).toBe(true);
     flushSync(() => entry.click());
-    board.querySelector<HTMLButtonElement>('[aria-label^="Point 5,"]')!.click();
+    expect(pending).toBe(true);
+    flushSync(() => board.querySelector<HTMLButtonElement>('[aria-label^="Point 5,"]')!.click());
     expect(turns).toEqual([[{ from: -1, to: 1, die: 2 }, { from: 1, to: 4, die: 3 }]]);
+    expect(pending).toBe(false);
 });
