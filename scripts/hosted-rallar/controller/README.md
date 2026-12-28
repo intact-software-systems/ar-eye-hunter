@@ -1830,7 +1830,12 @@ keeps the control service's memory near one large run: a 50-agent run's evidence
 is tens of megabytes, and every retained run is serialized again on each
 snapshot write. The distributed-recipe workflow exports each run's artifacts
 when the run ends, so the controller is not the archive; raise the value only
-when you need an older run's controller-side files.
+when you need an older run's controller-side files. Only completed runs leave for
+that number. A run that never ended goes 7 days after its last sign of life, once no
+agent is connected (D1444). A removed run cannot be brought back. The copy of the
+stored runs that each rollout of the control server makes still holds it, without its
+artifact files and only until the fifth later rollout. It is a file to read: a server
+started on it removes the run again.
 
 Once a distributed run with group assertions settles (terminal, with its rollup
 evaluated), the control server also compacts its start results in memory:
