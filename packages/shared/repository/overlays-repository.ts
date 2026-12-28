@@ -239,17 +239,22 @@ export interface SetReplacedLayoutNeededInput {
     readonly manager?: RepositoryManager;
 }
 
-/** Prolongs the route of the layout replaced last: a page of the room needs it. */
+/** Prolongs the route of a replaced layout: a page of the room needs it. */
 export function setReplacedLayoutNeeded(
     { overlayId, transition, neededForMs, manager }: SetReplacedLayoutNeededInput
 ): void {
-    const [newest, ...older] = readRecordedLayoutTransitions(overlayId, manager);
-    if (newest === undefined || newest !== transition) {
+    const recorded = readRecordedLayoutTransitions(overlayId, manager);
+    if (!recorded.includes(transition)) {
         return;
     }
-    const neededUntilEpochMs = readOverlayRepositoryNow(manager) + neededForMs;
-    requireObservableLatestRepository(layoutTransitionsRepositoryToken, manager)
-        .set(overlayId, [{ ...newest, neededUntilEpochMs }, ...older]);
+    const neededUntilEpochMs = Math.max(
+        readOverlayRepositoryNow(manager) + neededForMs,
+        transition.neededUntilEpochMs ?? 0
+    );
+    requireObservableLatestRepository(layoutTransitionsRepositoryToken, manager).set(
+        overlayId,
+        recorded.map((entry) => entry === transition ? { ...entry, neededUntilEpochMs } : entry)
+    );
 }
 
 export function findAcceptedOverlayById(

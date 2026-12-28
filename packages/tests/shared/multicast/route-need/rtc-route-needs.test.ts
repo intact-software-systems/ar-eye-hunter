@@ -161,7 +161,7 @@ function nameLayout(mesh: LayoutMesh, sessionId: string, layout: RoomLayout): vo
     mesh.peers.get(sessionId)!.observeRouteNeeds();
 }
 
-const NEED: RtcRouteNeed = toRtcRouteNeed(ORIGIN_ROOM, 5_000);
+const NEED: RtcRouteNeed = toRtcRouteNeed(ORIGIN_ROOM, { layoutVersion: 1, neededForMs: 5_000 });
 
 describe('a new layout with a connection that opens late', () => {
     useFakeClock();
@@ -202,6 +202,64 @@ describe('a new layout with a connection that opens late', () => {
         const { longestGap, needCount } = await runUpdates(mesh, { durationMs: OVERLAP_MS });
 
         expect({ longestGap, needCount }).toEqual({ longestGap: 0, needCount: 0 });
+    });
+});
+
+/** The plan after `NEAR_AFTER`: `d` hangs below `e`, `e` below `b`, and that connection opens late too. */
+const NEAR_THIRD: RoomLayout = { version: 3, tree: { a: ['b', 'c'], b: ['a', 'e'], c: ['a'], d: ['e'], e: ['b', 'd'] } };
+/** The server plans anew for a connection still closed after 10 s. */
+const PLANNED_AGAIN_AFTER_MS = 12_000;
+
+describe('a layout that changes again before the one before it worked', () => {
+    useFakeClock();
+    beforeEach(() => carriedNeedCounts.clear());
+
+    function createTwiceChangedMesh(): LayoutMesh {
+        const trees = [NEAR_BEFORE.tree, NEAR_AFTER.tree, NEAR_THIRD.tree];
+        const late: Readonly<Record<string, readonly string[]>> = { c: ['d'], d: ['c'], e: ['b'], b: ['e'] };
+        return createLayoutMesh({
+            snapshot: createOriginSnapshot(NEAR_IDS, NEAR_IDS.length - 1),
+            initialTree: NEAR_BEFORE.tree,
+            sessionIds: NEAR_IDS,
+            openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, trees).filter((peerId) => !late[sessionId]?.includes(peerId)),
+            openingEdgePeerIds: (sessionId) => late[sessionId] ?? [],
+            copyBudget: 4_000
+        });
+    }
+
+    it('leaves every page on the last route that worked there', async () => {
+        const mesh = createTwiceChangedMesh();
+        acceptLayout(mesh, NEAR_AFTER);
+        await runUpdates(mesh, { durationMs: PLANNED_AGAIN_AFTER_MS });
+        acceptLayout(mesh, NEAR_THIRD);
+        const { longestGap } = await runUpdates(mesh, { durationMs: 20_000 });
+
+        expect(longestGap).toBe(0);
+    });
+
+    it('serves a page that missed the change before', async () => {
+        const mesh = createMesh(NEAR);
+        for (const sessionId of NEAR_IDS.filter((peerId) => peerId !== 'd')) {
+            acceptMeshLayout(mesh, sessionId, NEAR_AFTER);
+            acceptMeshLayout(mesh, sessionId, NEAR_THIRD);
+            mesh.peers.get(sessionId)?.observeRouteNeeds();
+        }
+        nameLayout(mesh, 'd', NEAR_THIRD);
+
+        const { longestGap } = await runUpdates(mesh, { durationMs: 20_000 });
+
+        expect(longestGap).toBe(0);
+    });
+
+    it('keeps the route when the server states the new layout again', async () => {
+        const mesh = createMesh(NEAR);
+        acceptLayout(mesh, NEAR_AFTER);
+        await runUpdates(mesh, { durationMs: OVERLAP_MS + STEP_MS });
+        acceptLayout(mesh, { ...NEAR_AFTER, groupRevision: 2 });
+
+        const { longestGap } = await runUpdates(mesh, { durationMs: 8_000 });
+
+        expect(longestGap).toBe(0);
     });
 });
 

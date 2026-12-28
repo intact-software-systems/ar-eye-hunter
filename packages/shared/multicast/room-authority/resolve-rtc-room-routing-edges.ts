@@ -1,4 +1,4 @@
-import type { ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import { mergeALNextHops, type ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import {
@@ -32,8 +32,8 @@ export interface ResolveRtcRoomRoutingEdgesInput {
 export interface RtcRoomRoutingEdges {
     readonly acceptedNeighborPeerIds: readonly string[];
     /**
-     * The most recent replaced layout's edges a sender or relay may still forward over: for the first half of the
-     * overlap, rounded down to a whole millisecond, and longer while a page needs that route; else `null`.
+     * The replaced layouts' edges a sender or relay may still forward over, as one layout: each for the first half of
+     * its own overlap, rounded down to a whole millisecond, and longer while a page needs it (D1439); else `null`.
      */
     readonly previous: ALOverlayLayout | null;
     /**
@@ -53,8 +53,6 @@ interface RtcReplacedLayoutEdges {
     readonly previous: ALOverlayLayout | null;
     readonly admittedPeerIds: readonly string[];
 }
-
-const NO_REPLACED_LAYOUT_EDGES: RtcReplacedLayoutEdges = { previous: null, admittedPeerIds: [] };
 
 export function resolveRtcRoomRoutingEdges(input: ResolveRtcRoomRoutingEdgesInput): RtcRoomRoutingEdges {
     const authorizedPeerIdSet = new Set(input.authorizedPeerIds);
@@ -80,25 +78,26 @@ function resolvePlannedLayoutNeighbors(
 
 /**
  * A receiver admits the authorized neighbours of every replaced layout in the chain that ends at the accepted layout
- * whose own overlap is open; a sender or relay forwards over the most recent one only, for the first half of its
- * overlap. A page that needs the route prolongs both, admission for the second half longer.
+ * whose own overlap is open; a sender or relay forwards over each for the first half of it, as a page can have missed
+ * the changes since. A page that needs a route of the chain prolongs both for it, admission for the second half longer.
  */
 function resolveReplacedLayoutEdges(
     input: ResolveRtcRoomRoutingEdgesInput,
     authorizedPeerIdSet: ReadonlySet<string>
 ): RtcReplacedLayoutEdges {
-    const chain = resolveReplacingTransitionChain(input);
-    const newest = chain[0];
-    if (newest === undefined) {
-        return NO_REPLACED_LAYOUT_EDGES;
-    }
+    const chain = resolveReplacingTransitionChain(input.roomRef, input.accepted, input.layoutChanges.transitions);
     const overlapMs = input.layoutChanges.replacedLayoutOverlapMs;
-    const forwards = isReplacedLayoutServed(newest, input.nowMs, computeReplacedLayoutForwardingMs(overlapMs));
+    const forwardingMs = computeReplacedLayoutForwardingMs(overlapMs);
+    const served = chain.filter((transition) => isReplacedLayoutServed(transition, input.nowMs, forwardingMs));
     const admittedPeerIds = chain
         .filter((transition) => isReplacedLayoutAdmitted(transition, input.nowMs, overlapMs))
         .flatMap((transition) => toAuthorizedNeighborPeerIds(transition.replaced, authorizedPeerIdSet));
     return {
-        previous: forwards ? toALOverlayLayout(newest.replaced, authorizedPeerIdSet) : null,
+        previous: served.length === 0
+            ? null
+            : served.map(({ replaced }) => toALOverlayLayout(replaced, authorizedPeerIdSet)).reduce(
+                mergeALOverlayLayouts
+            ),
         admittedPeerIds
     };
 }
@@ -127,14 +126,18 @@ export function computeReplacedLayoutForwardingMs(replacedLayoutOverlapMs: numbe
  * layout, and each older one's replacer is the layout the next newer one replaced. A break, or a replaced layout that
  * is not a live server layout of this room, ends the chain there.
  */
-function resolveReplacingTransitionChain(input: ResolveRtcRoomRoutingEdgesInput): readonly OverlayLayoutTransition[] {
-    if (!isRoomLayoutOverlay(input.accepted, input.roomRef)) {
+export function resolveReplacingTransitionChain(
+    roomRef: GroupRef,
+    accepted: OverlayInfo,
+    transitions: readonly OverlayLayoutTransition[]
+): readonly OverlayLayoutTransition[] {
+    if (!isRoomLayoutOverlay(accepted, roomRef)) {
         return [];
     }
     const chain: OverlayLayoutTransition[] = [];
-    let replacer: OverlayInfo = input.accepted;
-    for (const transition of input.layoutChanges.transitions) {
-        if (!isLayoutTransitionReplacedBy(transition, input.roomRef, toOverlayLayoutIdentity(replacer))) {
+    let replacer: OverlayInfo = accepted;
+    for (const transition of transitions) {
+        if (!isLayoutTransitionReplacedBy(transition, roomRef, toOverlayLayoutIdentity(replacer))) {
             break;
         }
         chain.push(transition);
@@ -147,6 +150,15 @@ function toALOverlayLayout(layout: OverlayInfo, authorizedPeerIdSet: ReadonlySet
     return {
         neighborPeerIds: toAuthorizedNeighborPeerIds(layout, authorizedPeerIdSet),
         nextHopsBySessionId: layout.nextHopsBySessionId
+    };
+}
+
+/** A walk over both layouts' edges finds every page one of them reaches; without one's adjacency nothing is known. */
+function mergeALOverlayLayouts(left: ALOverlayLayout, right: ALOverlayLayout): ALOverlayLayout {
+    return {
+        neighborPeerIds: [...new Set([...left.neighborPeerIds, ...right.neighborPeerIds])],
+        nextHopsBySessionId: left.nextHopsBySessionId && right.nextHopsBySessionId &&
+            mergeALNextHops(left.nextHopsBySessionId, right.nextHopsBySessionId)
     };
 }
 

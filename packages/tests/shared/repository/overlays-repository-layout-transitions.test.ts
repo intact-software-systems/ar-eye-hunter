@@ -17,7 +17,8 @@ import {
     removePlannedOverlayByIdIfUnchanged,
     setAcceptedOverlayById,
     setCurrentAcceptedServerOverlayById,
-    setPlannedOverlayById
+    setPlannedOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { isOverlayIdentity, toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 // dprint-ignore
@@ -240,6 +241,24 @@ describe('overlay repository layout transitions', () => {
         expect(setAcceptedOverlayById(OVERLAY_ID, replaced)).toBe('dominated-dropped');
 
         expect(readTransitions()).toEqual(recorded);
+    });
+
+    it('keeps a layout that a page needs, and those since that link it to the accepted one, past the largest overlap', () => {
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 1 }));
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 2 }));
+        nowEpochMs += 1_000;
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
+        nowEpochMs += MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS;
+        setReplacedLayoutNeeded({ overlayId: OVERLAY_ID, transition: readTransitions()[1]!, neededForMs: 5_000 });
+        nowEpochMs += 4_000;
+
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
+        const whileNeeded = readTransitions().map(({ replaced }) => replaced.overlayVersion);
+        nowEpochMs += 1_000 + MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS;
+        setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 5 }));
+
+        expect(whileNeeded).toEqual([3, 2, 1]);
+        expect(readTransitions().map(({ replaced }) => replaced.overlayVersion)).toEqual([4]);
     });
 
     it('clearing the layout clears its history', () => {

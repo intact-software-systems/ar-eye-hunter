@@ -42,6 +42,9 @@ export function isReplacedLayoutServed(
     nowMs: number,
     forwardingMs: number
 ): boolean {
-    return isLayoutTransitionInsideWindow(transition, nowMs, forwardingMs) ||
-        nowMs < (transition.neededUntilEpochMs ?? 0);
+    return isLayoutTransitionInsideWindow(transition, nowMs, forwardingMs) || isReplacedLayoutNeeded(transition, nowMs);
+}
+
+export function isReplacedLayoutNeeded(transition: OverlayLayoutTransition, nowMs: number): boolean {
+    return transition.neededUntilEpochMs !== undefined && nowMs < transition.neededUntilEpochMs;
 }

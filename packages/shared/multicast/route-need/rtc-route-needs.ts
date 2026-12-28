@@ -1,21 +1,21 @@
 import type { OverlayInfo, PeerId } from '../../api/api-config.ts';
-import { toScopedOverlayId, toWebRtcGroupKey } from '../../api/api-type-utils.ts';
+import { isSameGroupRef, toScopedOverlayId, toWebRtcGroupKey } from '../../api/api-type-utils.ts';
 import { isGroupSessionDraining, readGroupMemberSessionIds } from '../../api/group-client-views.ts';
 import type { GroupSnapshot } from '../../api/group-types.ts';
 import type { ReadableKeyedValues } from '../../cache/RepositoryInterfaces.ts';
 import {
-    isHeldUntilNamedLayoutArrives,
-    isRoomLayoutOverlay
+    isAcceptedRoomLayoutOverlay,
+    isRoutedRoomLayoutOverlay
 } from '../../repository/is-accepted-room-layout-overlay.ts';
-import {
-    isLayoutTransitionReplacedBy,
-    type OverlayLayoutTransition
-} from '../../repository/overlay-layout-transition.ts';
+import type { OverlayLayoutTransition } from '../../repository/overlay-layout-transition.ts';
 import type { SetReplacedLayoutNeededInput } from '../../repository/overlays-repository.ts';
-import { toOverlayLayoutIdentity } from '../../repository/to-overlay-layout-identity.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import type { WebRtcConnectionService } from '../../services/web-rtc-connection-service.ts';
-import { isReplacedLayoutAdmitted } from '../room-authority/resolve-rtc-room-routing-edges.ts';
+import {
+    computeReplacedLayoutForwardingMs,
+    isReplacedLayoutAdmitted,
+    resolveReplacingTransitionChain
+} from '../room-authority/resolve-rtc-room-routing-edges.ts';
 import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, toRtcRouteNeed } from './rtc-route-need.ts';
 
 export namespace RtcRouteNeeds {
@@ -38,20 +38,13 @@ export namespace RtcRouteNeeds {
     }
 }
 
-/** The earlier route of a room that this page still routes over, and whom it reaches there. */
-interface EarlierRoute {
+/** A layout of a room that this page routes over or takes copies over, and whom it reaches there. */
+interface Route {
     readonly room: GroupSnapshot;
-    readonly layout: OverlayInfo;
+    readonly layoutVersion: number;
     readonly neighborPeerIds: readonly PeerId[];
-    /** Absent while the page holds that route itself, as the layout after it has not arrived. */
+    /** Absent for the layout in the accepted slot. */
     readonly transition: OverlayLayoutTransition | undefined;
-    /** The layout after it does not work at this page yet. */
-    readonly isNeededHere: boolean;
-}
-
-interface KnownNeed {
-    readonly layoutKey: string;
-    readonly untilMs: number;
 }
 
 interface HeardNeed {
@@ -62,7 +55,7 @@ interface HeardNeed {
 }
 
 const CALLBACK_ID = 'rtc-route-needs';
-/** Nearly every connection opens sooner, and then nobody is asked. It is below the 7.5 s of D645. */
+/** Nearly every connection opens sooner, and then nobody is asked. */
 const NEED_BEGINS_AFTER_MS = 4_000;
 /** Asked again well inside it, so that one lost request ends nothing. */
 const NEED_LASTS_MS = 5_000;
@@ -73,20 +66,27 @@ const NEWER_NEED_MS = 1_000;
 const PASSED_ON_NEED_MS = 100;
 
 /**
- * Has the earlier route of a room kept until the one after it works at every page (D1439). A page cannot see whether
- * another page's connections are open, so the page that lacks one says so, and each page that hears it keeps serving
- * the earlier route and passes the need on over it.
+ * Has an earlier route of a room kept until a later one works at every page (D1439). A page cannot see whether another
+ * page's connections are open, so the page that lacks one names the newest route that works there, and each page that
+ * hears it keeps serving that one and passes the need on over it.
  */
 export class RtcRouteNeeds {
     readonly #input: RtcRouteNeeds.Input;
-    /** Per room, since when the layout after the earlier route does not work at this page. */
+    /** Per room, since when this page needs an earlier route. */
     readonly #neededHereSinceMs = new Map<string, number>();
-    readonly #knownNeeds = new Map<string, KnownNeed>();
+    /** Per route, until when a need of it is known here. */
+    readonly #neededUntilMs = new Map<string, number>();
+    readonly #beginsAfterMs: number;
+    readonly #checkIntervalMs: number;
     #cancelCheck: (() => void) | undefined;
     #isStarted = false;
 
     constructor(input: RtcRouteNeeds.Input) {
         this.#input = input;
+        // A shorter overlap ends the forwarding sooner, and the first request has to come before that.
+        const halfForwardingMs = Math.floor(computeReplacedLayoutForwardingMs(input.replacedLayoutOverlapMs) / 2);
+        this.#beginsAfterMs = Math.min(NEED_BEGINS_AFTER_MS, halfForwardingMs);
+        this.#checkIntervalMs = Math.min(CHECK_INTERVAL_MS, Math.max(halfForwardingMs, 1));
     }
 
     start(): void {
@@ -110,8 +110,8 @@ export class RtcRouteNeeds {
     }
 
     /**
-     * Compares each room's layout with the open connections, and asks for its earlier route where one is missing. It
-     * looks again by itself only while a neighbour of that route is connected.
+     * Compares each room's layouts with the open connections, and asks for an earlier route where the newest does not
+     * work. It looks again by itself only while a neighbour of that route is connected.
      */
     observeRooms(): void {
         this.#stopCheck();
@@ -119,20 +119,15 @@ export class RtcRouteNeeds {
             return;
         }
         const nowMs = this.#input.nowEpochMs();
-        const needed = this.#readRoutes(nowMs).filter((route) =>
-            route.isNeededHere && route.neighborPeerIds.some((peerId) => this.#isOpen(peerId))
-        );
+        const needed = this.#input.readRooms().flatMap((room) => this.#resolveNeededRoute(room, nowMs) ?? []);
         const neededKeys = new Set(needed.map(toRoomKey));
-        for (const key of this.#neededHereSinceMs.keys()) {
-            if (!neededKeys.has(key)) {
-                this.#neededHereSinceMs.delete(key);
-            }
-        }
+        deleteWhere(this.#neededHereSinceMs, (key) => !neededKeys.has(key));
+        deleteWhere(this.#neededUntilMs, (_, untilMs) => untilMs <= nowMs);
         for (const route of needed) {
             this.#observeNeededRoute(route, nowMs);
         }
         if (needed.length > 0) {
-            this.#cancelCheck = this.#input.timers.schedule(() => this.observeRooms(), CHECK_INTERVAL_MS);
+            this.#cancelCheck = this.#input.timers.schedule(() => this.observeRooms(), this.#checkIntervalMs);
         }
     }
 
@@ -141,12 +136,14 @@ export class RtcRouteNeeds {
         this.#cancelCheck = undefined;
     }
 
-    #observeNeededRoute(route: EarlierRoute, nowMs: number): void {
+    #observeNeededRoute(route: Route, nowMs: number): void {
         const key = toRoomKey(route);
         const sinceMs = this.#neededHereSinceMs.get(key) ?? nowMs;
         this.#neededHereSinceMs.set(key, sinceMs);
-        const isAskDue = this.#getKnownUntilMs(route) - nowMs <= NEED_LASTS_MS - CHECK_INTERVAL_MS;
-        if (nowMs - sinceMs >= NEED_BEGINS_AFTER_MS && isAskDue) {
+        // While an earlier route is needed anyway, the change since is no reason to wait.
+        const isBegun = nowMs - sinceMs >= this.#beginsAfterMs || this.#getNeededUntilMs(route) > nowMs;
+        const isAskDue = this.#getNeededUntilMs(route) - nowMs <= NEED_LASTS_MS - CHECK_INTERVAL_MS;
+        if (isBegun && isAskDue) {
             this.#keepRoute(route, { neededForMs: NEED_LASTS_MS, nowMs, fromPeerId: undefined });
         }
     }
@@ -156,32 +153,34 @@ export class RtcRouteNeeds {
             return;
         }
         const nowMs = this.#input.nowEpochMs();
-        const roomKey = toWebRtcGroupKey(value);
-        const route = this.#readRoutes(nowMs).find((candidate) => toRoomKey(candidate) === roomKey);
+        const room = this.#input.readRooms().find(({ group }) => isSameGroupRef(group, value));
+        const route = room &&
+            this.#readRoutes(room, nowMs).find(({ layoutVersion }) => layoutVersion === value.layoutVersion);
         const neededForMs = Math.min(value.neededForMs, NEED_LASTS_MS) - PASSED_ON_NEED_MS;
         if (
             route?.neighborPeerIds.includes(fromPeerId) &&
-            nowMs + neededForMs > this.#getKnownUntilMs(route) + NEWER_NEED_MS
+            nowMs + neededForMs > this.#getNeededUntilMs(route) + NEWER_NEED_MS
         ) {
             this.#keepRoute(route, { neededForMs, nowMs, fromPeerId });
         }
     }
 
-    #getKnownUntilMs(route: EarlierRoute): number {
-        const known = this.#knownNeeds.get(toRoomKey(route));
-        return known?.layoutKey === toLayoutKey(route) ? known.untilMs : 0;
+    #getNeededUntilMs(route: Route): number {
+        return this.#neededUntilMs.get(toRouteKey(route)) ?? 0;
     }
 
-    #keepRoute(route: EarlierRoute, { neededForMs, nowMs, fromPeerId }: HeardNeed): void {
-        const { transition, neighborPeerIds, room } = route;
-        this.#knownNeeds.set(toRoomKey(route), { layoutKey: toLayoutKey(route), untilMs: nowMs + neededForMs });
+    #keepRoute(route: Route, { neededForMs, nowMs, fromPeerId }: HeardNeed): void {
+        const { transition, neighborPeerIds, room, layoutVersion } = route;
+        this.#neededUntilMs.set(toRouteKey(route), nowMs + neededForMs);
         if (transition !== undefined) {
             this.#input.setReplacedLayoutNeeded({ overlayId: toScopedOverlayId(room.group), transition, neededForMs });
             this.#input.prolongConnections(neighborPeerIds, neededForMs + this.#input.replacedLayoutOverlapMs);
         }
         for (const peerId of neighborPeerIds) {
             if (peerId !== fromPeerId && this.#isOpen(peerId)) {
-                this.#input.connections.readPeer(peerId)?.channel.sendJson(toRtcRouteNeed(room.group, neededForMs));
+                this.#input.connections.readPeer(peerId)?.channel.sendJson(
+                    toRtcRouteNeed(room.group, { layoutVersion, neededForMs })
+                );
             }
         }
     }
@@ -190,47 +189,62 @@ export class RtcRouteNeeds {
         return this.#input.connections.readPeer(peerId)?.channel.isOpen() === true;
     }
 
-    #readRoutes(nowMs: number): readonly EarlierRoute[] {
-        return this.#input.readRooms().flatMap((room) => this.#readEarlierRoute(room, nowMs) ?? []);
+    /**
+     * The newest earlier route that works at this page, while the newest layout does not: a connection it needs is not
+     * open, or it has not arrived. A route newer than one that a page needs does not work at that page. When none works,
+     * the one before; absent when no neighbour of it is connected.
+     */
+    #resolveNeededRoute(room: GroupSnapshot, nowMs: number): Route | undefined {
+        const { selfPeerId, acceptedOverlays } = this.#input;
+        const routes = this.#readRoutes(room, nowMs);
+        const isNamedHere = isAcceptedRoomLayoutOverlay(
+            acceptedOverlays.read(toScopedOverlayId(room.group)),
+            room.group
+        );
+        const works = (route: Route) => route.neighborPeerIds.every((peerId) => this.#isOpen(peerId));
+        const earlier = isNamedHere ? routes.slice(1) : routes;
+        if (routes[0] === undefined || isGroupSessionDraining(room, selfPeerId) || (isNamedHere && works(routes[0]))) {
+            return undefined;
+        }
+        const oldestNeeded = earlier.findLastIndex((route) => this.#getNeededUntilMs(route) > nowMs);
+        const candidates = earlier.slice(Math.max(oldestNeeded, 0));
+        const needed = candidates.find(works) ?? candidates[0];
+        return needed?.neighborPeerIds.some((peerId) => this.#isOpen(peerId)) ? needed : undefined;
     }
 
-    #readEarlierRoute(room: GroupSnapshot, nowMs: number): EarlierRoute | undefined {
+    /** The layout this page holds for the room, and the replaced ones it still takes copies over, newest first. */
+    #readRoutes(room: GroupSnapshot, nowMs: number): readonly Route[] {
         const { selfPeerId, acceptedOverlays, layoutTransitions, replacedLayoutOverlapMs } = this.#input;
         const overlayId = toScopedOverlayId(room.group);
         const accepted = acceptedOverlays.read(overlayId);
         const memberPeerIds = new Set(readGroupMemberSessionIds(room));
-        if (!isRoomLayoutOverlay(accepted, room.group) || !memberPeerIds.has(selfPeerId)) {
-            return undefined;
+        if (!isRoutedRoomLayoutOverlay(accepted, room.group) || !memberPeerIds.has(selfPeerId)) {
+            return [];
         }
-        const toMembers = (layout: OverlayInfo) =>
-            layout.nextHopSessionIds.filter((peerId) => memberPeerIds.has(peerId));
-        if (isHeldUntilNamedLayoutArrives(accepted, room.group)) {
-            const isNeededHere = !isGroupSessionDraining(room, selfPeerId);
-            const neighborPeerIds = toMembers(accepted);
-            return { room, layout: accepted, neighborPeerIds, transition: undefined, isNeededHere };
-        }
-        const transition = layoutTransitions.read(overlayId)?.[0];
-        if (
-            transition === undefined ||
-            !isReplacedLayoutAdmitted(transition, nowMs, replacedLayoutOverlapMs) ||
-            !isLayoutTransitionReplacedBy(transition, room.group, toOverlayLayoutIdentity(accepted))
-        ) {
-            return undefined;
-        }
-        return {
+        const toRoute = (layout: OverlayInfo, transition?: OverlayLayoutTransition): Route => ({
             room,
-            layout: transition.replaced,
-            neighborPeerIds: toMembers(transition.replaced),
-            transition,
-            isNeededHere: toMembers(accepted).some((peerId) => !this.#isOpen(peerId))
-        };
+            layoutVersion: layout.overlayVersion,
+            neighborPeerIds: layout.nextHopSessionIds.filter((peerId) => memberPeerIds.has(peerId)),
+            transition
+        });
+        const replaced = resolveReplacingTransitionChain(room.group, accepted, layoutTransitions.read(overlayId) ?? [])
+            .filter((transition) => isReplacedLayoutAdmitted(transition, nowMs, replacedLayoutOverlapMs));
+        return [toRoute(accepted), ...replaced.map((transition) => toRoute(transition.replaced, transition))];
     }
 }
 
-function toRoomKey({ room }: EarlierRoute): string {
+function deleteWhere(times: Map<string, number>, selects: (key: string, timeMs: number) => boolean): void {
+    for (const [key, timeMs] of times) {
+        if (selects(key, timeMs)) {
+            times.delete(key);
+        }
+    }
+}
+
+function toRoomKey({ room }: Route): string {
     return toWebRtcGroupKey(room.group);
 }
 
-function toLayoutKey({ layout }: EarlierRoute): string {
-    return JSON.stringify(toOverlayLayoutIdentity(layout));
+function toRouteKey(route: Route): string {
+    return `${toRoomKey(route)}#${route.layoutVersion}`;
 }

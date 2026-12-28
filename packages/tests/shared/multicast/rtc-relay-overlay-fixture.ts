@@ -477,10 +477,11 @@ function startRouteNeeds(dependencies: RtcRelayOverlaySession.Dependencies): Rtc
         prolongConnections: () => {},
         acceptedOverlays: overlays,
         layoutTransitions,
-        setReplacedLayoutNeeded: ({ neededForMs }) => {
+        setReplacedLayoutNeeded: ({ transition: { replaced }, neededForMs }) => {
             // The fixture keeps the room's one layout under each of its ids.
             for (const overlayId of overlayIds) {
-                const transition = layoutTransitions.read(overlayId)![0];
+                const transition = layoutTransitions.read(overlayId)!
+                    .find((entry) => entry.replaced.overlayVersion === replaced.overlayVersion)!;
                 setReplacedLayoutNeeded({ overlayId, transition, neededForMs, manager: overlayRepositories });
             }
         },

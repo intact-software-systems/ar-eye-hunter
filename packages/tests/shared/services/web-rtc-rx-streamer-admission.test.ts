@@ -84,7 +84,9 @@ describe('RTC receiver admission of data-channel messages', () => {
     it('leaves a page\'s need of the earlier route to its own reader', async () => {
         const endpoint = createReceivingEndpoint();
 
-        await endpoint.wire.receive(toRtcRouteNeed({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }, 5_000));
+        await endpoint.wire.receive(
+            toRtcRouteNeed({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }, { layoutVersion: 1, neededForMs: 5_000 })
+        );
 
         expect(endpoint.admissionEvents).toEqual([]);
     });

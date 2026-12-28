@@ -198,7 +198,7 @@ export function createRoom(
     };
 }
 
-const LAYOUT_VERSION = 4;
+export const LAYOUT_VERSION = 4;
 
 export function createLayout(revision: GroupStateCausalRevision, tree: LayoutTree): RallarOverlayTopologySnapshot {
     return {

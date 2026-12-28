@@ -22,6 +22,7 @@ import {
     HELD,
     isFrame,
     LAYOUT_DELAY_MS,
+    LAYOUT_VERSION,
     openPage,
     readAcceptedLayoutRevision,
     readResourceId,
@@ -98,9 +99,7 @@ function createPositionFrame(seq: number): ALMessage {
     });
 }
 
-const NEED = toRtcRouteNeed(ORIGIN_ROOM, 5_000);
-/** A page asks once the newer layout has not worked for 4 s. */
-const ASKED_AFTER_MS = 4_000;
+const NEED = toRtcRouteNeed(ORIGIN_ROOM, { layoutVersion: LAYOUT_VERSION, neededForMs: 5_000 });
 
 const toSeqs = (messages: readonly ALMessage[]): readonly (number | undefined)[] => messages.filter(isFrame).map((message) => message.ordering?.seq);
 
@@ -146,7 +145,8 @@ describe('the route a page holds while the layout its room names has not arrived
         await receiveRoom(page);
         await page.receiveLayout(createLayout(HELD, CHAIN));
         await settle();
-        await vi.advanceTimersByTimeAsync(REPLACED_LAYOUT_OVERLAP_MS);
+        await page.openPeer('b');
+        await vi.advanceTimersByTimeAsync(2 * REPLACED_LAYOUT_OVERLAP_MS);
         await nameLayout(page, CHAIN_BY_G);
 
         await receiveEach(page, [frame!], 'g');
@@ -221,15 +221,12 @@ describe('the route a page holds while the layout its room names has not arrived
     it('has its neighbours keep that route when the layout stays away, and stops asking once it arrived', async () => {
         const page = await openPageBetweenLayouts({ held: CHAIN, named: CHAIN, openPeerIds: ['b', 'd'] });
 
-        await vi.advanceTimersByTimeAsync(ASKED_AFTER_MS - 1_000);
-        const early = [page.readSentRouteNeeds('b'), page.readSentRouteNeeds('d')];
-        await vi.advanceTimersByTimeAsync(3_000);
+        await vi.advanceTimersByTimeAsync(REPLACED_LAYOUT_OVERLAP_MS);
         const asked = [page.readSentRouteNeeds('b'), page.readSentRouteNeeds('d')].map((needs) => needs.length > 0);
         await receiveNamedLayout(page, CHAIN);
         const askedInAll = page.readSentRouteNeeds('b').length;
         await vi.advanceTimersByTimeAsync(10_000);
 
-        expect(early).toEqual([[], []]);
         expect(asked).toEqual([true, true]);
         expect(page.readSentRouteNeeds('b')).toHaveLength(askedInAll);
     });
