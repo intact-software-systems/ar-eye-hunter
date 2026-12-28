@@ -91,7 +91,7 @@ processes and release the run database.
 
 Every managed API process with `RALLAR_DB_PUBSUB=postgres` gets the replica link settings it needs, with a private
 authority and one certificate in the temporary directory, never in the artifacts; they are removed when the run's
-process exits. The script of the hosted servers
+process exits by itself; a run stopped by a signal leaves them. The script of the hosted servers
 makes them, `scripts/hosted-rallar/controller/rallar-replica-link.sh`. A link listens
 `RALLAR_BB_REPLICA_LINK_PORT_OFFSET` ports above its process (100 unless set). The recipe `api-v1-admin-operations`
 expects the link mode of `RALLAR_BB_REPLICA_LINK_MODE`, which the runner sets for the servers it starts; for a server
