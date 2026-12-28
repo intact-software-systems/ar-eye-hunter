@@ -2,6 +2,7 @@ import type { DistributedRecipeTargetRow } from '@shared-test/rallar-bb-test/dis
 import type { RallarBlackBoxDistributedGroupRef } from '@shared-test/rallar-bb-test/distributed-run.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runnerAgentId, runnerNewAgentLaunchSuffix } from '../../../runner-agent-launch.ts';
+import type { RecipeConsoleControlSelection } from '../../control/control-selection-contract.ts';
 import type { RecipeConsoleControlConnection } from '../../control/ControlConnectionProvider.tsx';
 import { computeExecuteAgentLaunchRunIdSync } from './execute-agent-launch-state.ts';
 import { resolveExecuteAgentLaunchBlocker } from './resolve-execute-agent-launch-blocker.ts';
@@ -13,6 +14,8 @@ export function useExecuteAgentLaunch(
         connection: RecipeConsoleControlConnection;
         /** Absent while no control run is selected. */
         controlRunId?: string;
+        /** Absent while no control run is selected. Only `url` says that a person selected the run. */
+        controlRunSource?: RecipeConsoleControlSelection['controlRunSource'];
         group: RallarBlackBoxDistributedGroupRef;
         targetRows: readonly DistributedRecipeTargetRow[];
         selectedAgentIds: readonly string[];
@@ -29,6 +32,8 @@ export function useExecuteAgentLaunch(
     const [count, setCountState] = useState(3);
     const [suffix, setSuffix] = useState(() => runnerNewAgentLaunchSuffix());
     const runIdRef = useRef(runId);
+    const runIdTypedRef = useRef(false);
+    const runIdFieldRef = useRef<HTMLInputElement>(null);
     const selectedControlRunIdRef = useRef(input.controlRunId);
     const autoExpansionDecidedRef = useRef(false);
     const launchContextKey = JSON.stringify([
@@ -73,7 +78,8 @@ export function useExecuteAgentLaunch(
         const sync = computeExecuteAgentLaunchRunIdSync({
             previousControlRunId: selectedControlRunIdRef.current,
             nextControlRunId: input.controlRunId,
-            currentRunId: runIdRef.current
+            currentRunId: runIdRef.current,
+            keepCurrentRunId: input.controlRunSource !== 'url' && isRunIdHeldByPerson()
         });
         if (!sync) {
             return;
@@ -87,6 +93,7 @@ export function useExecuteAgentLaunch(
             requests.setMessage(undefined);
         }
         runIdRef.current = sync.runId;
+        runIdTypedRef.current = false;
         setRunIdState(sync.runId);
     }, [input.controlRunId]);
     useEffect(() => {
@@ -117,9 +124,15 @@ export function useExecuteAgentLaunch(
         input.targetRows
     ]);
 
+    function isRunIdHeldByPerson(): boolean {
+        const isInField = runIdFieldRef.current !== null && runIdFieldRef.current === document.activeElement;
+        return isInField || (runIdTypedRef.current && runIdRef.current.trim() !== '');
+    }
+
     function setRunId(value: string): void {
         requests.resetLaunchContext('Control run ID changed before launch completed.');
         runIdRef.current = value;
+        runIdTypedRef.current = true;
         setRunIdState(value);
         requests.setMessage(undefined);
     }
@@ -140,6 +153,7 @@ export function useExecuteAgentLaunch(
         expanded,
         setExpanded,
         runId,
+        runIdFieldRef,
         setRunId,
         prefix,
         setPrefix,

@@ -41,6 +41,7 @@ export function ExecuteAgentSetup({
                                 <input
                                     disabled={model.busyAction !== undefined}
                                     onChange={(event) => model.setRunId(event.target.value)}
+                                    ref={model.runIdFieldRef}
                                     spellCheck={false}
                                     value={model.runId}
                                 />

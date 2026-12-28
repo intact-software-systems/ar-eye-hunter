@@ -68,6 +68,49 @@ test('lets an operator replace an already selected control run ID', async ({ con
     ]);
 });
 
+test('keeps the control run ID a person typed when the page selects another run by itself', async ({ context, page }) => {
+    const control = await installAgentLaunchControl(context, Date.now);
+    await page.goto(EXECUTE_ROUTE);
+    const runId = page.getByLabel('Control run ID for new agents');
+    await runId.fill('my-run');
+    await page.getByLabel('Agent ID prefix').focus();
+
+    control.registerAgent('run-of-somebody-else', 'other-agent');
+    await expect(page).toHaveURL(/controlRunId=run-of-somebody-else/);
+
+    await expect(runId).toHaveValue('my-run');
+});
+
+test('leaves the control run ID alone while a person is in the field', async ({ context, page }) => {
+    const control = await installAgentLaunchControl(context, Date.now);
+    await page.goto(EXECUTE_ROUTE);
+    const runId = page.getByLabel('Control run ID for new agents');
+    await runId.selectText();
+
+    control.registerAgent('run-of-somebody-else', 'other-agent');
+    await expect(page).toHaveURL(/controlRunId=run-of-somebody-else/);
+    await page.keyboard.insertText('my-run');
+
+    await expect(runId).toHaveValue('my-run');
+});
+
+test('follows the selected control run while nobody chose an ID, and always when a person selects one', async ({ context, page }) => {
+    const control = await installAgentLaunchControl(context, Date.now);
+    await page.goto(EXECUTE_ROUTE);
+    const runId = page.getByLabel('Control run ID for new agents');
+    await runId.fill('my-run');
+    await runId.fill('');
+    await page.getByLabel('Agent ID prefix').focus();
+
+    control.registerAgent('first-run', 'first-agent');
+    await expect(runId).toHaveValue('first-run');
+
+    control.registerAgent('second-run', 'second-agent');
+    await runId.fill('my-run');
+    await chooseControlRun(page, 'second-run');
+    await expect(runId).toHaveValue('second-run');
+});
+
 test('holds lifecycle actions while a new cohort registers beside existing agents', async ({ context, page }) => {
     const control = await installAgentLaunchControl(context, Date.now, {
         registerOnToken: false,
