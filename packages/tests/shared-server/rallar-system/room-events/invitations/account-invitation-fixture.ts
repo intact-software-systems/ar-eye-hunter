@@ -72,6 +72,7 @@ function registerInvitations(database: RetentionDatabaseFixture, fixture: PartyS
         friendLifetimeMs,
         friends,
         runtime,
+        matchmaking: fixture.matchmaking,
         parties: fixture.parties,
         mutations: database.mutations,
         scopes: [scope],

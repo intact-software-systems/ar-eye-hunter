@@ -11,6 +11,7 @@ import type {
     GroupTransportState
 } from './group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupPublicationGrant } from './group-publication/group-publication-grants.ts';
+import type { MatchSide } from './matchmaking/match-side.ts';
 import type { MutationActor } from './mutation-actor.ts';
 
 export type ApplicationId = string;
@@ -167,6 +168,8 @@ type GroupMemberBase =
     & Readonly<{
         principalId: PrincipalId;
         guestLease?: RoomGuestLease;
+        /** Set by cohort admission for opposing parties, scoped to this room. */
+        matchSide?: MatchSide;
         role: GroupRole;
         joined: AuditStamp | null;
         updated: AuditStamp;

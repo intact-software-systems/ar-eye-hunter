@@ -27,6 +27,7 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     clientSessions: MutableSourceObject;
     stateApi: MutableSourceObject;
     group: MutableSourceObject & { admission: MutableSourceObject; };
+    matchmaking: MutableSourceObject;
     topology: MutableSourceObject & {
         planning: MutableSourceObject;
         recompute: MutableSourceObject;
@@ -126,6 +127,7 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         clientSessions: {},
         stateApi: {},
         group: { admission: {} },
+        matchmaking: {},
         topology: {
             planning: {},
             recompute: {},
@@ -176,6 +178,11 @@ function decodeJson(raw: string): ApiV1ConfigurationSourceValue {
 }
 
 const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
+    {
+        name: 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.matchmaking.policiesByApplication = value
+    },
     {
         name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,

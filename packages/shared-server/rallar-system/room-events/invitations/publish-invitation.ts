@@ -15,7 +15,9 @@ import {
     decodeInvitationRecord,
     invitationKey,
     isInvitationClosed,
-    type EventInvitationRecord
+    sameSource,
+    type EventInvitationRecord,
+    type InvitationSlot
 } from './event-invitation-store.ts';
 import { memberClaim } from './invitation-view.ts';
 import type { InvitationRead } from './read-event-invitation.ts';
@@ -33,7 +35,14 @@ function invitationFences(attempt: InvitationAttempt, read: InvitationRead, afte
             // Bind the source and its independently issued lobby credential in the same commit as the seat.
             const claim = memberClaim(read.actor, after.lobby);
             const previous = event.stored.guestClaims?.filter((row) => row.claim !== claim) ?? [];
-            const guestClaims = [...previous, { claim, principalId: guest.input.principalId }];
+            const matchSide = event.stored.opposingInvitationId
+                ? (sameSource(read.actor.source, after.sender) ? 'a' : 'b')
+                : undefined;
+            const guestClaims = [...previous, {
+                claim,
+                principalId: guest.input.principalId,
+                ...(matchSide && { matchSide })
+            }];
             const value = JSON.stringify(decodeRoomEvent({ ...event.stored, guestClaims }));
             fences.push({ ...fence, value });
         }
@@ -120,7 +129,27 @@ export function publishInvitation(
     read: InvitationRead,
     after: EventInvitationRecord
 ): GuardedViewPublication {
-    const { before, slots } = read;
+    return prepareInvitationPublication({
+        before: read.before,
+        slots: read.slots,
+        after,
+        fences: invitationFences(attempt, read, after),
+        notices: invitationNotices(attempt, read, after)
+    });
+}
+
+interface InvitationPublication {
+    readonly before: InvitationRead['before'];
+    readonly slots: readonly InvitationSlot[];
+    readonly after: EventInvitationRecord;
+    readonly fences: readonly RuntimeStateGuardedBatchEffect[];
+    readonly notices: ReturnType<typeof invitationNotices>;
+}
+
+/** A new matched lobby already notifies both managers through settlement of their private searches. */
+export function prepareInvitationPublication(
+    { before, slots, after, fences, notices }: InvitationPublication
+): GuardedViewPublication {
     const row = {
         ...invitationKey(after.sender, after.invitationId),
         value: JSON.stringify(decodeInvitationRecord(after)),
@@ -129,7 +158,7 @@ export function publishInvitation(
     const guard = before
         ? { ...row, operation: 'update' as const, expectedRevision: before.revision }
         : { ...row, operation: 'insert' as const };
-    const effects: RuntimeStateGuardedBatchEffect[] = invitationFences(attempt, read, after);
+    const effects = [...fences];
     for (const { namespace, key, entry } of slots) {
         const pointer = {
             namespace,
@@ -149,7 +178,6 @@ export function publishInvitation(
                 : { ...pointer, operation: 'insert' }
         );
     }
-    const notices = invitationNotices(attempt, read, after);
     effects.push(...notices.flatMap((notice) => notice.provenance));
     return computeGuardedViewPublication({ guard, effects }, notices.flatMap((notice) => notice.outbox));
 }
