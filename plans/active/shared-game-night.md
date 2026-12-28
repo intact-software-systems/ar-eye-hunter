@@ -1,4 +1,4 @@
-# Shared Game Night across Rallar Table and Rallar Cards
+# Shared Game Night across independent Rallar games
 
 Table and Cards should consume the same Rallar capabilities independently.
 Game Night should compose them into one evening. This proposal authorizes no
@@ -20,7 +20,8 @@ requires four private views. Both choices are proposed pilot scope.
 ## Who can find a party, game or tournament?
 
 This is the shared audience proposal for Game Night,
-[Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520) and
+[Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520),
+[Rallar Party](https://github.com/intact-software-systems/ar-eye-hunter/pull/1521) and
 [Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517).
 Game Night presents host and participant choices for the evening. Standalone
 games present the same choices for their sessions. Rallar's existing party,
@@ -95,7 +96,7 @@ publication attempts after a roster, host or audience change. A new host
 cannot restore another person's consent. Use existing invalidation and access
 mechanisms. Never send a private record and depend on the UI to conceal it.
 
-### Delivery across the three plans
+### Delivery across the four plans
 
 - **Game Night** owns the shared audience terminology, host journey and
   cross-origin exercise. Phases 1–2 prove existing controls and admission
@@ -106,6 +107,10 @@ mechanisms. Never send a private record and depend on the UI to conceal it.
   Game Night phase 5 are the two sides of one integration. Cards phase 5
   supplies Arena phase 4 with safe Hearts listings. Neither integration
   requires the other.
+- **Rallar Party** phases 1–3 prove standalone Trivia on phones and a
+  read-only screen. Phase 4 reuses the independent host after Game Night
+  phase 6. Phase 5 can supply Arena independently after standalone play.
+  Neither is a prerequisite for the Checkers and Hearts pilot.
 - **Arena** owns discovery and navigation. Its first phase can ship with
   existing public game descriptions. Its phase 2 exercises private access
   and safe previews through Rallar tournaments, including direct reads,
@@ -113,6 +118,10 @@ mechanisms. Never send a private record and depend on the UI to conceal it.
   Each source must prove both Private and Public before enabling discovery.
 
 ### Mixed-visibility exercise
+
+Use the existing [party feature](../../packages/shared-web/browser/parties/rallar-party.ts) for account groups.
+Rallar Party is the application that runs Trivia. Publishing a group offer
+never publishes a game or grants access to its players.
 
 In separate host, participant and outsider browsers, publish a party and
 an existing Relic Hunters tournament while keeping the party's Hearts match
@@ -124,6 +133,8 @@ separate admission. Withdraw the alias, then hide the party during a pending
 refresh. The tournament remains listed. Reload, use Back and retry a saved
 link as the outsider. Verify private details stay inaccessible, an unlisted
 link behaves as explained and the invited group can finish the match.
+Repeat with private Trivia when available. Neither the listing choice nor
+an alias opt-in follows a player into the next game.
 
 ## Reuse rules for every phase
 
@@ -259,12 +270,18 @@ for opposing parties. Preserve their agreed activity. Ordinary courts still
 need a selection for each occurrence. Use the existing court identity and
 [offer and release logic](../../packages/shared/api/room-events/room-event-courts.ts).
 Do not turn the opposing-party format into a new universal catalogue or queue.
-The selected game must be fixed before offers and change only on rotation.
+Ordinary offers currently take the first court with room for the group.
+Bind the agreed activity to the existing proposal and check compatibility
+in the server allocator before issuing offers. Filtering offers in the UI
+would still reserve the wrong seats. Fix the game before offers and change
+it only on rotation. Never requeue a group into a different game without
+fresh consent.
 If this needs an incompatible event contract, stop that slice for review.
 
 ### Acceptance
 
-Run Checkers and Hex simultaneously in Table. Rotate one court, rename
+Run Checkers and Hex simultaneously in Table. Queue two groups in reverse
+court order and verify each receives its chosen game despite equal capacities. Rotate one court, rename
 the event and reconnect both groups. Reject old offers, unsupported variants and
 incompatible parties. The other match continues unchanged. Confirm a public
 evening does not publish a private court or its next occurrence.
@@ -291,9 +308,12 @@ court in the host scope and link its occurrence to a distinct destination match
 with a full room reference. Rallar owns the binding. Neither a bare room ID nor
 a matching display name establishes access.
 
-- Have the host use [RallarRoomEvent](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts)
-  to claim and release the court. Rallar owns the assignment. Transfer a
-  waiting guest only before claiming. Recover an active hand in Cards.
+- Each participant uses [RallarRoomEvent](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts)
+  through the host UI to accept their own current offer. Recheck party,
+  court, occurrence and offer revision. Only the organizer or
+  [authorized court director](../../packages/shared-server/rallar-system/room-events/group-access/read-event-court-fences.ts)
+  requests release. Transfer a waiting guest only before claiming.
+  Recover an active hand in Cards.
   Each event rematch needs a fresh allocation and explicit consent.
 - Check the existing [invitation admission](../../packages/shared-server/rallar-system/room-events/invitations/)
   and [guest grants](../../packages/shared-web/browser/rooms/events/event-guest-grants.ts)
@@ -343,7 +363,9 @@ on rotation or revocation.
 
 Game Night applies evening scoring policy to accepted results and uses
 [shared ranking](../../packages/shared/rallar-match/standings.ts) for comparable
-scores. Keep human and computer categories distinct. Do not import or replicate
+scores. Respect native ranks and ties. Hearts rewards fewer penalties and
+Trivia rewards more correct answers. Never sum those raw scores.
+Keep human and computer categories distinct. Do not import or replicate
 [Table totals](../../apps/rallar-table/server/evening-scores.ts). Preserve existing
 Table tournaments and [shared tournament controls](../../packages/shared-react/browser-tournament-panel.tsx).
 Tournament consolidation is outside this pilot.
@@ -356,6 +378,19 @@ round. Repeat with one
 game offline. Other courts stay usable, stale displays clear and returning guests
 retain their identity. Check [display](../../apps/rallar-table/tests/game-night/display.test.ts)
 and [standings](../../apps/rallar-table/tests/game-night/standings.test.ts) regressions.
+
+### Optional follow-up with Party phase 4
+
+Release clears seats and advances the occurrence without changing capacity.
+For a six-player reunion, verify the
+[guest event limits](../../apps/api-v1/src/group-state/guests/register-temporary-room-routes.ts)
+and configure a separate six-seat court at event creation. Reserve it for
+Trivia through phase 3 selection. After both pilot results are accepted,
+release the smaller courts without automatic requeue. Require all six
+players to choose Trivia and claim places on the same occurrence. A paired
+TV consumes no player seat. Test a declined or expired sixth offer and a
+deployment with only the two smaller courts. Stay in the lobby without a
+partial launch and preserve standalone play.
 
 ## Rollout and decisions before implementation
 
