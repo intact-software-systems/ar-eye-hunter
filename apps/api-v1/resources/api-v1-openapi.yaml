@@ -223,6 +223,83 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}:
+    get:
+      tags: [Matchmaking]
+      summary: Read the current gathering manager's event search
+      description: Requires a guest credential for this temporary room in an enabled workspace. A proposal reveals the activity, party sizes, hosting role and deadline. The other gathering and any destination remain private.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Manager-only search view with this gathering's roster revision.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventMatchSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}/requests/{requestId}:
+    post:
+      tags: [Matchmaking]
+      summary: Find another gathering or cancel a search
+      description: The guest manager submits the activity and current roster revision. AppInbox binds the request to this source and session. A proposal reserves two compatible gatherings until cancellation or expiry. Joining an event requires a separate invitation decision.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventMatchRequest'
+      responses:
+        '200':
+          description: Durable applied or refused result, including replay. Read the gathering search for its current state.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchmakingMutationResult'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/friends/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Friends]
@@ -1544,6 +1621,7 @@ paths:
                       leader: { type: boolean }
                       counterpart: { type: [string, 'null'] }
                       matchingCode: { type: [string, 'null'] }
+                      matchedActivity: { $ref: '#/components/schemas/EventMatchActivity' }
                       lobby: { $ref: '#/components/schemas/GroupRef' }
                       title: { type: string, minLength: 1 }
                       available: { type: [integer, 'null'], minimum: 0 }
@@ -2010,8 +2088,17 @@ paths:
     post:
       tags: [Group State]
       summary: Create a private multi-room event with a temporary host
-      description: Retain the guest secret, invitation secret and request ID to recover a lost response.
-      security: []
+      description: |
+        Ordinary creation needs no credentials. To host a proposed match, send match with the
+        source gathering manager's guest bearer and matching x-client-id. Only the designated
+        host can consume the live proposal and offer one event to both gatherings. The capacity
+        and courts must match the proposal. The other manager accepts through event invitations.
+        To recover a lost response, repeat the original request ID and body with the same
+        source identity. Keep both the guest secret and invitation secret private.
+      security:
+        - {}
+        - bearerAuth: []
+          clientIdHeader: []
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
         - $ref: '#/components/parameters/WorkspaceId'
@@ -2032,6 +2119,14 @@ paths:
                 capacity: { type: integer, minimum: 1 }
                 courtCapacities: { type: array, minItems: 1, items: { type: integer, minimum: 1 } }
                 lifetimeMs: { type: integer, minimum: 1000 }
+                match:
+                  type: object
+                  additionalProperties: false
+                  required: [source, searchId, expiresAtEpochMs]
+                  properties:
+                    source: { $ref: '#/components/schemas/GroupRef' }
+                    searchId: { type: string, minLength: 1, maxLength: 96 }
+                    expiresAtEpochMs: { type: integer, minimum: 0, description: Exact proposal deadline from EventMatchSnapshot. }
       responses:
         '200':
           description: The room and the seated creator's room-scoped credential
@@ -2047,6 +2142,7 @@ paths:
                   room: { $ref: '#/components/schemas/GroupRef' }
                   access: { $ref: '#/components/schemas/RoomGuestAccess' }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
@@ -6444,6 +6540,72 @@ components:
       minLength: 1
       maxLength: 96
       pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$'
+    EventMatchActivity:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$'
+    GatheringRevision:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    EventMatchRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, searchId, activity, rosterRevision]
+          properties:
+            action: { const: start-event }
+            searchId: { $ref: '#/components/schemas/MatchmakingSearchId' }
+            activity: { $ref: '#/components/schemas/EventMatchActivity' }
+            rosterRevision: { $ref: '#/components/schemas/GatheringRevision' }
+        - type: object
+          additionalProperties: false
+          required: [action, searchId]
+          properties:
+            action: { const: cancel }
+            searchId: { $ref: '#/components/schemas/MatchmakingSearchId' }
+    EventMatchSnapshot:
+      type: object
+      additionalProperties: false
+      required: [source, rosterRevision, size, status, searchId, activity, opponentSize, host, observedAtEpochMs, expiresAtEpochMs]
+      properties:
+        source: { $ref: '#/components/schemas/GroupRef' }
+        rosterRevision: { $ref: '#/components/schemas/GatheringRevision' }
+        size: { type: integer, minimum: 1 }
+        status: { enum: [idle, searching, proposed] }
+        searchId:
+          oneOf:
+            - { $ref: '#/components/schemas/MatchmakingSearchId' }
+            - { type: 'null' }
+        activity:
+          oneOf:
+            - { $ref: '#/components/schemas/EventMatchActivity' }
+            - { type: 'null' }
+        opponentSize: { type: [integer, 'null'], minimum: 1 }
+        host: { type: boolean }
+        observedAtEpochMs: { type: integer, minimum: 0 }
+        expiresAtEpochMs: { type: [integer, 'null'], minimum: 0 }
+      oneOf:
+        - properties:
+            status: { const: idle }
+            searchId: { const: null }
+            activity: { const: null }
+            opponentSize: { const: null }
+            host: { const: false }
+            expiresAtEpochMs: { const: null }
+        - properties:
+            status: { const: searching }
+            searchId: { type: string }
+            activity: { type: string }
+            opponentSize: { const: null }
+            host: { const: false }
+            expiresAtEpochMs: { type: integer }
+        - properties:
+            status: { const: proposed }
+            searchId: { type: string }
+            activity: { type: string }
+            opponentSize: { type: integer }
+            expiresAtEpochMs: { type: integer }
     MatchmakingRequest:
       oneOf:
         - type: object
@@ -6458,6 +6620,10 @@ components:
           required: [action, searchId, partyId, rosterRevision]
           properties:
             action: { type: string, const: start-party }
+            opponents:
+              type: boolean
+              const: true
+              description: Request another whole party of the same size in an application allowing that size. Omit for ordinary seat filling.
             searchId:
               $ref: '#/components/schemas/MatchmakingSearchId'
             partyId: { type: string, minLength: 1, maxLength: 128, pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$' }
@@ -6475,7 +6641,7 @@ components:
         searchId: { type: [string, 'null'] }
         code:
           type: [string, 'null']
-          enum: [null, unauthorized, search-not-current, search-capacity, search-ended, party-required, party-changed, party-leader-required, party-member-away]
+          enum: [null, unauthorized, search-not-current, search-capacity, opponents-unavailable, search-ended, party-required, party-changed, party-leader-required, party-member-away]
       oneOf:
         - properties:
             status: { const: applied }
@@ -6553,6 +6719,8 @@ components:
                 properties:
                   principalId: { type: string, minLength: 1 }
                   confirmed: { type: boolean }
+                  matchSide:
+                    $ref: '#/components/schemas/MatchSide'
         - type: object
           additionalProperties: false
           required: [status, searchId, roomRef, leaderPrincipalId]
@@ -10417,6 +10585,10 @@ components:
           format: int64
           minimum: 0
 
+    MatchSide:
+      type: string
+      enum: [a, b]
+      description: Server-assigned side within a room formed from opposing parties.
     GroupMember:
       type: object
       required:
@@ -10498,6 +10670,9 @@ components:
             banned:
               $ref: '#/components/schemas/AuditStamp'
       properties:
+        matchSide:
+          $ref: '#/components/schemas/MatchSide'
+          readOnly: true
         guestLease:
           type: object
           description: Fixed room-scoped player lease, established on first admission or creation.
@@ -12380,8 +12555,12 @@ components:
         deadline: { type: [integer, 'null'] }
     RoomEventView:
       type: object
-      required: [lobby, principalId, revision, closesAt, closed, courts, queue, proposals, offer, handover, lastExpiredOffer]
+      additionalProperties: false
+      required: [lobby, principalId, isOrganizer, revision, closesAt, closed, courts, queue, proposals, offer, handover, lastExpiredOffer]
       properties:
+        matchedActivity: { $ref: '#/components/schemas/EventMatchActivity' }
+        isOrganizer: { type: boolean }
+        recoveryClaim: { type: string, minLength: 1 }
         lobby: { $ref: '#/components/schemas/GroupRef' }
         principalId: { type: string }
         revision: { type: integer, minimum: 1 }

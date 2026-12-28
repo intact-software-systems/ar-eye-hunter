@@ -1,4 +1,5 @@
 import { decodeSessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
+import { decodeMatchSide } from '@shared/api/matchmaking/match-side.ts';
 import { decodeRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { decodeALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 
@@ -18,7 +19,10 @@ import { assertCommandHash } from './assert-group-mutation-result.ts';
 
 export function assertGroupMutationFacts(facts: GroupMutationFacts): void {
     requireRecord(facts, 'Group mutation facts');
-    const { attemptCount, attemptAtEpochMs, traceId, ...ingressFacts } = facts;
+    const { attemptCount, attemptAtEpochMs, traceId, matchSide, ...ingressFacts } = facts;
+    if (Object.hasOwn(facts, 'matchSide')) {
+        decodeMatchSide(matchSide);
+    }
     assertGroupMutationIngressFacts(ingressFacts);
     requirePositiveSafeInteger(attemptCount, 'Group mutation attemptCount');
     if (decodeALTraceId(traceId).left !== undefined) {

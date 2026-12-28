@@ -62,5 +62,5 @@ The decision-record phase,
 [check-decision-records.ts#runDecisionRecordCheck](../decision-records/check-decision-records.ts#runDecisionRecordCheck),
 joins the branch with `origin/main` in memory and fails on an id with two entries there, on a new entry outside a
 titled file of its own, and on a changed line of a closed index. `npm run check:decision-records -- --move` moves such entries; the gate never runs it.
-The branch workflow requires that reusable job before its existing broad Release Gate, which
+The branch workflow runs that reusable job beside its broad Release Gate and requires both in its result. The Release Gate
 remains the sole owner of broad build and test validation.

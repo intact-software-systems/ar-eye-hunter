@@ -464,13 +464,40 @@ party capacity follows the game's configured match size.
 The party leader searches for everyone while all members are present. A party stays indivisible;
 other searching parties or solo players fill remaining seats. A full party proceeds directly to
 confirmation. Every member confirms separately. A roster change cancels a pending search or
-confirmation, and nobody enters unless the whole matched group can be admitted.
+confirmation. Every party member still needs a live connection at admission. If anyone in a party
+loses their last connection before the match is committed, nobody enters.
+
+Games can also offer **Find another party**. In that search a pair waits for another pair,
+and a trio waits for another trio. If the game does not support the group's size the leader can
+choose an ordinary search or change the roster. Waiting never switches formats automatically.
+Only the original players can enter this match. A player who leaves can return to their own side.
+The vacancy stays with that player.
 
 Party membership survives reload, gameplay, Play again and Move together. The leader can transfer
 leadership or disband; leaving transfers leadership to the earliest remaining member. When the
 leader's server presence expires, a present member can explicitly take leadership. Reconnecting
 does not reclaim it. Party leadership grants no director or Keeper authority. Leaving the party
 keeps existing room memberships and game participation.
+
+### Find another gathering
+
+A temporary party can look for another group to play a rotating activity. Both hosts choose
+**Find another party**. They can be on different networks, with nearby discovery turned off.
+A group of three can meet a group of two when all five fit in the lobby. The hosts see how many
+people would come from each group and which host can start the event. Nobody joins by searching.
+
+Either host can cancel. A changed roster or a competing private invitation means the hosts need
+to search again. Groups that already know each other can still use a private invitation.
+
+The earlier host chooses whether to create the event. The other host can accept or decline.
+Only the organizer enters automatically. Everyone else can join, stay in their own gathering,
+or join later while the invitation is active. A private gathering name stays with its members.
+A matched lobby admits people through these choices and lets an existing guest move their place
+to another device. A general link or a nearby listing cannot admit extra players.
+
+Choose **Play next** individually. On a two-seat table your opponent comes from the other
+gathering. If both tables need someone from their side, the oldest waiting player gets the next
+opponent. Moving your place to another device keeps your side and your remaining seat time.
 
 ## Friends and invitations
 

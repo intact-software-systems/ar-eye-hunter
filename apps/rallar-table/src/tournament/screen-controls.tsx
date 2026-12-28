@@ -3,7 +3,7 @@ import { modes, type ScreenMode } from './screen.ts';
 import type { TournamentActions } from './use-tournament.ts';
 
 interface ScreenProps extends Pick<TournamentActions, 'submit'> {
-    readonly invitationSecret: string;
+    readonly invitationSecret: string | null;
     readonly view: TournamentView;
 }
 
@@ -31,7 +31,7 @@ export function ScreenControls({ view, submit, invitationSecret }: ScreenProps) 
                     <option value="2">Feature Table 2</option>
                 </select>
             </label>
-            {!view.cup && (
+            {!view.cup && (view.showingInvitation || invitationSecret !== null) && (
                 <button onClick={() => change(view.mode, !view.showingInvitation)}>
                     {view.showingInvitation ? 'Hide' : 'Show'} join QR
                 </button>

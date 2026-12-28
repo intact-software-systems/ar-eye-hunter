@@ -11,7 +11,7 @@ interface InvitationSession {
     readonly expiresAtEpochMs: number;
 }
 
-async function readSession(
+export async function readInvitationSession(
     deps: EventInvitationService.Dependencies,
     actor: InvitationActor,
     now: number
@@ -39,7 +39,7 @@ export function readOrganizerSession(
     now: number
 ) {
     const { record, event } = input;
-    return readSession(deps, {
+    return readInvitationSession(deps, {
         source: event.guestHosted ? record.lobby : record.sender,
         sessionId: record.organizerSessionId,
         principalId: event.organizer
@@ -53,7 +53,7 @@ export async function readSessions(
 ) {
     const { actor, now } = target;
     const { record, event } = input;
-    const session = await readSession(deps, actor, now);
+    const session = await readInvitationSession(deps, actor, now);
     if (!session) {
         return null;
     }

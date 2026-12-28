@@ -1,5 +1,6 @@
 import { assertEventRoomMutation } from '../../../room-events/assert-event-room-mutation.ts';
 import { requiresGroupLobbyRead } from '../../lobby/requires-group-lobby-read.ts';
+import { denyGroupPolicy } from '../../policy/group-policy-result.ts';
 import { computeGroupSessionMutation } from '../../schedule/compute-group-session-mutation.ts';
 import { computeGroupTimelineSettlement } from '../../schedule/compute-group-timeline-settlement.ts';
 import { computeApplyPlannedLayout } from '../aggregate/compute-apply-planned-layout.ts';
@@ -14,13 +15,14 @@ import { computeUpdateGroupActivationStatus } from '../aggregate/compute-update-
 import { computeCreate } from '../aggregate/create-initial-group-mutation.ts';
 import { assertGroupMutationAuthority } from '../command-validation/assert-group-mutation-authority.ts';
 import { assertGroupMutationCommand } from '../command-validation/assert-group-mutation-command.ts';
-import type {
-    GroupMutationCommand,
-    GroupMutationComputed,
-    GroupMutationFacts,
-    GroupMutationRead
+import {
+    isGroupAdmissionPolicyReadOperation,
+    type GroupMutationCommand,
+    type GroupMutationComputed,
+    type GroupMutationFacts,
+    type GroupMutationRead
 } from '../group-mutation-contracts.ts';
-import { rejected } from '../group-mutation-result.ts';
+import { rejected, rejectedByGroupPolicy } from '../group-mutation-result.ts';
 import {
     computeDeclineGroupAdmission,
     computeGrantGroupAdmission
@@ -82,10 +84,34 @@ export function computeGroupMutation(input: GroupMutationInput): GroupMutationCo
     if (read.group) {
         assertEventRoomMutation(read.group.value, command, facts);
     }
+    if (isOutsideMatchRoster(input)) {
+        return rejectedByGroupPolicy({
+            command,
+            read,
+            facts,
+            denial: denyGroupPolicy('group-policy-denied', 'Only the original players can participate in this match.')
+        });
+    }
     if (requiresGroupLobbyRead(command, read, facts.lobbyDefault !== undefined) && !read.lobbyState) {
         throw new TypeError('Room lobby admission requires the observed private roster and account commitments');
     }
     return computeFreshGroupMutation(input);
+}
+
+function isOutsideMatchRoster({ command, read, facts }: GroupMutationInput): boolean {
+    const waiting = command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'wait';
+    if (
+        !waiting && command.operation !== 'createGroupInvite' && !isGroupAdmissionPolicyReadOperation(command.operation)
+    ) {
+        return false;
+    }
+    // Matchmaking assigns sides on creation. The member keeps that assignment even after leaving.
+    const participant = waiting ? read.actorMember : read.targetMember;
+    if (facts.matchSide || participant?.matchSide) {
+        return false;
+    }
+    // Invitations read the governing member only. Other admissions read the active roster, including the owner.
+    return Boolean(read.actorMember?.matchSide || read.activeMembers?.some((member) => member.matchSide));
 }
 
 function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComputed {

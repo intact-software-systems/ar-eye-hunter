@@ -145,6 +145,7 @@ maps server secrets. The notes below explain selected settings. See the
   configuration reader supplies, and a profile or the environment variable
   overrides that.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
   Set `workspaceId` in an application's policy to restrict hosting to one workspace.
@@ -231,6 +232,27 @@ array of distinct scope pairs on every replica, for example
 
 Removing a scope disables new invitations, decisions and claims. It leaves existing event visits
 under ordinary room moderation. Temporary room creation and event hosting retain their own policies.
+
+To match two guest gatherings, set the same per-application matchmaking policy on every replica.
+For example, the following value enables an activity with six lobby places and two two-seat courts.
+
+```json
+{
+  "rallar-table": {
+    "players": 2,
+    "searchTimeoutMs": 120000,
+    "confirmationTimeoutMs": 60000,
+    "maxSearching": 256,
+    "eventFormats": [{ "activity": "rotation", "capacity": 6, "courtCapacities": [2, 2] }]
+  }
+}
+```
+
+The application must also enable temporary rooms in `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`
+and allow the event capacity and court count in `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`.
+Only invitation scopes where the application can host guest events can use this search.
+Keep strict state reads enabled for the lifetime of matched rooms. Omit `eventFormats` to disable
+new guest searches independently of ordinary player matching and direct invitations.
 
 Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
 on every participating replica so they agree on network matches. Its JSON object has two fields.
