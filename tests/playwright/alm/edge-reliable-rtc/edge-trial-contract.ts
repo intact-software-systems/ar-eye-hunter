@@ -4,9 +4,17 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
  * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache, and
  * `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and the server for who is
- * still missing.
+ * still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once and hold every other
+ * confirmation longer.
  */
-export const EDGE_TRIAL_ARMS = ['today', 'today-fallback', 'ends-only', 'ends-and-cache', 'ends-and-server'] as const;
+export const EDGE_TRIAL_ARMS = [
+    'today',
+    'today-fallback',
+    'ends-only',
+    'ends-and-cache',
+    'ends-and-server',
+    'ends-asking'
+] as const;
 
 export type EdgeTrialArm = typeof EDGE_TRIAL_ARMS[number];
 
@@ -33,9 +41,9 @@ export interface EdgeTrialPageInput {
     /** How long the sender's ledger waits before each resend, and after the last one before it gives up. */
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
-    /** What the arm `ends-and-server` adds to the two values above; no other arm reads it. */
+    /** What the arms `ends-and-server` and `ends-asking` add to the two values above; no other arm reads it. */
     readonly repair: EdgeTrialRepairInput;
-    /** How long a page waits for a missing position before it asks its neighbour's cache. */
+    /** How long a page waits for a missing position before it asks its neighbour's cache, or in `ends-asking` the sender. */
     readonly gapWaitMs: number;
     /** The share of data and confirmation frames each hop loses on purpose; 0 in every measured run. */
     readonly lossShare: number;
@@ -54,6 +62,12 @@ export interface EdgeTrialRepairInput {
     readonly refusedRetryMs: number | undefined;
     /** Undefined: the server gets nothing. */
     readonly handOverAfterMs: number | undefined;
+    /** Of the arm `ends-asking` alone. */
+    readonly asking: {
+        readonly slowConfirmationMs: number;
+        readonly gapRandomMs: number;
+        readonly joinMs: number;
+    };
 }
 
 export interface EdgeTrialPayload {

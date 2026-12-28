@@ -111,6 +111,10 @@ export class SimulatedRoom {
     /** Sessions that no churn closes. */
     private keptSessionIds: readonly string[] = [];
     private peakMemoryBytes = 0;
+    /** A player who comes later sends nothing and is sent nothing, so the run does without it. */
+    private isSendingOver = false;
+    /** Those that a running room waits for. */
+    private readonly entering = new Set<OpenedPage>();
 
     constructor(
         input: RoomBenchInput,
@@ -149,12 +153,14 @@ export class SimulatedRoom {
             closing,
             CLOSED_LINK_MARGIN_MS + (this.input.closedLink?.holdMs ?? 0)
         );
+        this.isSendingOver = true;
         this.present.forEach(({ simulated }) => simulated.page.stopSending());
         if (closedLink !== undefined) {
             this.getPage(closedLink.probePair.from).stopProbe();
         }
         const stoppedAtMs = this.clock.nowMs();
         await this.runUntil(stoppedAtMs + drainMs);
+        this.entering.forEach(({ name }) => this.failedJoins.push(`${name} did not enter before the run ended`));
         this.present.forEach((player) =>
             this.ended.push(this.toEnded(player, { leftAtMs: undefined, endedAtMs: stoppedAtMs }))
         );
@@ -219,7 +225,10 @@ export class SimulatedRoom {
             // Any but the first, whose player owns the room.
             getLeavers: () => this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId)),
             leave: async (player) => this.leave(player),
-            join: async () => await this.joinRunningRoom()
+            // Beside the next leave: in a large room players come faster than one has joined.
+            join: async () => {
+                void this.joinRunningRoom();
+            }
         });
     }
 
@@ -260,13 +269,19 @@ export class SimulatedRoom {
     }
 
     private async joinRunningRoom(): Promise<void> {
-        await this.join().then(
-            (player) => {
-                this.present.push(player);
-                this.startSending(player);
-            },
-            (error) => this.failedJoins.push(toError(error).message)
-        );
+        const opened = this.openPage();
+        this.entering.add(opened);
+        const player = await this.enter(opened).catch((error) => toError(error));
+        this.entering.delete(opened);
+        if (player instanceof Error) {
+            this.failedJoins.push(player.message);
+        }
+        if (player instanceof Error || this.isSendingOver) {
+            opened.simulated.close(0);
+            return;
+        }
+        this.present.push(player);
+        this.startSending(player);
     }
 
     private async join(): Promise<PresentPlayer> {

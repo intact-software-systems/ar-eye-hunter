@@ -18,6 +18,18 @@ export interface EdgeSenderPolicy {
      * long after the send; undefined for the two ends alone, whose message then fails.
      */
     readonly handOverAfterMs: number | undefined;
+    /** Undefined where receivers do not ask for what they miss. */
+    readonly asking: EdgeSenderAskingPolicy | undefined;
+}
+
+export interface EdgeSenderAskingPolicy {
+    /**
+     * How long a receiver holds the confirmation of a first copy. The first wait counts it in, and a confirmation states
+     * how long it was held, so the round trip is measured without it.
+     */
+    readonly slowConfirmationMs: number;
+    /** How long an ask waits for those of other recipients, so one copy answers all who lost the same link. */
+    readonly joinMs: number;
 }
 
 export interface EdgeOpenMessage<TPayload> {
@@ -39,6 +51,24 @@ export interface EdgeOpenMessage<TPayload> {
     readonly stage: 'on-rtc' | 'refused' | 'refused-at-once' | 'handed-over';
     readonly waitMs: number;
     readonly nextDueAtMs: number;
+    /** When each recipient that asked for the message was sent it again. */
+    readonly answeredAtMs: ReadonlyMap<string, number>;
+}
+
+export interface EdgeResend<TPayload> {
+    readonly message: EdgeOpenMessage<TPayload>;
+    readonly recipients: readonly string[];
+    /** For an ask, and not the timer's own. The timer stays the net below an answer that is refused or lost. */
+    readonly isAnswer: boolean;
+}
+
+/** What a recipient states it has. */
+export interface EdgeRecipientStatement {
+    readonly ranges: readonly PositionRange[];
+    /** It misses positions between these and wants them now. */
+    readonly asks?: boolean;
+    /** The position that came last, and how long the recipient has held its confirmation. */
+    readonly latest?: { readonly position: number; readonly heldMs: number; };
 }
 
 export type EdgeSendEndState = 'acknowledged' | 'expired' | 'failed';
@@ -50,7 +80,7 @@ export interface EdgeSendEnd {
 }
 
 export interface EdgeDueWork<TPayload> {
-    readonly resends: readonly EdgeOpenMessage<TPayload>[];
+    readonly resends: readonly EdgeResend<TPayload>[];
     readonly handOvers: readonly EdgeOpenMessage<TPayload>[];
     readonly ends: readonly EdgeSendEnd[];
 }
@@ -66,6 +96,8 @@ export class EdgeSenderStream<TPayload> {
     private readonly policy: EdgeSenderPolicy;
     private readonly roundTrips: EdgeRoundTrips;
     private readonly open = new Map<number, EdgeOpenMessage<TPayload>>();
+    private readonly askersByPosition = new Map<number, Set<string>>();
+    private answerAtMs: number | undefined;
     private nextPosition = 1;
 
     constructor(policy: EdgeSenderPolicy) {
@@ -95,7 +127,8 @@ export class EdgeSenderStream<TPayload> {
             copies: 1,
             stage: 'on-rtc',
             waitMs: 0,
-            nextDueAtMs: nowMs
+            nextDueAtMs: nowMs,
+            answeredAtMs: new Map()
         }, nowMs);
         this.nextPosition += 1;
         this.open.set(message.position, message);
@@ -109,18 +142,49 @@ export class EdgeSenderStream<TPayload> {
 
     readEarliestDueAtMs(): number | undefined {
         const dueAtMs = [...this.open.values()].map((message) => message.nextDueAtMs);
+        if (this.answerAtMs !== undefined) {
+            dueAtMs.push(this.answerAtMs);
+        }
         return dueAtMs.length === 0 ? undefined : Math.min(...dueAtMs);
     }
 
     /** Closes what `recipient` states it has, and answers the messages nobody owes any more. */
-    acceptConfirmation(recipient: string, ranges: readonly PositionRange[], nowMs: number): readonly EdgeSendEnd[] {
+    acceptConfirmation(recipient: string, statement: EdgeRecipientStatement, nowMs: number): readonly EdgeSendEnd[] {
+        const { ranges, asks, latest } = statement;
         const confirmed = [...this.open.values()].filter(({ owed, position }) =>
             owed.has(recipient) && isPositionInRanges(ranges, position)
         );
-        // Of a message sent twice nobody knows which copy was confirmed (Karn).
-        confirmed.filter(({ copies }) => copies === 1)
-            .forEach(({ sentAtMs }) => this.roundTrips.acceptRoundTrip(recipient, nowMs - sentAtMs));
-        return confirmed.flatMap((message) => this.settle(message, [recipient]));
+        // Of a message sent twice nobody knows which copy was confirmed (Karn). A held confirmation measures its last
+        // arrival alone, the only one whose time of arrival it states.
+        confirmed.filter(({ copies, position }) => copies === 1 && (latest?.position ?? position) === position)
+            .forEach(({ sentAtMs }) =>
+                this.roundTrips.acceptRoundTrip(recipient, nowMs - sentAtMs - (latest?.heldMs ?? 0))
+            );
+        const ends = confirmed.flatMap((message) => this.settle(message, [recipient]));
+        if (asks) {
+            this.acceptAsk(recipient, ranges, nowMs);
+        }
+        return ends;
+    }
+
+    /**
+     * The recipient cannot know which positions named it, so it may ask for one that did not: only what it still owes is
+     * sent, and once. An ask that crosses the timer's copy is answered by that copy.
+     */
+    private acceptAsk(recipient: string, ranges: readonly PositionRange[], nowMs: number): void {
+        const { asking } = this.policy;
+        const lastPosition = ranges.at(-1)?.[1] ?? 0;
+        const wanted = [...this.open.values()].filter(({ position, answeredAtMs }) =>
+            position < lastPosition && !answeredAtMs.has(recipient)
+        );
+        if (asking === undefined || wanted.length === 0) {
+            return;
+        }
+        for (const { position } of wanted) {
+            const askers = this.askersByPosition.get(position) ?? new Set();
+            this.askersByPosition.set(position, askers.add(recipient));
+        }
+        this.answerAtMs ??= nowMs + asking.joinMs;
     }
 
     /** The server's receipt for a handed-over message. */
@@ -150,7 +214,7 @@ export class EdgeSenderStream<TPayload> {
     /** Takes the work due by `nowMs`: each due message is sent again, handed over, or ended. */
     takeDueWork(stays: EdgeRoomStays, nowMs: number): EdgeDueWork<TPayload> {
         const work = {
-            resends: [] as EdgeOpenMessage<TPayload>[],
+            resends: this.takeDueAnswers(nowMs),
             handOvers: [] as EdgeOpenMessage<TPayload>[],
             ends: [] as EdgeSendEnd[]
         };
@@ -159,7 +223,7 @@ export class EdgeSenderStream<TPayload> {
                 work.ends.push(this.end(message, 'expired'));
             }
             else if (!this.isRtcDone(message, nowMs)) {
-                work.resends.push(this.resend(message, nowMs));
+                work.resends.push(...this.resend(message, nowMs));
             }
             else if (this.policy.handOverAfterMs === undefined) {
                 work.ends.push(this.end(message, 'failed'));
@@ -177,10 +241,45 @@ export class EdgeSenderStream<TPayload> {
             (message.stage === 'on-rtc' && message.resends >= maxResends);
     }
 
-    private resend(message: EdgeOpenMessage<TPayload>, nowMs: number): EdgeOpenMessage<TPayload> {
+    private takeDueAnswers(nowMs: number): EdgeResend<TPayload>[] {
+        if (this.answerAtMs === undefined || nowMs < this.answerAtMs) {
+            return [];
+        }
+        const answers = [...this.askersByPosition].flatMap(([position, askers]) => {
+            const message = this.open.get(position);
+            const recipients = [...askers].filter((recipient) => message?.owed.has(recipient));
+            if (message?.stage !== 'on-rtc' || message.resends > 0 || recipients.length === 0) {
+                return [];
+            }
+            const answered = {
+                ...message,
+                copies: message.copies + 1,
+                answeredAtMs: new Map([...message.answeredAtMs, ...recipients.map((asker) => [asker, nowMs] as const)])
+            };
+            this.open.set(position, answered);
+            return [{ message: answered, recipients, isAnswer: true }];
+        });
+        this.askersByPosition.clear();
+        this.answerAtMs = undefined;
+        return answers;
+    }
+
+    /** To everybody missing but those whose own answer is still under way. */
+    private resend(message: EdgeOpenMessage<TPayload>, nowMs: number): readonly EdgeResend<TPayload>[] {
+        const recipients = [...message.owed].filter((recipient) =>
+            (message.answeredAtMs.get(recipient) ?? -Infinity) + this.roundTrips.readWaitMs([recipient]) <= nowMs
+        );
+        if (recipients.length === 0) {
+            const answersAtMs = [...message.owed].map((recipient) =>
+                message.answeredAtMs.get(recipient)! + this.roundTrips.readWaitMs([recipient])
+            );
+            const nextDueAtMs = this.toBoundedDueAtMs(message, Math.max(...answersAtMs));
+            this.open.set(message.position, { ...message, nextDueAtMs });
+            return [];
+        }
         const wasSent = message.stage === 'on-rtc';
         if (wasSent) {
-            this.roundTrips.acceptMiss(message.owed, message.waitMs);
+            this.roundTrips.acceptMiss(recipients, message.waitMs);
         }
         const resent = this.toWaiting({
             ...message,
@@ -189,7 +288,7 @@ export class EdgeSenderStream<TPayload> {
             resends: message.resends + (wasSent ? 1 : 0)
         }, nowMs);
         this.open.set(message.position, resent);
-        return resent;
+        return [{ message: resent, recipients, isAnswer: false }];
     }
 
     /**
@@ -213,7 +312,9 @@ export class EdgeSenderStream<TPayload> {
 
     private toWaiting(message: EdgeOpenMessage<TPayload>, nowMs: number): EdgeOpenMessage<TPayload> {
         const waitMs = this.roundTrips.readWaitMs(message.owed);
-        return { ...message, waitMs, nextDueAtMs: this.toBoundedDueAtMs(message, nowMs + waitMs) };
+        // A receiver holds the confirmation of a first copy only.
+        const heldMs = message.copies === 1 ? this.policy.asking?.slowConfirmationMs ?? 0 : 0;
+        return { ...message, waitMs, nextDueAtMs: this.toBoundedDueAtMs(message, nowMs + heldMs + waitMs) };
     }
 
     private toBoundedDueAtMs(message: EdgeOpenMessage<TPayload>, dueAtMs: number): number {

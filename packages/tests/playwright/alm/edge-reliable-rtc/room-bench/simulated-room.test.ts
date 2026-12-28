@@ -8,7 +8,6 @@ import { VirtualClock } from '../../../../../../tests/playwright/alm/edge-reliab
 import { createTrialParticipant } from '../edge-trial-run-fixture.ts';
 
 const ENTER_MS = 100;
-const ENTER_TIMEOUT_MS = 60_000;
 const INPUT: RoomBenchInput = {
     arm: 'today-fallback',
     condition: 'good',
@@ -24,7 +23,13 @@ const INPUT: RoomBenchInput = {
     confirmationTtlMs: 30_000,
     ackTimeoutMs: 2_000,
     maxResends: 3,
-    repair: { minWaitMs: 2_000, maxWaitMs: 2_000, refusedRetryMs: undefined, handOverAfterMs: undefined },
+    repair: {
+        minWaitMs: 2_000,
+        maxWaitMs: 2_000,
+        refusedRetryMs: undefined,
+        handOverAfterMs: undefined,
+        asking: { slowConfirmationMs: 0, gapRandomMs: 0, joinMs: 0 }
+    },
     gapWaitMs: 300,
     meshMinSize: 16,
     degreeLimit: 5,
@@ -38,7 +43,7 @@ const INPUT: RoomBenchInput = {
 };
 
 /** A room whose pages do nothing but enter; those named in `neverEntering` do not even that. */
-async function runRoomOfIdlePages(neverEntering: readonly string[]) {
+async function runRoomOfIdlePages(neverEntering: readonly string[], changes: Partial<RoomBenchInput> = {}) {
     const clock = new VirtualClock(0);
     const hiddenPages: string[] = [];
     const lastTickAtMs = new Map<string, number>();
@@ -67,7 +72,7 @@ async function runRoomOfIdlePages(neverEntering: readonly string[]) {
         database: () => ({ IDBFactory, IDBKeyRange })
     };
     const server = { fetch: async () => new Response(), upgrade: async () => false };
-    const { run } = await new SimulatedRoom(INPUT, { clock, server, programs }).run();
+    const { run } = await new SimulatedRoom({ ...INPUT, ...changes }, { clock, server, programs }).run();
     return { run, hiddenPages, lastTickAtMs };
 }
 
@@ -95,11 +100,19 @@ describe('a simulated room', () => {
         expect(hiddenPages).toEqual([]);
     });
 
-    it('closes the page of a player that could not join in time, and goes on without it', async () => {
-        const { run, lastTickAtMs } = await runRoomOfIdlePages(['p4']);
+    it('keeps the pace of joins and leaves when a join takes longer than the time between them', async () => {
+        const { run } = await runRoomOfIdlePages([], { churnEveryMs: ENTER_MS / 2, durationMs: 1_000 });
 
-        expect(run.failedJoins).toEqual([expect.stringContaining(`within ${ENTER_TIMEOUT_MS} ms`)]);
-        expect(lastTickAtMs.get('p4')).toBeLessThanOrEqual(run.stoppedAtMs);
+        const { startedAtMs, participants } = run;
+        const leftAfterMs = participants.flatMap(({ leftAtMs }) => leftAtMs === undefined ? [] : leftAtMs - startedAtMs);
+        expect(leftAfterMs).toHaveLength(10);
+        expect(leftAfterMs.at(-1)).toBe(9 * ENTER_MS);
+    });
+
+    it('goes on without a player that does not get in, and names it', async () => {
+        const { run } = await runRoomOfIdlePages(['p4']);
+
+        expect(run.failedJoins).toEqual(['p4 did not enter before the run ended']);
         expect(run.participants.map(({ name }) => name)).not.toContain('p4');
     });
 });

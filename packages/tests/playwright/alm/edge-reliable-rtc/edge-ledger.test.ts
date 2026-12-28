@@ -14,16 +14,17 @@ function createSender(maxOpenMessages = 256): EdgeSenderStream<string> {
         maxResends: 3,
         maxOpenMessages,
         refusedRetryMs: undefined,
-        handOverAfterMs: undefined
+        handOverAfterMs: undefined,
+        asking: undefined
     });
 }
 
 function createReceiver(gapWaitMs?: number): EdgeReceiverStreams {
-    return new EdgeReceiverStreams({ ackDelayMs: 250, forgetAfterMs: 60_000, gapWaitMs });
+    return new EdgeReceiverStreams({ ackDelayMs: 250, forgetAfterMs: 60_000, gapWaitMs, asking: undefined });
 }
 
 function toStamp(position: number, lowestOpenPosition = 1) {
-    return { senderId: 'a', stream: 's', position, lowestOpenPosition };
+    return { senderId: 'a', stream: 's', position, lowestOpenPosition, isResend: false };
 }
 
 describe('position ranges', () => {
@@ -45,8 +46,8 @@ describe('the sender ledger', () => {
         const sender = createSender();
         sender.openMessage(SEND, NOBODY_KNOWN, 0);
 
-        expect(sender.acceptConfirmation('b', [[1, 1]], 0)).toEqual([]);
-        expect(sender.acceptConfirmation('c', [[1, 1]], 0)).toEqual([{ position: 1, state: 'acknowledged', missing: [] }]);
+        expect(sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 0)).toEqual([]);
+        expect(sender.acceptConfirmation('c', { ranges: [[1, 1]] }, 0)).toEqual([{ position: 1, state: 'acknowledged', missing: [] }]);
         expect(sender.readEarliestDueAtMs()).toBeUndefined();
     });
 
@@ -54,17 +55,17 @@ describe('the sender ledger', () => {
         const sender = createSender();
         sender.openMessage(SEND, NOBODY_KNOWN, 0);
         sender.openMessage(SEND, NOBODY_KNOWN, 0);
-        sender.acceptConfirmation('b', [[2, 2]], 0);
+        sender.acceptConfirmation('b', { ranges: [[2, 2]] }, 0);
 
-        expect([...sender.takeDueWork(NOBODY_KNOWN, 2_000).resends.find((message) => message.position === 1)!.owed]).toEqual(['b', 'c']);
+        expect([...sender.takeDueWork(NOBODY_KNOWN, 2_000).resends.find(({ message }) => message.position === 1)!.recipients]).toEqual(['b', 'c']);
     });
 
     it('resends to the missing recipients only, and names them when the last resend goes unanswered', () => {
         const sender = createSender();
         sender.openMessage(SEND, NOBODY_KNOWN, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 0);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 0);
 
-        const resentTo = [2_000, 4_000, 6_000].map((atMs) => sender.takeDueWork(NOBODY_KNOWN, atMs).resends.map(({ owed }) => [...owed]));
+        const resentTo = [2_000, 4_000, 6_000].map((atMs) => sender.takeDueWork(NOBODY_KNOWN, atMs).resends.map(({ recipients }) => recipients));
 
         expect(resentTo).toEqual([[['c']], [['c']], [['c']]]);
         expect(sender.takeDueWork(NOBODY_KNOWN, 7_999)).toEqual({ resends: [], handOvers: [], ends: [] });
@@ -75,7 +76,9 @@ describe('the sender ledger', () => {
         const sender = createSender();
         sender.openMessage({ ...SEND, ttlMs: 3_000 }, NOBODY_KNOWN, 0);
 
-        expect(sender.takeDueWork(NOBODY_KNOWN, 2_000).resends[0]).toMatchObject({ expiresAtMs: 3_000, nextDueAtMs: 3_000 });
+        expect(sender.takeDueWork(NOBODY_KNOWN, 2_000).resends[0]).toMatchObject({
+            message: { expiresAtMs: 3_000, nextDueAtMs: 3_000 }
+        });
         expect(sender.takeDueWork(NOBODY_KNOWN, 3_000).ends).toEqual([{ position: 1, state: 'expired', missing: ['b', 'c'] }]);
     });
 
@@ -84,7 +87,7 @@ describe('the sender ledger', () => {
         sender.openMessage({ ...SEND, audience: ['b'] }, NOBODY_KNOWN, 0);
 
         expect(sender.openMessage(SEND, NOBODY_KNOWN, 0)).toBeUndefined();
-        sender.acceptConfirmation('b', [[1, 1]], 0);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 0);
         expect(sender.openMessage(SEND, NOBODY_KNOWN, 0)?.position).toBe(2);
     });
 
@@ -92,7 +95,7 @@ describe('the sender ledger', () => {
         const sender = createSender();
         sender.openMessage({ ...SEND, audience: ['b'] }, NOBODY_KNOWN, 0);
         sender.openMessage(SEND, NOBODY_KNOWN, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 0);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 0);
 
         expect(sender.readLowestOpenPosition()).toBe(2);
     });

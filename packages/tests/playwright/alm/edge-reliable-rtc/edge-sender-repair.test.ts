@@ -15,7 +15,8 @@ const POLICY: EdgeSenderPolicy = {
     maxResends: 2,
     maxOpenMessages: 256,
     refusedRetryMs: 250,
-    handOverAfterMs: 8_000
+    handOverAfterMs: 8_000,
+    asking: undefined
 };
 
 function toNames(messages: readonly EdgeOpenMessage<string>[]): readonly (readonly string[])[] {
@@ -83,7 +84,7 @@ describe('the wait before a resend', () => {
     it('starts anew for a player who left and came back', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 200);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 200);
         sender.openMessage({ ...SEND, audience: ['c'] }, new Map([['c', '1/1']]), 1_000);
 
         expect(sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 2_000)?.waitMs).toBe(1_000);
@@ -94,7 +95,7 @@ describe('the wait before a resend', () => {
         sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 0);
         sender.takeDueWork(STAYS, 1_000);
         // Ten ms after the second copy, and nobody knows which one it answers.
-        sender.acceptConfirmation('b', [[1, 1]], 1_010);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 1_010);
 
         expect(sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 2_000)?.waitMs).toBe(2_000);
     });
@@ -102,7 +103,7 @@ describe('the wait before a resend', () => {
     it('is measured on a message sent once', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 200);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 200);
 
         expect(sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 2_000)?.waitMs).toBe(600);
     });
@@ -121,11 +122,13 @@ describe('a copy that its carrier refused', () => {
     it('is tried again soon when it was a resend, and counts as none', () => {
         const sender = new EdgeSenderStream<string>({ ...POLICY, maxResends: 1 });
         sender.openMessage(SEND, STAYS, 0);
-        expect(sender.takeDueWork(STAYS, 1_000).resends).toMatchObject([{ resends: 1, copies: 2 }]);
+        expect(sender.takeDueWork(STAYS, 1_000).resends).toMatchObject([{ message: { resends: 1, copies: 2 } }]);
         sender.acceptRefusal(1, 2, 1_010);
 
         expect(sender.readEarliestDueAtMs()).toBe(1_260);
-        expect(sender.takeDueWork(STAYS, 1_260).resends).toMatchObject([{ resends: 1, copies: 3, waitMs: 2_000 }]);
+        expect(sender.takeDueWork(STAYS, 1_260).resends).toMatchObject([
+            { message: { resends: 1, copies: 3, waitMs: 2_000 } }
+        ]);
         expect(sender.takeDueWork(STAYS, 3_260).handOvers).toHaveLength(1);
     });
 
@@ -136,7 +139,7 @@ describe('a copy that its carrier refused', () => {
         for (let atMs = sender.readEarliestDueAtMs()!; handOvers.length === 0; atMs = sender.readEarliestDueAtMs()!) {
             const work = sender.takeDueWork(STAYS, atMs);
             handOvers = work.handOvers;
-            work.resends.forEach(({ copies }) => sender.acceptRefusal(1, copies, atMs));
+            work.resends.forEach(({ message: { copies } }) => sender.acceptRefusal(1, copies, atMs));
             expect(atMs).toBeLessThanOrEqual(8_000);
         }
 
@@ -167,7 +170,7 @@ describe('the hand-over to the server', () => {
     it('names the missing recipients only, after the last resend went unanswered', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage(SEND, STAYS, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 100);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 100);
 
         expect(sender.takeDueWork(STAYS, 1_000).resends).toHaveLength(1);
         expect(sender.takeDueWork(STAYS, 3_000).resends).toHaveLength(1);
@@ -192,8 +195,8 @@ describe('the hand-over to the server', () => {
         const staysAtSend = new Map([...STAYS, ['d', '1/1']]);
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage({ ...SEND, audience }, staysAtSend, 0);
-        sender.acceptConfirmation('b', [[1, 1]], 100);
-        sender.acceptConfirmation('d', [[1, 1]], 100);
+        sender.acceptConfirmation('b', { ranges: [[1, 1]] }, 100);
+        sender.acceptConfirmation('d', { ranges: [[1, 1]] }, 100);
         const staysNow = new Map([['b', '2/1'], ['c', '1/1']]);
         sender.takeDueWork(staysNow, 1_000);
         sender.takeDueWork(staysNow, 3_000);
@@ -208,7 +211,7 @@ describe('the hand-over to the server', () => {
         sender.takeDueWork(STAYS, 0);
 
         expect(sender.acceptServerReceipt(1, ['b'])).toEqual([]);
-        expect(sender.acceptConfirmation('c', [[1, 1]], 100)).toEqual([
+        expect(sender.acceptConfirmation('c', { ranges: [[1, 1]] }, 100)).toEqual([
             { position: 1, state: 'acknowledged', missing: [] }
         ]);
         expect(sender.acceptServerReceipt(1, ['c'])).toEqual([]);

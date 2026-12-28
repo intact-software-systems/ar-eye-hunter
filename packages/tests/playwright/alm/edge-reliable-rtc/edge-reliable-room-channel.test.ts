@@ -13,7 +13,8 @@ const POLICY: EdgeSenderPolicy = {
     maxResends: 2,
     maxOpenMessages: 100,
     refusedRetryMs: 250,
-    handOverAfterMs: 8_000
+    handOverAfterMs: 8_000,
+    asking: undefined
 };
 
 type Carrier = 'rtc' | 'ws';
@@ -80,7 +81,12 @@ class TestRoom {
             cache: undefined
         }, {
             sender: this.policy,
-            receiver: { ackDelayMs: 50, forgetAfterMs: 60_000, gapWaitMs: undefined },
+            receiver: {
+                ackDelayMs: 50,
+                forgetAfterMs: 60_000,
+                gapWaitMs: this.policy.asking && 100,
+                asking: this.policy.asking && { ...this.policy.asking, gapRandomMs: 0, random: () => 0 }
+            },
             confirmationTtlMs: 30_000
         });
         channel.start();
@@ -368,5 +374,41 @@ describe('a reliable room message of the two ends', () => {
         await room.runUntil(31_000);
         expect(toTexts(b)).toEqual(['hello first-copy', 'anew resend']);
         expect(loadedAnew.ends).toMatchObject([{ state: 'acknowledged' }]);
+    });
+});
+
+describe('a reliable room message whose receivers ask', () => {
+    const ASKING = { ...POLICY, asking: { slowConfirmationMs: 2_000, joinMs: 50 } };
+
+    it('comes again as soon as the next one shows that it is missing, and not after the slow confirmation', async () => {
+        const room = new TestRoom(ASKING);
+        const { a, b, c } = openThree(room);
+        a.channel.send({ ...HELLO, payload: { text: 'one' } });
+        await room.runUntil(200);
+        room.arrives = ({ to }) => to !== 'c';
+        a.channel.send({ ...HELLO, payload: { text: 'two' } });
+        await room.runUntil(400);
+        room.arrives = () => true;
+        a.channel.send({ ...HELLO, payload: { text: 'three' } });
+        await room.runUntil(31_000);
+
+        expect(toTexts(b)).toEqual(['one first-copy', 'two first-copy', 'three first-copy']);
+        expect(toTexts(c)).toEqual(['one first-copy', 'three first-copy', 'two resend']);
+        expect(c.given[2]!.atMs).toBeLessThan(700);
+        expect(a.ends.map(({ state }) => state)).toEqual(['acknowledged', 'acknowledged', 'acknowledged']);
+        expect(room.toCopies('rtc').filter((copy) => copy.startsWith('a>c'))).toHaveLength(4);
+        expect(room.toCopies('ws')).toEqual([]);
+    });
+
+    it('comes again by the timer when it was the last one', async () => {
+        const room = new TestRoom(ASKING);
+        room.arrives = ({ to, atMs }) => to !== 'c' || atMs > 0;
+        const { a, c } = openThree(room);
+        a.channel.send(HELLO);
+        await room.runUntil(31_000);
+
+        expect(toTexts(c)).toEqual(['hello resend']);
+        expect(c.given[0]!.atMs).toBe(3_010);
+        expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
     });
 });
