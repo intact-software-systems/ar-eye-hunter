@@ -214,8 +214,33 @@ test('a guest retries a committed queue request on the same page, and joining ag
         await expect(guest.getByRole('status')).toHaveText('Ready to join the queue.');
         await guest.evaluate(alert => { location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString(); }, alert);
         await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Ready to join the queue.');
+        // A refused view read gives up a lost queue request, so the retry of a later action leaves the alert alone.
+        await operator.evaluate(({ event, rallar }) => event.act({ action: 'propose', players: [rallar.session()!.clientId], partyId: 'operator' }));
+        queueAttempts.length = 0;
+        await guest.route('**/event', route => route.fulfill({ status: 403, json: {} }), { times: 1 });
+        await guest.getByRole('button', { name: 'Join queue' }).click();
+        await expect(guest.getByRole('status')).toHaveText('Recovering your event…');
+        await expect(retry).toBeHidden();
+        await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Waiting for a court.');
+        await guest.route('**/event/requests/*', async route => {
+            await route.fetch();
+            await route.abort('failed');
+        }, { times: 1 });
+        await guest.getByRole('button', { name: 'Leave queue' }).click();
+        await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Ready to join the queue.');
+        await retry.click();
+        await expect(retry).toBeHidden();
+        await expect(guest.getByRole('button', { name: 'Join queue' })).toBeEnabled();
+        await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Ready to join the queue.');
+        await operator.evaluate(async ({ event }) => {
+            await event.refresh();
+            await event.act({ action: 'release', groupId: 'east', occurrence: event.getState().view!.courts[0].occurrence, requeue: false });
+        });
         queueAttempts.length = 0;
         await guest.getByRole('button', { name: 'Join queue' }).click();
+        // The committed request's view refresh moves the retry button; click only once the page has settled.
+        await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Your court is ready: east');
         await retry.click();
         await expect.poll(() => queueAttempts.length).toBe(2);
         await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');

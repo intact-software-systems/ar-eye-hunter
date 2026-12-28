@@ -196,6 +196,7 @@ function renderOrganizer({ resource, invitation, renderHost, advertise }: Pickup
 async function startPickupEvent(pickup: PickupEvent): Promise<void> {
     const { invitation, resource, clientId, alerts, recovery } = pickup;
     let inCourt = false;
+    let queueRetryPending = false;
     const clicked = followPickupAlert({
         lobby: invitation.lobby,
         event: resource,
@@ -208,6 +209,9 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
         if (recovery.moved) {
             return;
         }
+        const { busy, retryPending } = resource.getState();
+        // A refused view read or a changed session gives up the request, and a later retry is another action's.
+        queueRetryPending &&= busy || retryPending;
         renderOrganizer(pickup);
         renderPickupEvent({
             state: resource.getState(),
@@ -218,7 +222,6 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
             signedIn: rallar.session() !== undefined
         });
     };
-    let queueRetryPending = false;
     const finishQueueing = async () => {
         queueRetryPending = resource.getState().retryPending;
         inCourt = false;
@@ -226,8 +229,9 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
         render();
     };
     bind(retry, async () => {
+        const queueing = queueRetryPending;
         await resource.retry();
-        if (queueRetryPending) {
+        if (queueing) {
             await finishQueueing();
         }
     });
