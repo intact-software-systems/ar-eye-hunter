@@ -168,8 +168,8 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
 
 /** Holds the controller lock as a rollout that still runs does, until the test ends. */
 async function holdControllerLock(context: TestContext, host: ServerHost, lockScript: string): Promise<void> {
-    const holder = spawn('bash', ['-c', 'source "$0" && rallar_lock_controller && echo held && cat', lockScript], {
-        env: host.environment,
+    const holder = spawn('bash', ['-c', 'source "$LOCK_SCRIPT" && rallar_lock_controller && echo held && cat'], {
+        env: { ...host.environment, LOCK_SCRIPT: lockScript },
         stdio: ['pipe', 'pipe', 'inherit']
     });
     context.onTestFinished(() => {
