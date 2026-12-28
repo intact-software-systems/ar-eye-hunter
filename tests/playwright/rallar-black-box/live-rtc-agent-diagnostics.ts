@@ -115,11 +115,8 @@ interface LiveRtcSignalingIdentityObservations {
 
 type LiveRtcSignalingLink = 'matched' | 'ambiguous' | 'unknown';
 
-const RTC_AL_OUTBOUND_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 const RTC_AL_INBOUND_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 const AL_LANES = ['durable', 'volatile'] as const;
-const AL_COMMIT_ORIGINS = ['send', 'drain', 'repair'] as const;
-const AL_COMMIT_OUTCOMES = ['committed', 'conflict', 'expired', 'not-attempted'] as const;
 const AL_CARRIERS = ['rtc', 'ws'] as const;
 const AL_ADMISSION_OUTCOMES = ['committed', 'not-handled', 'rejected', 'unauthorized', 'pending'] as const;
 const AL_DISPATCH_DISPOSITIONS = [
@@ -657,9 +654,6 @@ function toLiveRtcDiagnosticEvent(
     if (topic === 'rallar.browser.formation.not-ready' && event.kind === 'formation-readiness-rejected') {
         return { ...identity, ...toFormationReadinessRejectionObservation(event) };
     }
-    if (topic === RTC_AL_OUTBOUND_TOPIC && event.kind === 'commit-phases' && event.typeId === AppTopics.rtcSignaling) {
-        return { ...identity, ...toLiveRtcSignalingCommit(event) };
-    }
     if (topic === RTC_AL_INBOUND_TOPIC) {
         const signaling = toLiveRtcSignalingInbound(event, scoped.agentId, sourceIdentities);
         return signaling ? { ...identity, ...signaling } : null;
@@ -790,21 +784,6 @@ function toFormationReadinessRejectionObservation(event: LiveRtcJsonRecord): Liv
         desiredPeerIds: captured.desiredPeerIds === null ? null : [...captured.desiredPeerIds],
         readyPeerIds: captured.readyPeerIds === null ? null : [...captured.readyPeerIds],
         peerIdentitiesTruncated: captured.peerIdentitiesTruncated
-    };
-}
-
-function toLiveRtcSignalingCommit(event: LiveRtcJsonRecord): LiveRtcJsonRecord {
-    return {
-        senderId: toBoundedIdentity(event.senderId),
-        msgId: toBoundedIdentity(event.msgId),
-        typeId: AppTopics.rtcSignaling,
-        lane: toAllowedLifecycleState(event.lane, AL_LANES),
-        origin: toAllowedLifecycleState(event.origin, AL_COMMIT_ORIGINS),
-        commitOutcome: toAllowedLifecycleState(event.commitOutcome, AL_COMMIT_OUTCOMES),
-        readDurationMs: toFiniteNonnegativeObservation(event.readDurationMs),
-        readOperationCount: toFiniteNonnegativeObservation(event.readOperationCount),
-        commitDurationMs: toFiniteNonnegativeObservation(event.commitDurationMs),
-        observation: 'local-admission-store-commit-not-network-delivery'
     };
 }
 

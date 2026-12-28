@@ -1690,7 +1690,7 @@ its oldest admission and the ordering tracks of its own ordered sends. An outbou
 deadline; an inbound one at the earlier of its deadline and 30 s after its arrival
 (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6), because the inbound deadline is the sender's clock
 and choice. Controls, receipts, acknowledgements, repairs, retransmissions and relay forwards are not counted, and
-neither is a message whose sender named no deadline (RTC signalling). An outbound data admission is refused
+neither is a message whose sender named no deadline. An outbound data admission is refused
 `capacity` when it would pass one of four limits (D179): `AL_VOLATILE_SESSION_MAX_ADMISSIONS` (1 000) admissions,
 `AL_VOLATILE_SESSION_MAX_BYTES` (4 MiB) of envelopes, a deadline further than `AL_VOLATILE_SESSION_MAX_AGE_MS`
 (5 minutes) from now, or a new ordering track while `AL_VOLATILE_SESSION_MAX_TRACKS` (64) are counted. The count and

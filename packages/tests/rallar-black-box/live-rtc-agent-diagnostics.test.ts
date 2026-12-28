@@ -431,29 +431,6 @@ describe('RTC signaling evidence correlation', () => {
         });
     });
 
-    it('retains local commit zeros while invalid identities vocabulary and legal numeric overflow remain null', () => {
-        const history = toNotificationHistory(
-            '{"name":"commit","agentId":"agent-a","atEpochMs":120,"value":{"topic":"rallar.browser.alm.outbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"commit-phases","senderId":"","msgId":false,"typeId":"rtc-signaling","lane":"private-state","origin":"private-origin","commitOutcome":"private-outcome","readDurationMs":0,"readOperationCount":1e400,"commitDurationMs":-1,"route":{"token":"private-token"},"payload":{"candidate":"private-candidate"},"error":"private-error"}}}}'
-        );
-        expect(history).toMatchObject({
-            observed: { malformedRows: 0, retainedRows: 1 },
-            events: [{
-                eventId: 'commit',
-                senderId: null,
-                msgId: null,
-                typeId: 'rtc-signaling',
-                lane: null,
-                origin: null,
-                commitOutcome: null,
-                readDurationMs: 0,
-                readOperationCount: null,
-                commitDurationMs: null,
-                observation: 'local-admission-store-commit-not-network-delivery'
-            }]
-        });
-        expect(JSON.stringify(history)).not.toContain('private-');
-    });
-
     it('uses exact durable and volatile lane ownership while excluding foreign workers agents subjects and non-null claim types', () => {
         const history = toNotificationHistory([
             toSignalingRow(admittedSignal, 'admission'),

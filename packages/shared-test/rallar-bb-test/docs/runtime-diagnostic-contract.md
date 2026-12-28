@@ -736,9 +736,11 @@ every session the page opens. The event's `data` is the event itself:
     "commitConflicts": [{ "write": "control-admission", "fence": "message-version", "count": 6 }]
   }
   ```
-- `commit-phases` also carries `msgId` and `typeId`, so one message -- an RTC
-  offer, say -- can be followed from the commit that admitted it to the drain
-  that sent it, and a lane's commits can be counted apart from the rest
+- `commit-phases` also carries `msgId` and `typeId`, so one message
+  can be followed from the commit that admitted it to the drain that sent it, and
+  a lane's commits can be counted apart from the rest. An RTC signal has none: it
+  is written to the socket at once, and `rallar.browser.rtc.signaling_diagnostics`
+  records it (`signal-transport`, `disposition: 'admission'`)
 - `commit-phases` splits one commit in two: `readDurationMs` and
   `readOperationCount` for the admission read chain.
   `readDurationMs` covers the whole decision read (`readOutgoingMessage` plus
