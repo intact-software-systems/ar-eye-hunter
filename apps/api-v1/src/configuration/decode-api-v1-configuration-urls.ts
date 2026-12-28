@@ -24,12 +24,12 @@ export function decodeApiV1ConfigurationUrl(
         return value.endsWith('/') ? value.slice(0, -1) : value;
     }
     catch {
-        decoder.reportInvalidSourceValue(
+        decoder.reportInvalidSourceValue({
             sourceValue,
             path,
-            'invalid-url',
-            `Value must be an absolute ${protocols.join(' or ')} URL without credentials, query, or fragment.`
-        );
+            code: 'invalid-url',
+            message: `Value must be an absolute ${protocols.join(' or ')} URL without credentials, query, or fragment.`
+        });
         return '';
     }
 }

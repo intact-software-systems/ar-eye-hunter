@@ -74,7 +74,7 @@ export class FriendsService {
         const read = await timeRallarAsync(
             timing,
             { ...event, operation: 'read' },
-            () => this.read(command, context.message.id.traceId)
+            () => this.readMutation(command, context.message.id.traceId)
         );
         const computed = await timeRallarAsync(
             timing,
@@ -103,7 +103,12 @@ export class FriendsService {
         );
     }
 
-    private async read(input: FriendsCommand, traceId: string): Promise<FriendsMutationRead> {
+    /** A containing AppInbox operation may already hold its authenticated session and attempt clock. */
+    async readMutation(
+        input: FriendsCommand,
+        traceId: string,
+        observed?: Pick<FriendsMutationRead, 'session' | 'nowEpochMs'>
+    ): Promise<FriendsMutationRead> {
         const { accounts, profiles, authSessions, groups } = this.dependencies;
         const request = input.request;
         const account = request.action === 'request'
@@ -114,7 +119,7 @@ export class FriendsService {
         const targetId = account?.principalId ?? ('principalId' in request ? request.principalId : null);
         const [pair, session, destination] = await Promise.all([
             profiles.readProfiles(targetId === null ? [input.principalId] : [input.principalId, targetId]),
-            authSessions.findSessionBySessionIdEntry(input.sessionId),
+            observed ? observed.session : authSessions.findSessionBySessionIdEntry(input.sessionId),
             request.action === 'invite' ? groups.readSnapshotWithAuthorityGuard(request.roomRef) : undefined
         ]);
         const peers = request.action === 'visibility' && request.shareOnline !== pair[0]!.profile.shareOnline
@@ -124,7 +129,7 @@ export class FriendsService {
                 )
             )
             : [];
-        const nowEpochMs = this.dependencies.nowEpochMs();
+        const nowEpochMs = observed?.nowEpochMs ?? this.dependencies.nowEpochMs();
         return {
             input,
             serviceId: this.config.serviceId,

@@ -25,7 +25,6 @@ import {
     readDistributedRuns
 } from '../../../control-run-manager/control-distributed-run-endpoints.ts';
 import {
-    createDefaultControlEndpointRequest,
     toControlHttpBaseUrl,
     type ControlEndpointRequest
 } from '../../../control-run-manager/control-endpoint-request.ts';
@@ -51,6 +50,7 @@ import { runnerFriendlyErrorMessage } from '../../../runner-readiness.ts';
 import { json } from '../../shared/json-presentation.ts';
 import type { RunnerDistributedRunSelection } from '../runner-contracts.ts';
 import { DISTRIBUTED_ANALYSIS_SNAPSHOT_BOUNDS } from '../shared/control-snapshot-bounds.ts';
+import { useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import { toRunnerFriendlyControlFailureMessage } from '../shared/to-runner-friendly-control-failure-message.ts';
 import { useLatestRequestGuard } from '../shared/use-latest-request-guard.ts';
 import {
@@ -77,6 +77,7 @@ export function useRunnerRunsController({
     control,
     preferredDistributedRun
 }: UseRunnerRunsControllerInput) {
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
     const history = getRallarBlackBoxCommandHistory(state);
     const failures = getRallarBlackBoxFailures(state);
     const latestStats = getRallarBlackBoxLatestStats(state);
@@ -265,7 +266,7 @@ export function useRunnerRunsController({
         const request = distributedRefreshRequests.begin();
         const baseUrl = override?.controlBaseUrl ?? controlBaseUrl;
         const token = override?.controlToken ?? controlToken;
-        const controlEndpoint = createDefaultControlEndpointRequest({ baseUrl, token });
+        const controlEndpoint = toControlEndpointRequest({ baseUrl, token });
         const preferredRunId = override?.distributedRunId ?? selectedDistributedRunId;
         if (!options.quiet) {
             manualDistributedRefreshActive.current = true;
@@ -526,6 +527,7 @@ export function useRunnerRunsController({
     }, [
         controlBaseUrl,
         controlToken,
+        toControlEndpointRequest,
         selectedDistributedRun?.distributedRunId,
         selectedDistributedRun?.state
     ]);

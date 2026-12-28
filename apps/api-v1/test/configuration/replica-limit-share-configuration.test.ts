@@ -33,6 +33,7 @@ function readProcessLocalLimits(configuration: ApiV1Configuration): Readonly<Rec
         passwordDerivations: authentication.maxConcurrentPasswordDerivations,
         stateRequest: stateApi.rateLimits.request,
         stateEventList: stateApi.rateLimits.eventList,
+        stateRefusedLogin: stateApi.rateLimits.refusedLogin,
         joinPrincipal: group.admission.joinPrincipal,
         joinGroup: group.admission.joinGroup,
         presencePrincipal: group.admission.presencePrincipal,

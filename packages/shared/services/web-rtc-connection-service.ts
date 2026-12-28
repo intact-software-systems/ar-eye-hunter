@@ -488,6 +488,7 @@ export class WebRtcConnectionService {
 
         this.clearPeerEstablishmentTimeout(peer.peerId);
         this.failedOfferRelease.stopWaitingRelease(peer.peerId);
+        this.attemptBudget.endAttempt(peer.peerId);
         this.peerEntryByPeerId.delete(peer.peerId);
         peer.media.reset();
         for (const channel of peer.channels.values()) {

@@ -557,7 +557,7 @@ test('canonicalizes initial and popstate URLs without adding navigation entries'
 });
 
 test('preserves runner-agent launch ticket semantics in legacy', async ({ context, page }) => {
-    const apiBaseUrl = 'https://api.recipe-console-ticket.test';
+    const apiBaseUrl = 'http://127.0.0.1:5998';
     const query = new URLSearchParams({
         mode: 'control',
         workspace: 'black-box-runner',
@@ -598,7 +598,7 @@ test('preserves runner-agent launch ticket semantics in legacy', async ({ contex
                 contentType: 'application/json',
                 json: {
                     apiBaseUrl,
-                    wsBaseUrl: 'wss://api.recipe-console-ticket.test',
+                    wsBaseUrl: 'ws://127.0.0.1:5998',
                     endpoints: { createWs: `${apiBaseUrl}/api/ws` },
                     serverPeerId: 'server',
                     rtcReplacedLayoutOverlapMs: 15_000,

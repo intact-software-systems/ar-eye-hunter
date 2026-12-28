@@ -136,7 +136,7 @@ describe('rallar-black-box headless worker runtime', () => {
         const token = 'route-control-token';
         const secrets = toHeadlessWorkerLogSecrets({
             RALLAR_BLACK_BOX_PASSWORD: password,
-            RALLAR_BLACK_BOX_CONTROL_TOKEN: token,
+            RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN: token,
             RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: 'read-token',
             RALLAR_BLACK_BOX_AGENT_2_PASSWORD: 'agent-two-password',
             RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN: 'agent-two-token'

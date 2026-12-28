@@ -229,12 +229,72 @@ without writing. Old timers cannot cancel a newer search. API configuration supp
 `matchmaking.defaultPolicy`, complete `matchmaking.policiesByApplication` overrides and a mutation
 rate limit. The authenticated scoped GET and request-keyed POST are described in OpenAPI.
 
+An application override can list `opposingPartySizes` such as `[2, 3]` when party capacity is
+at least three. Each size is between two and eight. A leader calls
+`find({ ref, rosterRevision, opponents: true })` for the whole party. The server uses the
+authorized roster to select the format. A size of three yields six participants, regardless of
+the ordinary seat target. The [same pool](decisions/rooms.md#rm5) owns one search per account
+across both choices, including deadlines, invalidation and retries. Omitting the list disables
+new opposing searches. The shared React panel exposes this choice with `offerOpponents`.
+
+For an opposing proposal the server resolves each search against the two complete party
+bindings. `MatchmakingPlayer.matchSide` identifies the proposed side (`a` or `b`). On the last
+confirmation the same resolution supplies internal admission facts, including those for the
+creator. Group state commits the assignment as `GroupMember.matchSide` in the same transaction
+as the match result. Games read it from the authorized room roster, including on reconnect.
+The assignment belongs to that room, survives a later search and grants no role or permission.
+[Fixed rosters](decisions/rooms.md#rm11) use that assignment for re-entry. An unassigned account
+cannot take an empty place or obtain the roster through a membership change.
+Ordinary matches omit the field. Set `stateApi.strictReadAuthorization` to true on **every**
+replica serving the rooms before enabling the format. Keep it enabled while those rooms remain
+accessible, including after disabling new searches. See [RM6](decisions/rooms.md#rm6).
+
 `RallarMatchmaking` owns account-fenced recovery and exact ambiguous-write retry. It reads on scoped
 `view.invalidated` notices, socket recovery and foreground return, never on an idle timer, through the
 shared authenticated-resource owner with its coalesced reads, timers and subscription cleanup. The shared HTTP
 mutation retry classifier distinguishes definitive outcomes from transport ambiguity. `MatchmakingPanel`
 in `packages/shared-react` supplies both games' visible consent controls. Explicit matched-room entry
 uses `RallarRoomEntry`; game participation and director/Keeper authority stay with their existing owners.
+
+### Guest gatherings in the same pool
+
+Each configured `eventFormats` entry names one activity, its lobby capacity and its ordered
+court capacities. Enable the matching invitation scope, guest events and temporary rooms as
+described in the [API configuration](../apps/api-v1/src/configuration/README.md). At least one
+two-seat court is required. A one-seat court can host a computer opponent.
+
+A guest manager uses `new EventMatchmaking(rallar, source)` and the shared
+`EventMatchmakingPanel`. The scoped gathering route authenticates that room's grant. The
+[invitation authority](decisions/rooms.md#rm7) verifies the manager, session, roster term and
+slot. One manager holds one ticket. The pool compares whole sources with the same rules and
+enough places for both rosters. The organizer already counts toward the host roster. Selecting
+an opponent uses the same creation-time and search-ID order as signed-in parties.
+
+The private view tells the earlier manager to host. Each manager sees only their own reference
+and roster term, the activity, group sizes, role and expiry. A roster change invalidates the
+proposal. Taking a private invitation slot withdraws that source's pending search in the same
+AppInbox transaction. Closing the invitation never resumes the search. Client recovery uses
+room-access notices, active roster changes and server-relative deadlines.
+
+The host passes the panel's source, search ID and deadline to
+`TemporaryRoomCreation.startEvent` as `match`. The SDK authenticates with the source grant and
+replays the original creation request. [RM8](decisions/rooms.md#rm8) binds the new organizer
+session, the matching roster terms and both invitation slots in the same guarded commit as the
+lobby, courts and settlement. `EventInvitations` handles recipient acceptance and individual
+claims. Both the private invitation and event view expose the server-selected
+[`matchedActivity`](decisions/rooms.md#rm10) so a game can enforce it independently of the
+organizer's display title. The host has one place. Generic invitations and nearby access remain unavailable even if
+the organizer changes. A transferring player uses the lobby reference and a separate transfer code.
+
+[RM9](decisions/rooms.md#rm9) keeps the event queue in final consent order. For an opposing
+event each player requests one seat. The allocator reads the side from the private claim and
+prefers the oldest compatible waiting opponent, then the first empty court. A move to another
+device replaces the player on the same claim. The game never needs the source room to seat a player.
+
+The server records committed `matchmaking-outcome` timings by format. Wait is per selected
+unit. Search and confirmation expiry are separate. For rotating events, `hosted` measures
+proposal to lobby creation and `started` measures creation to recipient acceptance. For fixed
+matches the final player confirmation starts the match. No identifiers appear in timing labels.
 
 ## Trusted individual tournaments
 
@@ -284,7 +344,10 @@ Party capacity derives from matchmaking policy. Whole-unit allocation remains in
 matchmaker: earliest complete cohorts fill the configured size without splitting parties. Party
 searches bind the leader and roster revision; every member supplies their own confirmation. Roster
 changes fence the matchmaking pool and cancel affected pending cohorts in the same transaction.
-Final admission rechecks party, session and presence authority. Party-aware Move together binds the
+Search and final admission require live authenticated presence for each party member. The chosen
+client session, principal and login are guarded with the pool update. A concurrent disconnect
+forces a fresh read, and expiry limits the commit deadline. Solo seats keep their login rule.
+Party-aware Move together binds the
 same roster revision and one selected source session per account to the existing all-or-none
 admission write. Room-wide movement is a separate selection choice, not an alternate implementation.
 

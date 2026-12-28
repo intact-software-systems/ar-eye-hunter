@@ -18,7 +18,7 @@ type AgentTicketRecord = Readonly<{
     expiresAtEpochMs: number;
 }>;
 
-const API_BASE_URL = 'https://api.agent-session-ticket.test';
+const API_BASE_URL = 'http://127.0.0.1:5998';
 
 test.describe('rallar-black-box agent tab session tickets', () => {
     test('Open agent tabs consumes one-time tickets even when popups inherit sessionStorage auth', async ({
@@ -41,7 +41,7 @@ test.describe('rallar-black-box agent tab session tickets', () => {
                     contentType: 'application/json',
                     json: {
                         apiBaseUrl: API_BASE_URL,
-                        wsBaseUrl: 'wss://api.agent-session-ticket.test',
+                        wsBaseUrl: 'ws://127.0.0.1:5998',
                         endpoints: {
                             createWs: `${API_BASE_URL}/api/ws`
                         },

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "lineages": [
+    {
+      "mergeBase": "db28fc801e558ecd9718cbe134f2e34187f1a604",
+      "source": {
+        "path": "packages/shared-server/rallar-system/group-state/mutation/membership/compute-group-membership-mutation.ts",
+        "blob": "51b16d87fa22808098e9c3bbabf123ff842594c8"
+      },
+      "targets": [
+        "packages/shared-server/rallar-system/group-state/mutation/membership/compute-group-join-admission.ts",
+        "packages/shared-server/rallar-system/group-state/mutation/membership/transition-group-member-lifecycle.ts"
+      ]
+    },
+    {
+      "mergeBase": "db28fc801e558ecd9718cbe134f2e34187f1a604",
+      "source": {
+        "path": "packages/shared-server/rallar-system/group-state/mutation/write/compute-group-membership-write.ts",
+        "blob": "3b3a83c701f17e7e2ad63d093e9e43fedc25c3d2"
+      },
+      "targets": [
+        "packages/shared-server/rallar-system/group-state/mutation/membership/group-guest-governance.ts"
+      ]
+    },
+    {
+      "mergeBase": "db28fc801e558ecd9718cbe134f2e34187f1a604",
+      "source": {
+        "path": "examples/pickup-event/pickup.ts",
+        "blob": "cdeb43916edc8224e7dda7fa64f7b806cec58fec"
+      },
+      "targets": [
+        "examples/pickup-event/bind.ts"
+      ]
+    }
+  ]
+}

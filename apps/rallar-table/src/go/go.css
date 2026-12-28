@@ -1,0 +1,65 @@
+:is([data-game=go],[data-game^=go-]) .colour0 {background:#17191b}
+:is([data-game=go],[data-game^=go-]) .colour1 {background:#fff2d9}
+.go {
+    width:min(100%,max(360px,calc(91dvh - 195px)));
+    container-type:inline-size;
+    color:#fff6da;
+}
+.go .board-frame {width:100%;padding:2%}
+.go .board {
+    background:repeating-linear-gradient(88deg,#7c310613 1px,transparent 3px,#fff4b915 5px,transparent 8px),
+        linear-gradient(125deg,#edbc76,#ffd996 40%,#d79550);
+}
+.go-window.enlarged {overflow:auto;aspect-ratio:1;overscroll-behavior:contain;}
+.go svg {display:block;width:100%}
+.go-points {
+    position:absolute;
+    inset:0;
+    display:grid;
+}
+.go-points button {
+    container-type:inline-size;
+    border:none;
+    border-radius:50%;
+    padding:0;
+    display:grid;
+    place-items:center;
+    position:relative;
+}
+.go-points button[aria-disabled=true] {cursor:default}
+.go-points button:focus-visible {outline:.55cqw solid #0a4960;outline-offset:-.2cqw}
+.go-points button:before {
+    content:"";
+    width:88%;
+    aspect-ratio:1;
+    border-radius:50%;
+    position:absolute;
+}
+.go-points button:not([data-stone=empty]):before {box-shadow:3cqw 4cqw 5cqw #311b0a88}
+.go-points [aria-disabled=false]:hover:before {outline:max(1px, 4cqw) solid #1e4838;background:#12493047}
+.go-points [data-flat=true][data-stone=Black]:before {background:radial-gradient(circle at 35% 29%,#575d62,#101415 60%)}
+.go-points [data-flat=true][data-stone=White]:before {background:radial-gradient(circle at 35% 29%,white,#fff5dd 54%,#baa98d)}
+.go-points i {width:28%;aspect-ratio:1;border-radius:50%;border:max(1px, 5cqw) solid #e34425;position:absolute}
+.go-points span {color:#fe4632;font:700 80cqw/1 system-ui;position:absolute;text-shadow:0 0 4cqw #230900}
+.go-points [data-territory=White]:after,.go-points [data-territory=Black]:after {
+    content:"";
+    width:28%;
+    aspect-ratio:1;
+    position:absolute;
+    background:#16191b;
+    outline:1px solid #56371f;
+}
+.go-points [data-territory=White]:after {background:#fff9ec}
+.go-points [data-territory]:has(span):after {right:0;bottom:0}
+.go-actions {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    margin-top:18px;
+    gap:.5em 1em;
+    text-align:center;
+    font-size:clamp(14px,3.6cqw,17px);
+}
+.go-actions button {background:#ffe6b7;color:#143527;min-height:44px;margin:0 .18em}
+.go-actions button:disabled {opacity:.68}
