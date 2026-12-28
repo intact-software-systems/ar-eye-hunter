@@ -1540,7 +1540,7 @@ and it has no status list.
   promotion (`pending` never reports it), a heartbeat that drops or restores a
   session or the presence expiry reconciliation that runs every 60 s
   (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS`,
-  `packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts`),
+  `packages/shared-server/rallar-system/presence/session-expiry.ts`),
   a page whose cache lapsed and was restored at the same revision, a page whose
   cache dropped the room after an earlier cell's `held` event and did not
   restore it, an un-tagged late event of an earlier cell that matches a wait
@@ -1776,6 +1776,15 @@ and it has no status list.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).
+- Should AR Eye Hunter bring a player back into their arena after a reload when they also have a scheduled session open in
+  the panel? Creating a session opens it too. The page then keeps the session's preview as its destination and not the
+  arena. The player stands outside; the page tells them only about the session ("You are a room member. Enter the lobby when
+  it opens…") and not about the arena. "Return" under "Recent rooms" brings them back in one press. Seen in Chromium on
+  `main` without any outage: 3 of 3 reloads, "Return" tried once. Relic Hunters enters its room again in the same case, 2 of
+  2. Found on 2026-12-27 while testing #1456.
+- Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
+  tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
+  games go on trying.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).

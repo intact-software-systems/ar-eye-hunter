@@ -4,6 +4,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { RemoteClockObservation } from '@shared/resilience/remote-clock.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { ApiHttpError } from '../../api/http-error.ts';
 import { isRetryableApiViewStatus } from '../../api/read-api-view.ts';
 
 export interface ReadServerClockSampleInput {
@@ -44,11 +45,15 @@ export async function readServerClockSample(
             signal: input.signal
         });
         if (!response.ok) {
-            // An anonymous clock request carries no account authority.
-            const Failure = isRetryableApiViewStatus(response.status) ? TransientClockError : Error;
+            const message = `Server clock request returned HTTP ${response.status}.`;
+            // An anonymous clock request carries no account authority, so a refusal of it names no answer as its cause.
             return Either.ofLeft({
                 code: 'http',
-                cause: new Failure(`Server clock request returned HTTP ${response.status}.`)
+                cause: isRetryableApiViewStatus(response.status)
+                    ? new TransientClockError(message, {
+                        cause: new ApiHttpError('GET', '/api/time', response.status, '', response.headers)
+                    })
+                    : new Error(message)
             });
         }
         const value: ApiJsonValue = await response.json();

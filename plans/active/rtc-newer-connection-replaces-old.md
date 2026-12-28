@@ -1,8 +1,12 @@
 # RTC: a page that gets an offer from a newer connection replaces its own
 
-A design page for a repair after 1.0. Nothing here is built. The maintainer ruled on 2026-12-23 that 1.0
+A design page for a repair after 1.0. **Fault B is repaired since 2026-12-28 by
+[D1423](../../docs/decisions/alm/d1423.md)**, in a way this page did not list: the returned page says that it is
+back, and the staying page dials again at once. The rule below for fault A is not built, except that the waiting
+page takes a fresh native connection for a newer offer ([D1317](../../docs/decisions/alm/d962-onwards.md#d1317)).
+The text below is as it was on 2026-12-23. The maintainer ruled on 2026-12-23 that 1.0
 states the slow return as a limit and has no repair for it
-([D1240](../../docs/decisions/alm/d962-onwards.md#d1240)).
+([D1240](../../docs/decisions/alm/d962-onwards.md#d1240)), and on 2026-12-28 that the repair of fault B is part of 1.0.
 [D1239](../../docs/decisions/alm/d962-onwards.md#d1239) records why the first repair was dropped.
 
 ## In short
@@ -181,6 +185,9 @@ The rule is wrong, and the work stops, if any of these is seen:
 - a replacement on a restart offer, on a first link, or when only the WebSocket reconnected.
 
 ## If a repair is taken up
+
+Fault B is done (D1423). In 24 crash returns after 9 or 11 s on 2026-12-28, 12 in each role, fault A did not show
+itself, before D1423 or with it. What follows was written before.
 
 Start with the first way for fault B: it is the common fault, about 7 s of it is our own timer, and the
 change does not touch the order of offers. Measure it first as a trial, with crash returns and with short

@@ -121,7 +121,6 @@ export async function createCapacityService(input: CapacityServiceInput): Promis
     const counts = new WsQueueBoxServerCapacityCounts(input.limits ?? WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
     const service = new WsQueueBoxServerService({
         creationNow: Temporal.Now.instant,
-        keepsVolatileMessageInMemory: undefined,
         receiptObserver: undefined,
         dequeueTiming: undefined,
         socket: server,

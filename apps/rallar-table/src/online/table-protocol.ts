@@ -103,7 +103,7 @@ function isParticipant(value: unknown): value is TableParticipant {
         isIdentifier(value.generationId);
 }
 
-function isAcknowledgement(value: unknown): value is TableAcknowledgement {
+export function isAcknowledgement(value: unknown): value is TableAcknowledgement {
     return isApiJsonObject(value) && isIdentifier(value.principalId) && isIdentifier(value.matchId) &&
         isIdentifier(value.id) &&
         isCommandKind(value.kind) && typeof value.accepted === 'boolean' && typeof value.reason === 'string';

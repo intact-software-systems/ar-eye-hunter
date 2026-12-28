@@ -84,7 +84,7 @@ describe('default browser clock acquisition', () => {
             name: 'the server answers with HTTP 503',
             answer: async () => new Response(null, { status: 503 }),
             message: 'Server clock request returned HTTP 503.',
-            cause: undefined
+            cause: expect.objectContaining({ path: '/api/time', status: 503 })
         }
     ])('tells the player why the connection was refused when $name', async ({ answer, message, cause }) => {
         useFakeClock();

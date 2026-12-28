@@ -13,7 +13,9 @@ import { createManualTimers, type ManualTimers } from '../../../../shared/resili
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
 export const SESSION = 'session-1';
-const CHANNEL = 'session-route-test';
+export const CHANNEL = 'session-route-test';
+const UNANSWERED = new Promise<void>(() => {});
+const NO_LINKS: SessionRouteHandover.NoticeTransport = { publish: () => Promise.resolve(), subscribe: () => Promise.resolve() };
 
 /** One connection's holder record and what the session's row says of it, from its commit to its disconnect. */
 interface CommittedConnection {
@@ -36,6 +38,8 @@ export class TestCluster {
     readonly processes: TestProcess[] = [];
     readonly published: { readonly atMs: number; readonly notice: SessionRouteWireNotice; }[] = [];
     publishFailure: Error | undefined;
+    /** The database refuses nothing and answers nothing any more: neither a NOTIFY nor a read of the holders. */
+    isSilent = false;
     /** Which of a claimant's two reads of the holders it awaits fails, each time it is made. */
     failingHolderRead: 'leases' | 'records' | undefined;
     /** Read before each read of newer connections: it may throw, or change what the processes hold meanwhile. */
@@ -60,6 +64,9 @@ export class TestCluster {
 
     async readHolderLeases(holderIds: readonly string[]): Promise<readonly WsConnectionHolderLease[]> {
         this.leaseReads.push({ atMs: this.timers.nowMs(), holderIds });
+        if (this.isSilent) {
+            await UNANSWERED;
+        }
         this.assertHolderReadable('leases');
         return holderIds.map((id) => toLease(id, this.leaseStates.get(id) ?? 'live'));
     }
@@ -95,6 +102,9 @@ export class TestCluster {
         this.openPublishes += 1;
         this.mostOpenPublishes = Math.max(this.mostOpenPublishes, this.openPublishes);
         await Promise.resolve();
+        if (this.isSilent) {
+            await UNANSWERED;
+        }
         this.openPublishes -= 1;
         if (this.publishFailure) {
             throw this.publishFailure;
@@ -124,13 +134,23 @@ export class TestProcess {
     readonly view: SessionRouteView;
     readonly handover: SessionRouteHandover;
     readonly failures: Error[] = [];
+    /** For each outage of NOTIFY that ended, how many notices were not published in it. */
+    readonly failedCounts: number[] = [];
     refusedDeliveries = 0;
     readonly stop: () => Promise<void>;
     isOwnLeaseValid = true;
     receive: ((notice: SessionRouteWireNotice) => void) | undefined;
 
-    /** `socketServer`: the server of a test that also delivers on these sockets; otherwise the process's own. */
-    constructor(cluster: TestCluster, holderId: string, socketServer = new JsonWebSocketServer()) {
+    /**
+     * `socketServer`: the server of a test that also delivers on these sockets; otherwise the process's own.
+     * `links`: what a test lets the process send over its links; otherwise it has none.
+     */
+    constructor(
+        cluster: TestCluster,
+        holderId: string,
+        socketServer = new JsonWebSocketServer(),
+        links: SessionRouteHandover.NoticeTransport = NO_LINKS
+    ) {
         this.cluster = cluster;
         this.holderId = holderId;
         this.socketServer = socketServer;
@@ -141,7 +161,8 @@ export class TestProcess {
             socketServer: this.socketServer,
             cluster: {
                 channel: CHANNEL,
-                transport: {
+                links,
+                notify: {
                     publish: (notice) => cluster.publish(notice),
                     subscribe: (_channel, onNotice) => {
                         this.receive = onNotice;
@@ -160,7 +181,8 @@ export class TestProcess {
             onDeliveryRefused: () => {
                 this.refusedDeliveries += 1;
             },
-            onFailure: (error) => this.failures.push(error)
+            onFailure: (error) => this.failures.push(error),
+            onPublishedAgain: (failedCount) => this.failedCounts.push(failedCount)
         });
         this.stop = this.handover.start();
         cluster.processes.push(this);

@@ -19,19 +19,6 @@ const observationPoints = new Map([
     ]],
     ['/packages/shared/alm/inbound/read-al-inbound-work-selection.ts', [
         [
-            'readPage: (port, scan, pageSize) =>\n            readALInboundWorkSelection({',
-            `readPage: (port, scan, pageSize) => {
-                const read = () => readALInboundWorkSelection({`
-        ],
-        [
-            '}, dependencies.delivery),\n        nowMs: dependencies.nowMs,',
-            `}, dependencies.delivery);
-                const hold = browserClaims.beforePage(dependencies.namespace, dependencies.lane);
-                return hold ? hold.then(read) : read();
-            },
-            nowMs: dependencies.nowMs,`
-        ],
-        [
             'if (entry.audit.expiryTs.epochMilliseconds <= input.nowMs) {',
             'browserClaims.recordRow(entry, \'row-visit\');\n$&\n browserClaims.recordRow(entry, \'expired-skip\');'
         ],
@@ -61,10 +48,7 @@ export function readRetryReplayMode(environment: NodeJS.ProcessEnv) {
     }
     if (
         !isRetryReplayPlan(mode) ||
-        environment.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control' ||
-        environment.RALLAR_BLACK_BOX_ANSWER_DELAY !== undefined ||
-        environment.RALLAR_BLACK_BOX_GROUP_READ_REPLAY !== undefined ||
-        environment.RALLAR_BLACK_BOX_WRITE_PRESSURE !== undefined
+        environment.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control'
     ) {
         throw new Error('Retry replay requires dispatch-control without another intervention');
     }
@@ -90,12 +74,6 @@ export function createBrowserClaimProbe(environment: NodeJS.ProcessEnv): Plugin 
         points.set('/packages/shared/services/web-rtc-connection-service.ts', [[
             'if (signal.right) {',
             '$&\nif (browserClaims.retry && signal.right.signalType === "Answer" && await browserClaims.retry.beforeReceipt(signal.right)) return;'
-        ]]);
-    }
-    if (environment.RALLAR_BLACK_BOX_ANSWER_DELAY) {
-        points.set('/packages/shared/alm/inbound/al-inbound-message-admission.ts', [[
-            'const status = await this.dependencies.admissionStore.commitBundle(signed);',
-            'const prepare = browserClaims.beforeAdmission(msg); if (prepare) await prepare;\n$&'
         ]]);
     }
     const required = new Set(points.keys());
