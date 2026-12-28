@@ -16235,7 +16235,9 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
     is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
     was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
-    did not confirm it; without one it is lost. Found by reading.
+    did not confirm it; without one it is lost. Shown by running on 2026-12-28, one page in a test whose store answered
+    simulated conflicts, a frame without a receipt: with none or two lost writes it was passed on, with three it was not.
+    Not shown: that the page's own writes cause this in a real page, and how often.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
