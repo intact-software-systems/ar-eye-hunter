@@ -65,7 +65,7 @@ export namespace ALOutboundRepairAdmission {
         readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
         /** How a first dispatch no carrier could take yet planned its copies; undefined where the plan is the same. */
         readonly planWaitingMessage: ((msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>) | undefined;
-        readonly isQueuedCopyCarried: ALOutboundMessageRuntime.Dependencies<TPrepared>['isQueuedCopyCarried'];
+        readonly hopChannels: ALOutboundMessageRuntime.HopChannels<TPrepared> | undefined;
         readonly planRepairMessage:
             | ((
                 msg: ALMessage,
@@ -304,7 +304,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             read,
             pending,
             nowMs: this.readNowMs(),
-            isQueuedCopyCarried: this.dependencies.isQueuedCopyCarried,
+            hopChannels: this.dependencies.hopChannels,
             planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
         });
         if (deadline.kind === 'exhausted') {

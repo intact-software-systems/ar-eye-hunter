@@ -2,6 +2,7 @@ import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-con
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import { computeALSeqRangePage } from '../../al-contracts/al-seq-range.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
+import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundPlanner,
@@ -152,7 +153,8 @@ export namespace ALOutboundRepairRetransmission {
                 request: ALOutboundRepairRequest
             ) => Promise<ALOutboundDispatchPlan<TPrepared> | undefined>)
             | undefined;
-        readonly isQueuedCopyCarried: ALOutboundMessageRuntime.Dependencies<TPrepared>['isQueuedCopyCarried'];
+        readonly clock: ALOutboundMessageRuntime.Clock;
+        readonly hopChannels: ALOutboundMessageRuntime.HopChannels<TPrepared> | undefined;
         /** How this owner relays others' copies; undefined when it never relays. */
         readonly relayForward: ALOutboundMessageRuntime.RelayForward<TPrepared> | undefined;
         /** The composition's fixed hops, the sender's own beside a plan's tracked next hops; undefined for none. */
@@ -401,15 +403,28 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        const waits = await readALOutboundRecipientWaits(this.dependencies.admissionStore, {
-            read,
-            pending,
-            isQueuedCopyCarried: this.dependencies.isQueuedCopyCarried
-        });
-        const unqueued = toALOutboundUnqueuedRetryPlan(retryPlan, waits ?? []);
-        if (unqueued === retryPlan || unqueued.preparedMessages.length > 0) {
+        const unqueued = await this.toUnqueuedRetryPlan(read, pending, retryPlan);
+        const attempt = { msgId: msg.id.msgId, phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE, attemptIdentity };
+        // A copy's place is part of its identity, so a second run of the hint must not commit a plan that lost others.
+        const isSent = hasALOutboundAttemptSend(read.storedMessage?.sendEffectIds ?? [], attempt);
+        if (unqueued === retryPlan || unqueued.preparedMessages.length > 0 && !isSent) {
             await this.commitRetransmit(msg, () => unqueued, attemptIdentity);
         }
+    }
+
+    private async toUnqueuedRetryPlan(
+        read: ALOutboundRepairReadDto<TPrepared>,
+        pending: ALOutboundPendingAckSnapshot,
+        plan: ALOutboundDispatchPlan<TPrepared>
+    ): Promise<ALOutboundDispatchPlan<TPrepared>> {
+        const { admissionStore, clock, hopChannels } = this.dependencies;
+        const recipients = await readALOutboundRecipientWaits(admissionStore, { read, pending, hopChannels });
+        return recipients === undefined || hopChannels === undefined ? plan : toALOutboundUnqueuedRetryPlan({
+            plan,
+            copies: recipients.copies,
+            hopChannels,
+            answerableSinceMs: clock.nowMs() - pending.timeoutMs
+        });
     }
 
     /**

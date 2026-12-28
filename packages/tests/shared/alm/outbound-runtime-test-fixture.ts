@@ -132,7 +132,7 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly sharesDurableWork?: boolean;
     readonly planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['planOutgoingMessage'];
     readonly planRepairMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['planRepairMessage'];
-    readonly isQueuedCopyCarried?: ALOutboundMessageRuntime.Dependencies<TPrepared>['isQueuedCopyCarried'];
+    readonly hopChannels?: ALOutboundMessageRuntime.HopChannels<TPrepared>;
     /** The hops the composition sends every frame through; absent, as for every carrier but the WS client. */
     readonly hopPeerIds?: ALOutboundMessageRuntime.Dependencies<TPrepared>['hopPeerIds'];
     readonly afterDequeueAdmission?: ALOutboundMessageRuntime.Dependencies<TPrepared>['afterDequeueAdmission'];
@@ -284,7 +284,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             planOutgoingMessage: options.planOutgoingMessage,
             planDequeuedMessage: options.planOutgoingMessage,
             planRepairMessage: options.planRepairMessage,
-            isQueuedCopyCarried: options.isQueuedCopyCarried,
+            hopChannels: options.hopChannels,
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,
             readDequeueAuthority: options.readDequeueAuthority,

@@ -207,7 +207,7 @@ function startApi(): ChildProcess {
             RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
             RALLAR_SQL_BACKEND: 'postgres',
             RALLAR_PGLITE_SCHEMA_INIT: 'disabled',
-            RALLAR_DB_PUBSUB: 'postgres',
+            RALLAR_DB_PUBSUB: 'disabled',
             RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]',
             RALLAR_LOGIN_USER_RATE_LIMIT: '1000',
             RALLAR_REGISTRATION_IP_RATE_LIMIT: '1000',

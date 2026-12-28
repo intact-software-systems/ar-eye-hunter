@@ -160,7 +160,7 @@ type RtcOutboundMessageHooks = Pick<
     | 'planOutgoingMessage'
     | 'planDequeuedMessage'
     | 'planWaitingMessage'
-    | 'isQueuedCopyCarried'
+    | 'hopChannels'
     | 'signAdmittedMessage'
     | 'afterDequeueAdmission'
     | 'readPendingAdmissionAuthority'
@@ -332,8 +332,7 @@ export class WebRtcOverlayMulticastManager {
             diagnostics: dependencies.outboundDiagnostics,
             clock: dependencies.outboundRuntime.workClock,
             timers: dependencies.timers,
-            isChannelOpen: (peerId) =>
-                this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open'
+            isChannelOpen: (peerId) => this.isChannelOpen(peerId)
         });
         this.#originDispatches = new RtcOriginDispatchPlanner({
             selfPeerId: dependencies.connectionService.input.sessionId,
@@ -406,16 +405,19 @@ export class WebRtcOverlayMulticastManager {
         };
     }
 
+    private isChannelOpen(peerId: PeerId): boolean {
+        return this.connectionService.readPeer(peerId)?.channel?.readHealth().readyState === 'open';
+    }
+
     private createOutboundMessageHooks(): RtcOutboundMessageHooks {
         return {
             planOutgoingMessage: (msg, authority, fallbackCarrier) =>
                 this.planOutgoingMessage(msg, toRtcOutgoingPlanStage(authority, fallbackCarrier)),
             planDequeuedMessage: (msg) => this.planOutgoingMessage(msg, 'dequeue'),
             planWaitingMessage: (msg) => this.planOutgoingMessage(msg, 'waiting'),
-            isQueuedCopyCarried: ({ forwarding }, { receiptNextHopPeerIds }) => {
-                const hopPeerId = forwarding?.nextHopPeerIds?.[0];
-                return hopPeerId !== undefined && receiptNextHopPeerIds?.includes(hopPeerId) === true &&
-                    this.connectionService.readPeer(hopPeerId)?.channel?.readHealth().readyState === 'open';
+            hopChannels: {
+                toHopPeerId: ({ forwarding }) => forwarding?.nextHopPeerIds?.[0],
+                isChannelOpen: (peerId) => this.isChannelOpen(peerId)
             },
             signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
             afterDequeueAdmission: undefined,

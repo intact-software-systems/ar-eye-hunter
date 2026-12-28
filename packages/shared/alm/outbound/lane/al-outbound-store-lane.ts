@@ -907,7 +907,8 @@ function createALOutboundLaneAdmissions<TPrepared>(
             dispatchAdmission,
             planOutgoingMessage: runtime.planOutgoingMessage,
             planRepairMessage: runtime.planRepairMessage,
-            isQueuedCopyCarried: runtime.isQueuedCopyCarried,
+            clock: runtime.clock,
+            hopChannels: runtime.hopChannels,
             relayForward: runtime.relayForward,
             hopPeerIds: runtime.hopPeerIds,
             settlements
@@ -928,7 +929,7 @@ function createALOutboundLaneRepairAdmission<TPrepared>(
         clock: runtime.clock,
         planOutgoingMessage: runtime.planOutgoingMessage,
         planWaitingMessage: runtime.planWaitingMessage,
-        isQueuedCopyCarried: runtime.isQueuedCopyCarried,
+        hopChannels: runtime.hopChannels,
         planRepairMessage: runtime.planRepairMessage,
         hopPeerIds: runtime.hopPeerIds,
         relayPeerId: runtime.relayForward?.peerId,

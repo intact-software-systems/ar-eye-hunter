@@ -1,16 +1,13 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALOutboundAdmissionStore, ALOutboundRepairReadDto } from '../admission/al-outbound-admission-store.ts';
-import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
+import type { ALOutboundDispatchPlan, ALOutboundMessageRuntime } from '../al-outbound-message-runtime.ts';
 import {
     computeALOutboundAttemptDeadline,
     computeALOutboundRecipientDeadline,
     type ALOutboundAttemptDeadline
 } from './compute-al-outbound-attempt-deadline.ts';
-import {
-    readALOutboundRecipientWaits,
-    type ReadALOutboundRecipientWaitsInput
-} from './read-al-outbound-recipient-waits.ts';
+import { readALOutboundRecipientWaits } from './read-al-outbound-recipient-waits.ts';
 import { readALOutboundSendAttemptHeld } from './read-al-outbound-send-attempt-held.ts';
 import { readALOutboundWaitingAttempt } from './read-al-outbound-waiting-attempt.ts';
 
@@ -19,34 +16,36 @@ export interface ReadALOutboundReceiptDeadlineInput<TPrepared> {
     readonly read: ALOutboundRepairReadDto<TPrepared>;
     readonly pending: ALOutboundPendingAckSnapshot;
     readonly nowMs: number;
-    readonly isQueuedCopyCarried: ReadALOutboundRecipientWaitsInput<TPrepared>['isQueuedCopyCarried'];
+    readonly hopChannels: ALOutboundMessageRuntime.HopChannels<TPrepared> | undefined;
     /** How a first dispatch no carrier could take yet planned the message; undefined where none waits so. */
     readonly planWaitingMessage: ((msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>) | undefined;
 }
 
 /**
- * What the receipt's deadline does. Once a copy left for a recipient still owed, or waits for one at an open
- * channel, each recipient's wait decides (`computeALOutboundRecipientDeadline`). Otherwise, one that has charged nothing waits while every copy of the dispatch that opened
- * it is still queued: the copies the message is planned with now, or those of a dispatch that waited for its
- * carrier. Copies that waited so start the receipt's first window when the first of them leaves.
+ * What the receipt's deadline does. One that has charged nothing waits while every copy of the dispatch that opened it is
+ * still queued, those the message is planned with now. Once a copy left for a recipient still owed, or waits for one at an
+ * open channel, each recipient's own wait decides (`computeALOutboundRecipientDeadline`). Otherwise the copies of a
+ * dispatch that waited for its carrier count too, and start the receipt's first window when the first of them leaves.
  */
 export async function readALOutboundReceiptDeadline<TPrepared>(
     admissionStore: Pick<ALOutboundAdmissionStore<TPrepared>, 'namespace' | 'readWork' | 'readWorkSnapshot'>,
     input: ReadALOutboundReceiptDeadlineInput<TPrepared>
 ): Promise<ALOutboundAttemptDeadline> {
     const { read, pending, nowMs } = input;
-    const waits = await readALOutboundRecipientWaits(admissionStore, input);
-    if (waits !== undefined && !waits.every(({ kind }) => kind === 'stranded' || kind === 'uncopied')) {
+    const toDeadline = (held: boolean) => computeALOutboundAttemptDeadline({ budget: pending, held, nowMs });
+    const attempt = pending.attempts === 0 && pending.firstAttempt !== null && read.plan !== undefined
+        ? { ...pending.firstAttempt, msgId: pending.msgId }
+        : undefined;
+    const preparedMessages = read.plan?.preparedMessages ?? [];
+    if (attempt && await readALOutboundSendAttemptHeld(admissionStore, { ...attempt, preparedMessages })) {
+        return toDeadline(true);
+    }
+    const waits = (await readALOutboundRecipientWaits(admissionStore, input))?.waits ?? [];
+    if (waits.some(({ kind }) => kind !== 'uncopied')) {
         return computeALOutboundRecipientDeadline({ budget: pending, waits, nowMs });
     }
-    const toDeadline = (held: boolean) => computeALOutboundAttemptDeadline({ budget: pending, held, nowMs });
-    if (pending.attempts !== 0 || pending.firstAttempt === null || read.plan === undefined) {
+    if (attempt === undefined) {
         return toDeadline(false);
-    }
-    const attempt = { ...pending.firstAttempt, msgId: pending.msgId };
-    const { preparedMessages } = read.plan;
-    if (await readALOutboundSendAttemptHeld(admissionStore, { ...attempt, preparedMessages })) {
-        return toDeadline(true);
     }
     const plan = input.planWaitingMessage?.(input.msg);
     const waiting = plan === undefined ? undefined : await readALOutboundWaitingAttempt(admissionStore, {

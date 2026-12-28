@@ -52,8 +52,9 @@ interface TwoChannelFixture {
 interface TwoChannelTransport {
     readonly frames: (readonly [string, number])[];
     fullPeerIds: readonly string[];
-    /** The players the message is no longer routed to, or whose channel closed. */
-    goneHopPeerIds: readonly string[];
+    closedPeerIds: readonly string[];
+    /** The next hops each player is reached through now; a player's own channel where it names none. */
+    hopsByPlayer: Readonly<Record<string, readonly string[]>>;
 }
 
 describe('a receipted send while one player\'s channel is full', () => {
@@ -160,16 +161,58 @@ describe('a receipted send while one player\'s channel is full', () => {
     );
 
     it.each(STORES)(
-        'on %s, a copy whose hop is gone keeps nothing waiting: the player is retried and charged as before',
+        'on %s, a copy whose channel closed keeps nothing waiting: the player is retried and charged as before',
         async (store) => {
             const fixture = await createTwoChannelFixture(store, ['peer-2']);
             await advanceTo(fixture, 100);
             await confirm(fixture, 'peer-1');
             await advanceTo(fixture, 5_000);
             expect(await readAttempts(fixture)).toBe(0);
-            fixture.transport.goneHopPeerIds = ['peer-2'];
+            fixture.transport.closedPeerIds = ['peer-2'];
             await advanceTo(fixture, 15_000);
             expect(terminalFactsOf(fixture)).toEqual([['receipt-exhausted', 'budget']]);
+        }
+    );
+
+    it.each(STORES)(
+        'on %s, a second player whose channel is closed charges nothing while no copy at all has left',
+        async (store) => {
+            const fixture = await createTwoChannelFixture(store, PEER_IDS);
+            fixture.transport.closedPeerIds = ['peer-2'];
+            await advanceTo(fixture, 9_000);
+            expect(framesTo(fixture, 'peer-1')).toEqual([]);
+            expect(await readAttempts(fixture)).toBe(0);
+            fixture.transport.fullPeerIds = ['peer-2'];
+            await advanceTo(fixture, 9_100);
+            expect(framesTo(fixture, 'peer-1')).toHaveLength(1);
+            await advanceTo(fixture, 13_500);
+            expect(framesTo(fixture, 'peer-1').length).toBeGreaterThan(1);
+        }
+    );
+
+    it.each(STORES)(
+        'on %s, a copy at a full hop does not hold back the retry over a hop the player is now reached through too',
+        async (store) => {
+            const fixture = await createTwoChannelFixture(store, ['peer-2']);
+            await advanceTo(fixture, 100);
+            await confirm(fixture, 'peer-1');
+            await advanceTo(fixture, 5_000);
+            fixture.transport.hopsByPlayer = { 'peer-2': ['peer-2', 'relay'] };
+            await advanceTo(fixture, 7_100);
+            expect(framesTo(fixture, 'relay')).toHaveLength(1);
+            expect(await readQueuedPeerIds(fixture)).toEqual(['peer-2']);
+        }
+    );
+
+    it.each(STORES)(
+        'on %s, a retry for one player sends nothing to another whose copy left a moment ago',
+        async (store) => {
+            const fixture = await createTwoChannelFixture(store, ['peer-2']);
+            await advanceTo(fixture, 3_850);
+            fixture.transport.fullPeerIds = [];
+            await advanceTo(fixture, 4_500);
+            expect(framesTo(fixture, 'peer-1').map(([, atMs]) => atMs)).toHaveLength(3);
+            expect(framesTo(fixture, 'peer-2')).toHaveLength(1);
         }
     );
 });
@@ -179,7 +222,7 @@ async function createTwoChannelFixture(
     fullPeerIds: readonly string[]
 ): Promise<TwoChannelFixture> {
     const reopenable = createReopenableOutboundTestStores(store, NAMESPACE);
-    const transport: TwoChannelTransport = { frames: [], fullPeerIds, goneHopPeerIds: [] };
+    const transport: TwoChannelTransport = { frames: [], fullPeerIds, closedPeerIds: [], hopsByPlayer: {} };
     const settlements: ALDeliverySettlement[] = [];
     const fixture: TwoChannelFixture = {
         runtime: createOutboundTimelineRuntime(reopenable.stores, settlements, toSender(transport)),
@@ -197,15 +240,18 @@ async function createTwoChannelFixture(
 function toSender(transport: TwoChannelTransport): OutboundTimelineSender {
     return {
         planOutgoingMessage: (msg) => ({
-            ...toCopies(msg, 'first-send', PEER_IDS),
+            ...toCopies(transport, msg, 'first-send', PEER_IDS),
             ackTracking: RECEIPT_TRACKING,
             repairTracking: { enabled: true, algo: 'retransmit', maxAttempts: 4 }
         }),
         planRepairMessage: async (msg, request) => ({
             ...toOutboundTimelineRepairPlan({ msg, request, tracking: RECEIPT_TRACKING, copy: {} }),
-            ...toCopies(msg, 'receipt-retry', PEER_IDS.filter((peerId) => !request.confirmedPeerIds.includes(peerId)))
+            ...toCopies(transport, msg, 'receipt-retry', PEER_IDS.filter((peerId) => !request.confirmedPeerIds.includes(peerId)))
         }),
-        isQueuedCopyCarried: ({ toPeerId }) => !transport.goneHopPeerIds.includes(toPeerId!),
+        hopChannels: {
+            toHopPeerId: ({ toPeerId }) => toPeerId,
+            isChannelOpen: (peerId) => !transport.closedPeerIds.includes(peerId)
+        },
         sendPreparedMessage: async (prepared): Promise<ALOutboundPreparedSendResult> => {
             if (transport.fullPeerIds.includes(prepared.toPeerId!)) {
                 return { status: 'not-ready', submissionAttempted: false, retryAfterMs: 50 };
@@ -217,16 +263,18 @@ function toSender(transport: TwoChannelTransport): OutboundTimelineSender {
 }
 
 function toCopies(
+    { hopsByPlayer }: TwoChannelTransport,
     msg: ALMessage,
     cause: string,
     peerIds: readonly string[]
 ): ALOutboundDispatchPlan<OutboundTestPayload> {
+    const hops = peerIds.flatMap((peerId) => (hopsByPlayer[peerId] ?? [peerId]).map((toPeerId) => ({ toPeerId, peerId })));
     return {
         msg,
         dropReasonCode: undefined,
         lane: 'durable',
-        preparedMessages: peerIds.map((toPeerId) => ({ kind: 'send', msgId: msg.id.msgId, cause, toPeerId })),
-        servedRecipientPeerIds: peerIds.map((peerId) => [peerId])
+        preparedMessages: hops.map(({ toPeerId }) => ({ kind: 'send', msgId: msg.id.msgId, cause, toPeerId })),
+        servedRecipientPeerIds: hops.map(({ peerId }) => [peerId])
     };
 }
 

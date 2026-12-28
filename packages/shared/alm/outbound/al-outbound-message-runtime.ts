@@ -648,6 +648,15 @@ export namespace ALOutboundMessageRuntime {
         nowMs(): number;
     }
 
+    /**
+     * The channel each next hop has of its own. A queued copy whose channel is open leaves by itself, only later: it
+     * keeps its receipt waiting, uncharged.
+     */
+    export interface HopChannels<TPrepared> {
+        toHopPeerId(prepared: TPrepared): string | undefined;
+        isChannelOpen(hopPeerId: string): boolean;
+    }
+
     export interface Resources<TPrepared> {
         /** The durable pair, and the only one of a runtime without `volatileStores`. */
         readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;
@@ -733,12 +742,8 @@ export namespace ALOutboundMessageRuntime {
          * them whether they all still wait. Absent for a carrier whose copies do not state which channels were open.
          */
         readonly planWaitingMessage?: (msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>;
-        /**
-         * Whether a queued copy still leaves by itself: its hop's channel is open, only full, and the message's plan now
-         * goes through that hop. Such a copy keeps its receipt waiting, uncharged. Absent for a carrier with one channel
-         * for every copy.
-         */
-        readonly isQueuedCopyCarried?: (prepared: TPrepared, plan: ALOutboundDispatchPlan<TPrepared>) => boolean;
+        /** Absent for a carrier with one channel for every copy. */
+        readonly hopChannels?: HopChannels<TPrepared>;
         /**
          * Signs a first admission's frame after its read stamped it, once: every later stage resends the stored signed
          * canonical. Left: why it could not, which drops the frame `unsupported`. Absent (WS client and server), the
