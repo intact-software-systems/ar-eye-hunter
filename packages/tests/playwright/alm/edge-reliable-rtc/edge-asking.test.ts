@@ -83,6 +83,18 @@ describe('a receiver that asks', () => {
         expect(receiver.takeDueAsks(10_000)).toEqual([]);
     });
 
+    it('says in each later confirmation that it still misses it, as the ask may be lost', () => {
+        const receiver = createReceiver();
+        receiver.acceptFrame(toStamp(1), undefined, 0);
+        receiver.acceptFrame(toStamp(3), undefined, 0);
+        receiver.takeDueAsks(GAP_WAIT_MS);
+        receiver.acceptFrame(toStamp(4), undefined, 1_000);
+        expect(receiver.takeDueConfirmations(SLOW_MS)).toMatchObject([{ ranges: [[1, 1], [3, 4]], asks: true }]);
+
+        receiver.acceptFrame(toStamp(2, { isResend: true }), undefined, 3_000);
+        expect(receiver.takeDueConfirmations(3_000 + FAST_MS)[0]).not.toHaveProperty('asks');
+    });
+
     it('does not ask when the missing position was only late', () => {
         const receiver = createReceiver();
         receiver.acceptFrame(toStamp(1), undefined, 0);
@@ -134,6 +146,30 @@ describe('a sender that is asked', () => {
         sender.acceptConfirmation('c', { ranges: [[1, 1], [3, 3]], asks: true }, 200);
 
         expect(sender.takeDueWork(STAYS, 1_000).resends).toEqual([]);
+    });
+
+    it('takes no position above the last one stated for missing, whose copy is still under way', () => {
+        const sender = createSender(4);
+        sender.acceptConfirmation('b', { ranges: [[1, 1], [3, 3]], asks: true }, 200);
+
+        expect(toSent(sender.takeDueWork(STAYS, 250).resends)).toEqual([[2, 'b']]);
+    });
+
+    it('leaves a message to the server once the server has it', () => {
+        const sender = createSender(2, { ...POLICY, maxResends: 0 });
+        sender.takeDueWork(STAYS, SLOW_MS + 500);
+        sender.acceptConfirmation('b', { ranges: [[2, 2]], asks: true }, SLOW_MS + 510);
+
+        expect(sender.takeDueWork(STAYS, SLOW_MS + 600).resends).toEqual([]);
+    });
+
+    it('answers again soon when RTC refused the answer', () => {
+        const sender = createSender(2);
+        sender.acceptConfirmation('b', { ranges: [[2, 2]], asks: true }, 200);
+        const [answer] = sender.takeDueWork(STAYS, 250).resends;
+        sender.acceptAnswerRefusal(answer!, 260);
+
+        expect(toSent(sender.takeDueWork(STAYS, 260 + 250).resends)).toEqual([[1, 'b']]);
     });
 
     it('answers the same recipient once, and leaves the rest to the timer', () => {

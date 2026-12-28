@@ -32,6 +32,7 @@ interface TrialPlayer {
     readonly channel: EdgeReliableRoomChannel<{ readonly text: string; }>;
     readonly given: { readonly text: string; readonly way: EdgeTrialArrivalWay; readonly atMs: number; }[];
     readonly ends: (EdgeSendEnd & { readonly atMs: number; })[];
+    readonly resentTo: (readonly string[])[];
 }
 
 /**
@@ -62,7 +63,7 @@ class TestRoom {
     open(name: string): TrialPlayer {
         const stay = Number(this.stays.get(name) ?? 0) + 1;
         this.stays.set(name, String(stay));
-        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [] };
+        const player: Omit<TrialPlayer, 'channel'> = { given: [], ends: [], resentTo: [] };
         const channel = new EdgeReliableRoomChannel<{ readonly text: string; }>({
             messages: { room: ({ typeId }: { readonly typeId: string; }) => this.createLane(name, typeId) } as unknown as typeof rallar.messages,
             queueEngine: this.createEngine(name) as InboxOutboxEngine,
@@ -72,7 +73,7 @@ class TestRoom {
             readRoomStays: () => new Map(this.knowsRoom ? this.stays : []),
             deliver: ({ text }, way) => player.given.push({ text, way, atMs: this.nowMs }),
             reportEnd: (end) => player.ends.push({ ...end, atMs: this.nowMs }),
-            reportResend: () => undefined,
+            reportResend: (_message, recipients) => player.resentTo.push(recipients),
             reportWorkDelay: () => undefined,
             observeFrame: () => undefined,
             reportFailure: (error) => {
@@ -395,9 +396,26 @@ describe('a reliable room message whose receivers ask', () => {
         expect(toTexts(b)).toEqual(['one first-copy', 'two first-copy', 'three first-copy']);
         expect(toTexts(c)).toEqual(['one first-copy', 'three first-copy', 'two resend']);
         expect(c.given[2]!.atMs).toBeLessThan(700);
+        expect(a.resentTo).toEqual([['c']]);
         expect(a.ends.map(({ state }) => state)).toEqual(['acknowledged', 'acknowledged', 'acknowledged']);
         expect(room.toCopies('rtc').filter((copy) => copy.startsWith('a>c'))).toHaveLength(4);
         expect(room.toCopies('ws')).toEqual([]);
+    });
+
+    it('comes again after a gap that a copy from the server showed', async () => {
+        const room = new TestRoom(ASKING);
+        const { a, c } = openThree(room);
+        a.channel.send({ ...HELLO, payload: { text: 'one' } });
+        await room.runUntil(200);
+        room.arrives = ({ to }) => to !== 'c';
+        a.channel.send({ ...HELLO, payload: { text: 'two' } });
+        await room.runUntil(400);
+        room.arrives = () => true;
+        room.refuses = (carrier, from) => carrier === 'rtc' && from === 'a' && room.nowMs < 410;
+        a.channel.send({ ...HELLO, payload: { text: 'three' } });
+        await room.runUntil(700);
+
+        expect(toTexts(c)).toEqual(['one first-copy', 'three ws', 'two resend']);
     });
 
     it('comes again by the timer when it was the last one', async () => {

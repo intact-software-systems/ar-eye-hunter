@@ -111,7 +111,7 @@ export class SimulatedRoom {
     /** Sessions that no churn closes. */
     private keptSessionIds: readonly string[] = [];
     private peakMemoryBytes = 0;
-    /** A player who comes later sends nothing and is sent nothing, so the run does without it. */
+    /** A player who is in only after this sent nothing, so the run does without it, as with one that left at once. */
     private isSendingOver = false;
     /** Those that a running room waits for. */
     private readonly entering = new Set<OpenedPage>();

@@ -150,7 +150,7 @@ export class EdgeReceiverStreams {
     takeDueAsks(nowMs: number): readonly EdgeConfirmation[] {
         return this.takeDueGaps(nowMs).map((stream) => {
             this.unconfirmed.delete(toStreamKey(stream));
-            return { ...this.toConfirmation(stream, nowMs), asks: true };
+            return this.toConfirmation({ ...stream, gapDueAtMs: undefined }, nowMs);
         });
     }
 
@@ -206,7 +206,12 @@ export class EdgeReceiverStreams {
                 senderId,
                 stream,
                 ranges,
-                latest: { position: held.lastPosition, heldMs: nowMs - held.lastHeardAtMs }
+                latest: { position: held.lastPosition, heldMs: nowMs - held.lastHeardAtMs },
+                // Of a gap whose wait is over, again and again: the first ask may be lost.
+                ...(held.gapDueAtMs === undefined &&
+                        hasPositionGap(ranges, Math.max(held.lowestOpenPosition, held.firstPosition))
+                    ? { asks: true }
+                    : {})
             };
     }
 

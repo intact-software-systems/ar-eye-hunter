@@ -24,6 +24,7 @@ import type { EdgeRelayCachePolicy } from '../ledger/edge-relay-cache.ts';
 import {
     EdgeSenderStream,
     type EdgeOpenMessage,
+    type EdgeResend,
     type EdgeRoomStays,
     type EdgeSendEnd,
     type EdgeSenderPolicy,
@@ -71,7 +72,7 @@ export namespace EdgeReliableRoomChannel {
         readonly readRoomStays: () => EdgeRoomStays;
         readonly deliver: (payload: TPayload, way: EdgeTrialArrivalWay) => void;
         readonly reportEnd: (end: EdgeSendEnd) => void;
-        readonly reportResend: (message: EdgeOpenMessage<TPayload>) => void;
+        readonly reportResend: (message: EdgeOpenMessage<TPayload>, recipients: readonly string[]) => void;
         /** How long after its due time the shared engine ran the ledger's work. */
         readonly reportWorkDelay: (delayMs: number) => void;
         /** Each frame's handle, so the page can count what the carrier refused. */
@@ -130,6 +131,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
             if (this.receiver.acceptServerCopy(stamp, this.dependencies.nowMs()) === 'first') {
                 this.dependencies.deliver(payload, 'ws');
             }
+            this.wakeAtEarliestDue();
         });
         this.exchange?.start();
         this.confirmations.onRtc((frame, message) => this.acceptConfirmations(frame, message.senderId));
@@ -208,13 +210,13 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
         const stays = this.dependencies.readRoomStays();
         const { resends, handOvers, ends } = this.sender.takeDueWork(stays, nowMs);
         ends.forEach(this.dependencies.reportEnd);
-        for (const { message, recipients, isAnswer } of resends) {
+        for (const resend of resends) {
+            const { message } = resend;
             // A page that left has no route, and its refusal would only ask for the next try.
-            const present = recipients.filter((recipient) => stays.size === 0 || stays.has(recipient));
+            const present = resend.recipients.filter((recipient) => stays.size === 0 || stays.has(recipient));
             if (present.length > 0) {
-                this.dependencies.reportResend(message);
-                const sent = this.sendCopy(message, present);
-                void (isAnswer ? undefined : this.followCopy(message, sent));
+                this.dependencies.reportResend(message, present);
+                void this.followCopy(message, this.sendCopy(message, present), resend);
             }
         }
         handOvers.forEach((message) => this.sendToServer(message));
@@ -288,13 +290,19 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     /** Tells the ledger when RTC refuses the copy. */
     private async followCopy(
         message: EdgeOpenMessage<TPayload>,
-        sent: Promise<RallarMessageHandle | undefined>
+        sent: Promise<RallarMessageHandle | undefined>,
+        resend?: EdgeResend<TPayload>
     ): Promise<void> {
         const handle = await sent;
         await handle?.wait({ timeoutMs: this.readRemainingMs(message) });
         const state = handle?.lifecycle().state ?? 'failed';
         if (state === 'rejected' || state === 'failed') {
-            this.sender.acceptRefusal(message.position, message.copies, this.dependencies.nowMs());
+            if (resend?.isAnswer) {
+                this.sender.acceptAnswerRefusal(resend, this.dependencies.nowMs());
+            }
+            else {
+                this.sender.acceptRefusal(message.position, message.copies, this.dependencies.nowMs());
+            }
             this.wakeAtEarliestDue();
         }
     }

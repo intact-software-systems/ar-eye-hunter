@@ -148,7 +148,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.missing = missing;
                 }
             },
-            reportResend: ({ payload: { key }, owed }) => resends.push({ key, atMs: Date.now(), owed: [...owed] }),
+            reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,

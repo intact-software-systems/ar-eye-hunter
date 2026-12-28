@@ -211,6 +211,20 @@ export class EdgeSenderStream<TPayload> {
         });
     }
 
+    /** RTC did not take an answer: the ask counts anew, and is answered soon. */
+    acceptAnswerRefusal({ message: { position }, recipients }: EdgeResend<TPayload>, nowMs: number): void {
+        const message = this.open.get(position);
+        if (message === undefined) {
+            return;
+        }
+        const answeredAtMs = new Map(
+            [...message.answeredAtMs].filter(([recipient]) => !recipients.includes(recipient))
+        );
+        this.open.set(position, { ...message, answeredAtMs });
+        this.askersByPosition.set(position, new Set([...this.askersByPosition.get(position) ?? [], ...recipients]));
+        this.answerAtMs ??= nowMs + (this.policy.refusedRetryMs ?? 0);
+    }
+
     /** Takes the work due by `nowMs`: each due message is sent again, handed over, or ended. */
     takeDueWork(stays: EdgeRoomStays, nowMs: number): EdgeDueWork<TPayload> {
         const work = {
