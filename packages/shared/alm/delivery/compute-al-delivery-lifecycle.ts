@@ -14,6 +14,7 @@ import {
     type ALDeliveryState,
     type ALDeliveryUnroutableReason
 } from './al-delivery-lifecycle.ts';
+import { resolveALConfirmedBeforeHandOver } from './resolve-al-confirmed-before-hand-over.ts';
 
 type ALDeliveryAdmissionSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'admission'; }>>;
 type ALDeliveryAttemptStartedSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'attempt-started'; }>>;
@@ -246,6 +247,17 @@ function toReceiptExhaustedLifecycle(
 ): ALDeliveryLifecycle {
     const failed = toFailureLifecycle(previous, toReceiptExhaustedFailure(settlement), settlement.detail);
     const hopReceipt = !isALLogicalReceiptMode(settlement.mode);
+    const expectedPeerIds = [
+        ...settlement.confirmedPeerIds,
+        ...settlement.unconfirmedPeerIds,
+        ...settlement.refusedPeerIds,
+        ...settlement.outsideAudiencePeerIds
+    ];
+    // A server that never answered the handed-over copy names nobody, so what the left carrier knew stands.
+    if (!hopReceipt && failed.evidence.carrierFallback !== undefined && expectedPeerIds.length === 0) {
+        return { ...failed, evidence: { ...failed.evidence, receiptMode: settlement.mode } };
+    }
+    const confirmedBefore = resolveALConfirmedBeforeHandOver(failed.evidence, settlement.mode, expectedPeerIds);
     return {
         ...failed,
         evidence: {
@@ -257,13 +269,8 @@ function toReceiptExhaustedLifecycle(
             unconfirmedHopPeerIds: hopReceipt
                 ? [...settlement.unconfirmedPeerIds]
                 : failed.evidence.unconfirmedHopPeerIds,
-            expectedRecipientPeerIds: [
-                ...settlement.confirmedPeerIds,
-                ...settlement.unconfirmedPeerIds,
-                ...settlement.refusedPeerIds,
-                ...settlement.outsideAudiencePeerIds
-            ],
-            confirmedRecipientPeerIds: [...settlement.confirmedPeerIds],
+            expectedRecipientPeerIds: [...confirmedBefore, ...expectedPeerIds],
+            confirmedRecipientPeerIds: [...confirmedBefore, ...settlement.confirmedPeerIds],
             unconfirmedRecipientPeerIds: [...settlement.unconfirmedPeerIds],
             refusedRecipientPeerIds: [...settlement.refusedPeerIds],
             outsideAudienceRecipientPeerIds: [...settlement.outsideAudiencePeerIds]
@@ -547,13 +554,18 @@ function toAcknowledgementEvidence(
     evidence: ALDeliveryEvidence,
     settlement: ALDeliveryAcknowledgementSettlement
 ): ALDeliveryEvidence {
+    const confirmedBefore = resolveALConfirmedBeforeHandOver(
+        evidence,
+        settlement.mode,
+        settlement.expectedRecipientPeerIds
+    );
     return {
         ...evidence,
         receiptMode: settlement.mode,
         confirmedHopPeerIds: [...settlement.confirmedHopPeerIds],
         unconfirmedHopPeerIds: [...settlement.unconfirmedHopPeerIds],
-        expectedRecipientPeerIds: [...settlement.expectedRecipientPeerIds],
-        confirmedRecipientPeerIds: [...settlement.confirmedRecipientPeerIds],
+        expectedRecipientPeerIds: [...confirmedBefore, ...settlement.expectedRecipientPeerIds],
+        confirmedRecipientPeerIds: [...confirmedBefore, ...settlement.confirmedRecipientPeerIds],
         unconfirmedRecipientPeerIds: [...settlement.unconfirmedRecipientPeerIds],
         refusedRecipientPeerIds: [...settlement.refusedRecipientPeerIds],
         outsideAudienceRecipientPeerIds: [...settlement.outsideAudienceRecipientPeerIds]

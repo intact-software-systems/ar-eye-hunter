@@ -160,6 +160,9 @@ needing a ruling:
   `supersedenceKey` arrive, the newest always arriving; a first-hop wait ending one retry early,
   which its sender is told (measured on 2026-12-23: it can lose a message in a
   narrow case; ruled a stated limit, D1222).
+- Added on 2026-12-28 with #1473 (D1440): a page that stays open over a restart that changed a topic from live to stored. By its text nothing is lost or
+  repeated, and the sender can read `expired` where `acknowledged` was right; read by the session of #1309 as needing no ruling. The other entry of
+  #1473, a page that confirms and closes before its application has the message, is ruled: "Accept it as a limit".
 - Needs a ruling (22; 23 since #1240 split the late gap renewal from the repair budget), in the twelve questions below.
   Fifteen are ruled limits since 2026-12-22 (D1160, D1172). R7 (question 4) is one too, since D1179, R18 (question 3) since D1180, and of question 1 the hold (D1173), its other
   entry being closed (D1174). The other four are D1126's (question 6); the note after the table says where each stands.

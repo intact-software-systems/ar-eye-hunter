@@ -79,6 +79,7 @@ function createGrantedDispatchFixture(): GrantedDispatchFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return { dispatch, deliveries, context, admitted };
