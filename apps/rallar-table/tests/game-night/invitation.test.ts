@@ -3,7 +3,9 @@ import { expect, it } from 'vitest';
 import {
     readGameNightInvitation,
     readInvitation,
-    toGameNightLink
+    readPairingSecret,
+    toGameNightLink,
+    toPairingLink
 } from '../../src/read-invitation.ts';
 
 const base = new URL('https://table.test/play/');
@@ -15,6 +17,16 @@ it('shares only the scoped lobby and participant secret in the fragment', () => 
     expect(toGameNightLink({ lobby, invitationSecret }, base)).toBe(link);
     expect(readGameNightInvitation(link, base)).toEqual({ lobby, invitationSecret });
     expect(readInvitation(link, base)).toBeUndefined();
+});
+
+it('pairs only from the scoped fragment, separately from a Game Night link', () => {
+    const pair = toPairingLink(invitationSecret, base);
+    expect(new URL(pair).search).toBe('');
+    expect(readPairingSecret(pair, base)).toEqual(invitationSecret);
+    expect(readGameNightInvitation(pair, base)).toBeUndefined();
+    for (const invalid of [link, pair.replace('default', 'other'), pair.replace('table.test', 'elsewhere.test'), pair + '&pair=other', pair.slice(0, -1)]) {
+        expect(readPairingSecret(invalid, base)).toBeUndefined();
+    }
 });
 
 it('rejects malformed, ambiguous, foreign and wrongly scoped invitations', () => {

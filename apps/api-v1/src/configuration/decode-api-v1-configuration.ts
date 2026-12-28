@@ -454,7 +454,8 @@ function decodeStateApi(
         rateLimits: {
             windowMs: decoder.integer('stateApi.rateLimits.windowMs', 1),
             request: decoder.replicaLimitShare('stateApi.rateLimits.request', 1),
-            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1)
+            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1),
+            refusedLogin: decoder.replicaLimitShare('stateApi.rateLimits.refusedLogin', 1)
         },
         circuitBreaker: decodeCircuitBreaker(decoder, 'stateApi.circuitBreaker')
     };

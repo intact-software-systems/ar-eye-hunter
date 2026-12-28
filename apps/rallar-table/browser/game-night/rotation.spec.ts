@@ -9,6 +9,7 @@ import {
     admit,
     copyInvitation,
     createGameNight,
+    finishCheckers,
     releaseTable,
     replayEventRequest,
     takeSeat
@@ -49,13 +50,7 @@ test('two queued watchers recover a lost move acknowledgement and rotate back af
         await expect(watcher.getByRole('button', { name: 'd4 red' })).toBeDisabled();
         await expect(watcher.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['c3–d4']);
     }
-    const continuation =
-        'f6-e5 d4-f6 e7-g5 g3-h4 d8-e7 h4-f6-d8 g7-f6 b2-c3 d6-e5 a3-b4 e5-f4 e3-g5-e7 f8-d6 b4-a5 d6-e5 c1-b2 b6-c5 d8-b6-d4-f6 h6-g5 f6-h4 h8-g7 c3-d4 a7-b6 a5-c7 b8-d6 d2-c3 d6-e5 d4-f6-h8';
-    for (const [index, turn] of continuation.split(' ').entries()) {
-        await play(index % 2 ? bea : cam, turn.split('-'));
-    }
-    await expect(bea.getByText('You won')).toBeVisible();
-    await expect(cam.getByText('You lost')).toBeVisible();
+    await finishCheckers(bea, cam);
     await expect(bea.getByText(/host.*release.*Play next/i)).toBeVisible();
     await bea.getByRole('button', { name: 'Back to lobby' }).click();
     await expect(bea.getByRole('group', { name: 'Checkers board' })).toBeHidden();
