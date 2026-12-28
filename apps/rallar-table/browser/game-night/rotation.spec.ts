@@ -227,7 +227,8 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     test.setTimeout(180000);
     await createGameNight(page);
     const link = await copyInvitation(page);
-    const late = await browser.newPage();
+    const lateContext = await browser.newContext();
+    const late = await lateContext.newPage();
     const next = await browser.newPage();
     await admit(late, link, 'Bea');
     await admit(next, link, 'Cam');
@@ -257,5 +258,5 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await expect(returning.getByRole('button', { name: 'Leave queue' })).toBeVisible();
     await play(page, ['c3', 'd4']);
     await expect(next.getByRole('button', { name: 'd4 red' })).toBeVisible();
-    await Promise.all([next.close(), returning.close()]);
+    await Promise.all([next.close(), lateContext.close()]);
 });
