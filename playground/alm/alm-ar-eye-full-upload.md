@@ -3,12 +3,12 @@
 **Build neither** of the two changes tried here (D1439). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
 "Build and measure". This is the measurement. The code of the trial is not in the repository.
 
-- **Sending half as often while the upload is full** helps at 1.25 Mbit/s, gains nothing over today at 1.0, and at 0.75 it is about 42 points worse than today: 38 % of the director's position frames arrive within a second, not 81 %.
+- **Sending half as often while the upload is full** helps at 1.25 Mbit/s, gains nothing over today at 1.0, and at 0.75 it is about 43 points worse than today: 38 % of the director's position frames arrive within a second, not 81 %.
 - **Not sending the director's own position twice** was thought to be free. It is not: at 1.0 Mbit/s 48 % arrive in time, not 77 %, and a player who joins late sees the director 2.6 s after the other guest on average, today at once.
-- **This holds for pages that send at their full rate.** On a machine so busy that the pages send a fifth less, today's way fell to 32 % at 1.0 Mbit/s, and sending half as often, always, reached 95 %. See [How much the pages send decides](#how-much-the-pages-send-decides).
+- **This holds for pages that keep up.** On a machine over 90 % busy, where the pages send a fifth fewer frames, today's way fell to 32 % at 1.0 Mbit/s, and sending half as often, always, reached 95 %. See [On a busy machine the comparison turns](#on-a-busy-machine-the-comparison-turns).
 - **The lead for later:** an old position frame should not hold up a newer one. See [Where a frame waits](#where-a-frame-waits-on-paper-only).
 
-It follows way R of the comparison of the server path hold (#1413), which sends less on every network. The figures of every run are in [`alm-ar-eye-full-upload-values.csv`](alm-ar-eye-full-upload-values.csv).
+It follows #1413, a trial that is not merged: there a sender moves to the server path for a minute while a link is full, the "server path hold". Its way R changes AR Eye Hunter instead and sends half the position frames on every network. The figures of every run are in [`alm-ar-eye-full-upload-values.csv`](alm-ar-eye-full-upload-values.csv).
 
 ## What was built for the trial
 
@@ -51,7 +51,7 @@ In the trials of the built rule it did not start on a good network or when one o
 | F    | D, and frames every 200 ms only while the upload is full. This is what was on trial |
 
 **The bench** is the one of the server path hold: real pages, a simulated network that shares the director's upload between its peer links and its WebSocket, 50 ms each way, a queue of 1 s, a server that keeps its data in memory. All pages walk and shoot.
-Changed here: the pages do not paint and run at 19 frames a second, so that the machine is not the limit. Four players keep it about 78 % busy and five 97 %, so four is the largest room. The network has no loss and no jitter, so nothing in it is random and there is no seed to repeat; "five runs" are five repeats, all ways of one repeat in a row, in alternating order.
+Changed here: the pages do not paint and run at 19 frames a second, so that the machine is not the limit. Four players keep it about 78 % busy and five 97 %, so four is the largest room. The network has no loss beyond what its full queue drops, and no jitter, so nothing in it is random and there is no seed to repeat; "five runs" are five repeats, all ways of one repeat in a row, in alternating order.
 
 | Row   | Condition                                                         | Players | Ways       |
 | ----- | ----------------------------------------------------------------- | ------- | ---------- |
@@ -66,7 +66,7 @@ Changed here: the pages do not paint and run at 19 frames a second, so that the 
 | LARGE | No cap; a 60 kB message to every player every 10 s                | 3       | F          |
 | ROOM  | 2.3 Mbit/s, the same share of what the director offers as in U125 | 4       | A, D, F    |
 
-**What the pilots showed before these rules.** One uncounted run each, so the rules are not blind to them. The share of the director's frames that arrive within 1 s, and of the time with a position less than 1 s old:
+**What the pilots showed before these rules.** One uncounted run each, two for F at 1.0 Mbit/s, so the rules are not blind to them. The share of the director's frames that arrive within 1 s, and of the time with a position less than 1 s old:
 
 | Upload | A           | D           | R           | F                      |
 | ------ | ----------- | ----------- | ----------- | ---------------------- |
@@ -74,8 +74,10 @@ Changed here: the pages do not paint and run at 19 frames a second, so that the 
 | 1.0    |             | 56 and 55 % | 50 and 38 % | 68 and 61, 83 and 81 % |
 | 1.25   | 52 and 55 % | 55 and 45 % |             | 93 and 95 %            |
 
+An earlier pilot of F at 1.0 Mbit/s, 90 and 95 %, is left out: its players could not shoot, so the director sent less.
+
 At 0.75 Mbit/s F was worse than today. Probably today's way fills its links there so far that nearly everything goes to the server, and a director who sends less stays below that limit. That is why rule 3 compares F with A too.
-At half the frames the director still offers about 1.0 Mbit/s here, of which 0.45 are snapshots.
+At half the frames the director still offers about 1.0 Mbit/s here, of which 0.45 are snapshots, those on the game lane not included.
 
 **What is measured**
 
@@ -110,19 +112,20 @@ at 1.0 Mbit/s were known by then. Both rows run after the series, five repeats e
 
 ## Results
 
-**Neither part is to be built as it is.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 42 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
+**Neither part is to be built as it is.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 43 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
 
-165 counted runs, five per row and way, on 27 and 28 December 2026. None failed, none is void (busiest run 76 % on average). The tables can be recomputed from the values file, see [The values](#the-values). An independent check of the first 155 wrote its own scripts from the raw files and came to the same figures; where it found a row that proved nothing, the row was run again.
+165 runs on 27 and 28 December 2026: 160 counted, five per row and way, and the five of the first LARGE, void because they proved nothing. None failed, and none was over the limit of 85 % (busiest run 76 % on average). The tables can be recomputed from the values file, see [The values](#the-values).
+An independent check of the first 155 runs wrote its own scripts from the raw files and came to the same figures; where it found a row that proved nothing, the row was run again. LARGE2 and SHORT2 are such repeats, see [What the check found](#what-the-check-found).
 
 Means of five runs. "In time": arrived within 1 s. "Fresh": share of the time with a position of the director less than 1 s old. "Stands": share of the time in which the drawn director does not move on.
 
 | Row             | Way | Frames in time | Events in time | Fresh | Stands | New positions/s | Median age | Largest gap | Processor |
 | --------------- | --- | -------------- | -------------- | ----- | ------ | --------------- | ---------- | ----------- | --------- |
 | 0.75 Mbit/s     | A   | 81 %           | 77 %           | 72 %  | 16 %   | 10.5            | 622 ms     | 1.2 s       | 56 %      |
-|                 | D   | 80 %           | 77 %           | 74 %  | 22 %   | 7.8             | 311 ms     | 2.7 s       | 52 %      |
+|                 | D   | 80 %           | 77 %           | 74 %  | 21 %   | 7.8             | 311 ms     | 2.7 s       | 52 %      |
 |                 | R   | 42 %           | 38 %           | 29 %  | 62 %   | 2.1             | 817 ms     | 5.8 s       | 47 %      |
 |                 | F   | **38 %**       | **35 %**       | 26 %  | 65 %   | 1.9             | 835 ms     | 5.4 s       | 47 %      |
-| 1.0 Mbit/s      | A   | 77 %           | 73 %           | 76 %  | 12 %   | 11.1            | 390 ms     | 1.0 s       | 61 %      |
+| 1.0 Mbit/s      | A   | 77 %           | 72 %           | 76 %  | 12 %   | 11.1            | 390 ms     | 1.0 s       | 61 %      |
 |                 | D   | **48 %**       | **41 %**       | 42 %  | 46 %   | 4.8             | 663 ms     | 5.1 s       | 56 %      |
 |                 | R   | 74 %           | 67 %           | 62 %  | 46 %   | 3.7             | 618 ms     | 4.6 s       | 52 %      |
 |                 | F   | 76 %           | 73 %           | 67 %  | 44 %   | 3.8             | 636 ms     | 3.5 s       | 49 %      |
@@ -137,25 +140,25 @@ Means of five runs. "In time": arrived within 1 s. "Fresh": share of the time wi
 | 4 players, 2.3  | A   | 56 %           | 44 %           | 65 %  | 15 %   | 10.9            | 815 ms     | 3.5 s       | 71 %      |
 |                 | D   | 57 %           | 42 %           | 48 %  | 40 %   | 5.5             | 821 ms     | 5.4 s       | 70 %      |
 |                 | F   | 91 %           | 92 %           | 93 %  | 30 %   | 4.8             | 316 ms     | 2.2 s       | 64 %      |
-| 2 % packet loss | A   | 78 %           | 86 %           | 100 % | 11 %   | 11.4            | 145 ms     | 0.7 s       | 59 %      |
+| 2 % packet loss | A   | 78 %           | 86 %           | 100 % | 10 %   | 11.4            | 145 ms     | 0.7 s       | 59 %      |
 |                 | D   | 91 %           | 98 %           | 99 %  | 15 %   | 8.3             | 206 ms     | 1.0 s       | 58 %      |
 
 The other direction, shots and hits of the players to the director, was 97 to 100 % in time in every row. Only the director's upload was capped, so nothing put that direction under strain.
 
 ### The rules
 
-| Rule                             | Verdict           | What decided it                                                                                                                                                               |
-| -------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Gain of F over D              | Passed            | Frames in time and fresh: +29 ± 12 and +25 ± 17 at 1.0, +40 ± 8 and +52 ± 9 at 1.25                                                                                           |
-| 2. No start without need         | Passed            | Never slow in GOOD, GONE, STALL and the repeated LARGE2, five runs each                                                                                                       |
-| 3. No harm                       | **Failed**        | At 0.75 Mbit/s: frames -42 ± 13 against D and -43 ± 10 against A, events -42 against both                                                                                     |
-| 4. It ends                       | Passed            | BACK: full pace 4 to 10 s after the upload was free, five of five. SHORT started in 3 of 5 runs, end not recorded; SHORT2 in 1 of 5, and ended 61 s after the upload was free |
-| 5. The double send (D against A) | **Failed**        | At 1.0 Mbit/s frames -30 ± 7, events -31 ± 9, fresh -34 ± 9; at 1.25 events -11 ± 25, fresh -19 ± 15; with four players fresh -17 ± 23                                        |
-| 6. Simple wins                   | R not recommended | On average it is within 5 points of F or better at every cap, but on a good network the director stands still 14 % of the time, today 0 %                                     |
-| JOIN                             | **D harmful**     | A newcomer sees the director 2.6 s after the other guest on average (0.6 to 3.9 s), today 0.03 s                                                                              |
-| LOSS                             | Passed, narrowly  | D has more frames and events in time (+13 and +12), but the director stands 4.6 ± 1.5 points more                                                                             |
+| Rule                             | Verdict           | What decided it                                                                                                                                                                                   |
+| -------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Gain of F over D              | Passed            | Frames in time and fresh: +29 ± 12 and +25 ± 17 at 1.0, +40 ± 8 and +52 ± 9 at 1.25                                                                                                               |
+| 2. No start without need         | Passed            | Never slow in GOOD, GONE, STALL and the repeated LARGE2, five runs each                                                                                                                           |
+| 3. No harm                       | **Failed**        | At 0.75 Mbit/s: frames -42 ± 13 against D and -43 ± 10 against A, events -42 against both                                                                                                         |
+| 4. It ends                       | Passed            | BACK: full pace 4 to 10 s after the upload was free, five of five. SHORT started in 3 of 5 runs, end not recorded; SHORT2 in 1 of 5, and ended 61 s after the upload was free                     |
+| 5. The double send (D against A) | **Failed**        | At 1.0 Mbit/s frames -30 ± 7, events -31 ± 9, fresh -34 ± 9; at 1.25 events -11 ± 25, fresh -19 ± 15; with four players fresh -17 ± 23. At 0.75 only the standing picture is worse, +6 ± 5 points |
+| 6. Simple wins                   | R not recommended | On average it is within 5 points of F or better at every cap, but on a good network the director stands still 14 % of the time, today 0 %                                                         |
+| JOIN                             | **D harmful**     | A newcomer sees the director 2.6 s after the other guest on average (0.6 to 3.9 s), today 0.03 s                                                                                                  |
+| LOSS                             | Passed, narrowly  | D has more frames and events in time (+13 and +12), but the director stands 4.6 ± 1.5 points more                                                                                                 |
 
-Against today, and not only against D, F gains nothing at 1.0 Mbit/s: frames -1 ± 12, fresh -9 ± 18, and the director stands 32 points more. Rule 1 compares with D, so it does not show that. At 1.25 Mbit/s and with four players F does better than today by 35 points in frames, but the director still stands 15 to 18 points more.
+Against today, and not only against D, F gains nothing at 1.0 Mbit/s: frames -1 ± 12, fresh -9 ± 18, and the director stands 32 points more. Rule 1 compares with D, so it does not show that. At 1.25 Mbit/s and with four players F does better than today by 37 and 35 points in frames, but the director still stands 15 to 18 points more.
 
 ### Why sending less can be worse
 
@@ -176,7 +179,7 @@ The share of the director's frames that went out over the server instead of the 
 - **A clogged peer link is the worst place for a frame.** It waits there in order behind older ones. Over the server a frame goes up once for all players and compressed to about a twelfth of its size, and it does not wait in the page's own send queue.
 - **Today's surplus pushes the links so far over the limit that most frames take the server path.** Who sends somewhat less stays just below that limit, on the clogged links. So there is a valley: a little less is worse, and only much less, below what the upload carries, is better.
   F passes the valley at 1.25 Mbit/s and lands in it at 0.75. The figures support this for the frames at 1.0 Mbit/s (about 24 of the 30 points between A and D). It is observed, nobody forced a frame onto a path, and at 1.25 Mbit/s A and D have equal frames in time in spite of different shares.
-- **The position sent twice is not waste.** This round began with the assumption that it is, and that is refuted. With the full uploads 67 to 85 % of the new positions of the director that the others saw under A came first by that second way. It needs no order and no heartbeat, so it gets through where the frame waits.
+- **The position sent twice is not waste.** This round began with the assumption that it is, and that is refuted. With the full uploads 67 to 88 % of the new positions of the director that the others saw under A came first by that second way. It needs no order and no heartbeat, so it gets through where the frame waits.
 
 ### D alone, and the smallest repair
 
@@ -185,7 +188,7 @@ D is the simplest part and it fails too. What it saves on a good network is abou
 - For the late joiner alone, the smallest repair would be to keep sending the position on the fast lane once a second. It would not repair the full upload.
 - For the full upload the smallest repair is not to remove the second send. A form that sends it only while the upload is full would save bytes only where there are enough, for more code. It is not proposed.
 
-### How much the pages send decides
+### On a busy machine the comparison turns
 
 The comparison of the server path hold (#1413) had way R at 96 % at 1.0 Mbit/s and today's way at 31 %. Here they had 74 and 77 %. So 24 extra runs, three each, that count for no rule. Frames in time, and what the director offered:
 
@@ -200,10 +203,11 @@ The comparison of the server path hold (#1413) had way R at 96 % at 1.0 Mbit/s a
 | Today, this round    | yes         | 93 %      | 7.9                  | 22, 34, 40 %   | 32 % | 122 kB/s |
 | Today, base of #1413 | yes         | 91 %      | 7.8                  | 41, 52, 29 %   | 41 % | 116 kB/s |
 
-- **Painting makes the difference, not the newer state of `main`.** It loads the machine to over 90 %, the pages run slower, and the director sends 11 % (R) to 20 % (today) fewer frames.
-- **R stands on the edge at 1.0 Mbit/s,** which is 125 kB/s. Over its 17 runs, 113 to 118 kB/s gave 92 to 100 % in time and 124 to 125 kB/s gave 51 to 75 % (correlation -0.81). So its 96 % holds only below the full rate. #1413 says so too since 28 December.
-- **Today's way is the other way round: it does worse when the pages send less.** With painting 38 % of its frames went over the server, without 79 %. That fits the valley above. #1413 calculates that today's way would do worse at the full rate; these runs show the opposite.
-- **So on a busy device the comparison turns.** At 1.0 Mbit/s with painting, R had 95 % in time and today 32 %, and a position less than 1 s old for 76 % of the time, not 26 %. The director still stood longer under R, 41 % of the time, not 26 %.
+- **Painting makes the large difference, not the newer state of `main`.** It loads the machine to over 90 %, the pages run slower, and the director sends 11 % (R) to 20 % (today) fewer frames. Without painting the older base was 10 to 14 points lower; three runs each do not explain that.
+- **R stands on the edge at 1.0 Mbit/s,** which is 125 kB/s. Over its 17 runs, 113 to 118 kB/s gave 92 to 100 % in time and 124 to 125 kB/s gave 51 to 75 % (correlation -0.81). Between them it scatters, 70 to 93 %, and over the 11 runs without painting the correlation is -0.74. So its 96 % holds only below the full rate. #1413 says so too since 28 December.
+- **Today's way did worse on the busy machine.** With painting 38 % of its frames went over the server, without 79 %. That fits the valley above. Whether the lower rate or the load itself did it was not separated.
+  #1413 calculates that today's way would do worse at the full rate; at 1.0 Mbit/s these runs show the opposite, at 1.25 they are about the same (55 against 53 %).
+- **So on a busy device the comparison turns.** At 1.0 Mbit/s with painting, R had 95 % in time and today 32 %, and a position less than 1 s old for 76 % of the time, not 26 %. The director still stood longer under R, 40 % of the time, not 26 %.
   These runs were over the limit of 85 % at which a run is void here, only three each, at one upload, and D and F were not run that way. A phone that cannot keep the full rate may be such a case; none was measured.
 
 ### The snapshots, on paper only
@@ -237,6 +241,7 @@ No build and no new run; read from the code and from the counted runs. The age i
 
 - **Rallar's own queue: hardly.** The latest-wins stage (`ALOutboundPublicationStage`) keeps one frame and hands it on every 100 ms. Under A and D 9.7 to 9.8 frames a second left it at every cap, so it does not hold them back. The time inside it was not measured by itself.
 - **The browser's channel: about a third.** Rallar sees it (`bufferedAmount`) but cannot take back or replace what it has handed over.
+- **This is A and D.** Under F at 1.0 Mbit/s the median age was 0.7 s, and for 87 % a newer frame had been sent.
 - **Beyond it: about two thirds.** Rallar does not see this, only its effect, a longer round trip. The lane is ordered and repeats what is lost, and the simulated link drops 0.4 to 0.7 % of the packets when its queue is full, so one lost packet holds up everything behind it, 14 kB snapshots included. How much of the rest is that and how much is plain queueing was not separated.
 - **What latest-wins does today:** it replaces a frame only before it is handed over, by the clock. It does not look at the channel. The peer lane takes messages up to 64 KiB, which is about twelve frames or one second at half of 1.0 Mbit/s; above that a message is held back or goes to the server.
   The realtime lanes do replace by key, but also only what still waits in Rallar, above their own mark. They are unordered and repeat nothing, which is why the second send gets through.
@@ -245,7 +250,7 @@ No build and no new run; read from the code and from the counted runs. The age i
 
 ### What the check found
 
-- **The row LARGE proved nothing at first.** The bench sent its 60 kB message on a lane that the director no longer uses under F, so nothing went out, in the pilot too. The row was repeated with a repaired helper that records each send (LARGE2). SHORT was repeated with a longer recording, because its end lay outside the first one (SHORT2). These ten runs and the twelve of today's way under "How much the pages send decides" came after the check. What F costs there: after a pinch of 3 s it sometimes runs a whole minute at half the pace, with a standing picture 10 to 15 % of that time.
+- **The row LARGE proved nothing at first.** The bench sent its 60 kB message on a lane that the director no longer uses under F, so nothing went out, in the pilot too. The row was repeated with a repaired helper that records each send (LARGE2). SHORT was repeated with a longer recording, because its end lay outside the first one (SHORT2). These ten runs and the twelve of today's way under "On a busy machine the comparison turns" came after the check. What F costs there: after a pinch of 3 s it sometimes runs a whole minute at half the pace, and the director stands 17 to 19 % of that time (11 to 15 % of the whole recording).
 - The limit of 1 s for "in time" equals the 1 s queue of the simulated network. With a limit of 0.5 s the gain in rule 1 at 1.0 Mbit/s would not be clear (+8 ± 19). The harm at 0.75 Mbit/s stays at every limit tried.
 - The five differences pair runs that share nothing random, so pairing adds no strength. Five repeats is a small number, and four players scatter widely (A: 38 to 74 %).
 
@@ -255,16 +260,18 @@ An independent review of the code found, beside the late joiner: with only one o
 
 [`alm-ar-eye-full-upload-values.csv`](alm-ar-eye-full-upload-values.csv) has one line per run, the void and the extra runs included.
 
-- **Rows and use.** `row` is the row of the rules, `way` the build. `used` is `counted`, `void` (the first LARGE) or `diagnosis` (the 24 extra runs, R and today at 1.0 Mbit/s). BACK covers all 140 s; GONE the 40 s after the player vanished, without that player.
+- **Rows and use.** `row` is the row of the rules, `way` the build. LARGE2 and SHORT2 are the repeats. The rows that begin with `diagnosis` are the 24 extra runs at 1.0 Mbit/s: `-painting` if the pages paint, `-old-base` for the base of #1413, `main` at 49f0f46690.
+  `used` is `counted`, `void` (the first LARGE) or `diagnosis`. BACK covers all 140 s; GONE the 40 s after the player vanished, without that player.
 - **Units.** `frames_`, `events_` and `intents_in_1s`, `fresh`, `stands`, `processor` and `first_by_motion_lane` are percent. `offered_kb_per_s` is what the director's peer links were given, in 1,000 bytes; it is empty for GONE.
-- **Paths.** `due_by_server` and `due_by_peers` count one arrival per frame and player, by the path the frame was sent on; the `in_1s_` columns say how many came in time. `first_by_motion_lane` is the share of the shown positions of the director that came first by the second send.
+- **Paths.** `due_by_server` and `due_by_peers` count one arrival per frame and player, by the path the frame was sent on; the `in_1s_` columns say how many came in time. `first_by_motion_lane` is the share of the shown positions of the director that came first by the second send, filled for the counted runs of today's way.
+  `processor` leaves out the first 5 s of the window. `position_age_ms` is the mean of the medians of the players who watch.
 - **Slower pace.** `slow_from_s` and `slow_to_s` are seconds of the measured window; an empty end means that it lasted to the end of the recording.
 - **JOIN** has only the two times of the newcomer, counted from the click on "Quick Join".
 
 A cell of the results table is the plain mean of its five lines, for example the frames in time:
 
 ```sh
-awk -F, '$4 == "counted" { n[$1 " " $2]++; sum[$1 " " $2] += $5 } END { for (k in n) printf "%s %.1f\n", k, sum[k] / n[k] }' \
+awk -F, '$4 == "counted" && $5 != "" { n[$1 " " $2]++; sum[$1 " " $2] += $5 } END { for (k in n) printf "%s %.1f\n", k, sum[k] / n[k] }' \
     playground/alm/alm-ar-eye-full-upload-values.csv | sort
 ```
 
@@ -272,10 +279,9 @@ A share by path is the sum of its counts over the five lines. A difference with 
 
 ### Limits
 
-- **Pages at their full rate.** The verdict is for pages that keep up. On a machine over 90 % busy today's way did much worse, see [above](#how-much-the-pages-send-decides).
-
+- **Pages that keep up.** The verdict is for pages that keep up. On a machine over 90 % busy today's way did much worse, see [above](#on-a-busy-machine-the-comparison-turns).
 - **Room size.** Measured with three players, a few rows with four. Two players were not measured, and the code review shows a weakness there. For 5 to 200 players nothing here is evidence: the machine cannot carry them.
-- Pages without painting at 19 frames a second, a server that keeps its data in memory, one machine, 50 ms each way, no loss or jitter except in LOSS. How well the server path does depends on its compression.
+- Pages without painting at 19 frames a second, a server that keeps its data in memory, one machine, 50 ms each way, no loss but in LOSS and from a full queue, no jitter. How well the server path does depends on its compression.
 - A cap that lasts much longer than a minute was not measured. The slower pace ends 60 s after the upload was last judged full, and while it holds the upload often is no longer full. So with a lasting cap F must be expected to return to the full pace for some seconds each minute.
 - The code of the trial is not proposed and not published, so the findings of its review were not repaired.
 
