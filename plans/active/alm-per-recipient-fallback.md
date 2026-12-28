@@ -512,3 +512,23 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 - `main` was slower here than in the earlier 60 s block, with the same code and settings (70 to 115 s or never, against 60 to 85 s without pages gone for good). Why is not known, so single figures are not compared across blocks.
 - No run waited for a core more than 20 % of the first 60 s after the return.
 - The queue stood still for 71 s between two runs, for a type check. A merge and a push ran for some seconds beside seed 2 of `main` and of the shorter life.
+
+**Where the held confirmations come from (both forms together, 60 s cell, one recorder run each with seeds 5 and 4; own script, not reviewed).** One run missed the 15 s (20 s, 999 copies held at most), the other just met it (15 s, 405). Neither jammed for a minute.
+
+| On the busiest page, 0 to 16 s after the return        | Seed 5       | Seed 4     |
+| ------------------------------------------------------ | ------------ | ---------- |
+| Confirmations written                                  | 2,319        | 1,580      |
+| For messages of the returning page                     | 1,850        | 857        |
+| Repeats of a confirmation it had written before        | 1,345 (58 %) | 548 (35 %) |
+| ... while the earlier one was still waiting to leave   | 643          | 221        |
+| Share of all bytes the page sent (1,350 bytes a frame) | 77 %         | 38 %       |
+| Held at least once, whole run: first ones, repeats     | 498, 1,182   | 478, 433   |
+| Held ones that never left                              | 533 of 1,680 | 14 of 911  |
+
+- **Who sends the burst:** the returning page. In the 16 s it sends about 265 to 280 frames for its commands, notifications and rtc-only messages, of which about 100 different ones were answered: the last ones of the silence, whose senders still
+  wait, and the new ones. Each copy is sent up to four times, since no confirmation came in time.
+- **Why it grows:** every such copy draws a full round of confirmations again, one frame for each recipient and state. In seed 5 a message of the returning page got 22 frames at the median, for 7 different contents. So a late confirmation causes a
+  retry, and the retry causes more confirmations.
+- **Do ended ones stay on the lane?** No sign of it: no confirmation was tried after the end of its life (last try 3 ms or more before it), each was tried at most 10 times. The recorder does not see the removal of the row itself.
+- **Would one frame for all confirmations of an answer remove them** (`claude/alm-bundled-confirmations`, frames leave at 25 ms marks)? It would shorten them, by this estimate on paper: the held 1,680 frames of seed 5 become about 610, and
+  half of the bytes stay, because every confirmation keeps its own signature (about 300 bytes assumed). The repeats stay. Seed 4: 911 to about 480 frames, 64 % of the bytes. Not run.
