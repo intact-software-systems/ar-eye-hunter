@@ -148,7 +148,7 @@ describe('RTC signals that wait for a room read', () => {
     });
 
     it('wait on when the read failed, and the room is read again after a pause', async () => {
-        const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
         const process = await createRoomProcess([createRtcSignalingRoom()]);
         process.answers.push(() => Promise.reject(new Error('the room store is not reachable')));
         const messages = ['offer-1', 'offer-2'].map((offerId) => createRtcSignalingMessage(offerId));
@@ -163,7 +163,6 @@ describe('RTC signals that wait for a room read', () => {
 
         expect(process.receiver.sent).toEqual(toText(messages));
         expect(process.reads).toHaveLength(2);
-        expect(reported).toHaveBeenCalledTimes(1);
     });
 
     it('are dropped as expired once their deadline has passed, and start no further read', async () => {
@@ -212,7 +211,7 @@ describe('RTC signals that wait for a room read', () => {
         expect(process.reads).toHaveLength(2);
     });
 
-    it('have the outage of their room\'s read reported once, by the name and code of its first error alone', async () => {
+    it('have the outage of their room\'s read reported once for all of them, by the name and code of its first error alone', async () => {
         const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
         const process = await createRoomProcess([createRtcSignalingRoom(), createRtcSignalingRoom(['sender', 'elsewhere'], OTHER_ROOM)]);
         const failure = Object.assign(new Error('select $1: room-id'), { name: 'PostgresError', code: '57014' });
@@ -227,9 +226,9 @@ describe('RTC signals that wait for a room read', () => {
         };
 
         failNextReads(8);
-        const sent = [process.send(), process.send(OTHER_ROOM, 'elsewhere')];
+        const sent = [process.send(), process.send(), process.send(OTHER_ROOM, 'elsewhere')];
         await waitOutPauses(4);
-        expect(await Promise.all(sent)).toEqual(['delivered', 'delivered']);
+        expect(await Promise.all(sent)).toEqual(['delivered', 'delivered', 'delivered']);
         expect(process.reads).toHaveLength(10);
         expect(reported.mock.calls.map(([, error]) => error)).toEqual([1, 2].map(() => ({ name: 'PostgresError', code: '57014' })));
 
