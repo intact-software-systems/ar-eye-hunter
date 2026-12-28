@@ -92,7 +92,7 @@ N is proposed only if all of this holds:
 5. **Nothing else clearly worse:** `live` between the others, forwarded copies, duplicates, messages told `failed` that everyone had, mean age on a good network (limit 20 ms).
 6. **Against the first form:** not clearly worse than H by more than 5 points where H gains. **Against W:** its figures and its server cost stand beside; N must cost the server less where the network is good.
 
-**The order, and a stop rule** (added on 28 December, 19:15 UTC, at the orchestrating session's request; no outcome had been read, and the marks are not changed). What can sink the form runs first: the good network with 7 players, the silent server, then
+**The order, and a stop rule** (added on 28 December, 19:09 UTC, at the orchestrating session's request; no outcome had been read, and the marks are not changed). What can sink the form runs first: the good network with 7 players, the silent server, then
 1,000, 500 and 625 kbit/s with 7 players. Each is judged when it is complete. If one fails its mark, the series stops there and the rest is not run.
 
 **Not mixed with other work.** Another session changes when a `command` that waits for its link is given up. Neither build contains the other's change, both are measured against the same `main`, and neither counts the other's gain.
