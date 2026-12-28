@@ -55,6 +55,8 @@ export interface OutboundTimelineSender {
         request: ALOutboundRepairRequest
     ) => Promise<ALOutboundDispatchPlan<OutboundTestPayload>>;
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['sendPreparedMessage'];
+    /** Absent for a transport with one channel for every copy. */
+    readonly isQueuedCopyCarried?: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['isQueuedCopyCarried'];
 }
 
 /** A repair re-plan of one message: the request, the receipt it retries and the one copy it is planned with. */
@@ -102,6 +104,7 @@ export function createOutboundTimelineRuntime(
         carrier: 'rtc',
         planOutgoingMessage: sender.planOutgoingMessage,
         planRepairMessage: sender.planRepairMessage,
+        isQueuedCopyCarried: sender.isQueuedCopyCarried,
         settlements: (settlement) => settlements.push(settlement),
         sendPreparedMessage: sender.sendPreparedMessage
     });

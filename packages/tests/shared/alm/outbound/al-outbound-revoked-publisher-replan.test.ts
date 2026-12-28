@@ -472,6 +472,7 @@ function createRetransmission(
         facts.push(fact);
     };
     return new ALOutboundRepairRetransmission({
+        isQueuedCopyCarried: undefined,
         admissionStore: stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
             lane: 'durable',
@@ -498,6 +499,7 @@ function createRepairAdmission(
 ): ALOutboundRepairAdmission<OutboundTestPayload> {
     const clock = { nowMs: Date.now };
     return new ALOutboundRepairAdmission({
+        isQueuedCopyCarried: undefined,
         admissionStore: stores.admissionStore,
         controlAdmission: stores.admissionStore.createControlAdmission({
             port: createTestALOutboundWorkPort({ ...stores, nowMs: Date.now }),

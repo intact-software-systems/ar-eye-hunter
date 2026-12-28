@@ -734,6 +734,12 @@ export namespace ALOutboundMessageRuntime {
          */
         readonly planWaitingMessage?: (msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>;
         /**
+         * Whether a queued copy still leaves by itself: its hop's channel is open, only full, and the message's plan now
+         * goes through that hop. Such a copy keeps its receipt waiting, uncharged. Absent for a carrier with one channel
+         * for every copy.
+         */
+        readonly isQueuedCopyCarried?: (prepared: TPrepared, plan: ALOutboundDispatchPlan<TPrepared>) => boolean;
+        /**
          * Signs a first admission's frame after its read stamped it, once: every later stage resends the stored signed
          * canonical. Left: why it could not, which drops the frame `unsupported`. Absent (WS client and server), the
          * frame is committed as read.

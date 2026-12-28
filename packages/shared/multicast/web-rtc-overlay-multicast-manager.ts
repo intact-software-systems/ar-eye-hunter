@@ -160,6 +160,7 @@ type RtcOutboundMessageHooks = Pick<
     | 'planOutgoingMessage'
     | 'planDequeuedMessage'
     | 'planWaitingMessage'
+    | 'isQueuedCopyCarried'
     | 'signAdmittedMessage'
     | 'afterDequeueAdmission'
     | 'readPendingAdmissionAuthority'
@@ -411,6 +412,11 @@ export class WebRtcOverlayMulticastManager {
                 this.planOutgoingMessage(msg, toRtcOutgoingPlanStage(authority, fallbackCarrier)),
             planDequeuedMessage: (msg) => this.planOutgoingMessage(msg, 'dequeue'),
             planWaitingMessage: (msg) => this.planOutgoingMessage(msg, 'waiting'),
+            isQueuedCopyCarried: ({ forwarding }, { receiptNextHopPeerIds }) => {
+                const hopPeerId = forwarding?.nextHopPeerIds?.[0];
+                return hopPeerId !== undefined && receiptNextHopPeerIds?.includes(hopPeerId) === true &&
+                    this.connectionService.readPeer(hopPeerId)?.channel?.readHealth().readyState === 'open';
+            },
             signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
             afterDequeueAdmission: undefined,
             readPendingAdmissionAuthority: async (message, prepared) =>

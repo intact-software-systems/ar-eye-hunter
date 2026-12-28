@@ -52,6 +52,8 @@ interface TwoChannelFixture {
 interface TwoChannelTransport {
     readonly frames: (readonly [string, number])[];
     fullPeerIds: readonly string[];
+    /** The players the message is no longer routed to, or whose channel closed. */
+    goneHopPeerIds: readonly string[];
 }
 
 describe('a receipted send while one player\'s channel is full', () => {
@@ -156,6 +158,20 @@ describe('a receipted send while one player\'s channel is full', () => {
             expect(terminalFactsOf(fixture)).toEqual([]);
         }
     );
+
+    it.each(STORES)(
+        'on %s, a copy whose hop is gone keeps nothing waiting: the player is retried and charged as before',
+        async (store) => {
+            const fixture = await createTwoChannelFixture(store, ['peer-2']);
+            await advanceTo(fixture, 100);
+            await confirm(fixture, 'peer-1');
+            await advanceTo(fixture, 5_000);
+            expect(await readAttempts(fixture)).toBe(0);
+            fixture.transport.goneHopPeerIds = ['peer-2'];
+            await advanceTo(fixture, 15_000);
+            expect(terminalFactsOf(fixture)).toEqual([['receipt-exhausted', 'budget']]);
+        }
+    );
 });
 
 async function createTwoChannelFixture(
@@ -163,7 +179,7 @@ async function createTwoChannelFixture(
     fullPeerIds: readonly string[]
 ): Promise<TwoChannelFixture> {
     const reopenable = createReopenableOutboundTestStores(store, NAMESPACE);
-    const transport: TwoChannelTransport = { frames: [], fullPeerIds };
+    const transport: TwoChannelTransport = { frames: [], fullPeerIds, goneHopPeerIds: [] };
     const settlements: ALDeliverySettlement[] = [];
     const fixture: TwoChannelFixture = {
         runtime: createOutboundTimelineRuntime(reopenable.stores, settlements, toSender(transport)),
@@ -189,6 +205,7 @@ function toSender(transport: TwoChannelTransport): OutboundTimelineSender {
             ...toOutboundTimelineRepairPlan({ msg, request, tracking: RECEIPT_TRACKING, copy: {} }),
             ...toCopies(msg, 'receipt-retry', PEER_IDS.filter((peerId) => !request.confirmedPeerIds.includes(peerId)))
         }),
+        isQueuedCopyCarried: ({ toPeerId }) => !transport.goneHopPeerIds.includes(toPeerId!),
         sendPreparedMessage: async (prepared): Promise<ALOutboundPreparedSendResult> => {
             if (transport.fullPeerIds.includes(prepared.toPeerId!)) {
                 return { status: 'not-ready', submissionAttempted: false, retryAfterMs: 50 };

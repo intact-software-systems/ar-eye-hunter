@@ -19,6 +19,7 @@ import type {
     ALOutboundRepairTrackingPlan,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
+import { readALOutboundRecipientWaits } from './attempt-deadline/read-al-outbound-recipient-waits.ts';
 import {
     toALOutboundReceiptClasses,
     toALOutboundStandingRefusedPeerIds
@@ -150,6 +151,7 @@ export namespace ALOutboundRepairRetransmission {
                 request: ALOutboundRepairRequest
             ) => Promise<ALOutboundDispatchPlan<TPrepared> | undefined>)
             | undefined;
+        readonly isQueuedCopyCarried: ALOutboundMessageRuntime.Dependencies<TPrepared>['isQueuedCopyCarried'];
         /** How this owner relays others' copies; undefined when it never relays. */
         readonly relayForward: ALOutboundMessageRuntime.RelayForward<TPrepared> | undefined;
         /** The composition's fixed hops, the sender's own beside a plan's tracked next hops; undefined for none. */
@@ -398,7 +400,16 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        await this.commitRetransmit(msg, () => retryPlan, attemptIdentity);
+        const waits = await readALOutboundRecipientWaits(this.dependencies.admissionStore, {
+            read,
+            pending,
+            isQueuedCopyCarried: this.dependencies.isQueuedCopyCarried
+        }) ?? [];
+        const queuedPeerIds = waits.filter(({ kind }) => kind === 'queued').map(({ peerId }) => peerId);
+        const unqueued = toPlanWithoutQueuedRecipients(retryPlan, owedPeerIds, new Set(queuedPeerIds));
+        if (unqueued === retryPlan || unqueued.preparedMessages.length > 0) {
+            await this.commitRetransmit(msg, () => unqueued, attemptIdentity);
+        }
     }
 
     /**
@@ -501,6 +512,30 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
             },
             attemptIdentity: repair.attemptIdentity
         }
+    };
+}
+
+/**
+ * A retry's plan without the copies whose every owed recipient already has one queued: a second copy behind a full
+ * channel tells nobody more, and takes the room of what waits there.
+ */
+function toPlanWithoutQueuedRecipients<TPrepared>(
+    plan: ALOutboundDispatchPlan<TPrepared>,
+    owedPeerIds: readonly string[],
+    queuedPeerIds: ReadonlySet<string>
+): ALOutboundDispatchPlan<TPrepared> {
+    const served = plan.servedRecipientPeerIds;
+    if (served === undefined || queuedPeerIds.size === 0) {
+        return plan;
+    }
+    const isNeeded = (_: unknown, index: number) => {
+        const owedServed = served[index]!.filter((peerId) => owedPeerIds.includes(peerId));
+        return owedServed.length === 0 || owedServed.some((peerId) => !queuedPeerIds.has(peerId));
+    };
+    return {
+        ...plan,
+        preparedMessages: plan.preparedMessages.filter(isNeeded),
+        servedRecipientPeerIds: served.filter(isNeeded)
     };
 }
 

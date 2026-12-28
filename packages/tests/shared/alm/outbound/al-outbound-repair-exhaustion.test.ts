@@ -184,6 +184,7 @@ function createRepairRetransmission(
         settlements.push(fact);
     };
     return new ALOutboundRepairRetransmission({
+        isQueuedCopyCarried: undefined,
         admissionStore: stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
             lane: 'durable',

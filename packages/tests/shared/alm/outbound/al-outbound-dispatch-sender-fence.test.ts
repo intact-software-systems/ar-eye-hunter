@@ -233,6 +233,7 @@ async function toRawDequeue(lane: SenderFenceLane, msg: ALMessage): Promise<Arra
 /** The repair of an admitted message by a hint that names no range: the message the hint names is repaired. */
 function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string): ArrangedDispatch {
     const retransmission = new ALOutboundRepairRetransmission<OutboundTestPayload>({
+        isQueuedCopyCarried: undefined,
         admissionStore: lane.stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
             lane: 'durable',
