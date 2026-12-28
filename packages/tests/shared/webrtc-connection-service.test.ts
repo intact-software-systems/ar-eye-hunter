@@ -735,6 +735,155 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(staleNative.channels).toHaveLength(2);
     });
 
+    describe('a page that came back (D1423)', () => {
+        function announcement(peerId: string, connectionGeneration: number): QRtcSignalingMessage {
+            return {
+                channel: QRtcSignalingChannel.RtcSignal,
+                type: QRtcSignalingMsgType.Signal,
+                fromId: peerId,
+                toId: 'a-self',
+                sessionId: peerId,
+                token: 'private-peer-token',
+                signalType: QRtcSignalingType.IceCandidate,
+                connectionGeneration,
+                payload: { description: null, candidate: { candidate: '' } }
+            };
+        }
+
+        /** The offering page's side of a link whose offer the peer's connection of generation 5 answered. */
+        async function linkOfferedPeer(fixture: NativeRtcConnectionFixture) {
+            fixture.service.ensurePeerConnectionStarted('0-peer');
+            const native = fixture.nativePeer('0-peer');
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+            const sent = fixture.sentSignals.find(({ signalType }) => signalType === 'Offer');
+            await fixture.receive({
+                ...announcement('0-peer', 5),
+                signalType: QRtcSignalingType.Answer,
+                offerId: sent?.signalType === 'Offer' ? sent.offerId : '',
+                payload: { description: { type: 'answer', sdp: 'private-answer-sdp' }, candidate: null }
+            });
+            native.setConnected();
+            return native;
+        }
+
+        it('says so once for each connection it dials as the page that gives way', async () => {
+            const { service, sentSignals } = createFixture();
+            service.ensurePeerConnectionStarted('z-peer');
+            service.ensurePeerConnectionStarted('z-peer');
+            await vi.waitFor(() => expect(sentSignals).toHaveLength(1));
+            service.disconnectPeer('z-peer');
+            service.ensurePeerConnectionStarted('z-peer');
+            await vi.waitFor(() => expect(sentSignals).toHaveLength(2));
+
+            const [first, second] = sentSignals;
+            expect(sentSignals.map(({ signalType }) => signalType)).toEqual(['IceCandidate', 'IceCandidate']);
+            expect(second.connectionGeneration).toBeGreaterThan(first.connectionGeneration);
+        });
+
+        it('says nothing when an offer started its connection, for the offering page knows of it', async () => {
+            const fixture = createFixture();
+            await fixture.service.connectSignaler();
+            await fixture.receive(offer());
+
+            expect(fixture.sentSignals.map(({ signalType }) => signalType)).toEqual(['Answer']);
+        });
+
+        it('says nothing when it dials as the page that offers', async () => {
+            const { service, sentSignals } = createFixture();
+            service.ensurePeerConnectionStarted('0-peer');
+            await Promise.resolve();
+
+            expect(sentSignals.filter(({ signalType }) => signalType === 'IceCandidate')).toEqual([]);
+        });
+
+        it('is dialled again at once by the page that stayed, on a fresh connection', async () => {
+            const fixture = createFixture();
+            await fixture.service.connectSignaler();
+            const native = await linkOfferedPeer(fixture);
+            fixture.service.onRtcPeerLifecycleDo('redial', {
+                onCreated: () => {},
+                onDeleted: () => {
+                    fixture.service.removeRtcPeerLifecycleById('redial');
+                    fixture.service.ensurePeerConnectionStarted('0-peer');
+                }
+            });
+            await fixture.receive(announcement('0-peer', 9));
+
+            expect(native.connectionState).toBe('closed');
+            expect(runtime.createdConnections).toHaveLength(2);
+            await fixture.receive(announcement('0-peer', 8));
+            await fixture.receive(announcement('0-peer', 9));
+            expect(runtime.createdConnections).toHaveLength(2);
+        });
+    });
+
+    describe('an association that reads closed below an open channel (D1421)', () => {
+        const REALTIME_LANE = { id: 'realtime', label: 'rtc-realtime' };
+
+        async function openMisreadLink() {
+            const fixture = createFixture({ ...createInput(), dataChannelLanes: [REALTIME_LANE] });
+            const peer = fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer;
+            const native = fixture.nativePeer('z-peer');
+            native.setConnected();
+            native.endSctpAssociation();
+            for (const channel of native.channels) {
+                await channel.open();
+            }
+            return { fixture, peer, native };
+        }
+
+        it('keeps the peer active and ready, and dials no other one', async () => {
+            const { fixture, peer, native } = await openMisreadLink();
+
+            expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
+            expect(fixture.service.readyPeerIdsForLane()).toEqual(['z-peer']);
+            expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual(['z-peer']);
+            expect(fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer).toBe(peer);
+            expect(await fixture.service.ensurePeerLaneOpen('z-peer', 'realtime', { timeoutMs: 0 }))
+                .toMatchObject({ status: 'open' });
+            expect(runtime.createdConnections).toEqual([native]);
+        });
+
+        it('keeps the peer while one lane is open and reconnects the closed one on it', async () => {
+            const { fixture, native } = await openMisreadLink();
+            await native.channels[0].close();
+
+            expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
+            expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
+            expect(fixture.service.readyPeerIdsForLane('realtime')).toEqual(['z-peer']);
+            fixture.service.ensurePeerConnectionStarted('z-peer', true);
+            expect(native.channels.map(({ label }) => label)).toEqual(['room', 'rtc-realtime', 'room']);
+            expect(runtime.createdConnections).toEqual([native]);
+        });
+
+        it('reads the peer as down once its last channel closed', async () => {
+            const { fixture, native } = await openMisreadLink();
+            for (const channel of native.channels) {
+                channel.readyState = 'closing';
+            }
+            expect(fixture.service.activePeerIds()).toEqual([]);
+            for (const channel of [...native.channels]) {
+                await channel.close();
+            }
+
+            expect(fixture.service.activePeerIds()).toEqual([]);
+            fixture.service.ensurePeerConnectionStarted('z-peer', true);
+            expect(runtime.createdConnections).toHaveLength(2);
+        });
+
+        it.each(['disconnected', 'failed', 'closed'] as const)(
+            'reads the peer as down when its connection is %s, whatever its channels say',
+            async (connectionState) => {
+                const { fixture, native } = await openMisreadLink();
+                native.connectionState = connectionState;
+
+                expect(native.channels.map(({ readyState }) => readyState)).toEqual(['open', 'open']);
+                expect(fixture.service.activePeerIds()).toEqual([]);
+                expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
+            }
+        );
+    });
+
     it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', async () => {
         const fixture = createFixture({
             ...createInput(),

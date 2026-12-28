@@ -699,7 +699,7 @@ export class WebRtcConnectionService {
     ): Promise<WebRtcConnectionService.PeerConnectionResult> {
         try {
             const signal = decodeRtcSignal(message);
-            const connected = this.ensurePeerConnectionStarted(peerId);
+            const connected = this.startPeerIfAbsent(peerId, !this.admission.isAnsweringSide(peerId));
             if (connected.left) {
                 return connected;
             }
@@ -729,6 +729,14 @@ export class WebRtcConnectionService {
         peerId: string,
         isInitiator: boolean = !this.admission.isAnsweringSide(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
+        const started = this.startPeerIfAbsent(peerId, isInitiator);
+        if (started.right?.outcome === 'setup-started') {
+            started.right.peer.connection.announce();
+        }
+        return started;
+    }
+
+    private startPeerIfAbsent(peerId: string, isInitiator: boolean): WebRtcConnectionService.PeerConnectionResult {
         this.observations.beginBatch();
         try {
             if (peerId === this.input.sessionId) {
@@ -930,11 +938,17 @@ export class WebRtcConnectionService {
     private isPeerConnectedOrInProgress(existingPeer: WebRtcConnectionService.Peer): boolean {
         const peerConnection = existingPeer.connection.status.pc;
         if (peerConnection?.connectionState === 'connected') {
-            // A remote close ends the SCTP association at once, while the native connection
-            // keeps reporting connected until its consent checks fail seconds later.
-            return peerConnection.sctp?.state !== 'closed';
+            // A remote close ends the channels and then the SCTP association at once, while the native
+            // connection keeps reporting connected until its consent checks fail seconds later. Chromium
+            // also reports the association closed for good when the handshake below it failed once and then
+            // succeeded, as when the peer changed its native connection: its channels are open then (D1421).
+            return peerConnection.sctp?.state !== 'closed' || this.hasOpenChannel(existingPeer);
         }
         return peerConnection?.connectionState === 'connecting' || peerConnection?.connectionState === 'new';
+    }
+
+    private hasOpenChannel(peer: WebRtcConnectionService.Peer): boolean {
+        return Array.from(peer.channels.values()).some((channel) => channel.isOpen());
     }
 
     private hasReconnectableDataChannels(existingPeer: WebRtcConnectionService.Peer): boolean {
@@ -1229,12 +1243,7 @@ export class WebRtcConnectionService {
     }
 
     private isPeerEstablished(peer: WebRtcConnectionService.Peer): boolean {
-        return peer.connection.status.pc?.connectionState === 'connected' ||
-            peer.connection.isOpen() ||
-            Array.from(peer.channels.values()).some((channel) => {
-                const health = channel.readHealth();
-                return health.readyState === 'open' || health.state === 'Open';
-            });
+        return peer.connection.status.pc?.connectionState === 'connected' || peer.connection.isOpen();
     }
 
     private createDataChannels(

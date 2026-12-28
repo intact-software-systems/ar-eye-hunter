@@ -1,9 +1,5 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplicationSystemInstallers } from '@shared-server/rallar-server/rallar-server-application.ts';
-import {
-    installRtcSignalingWsTopic,
-    type RtcSignalingQueryTiming
-} from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import { createCrdtWsMutationIngress } from '@shared-server/rallar-system/crdt/inbox/create-crdt-ws-mutation-ingress.ts';
 import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
 import {
@@ -29,7 +25,6 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { EnqueueResourceEntryController } from '@shared/queuebox/queue-box-types.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
-import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 
 import type {
     ApiV1GrantedWsTopicConfiguration,
@@ -58,10 +53,8 @@ export interface CreateApiV1SystemInstallersInput {
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
     readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
-    readonly livePublication: RallarServerWsRouterOptions['livePublication'];
-    /** Relay and topology measurements are built only while timing is on. */
+    /** Topology measurements are built only while timing is on. */
     readonly timing: RallarTimingSink | undefined;
-    readonly rtcQueryTiming: RtcSignalingQueryTiming | undefined;
 }
 
 export interface ActivationStatusClockArmInput {
@@ -88,16 +81,6 @@ function installApiV1SystemTopics(
     ws: RallarServerWsRouter
 ): void {
     installTopologyAppOutbox(createTopologyAppOutboxOptions(input, runtime));
-    installRtcSignalingWsTopic({
-        service: runtime.wsQBoxServerService,
-        publication: input.livePublication,
-        decideDelivery: runtime.sessionRoutes.decideDelivery,
-        readRoom: (room) => runtime.groupStateService.readCurrentSnapshot(room),
-        queryTiming: input.rtcQueryTiming,
-        nowEpochMs: input.nowEpochMs,
-        timers: createDefaultBackgroundTimers(),
-        timing: input.timing
-    });
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });

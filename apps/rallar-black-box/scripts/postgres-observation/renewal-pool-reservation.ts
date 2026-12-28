@@ -22,7 +22,7 @@ function readRenewalReserve(env: NodeJS.ProcessEnv): boolean {
         env.RALLAR_BLACK_BOX_RENEWAL_RESERVE !== '1' || !readLivenessCapture(env) ||
         (pressure !== undefined && pressure !== 'sustained' && pressure !== 'stalls') ||
         env.RALLAR_BLACK_BOX_RESTART_C === 'true' ||
-        ['HEARTBEAT_DELAY', 'ANSWER_DELAY', 'GROUP_READ_REPLAY', 'RETRY_REPLAY', 'WRITE_PRESSURE']
+        ['HEARTBEAT_DELAY', 'RETRY_REPLAY']
             .some((key) => env['RALLAR_BLACK_BOX_' + key] !== undefined)
     ) {
         throw new Error('Renewal reservation requires isolated liveness capture');

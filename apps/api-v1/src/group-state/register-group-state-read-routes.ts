@@ -9,6 +9,7 @@ import {
 } from 'hono';
 import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 
+import { isPostgresServerFailure } from '@shared-server/postgres/postgres-failure.ts';
 import { computeGroupDirectoryPage, matchesGroupDirectoryQuery } from '@shared-server/rallar-system/group-state/directory/compute-group-directory-page.ts';
 import {
     decodeGroupDirectoryQuery,
@@ -24,6 +25,7 @@ import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.
 import type { GroupStateSnapshotReadOptions, StateSnapshotReadResult } from '@shared/api/state-snapshot-read.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isGroupSnapshotCausalRevisionCovered } from '@shared/repository/group-state-snapshot-revision.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { readGroupSnapshotPointQuery } from '../routes/state-snapshot-read/state-snapshot-read-query.ts';
 import { writeGroupSnapshotHeaders } from '../routes/state-snapshot-read/state-snapshot-read-response.ts';
@@ -214,8 +216,9 @@ async function readGroupDirectoryRttMeasurements(
         const entries = await repository.listMeasurementEntriesForEndpoints([requesterSessionId]);
         return entries.map((entry) => entry.value);
     }
-    catch (cause) {
-        throw new GroupDirectoryLatencyReadError(cause instanceof Error ? cause : new Error(String(cause)));
+    catch (caught) {
+        const cause = toError(caught);
+        throw isPostgresServerFailure(cause) ? cause : new GroupDirectoryLatencyReadError(cause);
     }
 }
 

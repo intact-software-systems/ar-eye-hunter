@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import {
     describe,
     expect,
@@ -12,6 +13,8 @@ import { GroupConnectDeniedError } from '@shared-server/rallar-system/group-stat
 import { GroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
 import { GroupTopologyConfigValidationError } from '@shared-server/rallar-system/topology/config/group-topology-config.ts';
 import { GROUP_CONNECT_REJECTION_CODES } from '@shared/api/group-lifecycle/group-connect-rejection-codes.ts';
+import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 describe('AppInbox error classification', () => {
     it('serializes typed validation issues into the current failure contract', () => {
@@ -134,6 +137,29 @@ describe('AppInbox error classification', () => {
         });
     });
 
+    it.each(['22003', '22021', '54000'])('ends a command whose value the database refuses with %s', (code) => {
+        const refused = Object.assign(new Error('invalid byte sequence for encoding "UTF8"'), { code });
+
+        expect(classifyAppInboxError(refused)).toEqual({
+            kind: 'terminal',
+            queueFailure: 'operational',
+            code: 'app-inbox-value-refused',
+            result: {
+                type: 'app-inbox-failure',
+                code: 'app-inbox-value-refused',
+                status: 400,
+                message: 'The command holds a value that cannot be stored',
+                issues: null,
+                denial: null,
+                retry: null
+            }
+        });
+    });
+
+    it.each(['22012', '23505', '23514', '42P01', '57014', 'ECONNREFUSED'])('still retries a command that failed with %s', (code) => {
+        expect(classifyAppInboxError(Object.assign(new Error('failed'), { code }))).toMatchObject({ kind: 'retryable', code });
+    });
+
     it.each([...GROUP_CONNECT_REJECTION_CODES])('maps the %s connect conflict to its own 409', (code) => {
         expect(classifyAppInboxError(new GroupConnectDeniedError(code, `Rejected: ${code}`))).toEqual({
             kind: 'terminal',
@@ -172,6 +198,33 @@ describe('AppInbox error classification', () => {
     ])('keeps %s as an operational queue failure', (code, status) => {
         const error = Object.assign(new Error('Persistence failed'), { code });
         expect(classifyAppInboxError(error)).toMatchObject({ kind: 'terminal', queueFailure: 'operational', result: { code, status } });
+    });
+
+    it.each([
+        ['a date that is no date', () => Temporal.PlainDate.from('soon')],
+        ['a text that is no Unicode', () => encodeURIComponent('\ud800')]
+    ])('refuses a command with %s, which fails the same way each time', (_name, run) => {
+        expect(classifyAppInboxError(catchError(run))).toMatchObject({
+            kind: 'terminal',
+            result: { code: 'app-inbox-malformed-command', status: 400, message: 'App inbox command is malformed' }
+        });
+    });
+
+    it('says which rule of the Rallar validation a refused command breaks', () => {
+        const error = catchError(() => assertValidRallarRouteId('a'.repeat(129)));
+
+        expect(classifyAppInboxError(error)).toMatchObject({
+            kind: 'terminal',
+            result: {
+                code: 'app-inbox-malformed-command',
+                status: 400,
+                message: '$: Route ID must be at most 128 characters.'
+            }
+        });
+    });
+
+    it('retries a command that met a server without free memory', () => {
+        expect(classifyAppInboxError(new RangeError('Out of memory')).kind).toBe('retryable');
     });
 
     it('keeps malformed commands as operational failures', () => {
@@ -230,3 +283,13 @@ describe('AppInbox error classification', () => {
         expect(isAppInboxRetryableConflict(error)).toBe(conflict);
     });
 });
+
+function catchError(run: () => object | string): Error {
+    try {
+        run();
+    }
+    catch (error) {
+        return toError(error);
+    }
+    throw new Error('Expected an error');
+}

@@ -177,7 +177,8 @@ authorised socket generation. Its owner is
   registration or renewal plus the lease, even with a renewal in flight.
   A fenced server stops its queue workers, closes every socket with `1012`
   `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
-  server. While the process's monotonic clock keeps pace with the database's,
+  server, closes the requests still open, and exits: 0, or 1 when a step failed or
+  `RALLAR_SHUTDOWN_DEADLINE_MS` passed. While the process's monotonic clock keeps pace with the database's,
   as it does through a suspension of the process, the local deadline is never
   later than the database's expiry, so a process fences itself before a
   survivor closes its sockets; a renewal slower than the lease fences a live
@@ -233,7 +234,10 @@ authorised socket generation. Its owner is
 
 When a session connects while another API process still holds an older socket of
 it, the new process asks that process to close the socket and learns when it has
-(`rallar-system/websocket/session-route/`, D1149). It writes no row.
+(`rallar-system/websocket/session-route/`, D1149). It writes no row. The
+question, a claim, goes over the replica links and as a NOTIFY, and either is
+enough. The answer, a release, goes back the way its claim came. A lost one of
+either kind is made good by repeating the claim (D1420).
 
 - **Who is asked:** after the connect's AppInbox commit and before the upgrade,
   one read (`readRtcTopologyStreamHoldingRows`) answers every live record of the
@@ -343,7 +347,7 @@ it, the new process asks that process to close the socket and learns when it has
 - **Who writes a live unicast** (D1254): the four places that write a live
   unicast to a session's socket ask the handover
   (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
-  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  reads the view and nothing else: the RTC signal delivery, for a signal of its own client and one a replica link brought, a process's own unicast
   (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
   asks again once its notice is published, and the subscriber that receives a
   published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a
@@ -538,7 +542,9 @@ shape to `resource_inbox_results`.
 An AppInbox claim holds a 60 s reservation lease
 (`APP_INBOX_RESERVATION_LEASE_MS`); both outboxes keep the five-minute default.
 A claim that outlives its lease is reclaimed by the TIMEOUT lane for a new
-attempt. There is no heartbeat and no lease renewal. The abandoned attempt's
+attempt. A row whose release failed, as when the database goes out of reach
+while it runs, is released again once the database answers (D1431).
+There is no heartbeat and no lease renewal. The abandoned attempt's
 late finish fails its attempt guard and rolls back, so a transactional handler
 never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must

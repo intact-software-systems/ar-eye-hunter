@@ -17,6 +17,7 @@ describe.each(['memory', 'postgres'] as const)('%s API shell launch', (mode) => 
         await writeFile(
             join(directory, 'bun'),
             `#!/bin/sh
+case "$*" in *print-managed-replica-link-environment.mts*) PATH='${process.env.PATH}' exec bun "$@" ;; esac
 exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BASE_URL,ws:process.env.RALLAR_WS_BASE_URL,topics:JSON.parse(process.env.RALLAR_GRANTED_WS_TOPICS_JSON),roomScopedTopics:JSON.parse(process.env.RALLAR_ROOM_SCOPED_WS_TOPICS_JSON),cors:process.env.CORS_ORIGINS}))'
 `,
             { mode: 0o700 }

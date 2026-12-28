@@ -75,8 +75,11 @@ export function registerIceRoutes(app: Hono, input: RegisterIceRoutesInput): voi
                     c.json({ error: 'Too many ICE configuration requests' }, 429)
                 );
             }
-            catch (e) {
-                return toIceRouteErrorResponse(c, e);
+            catch (error) {
+                if (error instanceof Error && error.message.startsWith('Unauthorized:')) {
+                    return toAuthErrorResponse(c, error);
+                }
+                throw error;
             }
         }
     );
@@ -142,18 +145,4 @@ export function createLocalIceConfig(
         iceServers: [],
         expiresAtEpochMs: nowEpochMs + cacheTtlMs
     };
-}
-
-function toIceRouteErrorResponse(
-    c: {
-        json(value: unknown, status?: number): Response;
-    },
-    error: unknown
-): Response {
-    if (error instanceof Error && error.message.startsWith('Unauthorized:')) {
-        return toAuthErrorResponse(c, error);
-    }
-
-    const message = error instanceof Error ? error.message : String(error);
-    return c.json({ error: message }, 500);
 }

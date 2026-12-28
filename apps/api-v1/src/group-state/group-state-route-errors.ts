@@ -1,8 +1,10 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import {
     GroupPolicyDeniedError,
     isGroupPolicyDeniedError
 } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
 import type { ApiMutationFailure } from '@shared/api/mutation/api-mutation-failure.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     createApiMutationFailure,
@@ -32,7 +34,12 @@ export function toGroupStateErrorResponse<Failure>(
         );
     }
 
-    const message = error instanceof Error ? error.message : String(error);
+    const failure = toError(error);
+    const databaseFailure = toDatabaseFailureResponse(context, failure);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
+    const message = failure.message;
     const status = readErrorStatus(error) ?? toFallbackStatus(message);
     const code = readErrorCode(error);
 

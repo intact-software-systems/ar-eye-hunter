@@ -184,6 +184,7 @@ function createTrackSession(): TrackSession {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => publishGrant === undefined ? undefined : { publish: publishGrant, subscribe: true }
     });
     return {

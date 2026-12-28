@@ -27,7 +27,8 @@ describe('Branch Release Gate result', () => {
                 releaseResult,
                 publicationResult,
                 rtcObservationResult,
-                gamesResult: 'skipped'
+                gamesResult: 'skipped',
+                reuseChecksResult: 'skipped'
             });
 
             expect(issues).toHaveLength(1);
@@ -38,12 +39,12 @@ describe('Branch Release Gate result', () => {
     );
 
     it.each([
-        ['fresh validation', 'broad', 'false', 'success', 'success', 'skipped', 'success'],
-        ['same-PR content reuse', 'reuse', 'true', 'skipped', 'skipped', 'skipped', 'skipped'],
-        ['RTC observation integrity', 'rtc-observation', 'false', 'skipped', 'skipped', 'success', 'skipped']
+        ['fresh validation', 'broad', 'false', 'success', 'success', 'skipped', 'success', 'skipped'],
+        ['same-PR content reuse', 'reuse', 'true', 'skipped', 'skipped', 'skipped', 'skipped', 'success'],
+        ['RTC observation integrity', 'rtc-observation', 'false', 'skipped', 'skipped', 'success', 'skipped', 'skipped']
     ])(
         'accepts successful %s',
-        (_name, mode, reuse, releaseResult, publicationResult, rtcObservationResult, gamesResult) => {
+        (_name, mode, reuse, releaseResult, publicationResult, rtcObservationResult, gamesResult, reuseChecksResult) => {
             expect(
                 validateBranchReleaseConclusion({
                     governanceResult: 'success',
@@ -53,7 +54,8 @@ describe('Branch Release Gate result', () => {
                     releaseResult,
                     publicationResult,
                     rtcObservationResult,
-                    gamesResult
+                    gamesResult,
+                    reuseChecksResult
                 })
             ).toEqual([]);
         }
@@ -69,7 +71,8 @@ describe('Branch Release Gate result', () => {
                 releaseResult: 'success',
                 publicationResult: 'success',
                 rtcObservationResult: 'skipped',
-                gamesResult: 'skipped'
+                gamesResult: 'skipped',
+                reuseChecksResult: 'skipped'
             })
         ).toEqual([]);
     });
@@ -84,7 +87,8 @@ describe('Branch Release Gate result', () => {
                 releaseResult: 'failure',
                 publicationResult: 'failure',
                 rtcObservationResult: 'failure',
-                gamesResult: 'failure'
+                gamesResult: 'failure',
+                reuseChecksResult: 'failure'
             })
         ).toEqual([
             'Governance Gate did not succeed',
@@ -92,8 +96,25 @@ describe('Branch Release Gate result', () => {
             'broad Release Gate did not succeed',
             'broad Games Release Gate did not succeed',
             'fresh validation evidence was not published',
-            'broad validation requires RTC observation integrity to be skipped'
+            'broad validation requires RTC observation integrity to be skipped',
+            'only reused evidence runs the checks beside it'
         ]);
+    });
+
+    it.each(['failure', 'skipped', ''])('rejects reused evidence whose checks ended as "%s"', (reuseChecksResult) => {
+        expect(
+            validateBranchReleaseConclusion({
+                governanceResult: 'success',
+                selectionResult: 'success',
+                mode: 'reuse',
+                reuse: 'true',
+                releaseResult: 'skipped',
+                publicationResult: 'skipped',
+                rtcObservationResult: 'skipped',
+                gamesResult: 'skipped',
+                reuseChecksResult
+            })
+        ).toEqual(['the documentation tests and type checks beside reused evidence did not succeed']);
     });
 
     it('rejects a malformed or contradictory selection mode', () => {
@@ -106,7 +127,8 @@ describe('Branch Release Gate result', () => {
                 releaseResult: 'skipped',
                 publicationResult: 'skipped',
                 rtcObservationResult: 'skipped',
-                gamesResult: 'skipped'
+                gamesResult: 'skipped',
+                reuseChecksResult: 'skipped'
             })
         ).toContain('validation mode must be broad, reuse, or rtc-observation');
     });
@@ -121,7 +143,8 @@ describe('Branch Release Gate result', () => {
                 releaseResult: 'skipped',
                 publicationResult: 'skipped',
                 rtcObservationResult: 'skipped',
-                gamesResult: 'skipped'
+                gamesResult: 'skipped',
+                reuseChecksResult: 'skipped'
             })
         ).toEqual(['RTC observation store change is not an exact verified append']);
     });

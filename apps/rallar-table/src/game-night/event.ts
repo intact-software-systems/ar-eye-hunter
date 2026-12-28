@@ -12,7 +12,10 @@ import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { requestTable } from '../party/request-table.ts';
-import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
+import {
+    readGameNightLink,
+    type GameNightInvitation
+} from '../read-invitation.ts';
 import { scope } from '../table-participants.ts';
 import {
     readAdmission,
@@ -25,7 +28,6 @@ import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetRoomVisit, writeRoomVisit } from './game-night-visits.ts';
 import {
-    gameNightCapacity,
     readCreationAttempt,
     type GameNightChoices,
     type InvalidCreation,
@@ -38,11 +40,12 @@ import {
     turnSeconds,
     type NightGame
 } from './round.ts';
-import { tableLayouts } from './table-layout.ts';
+import { gameNightCapacity, tableLayouts } from './table-layout.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
+    | { readonly kind: 'transfer'; readonly lobby: GroupRef; }
     | PendingGameNight
     | InvalidCreation
     | {
@@ -72,6 +75,7 @@ export type GameNightVisit = InvitedGameNightVisit | {
     readonly lobby: GroupRef;
     readonly displayName: string;
     readonly invitationSecret: null;
+    readonly sourceParty?: string;
 };
 
 export async function setupTableGuest(signal: AbortSignal) {
@@ -89,12 +93,15 @@ export async function setupTableGuest(signal: AbortSignal) {
 }
 
 export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
-    const invitation = link ? readGameNightInvitation(link) : undefined;
+    const invitation = link ? readGameNightLink(link) : undefined;
     if (link && !invitation) {
         return { kind: 'unavailable', message: 'Invalid Game Night invitation. Ask the host for a new link.' };
     }
     await setupTableGuest(signal);
-    const groupId = invitation ? invitation.lobby.groupId : gameNightNavigation.active;
+    if (invitation?.invitationSecret === null) {
+        return { kind: 'transfer', lobby: invitation.lobby };
+    }
+    const groupId = invitation?.lobby.groupId ?? gameNightNavigation.active;
     if (typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok) {
         return { kind: 'host' };
     }
@@ -166,19 +173,17 @@ export async function hostGameNight(
     try {
         created = await creation.startEvent({
             displayName: nightTitle(choices.game, choices.displayName, choices.timed),
+            match: choices.match,
             capacity: gameNightCapacity,
             courtCapacities: tableLayouts[choices.layout].capacities
         }, signal);
     }
     catch (error) {
-        if (!recovery) {
-            throw error;
-        }
-        return recovery;
+        return recovery ?? gameNightFailure(toError(error), choices.match);
     }
-    const visit = {
+    const visit: GameNightVisit = {
         lobby: created.room,
-        invitationSecret: created.invitationSecret,
+        invitationSecret: choices.match ? null : created.invitationSecret,
         displayName: choices.displayName,
         sourceParty
     };
@@ -225,18 +230,29 @@ export async function connectGameNight(
         return await joinLobby(visit, access.clientId, signal);
     }
     catch (error) {
-        const failure = gameNightFailure(toError(error));
-        if (failure.kind === 'reconnect') {
-            return failure;
-        }
-        if (await movedGuest(lobby, signal)) {
-            return invitation
-                ? previewGameNight(invitation, signal, 'moved')
-                : { kind: 'unavailable', message: movedMessage };
-        }
-        await forgetRoomVisit('game-night', lobby.groupId);
+        return recoverLobby({ lobby, invitation, signal, error: toError(error) });
+    }
+}
+
+interface LobbyFailure {
+    readonly lobby: GroupRef;
+    readonly invitation: GameNightInvitation | undefined;
+    readonly signal: AbortSignal;
+    readonly error: Error;
+}
+
+async function recoverLobby({ lobby, invitation, signal, error }: LobbyFailure): Promise<GameNightEntry> {
+    const failure = gameNightFailure(error);
+    if (failure.kind === 'reconnect') {
         return failure;
     }
+    if (await movedGuest(lobby, signal)) {
+        return invitation
+            ? previewGameNight(invitation, signal, 'moved')
+            : { kind: 'unavailable', message: movedMessage };
+    }
+    await forgetRoomVisit('game-night', lobby.groupId);
+    return failure;
 }
 
 async function joinLobby(visit: GameNightVisit, principalId: string, signal: AbortSignal): Promise<GameNightEntry> {
@@ -244,7 +260,11 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
     signal.throwIfAborted();
     await rallar.connect({ signal });
     signal.throwIfAborted();
-    const { members } = await rallar.rooms.join(lobby, { signal, presenceOnly: true, preserveCurrentMembership: true });
+    const { members } = await rallar.rooms.join(lobby, {
+        signal,
+        presenceOnly: true,
+        preserveCurrentMembership: true
+    });
     signal.throwIfAborted();
     const selection = await requestTable<ApiJsonValue>(
         '/table-round',
@@ -266,13 +286,14 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
         event.stop();
     }, { once: true });
     await event.start();
-    const displayName = members.find((member) => member.principalId === principalId)?.guestLease?.displayName;
+    const displayName = members.find((member) => member.principalId === principalId)?.guestLease?.displayName ??
+        visit.displayName;
     return {
         kind: 'active',
         game: selection.game,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
         event,
-        visit: displayName ? { ...visit, displayName } : visit
+        visit: { ...visit, displayName }
     };
 }
 

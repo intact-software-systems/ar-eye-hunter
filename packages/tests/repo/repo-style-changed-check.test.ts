@@ -315,6 +315,27 @@ describe('changed repository style checker', () => {
         expect(result.stdout).toContain('PASS: no new repository style findings');
     });
 
+    it('does not gate a pre-existing navigation finding that only another file leads to', () => {
+        const fixture = createGitFixture({
+            'apps/example/group-registration.ts': 'import { handleGroupUpdate } from \'./group-operations.ts\';\n' +
+                concreteNavigationRegistrationSource().replace('function handleGroupUpdate(): void {}\n', ''),
+            'apps/example/group-operations.ts': [
+                'const operations: Record<string, () => void> = {};',
+                'export function handleGroupUpdate(): void {',
+                '    operations[\'join\']();',
+                '}',
+                ''
+            ].join('\n')
+        });
+        commitAll(fixture, 'base');
+        appendSource(fixture, 'apps/example/group-operations.ts', '\nconst unrelatedValue = true;\n');
+
+        const result = runChangedChecker(fixture);
+
+        expect(result.status, result.stdout).toBe(0);
+        expect(result.stdout).toContain('PASS: no new repository style findings');
+    });
+
     it('fails when a change erases a fixed operation inventory behind mountRest', () => {
         const fixture = createGitFixture({
             'apps/example/rest-routes.ts': concreteRestMountSource()

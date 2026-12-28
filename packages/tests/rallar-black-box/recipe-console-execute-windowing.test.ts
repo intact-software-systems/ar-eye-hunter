@@ -38,6 +38,8 @@ const executeTargetAgentLaunch = {
     expanded: false,
     setExpanded: () => undefined,
     runId: 'window-control-run',
+    runIdFieldRef: { current: null },
+    leaveRunIdField: () => undefined,
     setRunId: () => undefined,
     prefix: 'window-agent',
     setPrefix: () => undefined,

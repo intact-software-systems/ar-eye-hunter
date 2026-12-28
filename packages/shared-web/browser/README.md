@@ -143,7 +143,9 @@ directory does not own product workflows.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
   retry. It renews the rooms it is given, and the client session only when
   [the heartbeat loop](./session/browser-session-heartbeat.ts) finds that renewal due: 20 s after the last one, also
-  on a page whose `groupPresence` policy renews its rooms more often. The socket's own connect, not a heartbeat,
+  on a page whose `groupPresence` policy renews its rooms more often. The first one runs up to 20 s before its deadline,
+  by an offset each page draws, so pages that start together do not renew together; a shorter policy interval comes first
+  and has no offset. The socket's own connect, not a heartbeat,
   restores a missing client session. An answer older than the held room snapshot gives it only its later session
   and director leases ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
   the code of a room read makes the page forget that room at once, and leaves its other rooms alone. Client-session
@@ -409,7 +411,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   [`browser-message-input-validator.ts`](./messages/browser-message-input-validator.ts) against the trace grammar
   (1 to 128 characters of `[A-Za-z0-9_-]`, refused as `$.traceId` before anything is queued); absent, the envelope
   builder mints one per send. The fallback, the post-admission hand-over, repair and checkpoint restore re-send that
-  envelope, so they keep its trace. `RallarMessageHandle.traceId` is read from the envelope when the delivery
+  envelope, the hand-over perhaps for fewer recipients (D1440), so they keep its trace. `RallarMessageHandle.traceId` is read from the envelope when the delivery
   registry opens the observation, and `RallarMessage.traceId` from the received envelope. `sendReply` copies the
   request's trace into the reply ([`to-browser-reply-send-input.ts`](./messages/reply/to-browser-reply-send-input.ts)).
 - Edge order is owned in [`messages/edge-order/`](./messages/edge-order/). A room channel declared

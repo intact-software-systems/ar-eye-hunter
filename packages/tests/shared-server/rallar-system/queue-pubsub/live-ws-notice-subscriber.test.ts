@@ -490,27 +490,6 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([]);
     });
 
-    it('delivers a key-only peer notice of an RTC signal that names a room by its sender\'s stored scope, not its room\'s audience', async () => {
-        silenceConsoleError();
-        const receiver = createReceiver();
-        const message: ALMessage = {
-            ...rtcSignalMessage(),
-            targets: { mode: 'unicast', toPeerId: 'remote-session', groupRef }
-        };
-        receiver.readDeliverySurface.mockResolvedValue(roomUnicastSurface(message, ['sender', 'late-joiner']));
-        await receiver.receive(peerKeyNotice());
-        expect(receiver.sent).toEqual([{ message, ids: ['remote-session'] }]);
-
-        receiver.sent.length = 0;
-        const otherScope = roomUnicastSurface(message, ['sender', 'remote-session']);
-        receiver.readDeliverySurface.mockResolvedValue({
-            ...otherScope,
-            source: { ...otherScope.source, authenticatedScope: { applicationId: 'other', workspaceId: 'workspace' } }
-        });
-        await receiver.receive(peerKeyNotice());
-        expect(receiver.sent).toEqual([]);
-    });
-
     it('drops a key-only peer notice of a unicast on a room topic that names no room, even when its stored row lists the addressee', async () => {
         silenceConsoleError();
         const receiver = createReceiver();
@@ -579,7 +558,7 @@ describe('live WS notice subscriber', () => {
     });
 
     it('delivers a keyed unicast that names no room only in its sender\'s persisted scope, from its sender', async () => {
-        // Pins R21's large unicast outside a room, recovered with the RTC signal's rule.
+        // Pins R21's large unicast outside a room.
         const receiver = createReceiver();
         const message: ALMessage = {
             ...roomMessage(),
@@ -617,13 +596,13 @@ describe('live WS notice subscriber', () => {
         expect(sentPerRow).toEqual([[['remote-session']], [], []]);
     });
 
-    it('delivers a keyed RTC signal only with exact persisted sender scope and target', async () => {
+    it('delivers a keyed unicast that names no room only to its stored target, in its sender\'s scope and before it expires', async () => {
         silenceConsoleError();
         const receiver = createReceiver();
         const message: ALMessage = {
             ...roomMessage(),
-            route: { ...roomMessage().route, topicId: 'rtc-signaling' },
-            payload: { ...roomMessage().payload, typeId: 'rtc-signaling' },
+            route: { ...roomMessage().route, topicId: 'app.notice' },
+            payload: { ...roomMessage().payload, typeId: 'app.notice' },
             targets: { mode: 'unicast', toPeerId: 'remote-session' }
         };
         const canonical = {
@@ -697,15 +676,6 @@ describe('live WS notice subscriber', () => {
         expect(receiver.sent).toEqual([{ message, ids: ['remote-session'] }]);
     });
 });
-
-function rtcSignalMessage(): ALMessage {
-    return {
-        ...roomMessage(),
-        route: { ...roomMessage().route, topicId: 'rtc-signaling' },
-        payload: { ...roomMessage().payload, typeId: 'rtc-signaling' },
-        targets: { mode: 'unicast', toPeerId: 'remote-session' }
-    };
-}
 
 function roomKeyNotice(message: ALMessage): LiveWsNotice {
     const encoded = encodeLiveWsNotice({

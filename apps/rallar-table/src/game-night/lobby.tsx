@@ -12,8 +12,10 @@ import {
 } from './event.ts';
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
+import type { GameNightChoices } from './pending-creation.ts';
 import { nightGames, turnSeconds } from './round.ts';
 import { tableLayouts } from './table-layout.ts';
+import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 import { Welcome } from './welcome.tsx';
 import './lobby.css';
 
@@ -88,7 +90,18 @@ interface LobbyContentProps {
 }
 
 function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
+    const [transferring, setTransferring] = useState(false);
     switch (entry?.kind) {
+        case 'transfer':
+            return (
+                <ReceiveTransfer
+                    entry={entry}
+                    signal={signal}
+                    entered={entered}
+                    busy={transferring}
+                    setBusy={setTransferring}
+                />
+            );
         case undefined:
             return <p role="status">Opening Game Night…</p>;
         case 'active':
@@ -103,9 +116,8 @@ function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
                 </>
             );
         case 'invalid':
-            return <DiscardCreation entry={entry} signal={signal} entered={entered} />;
         case 'pending':
-            return <RetryCreation entry={entry} signal={signal} entered={entered} />;
+            return <RecoverCreation entry={entry} signal={signal} entered={entered} />;
         case 'host':
         case 'join':
             return <Welcome entry={entry} signal={signal} entered={entered} />;
@@ -116,11 +128,9 @@ export interface WelcomeProps<Kind extends GameNightEntry['kind']> extends Lobby
     readonly entry: Extract<GameNightEntry, { kind: Kind; }>;
 }
 
-function DiscardCreation({ entry, signal, entered }: WelcomeProps<'invalid'>) {
+function RecoverCreation({ entry, signal, entered }: WelcomeProps<'invalid' | 'pending'>) {
     const [busy, setBusy] = useState(false);
-    const [message, setMessage] = useState(
-        'This browser can’t recover the saved Game Night request. Discard it to start again. You may lose access to the original evening.'
-    );
+    const [error, setError] = useState('');
     async function discard() {
         setBusy(true);
         try {
@@ -132,41 +142,53 @@ function DiscardCreation({ entry, signal, entered }: WelcomeProps<'invalid'>) {
         catch {
             if (!signal.aborted) {
                 setBusy(false);
-                setMessage('Could not discard the request. Try again.');
+                setError('Could not discard the request. Try again.');
             }
         }
     }
-    return (
-        <>
-            <p role="alert">{message}</p>
-            <button className="primary" disabled={busy} onClick={discard}>Discard saved request</button>
-        </>
-    );
-}
-
-function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
-    const [busy, setBusy] = useState(false);
     async function retry() {
+        if (entry.kind !== 'pending') {
+            return;
+        }
         setBusy(true);
         const next = await hostGameNight(entry.choices, signal, entry.requestId).catch((error) =>
             gameNightFailure(toError(error))
         );
-        if (!signal.aborted) {
-            setBusy(false);
-            entered(next);
+        if (signal.aborted) {
+            return;
         }
+        setBusy(false);
+        if (next.kind === 'reconnect' && !gameNightNavigation.active) {
+            setError(next.message);
+            return;
+        }
+        setError('');
+        entered(next);
     }
     return (
         <>
             <h1>Host Game Night</h1>
             <p role="alert">
-                A {nightGames[entry.choices.game]} Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with
-                {' '}
-                {tableLayouts[entry.choices.layout].label}
-                {entry.choices.timed && ' and ' + turnSeconds + ' seconds per turn'}. Retry to recover it with these
-                settings.
+                {entry.kind === 'pending'
+                    ? <PendingSettings choices={entry.choices} />
+                    : 'This browser can’t recover the saved Game Night request.'}{' '}
+                If you discard this request, you may lose access to the original evening.
+                {error && ' ' + error}
             </p>
-            <button className="primary" disabled={busy} onClick={retry}>{busy ? 'Retrying…' : 'Retry'}</button>
+            {entry.kind === 'pending' && <button className="primary" disabled={busy} onClick={retry}>Retry</button>}
+            <button disabled={busy} onClick={discard}>Discard saved request</button>
+        </>
+    );
+}
+
+function PendingSettings({ choices }: { readonly choices: GameNightChoices; }) {
+    return (
+        <>
+            A {nightGames[choices.game]} Game Night is pending for <bdi>{choices.displayName}</bdi> with{' '}
+            {tableLayouts[choices.layout].label}
+            {choices.timed && ' and ' + turnSeconds + ' seconds per turn'}. {choices.match
+                ? 'Retry can invite the matched party. Discarding won’t cancel an invitation already sent.'
+                : 'Retry to recover this private Game Night.'}
         </>
     );
 }

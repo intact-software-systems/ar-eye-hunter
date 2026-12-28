@@ -43,6 +43,7 @@ const matchClock = createRallarGameMatchClock({
 export namespace OnlineTable {
     export interface Config<P extends TurnState, A> {
         readonly series?: string;
+        readonly resuming?: boolean;
         readonly diagnostics?: FriendDiagnostics;
         readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
         readonly rules: TableRules<P, A>;
@@ -174,6 +175,7 @@ export class OnlineTable<P extends TurnState, A> {
             return;
         }
         this.controller.abort();
+        this.authority = undefined;
         clearInterval(this.timer);
         this.commands.stop();
         this.match.stop();
@@ -183,8 +185,24 @@ export class OnlineTable<P extends TurnState, A> {
         return !this.controller.signal.aborted && !this.ended;
     }
 
+    private hostKey(): string {
+        const { applicationId, workspaceId, groupId } = this.config.room.roomRef;
+        return JSON.stringify([
+            'rallar-table:host',
+            applicationId,
+            workspaceId,
+            groupId,
+            this.presence.owner,
+            this.config.series ?? ''
+        ]);
+    }
+
+    saveForReload(): void {
+        this.authority?.saveForReload(this.hostKey());
+    }
+
     private async startAuthority(): Promise<void> {
-        const epoch = await this.presence.hostEpoch(this.config.series, this.controller.signal);
+        const epoch = await this.presence.hostEpoch(this.config, this.controller.signal);
         if (this.controller.signal.aborted) {
             return;
         }
@@ -198,6 +216,10 @@ export class OnlineTable<P extends TurnState, A> {
             epoch,
             newId: this.dependencies.newId
         });
+        if (this.config.resuming && !this.authority.restore(this.hostKey(), this.config.isPosition)) {
+            this.end('The previous host state is gone. Leave and create a new game.');
+            return;
+        }
         this.snapshot = this.authority.snapshot();
         this.needsSync = false;
     }
@@ -265,11 +287,7 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private readSnapshot(): TableSnapshot<P> | undefined {
-        if (!this.isActive() || !sameParticipant(this.presence.localParticipant(), this.presence.currentDirector())) {
-            return undefined;
-        }
-        const snapshot = this.authority?.snapshot();
-        return snapshot?.epoch === this.dependencies.director().appointment?.epoch ? snapshot : undefined;
+        return this.presence.hostSnapshot(this.authority?.snapshot());
     }
 
     private receiveIntent(envelope: RallarGameEnvelope<TableIntent<A>>): void {

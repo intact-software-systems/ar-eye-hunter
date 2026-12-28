@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 
+import { isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import {
     startRejoinAfterSuspension,
@@ -221,17 +222,18 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
     }
 }
 
-/** A page hidden during its connect cannot finish it, so that failure is left to `rejoin`. */
+/** `rejoin` goes on with a connect that failed because the page was hidden, or the server could not serve it then. */
 async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput, rejoin: () => void): Promise<void> {
     input.setConnectionState('connecting');
     input.setError(undefined);
     const watch = watchPageInterruption(new BrowserActivity());
     const start = await startArenaSession(input);
     const interrupted = watch.stop();
-    if (start.kind === 'failed' && interrupted) {
-        rejoin();
-    }
-    else if (start.kind === 'failed') {
+    if (start.kind === 'failed') {
+        if (interrupted || isTemporaryApiFailure(start.error)) {
+            rejoin();
+            return;
+        }
         input.setConnectionState('error');
         input.setError(start.error.message);
     }
@@ -270,7 +272,7 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
         if (isSuperseded()) {
             return { kind: 'superseded' };
         }
-        if (!startup.session || !startup.connected) {
+        if (!startup.session) {
             return { kind: 'signed-out' };
         }
         const { told, refusal } = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded());

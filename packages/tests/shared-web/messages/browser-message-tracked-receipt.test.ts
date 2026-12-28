@@ -794,6 +794,7 @@ function createDispatchHarness({ registry, carrier, admits, publication }: Dispa
         deliveries: registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => publication.permissions
     });
     const canFallback = admits.ws !== undefined && admits.rtc !== undefined;

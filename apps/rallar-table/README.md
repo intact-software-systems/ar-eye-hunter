@@ -143,6 +143,26 @@ The organizers retain independent control of their own parties. The Game Night o
 manages its lobby and tables. A game still uses the Table referee. For the pre-rollout
 check see [two households](field-test.md#connect-two-households).
 
+### Find an opponent
+
+To enable public matching for parties, also set `VITE_TABLE_MATCHMAKING=true` and start
+the local API with `TABLE_MATCHMAKING=true`. In deployment use the
+[platform settings](../api-v1/src/configuration/README.md) with strict reads, application
+`rallar-table`, activity `checkers`, capacity 6 and court capacities `[2, 2]`. The local API
+and host form use the layout in `src/game-night/table-layout.ts`. Omit the activity and
+disable the switch to pause new searches. Existing visits and private invitations still work.
+
+The hosts choose **Find another party**. The earlier host selects **Host matched Game Night**
+and **Create**. The second host can decline or accept. Each guest chooses whether to play.
+Select **Play next** to face a player from the other party. To move an offer, open the
+**Transfer link** on a new device and enter the separate code before the seat expires.
+Keep both private. No invitation link is needed between the two parties.
+
+Exercise the browser flow with discovery disabled using
+`TABLE_NEARBY=false npm --workspace rallar-table run test:browser -- game-night/evening.spec.ts`.
+The Playwright fixtures enable matching by default. Set `TABLE_MATCHMAKING=false` to verify
+the private route independently.
+
 ## Game Night pilot
 
 Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.

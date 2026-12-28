@@ -58,8 +58,9 @@ class TestRoom {
     stops = 0;
     syncs = 0;
 
-    table(sessionId: string): OnlineTable<Placement, number> {
+    table(sessionId: string, options: { series?: string; resuming?: boolean; } = {}): OnlineTable<Placement, number> {
         return new OnlineTable({
+            ...options,
             room: { roomRef, snapshot: () => this.snapshot },
             rules: placement,
             isPosition: isPlacement,
@@ -94,7 +95,7 @@ class TestRoom {
             role: sessionId === host ? 'director' : 'client',
             state: isFresh ? 'fresh' : 'stale',
             appointment,
-            isDirector: isFresh && sessionId === host,
+            isDirector: !!appointment && sessionId === host,
             isFresh,
             active: isFresh,
             freshness: isFresh ? 'fresh' : 'stale',
@@ -200,6 +201,7 @@ function beginTest(): TestRoom {
 }
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -455,4 +457,55 @@ it('cannot silently replace the existing director with a new host runtime after 
     expect(room.view(host).match).toBeUndefined();
     reloaded.stop();
     expect(room.stops).toBe(2);
+});
+
+it('refuses to restart a switched game when the host reloads without its accepted board', async () => {
+    const room = beginTest();
+    const original = room.table(host, { series: 'second' });
+    await original.start();
+    original.stop();
+    const reloaded = room.table(host, { series: 'second', resuming: true });
+    await reloaded.start();
+    expect(room.view(host).ended).toBe(true);
+    expect(room.view(host).match).toBeUndefined();
+    reloaded.stop();
+});
+
+it('keeps a restored host paused until a fresh director heartbeat and then accepts the next turn', async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+        getItem: (key: string) => saved.get(key) ?? null,
+        removeItem: (key: string) => saved.delete(key),
+        setItem: (key: string, value: string) => saved.set(key, value)
+    });
+    const room = beginTest();
+    const original = room.table(host);
+    const friend = room.table(guest);
+    await original.start();
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    original.play(7);
+    expect(room.view(guest).match?.history).toEqual(['7']);
+    friend.play(4);
+    const accepted = room.sent.find((envelope) => envelope.senderId === guest && envelope.payload.kind === 'turn');
+    if (!accepted) {
+        throw new Error('Guest did not send a turn');
+    }
+    original.saveForReload();
+    original.stop();
+    room.fresh = false;
+    const reloaded = room.table(host, { resuming: true });
+    await reloaded.start();
+    expect(room.view(host)).toMatchObject({ ended: false, connected: false, canPlay: false });
+    room.fresh = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    await room.ports.get(host)?.onIntent?.(accepted);
+    const restored = await room.ports.get(host)?.readSnapshot?.();
+    expect(restored?.acknowledgements).toContainEqual(expect.objectContaining({ id: accepted.payload.id, accepted: true }));
+    expect(room.view(host).match?.history).toEqual(['7', '4']);
+    expect(room.view(host).canPlay).toBe(true);
+    reloaded.play(6);
+    expect(room.view(guest).match?.history).toEqual(['7', '4', '6']);
+    reloaded.stop();
+    friend.stop();
 });

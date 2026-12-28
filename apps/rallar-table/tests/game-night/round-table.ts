@@ -40,6 +40,7 @@ class GuestEvent {
     occurrence = 1;
     availableSeats = 2;
     mixed = false;
+    matchedActivity?: string;
     title: string;
     inactive: string | undefined;
     players = ['player-a', 'player-b'];
@@ -78,6 +79,7 @@ class GuestEvent {
         const { occurrence, deadline, closesAt } = this;
         return {
             principalId,
+            ...(this.matchedActivity && { matchedActivity: this.matchedActivity }),
             isOrganizer: principalId === 'organizer',
             lobby: { ...lobby, workspaceId: this.workspaceId },
             revision: 10 * occurrence,

@@ -3,6 +3,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
+import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { scope } from '../table-participants.ts';
 
@@ -17,9 +18,17 @@ export function readPartyId(value: ApiJsonValue | undefined): string | undefined
     return typeof value === 'string' && validateRallarRouteId(value).ok ? value : undefined;
 }
 
+export interface FriendVisit {
+    readonly groupId: string;
+    readonly principalId: string;
+    readonly series: string;
+}
+
 interface Destination {
+    readonly friendTable?: FriendVisit;
     readonly gameNight?: string;
     readonly sourceParty?: string;
+    readonly match?: GuestEventMatch;
     readonly pausedGameNight?: string;
     readonly pausedParty?: string;
     readonly alert?: CourtAlertMessage;
@@ -46,12 +55,50 @@ class GameNightNavigation {
         return this.current.gameNight;
     }
 
-    get sourceParty() {
-        return readPartyId(this.current.sourceParty);
+    get match() {
+        if (this.current.match !== undefined) {
+            return decodeGuestEventMatch(this.current.match, scope);
+        }
     }
 
-    shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
-        if (this.active) {
+    get sourceParty() {
+        return this.match?.source.groupId ?? readPartyId(this.current.sourceParty);
+    }
+
+    get friendTable() {
+        const visit = this.current.friendTable;
+        if (
+            visit && typeof visit.groupId === 'string' && validateRallarRouteId(visit.groupId).ok &&
+            typeof visit.principalId === 'string' && visit.principalId && typeof visit.series === 'string'
+        ) {
+            return visit;
+        }
+    }
+
+    rememberFriendTable(visit: FriendVisit | undefined) {
+        const previous = this.current.friendTable;
+        if (
+            previous?.groupId === visit?.groupId && previous?.principalId === visit?.principalId &&
+            previous?.series === visit?.series
+        ) {
+            return;
+        }
+        const destination = { ...this.current, friendTable: visit };
+        try {
+            this.replace(destination);
+        }
+        catch {
+            // History is optional. A failed write must not interrupt live turns or prevent leaving.
+            this.current = destination;
+        }
+    }
+
+    shortcut(
+        query: URLSearchParams,
+        nearbyEnabled: boolean,
+        partiesEnabled: boolean
+    ): GameNightScreen | { readonly mode: 'friend'; readonly link: string; } | undefined {
+        if (this.active || this.current.match) {
             return { mode: 'night', link: '' };
         }
         if (nearbyEnabled && query.has('find')) {
@@ -60,6 +107,9 @@ class GameNightNavigation {
         const groupId = query.get('party');
         if (partiesEnabled && groupId) {
             return { mode: 'gathering', action: 'resume', value: groupId };
+        }
+        if (this.friendTable) {
+            return { mode: 'friend', link: '' };
         }
     }
 
@@ -71,8 +121,8 @@ class GameNightNavigation {
         this.replace({}, '?party=' + encodeURIComponent(groupId));
     }
 
-    hostFromParty(sourceParty: string) {
-        this.replace({ sourceParty });
+    hostFromParty(source: string | GuestEventMatch) {
+        this.replace(typeof source === 'string' ? { sourceParty: source } : { match: source });
     }
 
     getPausedVisit(kind: RoomVisitKind) {

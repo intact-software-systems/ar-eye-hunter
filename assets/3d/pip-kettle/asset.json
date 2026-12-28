@@ -1,0 +1,23 @@
+{
+  "id": "pip-kettle",
+  "sourceRevision": "1",
+  "rights": "Original kettle character with enamel handle, hinged lid and walking boots created with Codex for Rallar games.",
+  "bounds": {
+    "min": [
+      -0.78562,
+      0,
+      -0.4368
+    ],
+    "max": [
+      0.78562,
+      1.16,
+      0.4368
+    ]
+  },
+  "pivot": "base-centre",
+  "budget": {
+    "bytes": 147456,
+    "triangles": 1600,
+    "materials": 1
+  }
+}
