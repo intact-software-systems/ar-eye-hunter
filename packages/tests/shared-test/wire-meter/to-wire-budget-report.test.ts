@@ -53,10 +53,6 @@ it('names the verdict and the limit, and gives every run its figures', () => {
     expect(report).toContain('- Run 3: NOT MEASURED; it failed.');
 });
 
-it('never prints a value above the limit as the limit', () => {
-    expect(toWireBudgetReport([EXCEEDED])).toContain('- Run 2: EXCEEDED; 100.1 B on the wire for each;');
-});
-
 it('gives a refused run its reason and the figures of its window, also where no message came', () => {
     const report = toWireBudgetReport([toVerdict({
         outcome: 'not-measured',

@@ -21,7 +21,7 @@ const MESSAGE_COUNT = 200;
 const FAILED: PlayedRun = { exitCode: 1, window: undefined };
 
 const STAND_IN_FOR_NPX = `#!/bin/bash
-echo "$*" >>npx.log
+echo "budget workloads only: $WIRE_METER_BUDGET_WORKLOADS_ONLY" >>npx.log
 if [ -f "run-$WIRE_METER_RUN.json" ]; then
   cp "run-$WIRE_METER_RUN.json" "${WIRE_FIGURES_DIRECTORY}/town-moving-$WIRE_METER_RUN.json"
 fi
@@ -108,7 +108,7 @@ it('passes three runs within the limit', () => {
     expect(report).toContain('## within');
     expect(report).toMatch(/Run 1: within; 600\.0 B.*\n- Run 2: within; 700\.0 B.*\n- Run 3: within; 650\.0 B/u);
     expect(stdout).toContain('::notice title=Wire budget within::');
-    expect(readFileSync(path.join(workingDirectory, 'npx.log'), 'utf8').trimEnd().split('\n')).toHaveLength(3);
+    expect(readFileSync(path.join(workingDirectory, 'npx.log'), 'utf8')).toBe('budget workloads only: 1\n'.repeat(3));
 });
 
 it('fails on one run slightly above the limit', () => {
