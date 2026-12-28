@@ -1,4 +1,5 @@
 dist/
+.cloudflare/
 test-results/
 
 # Keep captures out of git. Attach them to the pull request or save them under tmp/.
