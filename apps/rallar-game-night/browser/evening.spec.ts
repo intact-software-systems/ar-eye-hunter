@@ -66,3 +66,16 @@ test('players return to one verified result, release the table and hand over hos
     await expect(guest.getByRole('button', { name: 'Close Game Night' })).toBeVisible();
     await guest.close();
 });
+
+test('history traversal and reload cannot reactivate a departed Checkers player', async ({ page }) => {
+    await host(page);
+    await takeSeat(page, 'Checkers');
+    await page.getByRole('button', { name: 'Open Checkers' }).click();
+    await page.getByRole('link', { name: 'Return to Game Night' }).click();
+    await expect(page.getByRole('button', { name: 'Open Checkers' })).toBeEnabled();
+    await page.goBack();
+    await expect(page.getByText('Open Checkers from your Game Night seat.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Open Checkers from your Game Night seat.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resign' })).toHaveCount(0);
+});
