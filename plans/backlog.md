@@ -190,6 +190,11 @@ fault that was only read before building its repair.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
+- After 1.0 (D1456): a player who loses only the server connection drops out of the live updates for that time and about 3 s
+  more. Two ideas, both tried locally. The server waits before it ends a lost session: with 30 s almost nothing was lost in
+  breaks of up to 15 s, but behind a relay that is really gone the standstill grew from 1.5 to about 12 s. A page keeps its
+  route when it returns: 3.8 to 4.4 updates missed per page after a break of 1 s, before 5.5 to 6.8; it failed 2 of its 5
+  conditions, and a second look needs four side effects checked first. [run: D1456]
 - After 1.0 (D1400, D1452). ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
   peer, RTC unicast congestion, server-side WS backpressure and a rotating claim order.
 - The browser wrapper `BrowserPublicationStages.readLane` has no product

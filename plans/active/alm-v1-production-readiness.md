@@ -312,7 +312,8 @@ the seven rows held; at a round trip of 0.85 s AR Eye refused a slow guest in 1 
 - Two layout changes that come close together could lose live messages in two ways (section 11.9). The first was a stated limit (D907) until D1439 repaired it on 2026-12-28 (#1498);
   the second was ruled a stated limit on 2026-12-23 (D1230, on `main` with #1282); on 2026-12-25 the maintainer ruled that it is repaired instead (D1352, on `main` since that day with #1381; what is left is on the limits page).
 - A relay that loses only its API connection leaves the members below it without live messages until the next layout: ruled a
-  stated limit on 2026-12-23 (D1228).
+  stated limit on 2026-12-23 (D1228). That the player who loses the server connection drops out of the live updates too is a stated limit since
+  2026-12-29 ("State it as a limit", D1456); two ideas against it are in the backlog, after 1.0.
 
 The six entries still labelled open for #1210, which merged on 2026-12-20, were corrected by #1240: two
 are ruled limits, and the four that D1126 lists as what its fix leaves were run in #1245 as D1160 asked: two are closed (D1161) and two are ruled stated limits (D1218). The entry labelled open for #1222, merged on 2026-12-22, is a ruled limit (D1135).

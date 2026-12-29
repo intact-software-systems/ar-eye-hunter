@@ -13868,7 +13868,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1228
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; widened by [D1456](d1456.md) to the player who loses the connection
 - Other entries: D1157, which asks a ruling for such an entry; item 22's ruling 5 of 2026-11-30, which accepts the same gap for a relay whose page unloads or crashes.
 - Question: as the coordinating session relayed it from its question card: "A player who passes updates on to others loses only the connection to the server. Should the short gap this causes be a stated limit for 1.0? What happens: in rooms of five or more, players pass live updates on to each other. When one loses the server connection, the server takes them out and plans new connections. Until then, the players behind them miss live updates and are not told. In AR Eye Hunter, other players would seem to stand still for a moment. The next update after the gap carries the newest positions. Measured on yesterday's code, 8 runs, where 5 of 15 players lost their connection at once: 6 runs had missed updates, 109 in all, sent between about 1 and 3 seconds after the drop. Who can meet it: only AR Eye Hunter, which allows 16 players. The other three games allow 4, where nobody passes updates on. Not measured: just one player dropping, the game itself, or the code since this morning, where a player reconnects faster. You already accepted the same gap for a player whose page crashes, at 0.8 to 1.6 seconds."
 - Options, in the order shown:
