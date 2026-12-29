@@ -397,7 +397,7 @@ allowed. Do not introduce local abbreviations such as `svc`, `mgr`, `cfg`,
 Do not introduce historical implementation names such as `task10-*` or
 `*-correction-17`. When the owning feature is migrated, rename existing test
 files for the behavior or invariant they prove. This remains a human review
-rule because tests are excluded from the default production checker.
+rule because no checker rule detects historical names.
 
 `mod.ts` is a package compatibility boundary. Do not add nested barrels to
 shorten imports. Internal code imports the owning file directly; public
