@@ -22,6 +22,7 @@ export interface TemporaryGamePlay<T> {
 }
 
 export interface TemporaryGameProps<T> {
+    readonly court?: Extract<TemporaryGameEntry, { kind: 'court'; }>;
     readonly hostLabel: string;
     readonly capacity: number;
     readonly scope: GroupScope;
@@ -31,7 +32,7 @@ export interface TemporaryGameProps<T> {
 }
 
 export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
-    const [entry, setEntry] = useState<TemporaryGameEntry | undefined>(() => savedRoom(props.scope));
+    const [entry, setEntry] = useState<TemporaryGameEntry | undefined>(() => props.court ?? savedRoom(props.scope));
     const [link, setLink] = useState(() => location.hash ? location.href : '');
     const [error, setError] = useState('');
     const invitation = readTemporaryGameLink(link, location.href, props.scope);
@@ -133,7 +134,9 @@ export function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            <a href={location.pathname}>Exit game</a>
+            {seat?.returnUrl
+                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
+                : <a href={location.pathname}>Exit game</a>}
         </>
     );
 }
