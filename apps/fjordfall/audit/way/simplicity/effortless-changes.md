@@ -71,8 +71,8 @@ The [100 individual attempts](effortless-attempts.md) include every first run. E
 | Anything, Anywhere | Phone     | 8/10     | 1, 2         | 9/10         | 9/10  |
 | Anything, Anywhere | Landscape | 9/10     | 1            | 6/10         | 10/10 |
 | Anything, Anywhere | Tablet    | 9/10     | 6            | 7/10         | 10/10 |
-| No Instructions | Phone | 6/10 | 4, 5, 7, 8 | — | — |
-| No Instructions | Tablet | 7/10 | 4, 7, 8 | — | — |
+| No Instructions    | Phone     | 6/10     | 4, 5, 7, 8   | —            | —     |
+| No Instructions    | Tablet    | 7/10     | 4, 7, 8      | —            | —     |
 
 ## What the scores mean
 
