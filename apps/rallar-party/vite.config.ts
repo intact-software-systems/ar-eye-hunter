@@ -8,14 +8,22 @@ export default defineConfig({
     resolve: {
         alias: {
             ...pageBundleAlias,
+            '@shared-web': resolve(import.meta.dirname, '../../packages/shared-web'),
+            '@shared-graph': resolve(import.meta.dirname, '../../packages/shared-graph'),
+            '@shared-react': resolve(import.meta.dirname, '../../packages/shared-react'),
             '@shared': resolve(import.meta.dirname, '../../packages/shared')
         }
     },
     server: {
         port: 5282,
         strictPort: true,
+        proxy: { '/api': { target: 'http://127.0.0.1:18282', ws: true } },
         fs: {
             allow: [
+                resolve(import.meta.dirname, '../../packages/shared-web'),
+                resolve(import.meta.dirname, '../../packages/shared-react'),
+                resolve(import.meta.dirname, '../../packages/shared-graph'),
+                resolve(import.meta.dirname, '../../packages/shared'),
                 resolve(import.meta.dirname, 'src'),
                 resolve(import.meta.dirname, 'trivia.ts'),
                 resolve(import.meta.dirname, 'index.html'),

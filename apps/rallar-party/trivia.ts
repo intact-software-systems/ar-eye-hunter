@@ -16,3 +16,27 @@ export interface TriviaStanding {
     readonly points: number;
     readonly rank: number;
 }
+
+export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' };
+export const capacity = 6;
+
+export interface TriviaView {
+    readonly host: boolean;
+    readonly roster: readonly string[];
+    readonly round: TriviaRoundView | null;
+}
+
+export interface TriviaRoundView {
+    readonly matchId: string;
+    readonly position: number;
+    readonly playing: boolean;
+    readonly ready: boolean;
+    readonly alias: string | null;
+    readonly question: TriviaQuestion;
+    readonly opens: number;
+    readonly closes: number;
+    readonly answer: Letter | null;
+    readonly reveal: TriviaReveal | null;
+    readonly standings: readonly TriviaStanding[];
+    readonly final: boolean;
+}

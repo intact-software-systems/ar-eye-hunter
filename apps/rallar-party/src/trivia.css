@@ -118,3 +118,16 @@ footer small { width: 100%; }
     .screen ul li { font-size: 1.55em; }
     .screen ol li { padding: 0.35em 0.65em; }
 }
+
+.game-entry, details, #root > section, #root > p, #root > a {
+    display: grid;
+    gap: 1rem;
+    max-width: 30rem;
+    margin: 1.2rem auto;
+}
+.game-entry label, details label { display: grid; gap: 0.5rem; }
+input:not([type=radio]) { width: 100%; margin: 0; font: inherit; height: 3rem; padding: 0.5rem; }
+.game-entry button, summary { background: #483976; color:white; cursor:pointer; padding: 1rem; border-radius: 0.85rem; }
+.game-entry button:first-child { color: #171328; background: var(--accent); }
+details img { margin: 1rem auto; display: block; background:white; }
+a { color: var(--muted); }

@@ -29,7 +29,7 @@ it('awards one point per correct answer, zero for wrong or absent answers and eq
         { alias: 'Owl', answers: { 0: 'A' } }
     ]);
 
-    expect(standings).toEqual([
+    expect(standings.standings).toEqual([
         { rank: 1, alias: 'Lark', points: 5 },
         { rank: 2, alias: 'Bear', points: 4 },
         { rank: 2, alias: 'Fox', points: 4 },

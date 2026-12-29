@@ -13,13 +13,14 @@ interface TriviaRoundProps {
     readonly position: number;
     readonly total: number;
     readonly phase:
-        | { readonly kind: 'open'; readonly seconds: number; }
+        | { readonly kind: 'open'; readonly timer: string; }
         | { readonly kind: 'reveal'; readonly reveal: TriviaReveal; readonly standings: readonly TriviaStanding[]; };
     readonly audience:
         | { readonly kind: 'screen'; }
         | {
             readonly kind: 'phone';
             readonly answer: Letter | undefined;
+            readonly disabled: boolean;
             readonly onConfirm: (letter: Letter) => void;
         };
 }
@@ -32,7 +33,7 @@ export function TriviaRound({ question, position, total, phase, audience }: Triv
                     <span aria-hidden="true">✦</span> Trivia
                 </strong>
                 <span>Question {position} of {total}</span>
-                <b>{phase.kind === 'open' ? `${phase.seconds}s` : 'Reveal'}</b>
+                <b>{phase.kind === 'open' ? phase.timer : 'Reveal'}</b>
             </header>
             <h1>{question.prompt}</h1>
             {phase.kind === 'reveal'
@@ -62,7 +63,7 @@ function PhoneChoices({ question, audience }: PhoneChoicesProps) {
     const { answer, onConfirm } = audience;
     return (
         <>
-            <fieldset disabled={answer !== undefined}>
+            <fieldset disabled={answer !== undefined || audience.disabled}>
                 <legend>Pick one answer</legend>
                 {letters.map((letter) => (
                     <label key={letter}>
@@ -77,9 +78,13 @@ function PhoneChoices({ question, audience }: PhoneChoicesProps) {
                 ))}
             </fieldset>
             {answer
-                ? <p role="status">Locked in · {answer} {question.choices[answer]}</p>
+                ? <p role="status">Answer received · {answer} {question.choices[answer]}</p>
                 : (
-                    <button className="confirm" disabled={!selected} onClick={() => selected && onConfirm(selected)}>
+                    <button
+                        className="confirm"
+                        disabled={!selected || audience.disabled}
+                        onClick={() => selected && onConfirm(selected)}
+                    >
                         Confirm answer
                     </button>
                 )}
@@ -112,7 +117,7 @@ function RoundResults({ question, audience, phase }: RoundResultsProps) {
                 {phase.standings.map(({ alias, rank, points }) => (
                     <li key={alias}>
                         <b>#{rank}</b> {alias}
-                        <strong>{points} pts</strong>
+                        <strong>{points} {points === 1 ? 'pt' : 'pts'}</strong>
                     </li>
                 ))}
             </ol>

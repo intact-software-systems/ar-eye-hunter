@@ -1,46 +1,83 @@
 import { expect, test } from '@playwright/test';
 
-test('choose by keyboard, lock a private answer, review it, then start over', async ({ page }) => {
+test('host and guest confirm privately, reload and reveal', async ({ browser, page }) => {
+    test.setTimeout(85000);
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/');
-    const confirm = page.getByRole('button', { name: 'Confirm answer' });
-    await expect(confirm).toBeDisabled();
-    await page.getByRole('radio', { name: 'A Mars' }).click();
+    await page.getByRole('button', { name: 'Host Trivia' }).click();
+    await page.getByText('Invite players').click({ timeout: 18000 });
+    const link = await page.getByLabel('Private link').inputValue();
+    const guest = await browser.newPage();
+    await guest.goto(link);
+    await guest.getByRole('button', { name: 'Join game' }).click();
+    await expect(page.getByText('Players (2)')).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Start game' }).click();
+    await page.getByRole('radio', { name: 'A Seahorse' }).click();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('radio', { name: 'B Venus' })).toBeChecked();
-    await expect(confirm).toBeInViewport();
-    await confirm.click();
-    await expect(page.getByRole('status')).toHaveText('Locked in · B Venus');
-    await expect(page.getByRole('radio', { name: 'A Mars' })).toBeDisabled();
-    await page.getByRole('button', { name: 'Show reveal' }).click();
-    await expect(page.getByText('Your answer · B Venus')).toBeVisible();
-    await expect(page.getByText('Correct answer · C Jupiter')).toBeVisible();
-    await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(confirm).toBeDisabled();
-    await page.getByRole('button', { name: 'Show reveal' }).click();
-    await expect(page.getByText('No answer')).toBeVisible();
-    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+    await guest.getByRole('radio', { name: 'A Seahorse' }).click();
+    await Promise.all([page.getByText('Confirm answer').click(), guest.getByText('Confirm answer').click()]);
+    await expect(page.getByRole('status')).toHaveText('Answer received · B Octopus');
+    await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse');
+    await guest.reload();
+    await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse', { timeout: 10000 });
+    await expect(guest.getByText('Correct answer · B Octopus')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText('Your answer · B Octopus')).toBeVisible();
+    await page.getByText('Next question').click();
+    await expect(guest.getByText('Question 2 of 5')).toBeVisible();
+    await guest.close();
 });
-
-test('the shared screen has no selections, personal result or answer controls', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
-    await page.getByRole('radio', { name: 'C Jupiter' }).click();
-    await page.getByRole('button', { name: 'Confirm answer' }).click();
-    await page.getByRole('button', { name: 'Shared screen' }).click();
-    const screen = page.getByRole('main');
-    await expect(screen.getByRole('radio')).toHaveCount(0);
-    await expect(screen.getByRole('button')).toHaveCount(0);
-    await expect(screen.getByRole('listitem')).toHaveCount(4);
-    await expect(screen.getByText(/Locked in|Correct answer/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show reveal' }).click();
-    await expect(screen.getByText('Correct answer · C Jupiter')).toBeVisible();
-    await expect(screen.getByText(/Your answer/)).toHaveCount(0);
-    await expect(screen.getByRole('listitem')).toHaveCount(6);
-    await expect(screen.getByRole('listitem').last()).toBeInViewport();
-});
-
-test('the preview server refuses the private pack', async ({ request }) => {
+test('the development server refuses the private pack', async ({ request }) => {
     const response = await request.get('/server/pilot-pack.ts');
     expect([403, 404]).toContain(response.status());
+});
+
+test('six players finish five timed questions, recover a host interruption and consent to a rematch', async ({ browser, page }) => {
+    test.setTimeout(260000);
+    await page.goto('/');
+    await page.getByText('Host Trivia').click();
+    await page.getByText('Invite players').click({ timeout: 25000 });
+    const link = await page.getByLabel('Private link').inputValue();
+    const guests: import('@playwright/test').Page[] = [];
+    for (let index = 0; index < 5; index++) {
+        const guest = await browser.newPage();
+        await guest.goto('/');
+        await guest.getByLabel('Private invitation').fill(link);
+        await guest.getByText('Join game').click();
+        await expect(guest.getByText('Waiting for the host')).toBeVisible({ timeout: 18000 });
+        guests.push(guest);
+    }
+    await expect(page.getByText('Players (6)')).toBeVisible({ timeout: 10000 });
+    await page.getByText('Start game').click();
+    const players = [page, ...guests];
+    for (const position of [1, 2, 3, 4, 5]) {
+        await Promise.all(
+            players.map((player) =>
+                expect(player.getByText('Question ' + position + ' of 5')).toBeVisible({ timeout: 12000 })
+            )
+        );
+        if (position === 1) {
+            await Promise.all(
+                players.slice(0, 5).map(async (player) => {
+                    await player.getByRole('radio', { name: 'B Octopus' }).click();
+                    await player.getByText('Confirm answer').click();
+                    await expect(player.getByText('Answer received · B Octopus')).toBeVisible({ timeout: 15000 });
+                })
+            );
+            await page.goto('about:blank');
+        }
+        await expect(guests[4].getByText('No answer')).toBeVisible({ timeout: 35000 });
+        if (position === 1) {
+            await page.goBack();
+        }
+        await expect(page.getByText('Standings', { exact: true })).toBeVisible({ timeout: 12000 });
+        if (position !== 5) {
+            await page.getByText('Next question').click();
+        }
+    }
+    await expect(page.getByText('1 pt')).toHaveCount(5);
+    await Promise.all(players.map((player) => player.getByText('Play again').click()));
+    await expect(guests[4].getByText('Ready for rematch')).toBeVisible({ timeout: 18000 });
+    await page.getByText('Start rematch').click();
+    await expect(page.getByText('Question 1 of 5')).toBeVisible({ timeout: 12000 });
+    await Promise.all(guests.map((guest) => guest.close()));
 });
