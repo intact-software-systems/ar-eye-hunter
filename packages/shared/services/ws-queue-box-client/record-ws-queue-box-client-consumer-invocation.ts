@@ -7,20 +7,19 @@ import {
 } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
 
 export interface WsQueueBoxClientConsumerInvocation
-    extends Pick<ALInboundConsumerInvocation, 'selection' | 'outcome' | 'beganAtMs' | 'settledAtMs'> {
+    extends Pick<ALInboundConsumerInvocation, 'outcome' | 'beganAtMs' | 'settledAtMs'> {
     readonly message: ALMessage;
 }
 
 export function recordWsQueueBoxClientConsumerInvocation(
     diagnostics: ALInboundRuntimeDiagnosticsSink | undefined,
-    { message, selection, outcome, beganAtMs, settledAtMs }: WsQueueBoxClientConsumerInvocation
+    { message, outcome, beganAtMs, settledAtMs }: WsQueueBoxClientConsumerInvocation
 ): void {
     recordALInboundDiagnostic(diagnostics, {
         kind: 'consumer-invocation',
         msgId: message.id.msgId,
         typeId: message.payload.typeId,
         carrier: 'ws',
-        selection,
         outcome,
         beganAtMs,
         settledAtMs,

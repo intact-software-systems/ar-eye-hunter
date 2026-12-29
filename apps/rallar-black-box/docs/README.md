@@ -106,8 +106,8 @@ set `RALLAR_PRODUCTION_HARDENING=1`,
 `RALLAR_BLACK_BOX_REQUIRE_TLS=1`,
 `RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1`,
 `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1`, a shared
-`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`, destination allow-lists, durable
-storage, and bounded retention. See
+`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`, durable storage, and bounded
+retention. See
 [Production Env Hardening Checklist](../../../docs/production-env-hardening-checklist.md).
 
 Open the Recipe Console:

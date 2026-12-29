@@ -23,6 +23,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+import type { ALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -718,6 +719,56 @@ describe('Rallar typed message channel', () => {
         await vi.waitFor(() => expect(handle.lifecycle().state).toBe('queued'));
         expect(admitted.map((message) => message.id.msgId)).toEqual([handle.msgId]);
         await engine.stop();
+    });
+
+    it('gives a live channel declared before the connect its receivers\' none-kept reports', async () => {
+        const { createDefaultApiMiddlewareTestDouble } = await import('../api-middleware-test-double.ts');
+        const listeners: Array<(report: ALNoneKeptReport) => void> = [];
+        const engine = new InboxOutboxEngine();
+        onTestFinished(() => engine.stop());
+        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
+            middleware: {
+                qboxEngine: engine,
+                webSocketQueueBox: {
+                    onNoneKeptDo: (listener) => {
+                        listeners.push(listener);
+                        return mocks.apiMiddleware.middleware.webSocketQueueBox;
+                    }
+                }
+            }
+        });
+        mockGroupSnapshot(createGroupSnapshot('room-1', ['session-1', 'peer-1']));
+        const onNoneKept = vi.fn();
+        const channel = createFacade().messages.room<ChatMessage>({
+            topicId: 'room.arena',
+            typeId: 'arena.pose.v1',
+            roomId: 'room-1',
+            purpose: 'live',
+            access: 'members',
+            publication: LIVE_PUBLICATION,
+            onNoneKept
+        });
+        expect(listeners).toHaveLength(0);
+
+        const { msgId } = await channel.sendWs({ text: 'pose' }, { resourceId: 'entity-1' });
+        listeners.at(-1)?.({
+            msgId,
+            fromPeerId: 'peer-1',
+            toPeerId: 'session-1',
+            logicalRecipientPeerId: 'peer-1',
+            originPeerId: 'session-1',
+            reason: 'none-kept',
+            observedAtEpochMs: Date.now(),
+            refusedChannel: {
+                groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' },
+                topicId: 'room.arena',
+                typeId: 'arena.pose.v1',
+                origins: [{ peerId: 'session-1', lateByMs: 110 }]
+            },
+            proof: null
+        });
+
+        expect(onNoneKept).toHaveBeenCalledWith({ peerId: 'peer-1', lateByMs: 110 });
     });
 
     it('refuses a durable send storage cannot hold unless the channel chose to send it without storage', async () => {

@@ -57,13 +57,15 @@ export function writeBrowserFastMessage(
 
 /** A socket that is behind takes no fast message: it would arrive late, behind everything the socket still holds. */
 function writeToSocket(
-    socket: Pick<WsQueueBoxClientService, 'isBackpressured' | 'sendLive'>,
+    socket: Pick<WsQueueBoxClientService, 'sendLive'>,
     message: ALMessage
 ): ALDeliveryAdmissionVerdict {
-    if (socket.isBackpressured(message)) {
-        return { kind: 'refused', reason: 'congested', detail: 'WS socket is backpressured.' };
+    switch (socket.sendLive(message)) {
+        case 'sent':
+            return { kind: 'admitted', durable: false, queuedAttempts: 0 };
+        case 'congested':
+            return { kind: 'refused', reason: 'congested', detail: 'WS socket is backpressured.' };
+        case 'socket-closed':
+            return { kind: 'unroutable', reason: 'no-route', detail: 'WS socket is not open.' };
     }
-    return socket.sendLive(message) === 'sent'
-        ? { kind: 'admitted', durable: false, queuedAttempts: 0 }
-        : { kind: 'unroutable', reason: 'no-route', detail: 'WS socket is not open.' };
 }

@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+import { isALRoomAddressedNack } from '../../../al-contracts/none-kept/read-al-none-kept-report.ts';
 import { isALFastMessage } from '../../../al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
@@ -26,6 +27,7 @@ import {
     type WsQueueBoxServerReceiptSocketFacts
 } from '../ws-queue-box-server-receipt-observation.ts';
 import type { WsQueueBoxServerCapacityNack } from './ws-queue-box-server-capacity-nack.ts';
+import type { WsQueueBoxServerNoneKeptReports } from './ws-queue-box-server-none-kept-reports.ts';
 
 export namespace WsQueueBoxServerSocketIngress {
     export interface Dependencies {
@@ -41,6 +43,7 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly isCurrentConnection: (connection: ConnectionContext) => boolean;
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
         readonly capacityNack: WsQueueBoxServerCapacityNack;
+        readonly noneKeptReports: WsQueueBoxServerNoneKeptReports;
         /** The topics whose messages skip the inbound runtime, read for each authorized message. */
         readonly directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
         /** What takes the messages sent as fast, whatever their topic; `undefined`, and each is refused. */
@@ -82,8 +85,9 @@ export namespace WsQueueBoxServerSocketIngress {
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
  * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
- * A message sent as fast, or whose topic has a direct callback, goes to its callback in place of the inbound runtime, past
- * the same gates and authority.
+ * Three kinds of message skip the inbound runtime past the authority: a receiver's `none-kept` NACK, which has a rate of
+ * its own in place of the sender gate and of which each origin it names is handed its part or nothing, a message sent as fast,
+ * and one whose topic has a direct callback.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -96,6 +100,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #isCurrentConnection: (connection: ConnectionContext) => boolean;
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
+    readonly #noneKeptReports: WsQueueBoxServerNoneKeptReports;
     readonly #directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
     readonly #readFastCallback: () => OnDirectWebSocketServerMessageCallback | undefined;
 
@@ -110,6 +115,7 @@ export class WsQueueBoxServerSocketIngress {
         this.#isCurrentConnection = dependencies.isCurrentConnection;
         this.#senderCapacity = dependencies.senderCapacity;
         this.#capacityNack = dependencies.capacityNack;
+        this.#noneKeptReports = dependencies.noneKeptReports;
         this.#directCallbacks = dependencies.directCallbacks;
         this.#readFastCallback = dependencies.readFastCallback;
     }
@@ -205,7 +211,14 @@ export class WsQueueBoxServerSocketIngress {
             this.#capacityNack.sendFrameRefusalNack(frame.connection, decoded);
             return toCapacityDecision(frameRefusal, undefined);
         }
+        const isNoneKeptReport = decoded.right !== undefined && isALRoomAddressedNack(decoded.right);
+        if (isNoneKeptReport && frame !== undefined && !this.#noneKeptReports.admit(frame.connection)) {
+            return toNoneKeptDecision(false, undefined);
+        }
         const decision = await this.#inboundAuthority.readSocketAdmission(decoded, connectionId);
+        if (isNoneKeptReport) {
+            return this.acceptNoneKeptReport(decision, connectionId);
+        }
         if (decision.kind === 'finished') {
             return {
                 result: decision.result,
@@ -236,6 +249,28 @@ export class WsQueueBoxServerSocketIngress {
             };
         }
         return await this.acceptAuthorizedCandidate(decision.value, connectionId, frame);
+    }
+
+    /** Judged by the authority as every frame is, and by it alone: no refusal of a report is answered. */
+    private acceptNoneKeptReport(
+        decision: WsQueueBoxServerInboundAuthority.SocketAdmissionDecision,
+        connectionId: string
+    ): WsQueueBoxServerSocketIngress.SocketDecision {
+        if (decision.kind === 'finished') {
+            return {
+                result: decision.result,
+                socketFacts: decision.socketFacts,
+                currentnessRejection: decision.currentnessRejection,
+                roomNackReason: undefined
+            };
+        }
+        const current = decision.kind === 'candidate'
+            ? this.#inboundAuthority.resolveAuthorizedSocketAdmission(decision.value, connectionId)
+            : undefined;
+        if (current?.kind !== 'authorized') {
+            return toNoneKeptDecision(false, current?.socketFacts);
+        }
+        return toNoneKeptDecision(this.#noneKeptReports.handOn(current.value), current.value.socketFacts);
     }
 
     /** The candidate's connection and scope are checked again, since its authorization may have awaited. */
@@ -410,6 +445,18 @@ export class WsQueueBoxServerSocketIngress {
             ...currentnessRejection
         });
     }
+}
+
+function toNoneKeptDecision(
+    handled: boolean,
+    socketFacts: WsQueueBoxServerReceiptSocketFacts | undefined
+): WsQueueBoxServerSocketIngress.SocketDecision {
+    return {
+        result: Either.ofRight({ kind: 'control', handled }),
+        socketFacts,
+        currentnessRejection: undefined,
+        roomNackReason: undefined
+    };
 }
 
 /** A refusal's caller-visible answer: nothing was admitted, retained or receipted for it. */

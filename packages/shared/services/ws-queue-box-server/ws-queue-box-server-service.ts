@@ -92,6 +92,7 @@ import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-serv
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
+import { WsQueueBoxServerNoneKeptReports } from './ingress/ws-queue-box-server-none-kept-reports.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
@@ -832,6 +833,12 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 targetResolution: this.targetResolution,
                 connectionCapacity,
                 counts: capacityCounts
+            }),
+            noneKeptReports: new WsQueueBoxServerNoneKeptReports({
+                clock: inboundRuntime.clock,
+                connectionCapacity,
+                targetResolution: this.targetResolution,
+                liveDelivery: this.liveDelivery
             }),
             directCallbacks: this.directCallbacks,
             readFastCallback: () => this.fastCallback

@@ -123,7 +123,6 @@ export class WsQueueBoxClientDirectMessages {
         this.bytesInFlight -= bytes;
         recordWsQueueBoxClientConsumerInvocation(diagnostics, {
             message,
-            selection: 'exact-type',
             outcome,
             beganAtMs,
             settledAtMs: workClock.nowMs()

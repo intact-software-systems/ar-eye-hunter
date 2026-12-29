@@ -18,6 +18,7 @@ import type {
     RallarServerWsRoomAuthorizationDecision,
     RallarServerWsRoomAuthorizationInput,
     RallarServerWsRoomAuthorizer,
+    RallarServerWsSharedRoom,
     RallarServerWsTopicAccess,
     RallarServerWsTopicDefinition,
     RallarServerWsTopicMetadata
@@ -46,6 +47,8 @@ export interface AuthorizeRallarServerWsIngressInput {
     readonly authorizeRoomMessage: RallarServerWsRoomAuthorizer | undefined;
     /** The member a resend's sender is judged as; undefined for every first hand-on. */
     readonly resendSenderPrincipalId: string | undefined;
+    /** Present where one frame asks for several judgements of one room and topic. */
+    readonly sharedRoom?: RallarServerWsSharedRoom;
 }
 
 export type RallarServerWsAuthorizationResult =
@@ -143,7 +146,8 @@ export async function authorizeRallarServerWsIngress(
             topicId: input.message.route.topicId,
             typeId: input.message.payload.typeId,
             ...toRallarServerWsRoomFloors(input.message),
-            resendSenderPrincipalId: input.resendSenderPrincipalId
+            resendSenderPrincipalId: input.resendSenderPrincipalId,
+            sharedRoom: input.sharedRoom
         }),
         input.message
     );

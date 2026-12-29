@@ -790,6 +790,8 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
+                onDataAdmission: (message, admission) =>
+                    input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
                 onResyncRequired: input.options.onResyncRequired,
                 onOrderingSkip: input.options.onOrderingSkip,
                 appHandOvers: input.appHandOvers
@@ -910,7 +912,6 @@ async function initialiseBrowserRtcConnection(
         rtcCaptureConfiguration: input.options.rtcCaptureConfiguration,
         connectionId: input.connectionId,
         webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
-        qboxEngine: input.webSocketTransport.qboxEngine,
         clientData: input.clientData,
         iceCandidates,
         dataChannelName: 'rtc-data-channel',

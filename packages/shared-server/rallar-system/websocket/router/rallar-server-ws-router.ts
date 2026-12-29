@@ -8,6 +8,7 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
+import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -32,6 +33,7 @@ import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsInboundReference } from '../../queue-pubsub/live-ws-notice.ts';
+import { authorizeRallarServerWsNoneKeptReport } from './authorize-rallar-server-ws-none-kept-report.ts';
 import {
     authorizeRallarServerWsIngress,
     computeAdmittedRallarServerWsMessage,
@@ -386,6 +388,14 @@ export class RallarServerWsRouter {
     }
 
     private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {
+        const noneKeptReport = readALNoneKeptReport(message);
+        if (noneKeptReport !== undefined) {
+            return await authorizeRallarServerWsNoneKeptReport({
+                report: noneKeptReport,
+                registry: this.registry,
+                authorizeRoomMessage: this.authorizeRoomMessage
+            });
+        }
         if (isALFastMessage(message)) {
             return this.authorizeFastMessage(message);
         }

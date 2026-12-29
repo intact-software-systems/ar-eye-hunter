@@ -126,6 +126,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly groupCacheTtlMs?: number;
     /** What a refused copy waits for before it is admitted again; absent, a refusal is final. */
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
+    /** Hears what became of each copy the relay received; absent, nothing follows it. */
+    readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
@@ -521,6 +523,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         roomAuthorityRefresh: input.roomAuthorityRefresh,
+        onDataAdmission: input.onDataAdmission,
         inboundDiagnostics: (event) => diagnostics.push(event),
         onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
     });

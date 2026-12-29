@@ -49,33 +49,33 @@ describe('a message as the session budget counts it', () => {
             .toBeUndefined();
     });
 
-    it('counts no message without a deadline, as the RTC signaling transport sends every signal', () => {
-        const signal = newALUnicastMessage(
+    it('counts no message whose sender named no deadline', () => {
+        const unbounded = newALUnicastMessage(
             {
                 createdAtEpochMs: Date.now(),
                 senderId: 'self',
-                route: { topicId: 'rtc-signaling', resourceId: 'offer', contextId: 'peer' },
+                route: { topicId: 'notices', resourceId: 'notice', contextId: 'peer' },
                 toPeerId: 'peer',
-                typeId: 'rtc-signaling',
-                resource: { kind: 'offer' }
+                typeId: 'notice.v1',
+                resource: { kind: 'notice' }
             }
         );
 
-        expect(toALVolatileSessionAdmission(signal, NOW_MS)).toBeUndefined();
+        expect(toALVolatileSessionAdmission(unbounded, NOW_MS)).toBeUndefined();
     });
 
-    it('counts no signal as a planner stamps it: the lifetime stamp is not a deadline its sender named', () => {
-        const signal = newALUnicastMessage(
+    it('counts no such message as a planner stamps it: the lifetime stamp is not a deadline its sender named', () => {
+        const unbounded = newALUnicastMessage(
             {
                 createdAtEpochMs: Date.now(),
                 senderId: 'self',
-                route: { topicId: 'rtc-signaling', resourceId: 'offer', contextId: 'peer' },
+                route: { topicId: 'notices', resourceId: 'notice', contextId: 'peer' },
                 toPeerId: 'peer',
-                typeId: 'rtc-signaling',
-                resource: { kind: 'offer' }
+                typeId: 'notice.v1',
+                resource: { kind: 'notice' }
             }
         );
-        const planned = toALOutboundMessage(signal, normalizeALQosPolicy(signal).effective);
+        const planned = toALOutboundMessage(unbounded, normalizeALQosPolicy(unbounded).effective);
 
         expect(planned.constraints?.expiresAtMs).toBeDefined();
         expect(toALVolatileSessionAdmission(planned, NOW_MS)).toBeUndefined();

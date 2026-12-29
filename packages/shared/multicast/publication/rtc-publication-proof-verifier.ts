@@ -60,17 +60,7 @@ export class RtcPublicationProofVerifier implements RtcPublicationProofVerifierP
         const verdictKey = `${proof.keyId}|${proof.signature}|${toBase64Url(digest)}`;
         const nowEpochMs = clock.nowMs();
         if (this.#verdicts.readAt(verdictKey, nowEpochMs) === undefined) {
-            const groupRef = readALTargetGroupRef(message);
-            const snapshot = groupRef === undefined ? undefined : this.#findGroupSnapshot(groupRef);
-            if (
-                snapshot === undefined || !await verifyRegisteredPublicationProof({
-                    message,
-                    snapshot,
-                    nowEpochMs,
-                    subtle: crypto.subtle,
-                    keys: this.#publicKeys
-                })
-            ) {
+            if (!await this.isSignedByItsOrigin(message, nowEpochMs)) {
                 return false;
             }
             this.#verdicts.acceptAt({
@@ -85,6 +75,19 @@ export class RtcPublicationProofVerifier implements RtcPublicationProofVerifierP
         }
         this.#verifiedMessages.add(message);
         return true;
+    }
+
+    async isSignedByItsOrigin(message: ALMessage, nowEpochMs: number): Promise<boolean> {
+        const crypto = this.#crypto;
+        const groupRef = readALTargetGroupRef(message);
+        const snapshot = groupRef === undefined ? undefined : this.#findGroupSnapshot(groupRef);
+        return crypto.kind === 'available' && snapshot !== undefined && await verifyRegisteredPublicationProof({
+            message,
+            snapshot,
+            nowEpochMs,
+            subtle: crypto.subtle,
+            keys: this.#publicKeys
+        });
     }
 
     getVerifiedSignature(message: ALMessage): boolean {

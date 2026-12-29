@@ -124,6 +124,17 @@ it('drops and reports a signal past what it holds for one peer', async () => {
     );
 });
 
+it('reports no limit for a signal refused after the holds were closed', async () => {
+    const events: RtcSignalingDiagnostics.Event[] = [];
+    const fixture = await createHeldSignalFixture(undefined, (event) => events.push(event));
+    fixture.service.closeHeldInboundSignals();
+
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
+
+    expect(events).toContainEqual(expect.objectContaining({ disposition: 'policy-retry', peerSessionId: 'z-peer' }));
+    expect(events).not.toContainEqual(expect.objectContaining({ disposition: 'held-limit' }));
+});
+
 it('keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer', async () => {
     const fixture = await createHeldSignalFixture();
     await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'));

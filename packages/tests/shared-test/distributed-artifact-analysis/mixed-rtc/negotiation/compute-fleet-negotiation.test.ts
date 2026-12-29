@@ -300,10 +300,10 @@ it.each([
     { replayed: true }
 ])('excludes an ALM admission with conflicting nested command scope %j', (conflict) => {
     const identity = { typeId: 'rtc-signaling', msgId: 'message', traceId: 'trace', corrId: 'correlation' };
-    const commit = { ...identity, kind: 'commit-phases', senderId: 'private-a', origin: 'send', commitOutcome: 'committed' };
+    const written = { ...identity, kind: 'signal-transport', senderId: 'private-a', disposition: 'admission', admission: 'admitted' };
     const admission = { ...identity, kind: 'admission-outcome', fromPeerId: 'private-a', outcome: 'committed', reason: 'admitted' };
     function diagnostic(agentId: string, data: JsonComparisonObject) {
-        const topic = agentId === a ? 'rallar.browser.alm.outbound_diagnostics' : 'rallar.browser.alm.inbound_diagnostics';
+        const topic = agentId === a ? 'rallar.browser.rtc.signaling_diagnostics' : 'rallar.browser.alm.inbound_diagnostics';
         return {
             agentId,
             value: {
@@ -316,7 +316,7 @@ it.each([
             }
         };
     }
-    const sent = [...observers, diagnostic(a, commit)];
+    const sent = [...observers, diagnostic(a, written)];
     const events = [...sent, diagnostic(b, admission)];
     expect(computeFleetNegotiation({ ...input, events }).signalTransit.matchedAdmissions).toBe(1);
     const foreign = [...sent, diagnostic(b, { ...admission, ...conflict })];

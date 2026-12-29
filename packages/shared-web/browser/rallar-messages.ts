@@ -2,6 +2,7 @@ export type * from '@shared-web/browser/rallar-core.ts';
 
 export type {
     RallarChannelRecovery,
+    RallarLiveNoneKept,
     RallarMessage,
     RallarMessageDeliveryListener,
     RallarMessageDeliveryOutcome,

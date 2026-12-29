@@ -468,6 +468,26 @@ describe('the inbound stores a connect hands its two carriers', () => {
     });
 });
 
+describe('what the RTC receiver decides about a value', () => {
+    it('is told to the connect\'s WS client, whose one reporter judges both carriers', async () => {
+        const { connected, rxStreamerInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webSocketQueueBox } = connected.middleware;
+        const recorded: Parameters<typeof webSocketQueueBox.recordDataAdmission>[] = [];
+        vi.spyOn(webSocketQueueBox, 'recordDataAdmission').mockImplementation((...told) => {
+            recorded.push(told);
+        });
+        const value: ALMessage = {
+            id: { v: 4, msgId: 'value-1', ts: 1, senderId: 'peer', traceId: 'trace-rtc-value' },
+            route: { topicId: 'room.live', resourceId: 'avatar', contextId: 'room' },
+            payload: { typeId: 'pose', contentType: 'application/json', resource: '{}' }
+        };
+
+        rxStreamerInput.onDataAdmission?.(value, { kind: 'not-admitted', reason: 'expired' });
+
+        expect(recorded).toEqual([[value, { kind: 'not-admitted', reason: 'expired' }]]);
+    });
+});
+
 describe('the connection generation a room send waits for', () => {
     it('is the one the connect\'s room presence reads, so a restored presence releases the send', async () => {
         const { connected, queueBoxInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
@@ -1026,7 +1046,7 @@ describe('the room a connect\'s RTC signals name', () => {
         onTestFinished(() => nativeRuntime.dispose());
         const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope }, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
-        const sent = vi.spyOn(webSocketQueueBox, 'enqueueOutboxIfAbsent');
+        const sent = vi.spyOn(webSocketQueueBox, 'sendLive');
         const ownRoom = { ...(scope ?? defaultStateScope()), groupId: 'own-room' };
         await enterRoom(webRtcGroupManager, { ...ownRoom, workspaceId: 'other', groupId: 'other-room' }, ['room-peer', 'other-peer']);
         await enterRoom(webRtcGroupManager, ownRoom, ['room-peer']);
@@ -1309,6 +1329,7 @@ interface ConnectedOverCarrierDoubles {
     /** What the connect built its RTC overlay from. */
     readonly overlayInput: rtcEngine.InitialiseRtcOverlayMulticastManagerInput;
     readonly queueBoxInput: websocketFactory.CreateBrowserWebSocketQueueBox.Input;
+    readonly rxStreamerInput: rtcEngine.InitialiseRtcRxStreamerInput;
 }
 
 /** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
@@ -1407,7 +1428,7 @@ async function connectWithCarrierDoubles(
     });
     const overlay = vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager')
         .mockReturnValue(doubles.webRtcOverlayMulticastManager);
-    vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
+    const rxStreamer = vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
     vi.spyOn(browserStateCacheLifecycle, 'initialise').mockImplementation(() => {});
     vi.spyOn(browserStateCacheLifecycle, 'hydrate').mockResolvedValue();
     vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockResolvedValue({ clients: [], groups: [] });
@@ -1415,5 +1436,10 @@ async function connectWithCarrierDoubles(
 
     const connected = await initialiseMiddleware(SESSION, 'rtc', options);
     onTestFinished(() => connected.serverClock.close());
-    return { connected, overlayInput: overlay.mock.calls[0][0], queueBoxInput: queueBoxFactory.mock.calls[0][0] };
+    return {
+        connected,
+        overlayInput: overlay.mock.calls[0][0],
+        queueBoxInput: queueBoxFactory.mock.calls[0][0],
+        rxStreamerInput: rxStreamer.mock.calls[0][0]
+    };
 }

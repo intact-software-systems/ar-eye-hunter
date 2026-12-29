@@ -74,7 +74,7 @@ describe('a fast send from the page', () => {
     });
 
     it('is refused congested while the socket holds too much, so nothing waits behind a slow connection', async () => {
-        const page = createPage({ isBackpressured: () => true });
+        const page = createPage({ sendLive: () => 'congested' });
 
         const handle = await page.sender.sendTyped(FAST_SEND, COMMAND);
 
@@ -135,7 +135,7 @@ describe('a fast send from the page', () => {
 });
 
 function createPage(
-    socket: Partial<Pick<WsQueueBoxClientService, 'sendLive' | 'isBackpressured'>> = {},
+    socket: Partial<Pick<WsQueueBoxClientService, 'sendLive'>> = {},
     topics: readonly RallarServerWsTopicPolicy.Topic[] = [FAST_TOPIC]
 ) {
     const sent: ALMessage[] = [];
@@ -147,7 +147,6 @@ function createPage(
                     sent.push(message);
                     return 'sent';
                 },
-                isBackpressured: () => false,
                 enqueueOutboxIfAbsent: async (message) => {
                     outboxed.push(message);
                     return { verdict: { kind: 'admitted', durable: true, queuedAttempts: 1 }, message, entries: [], trackedReceiptAlgo: 'none' };
