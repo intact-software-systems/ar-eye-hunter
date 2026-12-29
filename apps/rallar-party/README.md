@@ -16,17 +16,18 @@ player confirms **Play again** before the host starts a rematch.
 
 ## Private screens
 
-The public app address opens the entry page. A private player invitation
-previews open seats. Players must choose **Join game** to enter. Games
-stay out of discovery.
+The public app address opens the entry page. Guest games stay out of
+discovery and cannot be listed publicly. Anyone with a valid player link
+can preview the game name and open seats, then choose **Join game** to
+take an available seat. Share each link or QR code only with people you trust.
 
 With one spectator enabled in the temporary-room policy, the host can open
 **Invite one watcher**. Use the separate Watch link or QR code on a TV in
 its own browser profile and choose **Watch**. The TV shows the current
 question and timer, then the explanation and standings. It has no vote.
-Use **Remove watcher** to revoke the admitted viewer. This removes the
-current membership. Keep the invitation private because another browser
-can use it to request that place. Phones continue independently.
+Anyone with a valid watch link can take the open viewing spot.
+**Remove watcher** disconnects the viewer and invalidates both the player
+and watch links. Players already in the game can keep playing.
 
 ## Ownership
 
