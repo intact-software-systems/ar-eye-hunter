@@ -10,8 +10,10 @@ import {
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
+import { GameAudience } from './game-audience.tsx';
 import { GameInvitations, InvitationPreview } from './game-invitations.tsx';
-import { readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
+import { PublicGameViewer } from './public-game-viewer.tsx';
+import { hasPublicGameLink, readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -22,6 +24,8 @@ export interface TemporaryGamePlay<T> {
 }
 
 export interface TemporaryGameProps<T> {
+    readonly gameTitle?: string;
+    readonly renderPublic?: (view: object) => ReactNode;
     readonly hostLabel: string;
     readonly capacity: number;
     readonly scope: GroupScope;
@@ -31,6 +35,13 @@ export interface TemporaryGameProps<T> {
 }
 
 export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
+    if (hasPublicGameLink(location.search)) {
+        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
+    }
+    return <GuestGame {...props} />;
+}
+
+function GuestGame<T>(props: TemporaryGameProps<T>) {
     const [entry, setEntry] = useState<TemporaryGameEntry | undefined>(() => savedRoom(props.scope));
     const [link, setLink] = useState(() => location.hash ? location.href : '');
     const [error, setError] = useState('');
@@ -68,7 +79,7 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
                     }}
                 />
             </label>
-            {invitation && <InvitationPreview invitation={invitation} key={link} />}
+            {invitation && <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />}
             <button
                 onClick={() =>
                     invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
@@ -133,7 +144,9 @@ export function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            <a href={location.pathname}>Exit game</a>
+            {seat?.returnUrl
+                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
+                : <a href={location.pathname}>Exit game</a>}
         </>
     );
 }
@@ -142,7 +155,7 @@ interface GameViewProps<T> extends TemporaryGameProps<T> {
     readonly seat: TemporaryGameSeat;
 }
 
-function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>) {
+function GameView<T>({ seat, decodeView, children, received, renderPublic, gameTitle }: GameViewProps<T>) {
     const [state, publish] = useState<TemporaryGameObservation<T>>();
     const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
     useEffect(() => {
@@ -168,7 +181,10 @@ function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>)
                 pending: state.pending || state.retry,
                 send: (action) => feed.send(action)
             })}
-            {seat.invitationSecret && <GameInvitations seat={seat} />}
+            {renderPublic && !seat.returnUrl && (
+                <GameAudience key={seat.sessionId} seat={seat} gameTitle={gameTitle ?? seat.roomRef.applicationId} />
+            )}
+            {seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
         </>
     );
 }
