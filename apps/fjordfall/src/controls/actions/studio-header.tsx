@@ -153,29 +153,19 @@ export function PaperSwitch({ studio }: { readonly studio: Studio; }) {
 }
 
 function PaperActions({ studio }: { readonly studio: Studio; }) {
-    // With changed paper both shortcuts stop at the same revision choice as Make 3D.
+    // With changed paper Place stops at the same revision choice as Make 3D.
     if (studio.snapshot().draft && !studio.draftMatchesDrawing) {
         return <button className="paper-action" onClick={() => studio.mode('Create')}>Resume 3D</button>;
     }
 
-    function animateDrawing() {
-        studio.create();
-        const view = studio.snapshot();
-        if (view.mode === 'Create' && view.draft && !view.editing && !view.outline) {
-            studio.animateFromPaper = view.draft.id;
-        }
-    }
     return (
-        <>
-            <button className="paper-action paper-shortcut" onClick={animateDrawing}>Animate</button>
-            <button
-                className="paper-action paper-shortcut"
-                aria-label="Place drawing"
-                onClick={() => studio.beginPlacement('new')}
-            >
-                Place
-            </button>
-        </>
+        <button
+            className="paper-action paper-shortcut"
+            aria-label="Place drawing"
+            onClick={() => studio.beginPlacement('new')}
+        >
+            Place
+        </button>
     );
 }
 

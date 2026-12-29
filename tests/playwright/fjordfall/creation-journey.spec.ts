@@ -128,19 +128,21 @@ test('resume a parked swim after changing stages and reloading offline', async (
     await expect(button(page, 'Bring to life')).toBeVisible();
 });
 
-test('reach creation shortcuts and try movement directly from paper', async ({ page }) => {
+test('choose movement in 3D even with expanded paper tools', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
-    for (const name of ['Make 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
+    for (const name of ['Make 3D', 'Pose', 'Place drawing', 'Build', 'Guide']) {
         await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1700 });
     }
-    await button(page, 'Animate').click();
+    await expect(button(page, 'Animate')).toBeHidden();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Bring to life').click();
     await expect(button(page, 'Swim')).toBeVisible();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Make 3D')).toBeVisible();
+    await expect(button(page, 'Bring to life')).toBeVisible();
 });
 
 for (
@@ -149,9 +151,9 @@ for (
         ['Stay still', 'Fjordfall · 0 objects', 'Visit building']
     ]
 ) {
-    test('choose float or still directly from Animate · ' + motion, async ({ page }) => {
+    test('choose float or still from Bring to life · ' + motion, async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Ideas', 'Use starter', 'More tools', 'Animate', motion, 'Back']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', motion, 'Back']) {
             await button(page, name).click({ timeout: 5000 });
         }
         await expect(button(page, motion)).toBeFocused();
@@ -172,34 +174,33 @@ test('use browser Back on paper and continue the same drawing', async ({ page })
 
 test('Escape from Swim returns one step to the movement choices', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'More tools', 'Animate', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
         await button(page, name).click();
     }
     await page.keyboard.press('Escape');
     await expect(button(page, 'Make a friend')).toBeVisible();
 });
 
-test('Animate from paper resumes a parked swim before offering a fresh one', async ({ page }) => {
+test('Returning through 3D resumes a parked swim before offering a fresh one', async ({ page }) => {
     await page.goto('/#studio');
     for (
         const name of [
             'Ideas',
             'Use starter',
-            'More tools',
-            'Animate',
+            'Make 3D',
+            'Bring to life',
             'Swim',
             'Choose world',
             'Archipelago',
             'Back to Shape',
             'Draw',
-            'More tools',
-            'Animate'
+            'Make 3D',
+            'Place in water'
         ]
     ) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Move fish in water')).toBeVisible();
     await button(page, 'Cancel').click();
-    await button(page, 'Make 3D').click();
     await expect(button(page, 'Bring to life')).toBeEnabled();
 });

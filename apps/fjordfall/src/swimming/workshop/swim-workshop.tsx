@@ -37,7 +37,6 @@ export interface WorkshopProps {
 }
 
 export interface SessionProps extends WorkshopProps {
-    readonly fromPaper: boolean;
     readonly clearParked: () => void;
     readonly park: (saved: ParkedSwim) => void;
     readonly shape: () => void;
