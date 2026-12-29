@@ -87,28 +87,9 @@ function Round({ round, view, pending, send, draft, setDraft, roomRef }: RoundPr
     const timer = useRoundTimer(round, closed);
     const remaining = guesses - round.attempts;
     const disabled = pending || typeof timer !== 'number';
-    const [guess, setGuess] = useState('');
-    const word = guess.toLowerCase().trim();
     return (
         <>
-            {closed
-                ? (
-                    <h2>
-                        {round.outcome === 'solved'
-                            ? 'Solved · 1 point'
-                            : round.outcome === 'timeout'
-                            ? 'Time up · 0 points'
-                            : 'Out of guesses · 0 points'}
-                    </h2>
-                )
-                : (
-                    <header>
-                        <strong>
-                            {view.role === 'artist' ? 'Artist' : view.role === 'guesser' ? 'Guesser' : 'Watcher'}
-                        </strong>
-                        <b>{typeof timer === 'number' ? timer + 's' : timer}</b>
-                    </header>
-                )}
+            <RoundHeader outcome={round.outcome} role={view.role} timer={timer} />
             {view.prompt && (
                 <p className="prompt">
                     {closed ? 'The word was' : 'Draw'} <strong data-testid="prompt">{view.prompt}</strong>
@@ -138,27 +119,55 @@ function Round({ round, view, pending, send, draft, setDraft, roomRef }: RoundPr
                     {remaining} {remaining === 1 ? 'guess' : 'guesses'} left
                 </p>
             )}
-            {!closed && round.pixels && view.role === 'guesser' && (
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!disabled && isGuess(word)) {
-                            send({ kind: 'guess', word });
-                            setGuess('');
-                        }
-                    }}
-                >
-                    <label>
-                        Your guess<input
-                            value={guess}
-                            maxLength={24}
-                            autoComplete="off"
-                            onChange={(event) => setGuess(event.target.value)}
-                        />
-                    </label>
-                    <button className="confirm" disabled={disabled || !isGuess(word)}>Guess</button>
-                </form>
-            )}
+            {!closed && round.pixels && view.role === 'guesser' && <GuessForm disabled={disabled} send={send} />}
         </>
+    );
+}
+
+interface RoundHeaderProps {
+    readonly outcome: SketchRound['outcome'];
+    readonly role: SketchView['role'];
+    readonly timer: string | number;
+}
+function RoundHeader({ outcome, role, timer }: RoundHeaderProps) {
+    if (outcome === 'open') {
+        return (
+            <header>
+                <strong>{role === 'artist' ? 'Artist' : role === 'guesser' ? 'Guesser' : 'Watcher'}</strong>
+                <b>{typeof timer === 'number' ? timer + 's' : timer}</b>
+            </header>
+        );
+    }
+    const result = { solved: 'Solved · 1 point', timeout: 'Time up · 0 points', missed: 'Out of guesses · 0 points' };
+    return <h2>{result[outcome]}</h2>;
+}
+
+interface GuessFormProps {
+    readonly disabled: boolean;
+    readonly send: GameProps['send'];
+}
+function GuessForm({ disabled, send }: GuessFormProps) {
+    const [guess, setGuess] = useState('');
+    const word = guess.toLowerCase().trim();
+    return (
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (!disabled && isGuess(word)) {
+                    send({ kind: 'guess', word });
+                    setGuess('');
+                }
+            }}
+        >
+            <label>
+                Your guess<input
+                    value={guess}
+                    maxLength={24}
+                    autoComplete="off"
+                    onChange={(event) => setGuess(event.target.value)}
+                />
+            </label>
+            <button className="confirm" disabled={disabled || !isGuess(word)}>Guess</button>
+        </form>
     );
 }
