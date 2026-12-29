@@ -8,7 +8,15 @@ import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 
 import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-link.ts';
 
-export function InvitationPreview({ invitation }: { readonly invitation: TemporaryGameLink; }) {
+const privateOnly = 'Private · Hidden from discovery. Public listing is unavailable for guest games.';
+const separatePublication =
+    'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.';
+const playerAccess = 'Anyone with this link can preview the room name and open seats, then request entry.';
+const watcherAccess = 'Anyone with this link can take the one read-only spot if it’s free.';
+
+export function InvitationPreview(
+    { invitation, publication }: { readonly invitation: TemporaryGameLink; readonly publication?: boolean; }
+) {
     const [message, setMessage] = useState('Checking invitation…');
     const { kind, secret, roomRef } = invitation;
     const { applicationId, workspaceId, groupId } = roomRef;
@@ -33,11 +41,57 @@ export function InvitationPreview({ invitation }: { readonly invitation: Tempora
         });
         return () => controller.abort();
     }, [kind, secret, applicationId, workspaceId, groupId]);
-    return <p>{kind === 'watch' ? 'Private · Read-only screen' : message}</p>;
+    return (
+        <>
+            <p>{publication ? separatePublication : privateOnly} {kind === 'watch' ? watcherAccess : playerAccess}</p>
+            {kind === 'join' && <p>{message}</p>}
+        </>
+    );
 }
 
-export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; }) {
+export function GameInvitations(
+    { seat, publication }: { readonly seat: TemporaryGameSeat; readonly publication?: boolean; }
+) {
     const { roomRef, invitationSecret, watchSecret } = seat;
+    const invitation = rallar.rooms.session(roomRef).snapshot()?.group.guestInvitation;
+    const [removed, setRemoved] = useState(false);
+    if (removed) {
+        return <p>Watcher removed. Both links are now invalid.</p>;
+    }
+    if (!invitation) {
+        return <p>Invitations unavailable.</p>;
+    }
+    const deadline = rallar.compareDeadline(invitation.expiresAtEpochMs);
+    const available = deadline === 'before';
+    return (
+        <>
+            {available
+                ? <p>{publication ? separatePublication : privateOnly}</p>
+                : <p>{deadline === 'at-or-after' ? 'Invitations expired.' : 'Checking invitations…'}</p>}
+            {available && invitationSecret && (
+                <GameInvitation
+                    roomRef={roomRef}
+                    kind="join"
+                    secret={invitationSecret}
+                />
+            )}
+            {watchSecret && (
+                <details>
+                    <summary>{available ? 'Invite one watcher' : 'Manage watcher'}</summary>
+                    {available && <GameInvitation roomRef={roomRef} kind="watch" secret={watchSecret} />}
+                    <WatcherRemoval roomRef={roomRef} onRemoved={() => setRemoved(true)} />
+                </details>
+            )}
+        </>
+    );
+}
+
+interface WatcherRemovalProps {
+    readonly roomRef: TemporaryGameLink['roomRef'];
+    readonly onRemoved: () => void;
+}
+
+function WatcherRemoval({ roomRef, onRemoved }: WatcherRemovalProps) {
     const [status, setStatus] = useState('');
     async function removeWatcher() {
         setStatus('Checking…');
@@ -49,7 +103,7 @@ export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; })
                 return;
             }
             await rallar.rooms.removeMember(roomRef, watcher.principalId);
-            setStatus('Watcher removed.');
+            onRemoved();
         }
         catch {
             setStatus('Could not remove watcher. Try again.');
@@ -57,17 +111,11 @@ export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; })
     }
     return (
         <>
-            {invitationSecret && <GameInvitation roomRef={roomRef} kind="join" secret={invitationSecret} />}
-            {watchSecret && (
-                <details>
-                    <summary>Invite one watcher</summary>
-                    <GameInvitation roomRef={roomRef} kind="watch" secret={watchSecret} />
-                    <button disabled={status === 'Checking…'} onClick={() => void removeWatcher()}>
-                        Remove watcher
-                    </button>
-                    {status && <p>{status}</p>}
-                </details>
-            )}
+            <p>Removing a watcher invalidates both links. Players already in the game can stay.</p>
+            <button disabled={status === 'Checking…'} onClick={() => void removeWatcher()}>
+                Remove watcher
+            </button>
+            {status && <p>{status}</p>}
         </>
     );
 }
@@ -77,6 +125,7 @@ export function GameInvitation(invitation: TemporaryGameLink) {
     const watch = invitation.kind === 'watch';
     const content = (
         <>
+            <p>{watch ? watcherAccess : playerAccess}</p>
             <img
                 alt={watch ? 'Scan to watch' : 'Scan to join the private game'}
                 width="220"
