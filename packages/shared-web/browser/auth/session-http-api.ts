@@ -8,7 +8,11 @@ import type {
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 
 import { readApiBaseUrl } from '../api-client-config.ts';
-import { sendApiHttpRequest, type ApiMutationRequestOptions } from '../api/send-api-http-request.ts';
+import {
+    isolatedAccountRequest,
+    sendApiHttpRequest,
+    type ApiMutationRequestOptions
+} from '../api/send-api-http-request.ts';
 
 export async function loginToApi(
     request: LoginRequest,
@@ -17,7 +21,7 @@ export async function loginToApi(
 ): Promise<LoginResponse> {
     return await sendApiHttpRequest<LoginRequest, LoginResponse>({
         baseUrl: isolatedBaseUrl ?? readApiBaseUrl(),
-        isolated: isolatedBaseUrl !== undefined,
+        isolated: isolatedBaseUrl === undefined ? undefined : isolatedAccountRequest,
         path: toApiMutationRequestPath('/api/auth/login', options.requestId),
         method: 'POST',
         body: request,
@@ -44,7 +48,7 @@ export async function logoutFromApi(
 ): Promise<LogoutResponse> {
     return await sendApiHttpRequest<Record<string, never>, LogoutResponse>({
         baseUrl: isolatedBaseUrl ?? readApiBaseUrl(),
-        isolated: isolatedBaseUrl !== undefined,
+        isolated: isolatedBaseUrl === undefined ? undefined : isolatedAccountRequest,
         path: toApiMutationRequestPath('/api/auth/logout', options.requestId),
         method: 'POST',
         body: {},

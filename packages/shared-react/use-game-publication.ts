@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
+import { isolatedAccountRequest, sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
@@ -73,7 +73,7 @@ async function readPublication<T>(
             path: source.path,
             method: 'GET',
             body: undefined,
-            isolated: true,
+            isolated: isolatedAccountRequest,
             options: { authSession: source.session, signal }
         });
         signal.throwIfAborted();

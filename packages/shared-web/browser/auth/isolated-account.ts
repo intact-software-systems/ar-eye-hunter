@@ -6,7 +6,7 @@ import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-requ
 import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { StateScope, UpsertClientPrincipalRequest } from '@shared/api/state-types.ts';
 
-import { sendApiHttpRequest } from '../api/send-api-http-request.ts';
+import { isolatedAccountRequest, sendApiHttpRequest } from '../api/send-api-http-request.ts';
 import { toStateScopeHttpPath } from '../api/state-http-path.ts';
 import { loginToApi, logoutFromApi } from './session-http-api.ts';
 
@@ -37,7 +37,7 @@ export async function signInIsolatedAccount(
         const path = toStateScopeHttpPath(scope) + '/clients/' + principal + '/principal';
         const snapshot = await sendApiHttpRequest<UpsertClientPrincipalRequest, ApiJsonValue>({
             baseUrl,
-            isolated: true,
+            isolated: isolatedAccountRequest,
             path: toApiMutationRequestPath(path, crypto.randomUUID()),
             method: 'PUT',
             body: { username: account.username },
