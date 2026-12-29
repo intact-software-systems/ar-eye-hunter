@@ -5,7 +5,13 @@ declare const fjordfallVersion: string;
 const prefix = 'fjordfall-shell-';
 const version = prefix + fjordfallVersion;
 const root = self.registration.scope;
-const files = new Map(fjordfallAssets.map(({ path, integrity }) => [new URL(path, root).href, integrity]));
+// Static hosts can redirect index.html to the scope. A redirected response cannot serve a navigation.
+const files = new Map(fjordfallAssets.map(({ path, integrity }) =>
+    [
+        path === 'index.html' ? root : new URL(path, root).href,
+        integrity
+    ] as const
+));
 
 self.addEventListener('install', (event) => {
     event.waitUntil(install());
@@ -14,9 +20,8 @@ self.addEventListener('install', (event) => {
 async function install() {
     const cache = await caches.open(version);
     // Asset URLs are content hashed. Only the stable HTML entry needs a fresh build check.
-    const entry = new URL('index.html', root).href;
     const requests = [...files].map(([url, integrity]) =>
-        new Request(url, { cache: url === entry ? 'reload' : 'force-cache', integrity })
+        new Request(url, { cache: url === root ? 'reload' : 'force-cache', integrity })
     );
     await cache.addAll(requests);
 }
@@ -41,7 +46,7 @@ self.addEventListener('fetch', (event) => {
     }
     const target = new URL(request.url);
     target.hash = '';
-    const url = target.href === root ? new URL('index.html', root).href : target.href;
+    const url = target.href;
     if (files.has(url)) {
         event.respondWith(loadAsset(url, request));
     }

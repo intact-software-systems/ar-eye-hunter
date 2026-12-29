@@ -85,7 +85,8 @@ test('keep the light theme readable from the trout workshop through release and 
     await expect(page.getByText('Theme saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
     await picture(page, 'light-create');

@@ -34,7 +34,7 @@ test('Settings section links stay above Graphics in both entrances', async ({ pa
 test('phone editor names its destinations and opens the autosaved draft', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     for (const [name, label] of [['Worlds', 'Worlds'], ['Enter world', 'Play'], ['Help', 'Guide']]) {

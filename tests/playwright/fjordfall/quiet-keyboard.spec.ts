@@ -9,7 +9,8 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     await page.addStyleTag({
         content: ':root {font-size:20px} button, label, input, summary {font-size:1rem !important}'
     });
-    await button(page, 'Try the trout').press('Enter');
+    await button(page, 'Ideas').press('Enter');
+    await button(page, 'Use starter').press('Enter');
     await button(page, 'More tools').press('Enter');
     await page.keyboard.press('Escape');
     await expect(button(page, 'More tools')).toBeFocused({ timeout: 1000 });

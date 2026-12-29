@@ -28,7 +28,7 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         await page.evaluate(() => document.fonts.ready);
         const position = await make.boundingBox();
         await picture(page, 'fresh-paper-' + width);
-        for (const name of ['Pencil', 'Fill', 'Eraser', 'Undo', 'Make 3D', 'Ideas', 'Try the trout', 'Draw mine']) {
+        for (const name of ['Pencil', 'Fill', 'Eraser', 'Undo', 'Make 3D', 'Ideas', 'Draw mine']) {
             await expectReachable(button(page, name));
         }
 
@@ -36,10 +36,10 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         const canvas = page.getByLabel('Drawing canvas');
         await canvas.click();
         await expect(button(page, 'Clear')).toBeHidden();
-        await expectReachable(button(page, 'Wake up'));
+        await expectReachable(button(page, 'Move & play'));
         await expectReachable(make);
         const highlight = await make.evaluate((node) => getComputedStyle(node).backgroundColor);
-        for (const name of ['Wake up', 'Enter world']) {
+        for (const name of ['Move & play', 'Enter world']) {
             await expect(button(page, name)).not.toHaveCSS('background-color', highlight, { timeout: 1500 });
         }
         expect.soft(await make.boundingBox()).toEqual(position);
@@ -68,7 +68,7 @@ for (const [width, height] of [[320, 568], [480, 320]]) {
     test('Six views keeps materials and colour paging within reach at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Edit six views']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views']) {
             await button(page, name).click();
         }
         const dialog = page.getByRole('dialog', { name: 'Edit six views' });
@@ -95,7 +95,7 @@ for (const [width, height] of [[320, 568], [480, 320]]) {
 test('a colour stays under the finger when Ellipse adds a size choice', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'More tools', 'Layers', 'Add layer', 'Done']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'More tools', 'Layers', 'Add layer', 'Done']) {
         await button(page, name).click();
     }
     const ink = button(page, 'Colour #65c7ec');

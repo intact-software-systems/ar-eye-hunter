@@ -1,3 +1,4 @@
+import { computeReceivedPerMessage, type ReceivedBytesPerMessage } from './compute-received-per-message.ts';
 import { computeSum } from './compute-sum.ts';
 import type {
     WireDirectionFigures,
@@ -152,26 +153,21 @@ function toPacingMessageLines(groups: readonly RunGroup[]): readonly string[] {
         if (pacingTopicId === null) {
             return [];
         }
-        const counts = runs.map(({ members }) => computeReceivedCount(members, pacingTopicId));
-        const toCells = (toBytes: (received: WireDirectionFigures) => number) => {
-            if (counts.includes(0)) {
-                return ['-', '-'];
-            }
-            const bytesPerMessage = runs.map(({ members }, index) =>
-                computeSum(members.map(({ directions }) => toBytes(directions.received))) / counts[index]
-            );
-            return [
-                formatRange(bytesPerMessage, (byteLength) => String(Math.round(byteLength))),
-                formatSpread(bytesPerMessage)
-            ];
+        const receipts = runs.map(({ members }) => computeReceivedPerMessage(members, pacingTopicId));
+        const toCells = (form: keyof ReceivedBytesPerMessage) => {
+            const byRun = receipts.map(({ bytesPerMessage }) => bytesPerMessage?.[form])
+                .filter((byteLength) => byteLength !== undefined);
+            return byRun.length < runs.length
+                ? ['-', '-']
+                : [formatRange(byRun, (byteLength) => String(Math.round(byteLength))), formatSpread(byRun)];
         };
         return [toRow([
             label,
             pacingTopicId,
-            counts.join(', '),
-            ...toCells(({ captured }) => captured.plain),
-            ...toCells(({ connectionByteLength }) => connectionByteLength),
-            ...toCells(({ platformUnnested }) => platformUnnested.plain)
+            receipts.map(({ messageCount }) => messageCount).join(', '),
+            ...toCells('captured'),
+            ...toCells('connection'),
+            ...toCells('platformUnnested')
         ])];
     });
     return rows.length === 0 ? [] : [
@@ -193,11 +189,6 @@ function toPacingMessageLines(groups: readonly RunGroup[]): readonly string[] {
         ...rows,
         ''
     ];
-}
-
-function computeReceivedCount(members: readonly WireMemberFigures[], topicId: string): number {
-    const messages = members.flatMap(({ directions }) => directions.received.messages);
-    return computeSum(messages.filter((message) => message.topicId === topicId).map(({ count }) => count));
 }
 
 function toHttpLines(groups: readonly RunGroup[]): readonly string[] {

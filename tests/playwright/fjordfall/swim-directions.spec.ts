@@ -23,7 +23,7 @@ async function launchSwimmer(page: Page, hand: 'left' | 'right' = 'right') {
         await page.getByLabel('Left-handed play').check();
         await button(page, 'Close').click();
     }
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
         await button(page, name).click();
     }
 }
@@ -72,8 +72,12 @@ test('swim near a landmark and keep the new home explicitly', async ({ page }) =
     const swim = button(page, 'Swim nearby');
     await expect(swim).toBeInViewport({ ratio: 1, timeout: 2000 });
     await swim.click();
-    await expect(page.getByLabel('Waypoint directions')).toContainText('· Nearby · Ahead · 7 m', { timeout: 1800 });
+    const directions = page.getByLabel('Waypoint directions');
+    await expect(directions).toContainText('Big rock by the shell · Arrived nearby · 7 m', { timeout: 1800 });
     await expect(page.getByText(/Away from home/)).toBeVisible();
+    await button(page, 'Map').click();
+    await button(page, 'Guide me').click();
+    await expect(directions).toContainText('· Nearby · Ahead · 7 m');
     await button(page, 'Keep here').click();
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     await button(page, 'Keep playing').click();

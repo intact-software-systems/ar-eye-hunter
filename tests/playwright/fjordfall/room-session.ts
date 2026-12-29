@@ -11,7 +11,7 @@ interface Player {
 
 export async function startPlayer(page: Page): Promise<Player> {
     await page.goto('/#studio');
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }
 

@@ -425,7 +425,7 @@ Its lanes run in parallel:
 | `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
 | `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards                                                                                                                                                  |
 | `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests                                                                                                                                                                               |
-| `e2e-rallar-table`      | the browser tests of Rallar Table, as three Playwright shards                                                                                                                                                                    |
+| `e2e-rallar-table`      | the browser tests of Rallar Table in four parts, two of them for the game night tests                                                                                                                                            |
 | `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
@@ -459,6 +459,10 @@ same way in `navigation-report-observation.yml`, started beside the gate by
 `alm-severe-environment-observation.yml` runs the ALM severe-environment profile and publishes its summary; it
 starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`,
 "The severe-environment run on GitHub").
+
+`wire-budget-observation.yml` checks the accepted wire budgets (`npm run perf:wire:budgets`) once a day on `main` and on
+dispatch. It turns red unless every budget is within, and nothing waits for it (`scripts/platform/perf/README.md`,
+"The wire budgets").
 
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The

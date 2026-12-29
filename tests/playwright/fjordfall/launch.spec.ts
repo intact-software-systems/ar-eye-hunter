@@ -18,7 +18,7 @@ for (
 ) {
     test('launch as ' + kind + ' from a drawing', async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', kind]) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…', kind]) {
             await button(page, name).click();
         }
         const destination = kind === 'Boat' ? 'Archipelago' : 'Fjordfall · 0 objects';
@@ -86,7 +86,7 @@ for (
 
 test('launch chooser rejects dry ground for boats, cancels cleanly and places once in Build', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…']) {
         await button(page, name).click();
     }
     await picture(page, 'launch-types');
@@ -105,9 +105,10 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     await button(page, 'Back').click();
     await expect(button(page, 'Launch as…')).toBeFocused();
     await button(page, 'Fly').click();
-    await button(page, 'Choose world').click();
+    await button(page, 'Other worlds').click();
+    await expect(button(page, 'Fjordfall · 0 objects')).toHaveCount(0);
     await button(page, 'Back').click();
-    await expect(button(page, 'Choose world')).toBeFocused();
+    await expect(button(page, 'Other worlds')).toBeFocused();
     await button(page, 'Back').click();
     await expect(button(page, 'Fly')).toBeFocused();
     await button(page, 'Cancel').click();
@@ -135,7 +136,7 @@ test('continue the same drawing after cancelling a flight', async ({ page }) => 
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
 
-    for (const name of ['Bring to life', 'Fly', 'Choose world', 'Sky Islands', 'Cancel']) {
+    for (const name of ['Bring to life', 'Fly', 'Other worlds', 'Sky Islands', 'Cancel']) {
         await button(page, name).click();
     }
     await button(page, 'Worlds').click();
@@ -149,7 +150,8 @@ test('continue the same drawing after cancelling a flight', async ({ page }) => 
 test('steer a trout over Sky Islands and reopen its original draft from Home', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
     await name.fill('Luna');
@@ -158,7 +160,7 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
 
-    for (const action of ['Bring to life', 'Fly', 'Choose world', 'Sky Islands', 'Take flight']) {
+    for (const action of ['Bring to life', 'Fly', 'Other worlds', 'Sky Islands', 'Take flight']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Exit Luna')).toBeVisible();
@@ -185,7 +187,7 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
 test('Companion keeps the chosen home in reach and restores each step in short landscape', async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, name).click();
     }
 

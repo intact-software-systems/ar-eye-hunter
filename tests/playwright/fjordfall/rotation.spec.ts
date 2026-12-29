@@ -35,7 +35,8 @@ test('rotation releases Gas until a fresh press', async ({ page }) => {
 test('rotation cancels a pending pencil stroke and keeps the saved drawing', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();

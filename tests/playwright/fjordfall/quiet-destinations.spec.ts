@@ -3,7 +3,8 @@ import { destination } from './quiet-destination.ts';
 import { button } from './studio-controls.ts';
 test('visit help, saved creations, settings and the map without losing a drawing', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await page.setViewportSize({ width: 1366, height: 768 });
     const guide = button(page, 'Guide');

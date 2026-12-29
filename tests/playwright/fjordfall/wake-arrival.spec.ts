@@ -13,7 +13,9 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.emulateMedia({ reducedMotion: move === 'Fly' ? 'no-preference' : 'reduce' });
         await page.goto('/');
-        for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Wake up', 'Swing', 'Turn left']) {
+        for (
+            const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Move & play', 'Swing', 'Turn left']
+        ) {
             await button(page, name).click();
         }
         await picture(page, 'reply');
@@ -30,7 +32,7 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
         const source = (await worldFile(page)).world;
         expect(source.objects).toHaveLength(0);
         await button(page, 'Close').click();
-        for (const name of ['Wake up', 'Swing', 'Turn left', 'Choose how to play']) {
+        for (const name of ['Move & play', 'Swing', 'Turn left', 'Choose how to play']) {
             await button(page, name).click();
         }
         await launch.click();
@@ -64,7 +66,7 @@ test('short path from a first stroke to a deliberate reply', async ({ page }) =>
     await page.mouse.move(x + 24, y, { steps: 6 });
     await page.mouse.up();
     const drawn = Date.now();
-    await button(page, 'Wake up').click();
+    await button(page, 'Move & play').click();
     await button(page, 'Turn right').click();
     await expect(page.getByText('Facing right')).toBeVisible();
     const replied = Date.now();
@@ -79,7 +81,8 @@ test('short path from a first stroke to a deliberate reply', async ({ page }) =>
 
 test('closing offline between archive and arrival leaves one drawing after retry', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const paper = (await worldFile(page)).world;
     await button(page, 'Close').click();
@@ -87,7 +90,7 @@ test('closing offline between archive and arrival leaves one drawing after retry
         await navigator.serviceWorker.ready;
     });
     await context.setOffline(true);
-    for (const action of ['Wake up', 'Swing', 'Choose how to play']) {
+    for (const action of ['Move & play', 'Swing', 'Choose how to play']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Walk now')).toBeEnabled();
@@ -125,7 +128,7 @@ test('closing offline between archive and arrival leaves one drawing after retry
     expect(archived.world.sketch).toEqual(paper.sketch);
     await retry.getByText('My library', { exact: true }).click();
     await button(retry, 'Close').click();
-    for (const action of ['Wake up', 'Swing', 'Choose how to play', 'Walk now', 'Edit world']) {
+    for (const action of ['Move & play', 'Swing', 'Choose how to play', 'Walk now', 'Edit world']) {
         await button(retry, action).click();
     }
     const placed = (await worldFile(retry)).world;
@@ -141,7 +144,7 @@ test('closing offline between archive and arrival leaves one drawing after retry
 for (const exit of ['Escape', 'Browser Back', 'Change movement']) {
     test(exit + ' returns from choosing how to play to the same preview', async ({ page }) => {
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Move & play', 'Swing', 'Choose how to play']) {
             await button(page, name).click();
         }
         await expect(button(page, 'Swim now')).toBeVisible();
@@ -158,14 +161,14 @@ for (const exit of ['Escape', 'Browser Back', 'Change movement']) {
         await expect(button(page, 'Swing')).toHaveAttribute('aria-pressed', 'true', { timeout: 1500 });
         await expect(button(page, 'Choose how to play')).toBeFocused({ timeout: 1500 });
         await page.keyboard.press('Escape');
-        await expect(button(page, 'Wake up')).toBeVisible();
+        await expect(button(page, 'Move & play')).toBeVisible();
         expect((await worldFile(page)).world.objects).toHaveLength(0);
     });
 }
 
 test('a save error keeps the copy warning beside the available moves', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+    for (const name of ['Ideas', 'Use starter', 'Move & play', 'Swing', 'Choose how to play']) {
         await button(page, name).click();
     }
     await failDatabaseOpen(page, 'fjordfall-library', 'once');
