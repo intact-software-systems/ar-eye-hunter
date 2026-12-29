@@ -9,7 +9,30 @@ import { readLiveExample } from './read-live-example.ts';
 
 const root = publicRoot(config.worker.name);
 
-export function readGuide(index: string) {
+interface Guide {
+    readonly lesson: Lesson | undefined;
+    readonly files: ReadonlyMap<string, string>;
+}
+
+interface Lesson {
+    readonly entry: Example;
+    readonly html: string;
+    readonly summary: string;
+    readonly markdown: string;
+}
+
+interface Example {
+    readonly task: string;
+    readonly capability: string;
+    readonly canonical: string;
+    readonly markdown: string;
+    readonly environment: string;
+    readonly limit: string;
+    readonly revision: string;
+    readonly verify: string;
+}
+
+export function readGuide(index: string): Guide {
     const selected = index.match(/^- \[([^\]]+)\]\(\.\/room-live-channel\/README\.md\)/m);
     const lesson = selected
         ? readLesson(selected[1], readFileSync(new URL('./connect/index.html', import.meta.url), 'utf8'))
@@ -30,7 +53,7 @@ export function readGuide(index: string) {
     return { lesson, files };
 }
 
-export function readLesson(capability: string, template: string) {
+export function readLesson(capability: string, template: string): Lesson {
     const content = template.replace('<!-- live-example -->', () => readLiveExample());
     const revision = createHash('sha256').update(content).digest('hex').slice(0, 16);
     const html = content.replace('<!-- revision -->', revision);
