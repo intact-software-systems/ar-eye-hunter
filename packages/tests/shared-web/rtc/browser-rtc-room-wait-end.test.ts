@@ -6,10 +6,10 @@ import { BrowserRtcRoomRuntime } from '@shared-web/browser/rtc/browser-rtc-room-
 
 const LANE_ID = 'reliable';
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
-const ABSENT_TARGET: BrowserRoomTransportTarget = { acceptedLayoutCoversCurrentPresence: false, peerIds: [] };
+const ABSENT_TARGET: BrowserRoomTransportTarget = { acceptedLayoutCoversCurrentPresence: false, peerIds: [], sendPeerIds: [] };
 
 function roomTarget(...peerIds: readonly string[]): BrowserRoomTransportTarget {
-    return { transportState: 'flowing', acceptedLayoutCoversCurrentPresence: true, peerIds };
+    return { transportState: 'flowing', acceptedLayoutCoversCurrentPresence: true, peerIds, sendPeerIds: peerIds };
 }
 
 /** The room as the page sees it; every lane wait ends when the test ends it. */

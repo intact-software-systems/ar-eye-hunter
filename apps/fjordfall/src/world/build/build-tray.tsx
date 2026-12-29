@@ -7,6 +7,7 @@ import {
 
 import { PowersButton } from '../../abilities/power-picker.tsx';
 import { EnterWorld } from '../../controls/actions/enter-world.tsx';
+import { resolveSaveStatus } from '../../controls/actions/save-state.tsx';
 import { PaperSwitch } from '../../controls/actions/studio-header.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
 import {
@@ -87,16 +88,11 @@ interface ArrivalProps {
 
 function Arrival({ studio, item, edit, audio }: ArrivalProps) {
     const { status, pending, editing, arrivalFocus } = studio.snapshot();
+    const saveStatus = resolveSaveStatus(studio);
     return (
         <aside className="placement-arrival" aria-label="Placed creation">
-            <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
-                {status === 'Saved'
-                    ? item.name + ' lives here · Saved ✓'
-                    : status === 'Saving'
-                    ? 'Saving…'
-                    : status === 'Conflict'
-                    ? 'World changed · Check save'
-                    : 'Couldn\'t save · Retry above'}
+            <small role={saveStatus === 'Saved' || saveStatus === 'Saving' ? 'status' : 'alert'}>
+                {arrivalMessage(saveStatus, item.name)}
             </small>
             <EnterWorld studio={studio} audio={audio} entry="Play" />
             {!editing && !pending && (
@@ -121,6 +117,21 @@ function Arrival({ studio, item, edit, audio }: ArrivalProps) {
             <button onClick={edit}>Build tools</button>
         </aside>
     );
+}
+
+function arrivalMessage(status: ReturnType<typeof resolveSaveStatus>, name: string) {
+    switch (status) {
+        case 'Saved':
+            return name + ' lives here · Saved ✓';
+        case 'Saving':
+            return 'Saving…';
+        case 'Check draft':
+            return 'Check draft';
+        case 'Conflict':
+            return 'World changed · Check save';
+        case 'Retry':
+            return 'Couldn\'t save · Retry above';
+    }
 }
 
 function UndoPlacement({ studio }: { readonly studio: Studio; }) {

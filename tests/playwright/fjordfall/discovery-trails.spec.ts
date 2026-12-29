@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
 import { button, worldFile } from './studio-controls.ts';
 
 async function trails(page: Page) {
@@ -103,7 +108,7 @@ test('a saved workshop offers Play from start alongside Continue Build', async (
     const resume = button(page, 'Continue');
     const recent = button(page, 'Open The Mountain Workshop');
     await expect(resume).toContainText('Play');
-    await expect(recent).not.toContainText('Play from start');
+    await expect(recent).toHaveCount(0);
     await page.goto('about:blank');
     await page.goto('/');
     await expect(resume).toContainText('Build');

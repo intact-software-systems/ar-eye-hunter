@@ -280,7 +280,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. `joinMode` is one of `open`,
+`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -438,7 +439,7 @@ of the replaced-layout overlap, and only then writes its departure, so `rooms.le
 after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
 later snapshot may be the first to show it. A refused or failed drain leaves at once, and so does an answer without the
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
-layout, in which the session relays nothing. A mark or promotion not seen within 5 s of the drain's answer
+layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership

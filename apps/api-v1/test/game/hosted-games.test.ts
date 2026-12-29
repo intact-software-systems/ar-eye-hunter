@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'bun:test';
+import { existsSync } from 'node:fs';
+
+import { readHostedApi } from '../../src/game/read-hosted-api.ts';
+import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
+
+const input = createApiProcessConfigurationInput();
+const environment = {
+    RALLAR_API_CONFIGURATION_PROFILE: 'prod',
+    RALLAR_HOSTED_GAMES: 'installed',
+    RALLAR_ICE_MODE: 'local',
+    RALLAR_AUTH_CREDENTIAL_SECRET: crypto.randomUUID(),
+    RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: crypto.randomUUID(),
+    RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS: 'test-operator',
+    DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
+    CORS_ORIGINS: ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party']
+        .map((worker) => 'https://' + worker + '.intact-software-systems.workers.dev').join(',')
+};
+
+function read(overrides: Record<string, string> = {}) {
+    return readHostedApi({ ...input, environment: { ...environment, ...overrides } });
+}
+
+describe('private games on the controller API', () => {
+    it('keeps the existing applications and installs only the available game servers', async () => {
+        const { configuration, games } = await read();
+        const group = configuration.group;
+        expect(configuration.database.mode).toBe('postgres');
+        expect(configuration.stateApi.strictReadAuthorization).toBe(true);
+        expect(group.temporaryRoomPoliciesByApplication.dropworks).toBeDefined();
+        expect(group.temporaryRoomPoliciesByApplication['grumpy-town']).toBeDefined();
+        expect(group.guestEventPoliciesByApplication['pickup-event']).toBeDefined();
+        const installed = ['checkers', 'hearts', 'trivia'].filter((key) => existsSync(new URL('../../src/game/hosts/' + key + '.ts', import.meta.url)));
+        expect(games.map((game) => game.binding.storeName)).toEqual(installed);
+        expect(group.roomOwnedAppDataBindings.map((binding) => binding.storeName)).toEqual(installed);
+        for (const [key, application, capacity] of [['hearts', 'rallar-cards', 4], ['trivia', 'rallar-party', 6]] as const) {
+            const room = group.temporaryRoomPoliciesByApplication[application];
+            if (installed.includes(key)) {
+                expect(room).toMatchObject({ workspaceId: 'default', defaultCapacity: capacity, maximumCapacity: capacity, spectatorCapacity: 1 });
+            }
+            else {
+                expect(room).toBeUndefined();
+            }
+        }
+        const event = group.guestEventPoliciesByApplication['rallar-game-night'];
+        if (installed.includes('checkers')) {
+            expect(event.courtDestinations).toMatchObject([{
+                launchUrl: 'https://rallar-table.intact-software-systems.workers.dev/checkers-court',
+                returnUrl: 'https://rallar-game-night.intact-software-systems.workers.dev/',
+                activity: 'checkers',
+                capacity: 2
+            }]);
+        }
+        else {
+            expect(event).toBeUndefined();
+        }
+    });
+
+    it('can withdraw all hosted games and refuses an unknown selection', async () => {
+        expect((await read({ RALLAR_HOSTED_GAMES: 'off' })).games).toHaveLength(0);
+        await expect(read({ RALLAR_HOSTED_GAMES: 'other' })).rejects.toThrow();
+    });
+});

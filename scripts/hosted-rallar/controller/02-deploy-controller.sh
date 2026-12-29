@@ -149,6 +149,7 @@ api)
 	)"
 
 	RALLAR_API_WS_COMPRESSION_ASSIGNMENT="$(read_rallar_ws_compression_assignment /etc/rallar/api-v1.env)"
+	RALLAR_HOSTED_GAMES="$(read_rallar_hosted_games /etc/rallar/api-v1.env)"
 
 	CO_LOCATED_AUTH_IP_RATE_LIMIT=200
 	RALLAR_API_TIMING_LOGS=0
@@ -162,6 +163,7 @@ api)
 
 	cat >/etc/rallar/api-v1.env <<EOF
 RALLAR_API_CONFIGURATION_PROFILE=prod
+RALLAR_HOSTED_GAMES=${RALLAR_HOSTED_GAMES}
 RALLAR_ICE_MODE=local
 DATABASE_URL=${RALLAR_API_DATABASE_URL}
 CORS_ORIGINS=${RALLAR_API_CORS_ORIGINS}

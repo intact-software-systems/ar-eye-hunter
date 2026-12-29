@@ -344,10 +344,10 @@
 .workshop-tools:has(.shape-actions) > label:has(select) + label:has(input[type=range]) {
     grid-column: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.4em, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6em), 1fr));
     gap: 2px;
     font-size: var(--editor-detail);
-    line-height: 1.1;
+    line-height: round(1.1em, 1px);
 }
 .workshop-tools:has(.shape-actions) > label:has(+ label) select {
     flex-shrink: 0;
@@ -356,10 +356,12 @@
     background-position: right 10px center, right 4px center;
 }
 .workshop-tools:has(.shape-actions) > label input[type=range] { margin: 0; width: 100%; }
-.workshop-tools > .surface-choice { gap: var(--tool-gap); }
+.workshop-tools > .surface-choice { gap: var(--tool-gap); flex-wrap: wrap; }
+/* Keep Smooth under the same tap when Try round body leaves the row. */
+.workshop-tools > .surface-choice > button:first-of-type { flex: 0 0 25%; }
 .workshop-panel .workshop-tools > .surface-choice > button {
     padding: 1px;
-    min-width: 0;
+    min-width: min-content;
     font-size: var(--editor-detail);
     line-height: 1.12;
 }
@@ -398,13 +400,21 @@
         overflow-wrap:anywhere;
     }
     .workshop-actions:has(.choose-destination) > button svg {display:none;}
+    .workshop-actions > button span:has(small) { padding-block: 2px; }
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* The action row shares the bottom edge with the five navigation buttons. */
     .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - max(244px, 13rem))); }
-    .workshop-panel .workshop-actions:has(.choose-destination) { width: var(--action-width); }
+    .workshop-panel .workshop-actions:has(.choose-destination) {
+        width: var(--action-width);
+        gap: 2px;
+    }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
+    }
+    .workshop-panel .workshop-actions:has(.choose-destination) > button.primary {
+        min-width: min-content;
+        overflow-wrap: normal;
     }
     .workshop-panel .workshop-actions > button.choose-destination { flex-grow: .8; min-width: 4.15em; }
     .workshop-actions button span br { display:none; }
@@ -423,7 +433,8 @@
     padding-inline: 0;
 }
 @media (max-width:700px), (orientation:landscape) and (max-height:560px) {
-    .studio.workshop .studio-bar > button.go-home { height:auto; align-self:stretch; min-height:max(44px,2.35em); }
+    .studio.workshop .studio-bar > button.go-home,
+    .studio.workshop .studio-bar .save[role=status] button { height:auto; align-self:stretch; min-height:max(44px,2.35em); }
     .studio.workshop .studio-bar .save[role=status] button { min-width: min-content; overflow-wrap: normal; line-height: 1; }
     .studio.workshop > header > nav:has(.try-draft) > button { min-width: min-content; padding-inline: 0; font-weight:500; }
     .studio.workshop > header > nav > .try-draft { flex: 0 0 44px; white-space:normal; }
@@ -434,6 +445,10 @@
     .workshop-panel .workshop-strip button { height:var(--tool-size); line-height:1.1; gap:0; }
     .workshop-panel .workshop-actions > button { padding:0 3px; line-height:1.15; }
     .studio.workshop > header > nav { justify-content:space-evenly; }
+}
+@media (orientation:portrait) and (max-width:700px), (orientation:landscape) and (max-height:380px) {
+    /* Reserve a full text line below the icon in a 44px button. */
+    .workshop-categories > button svg { max-height: calc(var(--tool-size) - 1.4em); }
 }
 @media (orientation:portrait) and (max-width:440px), (orientation:landscape) and (max-width:600px) and (max-height:560px) {
     .studio.workshop .studio-bar { position:relative; gap:clamp(0px, 100vw - 370px, 2px); }

@@ -15,7 +15,20 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
     await expect(swim).toBeEnabled();
     await expect(swim).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 2000 });
     await expect(button(page, 'Fly now')).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
-    await expect(page.getByRole('group', { name: 'Customise' })).toBeVisible();
+    await expect(swim).not.toHaveAccessibleDescription(/wings/i);
+    await expect(swim).toHaveAccessibleDescription(/automatically.*editable copy.*Fjordfall/i);
+    await expect(button(page, 'Fly now')).toHaveAccessibleDescription(/removable wings/i);
+    const customise = page.getByRole('group', { name: 'Customise' });
+    await expect(customise).toHaveAccessibleDescription(/preview/i);
+    await customise.getByRole('button', { name: 'Fly', exact: true }).click();
+    await expect(page.getByText('Fly preview', { exact: true })).toBeVisible();
+    await button(page, 'Cancel').click();
+    await life.click();
+    await swim.click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await page.reload();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ swim: { mode: 'Free swim' } }]);
 });
 
 test('a car can still swim without a swimming recommendation', async ({ page }) => {
@@ -85,7 +98,7 @@ test('dry land explains why Swim now needs a new Archipelago', async ({ page }) 
     const swim = button(page, 'Swim in new Archipelago');
     await expect(swim).toHaveAccessibleDescription(/water.*editable copy.*new.*Archipelago/i);
     await expect(button(page, 'Step ashore in new Archipelago')).toHaveAccessibleDescription(
-        /^Editable copy in a new world · Archipelago$/,
+        /^Automatically place an editable copy in a new world · Archipelago$/,
         { timeout: 2500 }
     );
     await swim.click();
