@@ -41,6 +41,10 @@
 }
 .workshop-panel .workshop-actions > button { padding: var(--tool-gap); font-size: var(--editor-action); }
 .workshop-panel .workshop-actions > button.primary small { color: inherit; }
+.workshop-actions .move-examples { display: block; }
+@media (max-width: 700px), (max-height: 560px) {
+    .workshop-actions .move-examples { display: none; }
+}
 .studio.workshop > .workshop-panel:has(.workshop-strip) {
     display: grid;
     grid-template-columns: repeat(2,minmax(0,1fr));
@@ -299,7 +303,7 @@
     .studio.workshop > header > nav { grid-row: 4; }
 }
 
-/* WebKit sizes the nav from text alone, letting the name field cover Test only. */
+/* WebKit sizes the nav from text alone, letting the name field cover the test button. */
 @media (min-width: 701px) and (min-height: 561px) {
     .studio.workshop > header > nav:has(.try-draft) { min-width: max-content; }
 }

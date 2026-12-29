@@ -2,11 +2,14 @@ import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { Postcard } from '../controls/album/device-album.ts';
+import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
+import { SELF } from '../rules/object-rule.ts';
+import { targetLabel } from '../rules/rule-sentence.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
-import { resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
+import { resolveFriendHome, resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
 import {
     createObject,
     type FjordWorld,
@@ -43,46 +46,56 @@ export function ProjectPreview({ card, item, world, fallback }: PreviewProps) {
 }
 
 interface ContinueProps {
-    readonly resumeCue?: string;
+    readonly resumeCue?: ReturnToPlay.ResumeCue;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;
     readonly resume: () => void;
 }
 
 export function Continue({ home, studio, resume, resumeCue }: ContinueProps) {
-    const { mode, world, pending, draft, worlds, placement } = studio.snapshot();
+    const { mode, world, pending, draft, worlds, placement, multi } = studio.snapshot();
     const name = savedWorldName(worlds, world);
     const roster = useSaveRoster(studio);
     const placing = mode === 'Build' ? pending : undefined;
     const previewCue = placement === 'move' ? 'Move preview' : 'Choose spot';
     const stage = mode === 'Create' ? 'Workshop' : mode;
-    const cue = resumeCue ?? (placing ? previewCue : stage);
-    const work = mode === 'Create' ? draft : placing;
-    const cover = work ? undefined : home.views?.get(world.id);
-    const saved = !work && mode !== 'Draw' && !cover?.portrait && !cover?.landmark
+    const cue = studio.savingWorld ? 'Saving…' : resumeCue?.label ?? (placing ? previewCue : stage);
+    const selected = mode === 'Build' && !multi && world.objects.length > 1 ? studio.selection : undefined;
+    const resident = resumeCue ? resumeCue.item : selected;
+    const work = mode === 'Create' ? draft : placing ?? resident;
+    const friend = resident && !placing ? resolveFriendHome(world, roster) : undefined;
+    const paper = mode === 'Draw' ? createObject(world, 'preview', { x: 0, z: 0 }) : undefined;
+    const cover = work || paper ? undefined : home.views?.get(world.id);
+    const saved = !work && !paper && !cover?.portrait && !cover?.landmark
         ? resolveSaveIdentity(world, roster)
         : undefined;
-    const paper = mode === 'Draw' ? createObject(world, 'preview', { x: 0, z: 0 }) : undefined;
-    const preview = work ?? cover?.landmark ?? paper ?? saved?.item;
-    const label = work?.name ?? cover?.landmark?.name ?? saved?.label;
+    const subject = work ?? cover?.landmark;
+    const preview = subject ?? paper ?? saved?.item;
+    const label = subject
+        ? targetLabel(SELF, subject, world.objects)
+        : paper && hasMarks(paper.sketch)
+        ? 'Your drawing'
+        : saved?.label;
     return (
         <div className="resume-row">
             <button
                 className="primary resume"
                 onClick={resume}
                 aria-label="Continue"
-                aria-description={[cue, name, label].filter(Boolean).join(' · ')}
+                aria-description={[cue, name, label, friend?.label].filter(Boolean).join(' · ')}
             >
                 <ProjectPreview card={cover?.portrait} item={preview} world={world} fallback={<Play />} />
                 <span>
                     Continue{label && (
-                        <small>
-                            <bdi>{label}</bdi>
+                        <small className="resume-subject">
+                            <bdi>{subject?.name ?? label}</bdi>
+                            {subject && label.slice(subject.name.length)}
                         </small>
                     )}
                     <small>
                         <bdi>{name}</bdi> · <span>{cue}</span>
                     </small>
+                    {friend && <small>{friend.label}</small>}
                 </span>
             </button>
             <HomeViewButton {...{ home, world, name }} />

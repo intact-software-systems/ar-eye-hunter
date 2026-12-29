@@ -142,9 +142,9 @@ test('moving a grouped companion from My library opens placement for the whole g
     const companion = world.objects.find((item) => item.group && item.group !== item.id)!;
     await page.getByText('My library', { exact: true }).click();
     await button(page, 'Choose resident in Fjordfall').click();
-    await page.getByRole('group', {
-        name: companion.name + ' in Fjordfall · (' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')'
-    }).getByRole('button', { name: 'Move in Fjordfall' }).click();
+    const location = '(' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')';
+    const resident = page.getByRole('group', { name: location }).filter({ hasText: companion.name });
+    await resident.getByRole('button', { name: 'Move in Fjordfall' }).click();
     await expect(page.getByText('My library', { exact: true })).toBeHidden();
     await expect(button(page, 'Move here')).toBeVisible();
 });

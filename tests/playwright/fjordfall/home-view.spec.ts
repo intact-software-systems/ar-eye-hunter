@@ -218,7 +218,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
         await button(page, name).click();
     }
     const resume = button(page, 'Continue');
-    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    await expect.soft(resume).toContainText('Your drawing', { timeout: 2000 });
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2000 });
     await page.addInitScript(() => {
         const open = IDBFactory.prototype.open;
         IDBFactory.prototype.open = function (name, version) {
@@ -233,5 +234,10 @@ test('opening the editor retries a portrait the home screen could not load', asy
     await button(page, 'My view of home').click();
     await expect(button(page, 'Postcard 1')).toHaveAttribute('aria-pressed', 'true', { timeout: 2500 });
     await button(page, 'Use on Continue').click();
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
+    await resume.click();
+    for (const name of ['Make 3D', 'Choose spot', 'Place here', 'Home screen']) {
+        await button(page, name).click();
+    }
     await expect(resume.getByAltText('Home portrait')).toBeVisible();
 });

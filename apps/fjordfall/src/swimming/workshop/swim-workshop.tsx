@@ -61,7 +61,7 @@ export interface DraftProps extends WorkshopProps {
 
 function DraftWorkshop(props: DraftProps) {
     const { session, dialog, show, editing, loading, parked, reset, closeWorkshop } = useWorkshopDialog(props);
-    const moves = parked ? undefined : 'Swim · Fly · Drive';
+    const moves = 'Swim · Fly · Drive';
     return (
         <>
             {editing
@@ -72,7 +72,7 @@ function DraftWorkshop(props: DraftProps) {
                         disabled={loading}
                         aria-busy={loading}
                         aria-label={parked ? 'Place in water' : 'Play in world'}
-                        aria-description={moves}
+                        aria-description={parked ? undefined : 'Preview moves including ' + moves}
                         onClick={(event) => {
                             event.currentTarget.focus();
                             show();
@@ -81,10 +81,12 @@ function DraftWorkshop(props: DraftProps) {
                         {parked ? <Waves aria-hidden="true" /> : <Gamepad2 aria-hidden="true" />}
                         <span>
                             {parked ? 'Place in water' : 'Play in world'}
-                            {moves && (
+                            {!parked && (
                                 <>
                                     <br />
-                                    <small>{moves}</small>
+                                    <small>
+                                        Preview moves<span className="move-examples">{moves}</span>
+                                    </small>
                                 </>
                             )}
                         </span>

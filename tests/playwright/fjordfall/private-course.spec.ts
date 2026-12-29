@@ -4,7 +4,7 @@ import { hasDrawingAndWater } from './rendering-checks.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 for (const power of ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']) {
-    test('Test only previews ' + power + ' and returns to the same private drawing', async ({ page }) => {
+    test('Test as is previews ' + power + ' and returns to the same private drawing', async ({ page }) => {
         await page.goto('/');
         await button(page, 'Choose world').click();
         await button(page, 'Blank world').click();
@@ -17,7 +17,7 @@ for (const power of ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']) 
         const choice = button(page, power);
         await choice.click();
         await expect(choice).toHaveAttribute('aria-pressed', 'true');
-        await button(page, 'Test only').click();
+        await button(page, 'Test as is').click();
         await expect(button(page, 'Restart')).toBeVisible();
         await expect(button(page, 'Choose spot')).toBeInViewport({ ratio: 1 });
         if (power === 'Swim') {
@@ -76,7 +76,7 @@ test('place two trial drawings into one world only after confirmation', async ({
             await button(page, 'Powers').click();
             await button(page, 'Swim').click();
         }
-        await button(page, 'Test only').click();
+        await button(page, 'Test as is').click();
         await expect(button(page, 'Restart')).toBeVisible();
         const place = button(page, 'Choose spot');
         await expect(place).toBeVisible({ timeout: 2000 });
@@ -111,7 +111,7 @@ test('place two trial drawings into one world only after confirmation', async ({
             await button(page, 'Cancel').click();
             await expect(field).toHaveValue(name);
             expect((await worldFile(page)).world.objects).toHaveLength(0);
-            for (const action of ['Close', 'Test only', 'Choose spot']) {
+            for (const action of ['Close', 'Test as is', 'Choose spot']) {
                 await button(page, action).click();
             }
         }
@@ -129,7 +129,7 @@ test('place two trial drawings into one world only after confirmation', async ({
 test('testing an edit or a library copy does not offer another placement', async ({ page }) => {
     await page.goto('/#studio');
     for (
-        const action of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here', 'Edit creation', 'Test only']
+        const action of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here', 'Edit creation', 'Test as is']
     ) {
         await button(page, action).click();
     }

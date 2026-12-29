@@ -15,8 +15,9 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
         await life.evaluate((button) => getComputedStyle(button).color)
     );
     await expect(button(page, 'Choose spot')).not.toHaveClass(/primary/);
-    await expect.soft(life).toContainText(/Swim.*Fly.*Drive/, { timeout: 2000 });
-    await expect.soft(life).toHaveAccessibleDescription(/Swim.*Fly.*Drive/, { timeout: 2000 });
+    await expect.soft(life).toContainText('Preview moves', { useInnerText: true, timeout: 2000 });
+    await expect.soft(life).toHaveAccessibleDescription(/Preview.*Swim.*Fly.*Drive/, { timeout: 2000 });
+    await expect(button(page, 'Test as is')).toBeVisible({ timeout: 2000 });
     await life.click();
     const swim = button(page, 'Swim now');
     await expect(swim).toBeEnabled();

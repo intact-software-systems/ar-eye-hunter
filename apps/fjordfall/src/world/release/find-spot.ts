@@ -14,6 +14,7 @@ export type Surface = typeof surfaces[number];
 
 interface SpotSearch extends Placement {
     readonly gridSnap?: boolean;
+    readonly refineWaterHome?: boolean;
     readonly exact?: boolean;
     readonly radius?: number;
     readonly clearAhead?: number;
@@ -22,11 +23,15 @@ interface SpotSearch extends Placement {
     readonly skip?: readonly GroundPoint[];
 }
 
-const reach = 24;
+export const spotSearchRadius = 24;
 
-const nearby = computeOffsets();
+const nearby = computeOffsets(spotSearchRadius);
 
 const snapped = nearby.filter(({ x, z }) => Number.isInteger(x) && Number.isInteger(z));
+
+// The tenths between a half-metre suggestion and its grid neighbours.
+const tenths = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+const adjustments = tenths.flatMap((x) => tenths.map((z) => ({ x, z })));
 
 export function spotSearchOrigin(point: GroundPoint, gridSnap = false) {
     const unit = gridSnap ? 1 : 2;
@@ -38,13 +43,11 @@ export function findSpot(
     search: SpotSearch,
     surface: Surface
 ): WorldObject | string {
-    const { pending, companions, gridSnap, exact, radius = reach } = search;
+    const { pending, companions, gridSnap, exact, radius = spotSearchRadius } = search;
     const members = [pending, ...companions ?? []];
-    if (!world.terrain && surface === 'Water') {
-        const issue = members.map(coveWaterIssue).find(Boolean);
-        if (issue) {
-            return issue;
-        }
+    const coveIssue = !world.terrain && surface === 'Water' ? members.map(coveWaterIssue).find(Boolean) : undefined;
+    if (coveIssue) {
+        return coveIssue;
     }
     if (surface !== 'Water' && members.some((item) => item.swim)) {
         return 'Choose Water for a swimming creation.';
@@ -74,28 +77,47 @@ export function findSpot(
     const origin = spotSearchOrigin(pending, gridSnap);
     let nearest: WorldObject | undefined;
     const spacing = search.preferredSpacing ?? 0;
+    function available(point: GroundPoint) {
+        return !search.skip?.some((spot) => (spot.x - point.x) ** 2 + (spot.z - point.z) ** 2 < 4) && clear(point);
+    }
     for (const delta of gridSnap ? snapped : nearby) {
         if (delta.x ** 2 + delta.z ** 2 > radius ** 2) {
             break;
         }
         const x = origin.x + delta.x;
         const z = origin.z + delta.z;
-        if (search.skip?.some((spot) => (spot.x - x) ** 2 + (spot.z - z) ** 2 < 4)) {
+        if (!available({ x, z })) {
             continue;
         }
-        if (clear({ x, z })) {
-            const candidate = { ...pending, x, z, height };
-            if (spacing === 0 || world.objects.every((home) => Math.hypot(home.x - x, home.z - z) >= spacing)) {
-                return candidate;
-            }
-            nearest ??= candidate;
+        const candidate = { ...pending, x, z, height };
+        if (search.refineWaterHome && surface === 'Water' && !gridSnap && !spacing) {
+            return refineWaterHome(origin, candidate, available);
         }
+        if (spacing === 0 || world.objects.every((home) => Math.hypot(home.x - x, home.z - z) >= spacing)) {
+            return candidate;
+        }
+        nearest ??= candidate;
     }
     if (nearest) {
         return nearest;
     }
     const hint = surface === 'Water' ? waterHint() : 'Try another area.';
     return 'No clear ' + surface.toLowerCase() + ' within ' + radius + ' m. ' + hint;
+}
+
+function refineWaterHome(origin: GroundPoint, home: WorldObject, available: (point: GroundPoint) => boolean) {
+    let best = home;
+    let distance = Math.hypot(home.x - origin.x, home.z - origin.z);
+    for (const delta of adjustments) {
+        const x = (home.x * 10 + delta.x) / 10;
+        const z = (home.z * 10 + delta.z) / 10;
+        const next = Math.hypot(x - origin.x, z - origin.z);
+        if (next < distance && available({ x, z })) {
+            best = { ...home, x, z };
+            distance = next;
+        }
+    }
+    return best;
 }
 
 // A building needs one level foundation, even where individual pieces would fit on different terraces.
@@ -113,7 +135,7 @@ export function findBuildingSite(
     }
 }
 
-function computeOffsets() {
+function computeOffsets(reach: number) {
     const points: GroundPoint[] = [];
     for (let z = -reach; z <= reach; z += .5) {
         for (let x = -reach; x <= reach; x += .5) {
