@@ -12,6 +12,10 @@ the request id, the clock's row by the clock's id, both in the match's context
 ([TN2](../../../../docs/decisions/tournaments/tn2.md#tn2)). A repeat from
 the same sign-in reads its own first answer.
 
+While a match is played, `assert-tournament-room-kept.ts` keeps the room's two
+seats for its competitors and the room as open as it was, whatever command would
+change that ([TN4](../../../../docs/decisions/tournaments/tn4.md#tn4)).
+
 Native games publish immutable results through `tournament-result.ts` and
 `tournament-result-repository.ts`. Durable signals in `tournament-signals.ts`
 feed reconciliation back through the same mutation service. A result or deadline

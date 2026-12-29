@@ -2017,3 +2017,8 @@ and it has no status list.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`.
+- After a player withdraws from a running tournament match, both pages say that the match was cancelled and the
+  bracket says "No winner can advance. The organizer can reschedule or cancel the tournament." That is not so: the
+  opponent wins when the no-show time is over. Measured through the routes with a no-show time of 15 s: `unresolved` at
+  once, then `complete` with the reason `withdrawal` 17 s after the withdrawal. The page should name the opponent who
+  advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3).
