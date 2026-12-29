@@ -34,6 +34,18 @@ players and `spectatorCapacity` set to 1. Register its room-owned app data
 binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
 Serve the site and proxy `/api` and WebSocket upgrades on the same origin.
 
+## Game Night
+
+The local Cards API on port 18381 also serves Table's guest events for the
+cross-origin exercise. Run Table at `http://127.0.0.1:5281` and point its
+API proxy at that server. Keep Cards at `http://127.0.0.1:5381`.
+
+Accept an assigned Hearts offer in Table. Cards exchanges the handoff for
+one destination guest seat. Reloading Cards recovers that seat. Once four
+players are connected, any assigned player can deal. Use **Return to Game
+Night** to go back to the registered host. The host reads the committed
+native result from the assigned room. Another match requires a new offer.
+
 ## Solo practice
 
 Open **Solo practice** to practise an opening lead or review a three-card
