@@ -20,6 +20,11 @@ export type TemporaryGameEntry =
     | { readonly kind: 'return'; readonly roomRef: GroupRef; }
     | { readonly kind: 'join'; readonly roomRef: GroupRef; readonly secret: string; };
 
+interface HostedGame {
+    readonly roomRef: GroupRef;
+    readonly creation: TemporaryRoomCreation;
+}
+
 export async function enterTemporaryGame(
     scope: GroupScope,
     entry: TemporaryGameEntry,
@@ -31,7 +36,9 @@ export async function enterTemporaryGame(
         start: { connect: false, restoreSession: false, signal }
     });
     signal.throwIfAborted();
-    const roomRef = entry.kind === 'host' ? await hostTemporaryGame(scope, entry, signal) : entry.roomRef;
+    const { roomRef, creation } = entry.kind === 'host'
+        ? await hostTemporaryGame(scope, entry, signal)
+        : { roomRef: entry.roomRef, creation: undefined };
     const guest = new GuestEventTransfer(roomRef);
     const access = 'secret' in entry ? await guest.join(entry.secret, signal) : await guest.savedAccess();
     signal.throwIfAborted();
@@ -61,6 +68,8 @@ export async function enterTemporaryGame(
     const secret = role === 'owner'
         ? await browserCredentialStore.read(guestRoomProofKey(roomRef) + '.game-link')
         : null;
+    signal.throwIfAborted();
+    await creation?.clear();
     return {
         roomRef,
         sessionId: access.sessionId,
@@ -72,7 +81,7 @@ async function hostTemporaryGame(
     scope: GroupScope,
     entry: Extract<TemporaryGameEntry, { kind: 'host'; }>,
     signal: AbortSignal
-) {
+): Promise<HostedGame> {
     const creation = new TemporaryRoomCreation(scope);
     const { room, access, invitationSecret } = await creation.start({
         capacity: entry.capacity
@@ -80,6 +89,6 @@ async function hostTemporaryGame(
     const key = guestRoomProofKey(room);
     await saveEventGuestAccess(key, access);
     await browserCredentialStore.write(key + '.game-link', invitationSecret);
-    await creation.clear();
-    return room;
+
+    return { roomRef: room, creation };
 }
