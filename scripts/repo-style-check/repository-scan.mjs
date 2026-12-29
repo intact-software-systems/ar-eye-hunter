@@ -330,8 +330,8 @@ async function collectSourceFiles(current) {
 }
 
 // Which backstop a file answers to. Test files were measured to sit 13-23% longer than production
-// at every percentile, so they carry the wider one. This currently only affects callers that scan
-// beyond production sources: collectProductionSources still filters test paths out entirely.
+// at every percentile, so they carry the wider one. Both the full scan and the changed-range check
+// ask collectProductionSources to include tests.
 export function resolveFileLineBackstop(file) {
     return isNonProductionPath(file) ? limits.testFileLineCount : limits.fileLineCount;
 }
