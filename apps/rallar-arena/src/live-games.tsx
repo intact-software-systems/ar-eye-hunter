@@ -1,4 +1,10 @@
-import { useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    type Dispatch,
+    type SetStateAction
+} from 'react';
 
 import { AccountSignIn } from '@shared-react/account-sign-in.tsx';
 import { useGamePublication } from '@shared-react/use-game-publication.ts';
@@ -12,10 +18,39 @@ const localGames = new Map([
     ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
 ]);
 
-export default function LiveGames(
-    { games, visibleGames }: { readonly games: readonly PublicGame[]; readonly visibleGames: readonly PublicGame[]; }
-) {
-    return games.map(({ gameKey, title }) => {
+interface Exhibition {
+    readonly href: string;
+    readonly title: string;
+}
+
+interface LiveGamesProps {
+    readonly games: readonly PublicGame[];
+    readonly visibleGames: readonly PublicGame[];
+}
+
+interface ExhibitionControls {
+    readonly select: (href: string) => void;
+    readonly setExhibitions: Dispatch<SetStateAction<readonly Exhibition[]>>;
+}
+
+interface MatchListProps extends ExhibitionControls {
+    readonly session: AuthSession;
+    readonly title: string;
+    readonly baseUrl: string;
+    readonly path: string;
+    readonly origin: string;
+}
+
+interface ArenaTvProps {
+    readonly exhibitions: readonly Exhibition[];
+    readonly selection: string;
+    readonly select: (href: string | undefined) => void;
+}
+
+export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
+    const [selection, select] = useState<string>();
+    const [exhibitions, setExhibitions] = useState<readonly Exhibition[]>([]);
+    const sources = games.map(({ gameKey, title }) => {
         const game = localGames.get(gameKey);
         if (!game) {
             return null;
@@ -35,6 +70,8 @@ export default function LiveGames(
                         visible && (
                             <MatchList
                                 title={title}
+                                setExhibitions={setExhibitions}
+                                select={select}
                                 origin={origin}
                                 session={session}
                                 baseUrl={baseUrl}
@@ -45,17 +82,15 @@ export default function LiveGames(
             </section>
         );
     });
+    return (
+        <>
+            {sources}
+            {selection && <ArenaTv exhibitions={exhibitions} selection={selection} select={select} />}
+        </>
+    );
 }
 
-interface MatchListProps {
-    readonly session: AuthSession;
-    readonly title: string;
-    readonly baseUrl: string;
-    readonly path: string;
-    readonly origin: string;
-}
-
-function MatchList({ session, title, baseUrl, path, origin }: MatchListProps) {
+function MatchList({ session, title, baseUrl, path, origin, select, setExhibitions }: MatchListProps) {
     const result = useGamePublication({ session, baseUrl, path, decode: decodeGamePublications });
     const [search, setSearch] = useState('');
     const query = search.trim().toLowerCase();
@@ -83,10 +118,83 @@ function MatchList({ session, title, baseUrl, path, origin }: MatchListProps) {
                         ? <a href={origin + '/?watch=' + game.id} referrerPolicy="no-referrer">Watch {title}</a>
                         : <p>Watch unavailable</p>}
                     {game.exhibition && (
-                        <a href={origin + '/?exhibition=' + game.id} referrerPolicy="no-referrer">Open exhibition</a>
+                        <ExhibitionButton
+                            href={origin + '/?exhibition=' + game.id}
+                            title={title}
+                            select={select}
+                            setExhibitions={setExhibitions}
+                        />
                     )}
                 </article>
             ))}
         </>
+    );
+}
+
+function ExhibitionButton({ href, title, select, setExhibitions }: Exhibition & ExhibitionControls) {
+    useLayoutEffect(() => {
+        const exhibition = { href, title };
+        setExhibitions((current) => [...current, exhibition]);
+        return () => setExhibitions((current) => current.filter((item) => item !== exhibition));
+    }, [href, title, setExhibitions]);
+    return <button aria-haspopup="dialog" onClick={() => select(href)}>Arena TV</button>;
+}
+
+function ArenaTv({ exhibitions, selection, select }: ArenaTvProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const index = exhibitions.findIndex(({ href }) => href === selection);
+    const current = exhibitions[index];
+    const canRotate = exhibitions.length > (current ? 1 : 0);
+
+    useLayoutEffect(() => {
+        const element = dialog.current;
+        if (!element?.open) {
+            element?.showModal();
+        }
+        element?.querySelector<HTMLElement>('a, button:enabled')?.focus();
+    }, [current, canRotate]);
+
+    function rotate(direction: number) {
+        if (canRotate) {
+            const from = index < 0 && direction < 0 ? 0 : index;
+            select(exhibitions[(from + direction + exhibitions.length) % exhibitions.length].href);
+        }
+    }
+
+    return (
+        <dialog
+            className="tv"
+            aria-label="Arena TV"
+            ref={dialog}
+            onClose={() => select(undefined)}
+            onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    rotate(event.key === 'ArrowRight' ? 1 : -1);
+                }
+            }}
+        >
+            <h2>Arena TV</h2>
+            <div aria-live="polite">
+                {current
+                    ? (
+                        <>
+                            <p>
+                                Exhibition {index + 1} of {exhibitions.length}{' '}
+                                · Sign in with the game to view in a new tab.
+                            </p>
+                            <a href={current.href} target="_blank" rel="noopener noreferrer">
+                                Open {current.title} exhibition ↗
+                            </a>
+                        </>
+                    )
+                    : <p>This exhibition is unavailable.</p>}
+            </div>
+            <form method="dialog">
+                <button type="button" disabled={!canRotate} onClick={() => rotate(-1)}>← Previous</button>
+                <button type="button" disabled={!canRotate} onClick={() => rotate(1)}>Next →</button>
+                <button>Close</button>
+            </form>
+        </dialog>
     );
 }

@@ -89,3 +89,20 @@ label svg, a svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .tournaments h3 { font-size: 1.65rem; margin: 0; }
 .tournaments ol { line-height: 1.8; padding-left: 1.4rem; }
 .tournaments strong { color: var(--accent); }
+
+.tournaments article > button { width: fit-content; margin-top: 1rem; }
+.tv {
+    width: min(90%, 38rem);
+    padding: clamp(1rem, 4vw, 2.5rem);
+    background: #1b2034;
+    color: #f8f9ff;
+    border: 1px solid #464e67;
+    border-radius: 1.4rem;
+    font-size: clamp(1rem, 2vw, 1.25rem);
+}
+.tv::backdrop { background: #101322; }
+.tv a { justify-content: center; font-size: 1.2em; }
+.tv form { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.tv button { flex: auto; background: #323954; color: white; }
+.tv button:hover:enabled { background: #464e67; }
+.tv button:disabled { color: #acb7ce; cursor: default; }

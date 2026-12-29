@@ -111,3 +111,22 @@ broadcast, hide the listing or withdraw consent.
 Before hosting, establish a budget for scanning retained matches and
 rechecking authorization under concurrent load. A page of eligible
 matches can require several database batches.
+
+## Arena TV
+
+In the local public pilot, choose **Arena TV** on a match whose players
+and host have approved an exhibition. Use **Previous** and **Next** or
+the left and right arrow keys to move between exhibitions in the current
+search. Press Enter on the focused link to open the game in a separate
+tab. Sign in there and select **View exhibition**. Close that tab to
+return to the selector. Escape closes the selector.
+
+The selector shows one link at a time from the current verified listings.
+It opens no background viewers, embeds no games and forwards no credentials.
+A hidden, offline or withdrawn listing loses its link. After reconnect,
+the game must confirm access again. Another game's approval stays independent.
+Each open game tab controls its own read-only presentation and sign-out.
+Close it when finished. Moving between links does not close other tabs.
+
+The public matches browser suite checks keyboard rotation, revocation,
+the Hearts trick and scores, and Trivia reconnects before and after reveal.

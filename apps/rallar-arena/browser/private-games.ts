@@ -19,13 +19,17 @@ export interface PrivateGames {
     readonly fixtures: CardsFixtures;
 }
 
-export async function startPrivateGames(contexts: readonly BrowserContext[]): Promise<PrivateGames> {
+export async function readCardsFixtures(): Promise<CardsFixtures> {
     // Standalone Arena has descriptions only. Load the Cards test deal only on an integrated checkout.
     const cards = fileURLToPath(new URL('../../rallar-cards/', import.meta.url));
-    const fixtures: CardsFixtures = {
+    return {
         ...await import(cards + 'browser/recovery.ts'),
         ...await import(cards + 'browser/hand.ts')
     };
+}
+
+export async function startPrivateGames(contexts: readonly BrowserContext[]): Promise<PrivateGames> {
+    const fixtures = await readCardsFixtures();
     const hearts = await invitePlayers(contexts, 'Hearts', 'http://127.0.0.1:5381');
     await fixtures.dealAndCheck(hearts.players);
     await expect(hearts.screen.getByText(/Watching/)).toBeVisible();
