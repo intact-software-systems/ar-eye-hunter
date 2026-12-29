@@ -1,10 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 
 import { drawRecipe } from './drawings/draw-recipe.ts';
 import { button, picture } from './studio-controls.ts';
 
-test('Build shows the chosen swimmer when a namesake lives directly in front', async ({ page }) => {
+async function createSwimmers(page: Page, first: string, second: string) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await button(page, 'Start drawing').click();
@@ -16,7 +16,7 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         }
         await button(page, 'Make 3D').click();
         const name = page.getByLabel('Object name', { exact: true });
-        await name.fill('Pebble');
+        await name.fill(striped ? first : second);
         await name.press('Enter');
         await button(page, 'Play in world').click();
         await button(page, 'Swim now').click();
@@ -27,11 +27,36 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     }
     await button(page, 'Home screen').click();
     await page.reload();
+}
+
+test('Continue identifies the swimmer being steered before leaving play', async ({ page }) => {
+    await createSwimmers(page, 'Pebble', 'Ripple');
+    for (const action of ['Continue', 'Deselect', 'Pebble', 'Visit creation', 'Become fish', 'Home screen']) {
+        await button(page, action).click();
+    }
     const resume = button(page, 'Continue');
-    await expect.soft(resume).toHaveAccessibleDescription('Build · Fjordfall · Pebble · 2', { timeout: 2000 });
+    await expect.soft(resume).toHaveAccessibleDescription('Resume · Fjordfall · Pebble', { timeout: 2000 });
+    await expect.soft(resume.locator('path[fill="#cc4144"]')).toBeVisible({ timeout: 2000 });
+    await resume.click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Return to shore').click();
+    await button(page, 'Edit fish').click();
+    await expect(page.getByLabel('Object name', { exact: true })).toHaveValue('Pebble');
+});
+
+test('Build shows the chosen swimmer when a namesake lives directly in front', async ({ page }) => {
+    const name = 'Pebble the bright orange swimmer';
+    await createSwimmers(page, name, name);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const resume = button(page, 'Continue');
+    await expect(resume).toHaveAccessibleDescription('Build · Fjordfall · ' + name + ' · 2');
+    const identity = resume.getByText(name + ' · 2', { exact: true });
+    const clipped = await identity.evaluate((element) => element.scrollWidth > element.clientWidth);
+    expect.soft(clipped, 'The number distinguishing the two swimmers must remain visible').toBe(false);
+    await page.setViewportSize({ width: 390, height: 844 });
     await button(page, 'My library').click();
     const library = page.getByRole('dialog', { name: 'My library' });
-    await expect.soft(library.getByRole('group', { name: 'Pebble · 2 in Fjordfall' })).toBeVisible({ timeout: 2000 });
+    await expect(library.getByRole('group', { name: name + ' · 2 in Fjordfall' })).toBeVisible();
     await library.getByRole('button', { name: 'Close', exact: true }).click();
     await resume.click();
     for (const index of [0, 1]) {
@@ -58,7 +83,7 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         expect.soft(stripe > 200, 'red stripe pixels ' + stripe).toBe(index === 0);
         if (index === 0) {
             await button(page, 'Home screen').click();
-            await expect.soft(resume).toContainText('Pebble · 1', { timeout: 2000 });
+            await expect.soft(resume).toContainText(name + ' · 1', { timeout: 2000 });
             await expect.soft(resume.locator('path[fill="#cc4144"]')).toBeVisible({ timeout: 2000 });
             await resume.click();
         }

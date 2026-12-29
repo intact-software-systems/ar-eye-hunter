@@ -218,6 +218,11 @@
     flex: none;
 }
 .home-intro .resume > span { min-width: 0; }
+.home-intro .resume .resume-subject {
+    display: flex;
+    justify-content: center;
+    white-space: pre;
+}
 .home-intro .resume bdi {
     display: inline-block;
     max-width: min(42vw, 184px);

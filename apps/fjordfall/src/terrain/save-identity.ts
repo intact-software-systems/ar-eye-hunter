@@ -18,7 +18,7 @@ interface SaveIdentity {
     readonly label: string;
 }
 
-export function resolveSaveIdentity(
+export function resolveFriendHome(
     world: FjordWorld,
     { bond, friends }: CompanionChoice.Roster
 ): SaveIdentity | undefined {
@@ -30,6 +30,13 @@ export function resolveSaveIdentity(
         if (item) {
             return { item, label: 'Friend’s home' };
         }
+    }
+}
+
+export function resolveSaveIdentity(world: FjordWorld, roster: CompanionChoice.Roster): SaveIdentity | undefined {
+    const home = resolveFriendHome(world, roster);
+    if (home) {
+        return home;
     }
     const last = world.objects.at(-1);
     if (last) {
