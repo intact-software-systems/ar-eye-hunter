@@ -1,7 +1,8 @@
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
-import { requireEpoch, requireExactKeys, requireRecord } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtActivity } from './court-setup.ts';
 import {
     decodeEventOffer,
     decodeEventParty,
@@ -13,24 +14,34 @@ import { decodeEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
 function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
-    const row = requireRecord(value, 'Event court');
-    requireExactKeys(row, ['groupId', 'capacity', 'occurrence', 'availableSeats'], 'Event court');
+    const row = decodeEventRecord(value, 'Event court');
+    requireExactOptionalKeys({
+        value: row,
+        required: ['groupId', 'capacity', 'occurrence', 'availableSeats'],
+        optional: ['activity', 'accepted'],
+        label: 'Event court'
+    });
     requireEpoch(row.capacity, 'Court capacity');
     requireEpoch(row.occurrence, 'Court occurrence');
     requireEpoch(row.availableSeats, 'Available seats');
-    if (!row.capacity || !row.occurrence || row.availableSeats > row.capacity) {
+    if (
+        (row.accepted !== undefined && row.accepted !== true) || !row.capacity || !row.occurrence ||
+        row.availableSeats > row.capacity
+    ) {
         throw new TypeError('Invalid court availability.');
     }
     return {
         groupId: assertValidRallarRouteId(row.groupId),
         capacity: row.capacity,
+        ...(row.accepted === true && { accepted: true }),
+        ...decodeCourtActivity(row.activity),
         occurrence: row.occurrence,
         availableSeats: row.availableSeats
     };
 }
 
 export function decodeRoomEventView(value: unknown): RoomEvent.View {
-    const { recoveryClaim, matchedActivity, ...row } = decodeEventRecord(value, 'Private event view');
+    const { recoveryClaim, matchedActivity, eveningPoints, ...row } = decodeEventRecord(value, 'Private event view');
     requireExactKeys(row, [
         'isOrganizer',
         'principalId',
@@ -61,7 +72,11 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
     const offer = row.offer === null ? null : decodeEventOffer(row.offer);
     const lastExpiredOffer = row.lastExpiredOffer === null ? null : decodeExpiredEventOffer(row.lastExpiredOffer);
     const handover = row.handover === null ? null : decodeEventHandover(row.handover);
+    if (eveningPoints !== undefined) {
+        requireEpoch(eveningPoints, 'Evening points');
+    }
     const view = {
+        ...(eveningPoints !== undefined && { eveningPoints }),
         ...(matchedActivity !== undefined && { matchedActivity: assertValidRallarRouteId(matchedActivity) }),
         ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }),
         isOrganizer: row.isOrganizer,
@@ -77,6 +92,13 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
         revision: row.revision,
         closesAt: row.closesAt
     };
+    const selected = courts.some((court) => court.activity);
+    if (
+        selected && matchedActivity !== undefined ||
+        [...courts, ...proposals, ...(queue ? [queue] : [])].some((entry) => !!entry.activity !== selected)
+    ) {
+        throw new TypeError('Inconsistent court activities.');
+    }
     assertConsistentView(view);
     return view;
 }

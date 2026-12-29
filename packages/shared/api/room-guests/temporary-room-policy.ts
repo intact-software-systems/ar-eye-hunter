@@ -1,6 +1,7 @@
 import { requireExactOptionalKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import { assertGroupRetentionIntent } from '../group-retention.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtDestinations, type CourtDestinationPolicy } from './court-destination-policy.ts';
 import { ROOM_GUEST_LIFETIME_MS } from './invitation.ts';
 
 export interface TemporaryRoomPolicy {
@@ -11,11 +12,13 @@ export interface TemporaryRoomPolicy {
     readonly emptyReturnWindowMs: number;
     readonly creationLimit: number;
     readonly creationWindowMs: number;
+    readonly workspaceId?: string;
 }
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
-    readonly workspaceId?: string;
+    readonly courtDestinations?: readonly CourtDestinationPolicy[];
+    readonly courtActivities?: readonly string[];
 }
 
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
@@ -28,7 +31,7 @@ const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
 };
 
 export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
-    const overrides = requireRecord(value, 'Temporary room policy');
+    const { workspaceId, ...overrides } = requireRecord(value, 'Temporary room policy');
     requireExactOptionalKeys({
         value: overrides,
         required: [],
@@ -47,18 +50,26 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     if (policy.lifetimeMs > ROOM_GUEST_LIFETIME_MS || policy.emptyReturnWindowMs > policy.lifetimeMs) {
         throw new TypeError('Temporary room recovery must fit within the room lifetime and its creator lease.');
     }
-    return policy;
+    return workspaceId === undefined ? policy : {
+        ...policy,
+        workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID')
+    };
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, workspaceId, ...room } = requireRecord(value, 'Guest event policy');
+    const { maximumCourts = 4, courtDestinations, courtActivities, ...room } = requireRecord(
+        value,
+        'Guest event policy'
+    );
+    if (courtActivities !== undefined && (!Array.isArray(courtActivities) || !courtActivities.length)) {
+        throw new TypeError('Expected an activity list for guest courts.');
+    }
     requirePositiveInteger(maximumCourts, 'Maximum event courts');
     return {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
         maximumCourts,
-        ...(workspaceId === undefined
-            ? {}
-            : { workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID') })
+        ...(courtDestinations !== undefined && { courtDestinations: decodeCourtDestinations(courtDestinations) }),
+        ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) })
     };
 }
 

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
-import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
+import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 export async function proveGuestEventWorkspace(origin: string, scope: StateScope): Promise<void> {
@@ -29,8 +29,37 @@ export async function proveGuestEventWorkspace(origin: string, scope: StateScope
     assert.ok(isTemporaryRoomAdmission(admission));
     assert.equal(admission.room.applicationId, scope.applicationId);
     assert.equal(admission.room.workspaceId, scope.workspaceId);
+    await rejectForgedLaunches(origin, admission);
 
     const denied = await create(crypto.randomUUID());
     await denied.body?.cancel();
     assert.equal(denied.status, 403);
+}
+
+async function rejectForgedLaunches(origin: string, admission: TemporaryRoomAdmission): Promise<void> {
+    const { room, access } = admission;
+    const path = origin + '/api/state/apps/' + encodeURIComponent(room.applicationId) + '/workspaces/' +
+        encodeURIComponent(room.workspaceId) + '/groups/' + encodeURIComponent(room.groupId) + '/event/launch/';
+    const code = randomBytes(32).toString('hex');
+    const headers = { origin, 'content-type': 'application/json' };
+    const host = { ...headers, authorization: 'Bearer ' + access.accessToken, 'x-client-id': access.clientId };
+    const collect = { groupId: room.groupId, occurrence: 1 };
+    for (
+        const attempt of [
+            { action: 'issue', headers: host, body: { code, offer: null, returnUrl: origin } },
+            { action: 'redeem', headers, body: { code, origin, secret: randomBytes(32).toString('hex') } },
+            { action: 'collect', headers: host, body: { ...collect, score: 42 } },
+            { action: 'collect', headers, body: collect }
+        ]
+    ) {
+        const response = await fetch(path + attempt.action, {
+            method: 'POST',
+            headers: attempt.headers,
+            body: JSON.stringify(attempt.body)
+        });
+        assert.ok(response.status >= 400 && response.status < 500, attempt.action + ' returned ' + response.status);
+        assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+        const text = await response.text();
+        assert.ok(!text.includes(code) && !text.includes(access.accessToken) && !text.includes('accessToken'));
+    }
 }

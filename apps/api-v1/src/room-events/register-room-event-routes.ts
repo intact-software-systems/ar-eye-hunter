@@ -1,3 +1,4 @@
+import { exchangeCourt } from './exchange-court.ts';
 import { isGuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { Context, Hono } from 'hono';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
@@ -16,7 +17,7 @@ import { toApiMutationFailureResponse, toApiMutationRouteFailure } from '../rout
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 
 export interface RoomEventRouteDependencies {
-    readonly events: Pick<TemporaryEventService, 'read' | 'readOrganizer' | 'pushPublicKey'> & { readonly mutate: Pick<TemporaryEventService['mutate'], 'submit'> };
+    readonly events: Pick<TemporaryEventService, 'read' | 'readOrganizer' | 'pushPublicKey' | 'exchange'> & { readonly mutate: Pick<TemporaryEventService['mutate'], 'submit'> };
     readonly readRoom: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly nowEpochMs: () => number;
     readonly requireSession: (request: {header(name: string): string | undefined}) => Promise<IssuedAuthSession>;
@@ -58,6 +59,15 @@ export function registerRoomEventRoutes(app: Hono, dependencies: RoomEventRouteD
             }
         });
     }
+    app.post(EVENT_PATH + '/launch/:action', async context => {
+        context.header('Cache-Control', 'no-store');
+        try {
+            const lobby = lobbyRef(context);
+            return await exchangeCourt({context, lobby, dependencies, authenticate: () => roomEventSession(context, lobby, dependencies)});
+        } catch (error) {
+            return toApiMutationFailureResponse(context, toError(error));
+        }
+    });
     app.post(EVENT_PATH + '/requests/:requestId', async context => {
         context.header('Cache-Control', 'no-store');
         try {

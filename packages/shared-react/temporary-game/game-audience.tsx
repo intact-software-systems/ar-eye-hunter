@@ -37,10 +37,10 @@ interface PlayerChoicesProps {
 }
 
 export function GameAudience(props: GameAudienceProps) {
-    const { roomRef, sessionId } = props.seat;
+    const { roomRef, sessionId, returnUrl } = props.seat;
     const [guest] = useState(() => rallar.session());
     if (
-        rallar.session()?.sessionId !== sessionId || !guest?.guestRoom ||
+        returnUrl || rallar.session()?.sessionId !== sessionId || !guest?.guestRoom ||
         !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId
     ) {
         return null;
