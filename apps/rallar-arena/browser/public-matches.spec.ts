@@ -187,6 +187,7 @@ async function checkHearts(viewer: Page, players: readonly Page[]) {
     const fixtures = await readCardsFixtures();
     await Promise.all(players.map(fixtures.selectPass));
     await Promise.all(players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
+    await expect(players[0].getByText(/ to play$/)).toBeVisible();
     const zeros = [0, 0, 0, 0];
     expect(await readExhibition(viewer)).toEqual({ view: { trick: [], penalties: zeros, scores: zeros } });
     await fixtures.playTrick(players);
