@@ -213,6 +213,14 @@ fault that was only read before building its repair.
   - A stream-end statement for an `ack: 'none'` stream, ruled a stated limit for 1.0.
   - A publication lane for each room, to be decided with RallarActor, ruled a stated limit for 1.0.
   - A subscription generation on the subscription row, reversing D503, if a consumer needs it.
+- The comments of ten server tests in `packages/tests/shared-server/rallar-system/websocket/` and of `full-stack-two-page-session.spec.ts`
+  name the finished 1.0 plan by its old path. Point them to the decision record with the next change of those files.
+- Joining took longer in the last three of the first rung's four runs with a stopped server: a median of 23 to 30 s until all links
+  stood, against 17 to 21 s before. The cause is not known. [run: 52110199649, 52111599113 and 52113102906]
+- Two hosted workflows set no `timeout-minutes`, `hetzner-supported-distributed-manifests.yml` and `deploy-hetzner-controller.yml`, so a
+  job that hangs runs for GitHub's 360 minutes. [read in code, not run]
+- The runner could take an input with which it fails on a server timing difference instead of rolling the API out. The dispatch
+  script could then answer that a run will not restart the API.
 - Why a sender learned a new layout about 8.8 s after its relay is not known. Four of 27,000 deliveries were lost by it in one
   hosted run. D1439 has a page keep its route until the new one works. [run: 52173371690]
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
@@ -1529,9 +1537,7 @@ fault that was only read before building its repair.
   Chromium, against a local API with its default limits: a single player at an
   ordinary pace was never refused in friends, parties and matchmaking. A refused
   player reads the raw answer (`API POST … failed: 429 {…}`) instead of a sentence.
-  Of 24 people who signed up from one address within about 3.5 s, 3 were refused in
-  each of 3 runs and told to wait 60 s; another try about 4 s later worked. The same
-  24 spread over 37 s were all accepted. Ruled for after 1.0, the server first: it
+  Ruled for after 1.0, the server first: it
   states the real wait, then the clients wait for it, then the text becomes readable. [run: this entry]
   - These 429 answers state the whole window in `Retry-After`, where a bucket
     that refills continuously often frees a place far sooner: the blanket
@@ -1771,13 +1777,10 @@ fault that was only read before building its repair.
   operator notices such a wait, or readiness checks get slower. [run not recorded]
 - The black-box page's "Check Direct Rallar" panel keeps saying "Connected true"
   after the connection has ended, because it shows the last check's answer. This
-  misled the first hosted rehearsal (2026-12-24). In one small pull request after
-  1.0's open work (the coordinating session, 2026-12-24), from reading the code:
+  misled the first hosted rehearsal (2026-12-24). In one small pull request, from reading the code:
   show the present state (`rallar.ws.onStatus`), and connect again when the page is
   back in view with the part AR Eye and Relic use (`startRejoinAfterSuspension`),
-  only if the operator had connected before and no recipe uses the connection. Not
-  before the hosted rehearsal has passed: a page that had been in the background
-  could then reload too. [read in code, not run]
+  only if the operator had connected before and no recipe uses the connection. A page that had been in the background could then reload too. [read in code, not run]
 - The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later part (3
   of 3 runs, 2026-12-23). The controller serves it and, by reading its configuration, answers a missing file
   with `index.html`. Keep the older builds' files there too, or load the parts with the page.
@@ -1823,7 +1826,7 @@ fault that was only read before building its repair.
   four times them 1.19 and 1.84, eight times 1.82 and 2.94; the director's page a little less. Four times holds up to
   3.5 MiB and eight times 5.7 MiB after 1.47 s. Time costs more than memory: counted before D1373, when the page let held messages in one by one, each took 11 to 32 ms, and 44 to 158 ms on a loaded director's page (4 cores, local). Since #1428 it lets in up to eight in a task and drops repeats; what 512 cost now is not measured. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
   by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
-  names the bound that was reached belongs with it. Not for 1.0 unless the maintainer rules otherwise on the bounds. [run: this entry]
+  names the bound that was reached belongs with it. After 1.0. [run: this entry]
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes. [read in code, not run]

@@ -167,7 +167,7 @@ without make-before-break routing, which is what those runs measured (built sinc
   spec. Reproduced locally on 2026-12-22 with
   15 browsers: a page whose clock is ahead of the API's loses the overlap for as long as it is ahead, 1 to 47 of 1,260
   deliveries lost in a run of up to four re-plans, and none when the clocks agree. One of those re-plans was the server's own RTT
-  refinement on loopback, so #810's gate can pass there ([hosted chain preparation](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-hosted-chain-preparation.md), 11.7).
+  refinement on loopback, so #810's gate can pass there ([hosted chain preparation](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md), 11.7).
 
 **First rung.** 15 agents, one room, one publisher at 2 messages a second, a 5-minute window, 3 API replicas; `rtc`,
 `ws` and `rtc-with-ws-fallback`, plus fault 1 on `rtc` and `rtc-with-ws-fallback` and fault 2 on all three (D1144).
@@ -260,7 +260,7 @@ From D642 and the addendum's "After Slice 9":
 ## 7. What ran
 
 Moved here on 2026-12-29 from the hosted chain preparation, which is deleted
-([its last version](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-hosted-chain-preparation.md)).
+([its text on `main` before that](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md)).
 
 ### 7.1 The first rung: the levels and the figures of the 16 runs
 
@@ -285,7 +285,7 @@ The band can: it uses the ages computed again from each run's `events.jsonl`, co
 | `rtc`, server stopped    | 32       | 31 and 314.5        | 67.5 and 615      | 73.5 and 628      | 430 and 1,745        | 0 and 0        | none           |
 | fallback, server stopped | 33       | 65 and 67.5         | 333.5 and 168.5   | 491.5 and 423     | 1,995 and 899.5      | 0 and 0        | none           |
 
-**Half of the 16, 2026-12-27** (build `1ee562edc`; read on GitHub: all eight runs green; the figures are those of the session that runs them, in ms,
+**The first half, 2026-12-27** (build `1ee562edc`; read on GitHub: all eight runs green; the figures are those of the session that ran them, in ms,
 from the ages computed again, not from the judge's buckets; missed windows are of 600 in each run). Every
 owed message arrived exactly once: none lost, none overtaken.
 
@@ -297,10 +297,9 @@ owed message arrived exactly once: none lost, none overtaken.
 | 30, `ws`, loss | 52073245853, 52074465868 | none                     | none            | agree: 8.5 and 10 apart; 7,644 of 7,644 owed, 54 of 600 sends dropped as planned |
 
 In run 52067667850 the time follows the route: a median of 20.5 ms over direct steps only, 147 with one relayed step and 298 with two. So a level
-for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica so far: 200 to 221 MiB at a run's start (124, 123 and 122 for the
+for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica in these eight: 200 to 221 MiB at a run's start (124, 123 and 122 for the
 three processes before the first run, just after the rollout), 273 at most, no restart.
-The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 156 and 151 (28), 159 and 164 (30). With them the rule below gives
-the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. The maintainer took it (D1414). Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
+The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 156 and 151 (28), 159 and 164 (30). With them the rule below gave the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. The maintainer took it (D1414). Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
 
 **The rung is complete, 2026-12-27: 16 runs passed.** Read on GitHub: the state and the build of each run. The figures are those of the session that
 ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 missed windows of 600.

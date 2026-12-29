@@ -669,7 +669,7 @@ Both promises hold in the rule test and the hosted full-scope lane on every carr
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener
 that never settles (O4, ruled 2026-12-20 a stated limit); the traffic limits of slices 3 to 5 are met and checked; the
 five items under "Open against Done" in slice 2 are closed or ruled, a skip told before the app subscribes (O2) among
-them; and [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md) records the result. Then this file is deleted.
+them; and [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) records the result. Then this file is deleted.
 
 ## 9. Risks
 

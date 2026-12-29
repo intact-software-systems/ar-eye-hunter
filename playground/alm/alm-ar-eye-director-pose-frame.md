@@ -1,6 +1,6 @@
 # AR Eye's director sends one pose frame a tick: the design
 
-Queue item 37 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md) (P13), ruled on 2026-12-05: "One
+Queue item 37 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) (P13), ruled on 2026-12-05: "One
 pose frame a tick (Recommended)". This is the design, written before any product code. Each open
 point below is put to the maintainer as its own question, recommended option first; the plan's
 section 8 records each question, every option and the answer word for word. A temporary document,
