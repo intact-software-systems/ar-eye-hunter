@@ -1,12 +1,8 @@
-import { useEffect, useState } from 'react';
-
-import { readTemporaryGameLink, toTemporaryGameLink } from '@shared-react/temporary-game-link.ts';
-import type { TemporaryGamePlay } from '@shared-react/temporary-game.tsx';
-import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
-
-import { CardFace, HandControls } from './hearts/hand-controls.tsx';
-import { computePlayError, seats, toCardName, type Card } from './hearts/hearts-rules.ts';
-import { scope, seatNames, type HeartsView } from './hearts/hearts-view.ts';
+import type { TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
+import { HandControls, Trick, useHandSelection } from './hearts/hand-controls.tsx';
+import { seats, toCardName } from './hearts/hearts-rules.ts';
+import { seatNames, type HeartsView } from './hearts/hearts-view.ts';
+import { WatchLink } from './watch-link.tsx';
 
 export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
     const { table, online, owner, seat, number, match, winner, ready, voted } = play.view;
@@ -23,43 +19,7 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
             {table && (
                 <>
                     <p>Hand {number} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
-                    <section className="table">
-                        <ul aria-label="Hand and total scores">
-                            {seats.map((s) => (
-                                <li key={s}>
-                                    {seatNames[s]}
-                                    <br />
-                                    {table.penalties[s]} / {play.view.scores[s]}
-                                </li>
-                            ))}
-                        </ul>
-                        <div className="trick" role="group" aria-label="Current trick">
-                            {seats.map((s) => {
-                                const card = table.trick.find((move) => move.seat === s)?.card;
-                                return (
-                                    <div key={s}>
-                                        {card
-                                            ? (
-                                                <>
-                                                    <CardFace card={card} />
-                                                    <span className="spoken">
-                                                        {seatNames[s]} played {toCardName(card)}
-                                                    </span>
-                                                </>
-                                            )
-                                            : <span>{seatNames[s]}</span>}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <small>
-                            {finished
-                                ? 'Hand complete'
-                                : table.turn === undefined
-                                ? 'Pass ' + table.direction
-                                : seatNames[table.turn] + ' to play'}
-                        </small>
-                    </section>
+                    <ScoreTable view={play.view} />
                     {!finished && seat !== null && (
                         <ChooseCards key={[match, number, table.tricksPlayed, table.turn].join('-')} {...play} />
                     )}
@@ -92,8 +52,7 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
 }
 
 function ChooseCards({ view, send, pending }: TemporaryGamePlay<HeartsView>) {
-    const [selected, select] = useState<readonly Card[]>([]);
-    const [error, explain] = useState('');
+    const { selected, error, choose } = useHandSelection();
     const { hand, table, number, match, online, seat } = view;
     if (!hand || !table) {
         return null;
@@ -101,22 +60,6 @@ function ChooseCards({ view, send, pending }: TemporaryGamePlay<HeartsView>) {
     const passing = table.turn === undefined;
     const disabled = online !== 4 || pending || hand.pass.length > 0 || (!passing && seat !== table.turn);
     const choice = hand.pass.length ? hand.pass : selected;
-    const choose = (card: Card) => {
-        const problem = passing ? undefined : computePlayError(table, hand.cards, card);
-        explain(problem ?? '');
-        if (problem) {
-            select([]);
-        }
-        else if (selected.includes(card)) {
-            select(selected.filter((other) => other !== card));
-        }
-        else if (passing && selected.length === 3) {
-            explain('Deselect a card before choosing another.');
-        }
-        else {
-            select(passing ? [...selected, card] : [card]);
-        }
-    };
     return (
         <>
             <div className="action">
@@ -132,33 +75,38 @@ function ChooseCards({ view, send, pending }: TemporaryGamePlay<HeartsView>) {
                     {passing ? 'Confirm pass' : 'Play card'}
                 </button>
             </div>
-            <HandControls hand={hand.cards} selected={choice} done={disabled} choose={choose} />
+            <HandControls
+                hand={hand.cards}
+                selected={choice}
+                done={disabled}
+                choose={(card) => choose(card, hand.cards, passing ? undefined : table)}
+            />
         </>
     );
 }
 
-function WatchLink({ invitation }: { readonly invitation: string; }) {
-    const [watch, setWatch] = useState('');
-    useEffect(() => {
-        const player = readTemporaryGameLink(invitation, location.href, scope);
-        const controller = new AbortController();
-        if (player) {
-            void hashRoomInvitationSecret(player.secret).then((secret) => {
-                if (!controller.signal.aborted) {
-                    setWatch(toTemporaryGameLink(location.href, player.roomRef, { kind: 'join', secret }));
-                }
-            });
-        }
-        return () => controller.abort();
-    }, [invitation]);
-    return watch
-        ? (
-            <details>
-                <summary>Invite one watcher</summary>
-                <label>
-                    Watch link<input readOnly value={watch} onFocus={(event) => event.target.select()} />
-                </label>
-            </details>
-        )
-        : null;
+function ScoreTable({ view }: { readonly view: HeartsView; }) {
+    const table = view.table!;
+    const finished = table.tricksPlayed === 13;
+    return (
+        <section className="table">
+            <ul aria-label="Hand and total scores">
+                {seats.map((s) => (
+                    <li key={s}>
+                        {seatNames[s]}
+                        <br />
+                        {table.penalties[s]} / {view.scores[s]}
+                    </li>
+                ))}
+            </ul>
+            <Trick names={seatNames} trick={table.trick} label="Current trick" />
+            <small>
+                {finished
+                    ? 'Hand complete'
+                    : table.turn === undefined
+                    ? 'Pass ' + table.direction
+                    : seatNames[table.turn] + ' to play'}
+            </small>
+        </section>
+    );
 }

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 
-import { TemporaryGame } from '@shared-react/temporary-game.tsx';
+import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
 
 import { HeartsPractice } from './hearts-practice.tsx';
 import { HeartsRoom } from './hearts-room.tsx';

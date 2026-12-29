@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { readTemporaryGameLink, toTemporaryGameLink } from '@shared-react/temporary-game-link.ts';
+import { readTemporaryGameLink, toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 
 const scope = { applicationId: 'trivia', workspaceId: 'private' };
 const roomRef = { ...scope, groupId: 'room' };

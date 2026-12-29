@@ -1,13 +1,13 @@
 import { useState } from 'react';
 
 import {
-    CardFace,
     HandControls,
-    Rules
+    Rules,
+    Trick,
+    useHandSelection
 } from './hearts/hand-controls.tsx';
 import { computeTable, type HeartsTable } from './hearts/hearts-hand.ts';
 import {
-    computePlayError,
     seats,
     toCardName,
     type Card,
@@ -62,8 +62,7 @@ export function HeartsPractice() {
 }
 
 function Exercise({ lesson }: { readonly lesson: Lesson; }) {
-    const [selected, setSelected] = useState<readonly Card[]>([]);
-    const [error, setError] = useState<string>();
+    const { selected, error, choose, reset } = useHandSelection();
     const [done, setDone] = useState(false);
     const passing = lesson === 'Pass left';
     const completed = done && !passing;
@@ -75,28 +74,10 @@ function Exercise({ lesson }: { readonly lesson: Lesson; }) {
 
     function confirmOrRestart() {
         if (done) {
-            setSelected([]);
+            reset();
         }
-        setError(undefined);
-        setDone(!done);
-    }
 
-    function choose(card: Card) {
-        const problem = passing ? undefined : computePlayError(table, cards, card);
-        setError(problem);
-        if (problem) {
-            setSelected([]);
-            return;
-        }
-        if (selected.includes(card)) {
-            setSelected(selected.filter((other) => other !== card));
-        }
-        else if (selected.length === 3) {
-            setError('Deselect a card to change your pass.');
-        }
-        else {
-            setSelected(passing ? [...selected, card] : [card]);
-        }
+        setDone(!done);
     }
 
     return (
@@ -108,7 +89,12 @@ function Exercise({ lesson }: { readonly lesson: Lesson; }) {
                     {done ? 'Try again' : passing ? 'Confirm pass' : 'Play card'}
                 </button>
             </div>
-            <HandControls hand={hand} selected={selected} done={done} choose={choose} />
+            <HandControls
+                hand={hand}
+                selected={selected}
+                done={done}
+                choose={(card) => choose(card, cards, passing ? undefined : table)}
+            />
         </>
     );
 }
@@ -152,27 +138,11 @@ function Table({ table, passing, selected }: TableProps) {
                     </div>
                 )
                 : (
-                    <div
-                        className="trick"
-                        role="group"
-                        aria-label={table.lastTrick.length ? 'Last trick' : 'Current trick'}
-                    >
-                        {seats.map((seat) => {
-                            const card = table.lastTrick.find((play) => play.seat === seat)?.card;
-                            return (
-                                <div key={seat}>
-                                    {card
-                                        ? (
-                                            <>
-                                                <CardFace card={card} />
-                                                <span className="spoken">{names[seat]} played {toCardName(card)}</span>
-                                            </>
-                                        )
-                                        : <span>{names[seat]}</span>}
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <Trick
+                        names={names}
+                        trick={table.lastTrick}
+                        label={table.lastTrick.length ? 'Last trick' : 'Current trick'}
+                    />
                 )}
             <small>{passing ? 'Practice selection only' : 'Trick 1 · Scripted replies'}</small>
         </section>

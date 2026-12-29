@@ -1,4 +1,3 @@
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { hasExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 
 import type { HeartsTable, PrivateHand } from './hearts-hand.ts';
@@ -26,14 +25,14 @@ export function isCard(value: unknown): value is Card {
 }
 
 export function isSeat(value: unknown): value is Seat {
-    return seats.some((seat) => seat === value);
+    return typeof value === 'number' && seats.some((seat) => seat === value);
 }
 
 export function isScore(value: unknown): value is readonly number[] {
     return Array.isArray(value) && value.length === 4 && value.every((n) => Number.isSafeInteger(n) && n >= 0);
 }
 
-export function decodeHeartsView(raw: ApiJsonValue): HeartsView {
+export function decodeHeartsView(raw: unknown): HeartsView {
     const value = requireRecord(raw, 'Hearts view');
     if (
         !hasExactKeys(value, [
@@ -80,5 +79,5 @@ export function decodeHeartsView(raw: ApiJsonValue): HeartsView {
             throw new TypeError('Invalid trick');
         }
     }
-    return value as object as HeartsView;
+    return raw as HeartsView;
 }

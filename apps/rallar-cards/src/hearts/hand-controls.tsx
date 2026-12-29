@@ -1,6 +1,8 @@
-import { toCardName, type Card } from './hearts-rules.ts';
+import { useState } from 'react';
+import type { HeartsTable } from './hearts-hand.ts';
+import { computePlayError, seats, toCardName, type Card, type Play } from './hearts-rules.ts';
 
-export function CardFace({ card }: { readonly card: Card; }) {
+function CardFace({ card }: { readonly card: Card; }) {
     return (
         <span className={card[0] === '♦' || card[0] === '♥' ? 'red' : 'black'} aria-hidden="true">
             {card.slice(1)}
@@ -52,5 +54,59 @@ export function Rules() {
             </p>
             <p>Once any score reaches 100, the lowest score wins. If lowest is tied, play another hand.</p>
         </details>
+    );
+}
+
+export function useHandSelection() {
+    const [selected, setSelected] = useState<readonly Card[]>([]);
+    const [error, setError] = useState<string>();
+    function reset() {
+        setSelected([]);
+        setError(undefined);
+    }
+    function choose(card: Card, hand: readonly Card[], table: HeartsTable | undefined) {
+        const problem = table && computePlayError(table, hand, card);
+        setError(problem);
+        if (problem) {
+            setSelected([]);
+        }
+        else if (selected.includes(card)) {
+            setSelected(selected.filter((other) => other !== card));
+        }
+        else if (!table && selected.length === 3) {
+            setError('Deselect a card to change your pass.');
+        }
+        else {
+            setSelected(table ? [card] : [...selected, card]);
+        }
+    }
+    return { selected, error, choose, reset };
+}
+
+interface TrickProps {
+    readonly trick: readonly Play[];
+    readonly names: readonly string[];
+    readonly label: string;
+}
+
+export function Trick({ trick, names, label }: TrickProps) {
+    return (
+        <div className="trick" role="group" aria-label={label}>
+            {seats.map((seat) => {
+                const card = trick.find((move) => move.seat === seat)?.card;
+                return (
+                    <div key={seat}>
+                        {card
+                            ? (
+                                <>
+                                    <CardFace card={card} />
+                                    <span className="spoken">{names[seat]} played {toCardName(card)}</span>
+                                </>
+                            )
+                            : <span>{names[seat]}</span>}
+                    </div>
+                );
+            })}
+        </div>
     );
 }
