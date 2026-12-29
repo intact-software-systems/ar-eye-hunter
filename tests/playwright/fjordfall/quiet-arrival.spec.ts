@@ -95,6 +95,8 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
         await expect(button(page, 'Undo')).toBeEnabled();
         await expect(button(page, 'Redo')).toBeEnabled({ enabled: action === 'Undo' });
         await expect(button(page, 'Move again')).toBeHidden();
+        const feedback = page.getByText('Move undone · Back in Build', { exact: true });
+        await expect(feedback).toBeVisible({ visible: action === 'Undo' });
         await page.screenshot({ path: test.info().outputPath(action + '.jpg'), quality: 80 });
     }
     await button(page, 'Show tools').click();
@@ -111,6 +113,9 @@ test('Undo placement gives keyboard focus to Show tools when the confirmation cl
     }
     await button(page, 'Undo placement').press('Enter');
     await expect(button(page, 'Show tools')).toBeFocused({ timeout: 1500 });
+    const notice = page.getByRole('status').filter({ hasText: 'Placement undone · Back in Build' });
+    await expect(notice).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Redo')).toBeEnabled();
 });
 
 test('returning from Quick build keeps Resume legible alongside Play and the Guide', async ({ page }) => {

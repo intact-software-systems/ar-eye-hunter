@@ -136,6 +136,32 @@ it('previews flight above the swimmer and keeps the original home until confirma
     }]);
     studio.history(false);
     expect(studio.snapshot().world).toEqual(world);
+    expect(studio.snapshot()).toMatchObject({
+        notice: 'Move undone · Back in Build',
+        noticeKind: 'success',
+        selected: fish.id
+    });
+    studio.history(true);
+    expect(studio.snapshot().notice).toBe('');
+    expect(studio.selection?.height).toBe(4);
+    await studio.dispose();
+});
+
+it('distinguishes undoing an in-place edit from a move and keeps existing notices when Undo has nothing to do', async () => {
+    const { studio } = await openResident(original);
+    studio.message('Choose a creation.');
+    studio.history(false);
+    expect(studio.snapshot().notice).toBe('Choose a creation.');
+    await studio.editCreation();
+    expect(studio.update({ ...studio.selection!, name: 'Trout' })).toBe(true);
+    studio.applyChanges();
+    expect(studio.arrival?.name).toBe('Trout');
+    studio.history(false);
+    expect(studio.snapshot()).toMatchObject({
+        world: original,
+        notice: 'Edit undone · Back in Build',
+        noticeKind: 'success'
+    });
     await studio.dispose();
 });
 

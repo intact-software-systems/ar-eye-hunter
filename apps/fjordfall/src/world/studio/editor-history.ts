@@ -90,12 +90,29 @@ export function history(session: StudioSession, redo: boolean) {
     }
     const previous = session.tabs.step(session.view, redo);
     if (previous?.world) {
+        const { arrival, mode } = session.view;
         accept(session, previous.world);
-        session.tool('Orbit');
+        if (!redo && arrival && mode === 'Build' && !session.room && !session.view.notice) {
+            const restored = previous.world.objects.find((item) => item.id === arrival.id);
+            session.publish({ tool: 'Orbit', notice: arrivalUndo(arrival, restored), noticeKind: 'success' });
+        }
+        else {
+            session.publish({ tool: 'Orbit' });
+        }
     }
     else if (previous) {
         session.publish(previous);
     }
+}
+
+function arrivalUndo(arrival: WorldObject, restored: WorldObject | undefined) {
+    if (!restored) {
+        return 'Placement undone · Back in Build';
+    }
+    if (restored.x !== arrival.x || restored.z !== arrival.z || (restored.height ?? 0) !== (arrival.height ?? 0)) {
+        return 'Move undone · Back in Build';
+    }
+    return 'Edit undone · Back in Build';
 }
 
 export function homeInPlay(session: StudioSession, before: WorldObject, kept: WorldObject | undefined) {
