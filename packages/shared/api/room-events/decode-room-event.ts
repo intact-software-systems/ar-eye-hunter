@@ -80,7 +80,7 @@ export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
     return value.map(item => courtSetup(decodeEventRecord(item, 'Court settings')));
 }
 
-export function decodeCourtActivity(activity: unknown) {
+export function decodeCourtActivity(activity: PlainJsonValue | undefined) {
     return activity === undefined ? {} : { activity: assertValidRallarRouteId(activity) };
 }
 
@@ -98,7 +98,11 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
-            return { action: c.action, courts: decodeEventCourts(c.courts), closesAt: c.closesAt,
+            const courts = decodeEventCourts(c.courts);
+            if (courts.some(court => court.activity)) {
+                throw new TypeError('Court activities require configured guest creation.');
+            }
+            return { action: c.action, courts, closesAt: c.closesAt,
                 ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
                 ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
                 ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };

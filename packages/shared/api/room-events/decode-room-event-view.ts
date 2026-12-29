@@ -1,6 +1,6 @@
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
-import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireRecord } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import {
     decodeCourtActivity,
@@ -14,7 +14,7 @@ import { decodeEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
 function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
-    const row = requireRecord(value, 'Event court');
+    const row = decodeEventRecord(value, 'Event court');
     requireExactOptionalKeys({
         value: row,
         required: ['groupId', 'capacity', 'occurrence', 'availableSeats'],

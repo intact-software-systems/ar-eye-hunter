@@ -23,7 +23,7 @@ function change(event: RoomEvent, principalId: string, input: RoomEvent.Command)
     return decodeRoomEvent(changeRoomEvent({ event, principalId, command, nowEpochMs: 2 }));
 }
 
-function pair(event: RoomEvent, activity: string, first: string, second: string) {
+function pair(event: RoomEvent, activity: string, [first, second]: readonly [string, string]) {
     const proposal = change(event, first, { action: 'propose', activity, partyId: first, players: [first, second] });
     const view = decodeRoomEventView(projectRoomEvent(proposal, second));
     expect(view.proposals[0].activity).toBe(activity);
@@ -31,8 +31,8 @@ function pair(event: RoomEvent, activity: string, first: string, second: string)
 }
 
 it('allocates consenting pairs to equal courts in reverse order and fences rotation', () => {
-    const hex = pair(create(), 'hex', 'a', 'b');
-    const full = pair(hex, 'checkers', 'c', 'd');
+    const hex = pair(create(), 'hex', ['a', 'b']);
+    const full = pair(hex, 'checkers', ['c', 'd']);
     const view = decodeRoomEventView(projectRoomEvent(full, 'a'));
     expect(view.courts[1].activity).toBe('hex');
     expect(view.offer?.groupId).toBe('second');
@@ -40,7 +40,8 @@ it('allocates consenting pairs to equal courts in reverse order and fences rotat
     if (!view.offer) {
         throw new Error('Missing offer');
     }
-    const { deadline, ...offer } = view.offer;
+    const { groupId, occurrence, partyId, offerRevision } = view.offer;
+    const offer = { groupId, occurrence, partyId, offerRevision };
     const claimed = change(full, 'a', { action: 'claim', ...offer });
     const next = change(claimed, 'host', { action: 'release', groupId: 'second', occurrence: 1, requeue: true, activity: 'checkers' });
     expect(next.courts[0]).toEqual(full.courts[0]);
@@ -60,4 +61,15 @@ it('requires a supported choice and sufficient capacity only on selected courts'
     const one = create([courts[0], { ...courts[1], capacity: 1 }]);
     expect(() => change(one, 'a', { ...propose, activity: 'hex', players: ['a', 'b'] })).toThrow();
     expect(() => create([courts[0], { groupId: 'plain', capacity: 2 }])).toThrow();
+});
+
+it('rejects activity creation outside the configured guest ingress and corrupted stored choices', () => {
+    expect(() => decodeRoomEventCommand({ action: 'create', closesAt: 90000, courts })).toThrow();
+    const event = create();
+    expect(() => decodeRoomEvent({ ...event, activities: ['checkers'] })).toThrow();
+    expect(() => decodeRoomEvent({ ...event, queue: [{ id: 'one', players: ['a'] }] })).toThrow();
+    expect(() => decodeRoomEventView({ ...projectRoomEvent(event, 'a'), matchedActivity: 'checkers' })).toThrow();
+    const release = { action: 'release', groupId: 'second', occurrence: 1, requeue: false } as const;
+    expect(() => change(event, 'host', { ...release, activity: 'hex-blitz' })).toThrow();
+    expect(() => change(event, 'a', { ...release, activity: 'checkers' })).toThrow();
 });
