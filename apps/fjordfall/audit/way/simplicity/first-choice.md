@@ -30,12 +30,12 @@ All four fresh players with the prepared fish chose Choose spot, then Water, Swi
 
 All four players chose Draw first and used the named placement action. Each confirmed the placement once and expected home to stay put. All four results are partial under the original two-part criterion.
 
-| Layout | Drawing | Saved distance | Inputs and observations |
-| --- | --- | ---: | --- |
-| Desktop | Added a purple stripe to Trout | 7 m | 11 clicks, a drag and a key. Steered away and saw Away from home. |
-| Portrait phone | Drew a fish with five strokes | 10.44 m | 14 taps, seven drags and two keys. One correction after a map tap dropped a pin. |
-| Landscape phone | Added an orange stripe to Trout | 7 m | Ten taps and one drag. Entered Swim as it. No separate steering input. |
-| Tablet | Added a blue stripe to Trout | 7 m | 11 taps and two drags. Steered with the joystick. |
+| Layout          | Drawing                         | Saved distance | Inputs and observations                                                          |
+| --------------- | ------------------------------- | -------------: | -------------------------------------------------------------------------------- |
+| Desktop         | Added a purple stripe to Trout  |            7 m | 11 clicks, a drag and a key. Steered away and saw Away from home.                |
+| Portrait phone  | Drew a fish with five strokes   |        10.44 m | 14 taps, seven drags and two keys. One correction after a map tap dropped a pin. |
+| Landscape phone | Added an orange stripe to Trout |            7 m | Ten taps and one drag. Entered Swim as it. No separate steering input.           |
+| Tablet          | Added a blue stripe to Trout    |            7 m | 11 taps and two drags. Steered with the joystick.                                |
 
 All four reopened with one swimmer at the original home. Portrait improved from a displayed 19 m to 10.5 m. Repeating the game's requested water search on that 315-cell fish returned (−5.5, 27.5) at full size and (−2.5, 24) at 75%. The latter is 6.5 m away. Preserve the player's chosen size and water clearance. Do not resize a drawing to satisfy the benchmark. The other three tasks demonstrated placement with an adapted starter, leaving original drawing unproven.
 
@@ -53,24 +53,26 @@ The first revision identified the Build selection among multiple residents but m
 
 On index-6YUpc5k-.js all four fresh players predicted My library would show the creatures. All four went straight there. Desktop and portrait filled the unstriped fish purple, landscape used cream and tablet used mint. All switched Swim to Fly, corrected the placement to Air and expected the striped fish to stay put. Each reopened with only the second Pebble changed, flying at a height of four metres above (11, −15). The striped fish matched the initial save. Each player noticed the loss of Curious and the extra wings. The move to Air took one correction each.
 
-| Layout | Inputs | Reported confirmations |
-| --- | --- | ---: |
-| Desktop | 12 clicks | 3 |
-| Portrait | 13 taps | 2 |
-| Landscape | 13 taps and two scrolls | 1 |
-| Tablet | 12 taps | 3 |
+| Layout    | Inputs                  | Reported confirmations |
+| --------- | ----------------------- | ---------------------: |
+| Desktop   | 12 clicks               |                      3 |
+| Portrait  | 13 taps                 |                      2 |
+| Landscape | 13 taps and two scrolls |                      1 |
+| Tablet    | 12 taps                 |                      3 |
 
 These tasks exercise library choice. None of those players pressed Continue first.
 
 Four separate reviewers saw only the first Home screenshot for their layout. Asked what Continue would do and how to find another creation, all predicted Build with Pebble and My library for other creations. Desktop and portrait named Pebble · 2. Landscape omitted the number. Tablet explicitly questioned what 2 meant. The middle dot also separates unrelated parts of the card.
 
+After switching the shared duplicate label to Pebble #2, four new reviewers saw the corresponding screenshots from the same saved profiles and answered the same question. All four named Pebble #2, predicted Build in Fjordfall and pointed to My library for a different creation. These were first impressions without interaction. Separate browser checks cover the selected item after Continue, the two library entries and the cover picker.
+
 ### Resume a drawing offline
 
 On index-lHUDo3Sd.js all four players predicted Create would open paper, made an orange stroke and reopened offline. Each recognised the unfinished drawing on Home, predicted Continue would open it and finished without searching My library. Each used two taps or clicks, one offline restart and the strokes below. Nobody reported corrections or confirmations. The driver verified the finished drawing on a second offline restart.
 
-| Layout | Finished drawing | Strokes | Reopened marked cells |
-| --- | --- | ---: | ---: |
-| Desktop | L | 2 | 39 |
-| Portrait phone | Triangle | 3 | 87 |
-| Landscape phone | Peak | 2 | 57 |
-| Tablet | Triangle | 3 | 50 |
+| Layout          | Finished drawing | Strokes | Reopened marked cells |
+| --------------- | ---------------- | ------: | --------------------: |
+| Desktop         | L                |       2 |                    39 |
+| Portrait phone  | Triangle         |       3 |                    87 |
+| Landscape phone | Peak             |       2 |                    57 |
+| Tablet          | Triangle         |       3 |                    50 |

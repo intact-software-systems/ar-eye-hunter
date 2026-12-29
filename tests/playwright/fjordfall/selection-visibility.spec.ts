@@ -49,8 +49,8 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     await createSwimmers(page, name, name);
     await page.setViewportSize({ width: 320, height: 568 });
     const resume = button(page, 'Continue');
-    await expect(resume).toHaveAccessibleDescription('Build · Fjordfall · ' + name + ' · 2');
-    const identity = resume.getByText(name + ' · 2', { exact: true });
+    await expect(resume).toHaveAccessibleDescription('Build · Fjordfall · ' + name + ' #2');
+    const identity = resume.getByText(name + ' #2', { exact: true });
     const clipped = await identity.evaluate((element) => element.scrollWidth > element.clientWidth);
     expect.soft(clipped, 'The number distinguishing the two swimmers must remain visible').toBe(false);
     await page.setViewportSize({ width: 480, height: 320 });
@@ -67,9 +67,12 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     });
     expect.soft(headingFits, 'Continue must fit inside the button in compact landscape').toBe(true);
     await page.setViewportSize({ width: 390, height: 844 });
+    await button(page, 'My view of home').click();
+    await expect(button(page, name + ' #2')).toBeVisible();
+    await button(page, 'Close').click();
     await button(page, 'My library').click();
     const library = page.getByRole('dialog', { name: 'My library' });
-    await expect(library.getByRole('group', { name: name + ' · 2 in Fjordfall' })).toBeVisible();
+    await expect(library.getByRole('group', { name: name + ' #2 in Fjordfall' })).toBeVisible();
     await library.getByRole('button', { name: 'Close', exact: true }).click();
     await resume.click();
     for (const index of [0, 1]) {
@@ -96,7 +99,7 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         expect.soft(stripe > 200, 'red stripe pixels ' + stripe).toBe(index === 0);
         if (index === 0) {
             await button(page, 'Home screen').click();
-            await expect.soft(resume).toContainText(name + ' · 1', { timeout: 2000 });
+            await expect.soft(resume).toContainText(name + ' #1', { timeout: 2000 });
             await expect.soft(resume.locator('path[fill="#cc4144"]')).toBeVisible({ timeout: 2000 });
             await resume.click();
         }
