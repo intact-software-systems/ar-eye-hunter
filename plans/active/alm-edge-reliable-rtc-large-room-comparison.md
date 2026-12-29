@@ -55,7 +55,7 @@ All stand on one base, `main` of 2026-12-28 (`a4edea74`), with the hand-over for
 
 ## The figures of the tuning rounds
 
-**They judge nothing: one round each, and above 30 pages never compared with a browser.** 58 runs, [each in the raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv); the runs before a mend of the code were set aside.
+**They judge nothing: one round each, and above 30 pages never compared with a browser.** 58 runs, and seven more that came later, [each in the raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv); the runs before a mend of the code were set aside.
 
 **Truth.** Among 225,331 pairs none was missed, none was given twice, and no message was told `acknowledged` that a player lacked who stayed 9 s after the send. That count cannot see players who left, so they were looked at apart: 43 messages read `acknowledged` though the record of a player who left lacks them.
 15 of them are T's, 12 O's, 16 E's and EQ's. In 41 the player left within 66 ms of the send, and in 2, of T and O on the poor network, just as the server's copy came, 8.7 s after it. A closed page still runs and confirms for 68 ms after its record is taken, so these agree with a message that came in that time.
@@ -217,3 +217,17 @@ The six of [the plan](alm-edge-reliable-rtc.md#the-search-for-the-best-way-propo
 ### Fairness, on tuning rounds and before part A
 
 How much of E's earlier arrival could today's design take over by its times alone? O with a resend at 0.5 and 1 s and the hand-over at 1.5 s, against O as it is and E, on the tuning rounds 30100, 30101 (7 pages) and 30150 (15). These times are a setting: a send may carry its own wait and number of resends (`qos.ack` and `qos.retry`). It judges nothing.
+
+**Result: on the good network E's earlier arrival comes from its times and not from its design.** With a resend at 0.5 and 1 s and the hand-over at 1.5 s, today's design has no pair later than 3 s either, at the same traffic. It is a setting of each send and takes no code.
+
+| Rounds 30100, 30101 (7 pages), 30150 (15) | T as shipped     | T, E's times     | O as built       | O, E's times     | E                |
+| ----------------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| Pairs later than 3 s, %                   | 0.40, 0.94, 0.42 | 0, 0, 0          | 0.36, 0.82, 0.44 | 0, 0, 0          | 0, 0, 0          |
+| Pairs later than 0.5 s, %                 | 1.87, 2.55, 0.61 | 1.67, 2.63, 0.59 | 1.51, 2.04, 0.59 | 1.63, 1.69, 0.67 | 1.35, 1.80, 0.58 |
+| RTC kB a message                          | 25.7, 30.4, 93.5 | 26.0, 30.7, 93.7 | 21.8, 22.5, 64.5 | 20.5, 22.0, 65.8 | 25.2, 27.4, 90.9 |
+| Server copies a message                   | 0.11, 0.12, 0.26 | 0.16, 0.12, 0.27 | 0.13, 0.11, 0.26 | 0.16, 0.12, 0.25 | 0.09, 0.06, 0.17 |
+
+- **So lateness is no reason to prefer E's design on a good network.** What stays its own is the traffic in rooms of 30 and more, the relays without state, and a wait that follows the round trip.
+- **The last matters on a bad network, where this says nothing.** A fixed 2 s in place of 4 s, and 8 s in place of 15, did harm there in the [earlier check](alm-edge-reliable-rtc-cache-network-check.md), so 0.5 s for everybody is not proposed. The adjustment to look at is today's design with a wait that follows the round trip, which needs code.
+- The wait of a send also reaches its relays and the server's leg, so it is not only the sender that repeats sooner. One round for each cell; nothing missed, given twice or wrongly told.
+- Part A runs T and O as they are, as set above.
