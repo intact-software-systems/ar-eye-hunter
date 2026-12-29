@@ -1,39 +1,40 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex">
-<title>Move a marker · Rallar Platform</title>
-<link rel="stylesheet" href="/style.css">
-<style>
-main {max-width:42rem;margin:auto;padding:1rem}
-button,input {font:inherit;padding:1rem;border:1px solid;border-radius:.6rem}
-input {box-sizing:border-box;width:100%}
-button {background:#ecff83;cursor:pointer}
-#board {position:relative;background:#154c40;width:100%;aspect-ratio:1.6;touch-action:none;border-radius:1rem;margin-block:1rem}
-i {position:absolute;background:#ecff83;border-radius:50%;height:1.5rem;width:1.5rem;transform:translate(-50%,-50%)}
-img {max-width:100%}
-[hidden] {display:none!important}
-</style>
-</head>
-<body>
-<main>
-<a href="/connect/">← Developer guide</a>
-<h1>Move a marker</h1>
-<p id="notice">Preparing demo…</p>
-<button id="start" hidden>Start display</button>
-<div id="session" hidden>
-<div id="board"><i></i></div>
-<output></output>
-<div id="invite" hidden>
-<img width="260" alt="Scan to control the marker">
-<label>Controller link<input readonly></label>
-<button id="copy">Copy link</button>
-</div>
-<button id="exit">Close room</button>
-</div>
-</main>
-<script type="module" src="./main.ts"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex">
+    <title>Move a marker · Rallar Platform</title>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+    main {max-width:42rem;margin:auto;padding:1rem}
+    button,input {font:inherit;padding:1rem;border:1px solid;border-radius:.6rem}
+    input {box-sizing:border-box;width:100%}
+    button {background:#ecff83;cursor:pointer}
+    #board {position:relative;background:#154c40;width:100%;aspect-ratio:1.6;touch-action:none;border-radius:1rem;margin-block:1rem}
+    i {position:absolute;background:#ecff83;border-radius:50%;height:1.5rem;width:1.5rem;transform:translate(-50%,-50%)}
+    img {max-width:100%}
+    [hidden] {display:none!important}
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/connect/">← Developer guide</a>
+      <h1>Move a marker</h1>
+      <p id="notice">Preparing demo…</p>
+      <button id="start" hidden>Start display</button>
+      <div id="session" hidden>
+        <div id="board"><i></i></div>
+        <output></output>
+        <div id="invite" hidden>
+          <img width="260" alt="Scan to control the marker">
+          <label>Controller link<input readonly></label>
+          <button id="copy">Copy link</button>
+        </div>
+        <button id="exit">Close room</button>
+      </div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
