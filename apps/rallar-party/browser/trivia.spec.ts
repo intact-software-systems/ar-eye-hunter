@@ -31,10 +31,10 @@ test('host and guest confirm privately, reload and reveal', async ({ browser, pa
         await route.continue();
     });
     let lost: Request | undefined;
-    let receipt: unknown;
+    let receipt: string | undefined;
     await page.route('**/api/games/**/requests/*', async (route) => {
         lost = route.request();
-        receipt = await (await route.fetch()).json();
+        receipt = await (await route.fetch()).text();
         await route.abort('failed');
     }, { times: 1 });
     await Promise.all([page.getByText('Confirm answer').click(), guest.getByText('Confirm answer').click()]);
@@ -50,7 +50,7 @@ test('host and guest confirm privately, reload and reveal', async ({ browser, pa
         throw new Error('Missing intercepted answer');
     }
     const replay = await page.request.fetch(lost);
-    expect(await replay.json()).toEqual(receipt);
+    expect(await replay.text()).toBe(receipt);
     const second = await page.context().newPage();
     await second.goto(page.url());
     await expect(second.getByText('Your answer · B Octopus')).toBeVisible({ timeout: 18000 });

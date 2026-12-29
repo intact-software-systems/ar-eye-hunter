@@ -3,10 +3,9 @@ import { createRoot } from 'react-dom/client';
 
 import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
-import { capacity, letters, triviaScope, type TriviaRoundView, type TriviaView } from '../trivia.ts';
+import { capacity, decodeTriviaView, triviaScope, type TriviaRoundView, type TriviaView } from '../trivia.ts';
 import { TriviaRound } from './trivia-round.tsx';
 import './trivia.css';
 
@@ -16,7 +15,7 @@ function Party() {
             scope={triviaScope}
             capacity={capacity}
             hostLabel="Host Trivia"
-            decodeView={decodeView}
+            decodeView={decodeTriviaView}
             received={received}
         >
             {(play) => <Game {...play} />}
@@ -187,48 +186,6 @@ function received(view: TriviaView, action: object) {
     return action.kind === 'answer'
         ? !!view.round.answer || !!view.round.reveal
         : action.kind === 'ready' && view.round.ready;
-}
-
-function validChoices(value: ApiJsonValue) {
-    return isApiJsonObject(value) && letters.every((letter) => typeof value[letter] === 'string');
-}
-function decodeView(value: ApiJsonValue): TriviaView {
-    if (
-        !isApiJsonObject(value) || typeof value.host !== 'boolean' || !Array.isArray(value.roster) ||
-        !value.roster.every((name) => typeof name === 'string')
-    ) {
-        throw new TypeError('Invalid Trivia lobby');
-    }
-    const { round, waiting, invitation } = value;
-    if (
-        (waiting !== undefined && (waiting !== true || round !== null)) ||
-        (invitation !== undefined && (!waiting || !isApiJsonObject(invitation) ||
-            typeof invitation.matchId !== 'string' || !Number.isSafeInteger(invitation.position) ||
-            typeof invitation.ready !== 'boolean'))
-    ) {
-        throw new TypeError('Invalid Trivia waiting room');
-    }
-    if (
-        round !== null &&
-        (!isApiJsonObject(round) || !isApiJsonObject(round.question) || typeof round.question.prompt !== 'string' ||
-            !validChoices(round.question.choices) || typeof round.matchId !== 'string' ||
-            !Number.isSafeInteger(round.position) ||
-            !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
-            typeof round.canRematch !== 'boolean' || typeof round.ready !== 'boolean' ||
-            typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
-            !round.standings.every((row) =>
-                isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
-                Number.isSafeInteger(row.points)
-            ) ||
-            typeof round.alias !== 'string' ||
-            !(round.answer === null || letters.some((letter) => letter === round.answer)) ||
-            !(round.reveal === null ||
-                isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
-                    letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct)))
-    ) {
-        throw new TypeError('Invalid Trivia round');
-    }
-    return value as typeof value & TriviaView;
 }
 
 const root = document.getElementById('root');

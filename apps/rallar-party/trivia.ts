@@ -1,3 +1,5 @@
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 export const letters = ['A', 'B', 'C', 'D'] as const;
 export type Letter = typeof letters[number];
 
@@ -41,4 +43,46 @@ export interface TriviaRoundView {
     readonly reveal: TriviaReveal | null;
     readonly standings: readonly TriviaStanding[];
     readonly final: boolean;
+}
+
+function validChoices(value: ApiJsonValue) {
+    return isApiJsonObject(value) && letters.every((letter) => typeof value[letter] === 'string');
+}
+export function decodeTriviaView(value: ApiJsonValue): TriviaView {
+    if (
+        !isApiJsonObject(value) || typeof value.host !== 'boolean' || !Array.isArray(value.roster) ||
+        !value.roster.every((name) => typeof name === 'string')
+    ) {
+        throw new TypeError('Invalid Trivia lobby');
+    }
+    const { round, waiting, invitation } = value;
+    if (
+        (waiting !== undefined && (waiting !== true || round !== null)) ||
+        (invitation !== undefined && (!waiting || !isApiJsonObject(invitation) ||
+            typeof invitation.matchId !== 'string' || !Number.isSafeInteger(invitation.position) ||
+            typeof invitation.ready !== 'boolean'))
+    ) {
+        throw new TypeError('Invalid Trivia waiting room');
+    }
+    if (
+        round !== null &&
+        (!isApiJsonObject(round) || !isApiJsonObject(round.question) || typeof round.question.prompt !== 'string' ||
+            !validChoices(round.question.choices) || typeof round.matchId !== 'string' ||
+            !Number.isSafeInteger(round.position) ||
+            !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
+            typeof round.canRematch !== 'boolean' || typeof round.ready !== 'boolean' ||
+            typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
+            !round.standings.every((row) =>
+                isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
+                Number.isSafeInteger(row.points)
+            ) ||
+            typeof round.alias !== 'string' ||
+            !(round.answer === null || letters.some((letter) => letter === round.answer)) ||
+            !(round.reveal === null ||
+                isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
+                    letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct)))
+    ) {
+        throw new TypeError('Invalid Trivia round');
+    }
+    return value as typeof value & TriviaView;
 }
