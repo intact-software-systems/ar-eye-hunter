@@ -63,9 +63,11 @@ for (const game of ['Hearts', 'Trivia'] as const) {
                     ? viewer.getByLabel('Hand and total scores')
                     : viewer.getByText('Question 1 of 5');
                 await expect(display).toHaveCount(0);
-                await signIn(viewer, await register(viewer.request, origin));
+                const account = await register(viewer.request, origin);
+                await signIn(viewer, account);
                 await viewer.getByRole('button', { name: action, exact: true }).click();
                 await expect(display).toBeVisible();
+                await expect(viewer.getByText(account.username, { exact: false })).toHaveCount(0);
                 await expect(viewer.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
                 await expect(viewer.getByRole('radio')).toHaveCount(0);
                 return { display, viewer };

@@ -1,3 +1,4 @@
+import { discoveryAliases, type DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -5,7 +6,6 @@ import {
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
-import { partyOfferAliases, type PartyOfferAlias } from '@shared/api/parties/party-offer.ts';
 import { decodePartyRef } from '@shared/api/parties/party-request.ts';
 import type { PartyRef } from '@shared/api/parties/party.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -18,7 +18,7 @@ export const PARTY_OFFERS_NAMESPACE = 'parties:offers';
 
 export interface PartyOfferConsent {
     readonly principalId: string;
-    readonly alias: PartyOfferAlias;
+    readonly alias: DiscoveryAlias;
 }
 
 export interface PartyOfferRecord {
@@ -63,7 +63,7 @@ export function decodePartyOfferEntry(
         }
         consents.push({
             principalId: consent.principalId,
-            alias: requireOneOf(consent.alias, partyOfferAliases, 'Party offer alias')
+            alias: requireOneOf(consent.alias, discoveryAliases, 'Party offer alias')
         });
     }
     return { entry, record: { ref, rosterRevision: value.rosterRevision, consents } };

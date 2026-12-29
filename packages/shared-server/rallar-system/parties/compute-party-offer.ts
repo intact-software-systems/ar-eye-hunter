@@ -1,4 +1,5 @@
-import type { PartyOfferAlias, PartyOfferIntent } from '@shared/api/parties/party-offer.ts';
+import type { DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
+import type { PartyOfferIntent } from '@shared/api/parties/party-offer.ts';
 import type { PartyRefusal } from '@shared/api/parties/party.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -95,7 +96,7 @@ export function computePartyOffer(read: PartyService.Read, computed: PartyRoster
 function toPartyOffer(
     offer: PartyOfferRecord,
     principalId: string,
-    alias: PartyOfferAlias | null
+    alias: DiscoveryAlias | null
 ): PartyOfferRecord {
     const consents = offer.consents.filter((consent) => consent.principalId !== principalId);
     if (alias !== null) {

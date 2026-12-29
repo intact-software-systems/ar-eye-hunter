@@ -1,4 +1,5 @@
-import { partyOfferAliases, type PartyOfferSettings } from '@shared/api/parties/party-offer.ts';
+import { discoveryAliases } from '@shared/api/discovery-aliases.ts';
+import type { PartyOfferSettings } from '@shared/api/parties/party-offer.ts';
 import type { PartyRequest } from '@shared/api/parties/party-request.ts';
 
 interface PartyOfferControlsProps {
@@ -11,7 +12,7 @@ interface PartyOfferControlsProps {
 export function PartyOfferControls({ settings, leader, disabled, submit }: PartyOfferControlsProps) {
     const { ref, rosterRevision: expectedRosterRevision, expectedPartyRevision, published, alias } = settings;
     function changeAlias(value: string) {
-        const choice = partyOfferAliases.find((candidate) => candidate === value);
+        const choice = discoveryAliases.find((candidate) => candidate === value);
         if (choice || value === '') {
             submit({
                 ref,
@@ -49,7 +50,7 @@ export function PartyOfferControls({ settings, leader, disabled, submit }: Party
                         onChange={(event) => changeAlias(event.currentTarget.value)}
                     >
                         <option value="">Stay anonymous</option>
-                        {partyOfferAliases.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+                        {discoveryAliases.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
                     </select>
                 </label>
             )}

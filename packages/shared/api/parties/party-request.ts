@@ -1,3 +1,4 @@
+import { discoveryAliases } from '../discovery-aliases.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -5,7 +6,7 @@ import {
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
-import { partyOfferAliases, type PartyOfferIntent } from './party-offer.ts';
+import type { PartyOfferIntent } from './party-offer.ts';
 import { decodePartyInvitationId, decodePartyRef } from './party.ts';
 import type { PartyPolicy, PartyRef, PartyRefusal, PartyRosterIntent } from './party.ts';
 
@@ -69,7 +70,7 @@ function decodePartyIntent(value: unknown): PartyRequest['intent'] {
             return {
                 action,
                 expectedPartyRevision: intent.expectedPartyRevision,
-                alias: intent.alias === null ? null : requireOneOf(intent.alias, partyOfferAliases, 'Public alias')
+                alias: intent.alias === null ? null : requireOneOf(intent.alias, discoveryAliases, 'Public alias')
             };
         case 'invite':
             requireExactKeys(intent, ['action', 'principalId', 'invitationId'], 'Party invitation');

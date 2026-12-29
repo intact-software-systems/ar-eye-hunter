@@ -1,17 +1,15 @@
-import { discoveryAliases as partyOfferAliases, type DiscoveryAlias as PartyOfferAlias } from '../discovery-aliases.ts';
+import { discoveryAliases, type DiscoveryAlias } from '../discovery-aliases.ts';
 import { requireEpoch, requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
 import { decodePartyRef, type PartyRef } from './party.ts';
 
-export { type PartyOfferAlias, partyOfferAliases };
-
 export type PartyOfferIntent =
     | Readonly<{ action: 'publish-offer' | 'hide-offer'; expectedPartyRevision: number; }>
-    | Readonly<{ action: 'set-offer-alias'; expectedPartyRevision: number; alias: PartyOfferAlias | null; }>;
+    | Readonly<{ action: 'set-offer-alias'; expectedPartyRevision: number; alias: DiscoveryAlias | null; }>;
 
 export interface PartyOffer {
     readonly label: 'Party';
     readonly availability: 'open' | 'full';
-    readonly aliases: readonly PartyOfferAlias[];
+    readonly aliases: readonly DiscoveryAlias[];
 }
 
 export interface PartyOffers {
@@ -23,7 +21,7 @@ export interface PartyOfferSettings {
     readonly rosterRevision: number;
     readonly expectedPartyRevision: number;
     readonly published: boolean;
-    readonly alias: PartyOfferAlias | null;
+    readonly alias: DiscoveryAlias | null;
 }
 
 export interface PartyOfferSettingsResponse {
@@ -45,7 +43,7 @@ export function decodePartyOffers(value: unknown): PartyOffers {
         return {
             label: requireOneOf(offer.label, ['Party'], 'Party label'),
             availability: requireOneOf(offer.availability, ['open', 'full'], 'Party availability'),
-            aliases: offer.aliases.map((alias) => requireOneOf(alias, partyOfferAliases, 'Public alias'))
+            aliases: offer.aliases.map((alias) => requireOneOf(alias, discoveryAliases, 'Public alias'))
         };
     });
     return { offers };
@@ -74,7 +72,7 @@ export function decodePartyOfferSettingsResponse(value: unknown): PartyOfferSett
             expectedPartyRevision: settings.expectedPartyRevision,
             rosterRevision: settings.rosterRevision,
             published: settings.published,
-            alias: settings.alias === null ? null : requireOneOf(settings.alias, partyOfferAliases, 'Public alias')
+            alias: settings.alias === null ? null : requireOneOf(settings.alias, discoveryAliases, 'Public alias')
         }
     };
 }
