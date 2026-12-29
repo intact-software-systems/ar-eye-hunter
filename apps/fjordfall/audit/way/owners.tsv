@@ -244,6 +244,7 @@ Arrival	home-panel-back.spec.ts
 Building	attach.spec.ts
 Building	attachment-fit.spec.ts
 Building	basket-wave.spec.ts
+Building	build-companion.spec.ts
 Building	build-intents.spec.ts
 Building	build-selection.spec.ts
 Building	delivery-line.spec.ts
@@ -282,6 +283,7 @@ System states	workshop-recovery.spec.ts
 System states	world-file-recovery.spec.ts
 System states	worth-showing-performance.spec.ts
 System states	rotation.spec.ts
+Placement	creation-flow.spec.ts
 Placement	creation-journey.spec.ts
 Placement	direct-placement.spec.ts
 Placement	find-spot.spec.ts
