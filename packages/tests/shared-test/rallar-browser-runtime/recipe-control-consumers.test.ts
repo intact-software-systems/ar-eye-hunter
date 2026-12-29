@@ -40,6 +40,12 @@ import {
 
 installCaptureApplicationTestEnvironment();
 
+/** The page is built with the API its commands name. */
+vi.mock('@shared-test/rallar-bb-test/own-addresses/create-own-address-check.ts', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@shared-test/rallar-bb-test/own-addresses/create-own-address-check.ts')>(),
+    readPageOrigin: () => ({ env: { VITE_RALLAR_API_BASE_URL: 'https://test.invalid' }, hostname: '' })
+}));
+
 describe('controller accepted recipe execution intent', () => {
     it.each(
         [

@@ -142,3 +142,15 @@ export function isAcceptedRuntimeCleanup(
     }
     return command.kind === 'recipe.cancel' && decodeRecord(outcome.value).cancelRequested === true;
 }
+
+export function toAssignmentChangedOutcome(): RallarBlackBoxTestCommandOutcome {
+    return toInvalidRecipeOutcome(['Control assignment changed before this command could execute.']);
+}
+
+export function toForeignAddressOutcome(issues: readonly string[]): RallarBlackBoxTestCommandOutcome {
+    return {
+        status: 'failed',
+        error: { code: 'RALLAR_BLACK_BOX_FOREIGN_ADDRESS', message: issues.join(' ') },
+        nextStatus: 'failed'
+    };
+}

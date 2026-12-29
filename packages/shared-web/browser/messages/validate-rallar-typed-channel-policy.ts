@@ -21,6 +21,7 @@ export interface RallarTypedChannelPolicyInput {
     readonly onStorageUnavailable?: string;
     readonly recovery?: UncheckedChannelOption;
     readonly publication?: UncheckedChannelOption;
+    readonly onNoneKept?: UncheckedChannelOption;
     readonly order?: string;
     readonly onOrderGap?: UncheckedChannelOption;
     readonly orderGapWaitMs?: UncheckedChannelOption;
@@ -64,6 +65,7 @@ export function validateRallarTypedChannelPolicy(
     }
     issues.push(...validateRallarChannelRecovery(definition.recovery));
     issues.push(...validateRallarChannelPublication(definition));
+    issues.push(...validateRallarChannelNoneKept(definition));
     issues.push(...validateEdgeOrderChannel(definition));
     return issues;
 }
@@ -131,4 +133,17 @@ function validateRallarChannelPublication(definition: RallarTypedChannelPolicyIn
         }];
     }
     return decodeALPublicationPolicy(definition.publication).left ?? [];
+}
+
+/** Only a live channel's values are refused unreceipted for coming too late, so only it hears of that. */
+function validateRallarChannelNoneKept(definition: RallarTypedChannelPolicyInput): readonly RallarValidationIssue[] {
+    if (definition.onNoneKept === undefined) {
+        return [];
+    }
+    if (definition.purpose !== 'live') {
+        return [{ path: '$.onNoneKept', code: 'unsupported', message: 'Only a live channel takes onNoneKept.' }];
+    }
+    return typeof definition.onNoneKept === 'function'
+        ? []
+        : [{ path: '$.onNoneKept', code: 'invalid-none-kept-handler', message: 'onNoneKept must be a function.' }];
 }

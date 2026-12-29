@@ -23,21 +23,6 @@ and it has no status list.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
-- The server rolls out only on a `main` push that
-  `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`
-  selects for distributed validation. A push it skips ends green and leaves the
-  server on the older commit until the next selected push. The push of #1261
-  was skipped on 2026-12-23, and its server change went out with the next one.
-  By reading the rule and running it on the tracked files, not selected:
-  - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
-    `app-inbox`, `app-outbox`, nearly all of `group-state`, and `websocket`
-    outside `outbox`, `router` and `targets`; also `app-data`, `queuebox` and
-    `runtime-state` beside it;
-  - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
-  - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
-    `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
-
-  Open: whether a rollout should depend on the test selection at all.
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -2051,3 +2036,8 @@ and it has no status list.
   an error is left on the console. Not seen in Chromium without forced lost
   writes. Cause and figures are in `playground/alm/alm-shed-trial.md`, which names
   the commit that holds the failing tests.
+- After a player withdraws from a running tournament match, both pages say that the match was cancelled and the
+  bracket says "No winner can advance. The organizer can reschedule or cancel the tournament." That is not so: the
+  opponent wins when the no-show time is over. Measured through the routes with a no-show time of 15 s: `unresolved` at
+  once, then `complete` with the reason `withdrawal` 17 s after the withdrawal. The page should name the opponent who
+  advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3).

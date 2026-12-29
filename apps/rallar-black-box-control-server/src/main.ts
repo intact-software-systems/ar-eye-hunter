@@ -21,6 +21,7 @@ import {
     ControlCompletedRunArchive,
     DEFAULT_CONTROL_RUN_COMPLETION_CONFIG
 } from './run-completion/control-run-completion.ts';
+import { startUnendedRunSweep } from './unended-runs/unended-run-sweep.ts';
 
 const DEFAULT_PORT = 5180;
 
@@ -87,7 +88,6 @@ const routeDependencies = {
     completedRuns,
     persistence: snapshotPersistence,
     retentionPlanTokens: createDefaultRetentionPlanTokenAdapter(crypto.getRandomValues(new Uint8Array(32))),
-    commandDestinations: security,
     retentionMaxRuns: security.retentionMaxRuns,
     runTokenTtlMs: security.runTokenTtlMs,
     now: timers.nowMs,
@@ -106,6 +106,7 @@ const stopDeadlineSweep = startControlDeadlineSweep({
     timers,
     intervalMs: security.deadlineSweepIntervalMs
 });
+const stopUnendedRunSweep = startUnendedRunSweep({ persistence: snapshotPersistence, timers });
 
 const server = Bun.serve<ControlSocketData>({
     port,
@@ -140,6 +141,7 @@ function createProcessRunTokenSecret(): string {
 async function stopControlServer(): Promise<void> {
     await server.stop(true);
     stopDeadlineSweep();
+    stopUnendedRunSweep();
     stopRunCompletion();
     await completedRuns.stop();
     await Promise.all([snapshotPersistence.stop(), artifactRecorder.stop()]);

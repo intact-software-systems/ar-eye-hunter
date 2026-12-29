@@ -38,7 +38,8 @@ async function drawBarrier(page: Page, z: number) {
 }
 test('a touch rule opens another object and lets the fish through a closed gate', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();
@@ -129,7 +130,8 @@ test('cancelled drag and graphics recovery preserve the document', async ({ page
     await board.dispatchEvent('pointercancel', { pointerId: 1 });
     await page.mouse.up();
     await expect(button(page, 'Undo')).toBeDisabled();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     const canvas = page.getByLabel('Fjordfall landscape');
     await canvas.evaluate(loseGraphicsContext);
@@ -145,7 +147,8 @@ test('cancelled drag and graphics recovery preserve the document', async ({ page
 
 test('seated lights show the chosen colour and respect reduced motion', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Shape').click();
     await page.getByText('Advanced', { exact: true }).click();
@@ -171,20 +174,22 @@ test('seated lights show the chosen colour and respect reduced motion', async ({
 
 test('other tabs cannot overwrite newer worlds by switching or editing', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const other = await context.newPage();
     await other.goto('/#studio');
     await button(other, 'Worlds').click();
     await button(other, 'New world').click();
-    await expect(button(other, 'Try the trout')).toBeVisible();
+    await expect(button(other, 'Draw mine')).toBeVisible();
     await button(page, 'More tools').click();
     await button(page, 'Clear').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(other, 'Worlds').click();
     await other.getByRole('button', { name: /^Save .*Fjordfall · 0 objects$/, disabled: false }).click();
-    await expect(button(other, 'Try the trout')).toBeVisible();
-    await button(other, 'Try the trout').click();
+    await expect(button(other, 'Draw mine')).toBeVisible();
+    await button(other, 'Ideas').click();
+    await button(other, 'Use starter').click();
     await expect(button(other, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
     await page.getByLabel('Name', { exact: true }).fill('Local edits');
@@ -199,7 +204,8 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
 
 test('deleting a portal destination explains the linked rule and undo restores it', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await drawBarrier(page, 4);
     await button(page, 'Build tools').click();
@@ -260,12 +266,13 @@ async function markEmptyWorldUnsupported() {
 
 test('an unsupported local world stays downloadable beside the healthy save', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
     await button(page, 'New world').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     const unsupported = await page.evaluate(markEmptyWorldUnsupported);
     await page.reload();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -278,7 +285,8 @@ test('an unsupported local world stays downloadable beside the healthy save', as
 
 test('a stale drawing tab cannot orphan a newer private draft', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const other = await context.newPage();
     await other.goto('/#studio');
@@ -297,10 +305,12 @@ test('a stale drawing tab cannot orphan a newer private draft', async ({ page, c
 
 test('a private workshop link is protected when deleting its destination', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Draw').first().click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
@@ -326,7 +336,11 @@ test('a private workshop link is protected when deleting its destination', async
 
 test('reject a mismatched index during an offline install', async ({ page, context }) => {
     let mismatch = false;
-    await context.route('**/index.html', async (route) => {
+    await context.route('**/', async (route) => {
+        if (route.request().isNavigationRequest()) {
+            await route.continue();
+            return;
+        }
         mismatch = true;
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>different build</title>' });
     });
@@ -335,5 +349,5 @@ test('reject a mismatched index during an offline install', async ({ page, conte
     await expect.poll(() => mismatch).toBe(true);
     await expect.poll(() => page.evaluate(async () => !(await navigator.serviceWorker.getRegistration()))).toBe(true);
     await button(page, 'Start drawing').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
 });

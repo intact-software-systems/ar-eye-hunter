@@ -3,7 +3,7 @@ import { button, drawSquare, worldFile } from './studio-controls.ts';
 
 test('try jelly on the body without obscuring the painted eye', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Paint', 'Try finishes']) {
         await button(page, name).click();
     }
     const material = page.getByLabel('Material finish');

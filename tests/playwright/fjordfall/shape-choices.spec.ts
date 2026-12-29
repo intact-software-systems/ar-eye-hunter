@@ -77,8 +77,7 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
             'Bring to life',
             'Drive',
             'Aqua',
-            'Choose world',
-            'Fjordfall · 0 objects',
+            'Copy here',
             'Start driving'
         ]
     ) {
@@ -152,7 +151,7 @@ test('compare two angles, try one opening and return to the unmodified drawing',
 test('find the painted side again while editing without closing the tool', async ({ page }) => {
     await page.goto('/#studio');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const name of ['Try the trout', 'Make 3D', 'Camera', 'Side', 'Done']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Camera', 'Side', 'Done']) {
         await button(page, name).click();
     }
     const view = page.getByLabel('Camera view', { exact: true });

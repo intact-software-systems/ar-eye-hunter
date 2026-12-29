@@ -166,7 +166,7 @@ test('retry forgetting after device storage fails and keep the choice after relo
 
 test('name a travelling companion and distinguish the local Follow choice', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Companion')).toContainText('this world only');

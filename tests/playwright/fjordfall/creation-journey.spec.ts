@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 test('return from swimming and placement without losing the drawing', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Bring to life' });
@@ -25,7 +25,8 @@ test('return from swimming and placement without losing the drawing', async ({ p
 
 test('go straight from paper to a parked preview and resume it offline', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Place drawing').click();
     await expect(button(page, 'Place')).toBeVisible();
@@ -47,7 +48,9 @@ test('go straight from paper to a parked preview and resume it offline', async (
 
 test('steer a flight rehearsal, reset it and leave the original in Shape', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Fly', 'Take control', 'Climb', 'Turn left']) {
+    for (
+        const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly', 'Take control', 'Climb', 'Turn left']
+    ) {
         await button(page, name).click();
     }
     await expect(button(page, 'Turn left')).toHaveAttribute('aria-pressed', 'true');
@@ -60,7 +63,16 @@ test('steer a flight rehearsal, reset it and leave the original in Shape', async
 test('give a flying drawing a swimming copy without deleting its wings', async ({ page }) => {
     await page.goto('/#studio');
     for (
-        const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Fly', 'Keep for later', 'Bring to life', 'Swim']
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Bring to life',
+            'Fly',
+            'Keep for later',
+            'Bring to life',
+            'Swim'
+        ]
     ) {
         await button(page, name).click();
     }
@@ -79,7 +91,8 @@ test('resume a parked swim after changing stages and reloading offline', async (
     await page.goto('/#studio');
     for (
         const label of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -118,7 +131,8 @@ test('resume a parked swim after changing stages and reloading offline', async (
 test('reach creation shortcuts and try movement directly from paper', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     for (const name of ['Make 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
         await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1700 });
@@ -137,7 +151,7 @@ for (
 ) {
     test('choose float or still directly from Animate · ' + motion, async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'More tools', 'Animate', motion, 'Back']) {
+        for (const name of ['Ideas', 'Use starter', 'More tools', 'Animate', motion, 'Back']) {
             await button(page, name).click({ timeout: 5000 });
         }
         await expect(button(page, motion)).toBeFocused();
@@ -149,7 +163,8 @@ for (
 
 test('use browser Back on paper and continue the same drawing', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await page.goBack();
     await button(page, 'Continue').click({ timeout: 4000 });
     await expect(button(page, 'Make 3D')).toBeVisible();
@@ -157,7 +172,7 @@ test('use browser Back on paper and continue the same drawing', async ({ page })
 
 test('Escape from Swim returns one step to the movement choices', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'More tools', 'Animate', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'More tools', 'Animate', 'Swim']) {
         await button(page, name).click();
     }
     await page.keyboard.press('Escape');
@@ -168,7 +183,8 @@ test('Animate from paper resumes a parked swim before offering a fresh one', asy
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'More tools',
             'Animate',
             'Swim',

@@ -6,7 +6,7 @@ import { button } from './studio-controls.ts';
 test('shape a trout before opening precise measurements', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).click();
     }
     const thickness = page.getByRole('slider', { name: 'Thickness', exact: true });
@@ -70,7 +70,7 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
 test('rounding the body shows which surface will stay before accepting', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).click();
     }
     const smooth = button(page, 'Smooth');
@@ -133,7 +133,7 @@ for (const drawing of ['Trout', 'Car', 'House']) {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        const starter = drawing === 'Trout' ? ['Try the trout'] : ['Ideas', drawing, 'Use starter'];
+        const starter = ['Ideas', drawing, 'Use starter'];
         for (const name of [...starter, 'Make 3D', 'Camera', 'Front', 'Turn left', 'Done', 'Shape']) {
             await button(page, name).click();
         }

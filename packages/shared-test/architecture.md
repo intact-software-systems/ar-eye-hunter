@@ -50,7 +50,8 @@ server facade.
   that hold no frame. They run in Node and start `bun` to compress what the server sends with the zlib the
   server uses: `run-compute-deflated-byte-lengths.ts` is that Bun command, and
   `compute-deflated-byte-lengths.ts` runs in both. The workloads that use them are in
-  `tests/playwright/wire-meter/`, run with `npm run perf:wire`.
+  `tests/playwright/wire-meter/`, run with `npm run perf:wire`. `WIRE_BUDGETS` holds the accepted limits;
+  `computeWireBudgetVerdicts` says for each whether the windows are within it, exceed it or measured nothing.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits

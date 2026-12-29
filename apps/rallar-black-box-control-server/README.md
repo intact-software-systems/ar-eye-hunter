@@ -80,9 +80,20 @@ Failure modes, each covered by `test/control-run-completion.test.ts`:
 - **The file is missing for an indexed run** (after a restart or while the server runs). The index entry reports
   `file.state: "missing"` in `GET /runs`, the run's reads answer `410`, and every other run is served.
 
-Retention (`RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`, the admin cleanup routes, `DELETE /runs/{runId}`) deletes a run's
-directory with its index entry, the completed file included; `POST /runs/{runId}/reset` makes a completed run live
-and empty again and deletes its directory.
+The automatic retention (`RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`) and `DELETE /runs/{runId}` delete a run's directory with
+its index entry, the completed file included; the admin cleanup route keeps the directory.
+`POST /runs/{runId}/reset` makes a completed run live and empty again and deletes its directory.
+
+A run that never ended goes 7 days after its last sign of life, once no agent is connected (D1444), with its distributed
+runs, their fleet reports and its directory:
+
+- An agent that joins, leaves, answers or sends a heartbeat, a new command, a new distributed run, a change of one and a
+  new run token are signs of life. A scheduled start counts as one at its own time, unless its distributed run has ended.
+  Reading or exporting the run is none, but the first read or a restart after a scheduled start carries that start out.
+- The time is stored with the run, so a restart does not set it back. A server clock that is wrong by days misleads it.
+- The server looks once a minute, and for the first time a minute after its start, when the agents are back.
+- A run whose distributed runs are all recorded as ended is not one of these, also when its file could not be written yet.
+- `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS=0` keeps these runs too.
 
 When the service stops answering, confirm whether it ran out of memory before changing code: look for
 `Reached heap limit` or `JavaScript heap out of memory` in its log, and read the `snapshot.flush` lines. A flush of

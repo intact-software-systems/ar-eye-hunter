@@ -6,7 +6,8 @@ test('park the swimmer in the 3D lake, cancel a drag and confirm only the chosen
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -55,7 +56,8 @@ test('try a dive before committing and undo just the newly released fish from sh
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -79,7 +81,7 @@ test('try a dive before committing and undo just the newly released fish from sh
 
 test('keep dive and confirmation within reach while rotating the placement preview', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, name).click();
     }
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
@@ -104,7 +106,7 @@ test('keep dive and confirmation within reach while rotating the placement previ
 
 test('leave the dry original alone when cancelling or accepting an editable pond', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Make a pond']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Make a pond']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/Preview · My pond ·/)).toBeVisible();

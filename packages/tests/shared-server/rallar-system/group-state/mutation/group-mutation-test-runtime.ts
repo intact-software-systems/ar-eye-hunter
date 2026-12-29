@@ -200,6 +200,7 @@ export function createGroupAuthorityRead(
         activeMemberPrincipalIds: options.activeMemberPrincipalIds ??
             (options.actorIsMember === false ? [] : [actorPrincipalId]),
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         plannedLayoutRow: null,

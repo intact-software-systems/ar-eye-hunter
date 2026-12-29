@@ -9,7 +9,8 @@ import {
 
 test('animate a whole fish without selecting blocks, undo and place it', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
@@ -31,7 +32,8 @@ test('animate a whole fish without selecting blocks, undo and place it', async (
 
 test('pick a pivot on the fish and start when approached', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
@@ -53,7 +55,8 @@ test('pick a pivot on the fish and start when approached', async ({ page }) => {
 
 test('discard then keep a drag as a single undoable animation', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
@@ -88,7 +91,8 @@ test('discard then keep a drag as a single undoable animation', async ({ page })
 
 test('draw and correct a route on the landscape before enabling Move', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
@@ -122,7 +126,8 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
 
 test('leaving the workshop drops the recording surface without affecting the draft', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
@@ -140,7 +145,7 @@ test('leaving the workshop drops the recording surface without affecting the dra
 
 test('preview Bob, Swing and Spin privately, then keep a single editable motion', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const picker = page.getByRole('dialog', { name: 'Bring to life' });
@@ -199,7 +204,7 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
 
 test('try a different motion in landscape and return to Swim without replacing a saved track', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Animate', 'Swing', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Animate', 'Swing', 'Bring to life']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
@@ -216,7 +221,8 @@ test('try a different motion in landscape and return to Swim without replacing a
 
 test('preview a walking recipe, cancel safely, then keep both movement and animation in one undo', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     async function walk() {
         await button(page, 'Bring to life').click();
@@ -256,7 +262,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
 
 test('choose a compatible recipe and keep the swim range through release', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'More recipes']) {
         await button(page, name).click();
     }
     const list = page.getByLabel('Motion recipe', { exact: true });
@@ -287,7 +293,8 @@ test('choose a compatible recipe and keep the swim range through release', async
 
 test('save a custom recipe, export, preview and reuse a copy without changing the draft', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const open = async () => {
         await button(page, 'Bring to life').click();
@@ -333,7 +340,7 @@ test('save a custom recipe, export, preview and reuse a copy without changing th
 
 test('board a platform from the workshop and step off without vehicle pedals', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'More recipes']) {
         await button(page, name).click();
     }
     await page.getByLabel('Motion recipe', { exact: true }).selectOption('Moving platform');
@@ -365,7 +372,18 @@ test('board a platform from the workshop and step off without vehicle pedals', a
 
 test('show the trout a route, step through it and change just one stop', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools', 'Animate', 'Draw path']) {
+    for (
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Place in world',
+            'Place',
+            'Build tools',
+            'Animate',
+            'Draw path'
+        ]
+    ) {
         await button(page, name).click();
     }
     const surface = page.getByLabel('Motion surface');

@@ -18,7 +18,7 @@ async function reopenFoldedShape(page: Page) {
 
 test('Continue restores the open Shape tray after cancelling a touch preview', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const touch = button(page, 'Shape by touch');
@@ -40,7 +40,7 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
 
 test('Continue keeps the selected panel and tray size only for the current workshop visit', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Expand tools', 'Home screen', 'Continue']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Expand tools', 'Home screen', 'Continue']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Abilities')).toBeVisible({ timeout: 3000 });
@@ -52,7 +52,7 @@ test('Continue keeps the selected panel and tray size only for the current works
 
 test('opening the recent project starts with a folded tray', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Home screen']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Home screen']) {
         await button(page, name).click();
     }
     const reset = button(page, 'Open Fjordfall');

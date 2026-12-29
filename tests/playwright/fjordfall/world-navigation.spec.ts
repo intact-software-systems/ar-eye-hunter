@@ -5,7 +5,7 @@ import { button, picture } from './studio-controls.ts';
 test('Worlds and Design keep the selected list and design through both Back actions', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Home screen', 'Choose world']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Home screen', 'Choose world']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Worlds')).toBeInViewport({ ratio: 1, timeout: 1500 });

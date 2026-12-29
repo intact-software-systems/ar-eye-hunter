@@ -169,7 +169,7 @@ test('compare crisp and smooth enamel at dusk on Low and reopen both choices', a
     await button(page, 'Settings').click();
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Paint', 'Try finishes']) {
         await button(page, step).click();
     }
     const materials = page.getByLabel('Material finish');
@@ -205,7 +205,7 @@ test('compare crisp and smooth enamel at dusk on Low and reopen both choices', a
 
 test('shiny materials leave the dark outline and small eye untouched on a trout', async ({ page }) => {
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Paint', 'Try finishes']) {
         await button(page, step).click();
     }
     const material = page.getByLabel('Material finish');

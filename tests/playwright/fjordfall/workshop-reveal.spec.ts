@@ -4,7 +4,8 @@ import { button } from './studio-controls.ts';
 
 test('Make 3D starts with the workshop backdrop even on the first frame', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await page.evaluate(() => {
         // Read the first rendered sky before another draw or browser compositing discards it.
         const clear = WebGL2RenderingContext.prototype.clear;
@@ -45,7 +46,7 @@ test('Make 3D starts with the workshop backdrop even on the first frame', async 
 
 test('add Drive after keeping Fly and preview swimming without replacing either', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Fly', 'Keep for later', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly', 'Keep for later', 'Bring to life']) {
         await button(page, name).click();
     }
     const picker = page.getByRole('dialog', { name: 'Bring to life' });

@@ -1116,7 +1116,13 @@ publication succeed. The event's `data` is the event itself:
   call returns and guarded projection/publication succeeds. Disposed ingress, a
   value that never decodes, or a thrown business path can emit none; disabled or
   failed diagnostics can also lose this event. Its absence does not establish an
-  admission outcome. A retained data admission's replay states one more event
+  admission outcome. At a WS client an RTC signal is a direct message: it is
+  handed on in the socket's turn and never stored (D1424). It reads `committed` /
+  `admitted` all the same, a copy reads `not-handled` / `duplicate`, and one past
+  the bound of what may be in flight reads `rejected` / `overloaded`. It has no
+  claim, so no `claim-settled` follows; its `consumer-invocation` reads
+  `returned`, also when the page holds the signal for a peer it does not take
+  yet, or `threw`. A retained data admission's replay states one more event
   per replay that reaches a verdict, under the same `msgId`, trace, carrier
   and runtime `workerId` (never `…/volatile`):
   - the acceptance its commit reached, mapped as an ingress's is;

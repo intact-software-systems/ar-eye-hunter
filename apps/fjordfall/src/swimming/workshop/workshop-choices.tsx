@@ -7,6 +7,7 @@ import {
 import { currentMovements } from '../../abilities/movement-power.ts';
 import { RecipeEditor } from '../../abilities/recipes/recipe-editor.tsx';
 import { LifeStage } from '../../controls/tricks/trick-stage.tsx';
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
 import { MovementSpeed } from '../../world/build/physical-properties.tsx';
 import type { FjordWorld } from '../../world/fjord-world.ts';
@@ -156,6 +157,7 @@ export function Awakening(
 
 export function WorkshopPreview(
     {
+        source,
         quick,
         trial,
         previewWorld,
@@ -175,6 +177,13 @@ export function WorkshopPreview(
         & { readonly replay?: () => void; }
 ) {
     const swimming = step !== 0 || !!finEdit;
+    if (!swimming && studio.snapshot().archiving) {
+        return (
+            <div className="swim-window saving-drawing">
+                <Thumbnail item={source} fit />
+            </div>
+        );
+    }
     if (!previewWorld) {
         return swimming && issue
             ? <p role="alert">{issue}</p>

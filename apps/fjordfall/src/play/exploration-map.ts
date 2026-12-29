@@ -139,9 +139,13 @@ export function landmarks(world: FjordWorld, poses: readonly Location[], feature
 
 const directions = ['Ahead', 'Ahead right', 'Right', 'Behind right', 'Behind', 'Behind left', 'Left', 'Ahead left'];
 
+interface NavigationTarget extends Waypoint {
+    readonly swamNearby?: boolean;
+}
+
 interface Navigate {
     readonly from: Bearing;
-    readonly target: Waypoint;
+    readonly target: NavigationTarget;
     readonly poses: readonly Location[];
     readonly view?: SwimmerView | 'Fly';
 }
@@ -161,10 +165,14 @@ export function navigate({ from, target, poses, view }: Navigate) {
     if (distance <= 1.5) {
         return label + (vertical || 'Arrived');
     }
-    const nearby = !target.object && canSwimNearby(view) && withinSwimReach(from, target) ? 'Nearby · ' : '';
+    const nearby = !target.object && canSwimNearby(view) && withinSwimReach(from, target);
+    if (nearby && target.swamNearby) {
+        return label + 'Arrived nearby · ' + Math.round(distance) + ' m';
+    }
     const angle = Math.atan2(dx, -dz) + from.yaw;
     const sector = Math.round(angle * 4 / Math.PI);
-    return label + nearby + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m' +
+    return label + (nearby ? 'Nearby · ' : '') + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) +
+        ' m' +
         (vertical ? ' · ' + vertical : '');
 }
 export interface MapSnapshot {
@@ -173,7 +181,7 @@ export interface MapSnapshot {
 }
 export class Navigation {
     spawn: GroundPoint = SPAWN;
-    target?: Waypoint;
+    target?: NavigationTarget;
     private here?: Bearing;
     private poses: PlayFrame['poses'] = [];
     private showShellBank = false;

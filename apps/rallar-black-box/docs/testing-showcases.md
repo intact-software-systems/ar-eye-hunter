@@ -554,7 +554,7 @@ For large runs, the important design rules are:
 - use stable run IDs and agent IDs
 - require run tokens
 - restrict allowed command kinds
-- restrict HTTP and WebSocket destinations
+- build the page with the servers its commands may use
 - keep command IDs deterministic
 - emit periodic stats
 - upload or retain final reports
