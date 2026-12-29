@@ -41,7 +41,7 @@ export class SpatialView {
     private readonly ray = new THREE.Raycaster();
     private yaw = -.32;
     private pitch = .18;
-    private span = GRID_SIZE;
+    private readonly fittedSize = new THREE.Vector3();
     private aspect = 1;
     private zoom = 1;
 
@@ -51,14 +51,10 @@ export class SpatialView {
             -(volume.minRow + volume.maxRow) / 2,
             (volume.minZ + volume.maxZ) / 2
         );
-        this.span = Math.max(
-            18,
-            1.75 *
-                Math.max(
-                    volume.maxX - volume.minX + 1,
-                    volume.maxRow - volume.minRow + 1,
-                    volume.maxZ - volume.minZ + 1
-                )
+        this.fittedSize.set(
+            volume.maxX - volume.minX + 1,
+            volume.maxRow - volume.minRow + 1,
+            volume.maxZ - volume.minZ + 1
         );
         this.zoom = 1;
         this.update();
@@ -76,17 +72,27 @@ export class SpatialView {
         this.update();
     }
 
+    private drawingSpan() {
+        const { x, y, z } = this.fittedSize;
+        const widthScale = Math.max(1, this.aspect);
+        const span = Math.max(18, 1.75 * Math.max(x / widthScale, y, z));
+        // As the long axis turns upright, restore up to the original square framing.
+        const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+        const height = Math.abs(up.x) * x + Math.abs(up.y) * y + Math.abs(up.z) * z;
+        return Math.max(span, Math.min(1.75 * x, 1.25 * height));
+    }
+
     private update() {
         const camera = this.camera;
-        const half = this.span / (2 * this.zoom);
+        camera.position.setFromSphericalCoords(150, Math.PI / 2 - this.pitch, this.yaw).add(this.centre);
+        camera.lookAt(this.centre);
+        camera.updateMatrixWorld();
+        const half = this.drawingSpan() / (2 * this.zoom);
         camera.right = half * Math.max(1, this.aspect);
         camera.left = -camera.right;
         camera.top = half * Math.max(1, 1 / this.aspect);
         camera.bottom = -camera.top;
-        camera.position.setFromSphericalCoords(150, Math.PI / 2 - this.pitch, this.yaw).add(this.centre);
-        camera.lookAt(this.centre);
         camera.updateProjectionMatrix();
-        camera.updateMatrixWorld();
     }
 
     private aim(point: CanvasPoint) {

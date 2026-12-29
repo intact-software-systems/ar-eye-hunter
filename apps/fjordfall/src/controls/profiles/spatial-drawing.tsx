@@ -68,7 +68,7 @@ function nextAction(mode: DrawingSession['mode'], count: number) {
     }
     const width = mode === 'Pencil' ? 'thin' : 'thick';
     if (!count) {
-        return 'Drag from the model to draw a ' + width + ' line. Choose Turn to rotate.';
+        return 'Drag for a ' + width + ' line. Choose Turn to rotate. Grid in Shape → Edit details.';
     }
     const total = count === 1 ? '1 stroke' : count + ' strokes';
     return total + ' · Apply to keep. Drag to add a ' + width + ' line.';

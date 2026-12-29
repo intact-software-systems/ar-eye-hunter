@@ -121,6 +121,7 @@ test('keep the next action visible while changing colour and undoing strokes', a
     const status = dialog.getByRole('status');
     await expect(status).toContainText('thin');
     await expect(status).toContainText('Choose Turn', { timeout: 1500 });
+    await expect(status).toContainText('Grid in Shape → Edit details', { timeout: 1500 });
     for (const [width, height] of [[320, 568], [480, 320], [568, 320], [844, 390], [820, 1180], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Cancel', 'Undo', 'Redo', 'Apply', 'Fit', 'Pencil', 'Brush', 'Turn']) {
@@ -186,4 +187,44 @@ test('turn the model over and draw on the back without losing the front stroke',
     const additions = Object.entries(overrides);
     expect(additions.some(([key, ink]) => ink === 2 && Number(key) < 4096)).toBe(true);
     expect(additions.some(([key, ink]) => ink === 4 && Number(key) >= (depth - 1) * 4096)).toBe(true);
+});
+
+test('fit a wide starter across a landscape phone with room to draw', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Draw in 3D']) {
+        await button(page, name).click();
+    }
+    const canvas = page.getByLabel('3D drawing canvas');
+    async function fishWidth() {
+        const frame = await canvas.screenshot({ scale: 'css' });
+        return page.evaluate(async (image) => {
+            const fish = new Image();
+            fish.src = 'data:image/png;base64,' + image;
+            await fish.decode();
+            const buffer = document.createElement('canvas');
+            buffer.width = fish.width;
+            buffer.height = fish.height;
+            const context = buffer.getContext('2d')!;
+            context.drawImage(fish, 0, 0);
+            const { data } = context.getImageData(0, 0, fish.width, fish.height);
+            let left = fish.width;
+            let right = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] > 150 && data[i + 2] < 100) {
+                    const x = (i / 4) % fish.width;
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                }
+            }
+            return right - left;
+        }, frame.toString('base64'));
+    }
+    await picture(page, 'landscape-fish');
+    const initial = await fishWidth();
+    expect(initial).toBeGreaterThan(230);
+    await canvas.press('-');
+    expect(await fishWidth()).toBeLessThan(initial);
+    await button(page, 'Fit').click();
+    expect(await fishWidth()).toEqual(initial);
 });
