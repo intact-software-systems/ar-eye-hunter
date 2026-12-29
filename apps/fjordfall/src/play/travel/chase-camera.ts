@@ -51,8 +51,8 @@ export function chaseCamera(player: Participant, space: PlaySpace, walkingDistan
         continuous: false,
         subject: player.driver,
         objects: space.objects,
-        terrain: undefined
-    }, space.terrain);
+        terrain: player.driver ? space.terrain : undefined
+    });
     // Centre walkers for full-width gestures. Vehicles need room to see the road ahead.
     const aim = !player.driver || yaw !== desired ? yaw : profile ? yaw - profile * .08 : player.yaw + shoulder / 2;
     if (!offset) {

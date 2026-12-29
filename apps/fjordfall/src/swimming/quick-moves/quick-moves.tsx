@@ -65,34 +65,47 @@ interface DestinationMovesProps {
 }
 
 function DestinationMoves({ moves, suggested, locked, launch }: DestinationMovesProps) {
-    const description = useId();
     const location = useId();
+    const reasonId = useId();
+    const wingsId = useId();
+    const sizeId = useId();
     const [{ world, destination, reason }] = moves;
-    const wings = moves.some((offer) => offer.move === 'Fly' && offer.model.travelDesign?.wings);
-    const size = moves.find((offer) => offer.move === 'Swim')?.swimSize;
+    const swim = moves.find((offer) => offer.move === 'Swim');
+    const flight = moves.find((offer) => offer.move === 'Fly' && offer.model.travelDesign?.wings);
+    const fresh = typeof destination === 'string';
+    const ordered = swim ? [swim, ...moves.filter((offer) => offer !== swim)] : moves;
     return (
         <div className="destination-moves">
-            <small id={description}>
-                {reason}
+            <small>
+                <span id={reasonId}>{reason}</span>
                 <span id={location}>
-                    Editable copy in {typeof destination === 'string' && 'a new world · '}
+                    Automatically place an editable copy in {fresh && 'a new world · '}
                     <strong>{world.name}</strong>
                 </span>
-                {wings && ' · Fly with removable wings'}
-                {size && ' · Swim at ' + size}
             </small>
-            {moves.map((offer) => (
-                <button
-                    key={offer.move}
-                    className={offer === suggested ? 'primary' : undefined}
-                    aria-describedby={offer.move === 'Step ashore' ? location : description}
-                    disabled={locked}
-                    onClick={() => launch(offer)}
-                >
-                    <MoveIcon move={offer.move} />
-                    {typeof destination === 'string' ? offer.move + ' in new ' + world.name : offer.move + ' now'}
-                </button>
-            ))}
+            {ordered.map((offer) => {
+                const label = fresh ? offer.move + ' in new ' + world.name : offer.move + ' now';
+                const details = [
+                    offer.move !== 'Step ashore' && reasonId,
+                    location,
+                    offer === flight && wingsId,
+                    offer.swimSize && sizeId
+                ];
+                return (
+                    <button
+                        key={offer.move}
+                        className={offer === suggested ? 'primary' : undefined}
+                        aria-describedby={details.filter(Boolean).join(' ')}
+                        disabled={locked}
+                        onClick={() => launch(offer)}
+                    >
+                        <MoveIcon move={offer.move} />
+                        <span>{label}</span>
+                    </button>
+                );
+            })}
+            {flight && <small id={wingsId}>Fly includes removable wings.</small>}
+            {swim?.swimSize && <small id={sizeId}>Swim at {swim.swimSize}.</small>}
         </div>
     );
 }

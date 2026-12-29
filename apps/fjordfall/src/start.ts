@@ -11,7 +11,8 @@ async function prepareOfflinePlay(workers: ServiceWorkerContainer) {
         let finished = false;
         function finish() {
             finished = true;
-            clearTimeout(deadline);
+            clearTimeout(registrationDeadline);
+            clearTimeout(installDeadline);
             workers.removeEventListener('controllerchange', finish);
             worker?.removeEventListener('statechange', check);
             resolve();
@@ -21,12 +22,16 @@ async function prepareOfflinePlay(workers: ServiceWorkerContainer) {
                 finish();
             }
         }
-        const deadline = window.setTimeout(finish, 8000);
+        // Reserve time to load the game online if the worker script stalls.
+        // Once registered, let the installer finish within the original total budget.
+        const registrationDeadline = window.setTimeout(finish, 3000);
+        const installDeadline = window.setTimeout(finish, 8000);
         workers.addEventListener('controllerchange', finish);
         registration.then((result) => {
             if (finished) {
                 return;
             }
+            clearTimeout(registrationDeadline);
             worker = result?.installing ?? result?.active ?? null;
             worker?.addEventListener('statechange', check);
             check();

@@ -9,7 +9,10 @@ import {
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON } from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
+import {
+    RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON,
+    RTC_ROOM_NAMED_LAYOUT_AWAITED_REASON
+} from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
 import { setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { advanceUntil, drainUntil } from '../../shared/advance-until.ts';
@@ -37,7 +40,7 @@ import {
     LATER,
     LAYOUT_DELAY_MS,
     openPage,
-    openPageThatMissedTheReplacement,
+    openPageAwaitingTheChain,
     readAcceptedLayoutRevision,
     readNackedMsgIds,
     readResourceId,
@@ -70,7 +73,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is handed to the app once and forwarded to the page behind once the replacing layout is there', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
 
         await receiveBeforeLayout(page, frame!, 'b');
         const admissionsBeforeLayout = page.readAdmissionReasons(frame!);
@@ -83,9 +86,20 @@ describe('a frame that reaches a page between two room layouts', () => {
         ).toEqual({ delivered: 1, forwarded: 1 });
     });
 
+    it('is handed over and forwarded once the room is read, before the replacing layout, when the page holds its neighbour', async () => {
+        const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
+        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+        page.server.state = createServerRoom(CURRENT, REPLACING);
+
+        await receiveBeforeLayout(page, frame!, 'b');
+
+        expect(readAcceptedLayoutRevision()).toEqual(HELD);
+        expect({ delivered: readCopies(page.delivered, frame!), forwarded: readCopies(page.readSent('d'), frame!) }).toEqual({ delivered: 1, forwarded: 1 });
+    });
+
     it('is let in, one of a latest-wins track, before every newer one that arrives while the frames that waited are judged', async () => {
         const frames = await createRelayedFrames('b', Array.from({ length: STEADY_FRAMES }, (_, index) => createTrackFrame(index + 1)));
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
         page.server.state = { ...page.server.state, isLayoutReadable: false };
         const waited = frames.slice(0, 40);
         waited.forEach((frame) => page.startReceive(frame, 'b'));
@@ -103,8 +117,8 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is stated as expired when it expires while it waits for its turn', async () => {
         const waited = await createRelayedFrames('b', Array.from({ length: 40 }, (_, index) => createFrame(`frame-${index}`)));
+        const page = await openPageAwaitingTheChain();
         const [expiring] = await createRelayedFrames('b', [createFrame('expiring', { ttlMs: LAYOUT_DELAY_MS })]);
-        const page = await openPageThatMissedTheReplacement();
         page.server.state = { ...page.server.state, isLayoutReadable: false };
         waited.forEach((frame) => page.startReceive(frame, 'b'));
         await drainUntil(() => waited.every((frame) => page.readAdmissionReasons(frame).length > 0));
@@ -121,8 +135,8 @@ describe('a frame that reaches a page between two room layouts', () => {
     it('is judged by the room as it is at its turn when its sender leaves between two turns', async () => {
         const frames = Array.from({ length: 40 }, (_, index) => createFrame(`frame-${index}`));
         const copies = await createRelayedFrames('b', frames);
-        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
-        page.server.state = { ...page.server.state, snapshot: createRoom(CURRENT, REPLACING), isLayoutReadable: false };
+        const page = await openPageAwaitingTheChain();
+        page.server.state = { ...page.server.state, isLayoutReadable: false };
         copies.forEach((copy) => page.startReceive(copy, 'b'));
         await drainUntil(() => frames.every((frame) => page.readAdmissionReasons(frame).length > 0));
         const readAdmitted = (): readonly ALMessage[] => frames.filter((frame) => page.readAdmissionReasons(frame).includes('admitted'));
@@ -144,7 +158,7 @@ describe('a frame that reaches a page between two room layouts', () => {
         const receipted = createReceiptedFrame();
         const frames = [...Array.from({ length: 49 }, (_, index) => createFrame(`frame-${index}`)), receipted];
         const copies = await createRelayedFrames('b', frames);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
         page.server.state = { ...page.server.state, isLayoutReadable: false };
         const waited = copies.slice(0, 40);
         waited.forEach((copy) => page.startReceive(copy, 'b'));
@@ -167,8 +181,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is forwarded once to a neighbour whose channel opens only after the replacing layout is there', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b'] });
-        page.server.state = createServerRoom(CURRENT, REPLACING);
+        const page = await openPageAwaitingTheChain(['b']);
 
         await receiveBeforeLayout(page, frame!, 'b');
         await receiveReplacingLayout(page);
@@ -180,7 +193,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is handed to the app once when its neighbour sends further copies before and after the layout', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
 
         await receiveBeforeLayout(page, frame!, 'b');
         page.startReceive(frame!, 'b');
@@ -193,7 +206,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is confirmed only once the app has it when its neighbour sends a further copy while the first one waits', async () => {
         const [frame] = await createRelayedFrames('b', [createReceiptedFrame()]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
         const readReceipts = (sent: readonly ALMessage[]): readonly ALMessage[] => sent.filter((message) => parseALControlMessage(message)?.type === 'ack');
 
         await receiveBeforeLayout(page, frame!, 'b');
@@ -207,11 +220,11 @@ describe('a frame that reaches a page between two room layouts', () => {
     });
 
     it('is not handed over late when it expired before the layout arrived', async () => {
+        const page = await openPageAwaitingTheChain();
         const [expiring, next] = await createRelayedFrames('b', [
             createFrame('frame-130', { ttlMs: LAYOUT_DELAY_MS }),
             createFrame('frame-131')
         ]);
-        const page = await openPageThatMissedTheReplacement();
         page.server.state = { ...page.server.state, isLayoutReadable: false };
 
         await receiveBeforeLayout(page, expiring!, 'b');
@@ -244,23 +257,23 @@ describe('a frame that reaches a page between two room layouts', () => {
         await settle();
 
         expect(page.readAdmissionReasons(stranger!)).toEqual([
-            'not-yet-in-sync: Awaiting server room relay authority',
-            'not-yet-in-sync: Awaiting server room relay authority',
+            `not-yet-in-sync: ${RTC_ROOM_NAMED_LAYOUT_AWAITED_REASON}`,
+            `not-yet-in-sync: ${RTC_ROOM_NAMED_LAYOUT_AWAITED_REASON}`,
             'unauthorized'
         ]);
         expect(page.delivered.map(readResourceId)).toEqual(['frame-131']);
         expect(page.readSent('d').map(readResourceId)).toEqual(['frame-131']);
     });
 
-    it('is handed over and forwarded over the replaced layout when a newer layout than the named one arrives', async () => {
-        const [fromReplaced] = await createRelayedFrames('b', [createFrame('frame-140')]);
+    it('is handed over and forwarded over the held layout when a newer layout than the named one arrives', async () => {
+        const [fromHeld] = await createRelayedFrames('b', [createFrame('frame-140')]);
         const [fromNew] = await createRelayedFrames('g', [createFrame('frame-141')]);
         const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
         page.server.state = { ...createServerRoom(CURRENT, REPLACING), isLayoutReadable: false };
         await receiveRoom(page);
-        expect(readAcceptedLayoutRevision()).toBeUndefined();
+        expect(readAcceptedLayoutRevision()).toEqual(HELD);
 
-        page.startReceive(fromReplaced!, 'b');
+        page.startReceive(fromHeld!, 'b');
         const byGAlone = createLayout(LATER, { a: ['b', 'g'], b: ['a', 'd'], d: ['b'], g: ['a', 'y'], y: ['g'] });
         await page.receiveLayout(byGAlone);
         await settle();
@@ -284,7 +297,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is not handed over when its sender left the room before the layout arrived', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
         page.server.state = { ...page.server.state, isLayoutReadable: false };
 
         await receiveBeforeLayout(page, frame!, 'b');
@@ -299,7 +312,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is judged again when the room changes and at no other time, each frame NACKed at each refusal and all read for once', async () => {
         const frames = await createRelayedFrames('b', ['1', '2', '3', '4', '5'].map((id) => createFrame(id)));
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
         const roomRead = Promise.withResolvers<void>();
         page.server.state = { ...page.server.state, roomReadAnswered: roomRead.promise };
 
@@ -327,8 +340,7 @@ describe('a frame that reaches a page between two room layouts', () => {
         ]
     )('is neither judged again nor NACKed again while $change', async ({ changeRoom }) => {
         const frames = await createRelayedFrames('b', ['1', '2', '3'].map((id) => createFrame(id)));
-        const page = await openPageThatMissedTheReplacement();
-        await receiveRoom(page);
+        const page = await openPageAwaitingTheChain();
         for (const frame of frames) {
             await receiveBeforeLayout(page, frame, 'b');
         }
@@ -348,8 +360,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('has the room read once when the page lacks the layout alone, and waits on when the read does not bring it', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPageThatMissedTheReplacement();
-        await receiveRoom(page);
+        const page = await openPageAwaitingTheChain();
 
         await receiveBeforeLayout(page, frame!, 'b');
         await receiveReplacingLayout(page);
@@ -364,9 +375,9 @@ describe('a frame that reaches a page between two room layouts', () => {
         // The relay's own receipt schedule sends the frame again about every two seconds until it hears an ACK.
         { gapMs: 3_000, copies: 2 }
     ])('is acknowledged and sent no more after a gap of $gapMs ms when its relay awaits a receipt', async ({ gapMs, copies }) => {
+        const page = await openPageAwaitingTheChain();
         const relay = await createRelayHolding('b', [createReceiptedFrame()]);
         const [frame] = await relay.readSent('y');
-        const page = await openPageThatMissedTheReplacement();
         const exchange = { page, relay, carried: { toPage: 0, toRelay: 0 } };
 
         await exchangeWithRelay(exchange, gapMs);
@@ -452,7 +463,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('keeps the order of its ordered lane, with the frames that arrive after the layout behind those that waited', async () => {
         const frames = await createRelayedFrames('b', [1, 2, 3, 4].map((seq) => createOrderedFrame(seq)));
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
 
         frames.slice(0, 3).forEach((frame) => page.startReceive(frame, 'b'));
         await settle();
@@ -467,7 +478,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is not handed over once its neighbour\'s connection ended', async () => {
         const [frame] = await createRelayedFrames('b', [createFrame('frame-130')]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
 
         await receiveBeforeLayout(page, frame!, 'b');
         page.removePeer('b');
@@ -480,7 +491,7 @@ describe('a frame that reaches a page between two room layouts', () => {
 
     it('is never handed over after a newer frame of its latest-wins track', async () => {
         const [older, newer] = await createRelayedFrames('b', [createTrackFrame(1), createTrackFrame(2)]);
-        const page = await openPageThatMissedTheReplacement();
+        const page = await openPageAwaitingTheChain();
 
         await receiveBeforeLayout(page, older!, 'b');
         await vi.advanceTimersByTimeAsync(LAYOUT_DELAY_MS);

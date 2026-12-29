@@ -63,7 +63,15 @@ Switching projects or reloading ends that run. In **Play → Design**,
 **Back to worlds** keeps your design until you close the chooser.
 
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
-to open a canvas. Tap a recent project or **Continue** to resume.
+to open a canvas. **Continue** reopens the world and task shown on the card.
+**Workshop** reopens your unfinished 3D creation.
+**Place preview** lets you finish placing a new creation. **Move preview**
+lets you finish moving an existing one.
+
+Recent projects open other worlds. A shortcut for your current world appears
+when it gives you a different choice. **Fold tools** opens the workshop with
+its tray closed. **Play here** visits your world while your drawing waits.
+**Play from start** starts a fresh visit. To keep steering, use **Continue**.
 Tap **Home** in the upper left of Draw, Create, Build or Play to return to the opening screen.
 In a shared room, you can save a copy or cancel before leaving. **Worlds → Home** also works in a solo editor.
 You can open [the editor directly](http://localhost:5181/#studio).
@@ -331,7 +339,7 @@ size, then choose **Place**. Your unfinished drawing stays in Draw.
 
 - Choose **Boathouse**. After placing it, try **Edit creation** and
   **Pixel patterns** to paint the walls mint.
-- Draw a sign. Choose **Make 3D** and **Place in world**. Try **50%**
+- Draw a sign. Choose **Make 3D** and **Place preview**. Try **50%**
   for a small boot on the doors.
   Open **Snap to creation**, pick the boathouse and choose **Front**,
   **Preview snap** and **Attach & place**. You can undo the attachment
@@ -370,7 +378,7 @@ In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Fly n
 
 - **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
-- Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Animate** to refine keyframes, triggers or the pivot, then **Place in world**.
+- Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Animate** to refine keyframes, triggers or the pivot, then **Place preview**.
 
 Open **Abilities** and choose an ability to see its settings. Choose **Watch demo** to see the selected ability on your own model. You can pause, replay and close the demo. It runs on a temporary course without your other abilities or advanced rules. It never saves the demonstration.
 
@@ -669,7 +677,7 @@ Files contain the name and recipe settings only. Pick a new destination when reu
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer.
 
 1. In a solo world, draw straight on the paper or choose **Try the trout**. To trace a shape, open **Ideas**, pick a starter and choose **Trace this**. The tracing guide stays off the saved grid.
-2. Choose **Make 3D**. In **Shape**, adjust **Depth** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and Round tapers the edges. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets.
+2. Choose **Make 3D**. In **Shape**, adjust **Thickness** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and **Round edges** tapers it gradually. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. When available, **Try round body** previews a rounder shape for the whole drawing. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets.
    - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
    - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Actions**.
    - **Try suggested parts** previews a tail, a dorsal fin and an eye when the drawing has those features. Choose which to keep. The tail and fin have editable animation clips. The eye is a separate part. If no tail is clear, **Shape the copy** keeps whole-body motion.
@@ -893,17 +901,17 @@ Where a single pixel can close a gap, try **Preview join** and decide
 whether to **Use joined shape**. If changing the body could lose existing
 edits, you can still turn a preview copy and return to your creation.
 
-In a new solo draft, **Bring to life** opens the motion picker. **Place in world**
-puts a still creation straight into placement. Both stay visible while you
+In a new solo draft, **Bring to life** opens the motion picker. **Place preview**
+shows your creation in the named world with its current movement. Both stay visible while you
 scroll through tools. Tap the title to rename your creation. Open a category
 when you want to make a change.
 
-| Choose      | Try                                                              |
-| ----------- | ---------------------------------------------------------------- |
-| **Shape**   | Adjust depth, choose a shape, sculpt or edit six views.          |
-| **Paint**   | Brush colour onto the model, mix magic paint or apply a pattern. |
-| **Parts**   | Select moving parts or combine drawings.                         |
-| **Actions** | Try abilities, animate the drawing or make music.                |
+| Choose     | Try                                                              |
+| ---------- | ---------------------------------------------------------------- |
+| **Shape**  | Adjust depth, choose a shape, sculpt or edit six views.          |
+| **Paint**  | Brush colour onto the model, mix magic paint or apply a pattern. |
+| **Parts**  | Select moving parts or combine drawings.                         |
+| **Powers** | Try abilities, animate the drawing or make music.                |
 
 On a phone, tools sit below the model in portrait and beside it in landscape.
 **Hide tools** gives the model more room. Tap a category to open its tools
@@ -912,9 +920,9 @@ Tap **?** for a tip about the current tool. Dismiss the tip to browse the
 illustrated Field Guide or try a challenge. Follow the highlighted button
 named in the strip. You can dismiss the strip and keep working.
 
-Earlier workshop pictures show **Life** where the editor now says **Actions**.
+Earlier workshop pictures show **Life** where the editor now says **Powers**.
 
-During placement, **Place** and **Cancel** stay in reach even when you hide the tools. If **Place** is disabled, check the message above the buttons and move your creation. Choose **Show tools** to try a different spot or edit the coordinates.
+During placement, **Powers** shows the current movement. **Stay** means the creation stays still. Choose **Powers** to change it. **Place here** adds the creation and **Move here** changes its home. **Cancel** discards the preview. If placement is disabled, check the message and move your creation. Open **More tools → Advanced** to edit coordinates. In shared worlds, use **Place in world** and then **Place**.
 
 Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
@@ -986,7 +994,7 @@ slice. **Across** lets you bend sideways. The mint preview shows additions.
 **Apply** keeps them in the anchor colour. A new stroke replaces the
 proposal. **Clear** lets you try again. **Undo** removes an applied stroke.
 
-Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **View**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
+Choose **Place preview**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **View**. Red marks a placement conflict. **Place here** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
 **Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.
 
@@ -1004,7 +1012,7 @@ Tap the lake or focus the map and use the arrow keys. Hold Shift to move ten met
 
 Move the preview with the arrows or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need four metres of open water ahead. **Undo placement** restores the last position and direction. Choose **Set sail** to start aboard or **Place in world** to keep editing the world. The original drawing stays in its project.
 
-During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place** applies the changes in one undo step. Worlds saved before sizing use 100%.
+During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place here** or **Move here** applies the changes in one undo step. Worlds saved before sizing use 100%.
 
 In Build, select a creation or group and choose **Repeat**. Drag a **Line** or tap its two ends. **Paint** follows a drag or a series of taps. **Scatter** spreads copies around a tapped centre. Choose the spacing, use **Shuffle** for another arrangement, or expand **Place by coordinates** to type X and Z. The arrows move the preview one metre. Blocked positions are skipped. Check the count before placing. **Cancel** leaves the world unchanged, and one **Undo** removes a confirmed batch. Each world holds up to 64 creations, counting group members individually.
 
@@ -1016,8 +1024,8 @@ The previews show what each ability does. They stay still when your device
 requests reduced motion.
 
 For example, search for **fox** and choose **Start companion**. Edit the
-drawing, choose **Make 3D → Actions → Abilities → Follow → Keep ability**, then
-**Place in world → Place**. The challenge counts once the fox with Follow
+drawing, choose **Make 3D → Powers → Abilities → Follow → Keep ability**, then
+**Place preview → Place here**. The challenge counts once the fox with Follow
 is saved on this device. Enter the world and walk away to see it follow you.
 
 ### Practise in a new world
@@ -1054,7 +1062,7 @@ A local draft stays with its world on this device. Export includes placed creati
 
 ## Try the crossing
 
-Draw a shape or choose **Try the trout**, then **Make 3D → Place in world → Place → Drive → Try Drive → Keep ability**.
+Draw a shape or choose **Try the trout**, then **Make 3D → Place preview → Place here → Build tools → Drive → Try Drive → Keep ability**.
 Use **Draw** beside the object list for each new shape. Place a solid gate at X 0, Z 4
 and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the switch. In **Abilities → Advanced rules**, add a rule for **I touch this creation**, choose **Open**, pick the gate from the map or list, then confirm and save.
 **Enter world**, press E and drive forward. H honks and F lights up. Use WASD and

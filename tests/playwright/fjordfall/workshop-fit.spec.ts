@@ -23,6 +23,23 @@ async function fits(control: Locator) {
     expect.soft(size, control.toString()).toEqual({ touchable: true, readable: true, reachable: true });
 }
 
+function visibleLines(element: Element) {
+    const range = document.createRange();
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let lineCount = 0;
+    while (text.nextNode()) {
+        range.selectNodeContents(text.currentNode);
+        for (const rect of range.getClientRects()) {
+            const bottom = document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2);
+            if (!element.contains(bottom)) {
+                return -1;
+            }
+            lineCount++;
+        }
+    }
+    return lineCount;
+}
+
 for (const width of [480, 568]) {
     test('Paint keeps name, strokes and Try it available at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height: 320 });
@@ -42,7 +59,7 @@ for (const width of [480, 568]) {
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Try it', 'Bring into my world']) {
+        for (const action of ['Rectangle', 'Try it', 'Place preview']) {
             await fits(button(page, action));
         }
     });
@@ -115,30 +132,15 @@ test('large text leaves the workshop categories, Back and placement reachable af
                 'Parts',
                 'Powers',
                 'Back one stage',
-                'Place in world',
+                'Place preview',
                 'Change world · Fjordfall'
             ]
         ) {
             const control = button(page, action);
             await fits(control);
-            const lines = await control.evaluate((element) => {
-                const range = document.createRange();
-                const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-                let lineCount = 0;
-                while (text.nextNode()) {
-                    range.selectNodeContents(text.currentNode);
-                    for (const rect of range.getClientRects()) {
-                        const bottom = document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2);
-                        if (!element.contains(bottom)) {
-                            return -1;
-                        }
-                        lineCount++;
-                    }
-                }
-                return lineCount;
-            });
+            const lines = await control.evaluate(visibleLines);
             expect.soft(lines, action).toBeGreaterThan(0);
-            if (action === 'Saved' || action === 'Change world · Fjordfall') {
+            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Place preview') {
                 expect.soft(lines, action).toBeLessThanOrEqual(2);
             }
         }
@@ -200,16 +202,25 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Guide',
                 'Try it',
                 'Bring to life',
-                'Bring into my world'
+                'Place preview'
             ]
         ) {
             await fits(button(page, name));
+            if (name === 'Place preview') {
+                const placement = button(page, name);
+                const lines = await placement.evaluate(visibleLines);
+                expect.soft(lines, name).toBeGreaterThan(0);
+                expect.soft(lines, name + ' at ' + width).toBeLessThanOrEqual(2);
+                await expect(placement).toHaveCSS('font-size', '20px');
+            }
         }
         const sculpt = button(page, 'Sculpt');
         await sculpt.scrollIntoViewIfNeeded();
         await fits(sculpt);
         const round = button(page, 'Try round body');
         await round.scrollIntoViewIfNeeded();
+        await fits(button(page, 'Blocky'));
+        await fits(button(page, 'Smooth'));
         await fits(round);
         await round.tap();
         await button(page, 'Cancel preview').tap();

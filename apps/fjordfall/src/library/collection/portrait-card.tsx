@@ -83,6 +83,7 @@ export function Preview(
                     world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} fit />)}
             </span>
             <span>
+                {location && <small>Private original</small>}
                 <strong>{world.name}</strong>
                 <small>
                     {entry.kind === 'Autosave' ? 'Autosaved · ' + entry.origin : kind}
