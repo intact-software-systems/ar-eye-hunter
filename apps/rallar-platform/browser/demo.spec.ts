@@ -26,6 +26,10 @@ test('a private controller moves one marker without putting a room in the lesson
         hasTouch: true,
         viewport: { width: 360, height: 720 }
     });
+    const watch = url.replace('join=', 'watch=');
+    await phone.goto(watch);
+    await expect.soft(phone.getByText('Invitation unavailable'), 'fresh watch link').toBeVisible();
+    await phone.goto('about:blank');
     await phone.goto(url);
     await phone.getByText('Join as controller').click();
     const pad = phone.getByRole('button', { name: 'Move marker' });
@@ -67,6 +71,10 @@ test('a private controller moves one marker without putting a room in the lesson
     await pad.press('ArrowLeft', { timeout: 30000 });
     await expect(page.locator('output')).toHaveText('45, 50', { timeout: 20000 });
     await phone.goto('about:blank');
+    await phone.goto(watch);
+    await expect.soft(phone.getByText('Invitation unavailable'), 'saved watch link').toBeVisible();
+    await phone.goto('about:blank');
+    await phone.clock.install({ time: Date.now() + 600000 });
     await phone.route('**/groups/*', (route) => route.fulfill({ status: 410 }), { times: 1 });
     await phone.goto(url);
     await expect(phone.getByText('Invitation unavailable')).toBeVisible();

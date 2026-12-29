@@ -195,7 +195,7 @@ async function prepare() {
     );
     if (location.hash || location.search) {
         history.replaceState(null, '', location.pathname);
-        if (!invitation) {
+        if (invitation?.kind !== 'join') {
             return finish('Invitation unavailable');
         }
     }
@@ -217,7 +217,7 @@ async function prepare() {
         if (role === 'owner') {
             return finish('Open this invitation in a separate browser profile.');
         }
-        if (role !== 'member' || !group.expiresAtEpochMs || group.expiresAtEpochMs <= Date.now()) {
+        if (role !== 'member' || !group.expiresAtEpochMs) {
             return finish('Invitation unavailable');
         }
         return offer({ kind: 'return', roomRef }, 'Resume controller', 'Return to your controller seat?');
