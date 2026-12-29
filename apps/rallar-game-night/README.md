@@ -67,18 +67,11 @@ Allow `https://rallar-game-night.intact-software-systems.workers.dev` on the gam
 Use `GAME_NIGHT_API_TARGET` for an alternate HTTPS API origin and
 `RALLAR_GAME_NIGHT_DEPLOY=true` to publish this Worker after validation.
 
-Run `bun apps/rallar-game-night/server/serve-checkers.ts` from the repository
-root with persistent API configuration, strict reads and stable secrets.
-Both Table and Game Night need access to the same event and game state.
-If routing to a separate game API, set `TABLE_API_TARGET` to the same
-origin only after checking compatibility with existing Table traffic.
-Use the room-owned binding for `rallar-table`, workspace `default`,
-namespace `rallar-table`, store `checkers`. Configure the guest event
-policy for `rallar-game-night` as in
-[the local example](../rallar-table/server/local-checkers-api.ts), replacing
-the launch URL with `https://rallar-table.intact-software-systems.workers.dev/checkers-court`
-and the return URL with `https://rallar-game-night.intact-software-systems.workers.dev/`.
-Allow both origins. Never load the local in-memory settings in production.
+Hetzner runs `checkers` on the shared API-v1 replicas. The controller selects
+installed games by default. Include `checkers` if pinning `RALLAR_HOSTED_GAMES`.
+Keep Table and Game Night on the same API origin. If overriding the target,
+set `TABLE_API_TARGET` and `GAME_NIGHT_API_TARGET` together and verify the
+Table launch and Game Night return links before enabling the Worker.
 
 The initial release offers Checkers only. The display Worker keeps pairing
 state in memory. Pair again after a restart. Check pairing and organizer
