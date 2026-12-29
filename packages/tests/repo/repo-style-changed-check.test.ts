@@ -280,6 +280,61 @@ describe('changed repository style checker', () => {
         expect(result.stdout).toContain('has 4 parameters');
     });
 
+    it('fails when a change introduces a function above the length limit', () => {
+        const fixture = createGitFixture({ 'apps/example/feature.ts': functionSource('compute', 60) });
+        commitAll(fixture, 'base');
+        writeFixture(fixture, 'apps/example/feature.ts', functionSource('compute', 61));
+
+        const result = runChangedChecker(fixture);
+
+        expect(result.status, result.stdout).toBe(1);
+        expect(result.stdout).toContain('FAIL: 1 new or worsened repository style finding');
+        expect(result.stdout).toContain('apps/example/feature.ts [function.length]');
+        expect(result.stdout).toContain('Function compute has 61 lines');
+    });
+
+    it('keeps an existing long function warning-only until it grows', () => {
+        const fixture = createGitFixture({ 'apps/example/feature.ts': functionSource('compute', 80) });
+        commitAll(fixture, 'base');
+        writeFixture(fixture, 'apps/example/feature.ts', `${functionSource('compute', 75)}const added = true;\n`);
+
+        const shortened = runChangedChecker(fixture);
+
+        expect(shortened.status, shortened.stdout).toBe(0);
+
+        writeFixture(fixture, 'apps/example/feature.ts', functionSource('compute', 81));
+
+        const grown = runChangedChecker(fixture);
+
+        expect(grown.status, grown.stdout).toBe(1);
+        expect(grown.stdout).toContain('Function compute has 81 lines');
+    });
+
+    it('does not let one shortened function pay for another that grows', () => {
+        const fixture = createGitFixture({
+            'apps/example/feature.ts': functionSource('first', 100) + functionSource('second', 70)
+        });
+        commitAll(fixture, 'base');
+        writeFixture(fixture, 'apps/example/feature.ts', functionSource('first', 65) + functionSource('second', 75));
+
+        const result = runChangedChecker(fixture);
+
+        expect(result.status, result.stdout).toBe(1);
+        expect(result.stdout).toContain('FAIL: 1 new or worsened repository style finding');
+        expect(result.stdout).toContain('Function second has 75 lines');
+    });
+
+    it('keeps a long function in a renamed file and does not block a long test helper', () => {
+        const fixture = createGitFixture({ 'apps/example/renamed-feature-source.ts': functionSource('renamedFeature', 80) });
+        commitAll(fixture, 'base');
+        runGit(fixture, ['mv', 'apps/example/renamed-feature-source.ts', 'apps/example/renamed-feature.ts']);
+        writeFixture(fixture, 'packages/tests/example/support.ts', functionSource('createFixture', 80));
+
+        const result = runChangedChecker(fixture);
+
+        expect(result.status, result.stdout).toBe(0);
+    });
+
     it('fails when a change introduces high-confidence registration indirection', () => {
         const fixture = createGitFixture({
             'apps/example/group-registration.ts': concreteNavigationRegistrationSource()
@@ -637,12 +692,13 @@ function runGit(fixtureRoot: string, args: readonly string[]): void {
 function decisionDenseSource(decisionCount: number): string {
     const branches = Array.from(
         { length: decisionCount },
-        (_, index) => `  if (input > ${index}) { total += ${index}; }`
+        (_, index) => `if (input > ${index}) { total += ${index}; }`
     );
     return [
         'export function computeDecisionDenseTotal(input: number): number {',
         '  let total = 0;',
-        ...branches,
+        // One line, so that the function length rule has nothing to report.
+        branches.join(' '),
         '  return total;',
         '}'
     ].join('\n');
@@ -651,6 +707,11 @@ function decisionDenseSource(decisionCount: number): string {
 function wideInputSource(extraParameters: number): string {
     const parameters = Array.from({ length: 4 + extraParameters }, (_, index) => `p${index}: string`);
     return `function value(${parameters.join(', ')}): string {\n  return '';\n}\n`;
+}
+
+function functionSource(name: string, lineCount: number): string {
+    const body = Array.from({ length: lineCount - 2 }, (_, index) => `    void ${index};`);
+    return [`export function ${name}(): void {`, ...body, '}', ''].join('\n');
 }
 
 function valueExportSource(valueCount: number): string {

@@ -19,6 +19,7 @@ import {
     scanFactorySpacing
 } from './factory-route-rules.mjs';
 import { extractCreateFactories, extractFunctionSignatures } from './function-analysis.mjs';
+import { scanFunctionLengthFindings } from './function-length-rule.mjs';
 import { isLayoutTypeScriptFile, layoutRuleIds, scanRepositoryLayout } from './layout-rules.mjs';
 import { lineFromOffset, lineOffsets } from './source-text.mjs';
 import { scanTypeOrganizationFindings } from './type-organization-rules.mjs';
@@ -190,6 +191,9 @@ function scanFile(source, options) {
     addFileMeasurementFindings(findings, sourceText);
     if (options.cognitiveMetrics && isCognitiveMetricsFile(file)) {
         findings.push(...scanCognitiveMetricFindings(sourceText));
+    }
+    if (!isAmbientDeclarationFile(file)) {
+        findings.push(...scanFunctionLengthFindings(sourceText));
     }
     addRouteFindings(findings, raw);
     addContractAndFactoryFindings(findings, sourceText, options);

@@ -463,6 +463,11 @@ function target would demand splitting one cohesive suite across files, which
 is the cognitive overhead this standard's first principle rejects. File metrics
 govern the suite; the function thresholds govern the helpers it calls.
 
+The checker reports `function.length` for a named function above 60 lines; the
+tiers below that are for the reviewer. Feature-branch CI blocks such a function
+in production code when it is new or has grown since the merge base. An approved
+exception passes up to its approved length.
+
 Route handlers retain the stricter `<=30`-line target. Split route modules by
 business action, normally `*-read.ts`, `*-write.ts`, and `*-admin.ts`. Shared
 HTTP error translation may use `*-errors.ts`. A route handler should normally

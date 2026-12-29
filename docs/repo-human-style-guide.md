@@ -331,6 +331,7 @@ Current default warnings cover:
 - files exporting 12 or more runtime values (`file.responsibility-count`);
 - production files over the 1,200-line navigation backstop after the
   data-literal discount (`file.length`);
+- named functions over 60 physical lines (`function.length`);
 - route handler size and estimated complexity;
 - optional fields in `*Command` contracts;
 - supported function and arrow-function declarations with more than three
@@ -542,6 +543,13 @@ sources. It gates only newly introduced or worsened high-confidence
 registration-indirection and unnamed-deferred-edge findings; interface pivots,
 legitimate boundaries, diagnostics, and unchanged navigation debt remain
 observational.
+
+`function.length` is compared by function name, and by `Class.member` in a class.
+A function over 60 lines that was there at the merge base may stay or shrink. A
+new, renamed or longer one fails. Anonymous callbacks, and with them the bodies
+of `describe`, `it` and `test`, are not measured. A function that a human approved in the
+[exception registry](./repo-code-style-exceptions.md) also needs a disposition,
+described next, with the approved length as `maximumMagnitude`.
 
 #### Reviewed changed-file dispositions
 

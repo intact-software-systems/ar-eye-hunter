@@ -16,8 +16,12 @@ object and array literal lines before applying the backstop.
 
 An exception records a deliberate human decision that keeping cohesive code
 together is easier to understand than the available separation. It does not
-suppress checker warnings, waive future review, or justify pass-through files
+suppress warnings of the full-repository checker, waive future review, or justify pass-through files
 and helper chains. Keep size justifications here rather than in source comments.
+
+This table is for people; the changed-file check does not read it. An approved
+file or function also gets an entry in
+`scripts/repo-style-check/reviewed-dispositions.mjs`, capped at the approved size.
 
 ## Required entry fields
 
