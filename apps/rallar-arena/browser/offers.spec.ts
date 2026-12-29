@@ -16,7 +16,7 @@ test('a party member withdraws their alias while the independent bracket stays p
     await expect(host.getByRole('region', { name: 'Party', exact: true })).toContainText('2 of 2 seats');
     await openArena(page);
     const offers = page.getByRole('region', { name: 'Party offers' });
-    await expect(offers).toBeVisible();
+    await expect(offers).toContainText('No parties found.');
     await expect(offers).not.toContainText(/alice|bob|full/i);
     const title = 'Evening cup';
     await host.getByRole('button', { name: 'New tournament' }).click();
@@ -47,12 +47,14 @@ test('a party member withdraws their alias while the independent bracket stays p
     await expect(offers).toContainText(/full/i);
     // Keep the previous public response in flight while the leader revokes the offer.
     const held = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     await page.route('**/offers', async (route) => {
         const response = await route.fetch();
         held.resolve();
         await release.promise;
         await route.fulfill({ response });
+        delivered.resolve();
     }, { times: 1 });
     await offers.getByRole('button', { name: 'Refresh parties' }).click();
     await held.promise;
@@ -63,7 +65,11 @@ test('a party member withdraws their alias while the independent bracket stays p
     finally {
         release.resolve();
     }
-    await expect(offers).not.toContainText(/full/i);
+    await delivered.promise;
+    await page.evaluate(() =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+    await expect(offers).toContainText('No parties found.');
     await expect(bracket).toBeVisible();
     await bracket.getByRole('link').click();
     await expect(page.getByRole('article', { name: 'Tournament bracket', exact: true })).toContainText(title);
