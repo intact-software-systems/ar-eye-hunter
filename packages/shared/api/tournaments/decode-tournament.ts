@@ -82,6 +82,17 @@ function decodeEntrant(value: unknown): TournamentEntrant {
     };
 }
 
+export const tournamentMatchStatuses = [
+    'waiting',
+    'ready',
+    'scheduled',
+    'playing',
+    'tied',
+    'unresolved',
+    'complete',
+    'cancelled'
+] as const;
+
 function decodeMatch(value: unknown): TournamentMatch {
     const match = requireRecord(value, 'Tournament match');
     requireExactKeys(match, ['slot', 'principalIds', 'status', 'attempt', 'resolution'], 'Tournament match');
@@ -98,16 +109,7 @@ function decodeMatch(value: unknown): TournamentMatch {
     return {
         slot: requireOneOf(match.slot, ['semifinal-1', 'semifinal-2', 'final'], 'Tournament slot'),
         principalIds: principals,
-        status: requireOneOf(match.status, [
-            'waiting',
-            'ready',
-            'scheduled',
-            'playing',
-            'tied',
-            'unresolved',
-            'complete',
-            'cancelled'
-        ], 'Tournament match status'),
+        status: requireOneOf(match.status, tournamentMatchStatuses, 'Tournament match status'),
         attempt: match.attempt === null ? null : decodeAttempt(match.attempt),
         resolution: match.resolution === null ? null : decodeResolution(match.resolution)
     };

@@ -25,7 +25,7 @@
   {
     "paths": ["apps/rallar-arena/browser"],
     "owner": "Knut-Helge Vik",
-    "command": "npm --workspace rallar-arena run test:browser",
+    "command": "npm --workspace rallar-arena run test:browser && RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser",
     "reason": "Local Chromium checks for anonymous browsing and cross-site launches from the standalone Arena build. The game lanes cover play after arrival."
   },
   {

@@ -1,4 +1,6 @@
 import {
+    lazy,
+    Suspense,
     useLayoutEffect,
     useRef,
     useState,
@@ -12,8 +14,13 @@ import './arena.css';
 
 declare const __GAMES__: readonly PublicGame[];
 
+declare const __RELIC_SOURCE__: string;
+const Tournaments = __RELIC_SOURCE__ === 'off' ? null : lazy(() => import('./tournaments.tsx'));
+const relic = __GAMES__.find((game) => game.gameKey === 'relic-hunters-v1');
+
 function Arena() {
     const search = useRef<HTMLInputElement>(null);
+    const [show, setShow] = useState(false);
     const [query, setQuery] = useState(() => new URLSearchParams(location.search).get('q') ?? '');
     const filter = query.trim().toLowerCase();
     const games = __GAMES__.filter((game) =>
@@ -52,6 +59,22 @@ function Arena() {
                     </div>
                 )}
             </section>
+            {relic?.href && (
+                <section className="tournaments" aria-label="Relic Hunters tournaments">
+                    <h2>Relic Hunters tournaments</h2>
+                    <p>
+                        Published brackets are visible to signed-in players in Relic Hunters. Registration happens in
+                        the game.
+                    </p>
+                    {!Tournaments ? <a href={relic.href}>See tournaments in Relic Hunters ↗</a> : show
+                        ? (
+                            <Suspense fallback={<p role="status">Opening tournaments…</p>}>
+                                <Tournaments destination={relic.href} />
+                            </Suspense>
+                        )
+                        : <button type="button" onClick={() => setShow(true)}>Browse tournaments</button>}
+                </section>
+            )}
         </main>
     );
 }
