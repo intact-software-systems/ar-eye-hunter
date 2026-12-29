@@ -9,7 +9,7 @@ declare const GAME_API_TARGET: string;
 
 export const upstream = GAME_API_TARGET;
 
-interface Environment {
+export interface GamePageEnvironment {
     readonly ASSETS: Cloudflare.Fetcher;
 }
 
@@ -18,7 +18,7 @@ interface SocketRoute {
     connect(request: Cloudflare.Request): Promise<Cloudflare.Response>;
 }
 
-export async function serveGamePage(request: Cloudflare.Request, env: Environment, sockets?: SocketRoute) {
+export async function serveGamePage(request: Cloudflare.Request, env: GamePageEnvironment, sockets?: SocketRoute) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) {
@@ -52,9 +52,3 @@ export async function serveGamePage(request: Cloudflare.Request, env: Environmen
         headers: { 'Cache-Control': 'no-store' }
     });
 }
-
-export default {
-    fetch(request: Cloudflare.Request, env: Environment) {
-        return serveGamePage(request, env);
-    }
-};
