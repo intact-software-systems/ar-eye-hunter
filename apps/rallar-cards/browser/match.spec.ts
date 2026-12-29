@@ -42,7 +42,7 @@ test('four guest phones exchange privately and reload the same hand', async ({ b
         );
         expect(new Set(deck.flat()).size).toBe(52);
         await watcher.goto(watchLink);
-        await watcher.getByRole('button', { name: 'Join game' }).click();
+        await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
         await expect(watcher.getByText(/Watching/)).toBeVisible({ timeout: 20000 });
         await expect(watcher.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
         await checkWatcher(watcher);

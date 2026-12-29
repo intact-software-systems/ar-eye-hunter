@@ -2,7 +2,6 @@ import type { TemporaryGamePlay } from '@shared-react/temporary-game/temporary-g
 import { HandControls, Trick, useHandSelection } from './hearts/hand-controls.tsx';
 import { seats, toCardName } from './hearts/hearts-rules.ts';
 import { seatNames, type HeartsView } from './hearts/hearts-view.ts';
-import { WatchLink } from './watch-link.tsx';
 
 export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
     const { table, online, owner, seat, number, match, winner, ready, voted } = play.view;
@@ -17,7 +16,6 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
             <p role="status">
                 {online} of 4 players connected{table && paused ? ' · Paused until everyone returns' : ''}
             </p>
-            {play.invitation && <WatchLink invitation={play.invitation} />}
             {!table && owner && <button disabled={paused || play.pending} onClick={deal}>Deal cards</button>}
             {table && (
                 <>
