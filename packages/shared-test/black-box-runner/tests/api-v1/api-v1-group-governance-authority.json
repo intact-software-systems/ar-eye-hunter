@@ -954,6 +954,7 @@
         "method": "POST",
         "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/guests/requests/govauth-guest-redeem-{runId}",
         "body": {
+          "expectedParticipation": "player",
           "invitationSecret": "6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a6a",
           "guestSecret": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b"
         },
