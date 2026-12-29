@@ -28,7 +28,10 @@ const cloudflareWorkerOrigins = [
     'https://grumpy-town.intact-software-systems.workers.dev',
     'https://dropworks.intact-software-systems.workers.dev',
     'https://fjordfall.intact-software-systems.workers.dev',
-    'https://rallar-table.intact-software-systems.workers.dev'
+    'https://rallar-table.intact-software-systems.workers.dev',
+    'https://rallar-game-night.intact-software-systems.workers.dev',
+    'https://rallar-cards.intact-software-systems.workers.dev',
+    'https://rallar-party.intact-software-systems.workers.dev'
 ];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
