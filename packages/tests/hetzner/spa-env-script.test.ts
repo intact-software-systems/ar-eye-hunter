@@ -252,6 +252,7 @@ ar-eye.example.test {
             `DATABASE_URL=${databaseUrl}`,
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
@@ -272,6 +273,7 @@ ar-eye.example.test {
             'RALLAR_LOGIN_IP_RATE_LIMIT=200',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });
@@ -286,6 +288,7 @@ ar-eye.example.test {
             'RALLAR_WS_COMPRESSION=shared',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });

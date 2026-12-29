@@ -11,6 +11,7 @@ const environment = {
     RALLAR_API_CONFIGURATION_PROFILE: 'prod',
     RALLAR_HOSTED_GAMES: 'installed',
     RALLAR_ICE_MODE: 'local',
+    RALLAR_API_REPLICA_COUNT: '3',
     RALLAR_AUTH_CREDENTIAL_SECRET: crypto.randomUUID(),
     RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: crypto.randomUUID(),
     RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS: 'test-operator',
@@ -56,6 +57,16 @@ describe('private games on the controller API', () => {
         else {
             expect(event).toBeUndefined();
         }
+    });
+
+    it('refuses incompatible private game configuration before opening a database', async () => {
+        await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
+        await expect(read({ CORS_ORIGINS: 'https://example.test' })).rejects.toThrow('Worker origin');
+        await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
+        await expect(read({
+            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}',
+            RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}'
+        })).rejects.toThrow('room policy');
     });
 
     it('can withdraw all hosted games and refuses an unknown selection', async () => {
