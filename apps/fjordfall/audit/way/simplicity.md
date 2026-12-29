@@ -1,5 +1,7 @@
 # The Art of Simplicity · UI and duplicate journey audit
 
+[Predicting the next action](simplicity/first-choice.md)
+
 [From a drawing to world play](simplicity/world-play.md)
 
 [Save design and choose a home](simplicity/design-and-home.md)
