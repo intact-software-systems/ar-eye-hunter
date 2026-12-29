@@ -1,9 +1,19 @@
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toEventCourtGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
+import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
+import { readOrganizerRecovery } from '@shared-server/rallar-system/room-events/organizer-recovery/read-organizer-recovery.ts';
 import { changeRoomEvent, createRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { expect, it } from 'vitest';
-import { createRetentionDatabaseFixture, RETENTION_REF, seedRetentionRoom } from '../group-state/retention/group-retention-database-fixture.ts';
+import {
+    commitMutation,
+    createRetentionDatabaseFixture,
+    prepareMutation,
+    requireMutationWrite,
+    RETENTION_REF,
+    seedRetentionRoom
+} from '../group-state/retention/group-retention-database-fixture.ts';
 import { commitEventChange } from './commit-event-change.ts';
 
 it('issues an isolated player transport once and revokes the destination on rotation', async () => {
@@ -13,7 +23,12 @@ it('issues an isolated player transport once and revokes the destination on rota
         const lobby = RETENTION_REF;
         const nowEpochMs = f.nowEpochMs;
         const room = { applicationId: 'cards', workspaceId: 'cards-space', groupId: 'hand' };
-        const create = { action: 'create', courts: [{ groupId: 'court', capacity: 4, activity: 'hearts' }], closesAt: nowEpochMs + 90000 } as const;
+        const create = {
+            action: 'create',
+            organizerRecovery: { graceMs: 100, tierWindowMs: 200 },
+            courts: [{ groupId: 'court', capacity: 4, activity: 'hearts' }],
+            closesAt: nowEpochMs + 90000
+        } as const;
         const base = createRoomEvent({ lobby, organizerId: 'owner', command: create, nowEpochMs });
         await commitEventChange(f, { before: null, after: base, command: create });
         const principalId = 'owner';
@@ -59,6 +74,45 @@ it('issues an isolated player transport once and revokes the destination on rota
         expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs, clientId)).toBeTruthy();
         expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs, 'wrong')).toBeNull();
         expect(await f.repository.readCourtDestinationAccess(current.group, 'other', nowEpochMs, clientId)).toBeNull();
+        const owner = {
+            clientId,
+            sessionId,
+            accessToken,
+            guestRoom: room,
+            username: clientId,
+            issuedAtEpochMs: nowEpochMs,
+            expiresAtEpochMs: nowEpochMs + ROOM_GUEST_LIFETIME_MS
+        };
+        const presence = await prepareMutation(
+            { ...f, owner },
+            mutationDescriptor({
+                scope: room,
+                groupId: room.groupId,
+                operation: 'connectPresence',
+                sessionId,
+                request: {
+                    principalId: clientId,
+                    actorPrincipalId: clientId,
+                    requestId: 'generation',
+                    generationId: 'generation',
+                    connectionGenerationId: 'generation',
+                    publicationKey: null,
+                    connectedAtEpochMs: nowEpochMs,
+                    lastHeartbeatAtEpochMs: nowEpochMs,
+                    expiresAtEpochMs: nowEpochMs + 10000
+                }
+            })
+        );
+        await commitMutation(f, requireMutationWrite(presence.computed));
+        const recovery = await readOrganizerRecovery({
+            event: active,
+            policy: active.organizerRecovery!,
+            permitted: new Set(['owner']),
+            now: nowEpochMs + 200,
+            groups: f.repository,
+            authSessions: new AuthSessionPersistence(f.runtime)
+        });
+        expect(recovery.loss).toBeNull();
         const release = { action: 'release', abandon: true, groupId: 'court', occurrence: 1, requeue: false } as const;
         const rotated = changeRoomEvent({ event: active, command: release, principalId, nowEpochMs });
         await commitEventChange(f, { before: active, after: rotated, command: release });
