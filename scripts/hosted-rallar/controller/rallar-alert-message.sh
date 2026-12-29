@@ -12,6 +12,8 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/settings.sh"
 
 # One push message has about 1,000 characters on the smallest service, so it takes three.
 MESSAGES_PER_DELIVERY=3
+# Monit starts a delivery in the round in which it records faults, so faults of one moment may still be on their way.
+GATHER_SECONDS=3
 # Longer than the slowest check needs to fail again after a start (3 minutes for memory).
 RECHECK_SECONDS=300
 # After this time without delivery, the outside check is told, which has a way of its own to the maintainer.
@@ -20,7 +22,7 @@ UNDELIVERED_SECONDS=300
 # What is wrong, and what players notice.
 print_alert_texts() {
 	case "$1" in
-	api-server-*) printf '%s\n' "API server ${1#api-server-} does not answer" 'Players are served while another API server answers. With none left, nobody can play.' ;;
+	api-server-*) printf '%s\n' "API server ${1#api-server-} does not answer" 'The other API servers serve them. With none left, nobody can play.' ;;
 	game-server-relic) printf '%s\n' 'The Relic Hunters server does not answer' 'Relic Hunters cannot be played. Other games are not affected.' ;;
 	game-server-ar-eye) printf '%s\n' 'The AR Eye Hunter server does not answer' 'AR Eye Hunter cannot be played. Other games are not affected.' ;;
 	control-server) printf '%s\n' 'The control server does not answer' 'Players notice nothing. Test runs do not work.' ;;
@@ -83,14 +85,14 @@ print_seen_detail() {
 }
 
 record_recovery() {
-	local name="$1" state_file since now texts
+	local name="$1" good_seconds="$2" state_file since good_since texts
 	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/{open,recheck}/"${name}"; do
 		[[ -e "${state_file}" ]] || continue
 		since="$(cat "${state_file}")"
-		now="$(date +%s)"
+		good_since=$(($(date +%s) - good_seconds))
 		mapfile -t texts < <(print_alert_texts "${name}")
 		write_message "${name}" "OVER: ${texts[0]}
-Good again, seen at $(format_time "${now}"), $(((now - since + 59) / 60)) min after it began at about $(format_time "${since}")."
+It lasted from about $(format_time "${since}") to about $(format_time "${good_since}")."
 		rm -- "${state_file}"
 	done
 }
@@ -107,7 +109,7 @@ recheck_open_faults() {
 record_recoveries_during_stop() {
 	local state_file
 	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/recheck/*; do
-		(($(date +%s) - $(stat -c %Y "${state_file}") < RECHECK_SECONDS)) || record_recovery "${state_file##*/}"
+		(($(date +%s) - $(stat -c %Y "${state_file}") < RECHECK_SECONDS)) || record_recovery "${state_file##*/}" "${RECHECK_SECONDS}"
 	done
 }
 
@@ -123,6 +125,8 @@ deliver_messages() {
 	record_recoveries_during_stop
 	files=("${RALLAR_ALERTS_STATE_DIR}"/outbox/*)
 	((${#files[@]} > 0)) || return 0
+	sleep "${GATHER_SECONDS}"
+	files=("${RALLAR_ALERTS_STATE_DIR}"/outbox/*)
 	files=("${files[@]:0:MESSAGES_PER_DELIVERY}")
 	if ((${#files[@]} == 1)); then
 		title="$(head -n 1 "${files[0]}")"
@@ -158,13 +162,13 @@ fi
 
 case "${1:-}" in
 fault) record_fault "$2" "$3" ;;
-recovered) record_recovery "$2" ;;
+recovered) record_recovery "$2" "$3" ;;
 recheck) recheck_open_faults ;;
 deliver) deliver_messages ;;
 heartbeat) send_heartbeat ;;
 test) send_message 'TEST: alerts work' 'You get this because alerts were set up on this machine. Nothing is wrong.' ;;
 *)
-	echo "Usage: $0 fault <check> <seconds> | recovered <check> | recheck | deliver | heartbeat | test" >&2
+	echo "Usage: $0 fault <check> <seconds> | recovered <check> <seconds> | recheck | deliver | heartbeat | test" >&2
 	exit 2
 	;;
 esac

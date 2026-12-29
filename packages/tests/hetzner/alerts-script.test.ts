@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 
+import { createControllerHost, GOOD_RUN } from './create-controller-host.ts';
 import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -18,8 +19,8 @@ describe('hosted server alerts', () => {
         await host.message(['fault', 'api-server-8081', '60']);
         await host.message(['fault', 'api-server-8081', '60']);
         await host.message(['deliver']);
-        await host.message(['recovered', 'api-server-8081']);
-        await host.message(['recovered', 'api-server-8081']);
+        await host.message(['recovered', 'api-server-8081', '0']);
+        await host.message(['recovered', 'api-server-8081', '0']);
         await host.message(['deliver']);
         await host.message(['deliver']);
 
@@ -29,7 +30,7 @@ describe('hosted server alerts', () => {
         expect(problem).toContain('Seen: Port 8081: curl: (7) Failed to connect\n');
         expect(problem).toContain('docs/hosted-server-alerts-runbook.md#api-server');
         expect(over).toContain('[api] OVER: API server 8081 does not answer');
-        expect(over).toContain(', 1 min after it began');
+        expect(over).toMatch(/It lasted from about \S+ \S+ UTC to about \S+ \S+ UTC\./u);
         expect(further).toEqual([]);
     });
 
@@ -47,6 +48,18 @@ describe('hosted server alerts', () => {
         expect(sent[0]).toContain('[api] 3 messages');
         expect(sent[0]).toMatch(/PostgreSQL does not answer[^]*Caddy does not answer[^]*The disk is nearly full/u);
         expect(sent[1]).toContain('[api] PROBLEM: Memory is nearly full');
+    });
+
+    it('sends a fault that Monit records while the delivery starts in the same message', async (context) => {
+        const host = await createInstalledHost(context, 'api');
+        await host.message(['fault', 'api-server-8080', '60']);
+        await host.duringNextWait(`${host.programDir}/rallar-alert-message.sh fault api-server-8081 60`);
+
+        await host.message(['deliver']);
+
+        const sent = await host.readSent();
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatch(/API server 8080 does not answer[^]*API server 8081 does not answer/u);
     });
 
     it('keeps a message that could not be delivered, and tells the outside check after 5 minutes', async (context) => {
@@ -126,6 +139,29 @@ describe('hosted server alerts', () => {
         expect(await readdir(host.directory)).toEqual(['bin', 'units']);
     });
 
+    it('is refreshed by a rollout once it is configured, and shown as not configured before', async (context) => {
+        const host = await createControllerHost(context, 'control');
+        const directory = path.join(host.temporaryDir, 'alerts');
+        await mkdir(directory);
+        const environment = {
+            RALLAR_ALERTS_SECRET_FILE: path.join(directory, 'alerts.secrets.env'),
+            RALLAR_ALERTS_PROGRAM_DIR: path.join(directory, 'programs'),
+            RALLAR_ALERTS_STATE_DIR: path.join(directory, 'state')
+        };
+
+        await host.merge('second', true);
+        const before = await host.rollOut({ ...GOOD_RUN, environment });
+        expect(before.stdout).toContain('Alerts: not configured.');
+        expect((await host.readCommands()).join('\n')).not.toContain('rallar-alerts');
+
+        await writeFile(environment.RALLAR_ALERTS_SECRET_FILE, `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\n`);
+        await host.interceptCommand('monit', 'exit 0');
+        await host.merge('third', true);
+        const after = await host.rollOut({ ...GOOD_RUN, environment });
+        expect(after.stdout).toContain('Alerts: configured');
+        expect((await host.readCommands()).join('\n')).toContain('systemctl restart rallar-alerts.service');
+    });
+
     it('does not fail a rollout when the alerts cannot start', async (context) => {
         const host = await createInstalledHost(context, 'api');
         await host.failCommand('systemctl');
@@ -161,6 +197,8 @@ interface AlertsTestHost {
     /** Runs the installed message program as Monit does. */
     readonly message: (args: readonly string[]) => Promise<OwnedTestProcessOutcome>;
     readonly setUp: (addresses: Readonly<Record<string, string>>) => Promise<OwnedTestProcessOutcome>;
+    /** Runs a line once, when a program waits; no wait takes time on this host. */
+    readonly duringNextWait: (line: string) => Promise<void>;
     readonly failCommand: (command: string) => Promise<void>;
     readonly repairCommand: (command: string) => Promise<void>;
     readonly readSent: () => Promise<readonly string[]>;
@@ -208,6 +246,7 @@ async function createHost(context: TestContext, role: string): Promise<AlertsTes
             ], {}),
         message: async (args) => await run([at('programs/rallar-alert-message.sh'), ...args], { MONIT_DESCRIPTION: FAULT_DETAIL }),
         setUp: async (addresses) => await run(['./23-configure-alerts.sh'], addresses),
+        duringNextWait: async (line) => await writeFile(at('during-wait'), `${line}\n`),
         failCommand: async (command) => await writeFile(at(`${command}.fails`), ''),
         repairCommand: async (command) => await rm(at(`${command}.fails`)),
         readSent: async () => await readRecords(at('apprise.log')),
@@ -230,6 +269,7 @@ async function writeCommands(bin: string): Promise<void> {
         curl: `${failing}printf '%s\\n' "$*" >>"$LOG_DIR/arguments.log"\n` +
             `{ cat; printf '%s${RECORD_END.replaceAll('\n', '\\n')}' "$*"; } >>"$LOG_DIR/curl.log"\n`,
         systemctl: `${failing}`,
+        sleep: `if mv "$LOG_DIR/during-wait" "$LOG_DIR/waiting" 2>/dev/null; then bash "$LOG_DIR/waiting"; fi\n`,
         monit: '',
         'apt-get': '',
         id: 'echo 0\n'

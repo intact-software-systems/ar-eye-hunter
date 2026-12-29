@@ -30,10 +30,11 @@ export interface AlertsHost {
     readonly stopPostgres: () => Promise<void>;
     readonly startCaddy: (certificateDays: number) => Promise<void>;
     readonly stopCaddy: () => Promise<void>;
-    readonly startAlerts: () => Promise<void>;
+    /** Starts the alerts with this many good rounds before a fault is over. */
+    readonly startAlerts: (goodRounds: number) => Promise<void>;
     readonly stopAlerts: () => Promise<void>;
-    /** Runs statements in the API's database as its superuser. */
-    readonly query: (statement: string) => Promise<string>;
+    /** Runs a statement in the API's database as its superuser. */
+    readonly runStatement: (statement: string) => Promise<void>;
     readonly databaseUrl: string;
     /** A file system of 64 MiB with room for 1,000 files, which the disk alerts watch. */
     readonly diskDir: string;
@@ -45,75 +46,102 @@ export async function createAlertsHost(receiver: AlertReceiver): Promise<AlertsH
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-live-alerts-'));
     await run('chmod', ['0755', directory]);
     const at = (name: string) => path.join(directory, name);
-    const processes = new Map<string, ChildProcess>();
     await mkdir(at('disk'));
     await run('mount', ['-t', 'tmpfs', '-o', 'size=64m,nr_inodes=1000', 'tmpfs', at('disk')]);
     await createPostgresCluster(at('postgres'));
-    await writeAlerts(directory, receiver.port);
 
-    const start = async (name: string, executable: string, args: readonly string[], options: SpawnOptions) => {
-        const child = spawn(executable, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
-        const log = createWriteStream(at(`${name}.log`), { flags: 'a' });
-        child.stdout?.pipe(log, { end: false });
-        child.stderr?.pipe(log, { end: false });
-        await once(child, 'spawn');
-        processes.set(name, child);
-    };
-    // As systemd does with `Restart=always` and `RestartSec=5`.
-    const startRestarting = async (name: string, options: SpawnOptions) => {
-        await start(name, 'bun', ['run', 'src/main.ts'], options);
-        const child = processes.get(name)!;
-        child.once('exit', async () => {
-            await sleep(5_000);
-            if (processes.get(name) === child) {
-                await startRestarting(name, options);
-            }
-        });
-    };
-    const stop = async (name: string) => {
-        const child = processes.get(name);
-        processes.delete(name);
-        if (child !== undefined && child.exitCode === null && child.signalCode === null) {
-            const closed = once(child, 'exit');
-            child.kill('SIGTERM');
-            await closed;
-        }
-    };
+    const processes = createHostProcesses(directory);
     const toLinkEnvironment = createManagedReplicaLinkEnvironment(directory, {});
+    let isPostgresRunning = false;
     const stopPostgres = async () => {
-        if (processes.delete('postgres')) {
+        if (isPostgresRunning) {
             await runAsPostgres('pg_ctl', ['-D', at('postgres'), '-m', 'fast', '-w', 'stop']);
+            isPostgresRunning = false;
         }
     };
     const databaseUrl = `postgres://rallar:alerts@127.0.0.1:${POSTGRES_PORT}/rallar_api_v1`;
     return {
         databaseUrl,
         diskDir: at('disk'),
-        query: async (statement) => (await run('psql', [databaseUrl, '-At', '-c', statement])).stdout.trim(),
-        startApi: (port) => startRestarting(`api-${port}`, createApiOptions(port, { ...toLinkEnvironment(port), DATABASE_URL: databaseUrl })),
-        stopApi: (port) => stop(`api-${port}`),
+        runStatement: async (statement) => {
+            await run('psql', [databaseUrl, '-c', statement]);
+        },
+        startApi: (port) =>
+            processes.startRestarting(
+                `api-${port}`,
+                ['bun', 'run', 'src/main.ts'],
+                createApiOptions(port, { ...toLinkEnvironment(port), DATABASE_URL: databaseUrl })
+            ),
+        stopApi: (port) => processes.stop(`api-${port}`),
         startPostgres: async () => {
-            await start('postgres', 'runuser', ['-u', 'postgres', '--', `${POSTGRES_BINARIES}/postgres`, '-D', at('postgres')], {});
-            await waitForPostgres(at('postgres'));
+            await runAsPostgres('pg_ctl', ['-D', at('postgres'), '-l', at('postgres/server.log'), '-w', 'start']);
+            isPostgresRunning = true;
         },
         stopPostgres,
         startCaddy: async (certificateDays) => {
             await writeCaddyFiles(directory, certificateDays);
-            await start('caddy', 'caddy', ['run', '--config', at('Caddyfile'), '--adapter', 'caddyfile'], {});
+            await processes.start('caddy', ['caddy', 'run', '--config', at('Caddyfile'), '--adapter', 'caddyfile'], {});
         },
-        stopCaddy: () => stop('caddy'),
-        startAlerts: async () => {
+        stopCaddy: () => processes.stop('caddy'),
+        startAlerts: async (goodRounds) => {
+            await writeAlerts(directory, receiver.port, goodRounds);
             await run(at('alerts/rallar-alert-message.sh'), ['recheck']);
-            await start('monit', 'monit', ['-I', '-c', at('alerts/monitrc')], {});
+            await processes.start('monit', ['monit', '-I', '-c', at('alerts/monitrc')], {});
         },
-        stopAlerts: () => stop('monit'),
+        stopAlerts: () => processes.stop('monit'),
         dispose: async () => {
-            for (const name of [...processes.keys()].filter((name) => name !== 'postgres')) {
-                await stop(name);
-            }
+            await processes.stopAll();
             await stopPostgres();
             await run('umount', [at('disk')]);
             await rm(directory, { recursive: true, force: true });
+        }
+    };
+}
+
+interface HostProcesses {
+    readonly start: (name: string, command: readonly string[], options: SpawnOptions) => Promise<ChildProcess>;
+    /** As systemd does with `Restart=always` and `RestartSec=5`. */
+    readonly startRestarting: (name: string, command: readonly string[], options: SpawnOptions) => Promise<void>;
+    readonly stop: (name: string) => Promise<void>;
+    readonly stopAll: () => Promise<void>;
+}
+
+/** The running programs by name, each with its output in a log of the directory. */
+function createHostProcesses(directory: string): HostProcesses {
+    const running = new Map<string, ChildProcess>();
+    const start: HostProcesses['start'] = async (name, [executable, ...args], options) => {
+        const child = spawn(executable!, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+        const log = createWriteStream(path.join(directory, `${name}.log`), { flags: 'a' });
+        child.stdout?.pipe(log, { end: false });
+        child.stderr?.pipe(log, { end: false });
+        await once(child, 'spawn');
+        running.set(name, child);
+        return child;
+    };
+    const startRestarting: HostProcesses['startRestarting'] = async (name, command, options) => {
+        const child = await start(name, command, options);
+        child.once('exit', async () => {
+            await sleep(5_000);
+            if (running.get(name) === child) {
+                await startRestarting(name, command, options);
+            }
+        });
+    };
+    const stop = async (name: string) => {
+        const child = running.get(name);
+        running.delete(name);
+        if (child !== undefined && child.exitCode === null && child.signalCode === null) {
+            const exited = once(child, 'exit');
+            child.kill('SIGTERM');
+            await exited;
+        }
+    };
+    return {
+        start,
+        startRestarting,
+        stop,
+        stopAll: async () => {
+            await Promise.all([...running.keys()].map(stop));
         }
     };
 }
@@ -150,19 +178,6 @@ async function createPostgresCluster(directory: string): Promise<void> {
         path.join(directory, 'postgresql.conf'),
         `port = ${POSTGRES_PORT}\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = '${directory}'\nmax_connections = 100\n`
     );
-}
-
-async function waitForPostgres(directory: string): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-        try {
-            await runAsPostgres('pg_isready', ['-h', directory, '-p', String(POSTGRES_PORT)]);
-            return;
-        }
-        catch {
-            await sleep(100);
-        }
-    }
-    throw new Error('PostgreSQL did not start.');
 }
 
 /** Creates the API's role and database in the running cluster, with every migration. */
@@ -205,7 +220,7 @@ https://${BLACKBOX_HOST}:${HTTPS_PORT} {
 }
 
 /** Writes the alerts of the API role with the controller's own function. */
-async function writeAlerts(directory: string, receiverPort: number): Promise<void> {
+async function writeAlerts(directory: string, receiverPort: number, goodRounds: number): Promise<void> {
     const at = (name: string) => path.join(directory, name);
     await writeFile(
         at('alerts.secrets.env'),
@@ -228,6 +243,7 @@ write_rallar_alerts_files "$PWD"`
             RALLAR_CONTROLLER_ROLE: 'api',
             RALLAR_API_HOST: API_HOST,
             RALLAR_BLACKBOX_HOST: BLACKBOX_HOST,
+            RALLAR_ALERTS_GOOD_ROUNDS: String(goodRounds),
             RALLAR_ALERTS_SECRET_FILE: at('alerts.secrets.env'),
             RALLAR_ALERTS_PROGRAM_DIR: at('alerts'),
             RALLAR_ALERTS_STATE_DIR: at('alerts-state'),

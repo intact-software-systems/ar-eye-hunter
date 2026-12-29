@@ -7,7 +7,11 @@ export default defineConfig({
     test: {
         include: ['packages/tests/hetzner/live-alerts/**/*.test.ts'],
         fileParallelism: false,
-        testTimeout: 600_000,
+        // Each test starts from the servers the one before left running.
+        bail: 1,
+        // The times of the messages are the evidence, also when every test passes.
+        silent: false,
+        testTimeout: 900_000,
         hookTimeout: 180_000
     }
 });

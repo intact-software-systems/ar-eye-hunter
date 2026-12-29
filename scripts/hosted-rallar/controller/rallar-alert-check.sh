@@ -7,6 +7,9 @@ set -uo pipefail
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/settings.sh"
 
+# psql warns on its output when the postgres user cannot enter the folder it was started in.
+cd /
+
 CHECK_NAME="$1"
 CHECK_KIND="$2"
 shift 2

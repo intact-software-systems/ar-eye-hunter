@@ -30,7 +30,9 @@ A message during a rollout or a fault run is expected when a server was away for
 | [Disk](#disk), [files](#inodes)                            | 85 %                                | A build takes about 1 GB and about 70,000 files. On a disk of 40 GB with Ubuntu's usual number of files, 15 % is room for about six builds. Files run out about as early as space, because a build's files are small.                                                           |
 | [A machine is silent](#machine-silent), set at the service | 1 ping a minute, 3 minutes of grace | A restart of the machine for an update takes about a minute.                                                                                                                                                                                                                    |
 
-A fault is over after 60 good seconds, so a server that keeps crashing sends one message and not many.
+A fault is over after 5 good minutes, so a server that crashes again and again sends one message and not many.
+The message that it is over comes that much later and says when it became good. To see at once whether a repair
+worked, ask the server itself: `curl -i http://127.0.0.1:8080/api/config`.
 While PostgreSQL is away the servers send no message of their own, because they cannot work without it.
 
 ## Machine silent

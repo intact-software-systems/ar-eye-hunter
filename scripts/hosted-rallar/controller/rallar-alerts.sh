@@ -15,15 +15,18 @@ RALLAR_ALERTS_RUNBOOK_URL="https://github.com/intact-software-systems/ar-eye-hun
 RALLAR_ALERTS_UNIT=rallar-alerts.service
 
 RALLAR_ALERTS_ROUND_SECONDS=15
-# A fault is told after 4 rounds, 60 s, and is over after 4 good ones. A rollout stops the servers for 9 to 13 s.
+# A fault is told after 4 rounds, 60 s. A rollout stops the servers for 9 to 13 s.
 RALLAR_ALERTS_ROUNDS=4
+# It is over after 5 good minutes: a server that fails again and again before that is one fault, not many.
+RALLAR_ALERTS_GOOD_ROUNDS="${RALLAR_ALERTS_GOOD_ROUNDS:-20}"
 # Memory rises for a moment during a build of a rollout: 3 minutes.
 RALLAR_ALERTS_MEMORY_ROUNDS=12
 
 print_rallar_alert_actions() {
 	local name="$1" rounds="$2" message="${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh"
 	printf ' for %s cycles then exec "%s fault %s %s"\n' "${rounds}" "${message}" "${name}" "$((rounds * RALLAR_ALERTS_ROUND_SECONDS))"
-	printf '\t\telse if succeeded for %s cycles then exec "%s recovered %s"\n' "${RALLAR_ALERTS_ROUNDS}" "${message}" "${name}"
+	printf '\t\telse if succeeded for %s cycles then exec "%s recovered %s %s"\n' "${RALLAR_ALERTS_GOOD_ROUNDS}" "${message}" "${name}" \
+		"$((RALLAR_ALERTS_GOOD_ROUNDS * RALLAR_ALERTS_ROUND_SECONDS))"
 }
 
 # A check by rallar-alert-check.sh: its name, then its kind and arguments.
@@ -105,7 +108,9 @@ write_rallar_alerts_files() {
 	local source_dir="$1"
 	install -d -m 0755 "${RALLAR_ALERTS_PROGRAM_DIR}" || return 1
 	install -d -m 0700 "${RALLAR_ALERTS_STATE_DIR}" "${RALLAR_ALERTS_STATE_DIR}"/{open,recheck,outbox} || return 1
-	install -m 0755 "${source_dir}/rallar-alert-check.sh" "${source_dir}/rallar-alert-message.sh" "${RALLAR_ALERTS_PROGRAM_DIR}/" || return 1
+	# New files, because a check of the old ones may be running.
+	cp --remove-destination -- "${source_dir}"/rallar-alert-{check,message}.sh "${RALLAR_ALERTS_PROGRAM_DIR}/" || return 1
+	chmod 0755 "${RALLAR_ALERTS_PROGRAM_DIR}"/rallar-alert-{check,message}.sh || return 1
 	print_rallar_alerts_settings >"${RALLAR_ALERTS_PROGRAM_DIR}/settings.sh" || return 1
 	# Monit refuses a configuration that others can read.
 	(umask 077 && print_rallar_alerts_monit_configuration >"${RALLAR_ALERTS_PROGRAM_DIR}/monitrc") || return 1

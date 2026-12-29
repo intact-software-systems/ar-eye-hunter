@@ -53,7 +53,10 @@ alerts_url="$(read_address RALLAR_ALERTS_URL '^[a-z]+://.+')"
 heartbeat_url="$(read_address RALLAR_ALERTS_HEARTBEAT_URL '^(https?://.+)?$')"
 
 echo "==> Installing Monit and Apprise"
-DEBIAN_FRONTEND=noninteractive apt-get install -y monit apprise curl openssl
+# needrestart would otherwise restart servers whose libraries this upgrades.
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
+apt-get update
+apt-get install -y monit apprise curl openssl
 # The package starts a Monit of its own, which has nothing to do here.
 systemctl disable --now monit.service
 
