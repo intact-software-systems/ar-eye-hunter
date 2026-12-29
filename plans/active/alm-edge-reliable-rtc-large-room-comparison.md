@@ -3,7 +3,7 @@
 The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
 A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
 
-**Status: stage 1 is running.** The ways are built and tuned; the runs at 200 pages are not in yet. These rounds judge nothing. Stage 2, the judging runs, waits for a go.
+**Status: stage 2, the judging runs, has begun** on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything above that part is stage 1, the building and tuning, and judges nothing.
 
 ## The ways
 
@@ -141,3 +141,79 @@ So the speed of the bench's database hardly matters for signals any more. The ch
 - **The second read EQ** and found no loss and no wrong end. Mended: a lost ask was not repeated, a refused answer was not tried again, a gap that a copy from the server showed was asked for late, and resends were noted for the wrong recipients.
 - **Left as limits:** the first message of a sender's stream cannot be asked for, since a page cannot tell it from the time before it joined; a new gap that opens while an older one waits is asked for a little early.
 - **Each rule has a test that fails without it:** 88 tests. One choice is only held in the ledger's own test: that a page does not confirm the server's copy over RTC as well.
+
+## Stage 2: what is run and how it is judged
+
+Written and committed before the first judging run. Nothing of the ways, their times or the bench is changed after that; if a fault makes it necessary, the runs so far are set aside and said to be.
+
+**What stage 2 decides: traffic, the busiest page and truth.** It states how late messages are and names no winner on it: the bench shows too few late messages, and 5 rounds hold too few joins and leaves. That needs browsers.
+
+### The runs
+
+The good network, 200 bytes a message, 90 s of sending and 32 s after it. In every cell the whole room sends about one message a second: one page each second, or each of N pages every N seconds. All ways run on the same rounds. The code is that of the commit which adds the option for the fairness runs below, and O is that commit with `ddc4113b` merged.
+
+| Pace   | Mean stay  | One join or one leave every, at 30 / 50 / 100 / 200 pages |
+| ------ | ---------- | --------------------------------------------------------- |
+| LOW    | 30 minutes | 30 / 18 s                                                 |
+| MEDIUM | 10 minutes | 10 / 6 / 3 / 1.5 s                                        |
+| HIGH   | 90 seconds | 1.5 / 0.9 / 0.45 s                                        |
+
+| Part | Pace   | Pages | Who sends | Ways        | Rounds                                |
+| ---- | ------ | ----: | --------- | ----------- | ------------------------------------- |
+| A    | MEDIUM |    30 | one       | T, O, E, EQ | 40000 to 40004                        |
+| A    | MEDIUM |    30 | all       | T, O, E     | 40010 to 40014; EQ in the first two   |
+| A    | MEDIUM |    50 | one       | T, O, E, EQ | 40100 to 40104                        |
+| A    | MEDIUM |    50 | all       | T, O, E     | 40110 to 40114; EQ in the first two   |
+| A    | MEDIUM |   100 | one       | T, O, E, EQ | 40200 to 40204                        |
+| A    | MEDIUM |   100 | all       | T, O, E     | 40210 to 40214; EQ in the first two   |
+| B    | LOW    |    30 | one, all  | all; EQ one | 41000, 41001; 41010, 41011            |
+| B    | LOW    |    50 | one, all  | all; EQ one | 41100, 41101; 41110, 41111            |
+| B    | HIGH   |    30 | one, all  | all; EQ one | 42000, 42001; 42010, 42011            |
+| B    | HIGH   |    50 | one, all  | all; EQ one | 42100, 42101; 42110, 42111            |
+| B    | HIGH   |   100 | one       | all         | 42200; stopped after 90 minutes a run |
+| C    | MEDIUM |   200 | one       | all, T last | 43000; each alone                     |
+
+Dropped first if it takes too long: C for EQ, then LOW at 30.
+
+**A round is void** when a run of it ends with an error or its room does not form. It is then void for every way and replaced once by the next number after the cell's last one (40005 and so on). A run that the machine ended for memory, or that was stopped from outside, says nothing about the way: it is run again on the same round, since one seed gives one run.
+A page that fails to join voids nothing and is counted. In part C a way that does not fit in the memory is reported as that.
+
+### What is counted
+
+- **A pair** is a message and a player on its list, when both the sender and that player stay 9 s after the send. Missed: the player never got it. Twice: the application was given it twice.
+- **Wrongly `acknowledged`:** a pair was missed and the sender was told so.
+- **Told undelivered though all had it**, in two parts: every player on the list stayed until the end was told; or **someone on it had left**. The second is stated apart, by way and size, since the maintainer ruled that a recipient who left is counted apart ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
+- `acknowledged` though a player who left has no record of it is looked at one by one, with the 68 ms in which a closed page still runs.
+- **The busiest page** is the one with the most data and confirmation bytes for each message sent while it was in the room, of those that were there for at least half of the messages. That is its upload in kB a second at one message a second. Headers below the data channel are not in it, about 5 to 10 %.
+- **RTC bytes** and **confirmation frames** a message over all pages, **server copies** a message, the median time to `acknowledged`, pairs later than 0.5, 3 and 5 s. For each run also its joins, leaves and failed joins.
+- A figure for a cell is the mean over its rounds with the lowest and highest round.
+
+### The marks
+
+The six of [the plan](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed), as this bench can judge them:
+
+1. **Truth.** Against T in the same rounds: no pair missed or given twice, no wrong end that T does not have. Given in **two readings**: (a) without the messages told undelivered because someone left, as D1406 counts them apart; (b) with them, where a way holds if it tells no more of them than T in the cell. Every missed pair, repeat and wrong `acknowledged` is traced.
+2. **Lateness:** stated, not judged.
+3. **Load.** The busiest page's bytes and all RTC bytes are in no round more than a quarter above T's, and the server's copies no more than a quarter above T's or half a copy more.
+4. **Better somewhere, worse nowhere.** Better at a size and load: the busiest page's bytes below T's in all five rounds, and by more than a tenth in the mean. Worse: the same the other way round.
+5. **Between two ways that both hold 1 and 3**, one is lighter in a cell when its busiest page is lighter in all five rounds; chance gives that once in 32. Otherwise they are close there, and where they are close everywhere the simpler one is preferred, by the plan's way of judging simplicity.
+6. "Undecided" and "none is good enough" are answers.
+
+**Which figure decides at which size:**
+
+| Pages | Decides                                                                                                                                                                                   |
+| ----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   100 | The busiest page with one sender, against the limit of 94 kB a second: past it when it is over in all five rounds, under it when it is under in all five, else on both sides. Then mark 5 |
+|    50 | The same                                                                                                                                                                                  |
+|    30 | The busiest page against T's, with both loads. The limit is far away                                                                                                                      |
+|   200 | Nothing. One round says whether the trend goes on                                                                                                                                         |
+
+- Part B judges nothing by itself, with two rounds: it says whether the order of the ways at MEDIUM also shows at LOW and HIGH. The paces are never pooled.
+- EQ has two rounds with all sending, so no mark 5 there.
+- EQ stays at 2 s. The verdict says what an end that names who left as gone would change; it is not built.
+- **The simulator limits all of it:** no figure above 30 pages was compared with a browser, and an overloaded page does not show.
+- **A variant of E whose relays join confirmations** is before the maintainer and not built. If it comes it runs on these same rounds.
+
+### Fairness, on tuning rounds and before part A
+
+How much of E's earlier arrival could today's design take over by its times alone? O with a resend at 0.5 and 1 s and the hand-over at 1.5 s, against O as it is and E, on the tuning rounds 30100, 30101 (7 pages) and 30150 (15). These times are a setting: a send may carry its own wait and number of resends (`qos.ack` and `qos.retry`). It judges nothing.
