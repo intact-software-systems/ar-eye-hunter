@@ -165,27 +165,35 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
         active.start();
         return () => active.stop();
     }, [seat, decodeView, received]);
-    if (!feed || !state?.snapshot) {
-        return (
-            <p role="status">
-                Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
-            </p>
-        );
-    }
     return (
         <>
-            {state.error && <p role="alert">{state.error}</p>}
-            {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
-            {children({
-                ...state.snapshot,
-                roomRef: seat.roomRef,
-                pending: state.pending || state.retry,
-                send: (action) => feed.send(action)
-            })}
+            {feed && state?.snapshot
+                ? (
+                    <>
+                        {state.error && <p role="alert">{state.error}</p>}
+                        {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
+                        {children({
+                            ...state.snapshot,
+                            roomRef: seat.roomRef,
+                            pending: state.pending || state.retry,
+                            send: (action) => feed.send(action)
+                        })}
+                    </>
+                )
+                : (
+                    <p role="status">
+                        Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
+                    </p>
+                )}
             {renderPublic && !seat.returnUrl && (
-                <GameAudience key={seat.sessionId} seat={seat} gameTitle={gameTitle ?? seat.roomRef.applicationId} />
+                <GameAudience
+                    key={seat.sessionId}
+                    seat={seat}
+                    gameTitle={gameTitle ?? seat.roomRef.applicationId}
+                    connected={!!state?.snapshot}
+                />
             )}
-            {seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
+            {state?.snapshot && seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
         </>
     );
 }
