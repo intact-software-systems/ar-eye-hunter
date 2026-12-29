@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { checkPublicEntry } from './public-entry.ts';
+import { checkPublicEntry } from './check-public-entry.ts';
 
 test('public entry ignores caller-supplied return targets and cannot redeem a court', async ({ page }) => {
     await checkPublicEntry(page);

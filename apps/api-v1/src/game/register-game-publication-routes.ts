@@ -12,7 +12,11 @@ import {
 } from '@shared-server/game/game-publication-service.ts';
 import { requireApiAuthSession } from '@shared-server/http/request-auth-service.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
-import { decodeGamePublicationIntent, gamePublicationPath, isGamePublicationId } from '@shared/api/game-publication.ts';
+import {
+    decodeGamePublicationIntent,
+    gamePublicationPath,
+    isGamePublicationId
+} from '@shared/api/discovery/game-publication.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 

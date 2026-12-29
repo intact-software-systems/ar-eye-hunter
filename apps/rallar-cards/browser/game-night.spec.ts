@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
+import { checkPublicEntry } from './check-public-entry.ts';
 import { dealAndCheck, playTrick, selectPass } from './hand.ts';
-import { checkPublicEntry } from './public-entry.ts';
 import { finishUninterruptedHand, Recovery } from './recovery.ts';
 
 const hostOrigin = 'http://127.0.0.1:5281';

@@ -1,5 +1,5 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { decodeGamePublicationResult, type GamePublicationIntent } from '@shared/api/game-publication.ts';
+import { decodeGamePublicationResult, type GamePublicationIntent } from '@shared/api/discovery/game-publication.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 
 import { isolatedAccountRequest, newApiRequestHeaders } from '../browser/api/send-api-http-request.ts';

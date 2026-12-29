@@ -1,9 +1,9 @@
-import type { TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
+import type { TemporaryGameProjection, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 import { seats } from '../src/card-seats.ts';
-import { toPrivateHand } from '../src/hearts/hearts-hand.ts';
-import { computeScores } from '../src/hearts/hearts-scores.ts';
+import { toPrivateHand, type HeartsHand } from '../src/hearts/hearts-hand.ts';
+import { computeScores, type HeartsScores } from '../src/hearts/hearts-scores.ts';
 import type { HeartsView, PublicHeartsView } from '../src/hearts/hearts-view.ts';
 import { interrupted, isOnline, onlineCount } from './card-table.ts';
 import {
@@ -13,7 +13,9 @@ import {
     type Match
 } from './hearts-match.ts';
 
-export function toHeartsPublication({ state, snapshot, now }: TemporaryGameTurn<Match>) {
+export function toHeartsPublication(
+    { state, snapshot, now }: TemporaryGameTurn<Match>
+): TemporaryGameProjection | null {
     if (!state || state.rematch || interrupted(state, now) || snapshot.group.eventRoom) {
         return null;
     }
@@ -80,7 +82,12 @@ export function toHeartsView(turn: TemporaryGameTurn<Match>): HeartsView {
     };
 }
 
-function computeHandScores(state: Match) {
+interface HandScores {
+    readonly current: HeartsHand;
+    readonly scored: HeartsScores | undefined;
+}
+
+function computeHandScores(state: Match): HandScores {
     const current = replay(state);
     const { table } = current;
     const scored = table.tricksPlayed === 13 ? computeScores(table.penalties, state.scores) : undefined;

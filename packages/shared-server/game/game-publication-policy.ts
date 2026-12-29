@@ -1,8 +1,8 @@
-import type { DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
+import type { DiscoveryAlias } from '@shared/api/discovery/discovery-aliases.ts';
 import type {
     GamePublicationIntent,
     GamePublicationSettings
-} from '@shared/api/game-publication.ts';
+} from '@shared/api/discovery/game-publication.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { computeSha256CanonicalJson } from '../rallar-system/protocol/compute-sha256-canonical-json.ts';

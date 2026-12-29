@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { computePublicationChange, toPublicationSettings, type PublicationRecord } from '@shared-server/game/game-publication-policy.ts';
-import type { GamePublicationIntent } from '@shared/api/game-publication.ts';
+import type { GamePublicationIntent } from '@shared/api/discovery/game-publication.ts';
 
 const match = {
     key: 'app=game:ws=main:group=one',

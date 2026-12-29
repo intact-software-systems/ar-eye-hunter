@@ -9,7 +9,12 @@ import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { createRoomGuestSecret } from '../entry/redeem-guest-invitation.ts';
 
-export function readCourtLaunch(): { code: string; lobby: GroupRef; } | undefined {
+interface CourtLaunchLink {
+    readonly code: string;
+    readonly lobby: GroupRef;
+}
+
+export function readCourtLaunch(): CourtLaunchLink | undefined {
     const prefix = '#rallar-court?';
     if (!location.hash.startsWith(prefix)) {
         return;
