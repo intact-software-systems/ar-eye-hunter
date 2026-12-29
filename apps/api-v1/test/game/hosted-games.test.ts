@@ -70,7 +70,17 @@ describe('private games on the controller API', () => {
     });
 
     it('can withdraw all hosted games and refuses an unknown selection', async () => {
-        expect((await read({ RALLAR_HOSTED_GAMES: 'off' })).games).toHaveLength(0);
+        const { games } = await read();
+        const disabled = await read({ RALLAR_HOSTED_GAMES: 'off' });
+        expect(disabled.games).toHaveLength(0);
+        expect(disabled.configuration.group.roomOwnedAppDataBindings).toEqual(games.map((game) => game.binding));
+        for (const game of games) {
+            const key = game.binding.storeName;
+            const single = await read({ RALLAR_HOSTED_GAMES: key });
+            expect(single.games.map((item) => item.binding)).toEqual([game.binding]);
+            expect(single.configuration.group.roomOwnedAppDataBindings).toEqual(disabled.configuration.group.roomOwnedAppDataBindings);
+            await expect(read({ RALLAR_HOSTED_GAMES: key + ',' + key })).rejects.toThrow();
+        }
         await expect(read({ RALLAR_HOSTED_GAMES: 'other' })).rejects.toThrow();
     });
 });
