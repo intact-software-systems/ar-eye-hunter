@@ -100,7 +100,7 @@ describes the family, and manifest 25 with it. Its section
 
 Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
 rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
-has not run hosted. Like the first rung it carries no topology key, and the owner
+has run hosted since 2026-12-27 ([D1392](decisions/alm/d962-onwards.md#d1392)). Like the first rung it carries no topology key, and the owner
 of each room checks its own room.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
