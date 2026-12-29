@@ -403,8 +403,13 @@ test('a coloured rear stroke and changed fullness survive offline restart', asyn
     await draw(page, turn);
     await stroke(page, [[.26, .01]]);
     await expect(page.getByRole('button', { name: 'Bend tip' })).toBeVisible();
-    expect(await silhouette(page)).toEqual(rear);
     expect(await draft(page)).toEqual(drawing);
+    // Antialiasing can move an edge pixel across the colour threshold after WebGL restarts.
+    const reopened = await silhouette(page);
+    expect(reopened.rows).toHaveLength(rear.rows.length);
+    const changed = reopened.rows.reduce((sum, width, y) => sum + Math.abs(width - rear.rows[y]), 0);
+    expect(changed).toBeLessThanOrEqual(4);
+    expect(Math.abs(reopened.blue - rear.blue)).toBeLessThanOrEqual(4);
 });
 
 test('arrow keys cannot leave a hidden edit underneath a grip drag', async ({ page }) => {
