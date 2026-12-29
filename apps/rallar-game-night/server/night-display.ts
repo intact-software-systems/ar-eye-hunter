@@ -25,6 +25,7 @@ const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
 
 export function createNightDisplay(target: string) {
     return new ScreenPairing({
+        onOrganizerChange: 'revoke',
         timers: createDefaultBackgroundTimers(),
         code: () => String(randomInt(100000, 1000000)),
         paused: () => false,

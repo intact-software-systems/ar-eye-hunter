@@ -7,11 +7,17 @@ import type { RoomEvent } from '../../../shared/api/room-events/room-event.ts';
 import { KeyedRateLimiter } from '../../../shared/cache/keyed-rate-limiter.ts';
 import type { Timers } from '../../../shared/resilience/timers.ts';
 
-import { revoked, ScreenGrants, type Grant, type StationGrant } from './screen-grants.ts';
+import {
+    revoked,
+    ScreenGrants,
+    type Grant,
+    type StationGrant
+} from './screen-grants.ts';
 
 export namespace ScreenPairing {
     export interface Dependencies {
         readonly timers: Timers;
+        readonly onOrganizerChange: 'retain' | 'revoke';
         readEvent(ticket: ApiJsonObject): Promise<RoomEvent.View | undefined>;
         publicView(event: RoomEvent.View): object | undefined;
         station?(event: RoomEvent.View, request: ApiJsonObject): StationGrant | undefined;
@@ -90,7 +96,10 @@ export class ScreenPairing {
         if (!this.grants.isCurrent(key, screen)) {
             return revoked;
         }
-        if (!event?.isOrganizer || event.closesAt !== screen.expiresAt || timers.nowMs() >= screen.expiresAt) {
+        if (
+            !event || event.closesAt !== screen.expiresAt || timers.nowMs() >= screen.expiresAt ||
+            (!event.isOrganizer && this.dependencies.onOrganizerChange !== 'retain')
+        ) {
             return this.grants.revoke(key, timers.nowMs());
         }
         const view = grant.role === 'display'

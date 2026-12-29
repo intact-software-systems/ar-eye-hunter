@@ -9,6 +9,7 @@ import { readTableEvent } from './verify-round.ts';
 
 export function createTableScreenPairing(target: string, timers: Timers, courts: EventCourts) {
     return new ScreenPairing({
+        onOrganizerChange: 'retain',
         timers,
         code: () => String(randomInt(100000, 1000000)),
         paused: () => isPaused('pairing'),
