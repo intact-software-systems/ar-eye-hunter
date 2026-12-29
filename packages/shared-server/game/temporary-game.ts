@@ -181,7 +181,7 @@ export class TemporaryGameService<State> {
         if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
             return undefined;
         }
-        const access = group.snapshot.group.eventRoom?.destination
+        const access = guest && group.snapshot.group.eventRoom?.destination
             ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now(), guest.clientId)
             : undefined;
         if (!access && (!group.snapshot.group.temporaryPlayerRoom || group.snapshot.group.eventRoom)) {
