@@ -31,7 +31,7 @@ test(
         await page.screenshot({ path: testInfo.outputPath('discover.png'), fullPage: true });
         const search = page.getByRole('searchbox');
         await expect(page.getByRole('heading', { name: 'Checkers' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Relic Hunters' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Relic Hunters', exact: true })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await search.fill('nothing here');
         await expect(page.getByText('No games found')).toBeVisible();

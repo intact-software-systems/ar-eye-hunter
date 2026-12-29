@@ -15,7 +15,16 @@ export default defineConfig({
     testDir: './browser',
     use: {
         baseURL,
-        launchOptions: { args: ['--enable-unsafe-swiftshader'], executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
+        launchOptions: {
+            args: [
+                '--enable-unsafe-swiftshader',
+                '--use-gl=angle',
+                '--use-angle=swiftshader',
+                '--disable-background-timer-throttling',
+                '--disable-renderer-backgrounding'
+            ],
+            executablePath: process.env.CHROMIUM_EXECUTABLE_PATH
+        }
     },
     webServer: [
         ...servers,
@@ -32,7 +41,7 @@ export default defineConfig({
         }])
     ],
     workers: 1,
-    expect: { timeout: 15000 },
+    expect: { timeout: live ? 45000 : 15000 },
     projects: live
         ? [{ name: 'relic', testMatch: /tournaments.spec.ts/, use: { baseURL: 'http://127.0.0.1:5175' } }]
         : [
