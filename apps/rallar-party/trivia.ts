@@ -1,4 +1,4 @@
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 export const letters = ['A', 'B', 'C', 'D'] as const;
 export type Letter = typeof letters[number];
@@ -28,21 +28,25 @@ export interface TriviaView {
     readonly waiting?: true;
     readonly invitation?: { readonly matchId: string; readonly position: number; readonly ready: boolean; };
     readonly round: TriviaRoundView | null;
+    readonly screen?: TriviaScreen;
 }
 
-export interface TriviaRoundView {
+export interface TriviaRoundView extends TriviaScreen {
     readonly matchId: string;
-    readonly position: number;
     readonly ready: boolean;
     readonly canRematch: boolean;
     readonly alias: string;
+    readonly answer: Letter | null;
+    readonly final: boolean;
+}
+
+export interface TriviaScreen {
+    readonly position: number;
     readonly question: TriviaQuestion;
     readonly opens: number;
     readonly closes: number;
-    readonly answer: Letter | null;
     readonly reveal: TriviaReveal | null;
     readonly standings: readonly TriviaStanding[];
-    readonly final: boolean;
 }
 
 function validChoices(value: ApiJsonValue) {
@@ -65,24 +69,32 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
         throw new TypeError('Invalid Trivia waiting room');
     }
     if (
-        round !== null &&
-        (!isApiJsonObject(round) || !isApiJsonObject(round.question) || typeof round.question.prompt !== 'string' ||
-            !validChoices(round.question.choices) || typeof round.matchId !== 'string' ||
-            !Number.isSafeInteger(round.position) ||
-            !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
+        value.screen !== undefined && (round !== null || waiting || value.host || !validScreen(value.screen) ||
+            Object.keys(value.screen).some((key) =>
+                !['question', 'position', 'opens', 'closes', 'standings', 'reveal'].includes(key)
+            ))
+    ) {
+        throw new TypeError('Invalid Trivia screen');
+    }
+    if (
+        round !== null && (!validScreen(round) || typeof round.matchId !== 'string' ||
             typeof round.canRematch !== 'boolean' || typeof round.ready !== 'boolean' ||
-            typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
-            !round.standings.every((row) =>
-                isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
-                Number.isSafeInteger(row.points)
-            ) ||
-            typeof round.alias !== 'string' ||
-            !(round.answer === null || letters.some((letter) => letter === round.answer)) ||
-            !(round.reveal === null ||
-                isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
-                    letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct)))
+            typeof round.final !== 'boolean' || typeof round.alias !== 'string' ||
+            !(round.answer === null || letters.some((letter) => letter === round.answer)))
     ) {
         throw new TypeError('Invalid Trivia round');
     }
     return value as typeof value & TriviaView;
+}
+
+function validScreen(round: ApiJsonValue): round is ApiJsonObject {
+    return isApiJsonObject(round) && isApiJsonObject(round.question) && typeof round.question.prompt === 'string' &&
+        validChoices(round.question.choices) && Number.isSafeInteger(round.position) &&
+        Number.isSafeInteger(round.opens) && Number.isSafeInteger(round.closes) &&
+        Array.isArray(round.standings) &&
+        round.standings.every((row) =>
+            isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
+            Number.isSafeInteger(row.points)
+        ) && (round.reveal === null || isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
+                letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct));
 }

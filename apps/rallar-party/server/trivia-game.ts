@@ -2,6 +2,7 @@ import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/tempo
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
+import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import { evaluateRallarGameRematchStart, setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -148,6 +149,18 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     if (!state) {
         return { ...lobby, round: null };
     }
+    const { question, reveal } = pilotPack.questions[state.position - 1];
+    const screen = {
+        position: state.position,
+        opens: state.opens,
+        closes: state.closes,
+        question,
+        reveal: state.closed ? reveal : null,
+        standings: state.standings
+    };
+    if (readActiveGroupSessionRole(turn.snapshot, sessionId, turn.now) === 'spectator') {
+        return { host: false, roster: [], round: null, screen };
+    }
     const player = state.players.find((row) => row.sessionId === sessionId);
     const participant = participants.find((row) => row.sessionId === sessionId);
     const ready =
@@ -160,21 +173,15 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
             ? { ...waiting, invitation: { matchId: state.matchId, position: state.position, ready } }
             : waiting;
     }
-    const { question, reveal } = pilotPack.questions[state.position - 1];
     return {
         ...lobby,
         round: {
+            ...screen,
             matchId: state.matchId,
-            position: state.position,
             canRematch: !!state.rematch && canStart(turn),
             alias: player.alias,
             ready,
-            opens: state.opens,
-            closes: state.closes,
-            question,
             answer: player.answers[state.position - 1] ?? null,
-            reveal: state.closed ? reveal : null,
-            standings: state.standings,
             final: state.result !== null
         }
     };

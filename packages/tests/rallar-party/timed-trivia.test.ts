@@ -143,3 +143,29 @@ it('keeps the entire round private from late seats and removed players even duri
         }
     }
 });
+
+it('projects only public question fields to the invited screen and denies every spectator action', () => {
+    const members = snapshot.members.map((row) =>
+        row.principalId === snapshot.activeSessions[5].principalId
+            ? { ...row, role: 'spectator' as const }
+            : row
+    );
+    const room = { ...snapshot, members };
+    const state = triviaGame.compute({ ...lobby, snapshot: room }, { kind: 'start' }, 'private').right!;
+    const tv = { ...lobby, snapshot: room, state, sessionId: 'f' };
+    expect(state.players).toHaveLength(5);
+    const view = triviaGame.view(tv);
+    expect(view).toMatchObject({ screen: { position: 1, reveal: null, standings: [] }, round: null, host: false });
+    expect(JSON.stringify(view)).not.toMatch(/matchId|answer|alias|ready|correct|explanation|sessionId/);
+    const closed = closeQuestion(state);
+    expect(triviaGame.view({ ...tv, state: closed })).toMatchObject({ screen: { reveal: { correct: 'B' }, standings: closed.standings } });
+    for (const action of [{ kind: 'answer', letter: 'A' }, { kind: 'advance' }, { kind: 'ready' }]) {
+        expect(
+            triviaGame.compute(
+                { ...tv, state: action.kind === 'advance' ? closed : state },
+                encodeJsonWireValue({ ...action, matchId: 'private', position: 1 }),
+                null
+            ).left
+        ).toBeDefined();
+    }
+});

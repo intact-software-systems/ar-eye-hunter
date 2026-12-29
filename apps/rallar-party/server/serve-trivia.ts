@@ -8,7 +8,8 @@ if (process.env.PARTY_LOCAL === 'true') {
             binding: triviaGame.binding,
             origin: 'http://127.0.0.1:5282',
             port: 18282,
-            capacity: 6
+            capacity: 6,
+            spectatorCapacity: 1
         })
     );
 }
