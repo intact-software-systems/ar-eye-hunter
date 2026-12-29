@@ -103,6 +103,12 @@ together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
 forwards same-origin API and WebSocket traffic and returns the page origin
 in the API settings. The game server retains authority over rooms and turns.
 
+| Opt-in Worker       | Release variable           | API origin override     |
+| ------------------- | -------------------------- | ----------------------- |
+| `rallar-game-night` | `RALLAR_GAME_NIGHT_DEPLOY` | `GAME_NIGHT_API_TARGET` |
+| `rallar-cards`      | `RALLAR_CARDS_DEPLOY`      | `CARDS_API_TARGET`      |
+| `rallar-party`      | `RALLAR_PARTY_DEPLOY`      | `PARTY_API_TARGET`      |
+
 For a matrix row with a `release_variable`, leave that GitHub Actions
 variable unset until the app's persistent API is ready. Configure the
 repository variable named by `api_variable` with its HTTPS origin if it
