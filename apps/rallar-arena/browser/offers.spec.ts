@@ -1,3 +1,4 @@
+import { holdNextRead } from './pending-read.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -88,26 +89,17 @@ test('a party member withdraws their alias while the independent bracket stays p
         await offers.getByRole('button', { name: 'Refresh parties' }).click();
         expect(isDeepStrictEqual(await anonymous, anonymousParty)).toBe(true);
         // Keep the previous public response in flight while the leader revokes the offer.
-        const held = Promise.withResolvers<void>();
-        const delivered = Promise.withResolvers<void>();
-        const release = Promise.withResolvers<void>();
-        await page.route('**/offers', async (route) => {
-            const response = await route.fetch();
-            held.resolve();
-            await release.promise;
-            await route.fulfill({ response });
-            delivered.resolve();
-        }, { times: 1 });
+        const pending = await holdNextRead(page,'**/offers');
         await offers.getByRole('button', { name: 'Refresh parties' }).click();
-        await held.promise;
+        await pending.held;
         try {
             await host.getByRole('button', { name: 'Hide party' }).click();
             await expect(offers).toContainText('No parties found.');
         }
         finally {
-            release.resolve();
+            pending.release();
         }
-        await delivered.promise;
+        await pending.delivered;
         await page.evaluate(() =>
             new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
         );

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { holdNextRead } from './pending-read.ts';
 import { invitePlayers } from './private-games.ts';
 import { register } from './register.ts';
 
@@ -57,7 +58,9 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             await expect(list.getByText('Otter')).toBeVisible();
             await search.clear();
             async function open(link: Locator, action: string) {
-                const viewer = await contexts[4].newPage();
+                const context = await browser.newContext();
+                contexts.push(context);
+                const viewer = await context.newPage();
                 await viewer.goto(await link.evaluate((a: HTMLAnchorElement) => a.href));
                 const display = hearts
                     ? viewer.getByLabel('Hand and total scores')
@@ -79,9 +82,19 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             await expect(watch).toBeVisible();
             await expect(host.getByText(/Confirmed · Public · Watch on/)).toBeVisible();
             const spectator = await open(watch, 'Watch');
+            const pending = await holdNextRead(tv.viewer, '**/publications/*/exhibition');
+            await pending.held;
+            try {
+            await tv.viewer.context().setOffline(true);
+            await expect(tv.display).toHaveCount(0);
             await host.getByLabel('Allow Arena TV').uncheck();
             await update.click();
             await expect(exhibition).toHaveCount(0);
+            } finally {
+                pending.release();
+                await tv.viewer.context().setOffline(false);
+            }
+            await pending.delivered;
             await expect(tv.display).toHaveCount(0);
             await expect(spectator.display).toBeVisible();
             await guest.getByText('Remove alias', { exact: true }).click();

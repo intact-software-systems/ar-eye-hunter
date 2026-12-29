@@ -65,9 +65,8 @@ export async function invitePlayers(
 
 async function openInvitation(page: Page, invitation: string) {
     // Keep bearer fragments out of navigation errors and Playwright action names.
-    await page.goto(new URL(invitation).origin);
-    await page.evaluate((link) => history.replaceState(null, '', link), invitation);
-    await page.reload();
+    await page.evaluate((link) => location.replace(link), invitation);
+    await page.waitForURL(new URL(invitation).origin + '/**');
 }
 
 export async function checkPrivateDiscovery(page: Page, games: PrivateGames) {
