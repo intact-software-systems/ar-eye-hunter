@@ -1,4 +1,5 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
 
@@ -54,7 +55,7 @@ export async function enterTemporaryGame(
     const role = members.find((member) => member.principalId === access.clientId && member.status === 'active')?.role;
     if (
         !role || !group.temporaryPlayerRoom || group.eventRoom || !isSameGroupRef(roomRef, group) ||
-        role === 'spectator'
+        role === 'spectator' && readGroupSpectatorCapacity(group.metadata) === 0
     ) {
         throw new Error('The room or seat is unavailable.');
     }

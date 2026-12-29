@@ -27,9 +27,10 @@ interface LocalGame {
     readonly origin: string;
     readonly port: number;
     readonly capacity: number;
+    readonly spectatorCapacity?: 1;
 }
 
-export function createTemporaryGameEnvironment({ binding, origin, port, capacity }: LocalGame) {
+export function createTemporaryGameEnvironment({ binding, origin, port, capacity, spectatorCapacity }: LocalGame) {
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_STATE_STRICT_READ_AUTH: 'true',
@@ -37,6 +38,7 @@ export function createTemporaryGameEnvironment({ binding, origin, port, capacity
             [binding.applicationId]: {
                 defaultCapacity: capacity,
                 maximumCapacity: capacity,
+                spectatorCapacity,
                 emptyReturnWindowMs: 14_400_000
             }
         }),
