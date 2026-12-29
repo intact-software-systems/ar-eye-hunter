@@ -38,7 +38,7 @@ export async function startPrivateGames(contexts: readonly BrowserContext[]): Pr
     return { hearts, trivia, fixtures };
 }
 
-async function invitePlayers(
+export async function invitePlayers(
     contexts: readonly BrowserContext[],
     game: 'Hearts' | 'Trivia',
     origin: string

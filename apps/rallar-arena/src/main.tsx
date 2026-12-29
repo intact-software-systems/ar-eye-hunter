@@ -15,6 +15,7 @@ import type { PublicGame } from '../../../scripts/public-apps/read-public-games.
 import type { TournamentSource } from './tournaments.tsx';
 import './arena.css';
 
+declare const __LOCAL_MATCHES__: boolean;
 declare const __GAMES__: readonly PublicGame[];
 
 declare const __RELIC_SOURCE__: TournamentSource['mode'];
@@ -38,6 +39,10 @@ if (selected) {
 const Tournaments = __RELIC_SOURCE__ === 'off' && __EYE_SOURCE__ === 'off'
     ? null
     : lazy(() => import('./tournaments.tsx'));
+
+const LiveGames = __LOCAL_MATCHES__ && location.hostname === '127.0.0.1'
+    ? lazy(() => import('./live-games.tsx'))
+    : null;
 
 function Arena() {
     const search = useRef<HTMLInputElement>(null);
@@ -86,6 +91,11 @@ function Arena() {
                     </div>
                 )}
             </section>
+            {LiveGames && (
+                <Suspense fallback={<p role="status">Opening match listings…</p>}>
+                    <LiveGames games={games} />
+                </Suspense>
+            )}
             {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
         </main>
     );

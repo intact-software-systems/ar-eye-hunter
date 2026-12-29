@@ -1,25 +1,8 @@
+import { discoveryAliases as partyOfferAliases, type DiscoveryAlias as PartyOfferAlias } from '../discovery-aliases.ts';
 import { requireEpoch, requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
 import { decodePartyRef, type PartyRef } from './party.ts';
 
-export const partyOfferAliases = [
-    'Badger',
-    'Bear',
-    'Crane',
-    'Deer',
-    'Dolphin',
-    'Eagle',
-    'Falcon',
-    'Fox',
-    'Heron',
-    'Koala',
-    'Lynx',
-    'Otter',
-    'Owl',
-    'Panda',
-    'Seal',
-    'Wolf'
-] as const;
-export type PartyOfferAlias = typeof partyOfferAliases[number];
+export { type PartyOfferAlias, partyOfferAliases };
 
 export type PartyOfferIntent =
     | Readonly<{ action: 'publish-offer' | 'hide-offer'; expectedPartyRevision: number; }>

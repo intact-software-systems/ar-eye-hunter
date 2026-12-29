@@ -2,18 +2,11 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { requireRecord, requireString } from '../../../packages/shared/api/exact-object-decoding.ts';
 
+import { register } from './register.ts';
+
 const relic = 'http://127.0.0.1:5175';
 const eye = 'http://127.0.0.1:8080';
 const tournamentId = 'cup-' + crypto.randomUUID();
-
-async function register(request: APIRequestContext, api: string) {
-    const credentials = { username: 'cup-' + crypto.randomUUID().slice(0, 8), password: crypto.randomUUID() };
-    const response = await request.post(api + '/api/auth/register/requests/' + crypto.randomUUID(), {
-        data: credentials
-    });
-    expect(response.status()).toBe(201);
-    return credentials;
-}
 
 async function createCup(request: APIRequestContext, api: string, title: string) {
     const host = await register(request, api);
