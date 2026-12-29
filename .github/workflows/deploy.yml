@@ -124,7 +124,7 @@ jobs:
       - name: Package game Worker
         if: matrix.prebuilt
         env:
-          GAME_API_TARGET: ${{ matrix.release_variable && vars[matrix.api_variable] || matrix.api_base_url }}
+          GAME_API_TARGET: ${{ vars[matrix.api_variable] || matrix.api_base_url }}
         working-directory: apps/${{ matrix.app }}
         run: node ../../scripts/game-worker/build.ts
 
