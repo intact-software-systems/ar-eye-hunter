@@ -1,8 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '../../al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { isALFastMessage } from '../../al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundPlanner } from '../../alm/inbound/al-inbound-admission-store.ts';
@@ -91,7 +88,7 @@ export class WsQueueBoxClientDirectMessages {
             dedupSeen: this.dependencies.appHandOvers.isHanded(message.id)
         });
         return toDropAcceptance(plan) ??
-            (callback === undefined || this.hasRoomFor(toEnvelopeBytes(message))
+            (callback === undefined || this.hasRoomFor(toALMessageEnvelopeBytes(message))
                 ? { kind: 'admitted' }
                 : { kind: 'not-admitted', reason: 'overloaded', dropReasonCode: 'overloaded' });
     }
@@ -107,7 +104,7 @@ export class WsQueueBoxClientDirectMessages {
         callback: OnDirectWebSocketClientMessageCallback
     ): Promise<void> {
         const { diagnostics, workClock } = this.dependencies;
-        const bytes = toEnvelopeBytes(message);
+        const bytes = toALMessageEnvelopeBytes(message);
         const beganAtMs = workClock.nowMs();
         let outcome: 'returned' | 'threw' = 'returned';
         this.messagesInFlight += 1;
@@ -140,10 +137,6 @@ function toDropAcceptance(plan: ALMessageHandlingPlan): ALInboundMessageRuntime.
         return { kind: 'not-admitted', reason, dropReasonCode: plan.dropReasonCode };
     }
     return plan.localDelivery.enabled ? undefined : { kind: 'not-admitted', reason: 'not-addressed' };
-}
-
-function toEnvelopeBytes(message: ALMessage): number {
-    return computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
 }
 
 function logConsumerFailure(failure: Error): void {

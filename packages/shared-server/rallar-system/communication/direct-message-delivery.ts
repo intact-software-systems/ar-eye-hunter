@@ -1,5 +1,6 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type {
     AdminOperationsDirectMessageCounts,
@@ -18,18 +19,18 @@ import type { DirectMessageRoomCheck } from './direct-message-room-check.ts';
 
 /**
  * How many messages of one key may wait for their turn, which a room read ahead of them can hold up. It is above the
- * 400 frames a connection may have in flight, so one burst that arrives in a single turn is never dropped for it.
+ * 400 frames a connection may have in flight, so what one connection sends in a single turn is never dropped for it.
  */
 export const DIRECT_MESSAGE_MAX_PENDING_PER_TURN_KEY = 512;
 
 /**
  * How much memory the messages of one kind that wait in this process may take: about 10,000 messages of 2 KB. When all
  * 150 members of a room dialed at once while its read took 2 s, up to 3,750 signals waited in one process. Each kind has
- * this much to itself, so a flood of one leaves the other its room.
+ * this much to itself, so one kind never takes the room of the other.
  */
 export const DIRECT_MESSAGE_MAX_PENDING_BYTES = 64 * 1_024 * 1_024;
 
-/** What a waiting message was measured to take beside its text: the message, its turn and its wait for the room. */
+/** What a waiting message was measured to take beside its envelope: the message, its turn and its wait for the room. */
 export const DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES = 4 * 1_024;
 
 export namespace DirectMessageDelivery {
@@ -196,7 +197,7 @@ export class DirectMessageDelivery {
             this.#dropped['pair-full'] += 1;
             return;
         }
-        const bytes = message.payload.resource.length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES;
+        const bytes = toALMessageEnvelopeBytes(message) + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES;
         if (this.#waiting.bytes + bytes > DIRECT_MESSAGE_MAX_PENDING_BYTES) {
             this.#dropped['process-full'] += 1;
             return;

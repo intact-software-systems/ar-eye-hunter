@@ -158,7 +158,7 @@ describe('a fast message', () => {
         expect(process.fastMessages.getCounts()).toMatchObject({ forwarded: 1, dropped: { 'link-down': 1 } });
     });
 
-    it('waits for no other, and those of a burst that wait for one room read leave in the order they arrived', async () => {
+    it('waits for no other, and those that wait for one room read leave in the order they arrived', async () => {
         const process = await addFastMessageProcess(createCluster(), A, undefined);
         const receiver = await process.connect('one');
         const read = holdRead(process);
@@ -224,6 +224,21 @@ describe('a fast message', () => {
 
         expect(process.fastMessages.getCounts()).toMatchObject({ dropped: { expired: 3 }, waiting: { messages: 0, bytes: 0 } });
         expect([process.reads.length, process.timers.pendingCount()]).toEqual([1, 0]);
+    });
+
+    it('counts with its whole envelope while it waits, however little of that is its payload', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        const read = holdRead(process);
+        const recipientPeerIds = Array.from({ length: 256 }, (_, index) => String(index).padEnd(200, 'x'));
+        const message = toALFrozenMulticastMessage(createFastMessage('jump'), { recipientPeerIds, snapshotVersion: 2 });
+
+        const handed = process.hand(message);
+        await settle();
+        const { waiting } = process.fastMessages.getCounts();
+        read.resolve(undefined);
+        await handed;
+
+        expect(waiting).toEqual({ messages: 1, bytes: JSON.stringify(message).length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES });
     });
 
     it('shares its room read with the RTC signals of the room', async () => {
@@ -294,24 +309,24 @@ describe('a fast message', () => {
         expect(process.fastMessages.getCounts()).toMatchObject({ written: 0, forwarded: 0, dropped: { 'lease-not-valid': 1 } });
     });
 
-    it('has its own memory bound: a flood that waits leaves the RTC signals theirs', async () => {
+    it('has its own memory bound: those that wait leave the RTC signals theirs', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');
         const read = holdRead(process);
-        const message = createFastMessage('flood');
+        const message = createFastMessage('large');
         const large = { ...message, payload: { ...message.payload, resource: JSON.stringify('x'.repeat(60_000)) } };
         const roomFor = Math.floor(
-            DIRECT_MESSAGE_MAX_PENDING_BYTES / (large.payload.resource.length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES)
+            DIRECT_MESSAGE_MAX_PENDING_BYTES / (JSON.stringify(large).length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES)
         );
 
-        // Straight to the delivery: the sender's own message rate would hold the flood back before it.
+        // Straight to the delivery: the sender's own message rate would hold them back before it.
         const scope = { applicationId: 'app', workspaceId: 'workspace' };
-        const flood = Array.from({ length: roomFor + 1 }, () => process.fastMessages.accept(large, scope));
+        const waiting = Array.from({ length: roomFor + 1 }, () => process.fastMessages.accept(large, scope));
         const signal = process.hand(createRtcSignalingMessage('offer-1', { toId: 'one' }));
         await settle();
         expect(process.fastMessages.getCounts().dropped['process-full']).toBe(1);
         read.resolve(createRtcSignalingRoom(['sender', 'one']));
-        await Promise.all([...flood, signal]);
+        await Promise.all([...waiting, signal]);
 
         expect(process.signals.getCounts()).toMatchObject({ written: 1, dropped: { 'process-full': 0 } });
         expect(receiver.sent).toHaveLength(roomFor + 1);
