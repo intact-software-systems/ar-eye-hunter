@@ -58,3 +58,28 @@ export function assertCourtReceipts(event: RoomEvent) {
         occurrences.add(occurrence);
     }
 }
+
+export function assertCourtRelease(
+    event: RoomEvent,
+    court: RoomEvent.Court,
+    command: Extract<RoomEvent.Command, { action: 'release'; }>
+) {
+    if (command.activity && event.courts.some((c) => c.capacity !== court.capacity)) {
+        throw new TypeError('Unequal courts cannot exchange activities.');
+    }
+    const launch = event.destinations?.find(({ destination }) => destination.courtId === court.groupId);
+    if (
+        launch && !command.abandon &&
+        !event.receipts?.some(({ destination }) => destination.matchId === launch.destination.matchId)
+    ) {
+        throw new TypeError('Collect the result or abandon the match explicitly.');
+    }
+}
+
+export function eveningAward(event: RoomEvent, principalId: string) {
+    const eveningPoints = event.receipts?.reduce(
+        (total, receipt) => total + (receipt.awards.find((award) => award.principalId === principalId)?.points ?? 0),
+        0
+    );
+    return eveningPoints === undefined ? {} : { eveningPoints };
+}

@@ -15,7 +15,6 @@ import { collectReceipt } from './collect-receipt.ts';
 import { decodeCourtCommand, type CourtCommand } from './command.ts';
 import { destinationFor, issueLaunch, readGrant, redeemLaunch } from './exchange.ts';
 
-type Result = TemporaryEventService.Result;
 export interface CourtDeployments {
     readonly policies: Readonly<Record<string, GuestEventPolicy>>;
     readonly data: Pick<RoomOwnedAppData, 'read'>;
@@ -27,14 +26,14 @@ interface Dependencies extends CourtDeployments {
     readonly nowEpochMs: () => number;
     readonly commit: (
         transition: EventTransition,
-        context: AppInboxMessageContext<Result>,
-        result: Result
-    ) => Promise<Result>;
-    readonly decodeResult: (value: unknown) => Result;
+        context: AppInboxMessageContext<TemporaryEventService.Result>,
+        result: TemporaryEventService.Result
+    ) => Promise<TemporaryEventService.Result>;
+    readonly decodeResult: typeof import('../temporary-event-service.ts').decodeEventResult;
 }
 
 export class CourtExchange {
-    readonly operation: RallarServerAppInbox.Operation<CourtCommand, Result>;
+    readonly operation: RallarServerAppInbox.Operation<CourtCommand, TemporaryEventService.Result>;
     private readonly dependencies: Dependencies;
     constructor(dependencies: Dependencies) {
         this.dependencies = dependencies;
@@ -78,7 +77,7 @@ export class CourtExchange {
         );
         if (
             !launch || origin !== new URL(policy.returnUrl).origin ||
-            !jsonEquals(launch.destination, destinationFor(event, policy, groupId, occurrence)) ||
+            !jsonEquals(launch.destination, destinationFor(event, policy, command)) ||
             (principalId !== event.organizerId &&
                 !launch.grants.some((g) => g.principalId === principalId && g.sessionId))
         ) {
@@ -105,7 +104,7 @@ export class CourtExchange {
         return { destination: launch.destination, grant, policy: this.policy(event, launch.destination.courtId) };
     }
 
-    private async write(command: CourtCommand, context: AppInboxMessageContext<Result>) {
+    private async write(command: CourtCommand, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const { repository, authority, nowEpochMs, commit, appInbox } = this.dependencies;
         const { requestId, lobby } = command;
         const before = await repository.read(lobby);
@@ -124,7 +123,7 @@ export class CourtExchange {
         if (command.action === 'redeem') {
             const { launch, grant } = readGrant(event, command.digest);
             const policy = this.policy(event, launch.destination.courtId);
-            const after = redeemLaunch(event, policy, command, now);
+            const after = redeemLaunch({ event, policy, input: command, now });
             const verified = await authority.read(
                 { lobby, principalId: grant.principalId, sessionId: grant.issuerSessionId },
                 event,
@@ -156,7 +155,7 @@ export class CourtExchange {
         }
         const verified = await authority.read(command, event, now);
         const after = command.action === 'issue'
-            ? issueLaunch(event, this.policy(event, command.offer.groupId), command, now)
+            ? issueLaunch({ event, policy: this.policy(event, command.offer.groupId), input: command, now })
             : await this.collect(event, command);
         if (after === event) {
             return await appInbox.commit(context, { revision: event.revision }, async () => {});

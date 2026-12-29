@@ -1,5 +1,5 @@
 import {decodeCourtReceipt,assertCourtReceipts} from './court-receipt.ts';
-import {decodeCourtLaunch,retainCourtLaunches} from './court-destination.ts';
+import {decodeCourtLaunch,assertCourtLaunches} from './court-destination.ts';
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeGuestClaims } from './event-invitation.ts';
 import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
@@ -21,7 +21,7 @@ import {
     type PlainJsonValue
 } from '../../repository/compare-plain-json.ts';
 import { assertStoredOpposingCourts } from './opposing-courts.ts';
-import { assertCourtCapacity, assertStoredCourtActivities, decodeCourtActivity } from './court-setup.ts';
+import { assertCourtCapacity, assertStoredAllocation, assertStoredCourtActivities, decodeCourtActivity } from './court-setup.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import {
     requireEpoch,
@@ -212,7 +212,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
     assertCourtReceipts(event);
-    if(retainCourtLaunches(event)!==event || event.destinations && new Set(event.destinations.map(launch=>launch.destination.courtId)).size!==event.destinations.length) throw new TypeError('Invalid destination allocation.');
+    assertCourtLaunches(event);
     assertStoredCourtActivities(event);
     assertStoredGuestTransfers(event);
     assertStoredOpposingCourts(event);
@@ -222,14 +222,6 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
     ids([event.lobby.groupId, ...event.courts.map(c => c.groupId)]);
     ids([...(event.expiredOffers ?? []).map(row => row.principalId), ...event.queue.flatMap(p => p.players), ...event.courts.flatMap(c => c.seats.map(s => s.principalId)), ...event.removed, ...(event.transferred ?? [])]);
     ids([...event.queue, ...event.proposals].map(p => p.id));
-    if (event.expiredOffers?.length === 0 || event.expiredOffers?.some(({ offer }) => event.closed || offer.offerRevision > event.revision || offer.deadline > event.closesAt ||
-        !event.courts.some(court => court.groupId === offer.groupId && court.occurrence >= offer.occurrence))) {
-        throw new TypeError('Inconsistent expired court offer.');
-    }
-    if (event.removed.includes(event.organizerId) || event.proposals.some(p => p.proposalRevision > event.revision || p.players.some(id => event.removed.includes(id))) ||
-        event.courts.some(c => c.seats.some(s => s.offerRevision > event.revision || (s.deadline !== null && s.deadline > event.closesAt))) ||
-        (event.closed && (event.queue.length || event.proposals.length || event.courts.some(c => c.seats.length)))) {
-        throw new TypeError('Inconsistent stored event allocation.');
-    }
+    assertStoredAllocation(event);
     return event;
 }

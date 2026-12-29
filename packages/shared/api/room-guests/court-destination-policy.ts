@@ -14,7 +14,7 @@ export interface CourtDestinationPolicy {
     readonly storeName: string;
 }
 
-function endpoint(value: unknown): string {
+function decodeEndpoint(value: unknown): string {
     requireString(value, 'Deployment endpoint');
     const url = new URL(value);
     if (
@@ -61,12 +61,23 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
             destination,
             activity,
             capacity: row.capacity,
-            launchUrl: endpoint(row.launchUrl),
-            returnUrl: endpoint(row.returnUrl),
+            launchUrl: decodeEndpoint(row.launchUrl),
+            returnUrl: decodeEndpoint(row.returnUrl),
             protocol: row.protocol,
             authority: assertValidRallarRouteId(row.authority),
             namespace: assertValidRallarRouteId(row.namespace),
             storeName: assertValidRallarRouteId(row.storeName)
         };
     });
+}
+
+export function assertDestinationCapacity(
+    policies: readonly CourtDestinationPolicy[] | undefined,
+    activity: string | undefined,
+    seats: number
+) {
+    const destination = policies?.find((item) => item.activity === activity);
+    if (destination && destination.capacity !== seats) {
+        throw new TypeError('Unsupported destination seat count.');
+    }
 }

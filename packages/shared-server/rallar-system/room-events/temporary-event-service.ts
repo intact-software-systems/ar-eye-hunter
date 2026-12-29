@@ -480,7 +480,7 @@ export class TemporaryEventService {
     }
 }
 
-function decodeEventResult(value: unknown): TemporaryEventService.Result {
+export function decodeEventResult(value: unknown): TemporaryEventService.Result {
     const row = requireRecord(value, 'Event result');
     requireExactKeys(row, ['revision'], 'Event result');
     requirePositiveInteger(row.revision, 'Event revision');

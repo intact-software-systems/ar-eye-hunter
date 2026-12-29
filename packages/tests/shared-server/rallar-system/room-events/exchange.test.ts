@@ -26,16 +26,16 @@ const offer = { groupId: 'court', occurrence: 1, partyId: 'party', deadline: nul
 const input = { principalId: 'host', sessionId: 'session', offer, digest: 'a'.repeat(64), origin: 'https://table.test' };
 it('requires explicit, exact acceptance and the registered origins for both ends', () => {
     for (const mismatch of [{ partyId: 'other' }, { occurrence: 2 }, { groupId: 'other' }, { offerRevision: 3 }]) {
-        expect(() => issueLaunch(event, policy, { ...input, offer: { ...offer, ...mismatch } }, 2)).toThrow();
+        expect(() => issueLaunch({ event, policy, input: { ...input, offer: { ...offer, ...mismatch } }, now: 2 })).toThrow();
     }
-    expect(() => issueLaunch({ ...event, courts: [{ ...event.courts[0]!, seats: [{ ...seat, deadline: 33 }] }] }, policy, input, 2)).toThrow();
-    expect(() => issueLaunch(event, policy, { ...input, origin: 'https://wrong.test' }, 2)).toThrow();
-    const launched = issueLaunch(event, policy, input, 2);
+    expect(() => issueLaunch({ event: { ...event, courts: [{ ...event.courts[0]!, seats: [{ ...seat, deadline: 33 }] }] }, policy, input, now: 2 })).toThrow();
+    expect(() => issueLaunch({ event, policy, input: { ...input, origin: 'https://wrong.test' }, now: 2 })).toThrow();
+    const launched = issueLaunch({ event, policy, input, now: 2 });
     const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
-    expect(() => redeemLaunch(launched, policy, { ...redemption, origin: input.origin }, 3)).toThrow();
-    expect(() => redeemLaunch(launched, policy, redemption, 100000)).toThrow();
-    const redeemed = redeemLaunch(launched, policy, redemption, 3);
+    expect(() => redeemLaunch({ event: launched, policy, input: { ...redemption, origin: input.origin }, now: 3 })).toThrow();
+    expect(() => redeemLaunch({ event: launched, policy, input: redemption, now: 100000 })).toThrow();
+    const redeemed = redeemLaunch({ event: launched, policy, input: redemption, now: 3 });
     expect(redeemed.destinations?.[0]?.grants[0]?.clientId).not.toBe('host');
-    expect(redeemLaunch(redeemed, policy, redemption, 4)).toBe(redeemed);
-    expect(() => redeemLaunch(redeemed, policy, { ...redemption, sessionId: 'replay' }, 4)).toThrow();
+    expect(redeemLaunch({ event: redeemed, policy, input: redemption, now: 4 })).toBe(redeemed);
+    expect(() => redeemLaunch({ event: redeemed, policy, input: { ...redemption, sessionId: 'replay' }, now: 4 })).toThrow();
 });

@@ -63,7 +63,7 @@ export function registerRoomEventRoutes(app: Hono, dependencies: RoomEventRouteD
         context.header('Cache-Control', 'no-store');
         try {
             const lobby = lobbyRef(context);
-            return await exchangeCourt(context, lobby, dependencies, () => roomEventSession(context, lobby, dependencies));
+            return await exchangeCourt({context, lobby, dependencies, authenticate: () => roomEventSession(context, lobby, dependencies)});
         } catch (error) {
             return toApiMutationFailureResponse(context, toError(error));
         }

@@ -12,12 +12,13 @@ import { toApiMutationRouteFailure } from '../routes/api-mutation-route-failure.
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import type { RoomEventRouteDependencies } from './register-room-event-routes.ts';
 
-export async function exchangeCourt(
-    context: Context,
-    lobby: GroupRef,
-    dependencies: RoomEventRouteDependencies,
-    authenticate: () => Promise<IssuedAuthSession>
-) {
+interface ExchangeCourtInput {
+    readonly context: Context;
+    readonly lobby: GroupRef;
+    readonly dependencies: RoomEventRouteDependencies;
+    readonly authenticate: () => Promise<IssuedAuthSession>;
+}
+export async function exchangeCourt({ context, lobby, dependencies, authenticate }: ExchangeCourtInput) {
     const { exchange } = dependencies.events;
     const action = context.req.param('action');
     const origin = context.req.header('origin');
@@ -26,7 +27,7 @@ export async function exchangeCourt(
     }
     const body = requireRecord(await context.req.json(), 'Exchange');
     const base = { lobby, origin, action, requestId: crypto.randomUUID() };
-    async function submit(input: unknown) {
+    async function submit(input: object) {
         const decoded = decodeCourtCommand(input);
         const command = decoded.action === 'collect'
             ? decoded

@@ -13,7 +13,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 
-function awardsFor(standings: unknown, { grants }: CourtLaunch, capacity: number): CourtReceipt['awards'] {
+function decodeAwards(standings: unknown, { grants }: CourtLaunch, capacity: number): CourtReceipt['awards'] {
     const seats = new Map(grants.map((grant) => [grant.sessionId, grant]));
     if (
         !Array.isArray(standings) || standings.length !== capacity || grants.length !== capacity ||
@@ -92,6 +92,6 @@ export async function collectReceipt(
         digest: computeSha256CanonicalJson(result),
         idempotencyKey,
         finishedAtEpochMs,
-        awards: awardsFor(result.standings, launch, policy.capacity)
+        awards: decodeAwards(result.standings, launch, policy.capacity)
     });
 }

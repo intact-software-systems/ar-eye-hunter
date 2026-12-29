@@ -1,4 +1,4 @@
-import type {CourtReceipt} from './court-receipt.ts';
+import {eveningAward,type CourtReceipt} from './court-receipt.ts';
 import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
@@ -151,8 +151,7 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
     const courts = event.courts.map(({ groupId, capacity, activity, occurrence, seats }) =>
         ({ groupId, capacity, ...(activity && { activity }), occurrence, ...(event.receipts?.some(({destination})=>destination.courtId===groupId&&destination.occurrence===occurrence)&&{accepted:true as const}), availableSeats: event.closed ? 0 : capacity - seats.length }));
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
-    const eveningPoints=event.receipts?.reduce((total,receipt)=>total+(receipt.awards.find(award=>award.principalId===principalId)?.points??0),0);
-    return { ...(eveningPoints!==undefined&&{eveningPoints}),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
+    return { ...eveningAward(event,principalId),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
         queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };

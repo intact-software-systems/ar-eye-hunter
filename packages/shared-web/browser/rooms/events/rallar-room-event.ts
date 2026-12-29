@@ -25,6 +25,7 @@ import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
 import { createRoomGuestSecret } from '../entry/redeem-guest-invitation.ts';
+import { toCourtLaunchUrl } from './court-launch.ts';
 import { EventGuestGrants } from './event-guest-grants.ts';
 import { subscribeEventView } from './subscribe-event-view.ts';
 
@@ -105,15 +106,7 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
     async issueCourtLaunch(offer: RoomEvent.Offer, signal: AbortSignal): Promise<URL> {
         const code = createRoomGuestSecret();
         const result = await this.sendCourtOperation('issue', { code, offer: { ...offer } }, signal);
-        if (!isApiJsonObject(result) || typeof result.launchUrl !== 'string') {
-            throw new TypeError('Invalid launch.');
-        }
-        const url = new URL(result.launchUrl);
-        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash || url.search) {
-            throw new TypeError('Invalid destination.');
-        }
-        url.hash = 'rallar-court?' + new URLSearchParams({ ...this.lobby, code });
-        return url;
+        return toCourtLaunchUrl(result, this.lobby, code);
     }
 
     async collectCourtResult(groupId: string, occurrence: number, signal: AbortSignal) {
