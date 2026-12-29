@@ -1,5 +1,5 @@
 import { issueLaunch, redeemLaunch } from '@shared-server/rallar-system/room-events/launch/exchange.ts';
-import { createRoomEvent } from '@shared/api/room-events/room-event.ts';
+import { createRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
 const lobby = { applicationId: 'table', workspaceId: 'default', groupId: 'night' };
 const policy = {
@@ -38,4 +38,20 @@ it('requires explicit, exact acceptance and the registered origins for both ends
     expect(redeemed.destinations?.[0]?.grants[0]?.clientId).not.toBe('host');
     expect(redeemLaunch({ event: redeemed, policy, input: redemption, now: 4 })).toBe(redeemed);
     expect(() => redeemLaunch({ event: redeemed, policy, input: { ...redemption, sessionId: 'replay' }, now: 4 })).toThrow();
+});
+
+it('keeps a full-court launch private until every offer is claimed and rechecks on redemption', () => {
+    const full = { ...policy, requireFullCourt: true };
+    const seats = [seat, ...['a', 'b', 'c'].map((principalId) => ({ ...seat, principalId, partyId: principalId }))];
+    const complete = { ...event, courts: [{ ...event.courts[0], seats }] };
+    const pending = { ...complete, courts: [{ ...complete.courts[0], seats: [...seats.slice(0, 3), { ...seats[3], deadline: 55 }] }] };
+    for (const waiting of [event, pending]) {
+        expect(projectRoomEvent(waiting, 'host', 2).courts[0].allClaimed).toBeUndefined();
+        expect(() => issueLaunch({ event: waiting, policy: full, input, now: 2 })).toThrow();
+    }
+    expect(projectRoomEvent(complete, 'host', 2).courts[0].allClaimed).toBe(true);
+    const launched = issueLaunch({ event: complete, policy: full, input, now: 2 });
+    const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
+    expect(() => redeemLaunch({ event: { ...launched, courts: pending.courts }, policy: full, input: redemption, now: 3 })).toThrow();
+    expect(redeemLaunch({ event: launched, policy: full, input: redemption, now: 3 }).destinations?.[0]?.grants[0]?.sessionId).toBe('cards-session');
 });

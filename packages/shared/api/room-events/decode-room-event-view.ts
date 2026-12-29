@@ -18,13 +18,14 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     requireExactOptionalKeys({
         value: row,
         required: ['groupId', 'capacity', 'occurrence', 'availableSeats'],
-        optional: ['activity', 'accepted'],
+        optional: ['activity', 'accepted', 'allClaimed'],
         label: 'Event court'
     });
     requireEpoch(row.capacity, 'Court capacity');
     requireEpoch(row.occurrence, 'Court occurrence');
     requireEpoch(row.availableSeats, 'Available seats');
     if (
+        (row.allClaimed !== undefined && (row.allClaimed !== true || row.availableSeats !== 0)) ||
         (row.accepted !== undefined && row.accepted !== true) || !row.capacity || !row.occurrence ||
         row.availableSeats > row.capacity
     ) {
@@ -33,6 +34,7 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     return {
         groupId: assertValidRallarRouteId(row.groupId),
         capacity: row.capacity,
+        ...(row.allClaimed === true && { allClaimed: true }),
         ...(row.accepted === true && { accepted: true }),
         ...decodeCourtActivity(row.activity),
         occurrence: row.occurrence,
@@ -127,7 +129,8 @@ function assertConsistentView(view: RoomEvent.View) {
             (offer.offerRevision > view.revision || queue ||
                 !courts.some((c) => c.groupId === offer.groupId && c.occurrence === offer.occurrence) ||
                 (offer.deadline !== null && offer.deadline > view.closesAt))) ||
-        (view.closed && (offer || queue || proposals.length || courts.some((c) => c.availableSeats > 0)))
+        (view.closed &&
+            (offer || queue || proposals.length || courts.some((c) => c.availableSeats > 0 || c.allClaimed)))
     ) {
         throw new TypeError('Inconsistent private event view.');
     }

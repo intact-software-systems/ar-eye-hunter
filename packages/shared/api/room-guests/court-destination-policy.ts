@@ -1,8 +1,15 @@
-import { requireExactKeys, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
+import {
+    requireExactKeys,
+    requireExactOptionalKeys,
+    requirePositiveInteger,
+    requireRecord,
+    requireString
+} from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 
 export interface CourtDestinationPolicy {
+    readonly requireFullCourt?: true;
     readonly destination: GroupScope;
     readonly activity: string;
     readonly capacity: number;
@@ -33,17 +40,25 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
     const activities = new Set<string>();
     return value.map((raw) => {
         const row = requireRecord(raw, 'Court policy');
-        requireExactKeys(row, [
-            'destination',
-            'activity',
-            'capacity',
-            'launchUrl',
-            'returnUrl',
-            'protocol',
-            'authority',
-            'namespace',
-            'storeName'
-        ], 'Court deployment');
+        requireExactOptionalKeys({
+            value: row,
+            required: [
+                'destination',
+                'activity',
+                'capacity',
+                'launchUrl',
+                'returnUrl',
+                'protocol',
+                'authority',
+                'namespace',
+                'storeName'
+            ],
+            optional: ['requireFullCourt'],
+            label: 'Court deployment'
+        });
+        if (row.requireFullCourt !== undefined && row.requireFullCourt !== true) {
+            throw new TypeError('Invalid court readiness policy.');
+        }
         const scope = requireRecord(row.destination, 'Court scope');
         requireExactKeys(scope, ['applicationId', 'workspaceId'], 'Court scope');
         const destination = {
@@ -58,6 +73,7 @@ export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[
         activities.add(activity);
         requireString(row.protocol, 'Game protocol');
         return {
+            ...(row.requireFullCourt === true && { requireFullCourt: true as const }),
             destination,
             activity,
             capacity: row.capacity,
