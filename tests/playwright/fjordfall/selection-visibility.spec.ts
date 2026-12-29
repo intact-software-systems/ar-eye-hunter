@@ -53,6 +53,19 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     const identity = resume.getByText(name + ' · 2', { exact: true });
     const clipped = await identity.evaluate((element) => element.scrollWidth > element.clientWidth);
     expect.soft(clipped, 'The number distinguishing the two swimmers must remain visible').toBe(false);
+    await page.setViewportSize({ width: 480, height: 320 });
+    const headingFits = await resume.evaluate((button) => {
+        const label = button.querySelector(':scope > span')?.firstChild;
+        if (label?.textContent !== 'Continue') {
+            return false;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const heading = range.getBoundingClientRect();
+        const bounds = button.getBoundingClientRect();
+        return heading.left >= bounds.left && heading.right <= bounds.right;
+    });
+    expect.soft(headingFits, 'Continue must fit inside the button in compact landscape').toBe(true);
     await page.setViewportSize({ width: 390, height: 844 });
     await button(page, 'My library').click();
     const library = page.getByRole('dialog', { name: 'My library' });
