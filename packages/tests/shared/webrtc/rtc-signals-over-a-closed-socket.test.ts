@@ -234,6 +234,7 @@ describe('signals that met a closed socket', () => {
         }
 
         expect(page.heard).toEqual(['lost Offer: no-route', 'lost IceCandidate: no-route']);
+        expect(page.service.readPeer(ANSWERING)?.connection.readDiagnostics().outboundSignalingErrorCount).toBe(2);
         const reopened = await page.openSocket();
         expect(readSignals(reopened).at(0)).toBe('candidate-1');
         await vi.advanceTimersByTimeAsync(2_000);
