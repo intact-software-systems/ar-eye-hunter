@@ -138,7 +138,7 @@ cleanup_rollout_disk_pressure() {
 
 sanitize_api_environment_file() {
 	local env_file="$1"
-	local tmp_file key line
+	local tmp_file key line hosted_games
 	local allowed_names="|CORS_ORIGINS|RALLAR_API_BASE_URL|RALLAR_WS_BASE_URL|DATABASE_URL|"
 	allowed_names+="RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON|"
 	allowed_names+="RALLAR_LOGIN_USER_RATE_LIMIT|RALLAR_TIMING_LOGS|RALLAR_APP_INBOX_PHASE_TIMING|"
@@ -153,6 +153,7 @@ sanitize_api_environment_file() {
 		return 1
 	fi
 
+	hosted_games="$(read_rallar_hosted_games "${env_file}")" || return 1
 	tmp_file="$(mktemp)"
 	while IFS= read -r line; do
 		key="${line%%=*}"
@@ -160,7 +161,7 @@ sanitize_api_environment_file() {
 			printf '%s\n' "${line}" >>"${tmp_file}"
 		fi
 	done <"${env_file}"
-	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\n' >>"${tmp_file}"
+	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\nRALLAR_HOSTED_GAMES=%s\n' "${hosted_games}" >>"${tmp_file}"
 	install -m 0600 "${tmp_file}" "${env_file}"
 	rm -f "${tmp_file}"
 }
