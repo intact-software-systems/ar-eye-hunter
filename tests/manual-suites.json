@@ -58,7 +58,7 @@
     "paths": ["apps/rallar-party/browser"],
     "owner": "Rallar Party",
     "command": "npm --workspace rallar-party run test:browser",
-    "reason": "Local timed Trivia in Chromium starts a private guest API and exercises real 20-second deadlines across six isolated sessions."
+    "reason": "Local timed Trivia in Chromium starts a private guest API and exercises real 20-second deadlines across six players and a separately admitted, revocable screen."
   },
   {
     "paths": [
