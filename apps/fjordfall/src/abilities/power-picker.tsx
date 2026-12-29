@@ -181,24 +181,24 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
     }
     if (behavior) {
         lost.push(behavior.kind + ' settings');
-        if (behavior.route.length) {
-            lost.push('patrol path');
-        }
+    }
+    if (behavior?.route.length) {
+        lost.push('patrol path');
+    }
+    if (swim?.route.length) {
+        lost.push('swim path');
     }
     if (swim) {
-        if (swim.route.length) {
-            lost.push('swim path');
-        }
         lost.push(swim.personality + ' personality');
-        if (swim.schedule) {
-            lost.push('rest schedule');
-        }
-        if (swim.homeDepth !== undefined) {
-            lost.push('home depth');
-        }
-        if (swim.mode === 'Stay nearby') {
-            lost.push('nearby range');
-        }
+    }
+    if (swim?.schedule) {
+        lost.push('rest schedule');
+    }
+    if (swim?.homeDepth !== undefined) {
+        lost.push('home depth');
+    }
+    if (swim?.mode === 'Stay nearby') {
+        lost.push('nearby range');
     }
     if (travelDesign?.wheels && !candidate.travelDesign?.wheels) {
         lost.push('wheels');
@@ -210,23 +210,24 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
 }
 
 interface PowersButtonProps {
+    readonly suggestMotion?: boolean;
     readonly item: WorldObject;
     readonly disabled: boolean;
     readonly open: () => void;
 }
 
-export function PowersButton({ item, disabled, open }: PowersButtonProps) {
+export function PowersButton({ item, disabled, open, suggestMotion }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
     return (
         <button
-            className="current-powers"
+            className={suggestMotion ? 'current-powers primary' : 'current-powers'}
             aria-label="Powers"
             aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{movement}</span>
+            <span>{suggestMotion ? 'To steer' : movement}</span>
         </button>
     );
 }

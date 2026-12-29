@@ -16,7 +16,8 @@ test('step ashore with a moving boot and keep both drawing tables independent', 
     await drawBoot(page);
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Keep movement').click();
     await button(page, 'Bring to life').click();
     const ashore = button(page, 'Step ashore in new Archipelago');

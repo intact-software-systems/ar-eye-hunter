@@ -36,10 +36,10 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         const canvas = page.getByLabel('Drawing canvas');
         await canvas.click();
         await expect(button(page, 'Clear')).toBeHidden();
-        await expectReachable(button(page, 'Move & play'));
+        await expect(button(page, 'Pose')).toBeHidden();
         await expectReachable(make);
         const highlight = await make.evaluate((node) => getComputedStyle(node).backgroundColor);
-        for (const name of ['Move & play', 'Enter world']) {
+        for (const name of ['More tools', 'Enter world']) {
             await expect(button(page, name)).not.toHaveCSS('background-color', highlight, { timeout: 1500 });
         }
         expect.soft(await make.boundingBox()).toEqual(position);

@@ -66,7 +66,7 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     await expect(page.getByText('Draw one thing here')).toHaveCount(0);
     await button(page, 'More tools').click();
     const clear = (await button(page, 'Clear').boundingBox())!;
-    const wake = (await button(page, 'Move & play').boundingBox())!;
+    const wake = (await button(page, 'Pose').boundingBox())!;
     expect(Math.hypot(clear.x - wake.x, clear.y - wake.y)).toBeGreaterThan(85);
     const undo = button(page, 'Undo');
     await expect(undo).toBeEnabled({ timeout: 3000 });

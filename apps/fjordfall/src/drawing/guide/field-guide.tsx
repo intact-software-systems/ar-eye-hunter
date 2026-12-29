@@ -39,7 +39,10 @@ const tips = [
         'Abilities',
         'In Create, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
-    ['Play', 'Tap Play to explore. Use WASD to walk or drag the stick. Drag to look around.'],
+    [
+        'Play',
+        'Explore world leaves your draft in the editor. To move a new creation, choose Make 3D → Bring to life. Walk with WASD or the stick. Drag to look around.'
+    ],
     ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
     ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
     ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']

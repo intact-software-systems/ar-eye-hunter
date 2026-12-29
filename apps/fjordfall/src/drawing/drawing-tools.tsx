@@ -417,7 +417,15 @@ function DrawingActions(
                             <span>Make it magical</span>
                         </button>
                     )}
-                    <button className="wake" disabled={!marked} onClick={wake}>Move &amp; play</button>
+                    <button
+                        className="wake"
+                        disabled={!marked}
+                        aria-haspopup="dialog"
+                        title="Preview a pose or animation"
+                        onClick={wake}
+                    >
+                        Pose
+                    </button>
                 </>
             )}
             <button

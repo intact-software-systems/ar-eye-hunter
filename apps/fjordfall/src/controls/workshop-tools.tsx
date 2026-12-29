@@ -188,6 +188,12 @@ function NewCreationActions(
     const goal = useContext(ChallengeGoalContext);
     return (
         <>
+            {!studio.room && (
+                <>
+                    <SwimWorkshop audio={audio} studio={studio} item={item} />
+                    <WorkshopDestination studio={studio} item={item} />
+                </>
+            )}
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
                 className="primary"
@@ -195,12 +201,6 @@ function NewCreationActions(
             >
                 {placementLabel(studio, 'Place in world')}
             </button>
-            {!studio.room && (
-                <>
-                    <WorkshopDestination studio={studio} item={item} />
-                    <SwimWorkshop audio={audio} studio={studio} item={item} />
-                </>
-            )}
         </>
     );
 }

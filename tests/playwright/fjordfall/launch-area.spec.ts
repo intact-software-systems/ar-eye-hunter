@@ -503,7 +503,7 @@ test('identify the rock and check how far clear water is from the pin before kee
     await picture(page, 'blocked');
     const warning = page.getByRole('alert');
     await expect.soft(warning).toContainText(
-        /copy.*Back keeps.*successful preview.*new pin.*Cancel.*original.*Place preview/i,
+        /closer.*original.*Cancel.*Place preview.*copy.*Back keeps.*new pin/i,
         {
             timeout: 1000
         }
@@ -548,14 +548,4 @@ test('a blocked swimming copy keeps the driver’s existing controls out of the 
     );
     const warning = await tryRock(page, landmark);
     await expect(warning).not.toContainText('Place preview', { timeout: 1000 });
-});
-
-test('a blocked swimming copy opened from paper returns to paper placement', async ({ page }) => {
-    const landmark = await openSwimArea(page, 'More tools', 'Animate', 'Swim');
-    const warning = await tryRock(page, landmark);
-    await expect(warning).toContainText('Make 3D → Place preview');
-    await checkCompactArea(page, 'paper', landmark, warning);
-    await button(page, 'Cancel').click();
-    await button(page, 'Make 3D').click();
-    await expect(button(page, 'Place preview')).toBeVisible();
 });

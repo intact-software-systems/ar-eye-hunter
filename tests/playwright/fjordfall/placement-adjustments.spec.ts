@@ -400,12 +400,12 @@ for (const movement of ['Drive', 'Stay', 'Fly']) {
 }
 
 for (const start of ['Fly', 'Launch as…']) {
-    test('perching from paper via ' + start + ' returns through Make 3D', async ({ page }) => {
+    test('perching in 3D via ' + start + ' returns to placement', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto('/');
         await button(page, 'Choose world').click();
         await drawInQuickWorld(page, 'Archipelago');
-        for (const action of ['Ideas', 'Use starter', 'More tools', 'Animate', start]) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', start]) {
             await button(page, action).click();
         }
         const fly = start === 'Fly';
@@ -420,8 +420,8 @@ for (const start of ['Fly', 'Launch as…']) {
         }
         const cue = page.getByText(/Perch\?/);
         const route = fly
-            ? 'Back to Fly preview → Keep for later → Make 3D → Place preview → Free'
-            : 'Cancel → Make 3D → Place preview → Powers → Fly → Free';
+            ? 'Back to Fly preview → Keep for later → Place preview → Free'
+            : 'Cancel → Place preview → Powers → Fly → Free';
         await expect.soft(cue).toContainText(route, { timeout: 1000 });
         await checkCompactPerch(cue, 'paper');
         await button(page, 'Choose on map').click();
@@ -430,7 +430,7 @@ for (const start of ['Fly', 'Launch as…']) {
         await button(page, 'Back').click();
         const close = fly ? ['Back', 'Keep for later'] : ['Cancel'];
         const powers = fly ? [] : ['Powers', 'Fly'];
-        for (const action of [...close, 'Make 3D', 'Place preview', ...powers, 'Free', 'Place here']) {
+        for (const action of [...close, 'Place preview', ...powers, 'Free', 'Place here']) {
             await button(page, action).click();
         }
         await expect(button(page, 'Saved')).toBeVisible();
