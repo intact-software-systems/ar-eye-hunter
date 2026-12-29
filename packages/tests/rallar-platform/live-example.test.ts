@@ -18,7 +18,7 @@ it('fails closed on missing boundaries and unreviewed edits within the excerpt',
 
 it('withdraws a removed recipe from the task, agent links, index and sitemap together', async () => {
     const { readGuide } = await import('../../../apps/rallar-platform/read-guide.ts');
-    const result = readGuide('');
+    const result = readGuide('', [], true);
     expect(result.lesson).toBeUndefined();
     expect(result.files.get('/examples.json')).toBe('[]');
     for (const body of result.files.values()) {
@@ -29,7 +29,7 @@ it('withdraws a removed recipe from the task, agent links, index and sitemap tog
 it('keeps markup inert in prose and preserves literal TypeScript inside fenced code', async () => {
     const { readLesson } = await import('../../../apps/rallar-platform/read-guide.ts');
     const lesson = readLesson(
-        'test',
+        { capability: 'test', path: 'connect/', tableAnchor: 'table' },
         `<main><h1>Read &lt;script&gt;</h1>
         <p id="environment">A <code title="x > y">checkout</code></p>
         <p id="delivery">Do not run &lt;script&gt;</p>
@@ -39,4 +39,24 @@ it('keeps markup inert in prose and preserves literal TypeScript inside fenced c
     expect(lesson.summary).not.toContain('<script>');
     expect(lesson.markdown).toContain('&lt;script&gt;');
     expect(lesson.markdown).toContain('room<Pose>');
+});
+
+it('keeps the room lesson when either public destination is unavailable', async () => {
+    const { readGuide } = await import('../../../apps/rallar-platform/read-guide.ts');
+    const index = readFileSync(new URL('../../../examples/README.md', import.meta.url), 'utf8');
+    const table = { app: 'rallar-table', worker: 'rallar-table' };
+    const hub = { app: 'rallar-hub', worker: 'rallar-hub' };
+    const published = readGuide(index, [table, hub], true);
+    for (const body of [published.lesson?.html, published.files.get('/connect.md')]) {
+        expect(body).toContain('https://rallar-table.intact-software-systems.workers.dev/');
+        expect(body).toContain('https://rallar-hub.intact-software-systems.workers.dev/');
+    }
+    for (const guide of [readGuide(index, [hub], true), readGuide(index, [table, hub], false), readGuide(index, [{ ...table, worker: 'unknown' }], true)]) {
+        for (const body of [guide.lesson?.html, ...guide.files.values()]) {
+            expect(body).not.toContain('rallar-table.intact-software-systems.workers.dev');
+        }
+        expect(guide.lesson?.html).toContain('Connect two browsers');
+        expect(guide.lesson?.markdown).toContain('superseded');
+    }
+    expect(readGuide(index, [table], true).lesson?.html).not.toContain('All apps');
 });

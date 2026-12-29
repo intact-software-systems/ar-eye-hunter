@@ -66,6 +66,19 @@
         For an action such as awarding points, use a command validated by the server and wait for
         the recorded result. Live updates carry no durable history.
       </p>
+      <h2 id="<!-- table-anchor -->">How two players meet at Rallar Table</h2>
+      <p>
+        When a host invites a friend by code, Table creates an unlisted room. The private link
+        identifies the game and room. The friend also needs the separate join code. Opening the
+        public app never joins that room.
+      </p>
+      <p>
+        In your checkout, follow <code>createTable</code> and <code>joinTable</code> in
+        <code>apps/rallar-table/src/table-room.ts</code>. Run
+        <code>npm exec -w rallar-table -- vitest run tests/read-invitation.test.ts</code> to check
+        which invitation links Table rejects.
+      </p>
+      <!-- applications -->
       <h2 id="verify">Verify behavior</h2>
       <p>
         Run these checks at the repository root. The first checks room configuration. The second

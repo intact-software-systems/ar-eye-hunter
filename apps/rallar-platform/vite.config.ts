@@ -4,11 +4,14 @@ import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
+import { readWebTargets } from '../../scripts/public-apps/read-web-targets.ts';
+
+import navigation from '../rallar-table/public-navigation.json' with { type: 'json' };
 import config from './cloudflare.config.ts';
 import { readGuide } from './read-guide.ts';
 
 const index = readFileSync(new URL('../../examples/README.md', import.meta.url), 'utf8');
-const { lesson, files } = readGuide(index);
+const { lesson, files, allApps } = readGuide(index, readWebTargets(), navigation.published === true);
 const pages = ['index.html', 'agents/index.html'];
 const demo = Boolean(lesson) && process.env.PLATFORM_DEMO === 'local';
 if (demo) {
@@ -55,7 +58,7 @@ export default defineConfig({
                 const links = published.replace(
                     '<!-- guide-link -->',
                     lesson ? '<a href="/connect/">Developer guide ↗</a>' : ''
-                ).replace('%HUB_ROOT%', publicRoot('rallar-hub'));
+                ).replace('<!-- all-apps -->', allApps);
                 return links.replace('<!-- demo -->', demo ? '<a class="action" href="/demo/">Try it</a>' : '').replace(
                     '<!-- task-summary -->',
                     () => lesson?.summary ?? '<p>No published lessons.</p>'
