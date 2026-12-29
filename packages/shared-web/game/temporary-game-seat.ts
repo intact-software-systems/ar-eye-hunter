@@ -15,6 +15,7 @@ import { TemporaryRoomCreation } from '../browser/rooms/entry/temporary-room-cre
 import { redeemCourtLaunch } from '../browser/rooms/events/court-launch.ts';
 import { saveEventGuestAccess } from '../browser/rooms/events/guest-event-access.ts';
 import { GuestEventTransfer } from '../browser/rooms/events/guest-event-transfer.ts';
+import { findStateGroup } from '../browser/state-read/state-snapshot-http-api.ts';
 
 export interface TemporaryGameSeat {
     readonly roomRef: GroupRef;
@@ -43,11 +44,8 @@ export async function enterTemporaryGame(
     signal.throwIfAborted();
     const admission = await resolveEntry(scope, entry, signal);
     const { roomRef, creation } = admission;
-    const guest = new GuestEventTransfer(roomRef);
     const access = admission.court?.access ??
-        ('secret' in entry
-            ? await guest.join(entry.secret, signal, entry.kind === 'watch' ? 'spectator' : 'player')
-            : await guest.savedAccess());
+        ('secret' in entry ? await joinTemporaryGame(entry, signal) : await new GuestEventTransfer(roomRef).savedAccess());
     signal.throwIfAborted();
     if (!access) {
         throw new Error('No saved seat in this browser.');
@@ -88,6 +86,26 @@ export async function enterTemporaryGame(
             ? await hashRoomInvitationSecret(secret)
             : undefined
     };
+}
+
+async function joinTemporaryGame(
+    entry: Extract<TemporaryGameEntry, { kind: 'join' | 'watch'; }>,
+    signal: AbortSignal
+): Promise<RoomGuestAccess> {
+    const { roomRef, kind, secret } = entry;
+    const expectedParticipation = kind === 'watch' ? 'spectator' : 'player';
+    const access = await new GuestEventTransfer(roomRef).join(secret, signal, expectedParticipation);
+
+    // Both a saved seat and a replayed admission can retain a different role.
+    const { members } = await findStateGroup(roomRef.groupId, roomRef, {
+        authSession: { ...access, guestRoom: roomRef, username: access.clientId },
+        signal
+    });
+    const member = members.find((candidate) => candidate.principalId === access.clientId);
+    if (member?.status !== 'active' || (member.role === 'spectator') !== (expectedParticipation === 'spectator')) {
+        throw new Error('The requested role is unavailable.');
+    }
+    return access;
 }
 
 async function hostTemporaryGame(
