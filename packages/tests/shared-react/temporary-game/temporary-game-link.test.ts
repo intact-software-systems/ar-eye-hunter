@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { readTemporaryGameLink, toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
+import { readTemporaryGameLink, readTemporaryGameReturn, toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 
 const scope = { applicationId: 'trivia', workspaceId: 'private' };
 const roomRef = { ...scope, groupId: 'room' };
@@ -16,4 +16,12 @@ it('keeps the invitation out of HTTP and rejects a foreign origin, game, workspa
     expect(readTemporaryGameLink(link, page, { ...scope, workspaceId: 'other' })).toBeUndefined();
     expect(readTemporaryGameLink(link + '&watch=' + secret, page, scope)).toBeUndefined();
     expect(readTemporaryGameLink(link.slice(0, -1), page, scope)).toBeUndefined();
+});
+
+it('reopens the saved seat on reload and withholds it during history traversal', () => {
+    const saved = new URL(page + '?game=room');
+    expect(readTemporaryGameReturn(saved, scope, false)).toEqual(roomRef);
+    expect(readTemporaryGameReturn(saved, scope, true)).toBeUndefined();
+    saved.hash = 'invitation';
+    expect(readTemporaryGameReturn(saved, scope, false)).toBeUndefined();
 });
