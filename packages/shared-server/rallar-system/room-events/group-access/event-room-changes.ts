@@ -38,6 +38,32 @@ export function eventRoomChanges(input: EventRoomAccessEffects.Input): Map<strin
             add(court.groupId, { kind: 'close' });
         }
     }
+    for (const { destination, grants } of after.destinations ?? []) {
+        const old = before.destinations?.find((launch) => launch.destination.matchId === destination.matchId);
+        if (!old) {
+            const court = after.courts.find((court) => court.groupId === destination.courtId);
+            if (!court) {
+                throw new TypeError('No host court.');
+            }
+            add(destination.room.groupId, { kind: 'open', capacity: court.capacity, destination });
+        }
+        for (const grant of grants) {
+            if (grant.sessionId && !old?.grants.some((previous) => previous.sessionId === grant.sessionId)) {
+                add(destination.room.groupId, { kind: 'admit', principal: grant.clientId });
+            }
+        }
+    }
+    for (const { destination, grants } of before.destinations ?? []) {
+        const next = after.destinations?.find((launch) => launch.destination.matchId === destination.matchId);
+        for (const grant of grants) {
+            if (grant.sessionId && !next?.grants.some((current) => current.sessionId === grant.sessionId)) {
+                add(destination.room.groupId, { kind: 'release', principal: grant.clientId });
+            }
+        }
+        if (!next) {
+            add(destination.room.groupId, { kind: 'close' });
+        }
+    }
     if (command.action === 'redeem-transfer' && input.actor) {
         const source = before.guestTransfers?.find((candidate) => candidate.digest === command.transferDigest);
         if (!source) {
