@@ -244,10 +244,20 @@ tables a run grows, before and after it, in
 leaves the run's result alone. The fields are in
 [the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).
 
-Show the role's service status, memory, and recent logs:
+Show the role's service status, the state of the alerts, memory, and recent logs:
 
 ```sh
 ./07-status-controller.sh
+```
+
+Set up the alerts of a server once, on each server. It asks for the two addresses, keeps them in
+`/etc/rallar/alerts.secrets.env`, and sends a test message. A rollout then keeps the alerts current; a server
+without that file stays without alerts, and the status says `not configured`. The
+[alerts runbook](../../../docs/hosted-server-alerts-runbook.md) has the accounts to make first, the limits, and
+what to do for each message:
+
+```sh
+./23-configure-alerts.sh
 ```
 
 For a read-only hosted preflight, dispatch the existing **Deploy Hetzner
@@ -540,7 +550,8 @@ It performs:
     failure file when it succeeds.
 11. Refresh the role's Caddy reverse-proxy config, start the role's services,
     reload Caddy, and run the role's local/public health checks.
-12. Print the role's service status and recent logs.
+12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
+13. Print the role's service status and recent logs.
 ```
 
 The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
@@ -1964,6 +1975,10 @@ Replica link authority and certificate (api, games):
 
 Caddy config (per role):
   /etc/caddy/Caddyfile
+
+Alerts (every role, once configured):
+  /etc/rallar/alerts.secrets.env
+  /usr/local/lib/rallar-alerts/
 ```
 
 Systemd services (per role):
@@ -1976,6 +1991,7 @@ control /etc/systemd/system/rallar-black-box-control.service
         /etc/systemd/system/rallar-black-box-headless-worker.service
 games   /etc/systemd/system/rallar-relic-hunter-server-v1.service
         /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
+all     /etc/systemd/system/rallar-alerts.service, once configured
 ```
 
 Data and cache:
@@ -1983,6 +1999,9 @@ Data and cache:
 ```text
 Control server persisted runs (control):
   /var/lib/rallar-black-box-control
+
+Open faults and undelivered messages of the alerts:
+  /var/lib/rallar-alerts
 ```
 
 Useful inspection commands on the VM:

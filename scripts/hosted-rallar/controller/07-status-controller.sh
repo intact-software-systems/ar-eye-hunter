@@ -404,9 +404,9 @@ inspect_hosted_controller() {
 			select(.deployedCommit | test("^[0-9a-f]{40}$")) |
 			select(all(.apiHealthStatus, .controlHealthStatus, .publicHealthStatus; . == "passed" or . == "failed"))' \
 			"${RALLAR_DEPLOYMENT_READINESS_PATH}" 2>/dev/null)" || {
-				inspect_fail "readiness"
-				return 1
-			}
+			inspect_fail "readiness"
+			return 1
+		}
 	else
 		readiness='{"deployedCommit":null,"note":"deployment-readiness is a control-host marker"}'
 	fi
@@ -490,6 +490,13 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" != control && -r "${SCRIPT_DIR}/rallar-replica
 	echo
 	echo "==> Replica link certificate"
 	print_rallar_replica_link_certificate_status
+fi
+
+if [[ -r "${SCRIPT_DIR}/rallar-alerts.sh" ]]; then
+	source "${SCRIPT_DIR}/rallar-alerts.sh"
+	echo
+	echo "==> Alerts"
+	print_rallar_alerts_status
 fi
 
 echo

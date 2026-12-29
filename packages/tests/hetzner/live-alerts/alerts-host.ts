@@ -1,0 +1,240 @@
+import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
+import { chown, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
+
+import {
+    createManagedReplicaLinkEnvironment
+} from '../../../shared-test/black-box-runner/managed-api/create-managed-replica-link-environment.mts';
+import type { AlertReceiver } from './alert-receiver.ts';
+
+const run = promisify(execFile);
+const repoRoot = path.resolve(__dirname, '../../../..');
+const controllerDirectory = path.join(repoRoot, 'scripts/hosted-rallar/controller');
+const POSTGRES_BINARIES = '/usr/lib/postgresql/16/bin';
+const API_HOST = 'api.alerts.test';
+const BLACKBOX_HOST = 'blackbox.alerts.test';
+
+export const API_PORTS = [58_080, 58_081, 58_082] as const;
+const POSTGRES_PORT = 55_432;
+const HTTPS_PORT = 58_443;
+
+export interface AlertsHost {
+    readonly startApi: (port: number) => Promise<void>;
+    readonly stopApi: (port: number) => Promise<void>;
+    readonly startPostgres: () => Promise<void>;
+    readonly stopPostgres: () => Promise<void>;
+    readonly startCaddy: (certificateDays: number) => Promise<void>;
+    readonly stopCaddy: () => Promise<void>;
+    readonly startAlerts: () => Promise<void>;
+    readonly stopAlerts: () => Promise<void>;
+    /** Runs statements in the API's database as its superuser. */
+    readonly query: (statement: string) => Promise<string>;
+    readonly databaseUrl: string;
+    /** A file system of 64 MiB with room for 1,000 files, which the disk alerts watch. */
+    readonly diskDir: string;
+    readonly dispose: () => Promise<void>;
+}
+
+/** The API machine in one directory: the real servers and the real alerts, with the message service at the receiver. */
+export async function createAlertsHost(receiver: AlertReceiver): Promise<AlertsHost> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-live-alerts-'));
+    await run('chmod', ['0755', directory]);
+    const at = (name: string) => path.join(directory, name);
+    const processes = new Map<string, ChildProcess>();
+    await mkdir(at('disk'));
+    await run('mount', ['-t', 'tmpfs', '-o', 'size=64m,nr_inodes=1000', 'tmpfs', at('disk')]);
+    await createPostgresCluster(at('postgres'));
+    await writeAlerts(directory, receiver.port);
+
+    const start = async (name: string, executable: string, args: readonly string[], options: SpawnOptions) => {
+        const child = spawn(executable, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+        const log = createWriteStream(at(`${name}.log`), { flags: 'a' });
+        child.stdout?.pipe(log, { end: false });
+        child.stderr?.pipe(log, { end: false });
+        await once(child, 'spawn');
+        processes.set(name, child);
+    };
+    // As systemd does with `Restart=always` and `RestartSec=5`.
+    const startRestarting = async (name: string, options: SpawnOptions) => {
+        await start(name, 'bun', ['run', 'src/main.ts'], options);
+        const child = processes.get(name)!;
+        child.once('exit', async () => {
+            await sleep(5_000);
+            if (processes.get(name) === child) {
+                await startRestarting(name, options);
+            }
+        });
+    };
+    const stop = async (name: string) => {
+        const child = processes.get(name);
+        processes.delete(name);
+        if (child !== undefined && child.exitCode === null && child.signalCode === null) {
+            const closed = once(child, 'exit');
+            child.kill('SIGTERM');
+            await closed;
+        }
+    };
+    const toLinkEnvironment = createManagedReplicaLinkEnvironment(directory, {});
+    const stopPostgres = async () => {
+        if (processes.delete('postgres')) {
+            await runAsPostgres('pg_ctl', ['-D', at('postgres'), '-m', 'fast', '-w', 'stop']);
+        }
+    };
+    const databaseUrl = `postgres://rallar:alerts@127.0.0.1:${POSTGRES_PORT}/rallar_api_v1`;
+    return {
+        databaseUrl,
+        diskDir: at('disk'),
+        query: async (statement) => (await run('psql', [databaseUrl, '-At', '-c', statement])).stdout.trim(),
+        startApi: (port) => startRestarting(`api-${port}`, createApiOptions(port, { ...toLinkEnvironment(port), DATABASE_URL: databaseUrl })),
+        stopApi: (port) => stop(`api-${port}`),
+        startPostgres: async () => {
+            await start('postgres', 'runuser', ['-u', 'postgres', '--', `${POSTGRES_BINARIES}/postgres`, '-D', at('postgres')], {});
+            await waitForPostgres(at('postgres'));
+        },
+        stopPostgres,
+        startCaddy: async (certificateDays) => {
+            await writeCaddyFiles(directory, certificateDays);
+            await start('caddy', 'caddy', ['run', '--config', at('Caddyfile'), '--adapter', 'caddyfile'], {});
+        },
+        stopCaddy: () => stop('caddy'),
+        startAlerts: async () => {
+            await run(at('alerts/rallar-alert-message.sh'), ['recheck']);
+            await start('monit', 'monit', ['-I', '-c', at('alerts/monitrc')], {});
+        },
+        stopAlerts: () => stop('monit'),
+        dispose: async () => {
+            for (const name of [...processes.keys()].filter((name) => name !== 'postgres')) {
+                await stop(name);
+            }
+            await stopPostgres();
+            await run('umount', [at('disk')]);
+            await rm(directory, { recursive: true, force: true });
+        }
+    };
+}
+
+function createApiOptions(port: number, environment: Readonly<Record<string, string>>): SpawnOptions {
+    return {
+        cwd: path.join(repoRoot, 'apps/api-v1'),
+        env: {
+            PATH: process.env.PATH,
+            HOME: process.env.HOME,
+            PORT: String(port),
+            RALLAR_API_CONFIGURATION_PROFILE: 'prod',
+            RALLAR_ICE_MODE: 'local',
+            RALLAR_HTTP_HOSTNAME: '127.0.0.1',
+            RALLAR_API_REPLICA_COUNT: String(API_PORTS.length),
+            RALLAR_AUTH_CREDENTIAL_SECRET: 'x'.repeat(32),
+            RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'synthetic-operator-token',
+            RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS: 'alerts-operator',
+            ...environment
+        }
+    };
+}
+
+async function runAsPostgres(program: string, args: readonly string[]): Promise<void> {
+    await run('runuser', ['-u', 'postgres', '--', path.join(POSTGRES_BINARIES, program), ...args]);
+}
+
+async function createPostgresCluster(directory: string): Promise<void> {
+    const { stdout } = await run('id', ['-u', 'postgres']);
+    await mkdir(directory);
+    await chown(directory, Number(stdout), Number(stdout));
+    await runAsPostgres('initdb', ['-D', directory, '-A', 'trust']);
+    await writeFile(
+        path.join(directory, 'postgresql.conf'),
+        `port = ${POSTGRES_PORT}\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = '${directory}'\nmax_connections = 100\n`
+    );
+}
+
+async function waitForPostgres(directory: string): Promise<void> {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+        try {
+            await runAsPostgres('pg_isready', ['-h', directory, '-p', String(POSTGRES_PORT)]);
+            return;
+        }
+        catch {
+            await sleep(100);
+        }
+    }
+    throw new Error('PostgreSQL did not start.');
+}
+
+/** Creates the API's role and database in the running cluster, with every migration. */
+export async function migrateApiDatabase(databaseUrl: string): Promise<void> {
+    const administrator = `postgres://postgres@127.0.0.1:${POSTGRES_PORT}/postgres`;
+    await run('psql', [administrator, '-c', 'create role rallar superuser login password \'alerts\'']);
+    await run('psql', [administrator, '-c', 'create database rallar_api_v1 owner rallar']);
+    await run('npx', ['prisma', 'migrate', 'deploy'], {
+        cwd: path.join(repoRoot, 'apps/api-v1'),
+        env: { ...process.env, DATABASE_URL: databaseUrl }
+    });
+}
+
+async function writeCaddyFiles(directory: string, certificateDays: number): Promise<void> {
+    const at = (name: string) => path.join(directory, name);
+    await run('openssl', [
+        ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', String(certificateDays), '-subj', `/CN=${API_HOST}`],
+        ...['-addext', `subjectAltName=DNS:${API_HOST},DNS:${BLACKBOX_HOST}`, '-keyout', at('caddy.key'), '-out', at('caddy.crt')]
+    ]);
+    const upstreams = API_PORTS.map((port) => `127.0.0.1:${port}`).join(' ');
+    await writeFile(
+        at('Caddyfile'),
+        `{
+	admin off
+	auto_https off
+}
+https://${API_HOST}:${HTTPS_PORT} {
+	tls ${at('caddy.crt')} ${at('caddy.key')}
+	reverse_proxy ${upstreams} {
+		health_uri /api/config
+		health_interval 5s
+	}
+}
+https://${BLACKBOX_HOST}:${HTTPS_PORT} {
+	tls ${at('caddy.crt')} ${at('caddy.key')}
+	respond ok
+}
+`
+    );
+}
+
+/** Writes the alerts of the API role with the controller's own function. */
+async function writeAlerts(directory: string, receiverPort: number): Promise<void> {
+    const at = (name: string) => path.join(directory, name);
+    await writeFile(
+        at('alerts.secrets.env'),
+        `RALLAR_ALERTS_URL='json://127.0.0.1:${receiverPort}/alert'\nRALLAR_ALERTS_HEARTBEAT_URL='http://127.0.0.1:${receiverPort}/ping'\n`,
+        { mode: 0o600 }
+    );
+    await run('bash', [
+        '-Eeuo',
+        'pipefail',
+        '-c',
+        `cd ${controllerDirectory}
+source ./rallar-controller-role.sh
+source ./rallar-alerts.sh
+RALLAR_API_REPLICA_PORTS=(${API_PORTS.join(' ')})
+apply_rallar_controller_role
+write_rallar_alerts_files "$PWD"`
+    ], {
+        env: {
+            ...process.env,
+            RALLAR_CONTROLLER_ROLE: 'api',
+            RALLAR_API_HOST: API_HOST,
+            RALLAR_BLACKBOX_HOST: BLACKBOX_HOST,
+            RALLAR_ALERTS_SECRET_FILE: at('alerts.secrets.env'),
+            RALLAR_ALERTS_PROGRAM_DIR: at('alerts'),
+            RALLAR_ALERTS_STATE_DIR: at('alerts-state'),
+            RALLAR_ALERTS_DISK_PATH: at('disk'),
+            RALLAR_ALERTS_HTTPS_PORT: String(HTTPS_PORT),
+            RALLAR_ALERTS_POSTGRES_SOCKET_DIR: at('postgres'),
+            RALLAR_ALERTS_POSTGRES_PORT: String(POSTGRES_PORT)
+        }
+    });
+}

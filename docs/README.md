@@ -54,6 +54,8 @@ page, the operations runbook and the upgrade rule.
 
 - [Production Deployment And Branch Controls](./production-deployment.md)
 - [Environment Variables](./environment-variables.md)
+- [Hosted Server Alerts Runbook](./hosted-server-alerts-runbook.md) — what each alert means for players, and what to do
+  first.
 - [Production Env Hardening Checklist](./production-env-hardening-checklist.md)
 - [Troubleshooting Checklist](./rallar-troubleshooting-checklist.md)
 - [ALM Operations Runbook](./rallar-alm-operations-runbook.md) — the admin

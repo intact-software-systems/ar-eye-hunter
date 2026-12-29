@@ -108,6 +108,7 @@
     "test:integration:rallar": "npm run test:integration:rallar:postgres",
     "test:integration:rallar:postgres": "npm run db:test:up && npm run test:rallar:full-stack:postgres",
     "test:integration:rallar:live": "npm run db:test:up && npm run test:optional:live",
+    "test:live-alerts": "vitest run --config packages/tests/hetzner/live-alerts/vitest.config.ts",
     "test:optional:postgres": "npm run test:postgres:integration && npm run test:postgres:presence-expiry",
     "test:optional:live": "npm run test:shared-black-box:matrix:live:preflight && npm run test:rallar:full-stack:postgres:live-rtc-3",
     "test:postgres:integration": "RALLAR_REQUIRE_POSTGRES_EXECUTION=1 RALLAR_POSTGRES_INTEGRATION=1 DATABASE_URL=${DATABASE_URL:-postgres://app:app@localhost:5432/appdb} bunx vitest run --no-file-parallelism --config packages/tests/shared-server/vitest.postgres-integration.config.mjs",
