@@ -1490,7 +1490,6 @@ fault that was only read before building its repair.
   status is wrong: the deletion loses the stored messages with or without the
   sweep, nothing was sent twice, and no app acts on `storage-reset`. No product
   code deletes a database. Cleared site data and a real browser were not run. [run: this entry]
-- AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter shows the player who fires an impact for a shot into a wall. `findPredictedPlayerHit` (`scene/arena-shot-aim.ts`) does not check cover, so `sendPredictedPlayerHit` (`scene/arena-scene-step.ts`) announces the hit and draws an impact at the player behind the wall; the director's check, `resolvePlayerHitIntent`, refuses it. Display only: no damage is counted. In scripted runs 9 to 16 % of the announced hits went into walls (2026-12-26; no record of those runs was found). [read in code, not run]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
@@ -1950,3 +1949,12 @@ fault that was only read before building its repair.
   opponent wins when the no-show time is over. Measured through the routes with a no-show time of 15 s: `unresolved` at
   once, then `complete` with the reason `withdrawal` 17 s after the withdrawal. The page should name the opponent who
   advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3). [run: TN3]
+- Relic Hunters' "Host a weekly series" offers up to 64 seats per date, while its other rooms take 4 players
+  (`relic-room-entry.tsx`). AR Eye Hunter's form stops at the arena's 16 (D1465). [read in code, not run]
+- AR Eye Hunter: free the place of a player who has been away from an arena for a set time. The maintainer kept the place
+  for now (D1465). The platform's `roomLobby`, set when the arena is created, does it: with windows of 5 s a player who
+  returned in time kept the place, and 20 s after the disconnect a new player got in. To repair first: an account holds
+  one such place in the game at a time, and "Leave arena" does not give up the host's. So a host who had left one such
+  arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
+  lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
+  AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
