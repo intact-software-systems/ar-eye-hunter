@@ -57,8 +57,9 @@ All stand on one base, `main` of 2026-12-28 (`a4edea74`), with the hand-over for
 
 **They judge nothing: one round each, and above 30 pages never compared with a browser.** 58 runs, [each in the raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv); the runs before a mend of the code were set aside.
 
-**Truth.** Among 225,331 pairs none was missed, none was given twice, and no message was told `acknowledged` that a player lacked who stayed 9 s after the send. That count cannot see players who left, so they were looked at apart: about 30 messages read `acknowledged` though the record of a player who left lacks them.
-All left within 66 ms of the send, and a closed page still runs and confirms for 68 ms after its record is taken. So none of them is shown to be wrong.
+**Truth.** Among 225,331 pairs none was missed, none was given twice, and no message was told `acknowledged` that a player lacked who stayed 9 s after the send. That count cannot see players who left, so they were looked at apart: 43 messages read `acknowledged` though the record of a player who left lacks them.
+15 of them are T's, 12 O's, 16 E's and EQ's. In 41 the player left within 66 ms of the send, and in 2, of T and O on the poor network, just as the server's copy came, 8.7 s after it. A closed page still runs and confirms for 68 ms after its record is taken, so these agree with a message that came in that time.
+The records cannot prove it.
 
 | Every page sends, good network   |          Pages |     T |     O |     E |    EQ |
 | -------------------------------- | -------------: | ----: | ----: | ----: | ----: |
