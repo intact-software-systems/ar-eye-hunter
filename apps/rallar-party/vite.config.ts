@@ -3,8 +3,20 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
+
+const target = process.env.PARTY_API_TARGET ?? 'http://127.0.0.1:18282';
 
 export default defineConfig({
+    plugins: [{
+        name: 'party-settings',
+        configureServer(server) {
+            proxyPageSettings(server, target);
+        },
+        configurePreviewServer(server) {
+            proxyPageSettings(server, target);
+        }
+    }],
     resolve: {
         alias: {
             ...pageBundleAlias,
@@ -17,7 +29,7 @@ export default defineConfig({
     server: {
         port: 5282,
         strictPort: true,
-        proxy: { '/api': { target: process.env.PARTY_API_TARGET ?? 'http://127.0.0.1:18282', ws: true } },
+        proxy: { '/api': { target, ws: true } },
         fs: {
             allow: [
                 resolve(import.meta.dirname, '../../packages/shared-web'),
