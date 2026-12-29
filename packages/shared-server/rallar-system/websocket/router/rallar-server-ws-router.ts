@@ -171,8 +171,7 @@ export class RallarServerWsRouter {
         this.fastMessages = options.fastMessages;
         this.registry = new RallarServerWsTopicRegistry({
             grantedTopics: options.grantedTopics,
-            defaultFanout: this.defaultFanout,
-            deliversFast: options.fastMessages !== undefined
+            defaultFanout: this.defaultFanout
         });
         this.topicDeclarations = {
             defaultFanout: this.defaultFanout,

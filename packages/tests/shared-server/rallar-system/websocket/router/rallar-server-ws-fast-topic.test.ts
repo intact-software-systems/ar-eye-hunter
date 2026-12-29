@@ -18,7 +18,6 @@ function createRegistry(options: Partial<RallarServerWsTopicRegistry.Options> = 
     return new RallarServerWsTopicRegistry({
         grantedTopics: new WsGrantedTopicSet(),
         defaultFanout: 'live-only',
-        deliversFast: true,
         ...options
     });
 }
@@ -44,9 +43,8 @@ describe('a topic that allows fast messages', () => {
         expect(() => createRegistry().define(definition)).toThrow(reason);
     });
 
-    it('is refused where the router stores by default, or has no fast delivery', () => {
+    it('is refused where the router stores by default', () => {
         expect(() => createRegistry({ defaultFanout: 'outbox' }).define({ ...FAST_TOPIC, fanout: undefined })).toThrow(/live-only/);
-        expect(() => createRegistry({ deliversFast: false }).define(FAST_TOPIC)).toThrow(/no fast delivery/);
     });
 
     it.each([

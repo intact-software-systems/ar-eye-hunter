@@ -8,7 +8,6 @@ import type { RallarServerWsPayload, RallarServerWsTopicDefinition } from './ral
 
 export interface RallarServerWsFastTopicSurroundings {
     readonly defaultFanout: RallarServerWsFanout;
-    readonly deliversFast: boolean;
     readonly proxyRoutes: readonly RallarServerWsTopicDeclarations.ProxyRoute[];
 }
 
@@ -40,11 +39,8 @@ export function meetsRallarServerWsProxyRoute(
 
 function findObstacle<T extends RallarServerWsPayload>(
     definition: RallarServerWsTopicDefinition<T>,
-    { defaultFanout, deliversFast, proxyRoutes }: RallarServerWsFastTopicSurroundings
+    { defaultFanout, proxyRoutes }: RallarServerWsFastTopicSurroundings
 ): string | undefined {
-    if (!deliversFast) {
-        return 'the router has no fast delivery.';
-    }
     if (definition.participation !== 'members' || definition.scope !== 'room') {
         return `it must be a room topic with participation 'members'.`;
     }

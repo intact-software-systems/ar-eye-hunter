@@ -75,8 +75,8 @@ import { createRallarServer } from './create-rallar-server.ts';
 export interface CreateDefaultRallarServerInput {
     readonly configuration: ApiV1Configuration;
     readonly databaseLifecycle: ApiV1DatabaseLifecycle;
-    /** Overrides of the router options; the granted topic set is the composition's own. */
-    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics'>;
+    /** Overrides of the router options; the granted topic set and the fast delivery are the composition's own. */
+    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics' | 'fastMessages'>;
 }
 
 export async function createDefaultRallarServer(

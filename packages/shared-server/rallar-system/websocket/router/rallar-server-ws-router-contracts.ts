@@ -119,12 +119,6 @@ export type RallarServerWsTopicMetadata =
         scope?: RallarServerWsTopicScope;
         maxPayloadBytes?: number;
         fanout?: RallarServerWsFanout;
-        /**
-         * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
-         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
-         * may allow it: they run after the message went to its recipients (D1251).
-         */
-        allowsFast?: boolean;
     }>
     & RallarServerWsTopicAccess;
 
@@ -223,6 +217,12 @@ export type RallarServerWsTopicDefinition<T extends RallarServerWsPayload> =
     & Readonly<{
         validate?: RallarServerWsValidator;
         authorize?: RallarServerWsAuthorizer<T>;
+        /**
+         * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
+         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
+         * may allow it: they run after the message went to its recipients (D1251).
+         */
+        allowsFast?: boolean;
     }>;
 
 export interface RallarServerWsProxyRule<T extends RallarServerWsPayload> {
@@ -256,8 +256,8 @@ export interface RallarServerWsRouterOptions {
     readonly grantedTopics: WsGrantedTopicSet;
     readonly wakeOutbox?: () => void;
     readonly nowEpochMs?: () => number;
-    /** Delivers what pages send as fast. Absent: no topic may allow it. */
-    readonly fastMessages?: Pick<DirectMessageDelivery, 'accept'>;
+    /** Delivers what pages send as fast. */
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept'>;
     readonly livePublication?: {
         readonly transport: LiveWsNoticeTransport;
         readonly channel: string;

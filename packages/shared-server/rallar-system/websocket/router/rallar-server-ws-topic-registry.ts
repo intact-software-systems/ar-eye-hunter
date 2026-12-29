@@ -46,8 +46,6 @@ export namespace RallarServerWsTopicRegistry {
         readonly grantedTopics: WsGrantedTopicSet;
         /** The fan-out of a topic whose definition names none. */
         readonly defaultFanout: RallarServerWsFanout;
-        /** Whether the router delivers fast messages, so that a topic may allow them. */
-        readonly deliversFast: boolean;
     }
 }
 

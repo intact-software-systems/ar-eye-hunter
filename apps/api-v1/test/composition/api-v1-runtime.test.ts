@@ -11,7 +11,6 @@ import { FakeRuntimeStateRepository } from '../../../../packages/tests/shared-se
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { ClientRestSnapshotReadSelector } from '@shared-server/rallar-system/client-state/snapshot/client-rest-snapshot-read-selector.ts';
-import type { DirectMessageDelivery } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
 import type { GroupRestSnapshotReadSelector } from '@shared-server/rallar-system/group-state/snapshot/group-rest-snapshot-read-selector.ts';
 import type { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
 import type { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
@@ -34,7 +33,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
-import { requireApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
+import { requireApiV1Runtime, type ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from '../../src/composition/create-api-v1-topology-services.ts';
 import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 
@@ -159,7 +158,7 @@ interface RuntimeAdditions {
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
-    readonly fastMessages: DirectMessageDelivery;
+    readonly fastMessages: ApiV1Runtime['fastMessages'];
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -213,7 +212,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
-        fastMessages: {} as DirectMessageDelivery,
+        fastMessages: {} as ApiV1Runtime['fastMessages'],
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],

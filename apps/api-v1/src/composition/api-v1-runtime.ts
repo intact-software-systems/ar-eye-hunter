@@ -81,7 +81,7 @@ export interface ApiV1Runtime extends
     /** What became of the RTC signals this process took, which its admin read reports. */
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
     /** The direct delivery of the messages applications send as fast, which the router hands them to. */
-    readonly fastMessages: DirectMessageDelivery;
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept' | 'getCounts'>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -106,7 +106,7 @@ export interface RequireApiV1RuntimeInput {
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
-    readonly fastMessages: DirectMessageDelivery;
+    readonly fastMessages: Pick<DirectMessageDelivery, 'accept' | 'getCounts'>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;

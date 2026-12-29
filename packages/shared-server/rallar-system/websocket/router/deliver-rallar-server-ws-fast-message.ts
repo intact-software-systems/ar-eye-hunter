@@ -21,7 +21,7 @@ export interface DeliverRallarServerWsFastMessageInput {
  */
 export async function deliverRallarServerWsFastMessage(input: DeliverRallarServerWsFastMessageInput): Promise<void> {
     const { message, scope, fastMessages, registry, nowEpochMs, createContext } = input;
-    const isAdmitted = await fastMessages?.accept(message, scope) === true;
+    const isAdmitted = await fastMessages.accept(message, scope);
     if (!isAdmitted || !registry.hasListener(message)) {
         return;
     }

@@ -27,6 +27,7 @@ import { createWsServerTargetResolver } from '@shared-server/rallar-system/webso
 import { writeViewResync } from '@shared-server/rallar-system/websocket/write-view-resync.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -280,6 +281,7 @@ function installRoomSendRouter(input: RoomSendRouterInput): void {
     const { server, queueEngine } = input;
     new RallarServerWsRouter(input.service, {
         grantedTopics: input.grantedTopics,
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: server.authorizeRoomMessage,
         livePublication: {
             transport: createPostgresLiveWsNoticeTransport(server.notification, server.nowEpochMs),
