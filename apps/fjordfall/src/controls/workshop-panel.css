@@ -552,3 +552,35 @@
     line-height: 1;
 }
 .workshop:not(:has(.choose-destination)) .brand:has(.save-number) svg { display: none; }
+
+/* The canvas dialog stays outside the strip that captures drag-to-resize gestures. */
+.workshop-draw > button {
+    width: 100%;
+    min-height: 44px;
+    padding: 2px;
+    line-height: 1.1;
+    font-size: var(--editor-action);
+}
+@media (orientation: portrait) {
+    .studio.workshop > .workshop-panel:has(.workshop-draw) {
+        grid-template-columns: minmax(min-content,2fr) minmax(44px,1fr);
+    }
+    .workshop-panel:has(.workshop-draw) .workshop-strip { grid-column: 1; }
+    .workshop-panel:has(.workshop-draw) .workshop-categories { flex: 1; }
+    .workshop-draw { order: 1; display: flex; }
+}
+@media (orientation: landscape) {
+    .studio.workshop > .workshop-panel:has(.workshop-draw) {
+        grid-template-rows: auto auto minmax(0,1fr) auto;
+    }
+    .workshop-draw { grid-row: 2; }
+    .workshop-panel:has(.workshop-draw) .workshop-categories { grid-row: 1; }
+    .workshop-panel:has(.workshop-draw) .pinned-tools { grid-row: 3; }
+    .workshop-panel:has(.workshop-draw) .workshop-actions { grid-row: 4; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+    .workshop-draw > button { max-width: var(--rail); font-size: 13px; }
+}
+@media (orientation: landscape) and (max-height: 328px) {
+    .workshop-panel:has(.workshop-draw):not(:has(.pinned-tools)) .workshop-categories { gap: 0; }
+}

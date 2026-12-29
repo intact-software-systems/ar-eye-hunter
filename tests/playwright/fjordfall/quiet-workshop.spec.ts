@@ -15,7 +15,7 @@ test('the sculpture gets a stable way back and a single primary placement action
         expect(box.width * box.height / (width * height)).toBeGreaterThanOrEqual(minimum);
         const back = button(page, 'Back one stage');
         expect((await back.boundingBox())!.y).toBeLessThan(44);
-        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveText('Choose spot');
+        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveAccessibleName('Play in world');
         await expect(page.getByRole('button', { name: /Save & fly copy/ })).toBeHidden();
         for (const name of ['Shape', 'Paint', 'Parts', 'Powers', 'Play in world', 'Choose spot']) {
             await expect(button(page, name)).toBeInViewport({ ratio: .98 });

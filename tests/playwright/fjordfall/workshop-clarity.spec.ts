@@ -91,3 +91,49 @@ test('the auto-fill message takes a player straight to the opening they want to 
     await button(page, 'Keep open').click();
     await expect(hint).toBeHidden();
 });
+
+test('Draw in 3D is available before opening Shape and returns to the same tray', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
+        await button(page, name).click();
+    }
+    const shape = button(page, 'Shape');
+    const draw = button(page, 'Draw in 3D');
+    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
+    await expect(shape).toHaveAttribute('aria-expanded', 'false');
+    await expect(draw).toHaveCount(1);
+    for (
+        const [width, height] of [[390, 844], [320, 568], [568, 320], [844, 390], [820, 1180], [1366, 768], [480, 320]]
+    ) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'folded-' + width);
+        for (const action of [shape, button(page, 'Powers'), draw, button(page, 'Play in world')]) {
+            await expect.soft(action, String(width)).toBeInViewport({ ratio: .99, timeout: 600 });
+            const box = (await action.boundingBox())!;
+            expect.soft(Math.min(box.width, box.height), String(width)).toBeGreaterThanOrEqual(44);
+            const reachable = await action.evaluate((node) => {
+                const rect = node.getBoundingClientRect();
+                return [rect.top + 2, rect.bottom - 2].every((y) =>
+                    node.contains(document.elementFromPoint(rect.x + rect.width / 2, y))
+                );
+            });
+            expect.soft(reachable, width + ' ' + action).toBe(true);
+        }
+    }
+    await draw.click();
+    await expect(dialog).toBeVisible();
+    await button(page, 'Cancel').click();
+    await expect(shape).toHaveAttribute('aria-expanded', 'false');
+    await shape.click();
+    await expect(draw).toHaveCount(1);
+    await draw.click();
+    await button(page, 'Cancel').click();
+    await expect(shape).toHaveAttribute('aria-expanded', 'true');
+    await button(page, 'Hide tools').click();
+    await draw.click();
+    await dialog.getByLabel('3D drawing canvas').click();
+    await button(page, 'Apply').click();
+    await expect(dialog).toBeHidden();
+    await expect(shape).toHaveAttribute('aria-expanded', 'false');
+    await expect(button(page, 'Undo')).toBeEnabled();
+});

@@ -6,7 +6,7 @@ To run the game, see the [README](README.md).
 
 In solo play, choose **Make 3D**. If the game fills a closed loop, choose
 **Openings → Keep open** for a hole, then **Use shape** to continue.
-Open **Shape → Draw in 3D**. Drag from the fish’s back into the air.
+Open **Draw in 3D**. If a panel is open, choose **Shape → Draw in 3D**. Drag from the fish’s back into the air.
 **Pencil** leaves a thin line. **Brush** adds a thicker ridge. Choose
 **Colour** to change the next stroke.
 
