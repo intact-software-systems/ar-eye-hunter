@@ -200,6 +200,11 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);
         const trial = (await button(page, 'Test only').boundingBox())!;
+        if (width === 844) {
+            const life = button(page, 'Bring to life');
+            await expect(life.locator('svg')).toBeVisible();
+            expect.soft(Math.abs((await life.boundingBox())!.y - trial.y)).toBeLessThanOrEqual(1);
+        }
         const side = (await button(page, 'Painted side').boundingBox())!;
         expect.soft(trial.x >= side.x + side.width || trial.y >= side.y + side.height, String(width)).toBe(true);
         for (

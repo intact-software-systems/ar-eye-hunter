@@ -468,7 +468,20 @@
     .studio.workshop { --camera-space: max(128px, 8.6rem); }
 }
 @media (orientation: landscape) and (max-height: 440px) and (min-width: 641px) {
-    .studio.workshop > header > nav:has(.try-draft) > button[aria-pressed] { flex-basis:44px; }
+    .studio.workshop > header > nav:has(.try-draft) > button[aria-pressed]:not(.create-tab) { flex-basis:44px; }
+}
+@media (orientation: landscape) and (max-height: 440px) and (min-width: 800px) {
+    .studio.workshop { --action-width: min(48vw, 390px); }
+    .studio.workshop > header > nav:has(.try-draft) > button,
+    .workshop-panel .workshop-actions:has(.choose-destination) > button {
+        min-height:max(44px, 2.5em);
+    }
+    .studio.workshop > header > nav:has(.try-draft) > .create-tab { padding-inline:6px; }
+    .workshop-panel .workshop-actions:has(.choose-destination) > button:not([aria-busy=true]) svg {
+        display:block;
+        width:18px;
+        flex:none;
+    }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
     .studio.workshop { --camera-space: clamp(156px, 100vw - 392px, 176px); }
