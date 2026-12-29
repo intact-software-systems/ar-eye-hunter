@@ -1,8 +1,8 @@
 import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 
-import { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
+import { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
@@ -128,7 +128,11 @@ function constructDefaultRallarServer(
     });
     const appDataRepository = new PSqlAppDataRepository(database);
     const routeInstallers = createDefaultApiV1RestServices({
-        input, runtime, nowEpochMs, timing, crdtLogRepository,
+        input,
+        runtime,
+        nowEpochMs,
+        timing,
+        crdtLogRepository,
         courtData: new RoomOwnedAppData(appDataRepository, configuration.group.roomOwnedAppDataBindings)
     });
     return createRallarServer({
