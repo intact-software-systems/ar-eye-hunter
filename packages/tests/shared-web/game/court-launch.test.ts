@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
-import { enterTemporaryGame } from '@shared-web/game/temporary-game-seat.ts';
+import { enterTemporaryGame, readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
 const browser = vi.hoisted(() => ({ join: vi.fn(), activateGuest: vi.fn() }));
 vi.mock('@shared-web/browser/rallar.ts', () => ({
@@ -36,11 +36,12 @@ it('removes the handoff fragment before exchange and ignores public landing quer
     const url = new URL(origin + '/?code=' + code + '&returnUrl=https://foreign.example');
     vi.stubGlobal('location', url);
     expect(readCourtLaunch()).toBeUndefined();
+    expect(readTemporaryGameCourt()).toBeUndefined();
     url.hash = 'rallar-court?' + new URLSearchParams({ ...lobby, code });
-    expect(readCourtLaunch()).toEqual({ code, lobby });
+    expect(readTemporaryGameCourt()).toEqual(entry);
     expect(replaceState).toHaveBeenCalledWith(null, '', '/');
     url.hash += '&extra=value';
-    expect(() => readCourtLaunch()).toThrow();
+    expect(readTemporaryGameCourt()).toBeNull();
     expect(replaceState).toHaveBeenCalledTimes(2);
 });
 
