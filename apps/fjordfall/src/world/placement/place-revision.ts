@@ -1,4 +1,5 @@
 import type { FjordWorld, WorldObject } from '../fjord-world.ts';
+import { fliesOverWater } from '../geometry/placement-bounds.ts';
 import { withPlacement } from '../history/build-workspace.ts';
 import { findSpot } from '../release/find-spot.ts';
 import { fitsRevisionPreview } from '../storage/workspace-size.ts';
@@ -15,7 +16,8 @@ interface RevisionSite {
 }
 
 export function revisionSurface({ world, editing, pending, home }: RevisionSite) {
-    const surface = requiredResidentSurface(editing, pending);
+    const takingFlight = !world.game && fliesOverWater(pending) && !fliesOverWater(editing);
+    const surface = takingFlight ? 'Air' : requiredResidentSurface(editing, pending);
     if (!surface) {
         return;
     }
@@ -23,8 +25,12 @@ export function revisionSurface({ world, editing, pending, home }: RevisionSite)
     return preview.invalid ? surface : undefined;
 }
 
-function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Water') {
+function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Water' | 'Air') {
     const pending = { ...item, height: 0 };
+    if (surface === 'Air') {
+        const above = findSpot(world, { pending, exact: true }, surface);
+        return typeof above === 'string' ? findSpot(world, { pending }, surface) : above;
+    }
     if (surface === 'Water') {
         return findSpot(world, { pending }, surface);
     }

@@ -113,6 +113,55 @@ it('declines a distant water home and retains the original', async () => {
     await studio.dispose();
 });
 
+it('previews flight above the swimmer and keeps the original home until confirmation', async () => {
+    const swimmer = { ...fish, x: 11.2, z: -15 };
+    const world = { ...createWorld('cove'), objects: [swimmer] };
+    const { studio, disk } = await openEditor(world, 'Fly');
+    expect(studio.snapshot()).toMatchObject({
+        placement: 'move',
+        invalid: '',
+        pending: { id: fish.id, x: swimmer.x, z: swimmer.z, height: 4 }
+    });
+    expect(disk.slot.world).toEqual(world);
+    studio.placeAt({ x: 12, z: -14 });
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toMatchObject([{
+        id: fish.id,
+        libraryVersion: fish.libraryVersion,
+        sketch: fish.sketch,
+        x: 12,
+        z: -14,
+        height: 4,
+        abilities: { enabled: ['Fly'] }
+    }]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(world);
+    await studio.dispose();
+});
+
+it('can cancel the air preview, retry and recover the same swim settings after flight', async () => {
+    const swimmer = { ...fish, x: 11, z: -15, speed: 3, swim: { ...fish.swim, homeDepth: .2 } };
+    const world = { ...createWorld('cove'), objects: [swimmer] };
+    const { studio, disk } = await openEditor(world, 'Fly');
+    studio.cancelPlacement();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', editing: swimmer, world });
+    studio.applyChanges();
+    await studio.confirmPlacement();
+    await studio.editPowers();
+    expect(studio.previousSwimmer).toEqual(swimmer);
+    studio.previewSwimReturn(studio.selection!, studio.previousSwimmer!);
+    expect(studio.snapshot().invalid).toBe('');
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toMatchObject([{
+        id: swimmer.id,
+        speed: swimmer.speed,
+        x: swimmer.x,
+        z: swimmer.z,
+        swim: swimmer.swim
+    }]);
+    await studio.dispose();
+});
+
 it.each(['Walk', 'Crawl', 'Drive'] as const)('suggests a bank with room to %s forward after swimming', async (power) => {
     const swimmer = { ...fish, speed: 2, sketch: { ...fish.sketch, depth: 14 } };
     const { studio, disk } = await openEditor({ ...bay, objects: [swimmer] }, power);

@@ -178,5 +178,11 @@ test('Build directs a swimmer to the movement switch before trying to keep fligh
     for (const name of ['Edit creation', 'Powers', 'Fly']) {
         await button(page, name).click();
     }
-    await expect(button(page, 'Switch to Fly')).toBeVisible();
+    await button(page, 'Switch to Fly').click();
+    await expect(button(page, 'Choose air')).toBeVisible();
+    await button(page, 'Choose air').click();
+    await expect(button(page, 'Move here')).toBeEnabled();
+    await button(page, 'Move here').click();
+    await expect(button(page, 'Move here')).toHaveCount(0);
+    expect((await worldFile(page)).world.objects).toMatchObject([{ height: 4, abilities: { enabled: ['Fly'] } }]);
 });
