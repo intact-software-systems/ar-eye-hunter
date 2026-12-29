@@ -6,7 +6,7 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 
@@ -46,7 +46,7 @@ export interface TemporaryGameTurn<State> {
 
 export interface TemporaryGame<State> {
     readonly binding: RoomOwnedAppData.Binding;
-    readonly decode: (raw: JsonWireValue) => State;
+    readonly decode: (raw: JsonWireValue, roomRef: GroupRef) => State;
     readonly materialize: (action: JsonWireValue) => JsonWireValue;
     readonly compute: (
         turn: TemporaryGameTurn<State>,
@@ -124,6 +124,14 @@ export class TemporaryGameService<State> {
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
+        const current = await this.dependencies.groups.readSnapshotWithAuthorityGuard(guest.roomRef);
+        const now = this.dependencies.now();
+        if (
+            !current || current.authorityGuard.entry.revision !== observation.guard.expectedRevision ||
+            now >= observation.deadline || !canView(guest, current.snapshot, now)
+        ) {
+            throw authorizationDenied('The guest seat changed during refresh.');
+        }
         return { revision: observation.turn.revision, view: this.game.view(observation.turn) };
     }
 
@@ -153,7 +161,7 @@ export class TemporaryGameService<State> {
         if (!save || (save.entry && save.entry.schemaVersion !== 1)) {
             throw new TypeError('Game store unavailable');
         }
-        const state = save.entry ? this.game.decode(save.entry.value) : null;
+        const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
         const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
         if (!group?.snapshot.group.temporaryPlayerRoom || !isSameGroupRef(group.snapshot.group, roomRef)) {
             return undefined;
