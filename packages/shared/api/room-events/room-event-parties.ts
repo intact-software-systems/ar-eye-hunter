@@ -5,7 +5,7 @@ import type { RoomEvent } from './room-event.ts';
 
 export function withoutPlayers(queue: readonly RoomEvent.Party[], leaving: readonly string[]): RoomEvent.Party[] {
     return queue.map((party) => ({
-        id: party.id,
+        ...party,
         players: party.players.filter((player) => !leaving.includes(player))
     }))
         .filter((party) => party.players.length > 0);
@@ -21,6 +21,11 @@ export function acceptParty(event: RoomEvent, proposal: RoomEvent.Proposal, play
     if (playerOffer(event, player)) {
         throw new TypeError('Resolve the current court assignment before joining a party.');
     }
+    if (
+        !event.courts.some((court) => court.activity === proposal.activity && court.capacity >= proposal.players.length)
+    ) {
+        throw new TypeError('The requested activity is no longer available.');
+    }
     const accepted = [...proposal.accepted, player];
     if (accepted.length < proposal.players.length) {
         return { ...event, proposals: event.proposals.map((p) => p.id === proposal.id ? { ...p, accepted } : p) };
@@ -30,7 +35,11 @@ export function acceptParty(event: RoomEvent, proposal: RoomEvent.Proposal, play
     }
     return {
         ...retireQueueTransferCodes(forgetExpiredOffers(event, proposal.players), proposal.players),
-        queue: [...withoutPlayers(event.queue, proposal.players), { id: proposal.id, players: proposal.players }],
+        queue: [...withoutPlayers(event.queue, proposal.players), {
+            id: proposal.id,
+            players: proposal.players,
+            ...(proposal.activity && { activity: proposal.activity })
+        }],
         proposals: event.proposals.filter((p) =>
             p.id !== proposal.id && !p.accepted.some((id) => proposal.players.includes(id))
         )
@@ -48,8 +57,7 @@ export function proposeParty(
     }
     if (
         !players.includes(player) || new Set(players).size !== players.length ||
-        players.some((id) => event.removed.includes(id)) ||
-        !event.courts.some((court) => court.capacity >= players.length)
+        players.some((id) => event.removed.includes(id))
     ) {
         throw new TypeError('Invalid event party.');
     }
@@ -59,6 +67,12 @@ export function proposeParty(
     ) {
         throw new TypeError('Party identity is already in use.');
     }
-    const proposal = { id: partyId, players, accepted: [], proposalRevision: event.revision + 1 };
+    const proposal = {
+        ...(command.activity && { activity: command.activity }),
+        id: partyId,
+        players,
+        accepted: [],
+        proposalRevision: event.revision + 1
+    };
     return acceptParty({ ...event, proposals: [...event.proposals, proposal] }, proposal, player);
 }

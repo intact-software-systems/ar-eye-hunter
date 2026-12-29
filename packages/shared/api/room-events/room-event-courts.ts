@@ -1,15 +1,8 @@
-import { requirePositiveInteger } from '../exact-object-decoding.ts';
+import { nextCourtActivity } from './court-setup.ts';
 import { opposingSides, resolveOpposingCourt } from './opposing-courts.ts';
 import { withoutEventAlerts } from './room-event-alerts.ts';
 import { clearEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
-
-export function assertCourtCapacity(capacity: unknown): asserts capacity is number {
-    requirePositiveInteger(capacity, 'Court capacity');
-    if (capacity === Number.MAX_SAFE_INTEGER) {
-        throw new TypeError('Court capacity must leave space for its administrative membership.');
-    }
-}
 
 export function playerOffer(event: RoomEvent, principalId: string): RoomEvent.Offer | null {
     for (const court of event.courts) {
@@ -55,7 +48,10 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
     for (const party of event.queue) {
         const court = sides
             ? resolveOpposingCourt(courts, party, sides)
-            : courts.find((candidate) => candidate.capacity - candidate.seats.length >= party.players.length);
+            : courts.find((candidate) =>
+                candidate.activity === party.activity &&
+                candidate.capacity - candidate.seats.length >= party.players.length
+            );
         if (!court) {
             queue.push(party);
             continue;
@@ -157,7 +153,12 @@ export function changeCourt(
     let next: RoomEvent.Court;
     let queue = event.queue;
     if (command.action === 'release') {
-        next = { ...court, occurrence: court.occurrence + 1, seats: [] };
+        next = {
+            ...court,
+            ...nextCourtActivity(event, player, command.activity),
+            occurrence: court.occurrence + 1,
+            seats: []
+        };
         if (command.requeue) {
             queue = [...queue, ...returningParties(court)];
         }
@@ -198,5 +199,8 @@ function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
         party.push(seat.principalId);
         groups.set(seat.partyId, party);
     }
-    return Array.from(groups, ([id, players]) => ({ id, players }));
+    return Array.from(
+        groups,
+        ([id, players]) => ({ id, players, ...(court.activity && { activity: court.activity }) })
+    );
 }

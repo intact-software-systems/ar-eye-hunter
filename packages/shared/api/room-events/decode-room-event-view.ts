@@ -1,7 +1,8 @@
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
-import { requireEpoch, requireExactKeys, requireRecord } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtActivity } from './court-setup.ts';
 import {
     decodeEventOffer,
     decodeEventParty,
@@ -13,8 +14,13 @@ import { decodeEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
 function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
-    const row = requireRecord(value, 'Event court');
-    requireExactKeys(row, ['groupId', 'capacity', 'occurrence', 'availableSeats'], 'Event court');
+    const row = decodeEventRecord(value, 'Event court');
+    requireExactOptionalKeys({
+        value: row,
+        required: ['groupId', 'capacity', 'occurrence', 'availableSeats'],
+        optional: ['activity'],
+        label: 'Event court'
+    });
     requireEpoch(row.capacity, 'Court capacity');
     requireEpoch(row.occurrence, 'Court occurrence');
     requireEpoch(row.availableSeats, 'Available seats');
@@ -24,6 +30,7 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     return {
         groupId: assertValidRallarRouteId(row.groupId),
         capacity: row.capacity,
+        ...decodeCourtActivity(row.activity),
         occurrence: row.occurrence,
         availableSeats: row.availableSeats
     };
@@ -77,6 +84,13 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
         revision: row.revision,
         closesAt: row.closesAt
     };
+    const selected = courts.some((court) => court.activity);
+    if (
+        selected && matchedActivity !== undefined ||
+        [...courts, ...proposals, ...(queue ? [queue] : [])].some((entry) => !!entry.activity !== selected)
+    ) {
+        throw new TypeError('Inconsistent court activities.');
+    }
     assertConsistentView(view);
     return view;
 }
