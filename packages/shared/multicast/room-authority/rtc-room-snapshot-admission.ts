@@ -12,6 +12,7 @@ import type { OverlayInfo } from '../../api/api-config.ts';
 import { isSameGroupRef } from '../../api/api-type-utils.ts';
 import { resolveRallarGroupLeaderSessionId } from '../../api/group-director.ts';
 import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '../../api/group-types.ts';
+import { isHeldUntilNamedLayoutArrives } from '../../repository/is-accepted-room-layout-overlay.ts';
 import type { Either } from '../../resilience/Either.ts';
 import type {
     RtcPublicationAdmitted,
@@ -59,8 +60,7 @@ export type RtcRoomSnapshotAdmission =
         readonly memberSessions: readonly GroupPresenceSession[];
         readonly forwardingPeerIds: readonly string[];
         /**
-         * The replaced layout's edges a sender and a relay also forward over, only in the first half of the overlap
-         * this receiver admits; else `null`.
+         * The edges of the replaced layouts a sender and a relay still forward over; else `null`.
          */
         readonly previousForwarding: ALOverlayLayout | null;
         readonly snapshotVersion: number;
@@ -75,6 +75,7 @@ interface RtcRoomAdmissionAuthority extends RtcRoomSessionObservation {
     readonly authorizedSessions: readonly GroupPresenceSession[];
     readonly authorizedPeerIds: readonly string[];
     readonly routingEdges: RtcRoomRoutingEdges;
+    readonly isNamedLayoutAwaited: boolean;
 }
 
 const NO_RTC_ROOM_ROUTING_EDGES: RtcRoomRoutingEdges = {
@@ -132,7 +133,13 @@ function toRtcRoomAdmissionAuthority(
         authorizedPeerIds,
         nowMs: input.nowMs
     });
-    return { ...observation, authorizedSessions, authorizedPeerIds, routingEdges };
+    return {
+        ...observation,
+        authorizedSessions,
+        authorizedPeerIds,
+        routingEdges,
+        isNamedLayoutAwaited: isHeldUntilNamedLayoutArrives(input.overlay, snapshot.group)
+    };
 }
 
 export function toRtcRoomSnapshotHandlingPlan(

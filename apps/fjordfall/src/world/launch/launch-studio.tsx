@@ -28,7 +28,8 @@ import './launch-studio.css';
 import { useLaunchPlacement, type PlacementInput } from './use-launch-placement.ts';
 
 export interface LaunchStudioProps {
-    readonly here?: boolean;
+    readonly originalRoute?: string;
+    readonly travelPreview?: 'here' | 'choose';
     readonly travel?: { readonly model: WorldObject; readonly kind: LaunchKind; };
     readonly source: WorldObject;
     readonly studio: Studio;
@@ -70,7 +71,8 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
     return kind ? launches[kind].hint : 'Choose how to enter the world with a copy.';
 }
 
-function useLaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
+function useLaunchStudio({ studio, source, back, cancel, travel, travelPreview }: LaunchStudioProps) {
+    const here = travelPreview === 'here';
     const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
@@ -137,6 +139,8 @@ export function LaunchStudio(props: LaunchStudioProps) {
                     key={choice.initial.destination.id}
                     {...choice}
                     studio={studio}
+                    travelPreview={props.travelPreview}
+                    originalRoute={props.originalRoute}
                     back={here ? back : cancelPlacement}
                     cancel={cancel}
                     findWater={() => select('Archipelago', 'water')}

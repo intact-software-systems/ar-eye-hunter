@@ -26,6 +26,7 @@ import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-a
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from './retried-copy/compute-al-inbound-copy-changes.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -75,6 +76,7 @@ export namespace ALInboundMessageAdmission {
             | 'verifyPublicationProof'
             | 'forwardMessage'
             | 'forwardRetriedCopy'
+            | 'readHeldRouteServedPeerIds'
             | 'canForwardMessage'
             | 'isRoomPeerPresent'
             | 'readGapNackRelayHops'
@@ -144,8 +146,8 @@ interface ALInboundAttemptRouting {
     readonly canForward: boolean;
     /** No parent is recorded, or the recorded parent is still in the room. */
     readonly recordedParentPresent: boolean;
-    /** A forwarder of retried copies is composed, so a retried copy goes to the pre-plan's next hops. */
-    readonly forwardsRetriedCopy: boolean;
+    /** Which of the pre-plan's next hops a retried copy goes to; none without a forwarder of retried copies. */
+    readonly retriedCopyNextHopPeerIds: readonly string[];
 }
 
 /** One conditional admission per `attempt`; its owner looks again after a lost write, and QueueBox replays the rest. */
@@ -233,13 +235,18 @@ export class ALInboundMessageAdmission {
 
     /** Where the decision's message may go, read now from the in-memory lookups the runtime was composed with. */
     private getAttemptRouting(decision: ALInboundAttemptDecision): ALInboundAttemptRouting {
-        const { preparation: { admitted }, read, plan } = decision;
+        const { preparation: { admitted, prePlan }, read, plan } = decision;
         return {
             canForward: !plan.dropReason && this.dependencies.forwardMessage !== undefined &&
                 (this.dependencies.canForwardMessage?.(admitted) ?? true),
             recordedParentPresent: read.pendingAck === undefined ||
                 (this.dependencies.isRoomPeerPresent?.(admitted, read.pendingAck.toPeerId) ?? true),
-            forwardsRetriedCopy: this.dependencies.forwardRetriedCopy !== undefined
+            retriedCopyNextHopPeerIds: this.dependencies.forwardRetriedCopy === undefined
+                ? []
+                : resolveALInboundRetriedCopyNextHopPeerIds(
+                    prePlan,
+                    this.dependencies.readHeldRouteServedPeerIds?.(admitted)
+                )
         };
     }
 
@@ -500,7 +507,7 @@ function computeAttemptBundle(
         plan,
         canForward: routing.canForward,
         recordedParentPresent: routing.recordedParentPresent,
-        retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
+        retriedCopyNextHopPeerIds: routing.retriedCopyNextHopPeerIds,
         facts: preparation.facts,
         gapRenewalStretch
     });

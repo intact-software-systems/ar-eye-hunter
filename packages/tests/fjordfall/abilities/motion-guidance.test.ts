@@ -5,11 +5,16 @@ import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 
 import { AbilityEditor } from '../../../../apps/fjordfall/src/abilities/ability-editor.tsx';
+import { MovementOptions } from '../../../../apps/fjordfall/src/abilities/power-picker.tsx';
 import { motionConflict } from '../../../../apps/fjordfall/src/abilities/recipes/motion-conflict.ts';
 import { createRecipe } from '../../../../apps/fjordfall/src/abilities/recipes/motion-recipe.ts';
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
@@ -31,6 +36,57 @@ function createStudio() {
 
 it('points a blocked recipe to the shared behavior control and its off option', () => {
     expect(motionConflict(item, createRecipe('Walk'))).toMatch(/Autonomous behavior.*None/);
+});
+
+it('explains the surface before choosing a power and keeps a custom size through swim, walk and float', () => {
+    const world = createWorld('bay');
+    const panel = document.createElement('div');
+    const root = createRoot(panel);
+    const drawing = { ...creation, scale: .5 };
+    let selected: WorldObject = drawing;
+    function show() {
+        flushSync(() =>
+            root.render(createElement(MovementOptions, {
+                world,
+                item: selected,
+                apply(candidate) {
+                    selected = candidate;
+                },
+                onEditSwim() {
+                    throw new Error('Choosing a new power should not edit swimming settings');
+                }
+            }))
+        );
+    }
+    function choose(name: string) {
+        const button = Array.from(panel.querySelectorAll('button')).find((entry) => entry.textContent === name);
+        expect(button, name).toBeDefined();
+        flushSync(() => button?.click());
+    }
+    try {
+        show();
+        expect.soft(panel.textContent).toMatch(/Walk.*Crawl.*Drive.*land/i);
+        expect.soft(panel.textContent).toMatch(/Swim.*Float.*water.*size stays the same/i);
+        choose('Swim');
+        expect(selected.swim).toBeDefined();
+        expect(selected.scale).toBe(.5);
+        show();
+        choose('Walk');
+        expect.soft(panel.textContent).toMatch(/land.*road.*size/i);
+        expect(selected.swim).toBeDefined();
+        choose('Switch to Walk');
+        expect(selected.travelDesign?.gait?.kind).toBe('Walk');
+        expect(selected.scale).toBe(.5);
+        show();
+        choose('Float');
+        expect.soft(panel.textContent).toMatch(/water.*size/i);
+        choose('Switch to Float');
+        expect(selected.abilities?.enabled).toContain('Float');
+        expect(selected.scale).toBe(.5);
+    }
+    finally {
+        root.unmount();
+    }
 });
 
 it('shows how to clear a Follow trial conflict in either editor', async () => {

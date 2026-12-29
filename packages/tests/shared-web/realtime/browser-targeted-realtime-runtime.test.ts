@@ -10,6 +10,7 @@ import {
 import { browserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { BrowserTargetedRealtimeRuntime } from '@shared-web/browser/realtime/browser-targeted-realtime-runtime.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
@@ -118,6 +119,30 @@ beforeEach(() => {
 interface PositionUpdate {
     readonly x: number;
 }
+
+describe('the peers of a room a call or a fixed list is made of', () => {
+    it('are the neighbours of its layout, not those of a replaced one a send still goes to', () => {
+        const runtime = new BrowserTargetedRealtimeRuntime({
+            readSession: () => undefined,
+            readDefaultRoom: () => undefined,
+            readCurrentRoomRef: () => undefined,
+            resolveRoomRef: () => undefined,
+            resolveRoomTransportTarget: () => ({
+                acceptedLayoutCoversCurrentPresence: true,
+                peerIds: ['new'],
+                sendPeerIds: ['new', 'old']
+            }),
+            resolveLaneId: () => 'realtime',
+            sendJson: async () => [],
+            onJson: () => () => {}
+        });
+        const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+
+        expect(runtime.resolvePeerIds({ roomRef })).toEqual(['new']);
+        expect(runtime.create({ roomRef, membership: 'fixed' }, true).peerIds()).toEqual(['new']);
+        expect(runtime.create({ roomRef }, true).peerIds()).toEqual(['new', 'old']);
+    });
+});
 
 describe('Rallar targeted channel', () => {
     it('sends targeted JSON to unique explicit peers and skips the current session', async () => {

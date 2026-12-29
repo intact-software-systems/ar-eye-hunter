@@ -333,6 +333,6 @@ test('camera stays open on rotation but closes for a different creation', async 
     await button(page, 'Creation 1').click();
     await button(page, 'Edit creation').click();
     await expect(button(page, 'Apply changes')).toBeVisible({ timeout: 2000 });
-    await expect(button(page, 'Cancel')).toBeVisible();
+    await expect(button(page, 'Discard edits')).toBeVisible();
     await expect(button(page, 'Camera')).toHaveAttribute('aria-expanded', 'false');
 });
