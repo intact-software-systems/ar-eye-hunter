@@ -7,6 +7,8 @@ import {
 } from '../exact-object-decoding.ts';
 import type { GroupScope } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { isCourtClaimed } from '../room-events/room-event-courts.ts';
+import type { RoomEvent } from '../room-events/room-event.ts';
 
 export interface CourtDestinationPolicy {
     readonly requireFullCourt?: true;
@@ -96,4 +98,15 @@ export function assertDestinationCapacity(
     if (destination && destination.capacity !== seats) {
         throw new TypeError('Unsupported destination seat count.');
     }
+}
+
+export function projectCourtReadiness(
+    court: RoomEvent.Court,
+    courtDestinations: readonly CourtDestinationPolicy[],
+    closed: boolean
+): Pick<RoomEvent.View['courts'][number], 'allClaimed'> {
+    const destination = courtDestinations.find((policy) =>
+        policy.activity === court.activity && policy.capacity === court.capacity
+    );
+    return !closed && destination?.requireFullCourt === true && isCourtClaimed(court) ? { allClaimed: true } : {};
 }

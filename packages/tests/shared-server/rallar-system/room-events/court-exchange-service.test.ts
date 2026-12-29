@@ -9,6 +9,7 @@ import type { CourtCommand } from '@shared-server/rallar-system/room-events/laun
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { changeRoomEvent, createRoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 import { decodeGuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -31,7 +32,6 @@ const policy = {
     launchUrl: 'https://cards.example/',
     returnUrl: origin + '/'
 };
-const policies = { [lobby.applicationId]: decodeGuestEventPolicy({ workspaceId: lobby.workspaceId, courtActivities: ['solo'], courtDestinations: [policy] }) };
 const config = { serviceId: 'events', handoverWindowMs: 1000, finishedRetentionMs: 3600000, organizerIds: ['owner'] };
 
 it('lets a registered player redeem only their claim and preserves a single native receipt through worker restart', async () => {
@@ -51,7 +51,12 @@ it('lets a registered player redeem only their claim and preserves a single nati
             value: encodeJsonWireValue(save)
         })
     }, [{ ...destination, namespace: policy.namespace, storeName: policy.storeName }]);
-    function start() {
+    function start(destinationPolicy: CourtDestinationPolicy) {
+        const deployment = decodeGuestEventPolicy({
+            workspaceId: lobby.workspaceId,
+            courtActivities: ['solo'],
+            courtDestinations: [destinationPolicy]
+        });
         const queue = createSqlServerAppInbox({ database: f.storage.sql, nowEpochMs });
         const service = new TemporaryEventService({
             groups,
@@ -60,7 +65,7 @@ it('lets a registered player redeem only their claim and preserves a single nati
             nowEpochMs,
             runtime: f.runtime,
             appInbox: queue.inbox,
-            courtDeployments: { data, policies }
+            courtDeployments: { data, policies: { [lobby.applicationId]: deployment } }
         }, config);
         queue.inbox.start();
         const exchange = service.exchange!;
@@ -72,9 +77,9 @@ it('lets a registered player redeem only their claim and preserves a single nati
             await queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
             return queued.right!.wait();
         }
-        return { exchange, send, stop: () => queue.inbox.stop() };
+        return { service, exchange, send, stop: () => queue.inbox.stop() };
     }
-    let worker = start();
+    let worker = start(policy);
     try {
         await seedRetentionRoom(f);
         const principalId = 'owner';
@@ -88,6 +93,10 @@ it('lets a registered player redeem only their claim and preserves a single nati
             await commitEventChange(f, { before: event, after, command });
             event = after;
         }
+        expect((await worker.service.read(lobby, actor))?.courts[0]).not.toHaveProperty('allClaimed');
+        worker.stop();
+        worker = start({ ...policy, requireFullCourt: true });
+        expect((await worker.service.read(lobby, actor))?.courts[0]?.allClaimed).toBe(true);
         const digest = 'a'.repeat(64);
         const issue = { ...actor, action: 'issue', offer: { ...seat, deadline: null }, digest, requestId: crypto.randomUUID() } as const;
         expect((await worker.send(issue)).right).toEqual({ revision: 4 });
@@ -122,7 +131,7 @@ it('lets a registered player redeem only their claim and preserves a single nati
         const collect = () => worker.send({ ...actor, action: 'collect', groupId: 'court', occurrence: 1, requestId: crypto.randomUUID() });
         expect((await collect()).right).toEqual({ revision: 6 });
         worker.stop();
-        worker = start();
+        worker = start(policy);
         expect((await collect()).right).toEqual({ revision: 6 });
         save = { id: matchId, groupId: room.groupId, results: [{ ...result, summary: { hands: 2 } }] };
         expect((await collect()).left).toBeTruthy();

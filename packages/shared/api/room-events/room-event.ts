@@ -13,6 +13,7 @@ import {
     retainCurrentGuestTransfers
 } from './room-event-guest-transfer.ts';
 import type { MatchSide } from '../matchmaking/match-side.ts';
+import { projectCourtReadiness, type CourtDestinationPolicy } from '../room-guests/court-destination-policy.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import {
     enableEventAlerts,
@@ -29,7 +30,6 @@ import {
     changeCourt,
     closeEvent,
     forgetExpiredOffers,
-    isCourtClaimed,
     offerCourts,
     projectPlayerOffers,
     removeCourtPlayer,
@@ -91,6 +91,10 @@ export namespace RoomEvent {
         readonly players: readonly { readonly principalId: string; readonly displayName: string }[];
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
+    export interface Projection {
+        readonly nowEpochMs: number;
+        readonly courtDestinations: readonly CourtDestinationPolicy[];
+    }
     export interface View {
         readonly eveningPoints?: number;
         readonly eveningStanding?: { readonly rank: number; readonly tied: boolean; readonly participants: number; };
@@ -155,7 +159,14 @@ export function createRoomEvent(input: {
         ...createEventCourts(lobby.groupId, command.courts), queue: [], proposals: [], removed: [] };
 }
 
-export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
+export function projectRoomEvent(
+    event: RoomEvent,
+    principalId: string,
+    projection?: number | RoomEvent.Projection
+): RoomEvent.View {
+    const { nowEpochMs, courtDestinations } = typeof projection === 'object'
+        ? projection
+        : { nowEpochMs: projection, courtDestinations: [] };
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
     const courts = event.courts.map((court) => {
@@ -168,7 +179,7 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
             capacity,
             ...(activity && { activity }),
             occurrence,
-            ...(!event.closed && isCourtClaimed(court) && { allClaimed: true as const }),
+            ...projectCourtReadiness(court, courtDestinations, event.closed),
             ...(accepted && { accepted: true as const }),
             availableSeats: event.closed ? 0 : capacity - seats.length
         };
