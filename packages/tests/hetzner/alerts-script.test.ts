@@ -130,6 +130,17 @@ describe('hosted server alerts', () => {
         }
     });
 
+    // Monit takes any process with the number in its pid file for itself, sends it a signal that ends it, and stops.
+    it('keeps the pid file where no reboot leaves it', async (context) => {
+        const host = await createInstalledHost(context, 'api');
+
+        const configuration = await readFile(path.join(host.programDir, 'monitrc'), 'utf8');
+        const unit = await readFile(path.join(host.directory, 'units/rallar-alerts.service'), 'utf8');
+
+        const runtimeDirectory = /^RuntimeDirectory=(.+)$/mu.exec(unit)?.[1];
+        expect(configuration).toContain(`set pidfile /run/${runtimeDirectory}/monit.pid\n`);
+    });
+
     it('leaves a host without the configuration as it is, and says so', async (context) => {
         const host = await createHost(context, 'api');
 

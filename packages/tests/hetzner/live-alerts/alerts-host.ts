@@ -247,6 +247,7 @@ write_rallar_alerts_files "$PWD"`
             RALLAR_ALERTS_SECRET_FILE: at('alerts.secrets.env'),
             RALLAR_ALERTS_PROGRAM_DIR: at('alerts'),
             RALLAR_ALERTS_STATE_DIR: at('alerts-state'),
+            RALLAR_ALERTS_RUNTIME_DIR: directory,
             RALLAR_ALERTS_DISK_PATH: at('disk'),
             RALLAR_ALERTS_HTTPS_PORT: String(HTTPS_PORT),
             RALLAR_ALERTS_POSTGRES_SOCKET_DIR: at('postgres'),

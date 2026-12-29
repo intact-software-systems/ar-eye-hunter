@@ -7,6 +7,8 @@
 RALLAR_ALERTS_SECRET_FILE="${RALLAR_ALERTS_SECRET_FILE:-/etc/rallar/alerts.secrets.env}"
 RALLAR_ALERTS_PROGRAM_DIR="${RALLAR_ALERTS_PROGRAM_DIR:-/usr/local/lib/rallar-alerts}"
 RALLAR_ALERTS_STATE_DIR="${RALLAR_ALERTS_STATE_DIR:-/var/lib/rallar-alerts}"
+# systemd removes it at each stop, and a reboot does. Monit ends any process whose number is in a pid file left behind.
+RALLAR_ALERTS_RUNTIME_DIR="${RALLAR_ALERTS_RUNTIME_DIR:-/run/rallar-alerts}"
 RALLAR_ALERTS_DISK_PATH="${RALLAR_ALERTS_DISK_PATH:-/}"
 RALLAR_ALERTS_HTTPS_PORT="${RALLAR_ALERTS_HTTPS_PORT:-443}"
 RALLAR_ALERTS_POSTGRES_SOCKET_DIR="${RALLAR_ALERTS_POSTGRES_SOCKET_DIR:-/var/run/postgresql}"
@@ -74,7 +76,7 @@ print_rallar_alerts_monit_configuration() {
 	cat <<EOF
 # Written by rallar-alerts.sh. A rollout writes it again.
 set daemon ${RALLAR_ALERTS_ROUND_SECONDS}
-set pidfile ${RALLAR_ALERTS_STATE_DIR}/monit.pid
+set pidfile ${RALLAR_ALERTS_RUNTIME_DIR}/monit.pid
 set idfile ${RALLAR_ALERTS_STATE_DIR}/monit.id
 set statefile ${RALLAR_ALERTS_STATE_DIR}/monit.state
 
@@ -126,6 +128,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+RuntimeDirectory=${RALLAR_ALERTS_RUNTIME_DIR#/run/}
 ExecStartPre=${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh recheck
 ExecStart=/usr/bin/monit -I -c ${RALLAR_ALERTS_PROGRAM_DIR}/monitrc
 SyslogIdentifier=rallar-alerts
