@@ -27,6 +27,11 @@ it('accounts for deployed apps and keeps unclassified and private surfaces out o
     expect(JSON.stringify(entries)).not.toMatch(/new-game|black-box|console|rallar-hub/);
 });
 
+it('keeps game deployments private until each destination is approved', () => {
+    const targets = ['rallar-game-night', 'rallar-cards', 'rallar-party', 'rallar-arena'].map((app) => ({ app, worker: app }));
+    expect(readHubCatalog(targets, [])).toEqual({ entries: [], unclassified: [] });
+});
+
 it('rejects deployment drift by owner but can withdraw the broken destination', () => {
     const targets = [{ app: 'ar-eye-hunter-v1', worker: 'elsewhere' }, { app: 'fjordfall', worker: 'fjordfall' }];
     expect(() => readHubCatalog(targets, [])).toThrow(/ar-eye-hunter-v1/);

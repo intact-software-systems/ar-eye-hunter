@@ -6,7 +6,15 @@ import type { WebTarget } from '../../scripts/public-apps/read-web-targets.ts';
 import { resolveConnectLesson } from '../../scripts/public-apps/resolve-connect-lesson.ts';
 
 // Hub is already open. The separately hosted console is for operators only.
-const excluded = new Set(['rallar-hub', 'rallar-black-box']);
+// The game Workers have deployment targets but no approved public navigation yet.
+const excluded = new Set([
+    'rallar-hub',
+    'rallar-black-box',
+    'rallar-game-night',
+    'rallar-cards',
+    'rallar-party',
+    'rallar-arena'
+]);
 
 export function readHubCatalog(targets: readonly WebTarget[], withdrawn: readonly string[], tableDirectory?: URL) {
     const available = targets.filter(({ app }) => {
