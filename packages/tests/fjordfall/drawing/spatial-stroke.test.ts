@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/spatial-stroke.ts';
+import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/space-stroke.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
