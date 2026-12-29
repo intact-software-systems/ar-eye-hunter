@@ -3750,7 +3750,7 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 `rtc.onStatus(listener, options?)` subscribes to RTC status snapshots.
 
-`rtc.onLifecycle(listener, options?)` subscribes to RTC lifecycle events such as `peer-created`, `peer-established`, `lane-open`, `lane-close`, `peer-timeout`, and `signaling-failed`. `peer-established` fires once per peer setup, when the connection or its first lane reports open; later lane opens on the same peer emit only `lane-open`. `signaling-failed` carries `signaling` with the peer id, the signal kind (`offer`, `answer` or `candidate`), the transport's admission verdict, and the reason — a handshake signal that never left this browser.
+`rtc.onLifecycle(listener, options?)` subscribes to RTC lifecycle events such as `peer-created`, `peer-established`, `lane-open`, `lane-close`, `peer-timeout`, and `signaling-failed`. `peer-established` fires once per peer setup, when the connection or its first lane reports open; later lane opens on the same peer emit only `lane-open`. `signaling-failed` carries `signaling` with the peer id, the signal kind (`offer`, `answer` or `candidate`), the transport's admission verdict, and the reason — a handshake signal that never left this browser and is not sent later. A signal that meets a closed WebSocket is kept and sent when it opens, which is no failure; it becomes one if it is refused then, or if more than 64 wait for one peer and it is the oldest.
 
 `rtc.waitForLane(peerId, laneId, options?)` waits for a specific peer/lane.
 

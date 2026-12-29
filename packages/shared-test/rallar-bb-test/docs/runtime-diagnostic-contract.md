@@ -160,7 +160,8 @@ attempt was still in flight when another read found the expiry. A throwing sink 
 `lane-error`, or `signaling-failed`.
 
 `signaling-failed` is the only kind that carries `signaling`, the handshake
-signal this browser could not hand to the transport:
+signal this browser could not send. One that is kept until the WebSocket opens is
+no failure (D1427):
 
 - `peerId` and `signalKind` (`offer`, `answer` or `candidate`) name the hop
 - `admission` is the transport's verdict: `{ "outcome": "rejected", "verdict",

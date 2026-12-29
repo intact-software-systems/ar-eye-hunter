@@ -668,7 +668,7 @@ describe('QRtcPeerConnection', () => {
         expect(sent).toEqual(['Offer', 'IceCandidate']);
     });
 
-    it('sends an offer that met a closed socket again after 2 s, and tells the socket\'s verdict once', async () => {
+    it('sends an offer that met a closed socket again after 2 s, and reports no failure', async () => {
         vi.useFakeTimers();
         vi.stubGlobal('WebSocket', TestWebSocket);
         onTestFinished(() => {
@@ -697,9 +697,7 @@ describe('QRtcPeerConnection', () => {
         await vi.advanceTimersByTimeAsync(1);
 
         expect(socket?.sent).toHaveLength(1);
-        expect(failures.map(({ admission }) => admission)).toEqual([
-            expect.objectContaining({ outcome: 'rejected', verdict: expect.objectContaining({ reason: 'no-route' }) })
-        ]);
+        expect(failures).toEqual([]);
     });
 
     it('hands a received candidate to the peer in the socket\'s turn', async () => {

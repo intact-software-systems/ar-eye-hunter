@@ -203,7 +203,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             creationEpochMs: Date.now,
             resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
         });
-        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        const events: RtcSignalingDiagnostics.Event[] = [];
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
+            signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => events.push(event) }
+        });
         const readVerdict = async (payload: QRtcSignalingMessage) => {
             const failure = await transport.send(payload).catch((caught: Error) => caught);
             const admission = toQRtcSignalingAdmission(failure as Error);
@@ -215,6 +218,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         socket.bufferedAmount = AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
         expect(await readVerdict(createSignalingPayload())).toMatchObject({ kind: 'refused', reason: 'congested' });
         expect(socket.sent).toEqual([]);
+        expect(events).toMatchObject([
+            { disposition: 'submission' },
+            { disposition: 'admission', admission: 'failed' },
+            { disposition: 'submission' },
+            { disposition: 'admission', admission: 'refused' }
+        ]);
     });
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {

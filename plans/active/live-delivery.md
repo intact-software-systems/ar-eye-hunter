@@ -190,7 +190,9 @@ Immediate means no application-level inbox, outbox, scheduled worker, pending-se
 promise chain that serializes future events. RTC signals are the exception named above: the signals of
 one sender to one recipient take turns, so that the wait for the room read does not reorder them (D1273).
 It does not extend to application events: a "fast" message (D1425) shares the remembered room read, and how
-messages that wait for one read keep their order is settled with step 4. Network I/O still runs through the runtime and OS.
+messages that wait for one read keep their order is settled with step 4. One more exception, for RTC signals alone: a
+signal that met a closed socket waits in the page's memory, at most 64 for a connection, and is sent once when the
+socket opens (D1427). Network I/O still runs through the runtime and OS.
 Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
 actual acceptance semantics. A buffered write already accepted by the runtime must never be
 sent twice. Refuse subsequent writes under pressure and discard expired frames on receipt.
@@ -686,7 +688,7 @@ replica is reached over a link; where the link is down it is dropped and counted
 falls back to the old path for it. Exercise unknown
 ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize envelopes, slow
 consumers, full buffers and thrown or rejected callbacks. A rejected send must produce zero later
-attempts. Test the composed browser and API, including the actual RTC state machine accepting a
+attempts; the one exception is an RTC signal that met a closed socket (D1427). Test the composed browser and API, including the actual RTC state machine accepting a
 candidate. Keep protocol-required pending ICE handling for remote descriptions separate from ALM
 scheduling. Offers and answers take the same path as candidates (D1270); the browser sends an unanswered offer
 again (RTC3).
@@ -719,7 +721,7 @@ step that deletes it:
 The steps in the last column are those of the one sequence under "Traffic: one sequence for slices 2
 and 3" (D1269), which are not this slice's own numbers. Step 1 is built
 and deleted the three server rows of a signal: it is delivered in the turn its frame arrived. Step 3 is
-built and deleted the recipient browser's rows of a signal. Step 2 is built and deleted the sender's two rows: the
+built and deleted the recipient browser's rows of a signal. Step 2 is built and deleted the table rows that the sender's outbox kept for a signal: the
 frame is in the socket when `send` is called, before it is awaited. What is left between the socket and the native
 connection is that connection's own chain of native calls, which no longer holds back another peer's.
 
@@ -802,7 +804,7 @@ Steps, each its own pull request, a test red first:
    the snapshot and the bundle check whenever they touch `packages/shared-web`. The fault list
    above (unknown ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize
    envelopes, slow consumers, full buffers, thrown or rejected callbacks, a rejected send with zero
-   later attempts) is owned by the step whose hop meets the fault: ownership, scope, topics, size
+   later attempts, but for an RTC signal that met a closed socket, D1427) is owned by the step whose hop meets the fault: ownership, scope, topics, size
    and expiry at ingress by step 1; the sender's refusals and the rejected send by step 2;
    duplicates, expiry at receipt, slow consumers and callbacks by step 3; the handler's throws and
    rejections by step 4. Step 5 checks that none is left unowned.
@@ -1765,7 +1767,7 @@ the limits.
 | The connection writes each signal to the socket in the calling turn, or the send fails there.                                                                           | Unit tests: the frame is in the socket when `send` returns; a closed or congested socket and an oversized signal are refused, and nothing is stored or written later.              |
 | What met a closed socket is kept in memory and sent once when the socket opens: in order, at most 64 for a connection, dropped with that connection.                    | `rtc-signals-over-a-closed-socket.test.ts`: the order, the bound, a removed peer, a late refusal, an interrupted peer, and both steps together with a page that holds the signals. |
 | Delete what it replaces: the outbox path of a signal, the 250 ms admission retry, its wake, the outbound chain, and the diagnostic readers of a signal's outbox commit. | Type checks and the tests that stay.                                                                                                                                               |
-| Compare main with steps 2 and 3 together in Chromium, in turns.                                                                                                         | 24 pairs, 2 rooms of 16 pages, and 12 to 18 tries of each half-lost socket case, on each side.                                                                                     |
+| Compare main with steps 2 and 3 together in Chromium, in turns.                                                                                                         | 24 pairs, and 12 to 18 tries of each half-lost socket case, on each side.                                                                                                          |
 
 Every pair and link of the completed runs came up on both sides. Without a fault the time until a pair is ready did not change
 (1.51 s). When the socket was half lost for 0.5 s after the answer, behind NATs, the pair was ready after 0.8 s where it took 2.2 s
@@ -1778,6 +1780,11 @@ Open after this step: a camera switched on while the socket is closed for 5 s is
 14 s (14.3 to 14.8 s), before this step and after it. The offer that is made meanwhile, or the copy sent at the reopen before
 the server has the page back in its room, is repaired only by its next copy, and that copy's wait doubles while the socket
 is closed. Not part of this step.
+
+Open too, and it needs a ruling: a signal is refused while the socket holds 256 KiB unsent, before this step and after it. With
+an application that fills a slow uplink right after the offer, a pair behind a NAT was then ready after 18.6 to 18.9 s in 7 of 8 tries,
+before and after this step together, where it takes 1.3 to 1.7 s without that load. A possible change is that signals skip this check. It would bend the rule of
+"Boundaries and pressure" that nothing is written under pressure.
 
 #### Step 3, as it is built
 

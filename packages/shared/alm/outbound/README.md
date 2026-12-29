@@ -1575,7 +1575,8 @@ client names no hop; at the WS server each recipient session is its own hop, com
 
 An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among these entries.
 [`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes each
-straight to an open socket -- the same bytes `enqueueOutboxIfAbsent` sends today -- with no
+straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
+that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
 admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
 that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
 case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter

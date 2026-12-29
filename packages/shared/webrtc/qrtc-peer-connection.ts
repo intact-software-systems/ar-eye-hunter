@@ -264,6 +264,12 @@ interface AnswerOfferInput {
     readonly rollsBackOwnOffer: boolean;
 }
 
+/** A signal that met a closed socket, and the refusal it got there. */
+interface UnwrittenSignal {
+    readonly signal: QRtcSignal;
+    readonly refusal: Error;
+}
+
 export class QRtcPeerConnection extends RtcNativePeerObservation {
     private readonly MAX_RECONNECT_ATTEMPTS: number = 5;
     /** The wait before the first ICE restart, and before an unanswered offer is sent again; it doubles each time. */
@@ -275,8 +281,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     private signalingLifetime = new AbortController();
     private outstandingOfferId: string | undefined;
     private offerResendTimer: ReturnType<typeof setTimeout> | undefined;
-    /** What met a closed socket, oldest first, until the socket opens or another native connection starts. */
-    private unwrittenSignals: readonly QRtcSignal[] = [];
+    /** What met a closed socket, oldest first, until the socket opens or the native connection it belongs to is closed. */
+    private unwrittenSignals: readonly UnwrittenSignal[] = [];
     /**
      * The newest remote connection generation whose Offer or Answer this connection applied. It is kept across
      * `reset()`, so a superseded remote connection's offer stays refused and its candidates dropped while this
@@ -388,6 +394,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     private closeNativeConnection(pc: RTCPeerConnection): void {
+        this.unwrittenSignals = [];
         pc.onicecandidate = null;
         pc.onnegotiationneeded = null;
         pc.ondatachannel = null;
@@ -481,7 +488,6 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.status.canTrickleIceCandidates = null;
         this.hasLocalDataChannel = false;
         this.answeredOfferIds.clear();
-        this.unwrittenSignals = [];
         pc.onnegotiationneeded = () => {
             const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
@@ -600,11 +606,21 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         if (!pc) {
             return;
         }
-        for (const signal of unwritten) {
+        for (const { signal } of unwritten) {
             if (signal.signalType !== QRtcSignalingType.Offer || signal.offerId === this.outstandingOfferId) {
-                this.sendSignal(pc, signal)
-                    .catch((caught) => console.warn('RTC signal was not sent', toError(caught)));
+                this.writeSignal(pc, signal)
+                    .catch((caught) => this.reportLostSignal(pc, signal, toError(caught)));
             }
+        }
+    }
+
+    /** A copy of an offer is no report of its own: the first one either went out or was reported. */
+    private reportLostSignal(pc: RTCPeerConnection, signal: QRtcSignal, error: Error): void {
+        if (signal.signalType === QRtcSignalingType.Offer && signal.repeated) {
+            console.warn('RTC offer was not sent again', error);
+        }
+        else if (this.status.pc === pc) {
+            this.notifySignalingFailure(signal.signalType, error);
         }
     }
 
@@ -617,18 +633,13 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         if (this.status.pc !== pc || !candidate) {
             return;
         }
-        try {
-            await this.sendSignal(pc, {
-                signalType: 'IceCandidate',
-                connectionGeneration: this.input.connectionGeneration,
-                payload: { description: null, candidate }
-            });
-        }
-        catch (caught) {
-            if (this.status.pc === pc) {
-                this.notifySignalingFailure(QRtcSignalingType.IceCandidate, toError(caught));
-            }
-        }
+        const signal: QRtcSignal = {
+            signalType: 'IceCandidate',
+            connectionGeneration: this.input.connectionGeneration,
+            payload: { description: null, candidate }
+        };
+        await this.sendSignal(pc, signal)
+            .catch((caught) => this.reportLostSignal(pc, signal, toError(caught)));
     }
 
     /**
@@ -997,7 +1008,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             await this.answerOffer(answer);
         }
         catch (caught) {
-            if (!lifetime.aborted) {
+            // Once it answered, the next copy of the offer gets the answer that was not sent.
+            if (!lifetime.aborted && !this.answeredOfferIds.has(signal.offerId)) {
                 // The connection this one replaced is gone, and an established peer has no timeout that would end it.
                 void this.stateCallbacks.onClosed?.(this.input.peerSessionId, 'replacement-unanswered');
             }
@@ -1411,10 +1423,12 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     private async sendSignal(pc: RTCPeerConnection, signal: QRtcSignal): Promise<void> {
-        if (this.status.pc !== pc) {
-            return;
-        }
         this.recordOutboundSignal(signal.signalType);
+        await this.writeSignal(pc, signal);
+    }
+
+    /** Fails for a signal that is lost. One that meets a closed socket is kept until the socket opens. */
+    private async writeSignal(pc: RTCPeerConnection, signal: QRtcSignal): Promise<void> {
         try {
             await this.signaler.send({
                 channel: QRtcSignalingChannel.RtcSignal,
@@ -1427,23 +1441,37 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             });
         }
         catch (caught) {
-            this.diagnostics.outboundSignalingErrorCount++;
-            if (this.status.pc === pc && isNoRoute(toQRtcSignalingAdmission(toError(caught)))) {
-                this.keepUnwritten(signal);
+            const error = toError(caught);
+            if (this.status.pc === pc && isNoRoute(toQRtcSignalingAdmission(error))) {
+                this.keepUnwritten(pc, { signal, refusal: error });
+                return;
             }
+            this.diagnostics.outboundSignalingErrorCount++;
             throw caught;
         }
     }
 
-    /** A copy of a kept offer is not kept: the candidates it carries beyond the first are kept behind that one. */
-    private keepUnwritten(signal: QRtcSignal): void {
+    /**
+     * A copy of a kept offer is not kept: the candidates it carries beyond the first are kept behind that one. What falls
+     * out over the bound is lost.
+     */
+    private keepUnwritten(pc: RTCPeerConnection, unwritten: UnwrittenSignal): void {
+        const { signal } = unwritten;
         const isKeptOffer = signal.signalType === QRtcSignalingType.Offer &&
-            this.unwrittenSignals.some((kept) =>
+            this.unwrittenSignals.some(({ signal: kept }) =>
                 kept.signalType === QRtcSignalingType.Offer && kept.offerId === signal.offerId
             );
-        if (!isKeptOffer) {
-            this.unwrittenSignals =
-                retainNewest([...this.unwrittenSignals, signal], MAX_HELD_RTC_ICE_CANDIDATES).retained;
+        if (isKeptOffer) {
+            return;
+        }
+        const { retained, displaced } = retainNewest(
+            [...this.unwrittenSignals, unwritten],
+            MAX_HELD_RTC_ICE_CANDIDATES
+        );
+        this.unwrittenSignals = retained;
+        for (const lost of displaced) {
+            this.diagnostics.outboundSignalingErrorCount++;
+            this.reportLostSignal(pc, lost.signal, lost.refusal);
         }
     }
 
