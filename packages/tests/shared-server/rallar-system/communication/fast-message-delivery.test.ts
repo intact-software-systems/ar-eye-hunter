@@ -6,6 +6,7 @@ import {
 } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -78,6 +79,19 @@ describe('a fast message', () => {
         await process.hand(message);
 
         expect(sockets.map((socket) => socket.sent.length)).toEqual([1, 0, 0]);
+    });
+
+    it('goes to the members its multicast lists, and to no member it leaves out and no stranger it lists', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'listed', 'unlisted']));
+        const [listed, unlisted, stranger] = [await process.connect('listed'), await process.connect('unlisted'), await process.connect('stranger')];
+        const message = toALFrozenMulticastMessage(createFastMessage('jump'), {
+            recipientPeerIds: ['listed', 'stranger'],
+            snapshotVersion: 2
+        });
+
+        await process.hand(message);
+
+        expect([listed.sent, unlisted.sent, stranger.sent]).toEqual([textsOf([message]), [], []]);
     });
 
     it('sent as a room broadcast does not come back to its sender, as a stored one does not', async () => {
