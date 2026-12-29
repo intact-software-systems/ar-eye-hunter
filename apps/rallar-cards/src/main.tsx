@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 
 import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
-import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
+import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
 import { publicDescription } from '../public-description.ts';
 import { HeartsPractice } from './hearts-practice.tsx';
@@ -11,18 +11,8 @@ import { Rules } from './hearts/hand-controls.tsx';
 import { decodeHeartsView, scope } from './hearts/hearts-view.ts';
 import './cards.css';
 
-function readLaunch() {
-    try {
-        const launch = readCourtLaunch();
-        return launch ? { ...launch, kind: 'court' as const } : undefined;
-    }
-    catch {
-        return null;
-    }
-}
-
 const watching = hasPublicGameLink(location.search);
-const court = watching ? undefined : readLaunch();
+const court = watching ? undefined : readTemporaryGameCourt();
 createRoot(document.getElementById('root')!).render(
     court === null
         ? <main role="alert">This link is invalid. Reopen Hearts from Game Night.</main>
