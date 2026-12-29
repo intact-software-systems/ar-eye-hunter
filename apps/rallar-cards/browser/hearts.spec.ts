@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('keyboard play explains a rejected lead and shows who leads next', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/?practice');
     const hand = page.getByRole('group', { name: 'Your hand' });
     await expect(hand.getByRole('button')).toHaveCount(13);
     const queen = hand.getByRole('button', { name: 'Queen of spades' });
@@ -28,7 +28,7 @@ test('keyboard play explains a rejected lead and shows who leads next', async ({
 test.describe('phone', () => {
     test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
     test('selects and revises three pass cards before confirmation', async ({ page }) => {
-        await page.goto('/');
+        await page.goto('/?practice');
         await page.getByRole('button', { name: 'Pass left' }).tap();
         const hand = page.getByRole('group', { name: 'Your hand' });
         for (const name of ['Queen of spades', 'Ace of hearts', '2 of clubs', 'Jack of diamonds']) {

@@ -78,3 +78,13 @@ details p { max-width: 70ch; line-height: 1.55; margin-bottom: .7rem; }
 @media(max-width: 355px) {
     .hand { grid-template-columns: repeat(6,1fr); }
 }
+
+.cards { width: min(94%, 990px); margin: auto; }
+.cards a { color: #155445; display:inline-block; padding: .7rem 0; }
+.cards p { padding: .65rem 0; }
+.cards .table { margin-top:.5rem; }
+.cards button:not(.hand button) { background:#155445; color:white; }
+.cards button:disabled:not(.hand button) { background:#d9ded3; color:#49564b; }
+.game-entry { width:100%; display:grid; gap:1rem; margin:1rem 0; }
+.cards input { width:100%; padding:.8rem; font-size:1rem; border:1px solid #637c72; border-radius:.5rem; }
+.cards img { display:block; max-width:100%; }

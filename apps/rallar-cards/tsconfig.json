@@ -8,11 +8,38 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
-    "types": ["vite/client", "node"],
-    "lib": ["ES2024", "DOM"],
+    "types": [
+      "vite/client",
+      "node",
+      "emscripten"
+    ],
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
     "paths": {
-      "@shared/*": ["../../packages/shared/*"]
+      "@shared/*": [
+        "../../packages/shared/*"
+      ],
+      "@shared-react/*": [
+        "../../packages/shared-react/*"
+      ],
+      "@shared-web/*": [
+        "../../packages/shared-web/*"
+      ],
+      "@shared-graph/*": [
+        "../../packages/shared-graph/*"
+      ],
+      "@shared-server/*": [
+        "../../packages/shared-server/*"
+      ]
     }
   },
-  "include": ["src", "browser", "*.ts", "../../packages/tests/rallar-cards"]
+  "include": [
+    "src",
+    "browser",
+    "*.ts",
+    "../../packages/tests/rallar-cards",
+    "../../types/**/*.d.ts"
+  ]
 }

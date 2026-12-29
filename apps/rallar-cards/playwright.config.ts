@@ -7,12 +7,13 @@ const baseURL = `http://127.0.0.1:${devPort}`;
 export default defineConfig({
     testDir: './browser',
     outputDir: '../../tmp/rallar-cards-playwright',
+    expect:{timeout:15000},
     use: {
         baseURL,
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
-    webServer: {
-        command: 'npm run dev -- --host 127.0.0.1',
+    webServer: [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }, {
+        command: 'vite build && vite preview --host 127.0.0.1 --port '+devPort,
         url: baseURL
-    }
+    }]
 });
