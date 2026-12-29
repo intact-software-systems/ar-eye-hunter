@@ -53,7 +53,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await expect(selectedPart).toHaveText('Creation 1');
     await button(page, 'Redo').click();
     await expect(selectedPart).toHaveText('Creation 1 (2)');
-    await button(page, 'Try it').click();
+    await button(page, 'Practice').click();
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
     await button(page, 'Place in world').click();
@@ -272,7 +272,7 @@ test('redo after a trial restores the selected wing and its clip controls', asyn
     const blocks = page.getByText(/\d+ blocks selected/);
     await expect(blocks).toHaveText(/[1-9]\d* blocks selected/);
     const count = await blocks.innerText();
-    for (const label of ['Try it', 'Interact with Creation 1', 'Back']) {
+    for (const label of ['Practice', 'Interact with Creation 1', 'Back']) {
         await button(page, label).click();
     }
     await expect(selection).toHaveValue(wing);
@@ -292,7 +292,7 @@ test('testing the hinge keeps the whole fish visible and the wing in reach', asy
         await button(page, label).click();
     }
     await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
-    for (const label of ['Front', 'Test pivot', 'Attach part', 'Try it']) {
+    for (const label of ['Front', 'Test pivot', 'Attach part', 'Practice']) {
         await button(page, label).click();
     }
     const interact = button(page, 'Interact with Creation 1');

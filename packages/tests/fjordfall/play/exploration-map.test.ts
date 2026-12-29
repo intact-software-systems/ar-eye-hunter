@@ -16,6 +16,7 @@ import {
 } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { cabinPineAt } from '../../../../apps/fjordfall/src/terrain/archipelago-shore.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { shellBank } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
@@ -240,4 +241,18 @@ it('shows only fixed landmarks during placement and omits the rock after a shore
 it('does not understate a landmark distance just over ten metres', () => {
     expect(distanceLabel({ x: -8.3, z: 25.7 }, shellBank)).toBe('10.1 m');
     expect(distanceLabel({ x: -2.5, z: 27.5 }, shellBank)).toBe('10 m');
+});
+
+it('distinguishes neighbouring pines only while the tree and cabin still stand', () => {
+    const terrain = starterTerrain('Archipelago');
+    const perch = { x: 5.5, z: 8.5 };
+    expect(cabinPineAt(terrain, perch)).toBe('Pine northwest of cabin');
+    expect(cabinPineAt(terrain, { x: 3.5, z: 14.5 })).toBe('Pine west of cabin');
+    expect(cabinPineAt(terrain, { x: 12.5, z: 7.5 })).toBe('Pine northeast of cabin');
+    expect(cabinPineAt(terrain, { x: 3.5, z: 10.5 })).toBeUndefined();
+    for (const removed of ['5,0,8', '5,6,8', '9,6,14']) {
+        const edits = { ...terrain.edits };
+        delete edits[removed];
+        expect(cabinPineAt({ ...terrain, edits }, perch)).toBeUndefined();
+    }
 });

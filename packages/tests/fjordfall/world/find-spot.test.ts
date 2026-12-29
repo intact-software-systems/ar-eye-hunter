@@ -8,6 +8,7 @@ import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/
 import { computeFootprint, overlaps, spawnPad } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { placementBounds } from '../../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
 import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
+import { adjustLaunch, prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const world = { ...createWorld('home'), sketch: createTrout() };
 const pending = createObject(world, 'one', { x: 0, z: 10 });
@@ -123,4 +124,32 @@ it('explains dry ground, narrow water, shallow water and occupied sites separate
     const occupied = { ...pool(4), objects: [{ ...anchor, id: 'other' }] };
     expect.soft(findSpot(occupied, { ...search, exact: true }, 'Water')).toMatch(/occupied/i);
     expect.soft(findSpot(occupied, { ...search, radius: 0 }, 'Water')).toMatch(/occupied/i);
+});
+
+it('accepts a close legal spot when the search cannot reach a quieter one', () => {
+    const neighbour = { ...pending, id: 'two', z: 5 };
+    const crowded = { ...world, objects: [neighbour] };
+    expect(findSpot(crowded, { pending: { ...pending, z: 7.5 }, radius: 0, preferredSpacing: 6 }, 'Road')).toMatchObject({ x: 0, z: 7.5 });
+    expect(findSpot(crowded, { pending: { ...pending, z: 5 }, radius: 0, preferredSpacing: 6 }, 'Road'))
+        .toMatch(/No clear road/);
+});
+
+it('leaves room to steer between repeated launches without redirecting a chosen home', () => {
+    let destination = world;
+    const source = createObject(world, 'original', { x: 0, z: 7.6 });
+    let next = 0;
+    for (const kind of ['Bird', 'Vehicle', 'Vehicle', 'Vehicle'] as const) {
+        const launch = prepareLaunch({ source, kind, destination, nextId: () => 'resident' + ++next });
+        if (typeof launch === 'string' || 'issue' in launch) {
+            throw Error(typeof launch === 'string' ? launch : launch.issue);
+        }
+        for (const home of destination.objects) {
+            expect(Math.hypot(home.x - launch.item.x, home.z - launch.item.z)).toBeGreaterThanOrEqual(5);
+        }
+        if (destination.objects.length === 1) {
+            const close = { x: 0, z: 5, turns: 0 };
+            expect(adjustLaunch(launch, close)).toMatchObject({ item: close });
+        }
+        destination = launch.world;
+    }
 });
