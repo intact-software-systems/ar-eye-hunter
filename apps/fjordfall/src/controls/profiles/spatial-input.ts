@@ -1,0 +1,170 @@
+import type { SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
+import type { SpatialStage } from './spatial-stage.ts';
+import type { CanvasPoint, DrawingPlane } from './spatial-view.ts';
+
+export interface DrawingSession {
+    readonly mode: SpatialStroke['tool'] | 'Turn';
+    readonly item: SpatialStroke['item'];
+    readonly ink: number;
+    readonly source: SpatialStroke['source'];
+    readonly busy: (active: boolean) => void;
+    readonly report: (message: string) => void;
+    readonly finish: (stroke: SpatialStroke) => void;
+}
+
+interface ActiveStroke extends SpatialStroke {
+    readonly points: number[];
+    readonly guide: DrawingPlane;
+}
+
+const edge = 'Edge reached. Turn the model or start closer to the middle.';
+
+export class SpatialInput {
+    private readonly stage: SpatialStage;
+    private readonly pointers = new Map<number, CanvasPoint>();
+    private stroke?: ActiveStroke;
+    private keyPoint?: CanvasPoint;
+
+    constructor(stage: SpatialStage) {
+        this.stage = stage;
+    }
+
+    private begin(point: CanvasPoint, session: DrawingSession) {
+        session.report('');
+        const { mode, item, ink, source } = session;
+        if (mode === 'Turn') {
+            return;
+        }
+        const guide = this.stage.view.start(point, this.stage.model);
+        if (!guide) {
+            session.report(edge);
+            return;
+        }
+        this.stroke = { points: [guide.start], item, source, ink, tool: mode, guide };
+        this.extend(point, session);
+        if (this.stroke.points.length === 1) {
+            this.stage.trace(this.stroke);
+        }
+    }
+
+    private extend(point: CanvasPoint, session: DrawingSession) {
+        const stroke = this.stroke;
+        if (!stroke) {
+            return;
+        }
+        const cell = this.stage.view.project(point, stroke.guide);
+        if (cell === undefined) {
+            session.report(edge);
+            return;
+        }
+        if (cell !== stroke.points.at(-1)) {
+            stroke.points.push(cell);
+            this.stage.trace(stroke);
+        }
+    }
+
+    private release(session: DrawingSession) {
+        const stroke = this.stroke;
+        this.interrupt(session);
+        if (stroke) {
+            session.finish(stroke);
+        }
+    }
+
+    interrupt(session: DrawingSession) {
+        this.pointers.clear();
+        this.stroke = undefined;
+        this.keyPoint = undefined;
+        session.busy(false);
+        this.stage.clear();
+    }
+
+    down(id: number, point: CanvasPoint, session: DrawingSession) {
+        if (this.keyPoint) {
+            this.interrupt(session);
+        }
+        this.pointers.set(id, point);
+        session.busy(true);
+        if (this.pointers.size === 1) {
+            this.begin(point, session);
+        }
+        else {
+            // A second finger changes the whole gesture into a camera gesture.
+            this.stroke = undefined;
+            this.stage.clear();
+        }
+    }
+
+    move(id: number, point: CanvasPoint, session: DrawingSession) {
+        const previous = this.pointers.get(id);
+        if (!previous) {
+            return;
+        }
+        this.pointers.set(id, point);
+        if (this.stroke) {
+            this.extend(point, session);
+            return;
+        }
+        const other = [...this.pointers.values()].find((p) => p !== point);
+        if (other) {
+            const distance = (p: CanvasPoint) =>
+                Math.hypot(
+                    (other.x - p.x) * this.stage.view.camera.right,
+                    (other.y - p.y) * this.stage.view.camera.top
+                );
+            const factor = distance(point) / distance(previous);
+            if (Number.isFinite(factor) && factor > 0) {
+                this.stage.view.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
+            }
+        }
+        else if (session.mode === 'Turn') {
+            this.stage.view.turn(point.x - previous.x, point.y - previous.y);
+        }
+        this.stage.render();
+    }
+
+    up(id: number, point: CanvasPoint, session: DrawingSession) {
+        if (!this.pointers.has(id)) {
+            return;
+        }
+        this.move(id, point, session);
+        this.pointers.delete(id);
+        if (!this.pointers.size) {
+            this.release(session);
+        }
+    }
+
+    cancel(id: number, session: DrawingSession) {
+        if (this.pointers.has(id)) {
+            this.interrupt(session);
+        }
+    }
+
+    keyboard(key: string, session: DrawingSession) {
+        if (this.pointers.size) {
+            return;
+        }
+        const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
+        const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
+        if (session.mode === 'Turn' || key === '+' || key === '-') {
+            this.stage.view.turn(dx / 12, dy / 12, key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1);
+            this.stage.render();
+        }
+        else if (this.keyPoint && (key === 'Enter' || key === ' ')) {
+            this.release(session);
+        }
+        else {
+            if (!this.keyPoint) {
+                this.keyPoint = { x: .5, y: .5 };
+                session.busy(true);
+                this.begin(this.keyPoint, session);
+            }
+            const camera = this.stage.view.camera;
+            this.keyPoint = {
+                x: this.keyPoint.x + dx / (2 * camera.right),
+                y: this.keyPoint.y + dy / (2 * camera.top)
+            };
+            this.extend(this.keyPoint, session);
+        }
+    }
+}

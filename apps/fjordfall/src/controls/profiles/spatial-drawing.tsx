@@ -1,0 +1,135 @@
+import { Brush, Pencil, Redo2, Rotate3D, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+
+import { colourNames, colours } from '../../drawing/palette.ts';
+import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
+import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { usePlayDialog } from '../session/use-play-dialog.ts';
+import { SpatialCanvas } from './spatial-canvas.tsx';
+import type { DrawingSession } from './spatial-input.ts';
+import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
+
+import './spatial-drawing.css';
+
+export function SpatialDrawing({ studio, item }: RuleFocus) {
+    const [base, open] = useState<WorldObject>();
+    return (
+        <>
+            <button className="primary" onClick={() => open(item)}>Draw in 3D</button>
+            {base && <SpatialDialog studio={studio} item={base} close={() => open(undefined)} />}
+        </>
+    );
+}
+
+function useDrawing(props: ShapeDialogProps) {
+    const { source, report, notice, apply } = useShapePreview(props, 'Draw in 3D');
+    const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
+    const [ink, paint] = useState(props.studio.snapshot().ink);
+    const [history, record] = useState([props.item]);
+    const [index, select] = useState(0);
+    const [drawing, busy] = useState(false);
+    const item = history[index];
+
+    function finish(stroke: SpatialStroke) {
+        const result = drawSpatialStroke(stroke);
+        if (typeof result === 'string') {
+            report(result);
+            return;
+        }
+        record([...history.slice(0, index + 1), result]);
+        select(index + 1);
+    }
+
+    function step(next: number) {
+        report('');
+        select(next);
+    }
+
+    const session = { mode, item, ink, source, finish, busy, report };
+    return { session, drawing, notice, apply, index, history, step, choose, paint };
+}
+
+function nextAction(mode: DrawingSession['mode'], count: number) {
+    if (mode === 'Turn') {
+        return 'Drag to turn. Pinch or scroll to zoom.';
+    }
+    const width = mode === 'Pencil' ? 'thin' : 'thick';
+    if (!count) {
+        return 'Drag from the model to draw a ' + width + ' line. Turn with two fingers.';
+    }
+    const total = count === 1 ? '1 stroke' : count + ' strokes';
+    return total + ' · Apply to keep. Drag to add a ' + width + ' line.';
+}
+
+function SpatialDialog(props: ShapeDialogProps) {
+    const dialog = usePlayDialog(undefined);
+    const drawing = useDrawing(props);
+    const { session, notice, index, history, step, apply } = drawing;
+    const [lost, unavailable] = useState(false);
+    const disabled = drawing.drawing || lost;
+    const hint = nextAction(session.mode, index);
+    return (
+        <dialog ref={dialog} className="spatial-drawing" aria-label="Draw in 3D" onCancel={props.close}>
+            <div className="spatial-actions">
+                <button onClick={props.close}>Cancel</button>
+                <strong>Draw in 3D</strong>
+                <button aria-label="Undo" disabled={disabled || !index} onClick={() => step(index - 1)}>
+                    <Undo2 aria-hidden="true" />
+                </button>
+                <button
+                    aria-label="Redo"
+                    disabled={disabled || index === history.length - 1}
+                    onClick={() => step(index + 1)}
+                >
+                    <Redo2 aria-hidden="true" />
+                </button>
+                <button className="primary" disabled={disabled || !index} onClick={() => apply(session.item)}>
+                    Apply
+                </button>
+            </div>
+            <SpatialCanvas level={props.studio.graphics.level} session={session} unavailable={unavailable} />
+            <small role="status" className={notice || lost ? 'warning' : undefined}>
+                {lost ? '3D view unavailable. Cancel to return to your model.' : notice || hint}
+            </small>
+            <DrawingTools {...drawing} />
+        </dialog>
+    );
+}
+
+const modes = { Pencil, Brush, Turn: Rotate3D };
+
+function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof useDrawing>) {
+    const { ink, mode, report } = session;
+    return (
+        <div className="spatial-tools">
+            {(['Pencil', 'Brush', 'Turn'] as const).map((name) => {
+                const Icon = modes[name];
+                return (
+                    <button
+                        key={name}
+                        disabled={drawing}
+                        aria-pressed={mode === name}
+                        onClick={() => {
+                            report('');
+                            choose(name);
+                        }}
+                    >
+                        <Icon aria-hidden="true" />
+                        {name}
+                    </button>
+                );
+            })}
+            <label style={{ backgroundColor: session.item.sketch.palette[ink - 1].colour }}>
+                <select
+                    aria-label="Stroke colour"
+                    disabled={drawing}
+                    value={(ink - 1) % colours.length}
+                    onChange={(event) => paint(ink - (ink - 1) % colours.length + Number(event.target.value))}
+                >
+                    {colourNames.map((name, i) => <option key={name} value={i}>{name}</option>)}
+                </select>
+            </label>
+        </div>
+    );
+}

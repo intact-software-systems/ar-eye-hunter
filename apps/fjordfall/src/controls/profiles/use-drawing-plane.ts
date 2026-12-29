@@ -8,7 +8,7 @@ import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 
 export function useDrawingPlane(props: ShapeDialogProps) {
     const { item } = props;
-    const { source, notice: error, report, apply } = useShapePreview(props, 'Draw in space');
+    const { source, notice: error, report, apply } = useShapePreview(props, 'Draw on a grid');
     const [guide, set] = useState<SpaceGuide>();
     const [section, change] = useState<Section>('Line');
     const { path, remember, preview, clear, update } = useStrokePreview(item, report);
