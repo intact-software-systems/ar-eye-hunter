@@ -11,6 +11,7 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly if?: string;
     readonly 'continue-on-error'?: boolean;
     readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
@@ -124,6 +125,19 @@ describe('Deploy workflow release gate', () => {
         }
 
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
+    });
+
+    it('keeps static publications free of API configuration, stale files and SPA fallback', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const keep = web.steps?.find((step) => step.name === 'Keep the files of older builds');
+        expect(keep?.if).toBe('matrix.api_variable != null');
+        for (const target of web.strategy?.matrix.include ?? []) {
+            if (target.api_variable === undefined) {
+                expect(target.api_base_url).toBeUndefined();
+                const config = await readCloudflareConfig(target.app);
+                expect(config?.worker.assets?.notFoundHandling).toBe('none');
+            }
+        }
     });
 
     it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
