@@ -344,8 +344,8 @@ function DrawingSurface(
                     <span className="paper-invitation">
                         {guide ? 'Trace over me' : (
                             <>
-                                <strong className="short-invitation">Draw here. It moves as one.</strong>
-                                <strong>Draw one thing here</strong>
+                                <strong className="short-invitation">Drag to draw. It moves as one.</strong>
+                                <strong>Drag here to draw</strong>
                                 <span>It all moves together.</span>
                                 <span>Place it, then draw again.</span>
                             </>
@@ -387,6 +387,7 @@ function DrawingActions(
     const sketch = studio.snapshot().world.sketch;
     const soloDrawing = !studio.selection && !studio.room;
     const marked = sketch.grid.some(Boolean);
+    const next = soloDrawing && marked;
 
     return (
         <div className="drawing-actions">
@@ -430,10 +431,13 @@ function DrawingActions(
             )}
             <button
                 aria-current={goal === 'Make 3D' ? 'step' : undefined}
+                aria-label="Make 3D"
+                aria-description={next ? 'Next step after drawing' : undefined}
                 className="primary"
                 onClick={() => studio.create()}
             >
-                <Box />Make 3D
+                {next ? <small>Next</small> : <Box />}
+                <span>Make 3D</span>
             </button>
         </div>
     );
