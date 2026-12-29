@@ -347,7 +347,7 @@ describe('pending room entry lifecycle', () => {
             {
                 participation: 'spectator',
                 refusal: 'Spectator capacity has been reached.',
-                message: 'All places to watch this room are taken. Try again later or choose another room.'
+                message: 'This room has no free place to watch. Choose another room.'
             }
         ] as const
     )('names the places that are taken for $participation and enters once one is free', async ({ participation, refusal, message }) => {

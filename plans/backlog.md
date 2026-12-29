@@ -1490,7 +1490,6 @@ fault that was only read before building its repair.
   status is wrong: the deletion loses the stored messages with or without the
   sweep, nothing was sent twice, and no app acts on `storage-reset`. No product
   code deletes a database. Cleared site data and a real browser were not run. [run: this entry]
-- AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter shows the player who fires an impact for a shot into a wall. `findPredictedPlayerHit` (`scene/arena-shot-aim.ts`) does not check cover, so `sendPredictedPlayerHit` (`scene/arena-scene-step.ts`) announces the hit and draws an impact at the player behind the wall; the director's check, `resolvePlayerHitIntent`, refuses it. Display only: no damage is counted. In scripted runs 9 to 16 % of the announced hits went into walls (2026-12-26; no record of those runs was found). [read in code, not run]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held

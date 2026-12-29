@@ -45,7 +45,7 @@ export function toRoomEntryFailure(
         return {
             kind: 'denied',
             message: participation === 'spectator'
-                ? 'All places to watch this room are taken. Try again later or choose another room.'
+                ? 'This room has no free place to watch. Choose another room.'
                 : 'This room is full. Choose another one or start your own.',
             admittedRoom: null,
             cause: error
