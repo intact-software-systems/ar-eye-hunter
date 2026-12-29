@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
@@ -9,6 +14,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import { ActiveLobby } from '../../src/game-night/active-lobby.tsx';
+import { Court } from '../../src/game-night/court.tsx';
 import { scope } from '../../src/table-participants.ts';
 
 const lobby = { ...scope, groupId: 'night' };
@@ -85,6 +91,51 @@ it.each(['joined', 'failed'])('allows watching after release only with lobby pre
             await act(async () => presence.resolve());
             expect(watch()?.disabled).toBe(false);
         }
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
+});
+
+it.each([
+    { availableSeats: 0, open: 'Release table', confirm: 'Confirm release' },
+    { availableSeats: 2, open: 'Change game', confirm: 'Confirm change' }
+])('discards a cancelled game choice before the host reopens $open', async ({ availableSeats, open, confirm }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const event = new RallarRoomEvent(rallar, lobby);
+    const court = { ...view.courts[0], activity: 'hex', availableSeats };
+    const commands: RallarRoomEvent.Action[] = [];
+    const button = (label: string) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label);
+    try {
+        await act(async () =>
+            root.render(
+                <Court
+                    view={{ ...view, courts: [court], isOrganizer: true }}
+                    event={event}
+                    game="hex"
+                    index={0}
+                    disabled={false}
+                    select={() => {}}
+                    act={(_, command) => commands.push(command)}
+                />
+            )
+        );
+        expect(!!button('Watch')).toBe(availableSeats === 0);
+        expect(button(open)).toBeDefined();
+        await act(async () => button(open)?.click());
+        const game = container.querySelector('select')!;
+        await act(async () => {
+            game.value = 'checkers';
+            game.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(game.value).toBe('checkers');
+        await act(async () => button('Cancel')?.click());
+        expect(commands).toEqual([]);
+        await act(async () => button(open)?.click());
+        expect(container.querySelector('select')?.value).toBe('hex');
+        expect(button(confirm)?.disabled).toBe(availableSeats === 2);
     }
     finally {
         await act(async () => root.unmount());

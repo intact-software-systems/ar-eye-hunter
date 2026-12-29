@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
 import type { EventActions } from './seating.tsx';
@@ -24,6 +25,8 @@ export function Court({ view, game, event, index, selection, select, ...actions 
     const occupied = capacity - availableSeats;
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
+    const canWatch = occupied > 0 && !seated && !visible;
+    const canRelease = view.isOrganizer && (occupied > 0 || !!court.activity);
     const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
@@ -42,9 +45,9 @@ export function Court({ view, game, event, index, selection, select, ...actions 
             {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
                 <OtherTableStatus {...connection} />
             )}
-            {occupied > 0 && (
+            {(canWatch || canRelease) && (
                 <div className="night-actions">
-                    {!seated && !visible && (
+                    {canWatch && (
                         <button
                             disabled={actions.disabled}
                             onClick={() => select({ groupId, occurrence, watch: true })}
@@ -52,7 +55,14 @@ export function Court({ view, game, event, index, selection, select, ...actions 
                             Watch
                         </button>
                     )}
-                    {view.isOrganizer && <ReleaseTable court={court} interrupted={interrupted} {...actions} />}
+                    {canRelease && (
+                        <ReleaseTable
+                            key={occupied ? 'release' : 'change'}
+                            court={court}
+                            interrupted={interrupted}
+                            {...actions}
+                        />
+                    )}
                 </div>
             )}
         </section>
@@ -65,13 +75,17 @@ interface ReleaseProps extends EventActions {
 }
 
 function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
-    const [activity, setActivity] = useState(court.activity);
-    const [confirm, ask] = useState(false);
-    if (!confirm) {
-        return <button disabled={disabled} onClick={() => ask(true)}>Release table</button>;
+    const [activity, setActivity] = useState<string>();
+    const empty = court.capacity === court.availableSeats;
+    if (activity === undefined) {
+        return (
+            <button disabled={disabled} onClick={() => setActivity(court.activity ?? '')}>
+                {empty ? 'Change game' : 'Release table'}
+            </button>
+        );
     }
     function release() {
-        ask(false);
+        setActivity(undefined);
         act('releasing the table', {
             action: 'release',
             groupId: court.groupId,
@@ -82,11 +96,13 @@ function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
     }
     return (
         <div>
-            <p>
-                {interrupted
-                    ? 'End this round without a winner and give the table to the next pair?'
-                    : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
-            </p>
+            {!empty && (
+                <p>
+                    {interrupted
+                        ? 'End this round without a winner and give the table to the next pair?'
+                        : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
+                </p>
+            )}
             {activity && (
                 <label>
                     Next game
@@ -96,10 +112,10 @@ function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
                 </label>
             )}
             <div className="night-actions">
-                <button disabled={disabled} onClick={release}>
-                    {interrupted ? 'End interrupted round' : 'Confirm release'}
+                <button disabled={disabled || (empty && activity === court.activity)} onClick={release}>
+                    {empty ? 'Confirm change' : interrupted ? 'End interrupted round' : 'Confirm release'}
                 </button>
-                <button onClick={() => ask(false)}>Cancel</button>
+                <button onClick={() => setActivity(undefined)}>Cancel</button>
             </div>
         </div>
     );

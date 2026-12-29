@@ -125,6 +125,10 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await admit(dani, link, 'Dani');
     await choose(bea, 'Hex', 2);
     await choose(cam, 'Hex', 2);
+    const waiting = await browser.newPage();
+    await admit(waiting, link, 'Eli');
+    await waiting.getByRole('button', { name: 'Play Hex' }).click();
+    await expect(waiting.getByText('Waiting for a seat · Hex')).toBeVisible();
     await choose(page, 'Checkers', 1);
     await choose(dani, 'Checkers', 1);
     await play(bea, ['A1']);
@@ -143,6 +147,13 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await second.getByRole('button', { name: 'Confirm release' }).click();
     await expect(second.getByText('Table 2 · Checkers')).toBeVisible();
     await expect(bea.getByRole('group', { name: 'Hex board' })).toBeHidden();
+    await expect(waiting.getByText('Waiting for a seat · Hex')).toBeVisible();
+    await expect(waiting.getByRole('button', { name: 'Change game' })).toHaveCount(0);
+    await second.getByRole('button', { name: 'Change game' }).click();
+    await second.getByLabel('Next game').selectOption('hex');
+    await second.getByRole('button', { name: 'Confirm change' }).click();
+    await expect(waiting.getByText('Your seat is ready at Table 2 · Hex')).toBeVisible();
+    await waiting.close();
     await play(dani, ['f6', 'e5']);
     await expect(page.getByText('Your turn')).toBeVisible();
 });
