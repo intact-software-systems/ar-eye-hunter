@@ -6,7 +6,6 @@ export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
     readonly item: SpatialStroke['item'];
     readonly ink: number;
-    readonly source: SpatialStroke['source'];
     readonly busy: (active: boolean) => void;
     readonly report: (message: string) => void;
     readonly finish: (stroke: SpatialStroke) => void;
@@ -31,7 +30,7 @@ export class SpatialInput {
 
     private begin(point: CanvasPoint, session: DrawingSession) {
         session.report('');
-        const { mode, item, ink, source } = session;
+        const { mode, item, ink } = session;
         if (mode === 'Turn') {
             return;
         }
@@ -40,7 +39,7 @@ export class SpatialInput {
             session.report(edge);
             return;
         }
-        this.stroke = { points: [guide.start], item, source, ink, tool: mode, guide };
+        this.stroke = { points: [guide.start], item, ink, tool: mode, guide };
         this.extend(point, session);
         if (this.stroke.points.length === 1) {
             this.stage.trace(this.stroke);

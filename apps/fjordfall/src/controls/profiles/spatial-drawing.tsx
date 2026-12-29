@@ -1,7 +1,14 @@
-import { Brush, Pencil, Redo2, Rotate3D, Undo2 } from 'lucide-react';
+import {
+    Brush,
+    Pencil,
+    Redo2,
+    Rotate3D,
+    Undo2
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { colourNames, colours } from '../../drawing/palette.ts';
+import { createSpaceDrawing } from '../../drawing/sculpt/space-guide.ts';
 import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -24,6 +31,8 @@ export function SpatialDrawing({ studio, item }: RuleFocus) {
 
 function useDrawing(props: ShapeDialogProps) {
     const { source, report, notice, apply } = useShapePreview(props, 'Draw in 3D');
+    // Adding blocks preserves the original owners, but a larger volume no longer matches the source layers.
+    const [opening] = useState(() => createSpaceDrawing(props.item, source));
     const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
     const [ink, paint] = useState(props.studio.snapshot().ink);
     const [history, record] = useState([props.item]);
@@ -32,7 +41,7 @@ function useDrawing(props: ShapeDialogProps) {
     const item = history[index];
 
     function finish(stroke: SpatialStroke) {
-        const result = drawSpatialStroke(stroke);
+        const result = drawSpatialStroke(stroke, opening.protectedBlock);
         if (typeof result === 'string') {
             report(result);
             return;
@@ -46,7 +55,7 @@ function useDrawing(props: ShapeDialogProps) {
         select(next);
     }
 
-    const session = { mode, item, ink, source, finish, busy, report };
+    const session = { mode, item, ink, finish, busy, report };
     return { session, drawing, notice, apply, index, history, step, choose, paint };
 }
 

@@ -1,15 +1,15 @@
-import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     adjacentCell,
     AREA,
+    computeVolume,
     GRID_SIZE,
     MAX_DEPTH,
     resolveFaceInk
 } from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
 import { connectedLine } from './connected-line.ts';
-import { createSpaceDrawing, type SpaceDrawing, type SpaceGuide } from './space-guide.ts';
+import type { SpaceDrawing, SpaceGuide } from './space-guide.ts';
 
 export type Section = 'Line' | 'Ribbon' | 'Taper';
 
@@ -110,7 +110,6 @@ function applySpaceStroke(drawing: SpaceDrawing, stroke: Iterable<number>, ink: 
 
 export interface SpatialStroke {
     readonly item: WorldObject;
-    readonly source: Drawing | undefined;
     readonly points: readonly number[];
     readonly tool: 'Pencil' | 'Brush';
     readonly ink: number;
@@ -118,7 +117,10 @@ export interface SpatialStroke {
 
 const capacity = AREA * MAX_DEPTH;
 
-export function drawSpatialStroke({ item, source, points, tool, ink }: SpatialStroke): WorldObject | string {
+export function drawSpatialStroke(
+    { item, points, tool, ink }: SpatialStroke,
+    protectedBlock: SpaceDrawing['protectedBlock']
+): WorldObject | string {
     if (!Number.isInteger(ink) || ink < 1 || ink > item.sketch.palette.length) {
         return 'Pick a colour first.';
     }
@@ -126,7 +128,8 @@ export function drawSpatialStroke({ item, source, points, tool, ink }: SpatialSt
     if (!stroke.size) {
         return points.length > capacity ? 'Try a shorter stroke.' : 'Start inside the drawing area.';
     }
-    return applySpaceStroke(createSpaceDrawing(item, source), stroke, ink);
+    const volume = computeVolume(item.sketch);
+    return applySpaceStroke({ item, volume, protectedBlock }, stroke, ink);
 }
 
 export function spatialFootprint(points: readonly number[], tool: SpatialStroke['tool']): ReadonlySet<number> {
