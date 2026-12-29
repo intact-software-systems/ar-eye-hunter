@@ -1950,3 +1950,5 @@ fault that was only read before building its repair.
   opponent wins when the no-show time is over. Measured through the routes with a no-show time of 15 s: `unresolved` at
   once, then `complete` with the reason `withdrawal` 17 s after the withdrawal. The page should name the opponent who
   advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3). [run: TN3]
+- Relic Hunters' "Host a weekly series" offers up to 64 seats per date, while its other rooms take 4 players
+  (`relic-room-entry.tsx`). AR Eye Hunter's form stops at the arena's 16 (D1465). [read in code, not run]
