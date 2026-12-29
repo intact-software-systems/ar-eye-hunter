@@ -2,12 +2,32 @@
 
 To run the game, see the [README](README.md).
 
+## Draw a fin in 3D
+
+In solo play, choose **Make 3D**. If the game fills a closed loop, choose
+**Openings → Keep open** for a hole, then **Use shape** to continue.
+Open **Shape → Draw in 3D**. Drag from the fish’s back into the air.
+**Pencil** leaves a thin line. **Brush** adds a thicker ridge. Tap the
+colour square to change the next stroke.
+
+Use **Turn** and drag to see the other side, then choose **Pencil** or
+**Brush** again. Two fingers turn or zoom while a drawing tool is selected.
+Use **Fit** to bring the whole model back into view.
+With the canvas focused, use the arrow keys to draw and Enter to finish
+the stroke. With **Turn** selected, the arrows rotate the model.
+
+**Undo** takes off one stroke. **Redo** puts it back. **Cancel** discards
+this session. **Apply** keeps the strokes together as one edit in your draft.
+Use **Paint** for a flat stripe on an existing surface.
+
+## Things to try
+
 [The Magic of Playing](audit/playing/README.md) follows twelve drawings
-from paper to Play. Try **Make 3D → Try shapes → Full body**. In Build,
+from paper to Play. Try **Make 3D → Shape → Change shape → Full body**. In Build,
 select a drawing and open **Abilities → What if it flew?** to try another
 role. Take the drawing to **Home → Choose world → Discovery trails**.
 
-[The Wonder of Creation](audit/wonder/README.md) starts in **Make 3D → Try shapes**.
+[The Wonder of Creation](audit/wonder/README.md) starts in **Make 3D → Shape → Change shape**.
 Give a drawing a scarf, introduce two friends, paint a walk-in home,
 rehearse a rescue or follow the stream behind a waterfall.
 
@@ -19,8 +39,8 @@ in an empty world or **Choose world → Follow the stream** for a walk.
 favourite trick to a stage postcard. Try **Quick build → Ideas here** or
 **Choose world → Festival of Inventions**.
 
-**Try [Polish 3D](audit/navigation/sculpt.md)**. Draw a creature with a bright eye,
-choose **Make 3D → Polish 3D**, then turn it sideways. Compare with **Show original**.
+**Try [Clay or plush](audit/navigation/sculpt.md)**. Draw a creature with a bright eye,
+choose **Make 3D → Shape → Edit details → Clay or plush**, then turn it sideways. Compare with **Show original**.
 Choose **Show polished → Use shape** to keep the rounded body and raised paint.
 Undo returns to the previous shape. The paper drawing stays editable.
 
@@ -677,7 +697,7 @@ Files contain the name and recipe settings only. Pick a new destination when reu
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer.
 
 1. In a solo world, draw straight on the paper or choose **Ideas → Use starter** for the trout. To trace a shape, open **Ideas**, pick a starter and choose **Trace this**. The tracing guide stays off the saved grid.
-2. Choose **Make 3D**. In **Shape**, adjust **Thickness** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and **Round edges** tapers it gradually. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. When available, **Try round body** previews a rounder shape for the whole drawing. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets.
+2. Choose **Make 3D**. In **Shape**, adjust **Thickness** and try **Edit details → Shape preset**. Block keeps straight sides, Bevel trims the rim and **Round edges** tapers it gradually. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. When available, **Try round body** previews a rounder shape for the whole drawing. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets.
    - Choose **Play in world → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
    - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Actions**.
    - **Try suggested parts** previews a tail, a dorsal fin and an eye when the drawing has those features. Choose which to keep. The tail and fin have editable animation clips. The eye is a separate part. If no tail is clear, **Shape the copy** keeps whole-body motion.
@@ -869,7 +889,7 @@ change the view with buttons or use **Set as front** to change travel
 direction. Choose **Done** to return to your tools.
 
 Try drawing a fish outline with an eye and stripes. When **Make 3D** suggests
-a body, drag the preview to turn it. Compare **Blocky** for your original
+a body, drag the preview to turn it. Open **More shapes** to compare **Blocky** for your original
 strokes, **Solid** for even thickness and **Soft** for a rounded belly.
 Tap the tail on the small drawing or choose its region. Try **Keep open**
 to make a loop, or **Fill** and choose a colour. **Undo choice** steps back
@@ -896,7 +916,7 @@ shape. Choose **Back** to compare the result before accepting it.
 
 **Use shape** applies the result in one edit. **Cancel preview** keeps the
 original blocks. Either way, your drawing stays intact. For a small hole,
-an already painted body or a broken outline, open **Shape → Preview shape**.
+an already painted body or a broken outline, open **Shape → Edit details → Edit outline**.
 Where a single pixel can close a gap, try **Preview join** and decide
 whether to **Use joined shape**. If changing the body could lose existing
 edits, you can still turn a preview copy and return to your creation.
@@ -939,11 +959,11 @@ the whole stripe. Tap **Wrap** again to paint whole blocks.
 
 Choose **Face** in **Edit six views** to paint just the side facing you. **Clear face paint** reveals the block underneath. Painted faces keep their own finish when you change the base block. The eyedropper reads the side you see. In **Pixel patterns**, turn on **Paint faces only** for a single face, a connected area or the entire visible side. Removing a block removes its painted faces too. Undo restores them together.
 
-In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
+In **Shape → Edit details → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
 Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Camera → Side → Set as front → Done** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus.
 
-Open Shape → Sculpt and try **Pull** to
+Open Shape → Edit details → Sculpt and try **Pull** to
 draw out a snout. **Push** makes a dent, **Puff** makes a rounded bump and
 **Smooth** softens a ridge. Choose a brush size and set the strength from
 one to four blocks. Try **Both ears** to see two patches light up.
@@ -953,7 +973,7 @@ One **Undo** reverses the whole gesture.
 Open **Shape → Surface** and compare the same striped key in
 Blocky and Smooth.
 Smooth softens the edges and leaves your blocks, colours and openings
-editable. For a rounder body, start with **Preview shape → Soft** and
+editable. For a rounder body, start with **Edit outline → More shapes → Soft** and
 try **Round depth** before choosing Smooth. The surface setting travels
 with the creation. Choose Blocky to return to sharp edges.
 
@@ -962,7 +982,7 @@ For precise block edits, choose **Add** or **Remove** and open **Stroke shape**.
 **Flatten** takes its level from the first block you touch.
 **Pull whole face** and **Push whole face** move a connected flat area.
 
-In solo play, open **Shape → Reshape** to change the outline from the
+In solo play, open **Shape → Edit details → Stretch** to change the outline from the
 drawing side. **Punch** a hole through a mug handle
 or use **Join** to draw a curved handle from one edge back to the same edge.
 **Stretch** a tail out, then **Bend** its tip.
@@ -974,7 +994,7 @@ to check the other side. With a keyboard, use the arrows to move,
 Space to start a path and Enter to preview. Each stroke replaces the
 proposal. **Apply** keeps one change and **Undo** takes it back.
 
-In solo **Shape → Draw another view**, choose the end of your drawing
+In solo **Shape → Edit details → Draw another view**, choose the end of your drawing
 that faces forward. Try **Roof**, then erase the middle of the tyre row.
 Compare the original end with the
 new front and the
@@ -990,11 +1010,11 @@ Switch between the end and top to compare. **Apply** keeps the displayed
 view only. Reopen the tool to refine the boat
 from another angle.
 
-To draw out from the surface, try **Shape → Draw in space** in solo play.
+To draw out from the surface, try **Shape → Edit details → Draw on a grid** in solo play.
 Tap a visible block. The gold square marks that spot in the depth guide.
 Drag right from gold, curl down and return to the body to make a
 handle. **Up** gives you a vertical
-slice. **Across** lets you bend sideways. The mint preview shows additions.
+slice. **Across** lets you bend sideways. Drag down to come towards you and left or right to go sideways. The mint preview shows additions.
 **Apply** keeps them in the anchor colour. A new stroke replaces the
 proposal. **Clear** lets you try again. **Undo** removes an applied stroke.
 
