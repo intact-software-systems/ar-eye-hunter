@@ -7,8 +7,8 @@ import {
     vi
 } from 'vitest';
 
-import { AccountSignIn } from '@shared-react/account-sign-in.tsx';
-import { useGamePublication } from '@shared-react/use-game-publication.ts';
+import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
+import { useGamePublication } from '@shared-react/game-publication/use-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 

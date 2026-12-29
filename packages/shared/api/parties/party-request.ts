@@ -1,4 +1,4 @@
-import { discoveryAliases } from '../discovery-aliases.ts';
+import { discoveryAliases } from '../discovery/discovery-aliases.ts';
 import {
     requireEpoch,
     requireExactKeys,

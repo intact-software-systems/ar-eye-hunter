@@ -4,8 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { becomeFriends } from '../../../tests/playwright/party-play-journey.ts';
 import { signInRoomPlayer } from '../../../tests/playwright/room-player-journey.ts';
 
+import { holdNextRead } from './hold-next-read.ts';
 import { openArena } from './open-arena.ts';
-import { holdNextRead } from './pending-read.ts';
 import {
     checkPrivateDiscovery,
     checkSavedGames,

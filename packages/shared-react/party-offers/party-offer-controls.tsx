@@ -1,4 +1,4 @@
-import { discoveryAliases } from '@shared/api/discovery-aliases.ts';
+import { discoveryAliases } from '@shared/api/discovery/discovery-aliases.ts';
 import type { PartyOfferSettings } from '@shared/api/parties/party-offer.ts';
 import type { PartyRequest } from '@shared/api/parties/party-request.ts';
 

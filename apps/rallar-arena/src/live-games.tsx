@@ -6,10 +6,10 @@ import {
     type SetStateAction
 } from 'react';
 
-import { AccountSignIn } from '@shared-react/account-sign-in.tsx';
-import { useGamePublication } from '@shared-react/use-game-publication.ts';
+import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
+import { useGamePublication } from '@shared-react/game-publication/use-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { decodeGamePublications, gamePublicationPath } from '@shared/api/game-publication.ts';
+import { decodeGamePublications, gamePublicationPath } from '@shared/api/discovery/game-publication.ts';
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 

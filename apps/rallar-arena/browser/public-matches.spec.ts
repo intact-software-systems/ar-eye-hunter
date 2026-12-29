@@ -6,7 +6,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { holdNextRead } from './pending-read.ts';
+import { holdNextRead } from './hold-next-read.ts';
 import { invitePlayers, readCardsFixtures } from './private-games.ts';
 import { register, signIn } from './register.ts';
 

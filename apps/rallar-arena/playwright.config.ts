@@ -49,7 +49,7 @@ export default defineConfig({
                 {
                     ...gameApi,
                     cwd: publicGames ? '../rallar-cards' : '../rallar-game-night/mixed',
-                    command: publicGames ? 'npm run dev:api' : 'bun run --no-env-file mixed-api.ts',
+                    command: publicGames ? 'npm run dev:api' : 'bun run --no-env-file serve-mixed-api.ts',
                     url: 'http://127.0.0.1:18381/api/config',
                     timeout: 120000
                 },

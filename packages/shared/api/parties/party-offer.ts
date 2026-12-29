@@ -1,4 +1,4 @@
-import { discoveryAliases, type DiscoveryAlias } from '../discovery-aliases.ts';
+import { discoveryAliases, type DiscoveryAlias } from '../discovery/discovery-aliases.ts';
 import { requireEpoch, requireExactKeys, requireOneOf, requireRecord } from '../exact-object-decoding.ts';
 import { decodePartyRef, type PartyRef } from './party.ts';
 
