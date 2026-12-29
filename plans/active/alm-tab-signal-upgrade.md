@@ -67,7 +67,7 @@ Builder's calls, not rulings (D1116 records them):
 What is left:
 
 - The hosted row: the procedure is in the upgrade rule's "The rehearsal" (an idle, logged-in operator page of the
-  deployed build open across a real **Deploy Hetzner Controller** dispatch; record its reload and both builds). A
+  deployed build open across a real rollout of the API; record its reload and both builds). A
   release that does not change the schema id shows no reclaim. The pull request that records it deletes this plan.
 - Ruled 2026-12-21 (D1133), "Close with the hosted row (Recommended)": G5 and exit criterion 7 close when the hosted
   row is recorded at the next real deploy. D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and

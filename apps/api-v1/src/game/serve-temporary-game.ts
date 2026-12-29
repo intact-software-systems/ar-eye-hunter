@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomBytes } from 'node:crypto';
 
@@ -10,15 +10,11 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { createDefaultRallarServer } from '../composition/create-default-rallar-server.ts';
 import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1-configuration-environment.ts';
 import { readApiV1Configuration } from '../configuration/read-api-v1-configuration.ts';
-import { createDefaultApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts';
 import { createApiProcessConfigurationInput } from '../runtime/create-api-process-configuration-input.ts';
-import { serveApiApplication } from '../runtime/serve-api-application.ts';
-import { installApiHttpMiddleware } from '../services/install-api-http-middleware.ts';
+import { startConfiguredApi, type ConfiguredApi } from '../runtime/start-configured-api.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
-import { createApiTimingSink, toTimingOnSink } from '../services/timing-service.ts';
 import { gameFailure, requireGuest } from './game-http.ts';
 import { registerGamePublicationRoutes } from './register-game-publication-routes.ts';
 
@@ -82,43 +78,37 @@ export async function serveTemporaryGame<States extends [object, ...object[]]>(
         }
         applications.add(binding.applicationId);
     }
-    const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
-        database: configuration.database,
-        pgliteEvidence: configuration.blackBox.pgliteEvidence,
-        statementCensus: undefined
+    return startConfiguredApi(configuration, (api) => {
+        for (const game of games) {
+            installTemporaryGame(api, game, publication);
+        }
     });
-    const rallar = await createDefaultRallarServer({ configuration, databaseLifecycle });
+}
+
+export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryGame<State>, publication = false) {
+    const { app, configuration, rallar, databaseLifecycle } = api;
     const dependencies = {
         groups: rallar.runtime.groupsRepository,
         outbox: rallar.runtime.outboxQueueReader,
         appInbox: rallar.appInbox,
-        data: rallar.appData.roomOwned(bindings),
+        data: rallar.appData.roomOwned(configuration.group.roomOwnedAppDataBindings),
         now: Date.now
     };
-    const app = new Hono();
-    installApiHttpMiddleware(app, {
-        http: configuration.http,
-        stateApi: configuration.stateApi,
-        timing: toTimingOnSink(configuration.observability, createApiTimingSink(configuration.observability))
-    });
-    for (const game of games) {
-        const service = new TemporaryGameService(game, dependencies);
-        if (publication && game.publication) {
-            registerGamePublicationRoutes(app, {
-                scope: game.binding,
-                game: service,
-                appInbox: rallar.appInbox,
-                auth: rallar.runtime.authSessionRepository,
-                staticAccounts: new Set(configuration.authentication.staticClients.map((account) => account.clientId)),
-                runtime: rallar.runtime.runtimeStateReader,
-                database: databaseLifecycle.database,
-                now: Date.now,
-                createId: () => crypto.randomUUID()
-            });
-        }
-        registerGameRoutes(app, game.binding, service);
+    const service = new TemporaryGameService(game, dependencies);
+    if (publication && game.publication) {
+        registerGamePublicationRoutes(app, {
+            scope: game.binding,
+            game: service,
+            appInbox: rallar.appInbox,
+            auth: rallar.runtime.authSessionRepository,
+            staticAccounts: new Set(configuration.authentication.staticClients.map((account) => account.clientId)),
+            runtime: rallar.runtime.runtimeStateReader,
+            database: databaseLifecycle.database,
+            now: Date.now,
+            createId: () => crypto.randomUUID()
+        });
     }
-    return serveApiApplication({ app, rallar, configuration });
+    registerGameRoutes(app, game.binding, service);
 }
 
 function registerGameRoutes<State>(app: Hono, binding: RoomOwnedAppData.Binding, service: TemporaryGameService<State>) {
