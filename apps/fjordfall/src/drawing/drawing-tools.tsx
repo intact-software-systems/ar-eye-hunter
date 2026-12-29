@@ -25,7 +25,6 @@ import {
 } from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
-import type { DrawingLayer } from '../layers/drawing-layers.ts';
 import {
     DrawingOptionsMenu,
     StrokeWidth,
@@ -74,7 +73,8 @@ interface ActionsProps extends DrawingControls {
     readonly hideGuide: (() => void) | undefined;
     readonly select: (id: string) => void;
     readonly empty: boolean;
-    readonly active: DrawingLayer | undefined;
+    readonly layer: string;
+    readonly name: string;
     readonly starters: () => void;
 }
 
@@ -234,13 +234,15 @@ function useDrawingTable(studio: Studio) {
         change,
         fit: () => fit(frame + 1),
         starters: () => showPicker('starters'),
+        layer: active?.id ?? '',
         empty
     };
-    return { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
+    const name = studio.selection?.name ?? active?.name ?? 'New sketch';
+    return { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
 }
 
 export function DrawingTools({ studio }: { readonly studio: Studio; }) {
-    const { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
+    const { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
         useDrawingTable(studio);
     const { options, change } = settings;
     const { world, drawTool } = studio.snapshot();
@@ -254,7 +256,6 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {...settings}
                     frame={frame}
                     feed={feed}
-                    layer={active?.id ?? ''}
                     started={start?.world === world.id}
                     guide={guide}
                     setStart={setStart}
@@ -263,7 +264,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {...settings}
                     ideas={() => showPicker('ideas')}
                     wake={() => showPicker('wake')}
-                    active={active}
+                    name={name}
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
                 />
@@ -286,7 +287,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     </button>
                 </Swatches>
                 {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
-                {picker === 'ideas' && <DrawingIdeas layer={active?.id ?? ''} studio={studio} finish={finish} />}
+                {picker === 'ideas' && <DrawingIdeas layer={settings.layer} studio={studio} finish={finish} />}
                 {picker === 'wake' && <WakeDrawing studio={studio} close={() => showPicker(undefined)} />}
             </main>
         </>
@@ -380,9 +381,8 @@ function DrawingSurface(
     );
 }
 
-function DrawingActions(
-    { studio, options, change, fit, active, starters, select, empty, hideGuide, ideas, wake }: ActionsProps
-) {
+function DrawingActions({ name, select, empty, hideGuide, ideas, wake, ...settings }: ActionsProps) {
+    const { studio, layer } = settings;
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
     const soloDrawing = !studio.selection && !studio.room;
@@ -391,20 +391,13 @@ function DrawingActions(
 
     return (
         <div className="drawing-actions">
-            <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
+            <span>{name} · 64 × 64</span>
             {hideGuide && <button className="hide-guide" onClick={hideGuide}>Hide guide</button>}
             {!studio.selection && !empty && !sketch.layers && (
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
-            <DrawingOptionsMenu
-                starters={starters}
-                studio={studio}
-                layer={active?.id ?? ''}
-                options={options}
-                change={change}
-                fit={fit}
-            />
-            {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
+            <DrawingOptionsMenu {...settings} />
+            {!studio.selection && <LayerPanel studio={studio} active={layer} select={select} />}
             {soloDrawing && (
                 <>
                     {marked && !hideGuide && (

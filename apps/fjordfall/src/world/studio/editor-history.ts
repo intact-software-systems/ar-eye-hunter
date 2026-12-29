@@ -86,34 +86,33 @@ function recordChange(session: StudioSession, { world, token, view }: WorldChang
     return true;
 }
 export function history(session: StudioSession, redo: boolean) {
-    if (session.archiving && session.view.mode !== 'Create') {
+    const { mode } = session.view;
+    if (session.tabs.submittedDraft || mode === 'Play') {
         return;
     }
-    if (
-        session.tabs.submittedDraft || (session.room?.offline && session.view.mode !== 'Create') ||
-        session.view.mode === 'Play'
-    ) {
+    if (mode !== 'Create' && (session.archiving || session.room?.offline)) {
         return;
     }
-    if (session.view.mode !== 'Create' && session.room?.edits.saving) {
+    if (mode !== 'Create' && session.room?.edits.saving) {
         session.message('Wait for the room to save your edit, then try Undo or Redo again.');
         return;
     }
     const previous = session.tabs.step(session.view, redo);
-    if (previous?.world) {
-        const arrival = session.arrival;
-        accept(session, previous.world);
-        if (!redo && arrival && !session.view.notice) {
-            const restored = previous.world.objects.find((item) => item.id === arrival.id);
-            session.publish({ tool: 'Orbit', notice: arrivalUndo(arrival, restored), noticeKind: 'success' });
-        }
-        else {
-            session.publish({ tool: 'Orbit' });
-        }
+    if (!previous) {
+        return;
     }
-    else if (previous) {
+    if (!previous.world) {
         session.publish(previous);
+        return;
     }
+    const arrival = session.arrival;
+    accept(session, previous.world);
+    if (redo || !arrival || session.view.notice) {
+        session.publish({ tool: 'Orbit' });
+        return;
+    }
+    const restored = previous.world.objects.find((item) => item.id === arrival.id);
+    session.publish({ tool: 'Orbit', notice: arrivalUndo(arrival, restored), noticeKind: 'success' });
 }
 
 function arrivalUndo(arrival: WorldObject, restored: WorldObject | undefined) {
@@ -149,18 +148,7 @@ export function homeInPlay(
         if (before.swim && !before.group && kept.swim) {
             const issue = swimSiteIssue(kept, world, 'Home only');
             if (issue) {
-                const radius = 8;
-                const spot = findSpot(view.world, { pending: kept, radius }, 'Water');
-                if (typeof spot === 'string') {
-                    return issue;
-                }
-                const nearby = { ...kept, x: spot.x, z: spot.z };
-                const distance = Math.hypot(nearby.x - kept.x, nearby.z - kept.z);
-                // The search snaps to half cells. Check the actual distance and the full saved route.
-                if (distance > radius || session.tabs.worldIssue(view, replaceObject(view.world, nearby))) {
-                    return issue;
-                }
-                return { issue, nearby, distance };
+                return resolveNearbySwimHome(session, kept, issue);
             }
         }
         if (!recordChange(session, { world, view, token: undefined })) {
@@ -169,4 +157,20 @@ export function homeInPlay(
     }
     session.released = before.swim ? { visit: before.id, action: 'Become' } : before.id;
     return '';
+}
+
+function resolveNearbySwimHome(session: StudioSession, kept: WorldObject, issue: string): string | NearbySwimHome {
+    const { view } = session;
+    const radius = 8;
+    const spot = findSpot(view.world, { pending: kept, radius }, 'Water');
+    if (typeof spot === 'string') {
+        return issue;
+    }
+    const nearby = { ...kept, x: spot.x, z: spot.z };
+    const distance = Math.hypot(nearby.x - kept.x, nearby.z - kept.z);
+    // The search snaps to half cells. Check the actual distance and the full saved route.
+    if (distance > radius || session.tabs.worldIssue(view, replaceObject(view.world, nearby))) {
+        return issue;
+    }
+    return { issue, nearby, distance };
 }
