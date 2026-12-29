@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { host, join, takeSeat } from './evening.ts';
+import { host, join, pairTelevision, takeSeat } from './evening.ts';
 
 test('only the host pairs a seatless TV, which clears on disconnect, offline and handover', async ({ browser, page }) => {
     const tv = await browser.newPage();
@@ -15,12 +15,7 @@ test('only the host pairs a seatless TV, which clears on disconnect, offline and
     await tv.getByRole('link', { name: 'Show on TV' }).click();
     const tile = tv.getByRole('heading', { name: 'Checkers' });
     for (const action of ['disconnect', 'handover']) {
-        const code = tv.getByLabel('Pairing code');
-        await expect(code).toHaveText(/^\d{6}$/);
-        await page.getByLabel('TV code').fill(await code.innerText());
-        await page.getByRole('button', { name: 'Connect TV', exact: true }).click();
-        await expect(tile).toBeVisible();
-        await expect(tv.getByRole('button')).toHaveCount(0);
+        await pairTelevision(page, tv);
         if (action === 'disconnect') {
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
             await takeSeat(guest, 'Checkers');
