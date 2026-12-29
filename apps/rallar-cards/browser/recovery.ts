@@ -56,31 +56,8 @@ export class Recovery {
         }
     }
 
-    async finish(players: readonly Page[], watcher?: Page) {
-        const ordered: Page[] = [];
-        for (const seat of ['South', 'West', 'North', 'East']) {
-            const player = await Promise.any(players.map(async (page) => {
-                await page.getByText('You are ' + seat, { exact: false }).waitFor({ timeout: 10000 });
-                return page;
-            }));
-            ordered.push(player);
-        }
-        for (let move = 4; move < 51; move++) {
-            const page = ordered[move % 4];
-            await chooseFirst(page);
-            await page.getByRole('button', { name: 'Play card' }).click();
-            if (move % 12 === 11) {
-                console.log('Completed trick', (move + 1) / 4);
-            }
-        }
-        const last = ordered[3];
-        await chooseFirst(last);
-        if (!watcher) {
-            await last.getByRole('button', { name: 'Play card' }).click();
-            await expect(last.getByText(/South wins/)).toBeVisible();
-            await expect(last.getByRole('button', { name: 'Play again' })).toHaveCount(0);
-            return;
-        }
+    async finish(players: readonly Page[], watcher: Page) {
+        const last = await selectFinalCard(players);
         const lost = loseConfirmation(last);
         await last.getByRole('button', { name: 'Play card' }).click();
         const request = await lost;
@@ -98,6 +75,35 @@ export class Recovery {
             await expect(page.getByText('0 / 0', { exact: false })).toHaveCount(4);
         }
     }
+}
+
+export async function finishUninterruptedHand(players: readonly Page[]) {
+    const last = await selectFinalCard(players);
+    await last.getByRole('button', { name: 'Play card' }).click();
+    await expect(last.getByText(/South wins/)).toBeVisible();
+    await expect(last.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+}
+
+async function selectFinalCard(players: readonly Page[]) {
+    const ordered: Page[] = [];
+    for (const seat of ['South', 'West', 'North', 'East']) {
+        const player = await Promise.any(players.map(async (page) => {
+            await page.getByText('You are ' + seat, { exact: false }).waitFor({ timeout: 10000 });
+            return page;
+        }));
+        ordered.push(player);
+    }
+    for (let move = 4; move < 51; move++) {
+        const page = ordered[move % 4];
+        await chooseFirst(page);
+        await page.getByRole('button', { name: 'Play card' }).click();
+        if (move % 12 === 11) {
+            console.log('Completed trick', (move + 1) / 4);
+        }
+    }
+    const last = ordered[3];
+    await chooseFirst(last);
+    return last;
 }
 
 async function chooseFirst(page: Page) {

@@ -2,7 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { dealAndCheck, playTrick, selectPass } from './hand.ts';
 import { checkPublicEntry } from './public-entry.ts';
-import { Recovery } from './recovery.ts';
+import { finishUninterruptedHand, Recovery } from './recovery.ts';
 
 const hostOrigin = 'http://127.0.0.1:5281';
 const cardsOrigin = 'http://127.0.0.1:5381';
@@ -31,7 +31,7 @@ test('a Table evening accepts one Hearts result across origins and rejects an ol
         await chooseCheckers(host);
         await chooseCheckers(opponent);
         const points = await playBothGames(players, host, opponent);
-        await server.finish(players);
+        await finishUninterruptedHand(players);
         await players[0].getByRole('link', { name: 'Return to Game Night' }).click();
         await expectLobby(players[0]);
         await acceptResult(host, server);
