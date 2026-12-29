@@ -27,7 +27,7 @@ at the earliest required guest or room expiry. Completing a match cancels
 that deadline in the same write as the result.
 
 The local API uses in-memory storage and fresh credentials on each start.
-For persistent storage, run `bun apps/rallar-cards/server/api.ts` with the
+For a standalone persistent API, run `bun apps/rallar-cards/server/api.ts` with the
 standard API configuration, a persistent database and stable credential
 secrets. Configure a temporary room policy for `rallar-cards` with four
 players and `spectatorCapacity` set to 1. Register its room-owned app data
@@ -135,3 +135,6 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow `https://rallar-cards.intact-software-systems.workers.dev` on the game API.
 Use `CARDS_API_TARGET` for an alternate HTTPS API origin and
 `RALLAR_CARDS_DEPLOY=true` to publish this Worker after validation.
+
+Hetzner runs `hearts` on the shared API-v1 replicas. The controller selects
+installed games by default. Include `hearts` if pinning `RALLAR_HOSTED_GAMES`.
