@@ -1,8 +1,11 @@
+import { getEventListeners } from 'node:events';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { readApiView } from '@shared-web/browser/api/read-api-view.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { CommandCancelledError, CommandTimedOutError } from '@shared/cache/Command.ts';
 
 const session: AuthSession = { clientId: 'alice', username: 'alice', sessionId: 'session', accessToken: 'test', expiresAtEpochMs: 9999999999999 };
 afterEach(() => {
@@ -32,6 +35,8 @@ describe('canonical view transport recovery', () => {
         const result = test.read();
         await vi.advanceTimersByTimeAsync(2000);
         expect(await result).toEqual({ name: 'current' });
+        expect(vi.getTimerCount()).toBe(0);
+        expect(getEventListeners(test.controller.signal, 'abort')).toHaveLength(0);
         expect(test.fetch).toHaveBeenCalledTimes(2);
     });
 
@@ -51,14 +56,25 @@ describe('canonical view transport recovery', () => {
         expect(test.fetch).toHaveBeenCalledTimes(3);
     });
 
+    it('keeps the original deadline when a retry stalls', async () => {
+        const test = fixture();
+        test.fetch.mockRejectedValueOnce(new TypeError('Disconnected'));
+        test.fetch.mockReturnValue(new Promise<Response>(() => {}));
+        const assertion = expect(test.read()).rejects.toBeInstanceOf(CommandTimedOutError);
+        await vi.advanceTimersByTimeAsync(10000);
+        await assertion;
+        expect(test.fetch).toHaveBeenCalledTimes(2);
+    });
+
     it('never retries with obsolete credentials after cancellation during backoff', async () => {
         const test = fixture();
         test.fetch.mockRejectedValue(new TypeError('Network disconnected'));
-        const assertion = expect(test.read()).rejects.toThrow();
+        const assertion = expect(test.read()).rejects.toBeInstanceOf(CommandCancelledError);
         await vi.advanceTimersByTimeAsync(0);
         test.controller.abort();
-        await vi.advanceTimersByTimeAsync(10000);
         await assertion;
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(10000);
         expect(test.fetch).toHaveBeenCalledTimes(1);
     });
 });
