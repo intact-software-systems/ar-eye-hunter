@@ -4,7 +4,7 @@ export function gameWorker(name: string) {
         name,
         compatibilityDate: '2026-11-19',
         compatibilityFlags: ['nodejs_compat'],
-        entrypoint: '../../scripts/game-worker/serve-game-page.ts',
+        entrypoint: '../../scripts/game-worker/api-worker.ts',
         env: { ASSETS: { type: 'assets' } },
         assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] }
     };

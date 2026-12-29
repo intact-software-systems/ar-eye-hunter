@@ -20,7 +20,8 @@ const manifest = {
 };
 
 await mkdir(worker + '/bundle', { recursive: true });
-await build({
+const { metafile } = await build({
+    metafile: true,
     entryPoints: [entrypoint],
     outfile: worker + '/bundle/worker.mjs',
     bundle: true,
@@ -31,6 +32,11 @@ await build({
     format: 'esm',
     external: ['cloudflare:workers']
 });
+const expected = new Set(['default', ...Object.keys(settings.exports ?? {})]);
+const entry = metafile.outputs[worker + '/bundle/worker.mjs'];
+if (entry.exports.length !== expected.size || entry.exports.some((name) => !expected.has(name))) {
+    throw new Error('Worker entry must export only the default handler and configured classes');
+}
 await cp('dist', worker + '/assets', { recursive: true });
 await writeFile(output + '/config.json', JSON.stringify({ buildContext: { isPreview: false } }));
 await writeFile(worker + '/worker.config.json', JSON.stringify({ ...settings, manifest }));
