@@ -86,7 +86,9 @@ Make sure that the old server is off and stays off. If it still ran, both would 
    ./23-restore-database.sh
    ```
 
-   It ends with the time of the last change in the database. It refuses a server that already has a database.
+   It ends with the time of the last change in the database: compare it with when the server was lost. It refuses a server
+   that already has a database. If you deployed first by mistake, the copy of the old database is safe, because pgBackRest
+   refuses to mix two databases; restore with `--replace-existing-database`.
 5. Deploy, at the commit that ran before if you know it: `RALLAR_REPO_REF=<commit> ./02-deploy-controller.sh`. A newer
    commit applies its migrations. Do not deploy an older one than the database's.
 6. Point the DNS records of the role at the new address. Players come back as their DNS answer expires, so keep the
@@ -101,6 +103,9 @@ When `restore` fails, what the server had before is put back:
 - `key/value found outside of section`: a wrong encryption key.
 - A checksum, decompression or missing-file error: that backup is damaged. Take an older one from `pgbackrest info`:
   `./23-restore-database.sh --backup <label>`. It also ends at the newest change, only later.
+- `PostgreSQL stopped while it read the WAL files`: a file of changes could not be read, so the database would have been
+  older than it looks. When the storage was away, run the same command again. When one file is damaged, the lines below
+  name it; restore to just before it with `--to-time`.
 
 ## Undo a mistake
 

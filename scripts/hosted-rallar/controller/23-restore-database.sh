@@ -78,19 +78,21 @@ has_existing_database() {
 	[[ "${count}" != 0 ]]
 }
 
-# PostgreSQL answers before it has read all WAL files; the restore is done when it leaves recovery.
-wait_for_end_of_recovery() {
-	local is_recovering
-	while true; do
-		if ! systemctl is-active --quiet "${postgres_service}"; then
-			echo "PostgreSQL stopped while it read the WAL files:" >&2
-			tail -n 5 "/var/log/postgresql/postgresql-${postgres_cluster/\//-}.log" >&2
-			return 1
+# PostgreSQL answers before it has read all WAL files; the restore is done when it leaves recovery. Sets last_change.
+start_and_wait_for_end_of_recovery() {
+	local answer
+	last_change='the backup itself'
+	systemctl start "${postgres_service}" || true
+	while systemctl is-active --quiet "${postgres_service}"; do
+		if answer="$(query_postgres "SELECT pg_is_in_recovery(), to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')" 2>/dev/null)"; then
+			[[ -z "${answer#*|}" ]] || last_change="${answer#*|}"
+			[[ "${answer%%|*}" == t ]] || return 0
 		fi
-		is_recovering="$(query_postgres 'SELECT pg_is_in_recovery()' 2>/dev/null)" || is_recovering=t
-		[[ "${is_recovering}" == t ]] || return 0
 		sleep 1
 	done
+	echo "PostgreSQL stopped while it read the WAL files. It had read the changes up to (UTC): ${last_change}" >&2
+	tail -n 15 "/var/log/postgresql/postgresql-${postgres_cluster/\//-}.log" >&2
+	return 1
 }
 
 # A failed command in a subshell runs the trap there and again out here, so only the script itself puts anything back.
@@ -145,7 +147,11 @@ trap put_previous_database_back ERR
 install -d -m 0700 -o postgres -g postgres "${data_dir}"
 
 echo "==> Restoring ${stanza}${to_time:+ to ${to_time}}"
-restore_options=(--stanza="${stanza}" --process-max="$(nproc)" --log-level-console=info)
+# PostgreSQL takes a failed restore command for the end of the WAL and opens the database there, except after a status
+# above 125. pgBackRest answers 1 for a WAL file that is not in the storage; anything else is no end but a failure.
+restore_command="pgbackrest --stanza=${stanza} archive-get %f \"%p\" || { [ \$? = 1 ] && exit 1; exit 126; }"
+restore_options=(--stanza="${stanza}" --process-max="$(nproc)" --log-level-console=info
+--recovery-option=restore_command="${restore_command}")
 if [[ -n "${to_time}" ]]; then
 	restore_options+=(--type=time --target="${to_time}" --target-action=promote)
 fi
@@ -162,10 +168,8 @@ run_as_postgres pgbackrest "${restore_options[@]}" restore
 # that file a second restore would follow the old timeline.
 [[ "${is_drill}" == 1 ]] || write_rallar_postgres_archiving_settings
 echo "==> Reading the WAL files"
-systemctl start "${postgres_service}"
-wait_for_end_of_recovery
+start_and_wait_for_end_of_recovery
 trap - ERR
-last_change="$(query_postgres "SELECT coalesce(to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), 'the backup itself')")"
 
 if [[ "${is_drill}" == 1 ]]; then
 	echo "Drill: this server does not copy its database."

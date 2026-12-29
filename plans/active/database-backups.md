@@ -55,6 +55,13 @@ Tried against pgBackRest 2.60.2: when the disk limit made it drop six WAL files,
 `missing: 0` and `status: ok`. It also exits 0 when it finds a damaged backup. So the status counts the WAL files since
 the newest backup itself, and reads the text of `verify`, not its exit code.
 
+### A restore that stops early is a failure
+
+PostgreSQL takes any failed restore command for the end of the WAL, opens the database there and reports success. Tried:
+the storage went away during a restore, and 18,000 of 1,500,000 rows came back with exit status 0. So the restore command
+ends with a status above 125 unless pgBackRest says that the file is not in the storage. PostgreSQL then stops, and the
+restore puts back what was there.
+
 ### What limits the disk
 
 PostgreSQL keeps each WAL file until it is copied. When the waiting files pass a tenth of the disk, pgBackRest drops the
@@ -80,5 +87,5 @@ Alerts on the status are other work. So are buying the storage and the first run
 ## Acceptance
 
 - `packages/tests/hetzner/database-backup-restore.test.ts` passes: latest state, point in time, unreachable storage,
-  wrong keys, damaged and missing backups, a lost WAL range, and an unconfigured server.
+  wrong keys, damaged and missing backups, a damaged WAL file, a lost WAL range, and an unconfigured server.
 - The measured loss is at most two minutes, and the measured restore leaves the 4 hours to the machine itself.

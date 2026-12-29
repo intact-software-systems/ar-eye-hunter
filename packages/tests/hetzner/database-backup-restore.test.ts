@@ -117,7 +117,7 @@ describe.concurrent('database backups when a server is lost', () => {
         expect(await readSaved(machine)).toMatchObject({ count: found.count + 1, lastId: 1_000_001 });
     }, TEST_MS);
 
-    it('finds a damaged backup, and restores an older one when the newest is damaged, missing or behind a wrong key', async (context) => {
+    it('finds a damaged backup, and restores nothing but a whole older one when a file is damaged, missing or behind a wrong key', async (context) => {
         const site = await createSite(context);
         const lost = await startCopiedMachine(site, 'games');
         await lost.expectRun('cd / && runuser -u postgres -- createdb second_game');
@@ -152,6 +152,12 @@ describe.concurrent('database backups when a server is lost', () => {
         await expectFailedRestore(machine, '');
         await site.storage.run(`mv ${bundle} /tmp/taken-away`);
         await expectFailedRestore(machine, '');
+
+        // PostgreSQL takes a WAL file it cannot get for the end of the WAL, unless the restore tells the two apart.
+        const newestWal = await site.storage.run('ls /tmp/backups/rallar-games/archive/rallar-games/16-1/*/*.zst | tail -n 1');
+        await site.storage.run(`cp ${newestWal} /tmp/kept-wal && printf damaged-by-the-test | dd of=${newestWal} bs=1 seek=100 conv=notrunc 2>/dev/null`);
+        expect(await expectFailedRestore(machine, `--backup ${older}`)).toContain('It had read the changes up to');
+        await site.storage.run(`mv /tmp/kept-wal ${newestWal}`);
 
         const restored = await machine.restore(`--backup ${older}`);
         expect(restored.exitCode, restored.output).toBe(0);
@@ -226,10 +232,11 @@ describe.concurrent('database backups when a server is lost', () => {
 });
 
 /** A failed restore puts the machine's own PostgreSQL back as it was. */
-async function expectFailedRestore(machine: ServerMachine, options: string): Promise<void> {
+async function expectFailedRestore(machine: ServerMachine, options: string): Promise<string> {
     const failed = await machine.restore(options);
     expect(failed.exitCode, failed.output).not.toBe(0);
     expect(failed.output).toContain('Putting back what was here before');
     expect(failed.output).not.toContain('synthetic');
     expect(await machine.expectRun('cd / && runuser -u postgres -- psql -Atc "SELECT count(*) FROM pg_database"')).toBe('3');
+    return failed.output;
 }
