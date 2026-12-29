@@ -2,23 +2,56 @@ import { escapeAttribute, escapeText } from 'entities';
 import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
-import { readPublicApps, type PublicApp } from '../../scripts/public-apps/read-public-apps.ts';
+
+import { readHubCatalog, readWebTargets } from './read-hub-catalog.ts';
+
+const withdrawn = (process.env.HUB_WITHDRAWN_APPS ?? '').split(',').map((app) => app.trim());
+const { entries, unclassified } = readHubCatalog(readWebTargets(), withdrawn);
+const catalog = JSON.stringify(entries);
+for (const key of unclassified) {
+    console.warn('Unclassified app omitted from Hub', key);
+}
 
 export default defineConfig({
+    appType: 'mpa',
     resolve: { alias: pageBundleAlias },
     server: { port: 5383, strictPort: true },
     plugins: [{
         name: 'rallar-hub',
-        transformIndexHtml(html) {
-            const listings = readPublicApps().map(toAppListing).join('\n');
-            return html.replace('<!-- applications -->', () => listings);
+        generateBundle() {
+            this.emitFile({ type: 'asset', fileName: 'catalog.json', source: catalog });
+        },
+        configureServer(server) {
+            server.middlewares.use('/catalog.json', (_request, response) => {
+                response.setHeader('Content-Type', 'application/json');
+                response.end(catalog);
+            });
+        },
+        transformIndexHtml: {
+            order: 'pre',
+            handler(html) {
+                const listings = entries.map(toAppListing).join('\n');
+                return html.replace('<!-- applications -->', () => listings);
+            }
         }
     }]
 });
 
-function toAppListing(app: PublicApp): string {
+const covers = new Map([
+    ['rallar-table', '../rallar-table/public/checkers.webp'],
+    ['relic-hunters-v1', '../relic-hunters-v1/public/relic-opening.png'],
+    ['dropworks', '../dropworks/public/drawbridge.jpg']
+]);
+
+function toAppListing(app: (typeof entries)[number]): string {
+    const artwork = covers.get(app.key);
+    const cover = artwork
+        ? '<img alt="" src="' + artwork + '">'
+        : '<span aria-hidden="true">' + escapeText(app.name[0]) + '</span>';
     return `<article class="${escapeAttribute(app.key)}">
+        <div class="cover">${cover}</div>
         <h2>${escapeText(app.name)}</h2>
+        ${app.availability === 'preview' ? '<strong>Preview</strong>' : ''}
         <p>${escapeText(app.description)}</p>
         <a href="${escapeAttribute(app.href)}">Open ${escapeText(app.name)}
             <svg viewBox="0 0 24 24" aria-hidden="true">

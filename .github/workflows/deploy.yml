@@ -72,6 +72,8 @@ jobs:
             worker: grumpy-town
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-hub
+            worker: rallar-hub
           - app: rallar-table
             worker: rallar-table
             api_variable: TABLE_API_TARGET

@@ -54,24 +54,22 @@ article {
     padding: 0 clamp(1.35rem, 3vw, 2rem) 1.9rem;
 }
 
-.rallar-table {
-    --cover: url("../rallar-table/public/checkers.webp");
-    --tint: #e9ac6a;
-}
-
-.relic-hunters-v1 {
-    --cover: url("../relic-hunters-v1/public/relic-opening.png");
-    --tint: #8cd8c4;
-}
-
-article::before {
-    content: "";
+.cover {
+    display: grid;
+    place-items: center;
     aspect-ratio: 2;
+    overflow: hidden;
     border-radius: 1.4rem 1.4rem 0 0;
     margin-inline: clamp(-2rem, -3vw, -1.35rem);
-    background: var(--cover) center / cover,
-        conic-gradient(#fff2 25%, transparent 0 50%, #fff2 0 75%, transparent 0) center / 4rem 4rem var(--tint);
+    background: repeating-linear-gradient(120deg,#0001 0 3px,transparent 3px 16px), #f8b986;
+    color: #192625;
+    font: bold 6rem Georgia, serif;
 }
+
+.cover img { width: 100%; height: 100%; object-fit: cover; min-height: 0 }
+.fjordfall .cover { background-color: #b1d9d2 }
+.grumpy-town .cover { background-color: #f4dc82 }
+.rallar-platform .cover { background-color: #bcdb96 }
 
 h2 {
     font-size: 2rem;
