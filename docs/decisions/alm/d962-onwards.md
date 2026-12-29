@@ -17515,7 +17515,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1381
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; the two cases it leaves are stated limits ([D1459](d1459.md))
 - Other entries: amends D477 and D478.
 - Question, from slice 2b of `plans/active/alm-adaptiveness.md`, which the maintainer started with "Add and start the
   slice": two valid settings give some recipients or streams nothing for good. How are they repaired?
