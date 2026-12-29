@@ -25,3 +25,26 @@ The earlier hint helped players recover only after testing a stationary fish. [F
 On the same 844 × 390 scene, Choose spot → Water → Swim offered a 16.5 m home. The old Next water spot increased the distance to 18.1 m. The named suggestion reduced it to 7 m. Export confirmed (−2.5, 24.5). The browser check also returned to the closest point with Undo, verified the no-closer explanation and restored the original manual coordinates for saving. [FJ187](../../../../../docs/decisions/fjordfall/fj187.md) keeps the choice with the player.
 
 All four fresh players with the prepared fish chose Choose spot, then Water, Swim and the named closer option. Each confirmed once and steered without a correction. Each used six taps or clicks plus one key on desktop or one drag on touch screens. All expected steering to leave the saved home beside the rock. Each reopened with one 490-cell Curious swimmer at (−2.5, 24.5), exactly seven metres away. Desktop and tablet expected a map before seeing the 3D preview. Everyone noted the original reference showed buildings more clearly than the rock.
+
+### Draw a fish from scratch
+
+All four players chose Draw first and used the named placement action. Each confirmed the placement once and expected home to stay put. All four results are partial under the original two-part criterion.
+
+| Layout | Drawing | Saved distance | Inputs and observations |
+| --- | --- | ---: | --- |
+| Desktop | Added a purple stripe to Trout | 7 m | 11 clicks, a drag and a key. Steered away and saw Away from home. |
+| Portrait phone | Drew a fish with five strokes | 10.44 m | 14 taps, seven drags and two keys. One correction after a map tap dropped a pin. |
+| Landscape phone | Added an orange stripe to Trout | 7 m | Ten taps and one drag. Entered Swim as it. No separate steering input. |
+| Tablet | Added a blue stripe to Trout | 7 m | 11 taps and two drags. Steered with the joystick. |
+
+All four reopened with one swimmer at the original home. Portrait improved from a displayed 19 m to 10.5 m. Repeating the game's requested water search on that 315-cell fish returned (−5.5, 27.5) at full size and (−2.5, 24) at 75%. The latter is 6.5 m away. Preserve the player's chosen size and water clearance. Do not resize a drawing to satisfy the benchmark. The other three tasks demonstrated placement with an adapted starter, leaving original drawing unproven.
+
+### Revisiting the missed home
+
+Independent review found that the original half-metre search skipped a valid spot. The failing regression used the same four-by-two-metre profile as the portrait drawing. Refine only a requested closer home when grid snap is off, using the existing clearance check at tenths of a metre around the original result. This examines at most 80 other positions and keeps the chosen size.
+
+On index-HlG7Ed-g.js a scripted replay of the portrait player's inputs through placement and Swim as it reopened with the same 315-cell fish at (−5.1, 27.1), 9.95 m from the rock. The landscape prepared fish replay reopened at (−2.5, 24.3), 6.8 m away. Both matched the saved records offline. These are replays of existing inputs. Keep the independent results above unchanged.
+
+## Returning to work
+
+The first revision identified the Build selection among multiple residents but missed the active swimmer, and the number after a long name was clipped. Review reproduced both problems, then found a third case after driving from an in-world prompt. [FJ189](../../../../../docs/decisions/fjordfall/fj189.md) gives the live target priority. Home also distinguishes a friend’s world from the selected delivery. The world list keeps the friend portrait. Continue shows the selected delivery with a friend caption and restores the friend portrait after deselection. A separate 480 × 320 check caught the end of Continue crossing the button edge. The compact heading now fits without reducing the target.
