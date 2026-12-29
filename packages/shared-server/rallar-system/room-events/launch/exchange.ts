@@ -15,7 +15,7 @@ interface Issue extends Exchange, RoomEventActor {
     readonly offer: RoomEvent.Offer;
 }
 
-function destinationFor(event: RoomEvent, policy: CourtDestinationPolicy, courtId: string, occurrence: number) {
+export function destinationFor(event: RoomEvent, policy: CourtDestinationPolicy, courtId: string, occurrence: number) {
     const lobby = event.lobby;
     const activity = policy.activity;
     const matchId = computeSha256CanonicalJson({

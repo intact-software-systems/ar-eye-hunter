@@ -1,3 +1,4 @@
+import {decodeCourtReceipt,assertCourtReceipts} from './court-receipt.ts';
 import {decodeCourtLaunch,retainCourtLaunches} from './court-destination.ts';
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeGuestClaims } from './event-invitation.ts';
@@ -131,9 +132,9 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
             requireExactKeys(c, ['action','partyId','proposalRevision'], 'Accept party');
             return { action: c.action, partyId: assertValidRallarRouteId(c.partyId), proposalRevision: positive(c.proposalRevision, 'Proposal revision') };
         case 'release':
-            requireExactOptionalKeys({ value: c, required: ['action','groupId','occurrence'], optional: ['requeue','activity'], label: 'Court release' });
+            requireExactOptionalKeys({ value: c, required: ['action','groupId','occurrence'], optional: ['requeue','activity','abandon'], label: 'Court release' });
             return { action: c.action, groupId: assertValidRallarRouteId(c.groupId), occurrence: positive(c.occurrence, 'Court occurrence'),
-                ...decodeCourtActivity(c.activity), requeue: c.requeue === undefined ? true : boolean(c.requeue) };
+                ...(c.abandon!==undefined&&{abandon:boolean(c.abandon)}), ...decodeCourtActivity(c.activity), requeue: c.requeue === undefined ? true : boolean(c.requeue) };
         case 'claim': case 'decline-offer':
             requireExactKeys(c, ['action','groupId','occurrence','partyId','offerRevision'], 'Court offer decision');
             return { action: c.action, groupId: assertValidRallarRouteId(c.groupId), partyId: assertValidRallarRouteId(c.partyId),
@@ -184,7 +185,7 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'activities', 'destinations', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'activities', 'destinations', 'receipts', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
     if (e.guestHosted !== undefined && e.guestHosted !== true) { throw new TypeError('Invalid event guest hosting policy.'); }
     const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
@@ -194,6 +195,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
         ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
         ...decodeGuestClaims(e),
+        ...(e.receipts!==undefined&&{receipts:rows(e.receipts,decodeCourtReceipt)}),
         ...(e.destinations !== undefined && { destinations: rows(e.destinations, decodeCourtLaunch) }),
         ...(e.activities !== undefined && { activities: ids(e.activities) }),
         ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
@@ -209,6 +211,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
+    assertCourtReceipts(event);
     if(retainCourtLaunches(event)!==event || event.destinations && new Set(event.destinations.map(launch=>launch.destination.courtId)).size!==event.destinations.length) throw new TypeError('Invalid destination allocation.');
     assertStoredCourtActivities(event);
     assertStoredGuestTransfers(event);
