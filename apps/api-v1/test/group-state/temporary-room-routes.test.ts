@@ -194,9 +194,10 @@ test('guest event creation enforces the application limits before creating rooms
     assert.equal(writes, 0);
 });
 
-test('guest event creation outside the configured workspace is forbidden before reading state or submitting admission', async () => {
+test('temporary room and guest event creation outside the configured workspace is forbidden before reading state or submitting admission', async () => {
     const runtime = createGroupStateRouteTestRuntime({
         installStateAuthentication: false,
+        temporaryRoomPolicies: { 'app-1': { ...eventLimits, workspaceId: 'workspace-2' } },
         guestEventPolicies: { 'app-1': { ...eventLimits, workspaceId: 'workspace-2' } },
         groupService: {
             readCurrentSnapshot: async () => {
@@ -209,6 +210,12 @@ test('guest event creation outside the configured workspace is forbidden before 
             }
         }
     });
+    const room = await runtime.app.request(scopePath + '/temporary-rooms/requests/create-room-wrong-scope', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32) })
+    });
+    assert.equal(room.status, 403);
     const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-wrong-scope', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
