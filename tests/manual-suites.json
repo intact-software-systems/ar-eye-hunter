@@ -3,7 +3,7 @@
     "paths": ["apps/rallar-cards/browser"],
     "owner": "Rallar Cards",
     "command": "npm --workspace rallar-cards run test:browser",
-    "reason": "The isolated Hearts practice page exercises keyboard and touch controls before multiplayer integration."
+    "reason": "The Hearts browser suite runs the Cards API and Vite preview with four players, one spectator and solo keyboard and touch exercises."
   },
   {
     "paths": ["tests/playwright/game-assets"],

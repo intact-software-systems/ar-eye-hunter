@@ -3,47 +3,28 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { createRallarServerValidatedMatchResult } from '@shared-server/game/match-result.ts';
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { requireRecord } from '@shared/api/exact-object-decoding.ts';
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import {
     createRallarGameRematch,
-    isRallarGameRematch,
+    evaluateRallarGameRematchStart,
     setRallarGameRematchReady,
-    type RallarGameParticipant,
-    type RallarGameRematch
+    type RallarGameParticipant
 } from '@shared/rallar-game/rematch.ts';
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
     computeHeartsOrder,
-    dealHearts,
-    passCards,
-    playCard,
     toPrivateHand,
     type HeartsHand
 } from '../src/hearts/hearts-hand.ts';
-import { seats, type Card, type Seat } from '../src/hearts/hearts-rules.ts';
+import { seats } from '../src/hearts/hearts-rules.ts';
 import { computeScores } from '../src/hearts/hearts-scores.ts';
-import { isCard, isScore, isSeat, scope, type HeartsView } from '../src/hearts/hearts-view.ts';
+import { isCard, scope, type HeartsView } from '../src/hearts/hearts-view.ts';
 
-interface Move {
-    readonly seat: Seat;
-    readonly cards: readonly Card[];
-}
-
-interface Match {
-    readonly id: string;
-    readonly started: number;
-    readonly roster: readonly RallarGameParticipant[];
-    readonly number: number;
-    readonly scores: readonly number[];
-    readonly order: readonly Card[];
-    readonly moves: readonly Move[];
-    readonly rematch: RallarGameRematch | null;
-    readonly results: readonly JsonWireValue[];
-}
+import { applyMove, decodeMatch, interrupted, interruptionDeadline, replay, type Match } from './hearts-match.ts';
 
 const protocol = 'hearts.v1';
 const zeros = [0, 0, 0, 0];
@@ -51,18 +32,14 @@ const zeros = [0, 0, 0, 0];
 export const heartsGame: TemporaryGame<Match> = {
     binding: { ...scope, namespace: 'rallar-cards', storeName: 'hearts' },
     materialize: (action) =>
-        isAction(action) && action.kind === 'deal'
+        isApiJsonObject(action) && action.kind === 'deal'
             ? { id: randomUUID(), order: computeHeartsOrder(() => randomInt(2 ** 32) / 2 ** 32) }
             : null,
     decode: decodeMatch,
     compute: computeTurn,
     view: toView,
-    acceptConcurrent: (action) => isAction(action) && (action.kind === 'pass' || action.kind === 'vote')
+    acceptConcurrent: (action) => isApiJsonObject(action) && (action.kind === 'pass' || action.kind === 'vote')
 };
-
-function isAction(action: JsonWireValue): action is { readonly [key: string]: JsonWireValue; } {
-    return !!action && typeof action === 'object' && !Array.isArray(action);
-}
 
 function computeTurn(
     turn: TemporaryGameTurn<Match>,
@@ -72,7 +49,10 @@ function computeTurn(
     const { snapshot, sessionId, state, now } = turn;
     const active = readRallarGameParticipants(snapshot, now);
     const roster = state?.roster ?? active.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId));
-    if (!isAction(action) || action.match !== (state?.id ?? '') || action.number !== (state?.number ?? 0)) {
+    if (
+        interrupted(state, now) || !isApiJsonObject(action) || action.match !== (state?.id ?? '') ||
+        action.number !== (state?.number ?? 0)
+    ) {
         return Either.ofLeft('That hand has ended.');
     }
     const seat = seats.find((index) => roster[index]?.sessionId === sessionId);
@@ -134,7 +114,10 @@ function dealNext(
     if (readActiveGroupSessionRole(snapshot, sessionId, now) !== 'owner') {
         return Either.ofLeft('Only the host can deal.');
     }
-    if (!isAction(facts) || typeof facts.id !== 'string' || !Array.isArray(facts.order) || !facts.order.every(isCard)) {
+    if (
+        !isApiJsonObject(facts) || typeof facts.id !== 'string' || !Array.isArray(facts.order) ||
+        !facts.order.every(isCard)
+    ) {
         throw new TypeError('Missing deal');
     }
     const order = facts.order;
@@ -152,13 +135,23 @@ function dealNext(
                 number: state.number + 1
             });
         }
-        if (!state.rematch.players.every((player) => player.ready)) {
+        if (
+            evaluateRallarGameRematchStart(state.rematch, {
+                completedGameId: state.id,
+                settingsKey: protocol,
+                actorSessionId: sessionId,
+                leaderSessionId: sessionId,
+                participants: roster
+            }).right?.length !== 4
+        ) {
             return Either.ofLeft('Waiting for everyone to agree.');
         }
     }
     return Either.ofRight({
+        groupId: snapshot.group.groupId,
         id: facts.id,
         started: now,
+        interruptAtEpochMs: interruptionDeadline(snapshot),
         roster,
         order,
         scores: zeros,
@@ -200,7 +193,12 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
     if (!rematch.right) {
         throw new TypeError('Invalid rematch');
     }
-    return { ...state, results: [...state.results, encodeJsonWireValue(result)], rematch: rematch.right };
+    return {
+        ...state,
+        interruptAtEpochMs: null,
+        results: [...state.results, encodeJsonWireValue(result)],
+        rematch: rematch.right
+    };
 }
 
 function toView(turn: TemporaryGameTurn<Match>): HeartsView {
@@ -208,8 +206,9 @@ function toView(turn: TemporaryGameTurn<Match>): HeartsView {
     const active = readRallarGameParticipants(snapshot, now);
     const online = onlineCount(state?.roster ?? active, active);
     const owner = readActiveGroupSessionRole(snapshot, sessionId, now) === 'owner';
-    if (!state) {
+    if (!state || interrupted(state, now)) {
         return {
+            interrupted: state !== null,
             online,
             owner,
             seat: null,
@@ -234,6 +233,7 @@ function toView(turn: TemporaryGameTurn<Match>): HeartsView {
     const scored = table.tricksPlayed === 13 ? computeScores(table.penalties, state.scores) : undefined;
     const ready = state.rematch?.players.filter((player) => player.ready) ?? [];
     return {
+        interrupted: false,
         online,
         owner,
         seat,
@@ -246,41 +246,4 @@ function toView(turn: TemporaryGameTurn<Match>): HeartsView {
         ready: ready.length,
         voted: ready.some((player) => player.sessionId === sessionId)
     };
-}
-
-function applyMove(hand: HeartsHand, move: Move) {
-    return move.cards.length === 1 ? playCard(hand, move.seat, move.cards[0]) : passCards(hand, move.seat, move.cards);
-}
-
-function replay(state: Match) {
-    let hand = dealHearts(state.order, state.number).right;
-    for (const move of state.moves) {
-        if (!hand) {
-            break;
-        }
-        hand = applyMove(hand, move).right;
-    }
-    if (!hand) {
-        throw new TypeError('Invalid saved hand');
-    }
-    return hand;
-}
-
-function decodeMatch(raw: JsonWireValue): Match {
-    const value = requireRecord(raw, 'Hearts');
-    if (
-        typeof value.id !== 'string' || !Number.isSafeInteger(value.started) || !Number.isSafeInteger(value.number) ||
-        !Array.isArray(value.roster) || value.roster.length !== 4 ||
-        !value.roster.every((p) => p && typeof p.sessionId === 'string' && typeof p.participationKey === 'string') ||
-        !Array.isArray(value.order) || !value.order.every(isCard) || !isScore(value.scores) ||
-        !Array.isArray(value.results) ||
-        !Array.isArray(value.moves) ||
-        !value.moves.every((move) =>
-            move && isSeat(move.seat) && Array.isArray(move.cards) && move.cards.every(isCard)
-        ) ||
-        !(value.rematch === null || isRallarGameRematch(value.rematch, 4))
-    ) {
-        throw new TypeError('Invalid Hearts match');
-    }
-    return value as object as Match;
 }

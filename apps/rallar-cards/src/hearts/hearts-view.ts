@@ -6,6 +6,7 @@ import { ranks, seats, suits, type Card, type Seat } from './hearts-rules.ts';
 export const scope = { applicationId: 'rallar-cards', workspaceId: 'default' };
 export const seatNames = ['South', 'West', 'North', 'East'] as const;
 export interface HeartsView {
+    readonly interrupted: boolean;
     readonly online: number;
     readonly owner: boolean;
     readonly seat: Seat | null;
@@ -36,6 +37,7 @@ export function decodeHeartsView(raw: unknown): HeartsView {
     const value = requireRecord(raw, 'Hearts view');
     if (
         !hasExactKeys(value, [
+            'interrupted',
             'online',
             'owner',
             'seat',
@@ -48,7 +50,7 @@ export function decodeHeartsView(raw: unknown): HeartsView {
             'ready',
             'voted'
         ]) ||
-        !Number.isInteger(value.online) || typeof value.owner !== 'boolean' ||
+        typeof value.interrupted !== 'boolean' || !Number.isInteger(value.online) || typeof value.owner !== 'boolean' ||
         (value.seat !== null && !isSeat(value.seat)) ||
         typeof value.match !== 'string' || !Number.isSafeInteger(value.number) || !isScore(value.scores) ||
         (value.winner !== null && !isSeat(value.winner)) || !Number.isInteger(value.ready) ||

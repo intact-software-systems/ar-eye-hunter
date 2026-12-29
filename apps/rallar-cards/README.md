@@ -1,7 +1,42 @@
 # Rallar Cards
 
-Run `npm --workspace rallar-cards run dev` from the repository root. Open
-`http://localhost:5381` to practise an opening lead or review a three-card
+## Play with four people
+
+From the repository root, run these commands in separate terminals with the
+workspace dependencies, Node and Bun installed.
+
+```sh
+npm --workspace rallar-cards run dev:api
+npm --workspace rallar-cards run dev
+```
+
+Open `http://127.0.0.1:5381` and choose **Host Hearts**. Share the private
+player link with three guests in separate browser profiles. The separate
+watch link admits one spectator. Anyone with the corresponding link can use
+an available place during the 15-minute invitation window. Keep both links
+private. Opening the landing page alone never joins a table.
+
+Choose **Deal cards** when all four players are present. Review your three
+cards and confirm the pass. Choose a card and confirm each play. Open
+**Last trick** to review the previous plays. Scores show the current hand
+and match total. At the end, all four players must agree to a rematch.
+
+Reload in the same browser profile to reconnect while your seat is valid.
+Play pauses for absent players. The saved deal records a no-winner deadline
+at the earliest required guest or room expiry. Completing a match cancels
+that deadline in the same write as the result.
+
+The local API uses in-memory storage and fresh credentials on each start.
+For persistent storage, run `bun apps/rallar-cards/server/api.ts` with the
+standard API configuration, a persistent database and stable credential
+secrets. Configure a temporary room policy for `rallar-cards` with four
+players and `spectatorCapacity` set to 1. Register its room-owned app data
+binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
+Serve the site and proxy `/api` and WebSocket upgrades on the same origin.
+
+## Solo practice
+
+Open **Solo practice** to practise an opening lead or review a three-card
 pass with a fixed example hand. Select cards by touch, mouse or keyboard.
 Open **How to play** for the pilot rules.
 
@@ -14,9 +49,9 @@ starts the exercise again.
 [Hearts hand](src/hearts/hearts-hand.ts) takes a complete deck order and a
 one-based hand number. Seats run clockwise from 0 to 3. Keep this state
 private. Only the table is common. A seat's cards and confirmed pass are in
-its private view. The caller must verify seat ownership before requesting
-that view. Admission, server randomness, durable retries and publication
-belong to the later multiplayer integration.
+its private view. [Hearts game](server/hearts-game.ts) validates the seat,
+uses the server random source and saves the deal and moves through AppInbox.
+The client reads its view over authenticated HTTP with caching disabled.
 
 [Hearts rules](src/hearts/hearts-rules.ts) owns legal plays, trick winners
 and penalties. [Scoring](src/hearts/hearts-scores.ts) takes the penalties
@@ -27,5 +62,5 @@ after thirteen tricks and the previous totals in seat order.
 - `npm --workspace rallar-cards test` exercises the rules and privacy boundaries.
 - `npm --workspace rallar-cards run build` type-checks and builds the app.
 - `npm --workspace rallar-cards run test:browser` exercises desktop keyboard
-  and phone touch controls using Chromium. Set `CHROMIUM_PATH` to use a local
+  and phone touch controls and a four-player table with a spectator in Chromium. Set `CHROMIUM_PATH` to use a local
   executable. Stop the Cards dev server first so the suite can use its port.

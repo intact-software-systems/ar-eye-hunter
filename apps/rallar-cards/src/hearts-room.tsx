@@ -6,6 +6,9 @@ import { WatchLink } from './watch-link.tsx';
 
 export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
     const { table, online, owner, seat, number, match, winner, ready, voted } = play.view;
+    if (play.view.interrupted) {
+        return <p role="status">A seat expired. Match interrupted without a winner.</p>;
+    }
     const finished = table?.tricksPlayed === 13;
     const paused = online !== 4;
     const deal = () => play.send({ kind: 'deal', number, match });
