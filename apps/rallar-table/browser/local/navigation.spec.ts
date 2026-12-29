@@ -242,3 +242,26 @@ test('a valid alert remains available without interrupting play or Back', async 
     await page.goBack();
     await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused();
 });
+
+for (const moment of ['popstate', 'hashchange']) {
+    test(`Leave settles on setup when chosen at ${moment} of an arriving fragment`, async ({ page }) => {
+        await setup(page);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
+        const leave = page.getByRole('button', { name: 'Leave', exact: true });
+        await leave.evaluate((button: HTMLButtonElement, moment) => {
+            addEventListener(moment, () => button.click(), { once: true });
+            location.hash = '#unrecognized';
+        }, moment);
+
+        await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+        const laterMoves = await page.evaluate(async () => {
+            let moves = 0;
+            addEventListener('popstate', () => moves++);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return moves;
+        });
+        expect(laterMoves).toBe(0);
+        await expect(page.getByLabel('Player 1')).toBeVisible();
+    });
+}

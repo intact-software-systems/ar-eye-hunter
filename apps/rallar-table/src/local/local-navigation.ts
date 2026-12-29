@@ -27,6 +27,7 @@ export class LocalNavigation {
     private restore: 'prompt' | 'stay' | undefined;
     private destination: 'library' | 'setup' = 'setup';
     private departing = false;
+    private returning = false;
     private forwardLimit: number = depth.library;
 
     constructor(browser: Window, publish: (entry: LocalEntry) => void) {
@@ -122,11 +123,19 @@ export class LocalNavigation {
     leave = () => {
         if (!this.departing && this.overlay === 'leave') {
             this.departing = true;
-            this.browser.history.go(depth[this.destination] - 4);
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
+            if (!this.returning) {
+                this.browser.history.go(depth[this.destination] - 4);
+            }
         }
     };
 
     private traverse = (event: PopStateEvent) => {
+        this.returning = false;
+        if (this.departing) {
+            // The departure moves on from here. A second return would overshoot its destination.
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
+        }
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
             // Fragments add a history stop outside the local path, even after their URL is scrubbed.
@@ -164,6 +173,11 @@ export class LocalNavigation {
             this.browser.history.go(depth.playing - position);
             return;
         }
+        if (this.departing && position !== depth[this.destination]) {
+            // A fragment shifted the starting point. Only the chosen destination ends a departure.
+            this.browser.history.go(depth[this.destination] - position);
+            return;
+        }
         if (this.departing || (this.screen === 'result' && position < depth.result)) {
             this.forwardLimit = depth.setup;
             this.departing = false;
@@ -182,6 +196,7 @@ export class LocalNavigation {
 
     private leaveFragment = () => {
         if (this.screen !== 'library') {
+            this.returning = true;
             this.browser.history.back();
         }
     };
