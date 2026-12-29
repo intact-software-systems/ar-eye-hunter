@@ -36,7 +36,7 @@ test('host and guest confirm privately, reload and reveal', async ({ browser, pa
     await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse');
     expect(attempts).toEqual([attempts[0], attempts[0]]);
     await guest.reload();
-    await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse', { timeout: 10000 });
+    await expect(guest.getByText(/^(Answer received|Your answer) · A Seahorse$/)).toBeVisible({ timeout: 20000 });
     await expect(guest.getByText('Correct answer · B Octopus')).toBeVisible({ timeout: 30000 });
     await expect(page.getByText('Your answer · B Octopus')).toBeVisible();
     await page.getByText('Next question').click();

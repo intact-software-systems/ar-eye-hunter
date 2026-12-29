@@ -20,7 +20,7 @@ it('accepts once in the half-open window and returns only the current player’s
         expect(triviaGame.compute({ ...turn, now }, answer, null).left).toBeDefined();
     }
     for (const invalid of [{ letter: 'E' }, { position: 2 }, { matchId: 'old' }, { now: 99 }]) {
-        expect(triviaGame.compute(turn, { ...answer, ...invalid }, null).left).toBeDefined();
+        expect(triviaGame.compute(turn, encodeJsonWireValue({ ...answer, ...invalid }), null).left).toBeDefined();
     }
     const accepted = triviaGame.compute(turn, answer, null).right!;
     const recovered = { ...turn, state: decodeTriviaState(encodeJsonWireValue(accepted), snapshot.group) };
@@ -68,4 +68,30 @@ it('rejects a stored quiz under another room and before accepting a tampered ali
     expect(() => triviaGame.decode(encodeJsonWireValue(state), { ...roomRef, groupId: 'foreign' })).toThrow();
     const players = state.players.map((player, index) => index === 0 ? { ...player, alias: 'raw-id' } : player);
     expect(() => triviaGame.decode(encodeJsonWireValue({ ...state, players }), roomRef)).toThrow();
+});
+
+it('binds answers to admitted seats and host advances to one live occurrence', () => {
+    const state = triviaGame.compute(lobby, { kind: 'start' }, 'match').right!;
+    const occurrence = { matchId: state.matchId, position: 1 };
+    const answer = { ...occurrence, kind: 'answer', letter: 'B' };
+    const advance = { ...occurrence, kind: 'advance' };
+    const sessions = snapshot.activeSessions;
+    const replacement = { ...sessions[1], sessionId: 'new' };
+    const absent = { ...snapshot, activeSessions: [replacement, ...sessions.slice(2)] };
+    for (const sessionId of ['new', 'bob', 'host']) {
+        expect(triviaGame.compute({ ...lobby, state, snapshot: absent, sessionId }, answer, null).left).toBeDefined();
+    }
+    const observer = {
+        ...snapshot,
+        members: snapshot.members.map((row) => row.principalId === sessions[1].principalId ? { ...row, role: 'spectator' as const } : row)
+    };
+    expect(triviaGame.compute({ ...lobby, state, snapshot: observer, sessionId: 'bob' }, answer, null).left).toBeDefined();
+    const turn = { ...lobby, state: closeQuestion(state), now: state.closes };
+    const expired = { ...snapshot, group: { ...snapshot.group, expiresAtEpochMs: turn.now } };
+    for (const snapshot of [absent, expired]) {
+        expect(triviaGame.compute({ ...turn, snapshot }, advance, null).left).toBeDefined();
+    }
+    const next = triviaGame.compute(turn, advance, null).right!;
+    expect(next.position).toBe(2);
+    expect(triviaGame.compute({ ...turn, state: next }, advance, null).left).toBeDefined();
 });
