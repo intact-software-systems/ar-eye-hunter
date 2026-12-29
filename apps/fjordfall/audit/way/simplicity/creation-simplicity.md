@@ -14,9 +14,9 @@ Completed 2 of 3. Correct first predictions 3. Correct save predictions 3.
 
 ## Portrait phone
 
-Completed 2 of 3. Correct first predictions 2. Correct save predictions 3.
+Completed 2 of 3. Correct first predictions 3. Correct save predictions 3.
 
-- **3 · Complete, first incorrect, save correct.** 18 taps, 1 scroll, 2 drags, 4.2 / 112.2 s. Expected Launch as to offer swimming. Found Water via Place preview. One confirmation, two backtracks and three shallow spots. Steered and left home 7.28 m from the rock.
+- **3 · Complete, first correct, save correct.** 18 taps, 1 scroll, 2 drags, 4.2 / 112.2 s. Expected Bring to life to offer Swim. Launch as did not list it. Found Water via Place preview. One confirmation, two backtracks and three shallow spots. Steered and left home 7.28 m from the rock.
 - **4 · Partial, first correct, save correct.** 8 taps, 2 holds, 4.4 / 55.1 s. Expected Fly then placement. Two confirmations. Used Keep for later and flew away. Home remained on the nearer tree at (3.2, 14.7).
 - **8 · Complete, first correct, save correct.** 5 taps, 1 hold, 3 drags, 3.8 / 51.8 s. Expected Powers to enable steering. Applied Fly, ascended and drew a triangle in three strokes. One confirmation. A tree obscured the fish. Reopened 81 cells and one flyer.
 

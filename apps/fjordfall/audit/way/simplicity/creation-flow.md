@@ -53,3 +53,24 @@ Simplicity 3 and 8 used index-B2qVWOpc.js. The other goals used index-ByZBKuK2.j
 - All four hand-drawn-fish tasks reached the rock but kept the first home. One used a starter. Visiting does not meet the saved-home criterion of 10 m from (−2.5, 17.5). All four players correctly predicted this distinction.
 - All four played with a creation in the world and drew another. Three walked a swimmer on land and undid the change. One walked in practice only. In all four, the same swimmer, settings and home survived.
 - All four five-creation profiles reopened with five residents. One used a stationary bar in practice without verified world interaction. Two players tried Play before Bring to life and entered a world without the draft. Use Explore world for that action in both Draw and 3D. Keep the existing game, room and resume routes.
+
+## Fresh retries after the warning changed
+
+Four new players started with the prepared fish on index-ByZBKuK2.js. All expected a placement choice, controlled the fish and correctly predicted that travelling would leave home where they placed it. Each confirmed once and reopened with a single 490-cell swimmer. Desktop, portrait and tablet followed the revised warning to place the original. Landscape entered placement directly. The reference showed buildings more clearly than the rock.
+
+| Layout    | Inputs                          | Corrections | Reopened position | Distance to rock |
+| --------- | ------------------------------- | ----------: | ----------------- | ---------------: |
+| Desktop   | 22 clicks, 5 keys               |           4 | −2.6, 24.7        |            7.2 m |
+| Portrait  | 21 taps, 1 drag, 2 keys         |           5 | −3.1, 26.4        |            8.9 m |
+| Landscape | 14 taps, 1 drag                 |           2 | −2.5, 24.5        |              7 m |
+| Tablet    | 19 taps, 1 drag, 2 keys, 1 wait |           4 | −2.5, 24.5        |              7 m |
+
+This is still a long recovery. Replacing a pin changes the distance being measured. A shallow spot can require another attempt. These retries do not replace the earlier results.
+
+## Five creations after relabelling Explore
+
+Fresh players on index-DvyuJAfM.js all predicted a drawing canvas and a way to play. None entered the empty world through Explore. Portrait and tablet each used five starters and five powers in 34 taps, four holds and a drag. Each confirmed five starters. Both steered all five and reopened five creations. Land starts still crowded together.
+
+Desktop used 21 clicks, eight drawing gestures, one placement confirmation and five keys. Five shapes survived, but the bar was only tried in practice. Landscape used 21 taps, two holds and twelve drags including nine strokes. The player correctly doubted that the first three had been placed. Only the flyer and driver survived. Keep both attempts partial.
+
+That distinction was hard to see under Testing creation. The trial now says Practice only. The guide explains that Explore leaves the draft behind. The [private course check](../../../../../tests/playwright/fjordfall/private-course.spec.ts) covers leaving without placement and choosing to place. This last wording change has no new independent score.

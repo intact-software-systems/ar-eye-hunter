@@ -151,14 +151,13 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
         return <MachineTrial studio={studio} reset={reset} />;
     }
     if (trial?.kind === 'object') {
+        const label = trial.label === 'Drive'
+            ? trial.candidate?.travelDesign?.gait?.kind ?? 'Drive'
+            : abilityLabel(trial.label);
         return (
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
-                <strong>
-                    Testing {trial.label === 'Drive'
-                        ? trial.candidate?.travelDesign?.gait?.kind ?? 'Drive'
-                        : abilityLabel(trial.label)}
-                </strong>
+                <strong>{trial.label === 'creation' ? 'Practice only' : 'Testing ' + label}</strong>
                 {reset && <button onClick={reset}>Restart</button>}
                 {trial.label !== 'Camera' && trial.label !== 'creation' && (
                     <button

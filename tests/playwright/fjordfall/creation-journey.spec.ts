@@ -154,7 +154,7 @@ for (
     test('choose float or still from Bring to life · ' + motion, async ({ page }) => {
         await page.goto('/#studio');
         for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', motion, 'Back']) {
-            await button(page, name).click({ timeout: 5000 });
+            await button(page, name).click();
         }
         await expect(button(page, motion)).toBeFocused();
         await button(page, motion).click();

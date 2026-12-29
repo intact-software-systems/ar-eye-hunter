@@ -181,24 +181,24 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
     }
     if (behavior) {
         lost.push(behavior.kind + ' settings');
-        if (behavior.route.length) {
-            lost.push('patrol path');
-        }
+    }
+    if (behavior?.route.length) {
+        lost.push('patrol path');
+    }
+    if (swim?.route.length) {
+        lost.push('swim path');
     }
     if (swim) {
-        if (swim.route.length) {
-            lost.push('swim path');
-        }
         lost.push(swim.personality + ' personality');
-        if (swim.schedule) {
-            lost.push('rest schedule');
-        }
-        if (swim.homeDepth !== undefined) {
-            lost.push('home depth');
-        }
-        if (swim.mode === 'Stay nearby') {
-            lost.push('nearby range');
-        }
+    }
+    if (swim?.schedule) {
+        lost.push('rest schedule');
+    }
+    if (swim?.homeDepth !== undefined) {
+        lost.push('home depth');
+    }
+    if (swim?.mode === 'Stay nearby') {
+        lost.push('nearby range');
     }
     if (travelDesign?.wheels && !candidate.travelDesign?.wheels) {
         lost.push('wheels');
