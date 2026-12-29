@@ -56,7 +56,7 @@ export function createTemporaryGameEnvironment(
 }
 
 export async function serveTemporaryGame<States extends [unknown, ...unknown[]]>(
-    ...games: { [Index in keyof States]: TemporaryGame<States[Index]> }
+    ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }
 ) {
     const configuration = await readApiV1Configuration(createApiProcessConfigurationInput());
     const bindings = configuration.group.roomOwnedAppDataBindings;
