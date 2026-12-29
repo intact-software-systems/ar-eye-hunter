@@ -29,6 +29,7 @@ import {
     changeCourt,
     closeEvent,
     forgetExpiredOffers,
+    isCourtClaimed,
     offerCourts,
     projectPlayerOffers,
     removeCourtPlayer,
@@ -105,7 +106,12 @@ export namespace RoomEvent {
         readonly revision: number;
         readonly closesAt: number;
         readonly closed: boolean;
-        readonly courts: readonly (CourtSetup & { readonly occurrence: number; readonly accepted?:true; readonly availableSeats: number })[];
+        readonly courts: readonly (CourtSetup & {
+            readonly occurrence: number;
+            readonly accepted?: true;
+            readonly allClaimed?: true;
+            readonly availableSeats: number;
+        })[];
         readonly queue: Party | null;
         readonly proposals: readonly Proposal[];
         readonly offer: Offer | null;
@@ -152,8 +158,21 @@ export function createRoomEvent(input: {
 export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
-    const courts = event.courts.map(({ groupId, capacity, activity, occurrence, seats }) =>
-        ({ groupId, capacity, ...(activity && { activity }), occurrence, ...(event.receipts?.some(({destination})=>destination.courtId===groupId&&destination.occurrence===occurrence)&&{accepted:true as const}), availableSeats: event.closed ? 0 : capacity - seats.length }));
+    const courts = event.courts.map((court) => {
+        const { groupId, capacity, activity, occurrence, seats } = court;
+        const accepted = event.receipts?.some(({ destination }) =>
+            destination.courtId === groupId && destination.occurrence === occurrence
+        );
+        return {
+            groupId,
+            capacity,
+            ...(activity && { activity }),
+            occurrence,
+            ...(!event.closed && isCourtClaimed(court) && { allClaimed: true as const }),
+            ...(accepted && { accepted: true as const }),
+            availableSeats: event.closed ? 0 : capacity - seats.length
+        };
+    });
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { ...eveningAward(event,principalId),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
