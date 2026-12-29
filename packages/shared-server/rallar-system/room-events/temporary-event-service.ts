@@ -66,6 +66,7 @@ export namespace TemporaryEventService {
         readonly appInbox: RallarServerAppInbox;
         readonly webPush?: EventWebPush;
         readonly eventMatches?: EventMatchDependencies;
+        readonly courtDeployments?: CourtDeployments;
         readonly runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>;
         readonly roomAccess: Pick<EventRoomAccessEffects, 'prepare' | 'write'>;
         readonly nowEpochMs: () => number;
@@ -82,7 +83,9 @@ export namespace TemporaryEventService {
     }
 }
 
-interface EventTransition {
+import { CourtExchange, type CourtDeployments } from './launch/court-exchange.ts';
+export interface EventTransition {
+    readonly validBeforeEpochMs?: number;
     readonly match?: MatchedEvent | null;
     readonly guestCreation?: GuestEventCreation;
     readonly before: RuntimeStateEntryValue<RoomEvent> | null;
@@ -98,6 +101,7 @@ interface EventTransition {
 
 /** One event guard serializes party consent and court allocation. Room membership changes and wakes share its commit. */
 export class TemporaryEventService {
+    readonly exchange?: CourtExchange;
     readonly pushPublicKey: string | null;
     private readonly alertWorker: EventAlertWorker | undefined;
     readonly createGuest: RallarServerAppInbox.Operation<GuestEventCreation, TemporaryEventService.Result>;
@@ -151,6 +155,17 @@ export class TemporaryEventService {
             writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
         this.expire = this.registerExpiry();
+        if (dependencies.courtDeployments) {
+            this.exchange = new CourtExchange({
+                ...dependencies.courtDeployments,
+                appInbox: dependencies.appInbox,
+                nowEpochMs: dependencies.nowEpochMs,
+                authority: this.authority,
+                repository: this.repository,
+                commit: this.commit.bind(this),
+                decodeResult: decodeEventResult
+            });
+        }
     }
 
     private registerExpiry(): RallarServerAppInbox.Operation<RoomEventDeadline, RoomEventDeadline> {
@@ -443,7 +458,7 @@ export class TemporaryEventService {
             })
             : null;
         const committed = await this.dependencies.appInbox.commit(context, result, {
-            validBeforeEpochMs: handoff?.validBeforeEpochMs ?? null,
+            validBeforeEpochMs: handoff?.validBeforeEpochMs ?? transition.validBeforeEpochMs ?? null,
             timing: null,
             write: async (transaction) => {
                 if (handoff) {

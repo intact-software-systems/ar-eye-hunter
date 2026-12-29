@@ -30,6 +30,7 @@ it('issues an isolated player transport once and revokes the destination on rota
             partyId: 'one',
             offerRevision: 2,
             clientId,
+            issuerSessionId: 'issuer',
             digest: 'b'.repeat(64),
             expiresAtEpochMs: nowEpochMs + 10000,
             sessionId: null
@@ -55,12 +56,13 @@ it('issues an isolated player transport once and revokes the destination on rota
             throw new Error('Missing destination');
         }
         expect(current.members.find((m) => m.principalId === clientId)).toMatchObject({ role: 'member', guestLease: { courtSessionId: sessionId } });
-        expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs)).toBeTruthy();
-        expect(await f.repository.readCourtDestinationAccess(current.group, 'other', nowEpochMs)).toBeNull();
+        expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs, clientId)).toBeTruthy();
+        expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs, 'wrong')).toBeNull();
+        expect(await f.repository.readCourtDestinationAccess(current.group, 'other', nowEpochMs, clientId)).toBeNull();
         const release = { action: 'release', groupId: 'court', occurrence: 1, requeue: false } as const;
         const rotated = changeRoomEvent({ event: active, command: release, principalId, nowEpochMs });
         await commitEventChange(f, { before: active, after: rotated, command: release });
-        expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs)).toBeNull();
+        expect(await f.repository.readCourtDestinationAccess(current.group, sessionId, nowEpochMs, clientId)).toBeNull();
         expect((await f.repository.readSnapshot(room))?.group.status).toBe('archived');
     }
     finally {

@@ -22,6 +22,7 @@ export interface CourtGrant {
     readonly partyId: string;
     readonly offerRevision: number;
     readonly clientId: string;
+    readonly issuerSessionId: string;
     readonly digest: string;
     readonly expiresAtEpochMs: number;
     readonly sessionId: string | null;
@@ -59,6 +60,7 @@ function decodeGrant(value: unknown): CourtGrant {
         'partyId',
         'offerRevision',
         'clientId',
+        'issuerSessionId',
         'digest',
         'expiresAtEpochMs',
         'sessionId'
@@ -73,6 +75,7 @@ function decodeGrant(value: unknown): CourtGrant {
         partyId: assertValidRallarRouteId(g.partyId),
         offerRevision: g.offerRevision,
         clientId: assertValidRallarRouteId(g.clientId),
+        issuerSessionId: assertValidRallarRouteId(g.issuerSessionId),
         digest: g.digest,
         expiresAtEpochMs: g.expiresAtEpochMs,
         sessionId: g.sessionId === null ? null : assertValidRallarRouteId(g.sessionId)
