@@ -41,7 +41,7 @@ function visibleLines(element: Element) {
 }
 
 for (const width of [480, 568]) {
-    test('Paint keeps name, strokes and Try it available at ' + width, async ({ page }) => {
+    test('Paint keeps name, strokes and Practice available at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height: 320 });
         if (width === 568) {
             await page.route('**/*.css', async (route) => {
@@ -59,7 +59,7 @@ for (const width of [480, 568]) {
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Try it', 'Place preview']) {
+        for (const action of ['Rectangle', 'Practice', 'Place preview']) {
             await fits(button(page, action));
         }
     });
@@ -128,7 +128,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
                 'Create 3D',
                 'Build',
                 'Guide',
-                'Try it',
+                'Practice',
                 'Shape',
                 'Paint',
                 'Parts',
@@ -190,7 +190,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     for (const [width, height] of [[320, 568], [568, 320], [480, 320], [844, 390], [820, 1180]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);
-        const trial = (await button(page, 'Try it').boundingBox())!;
+        const trial = (await button(page, 'Practice').boundingBox())!;
         const side = (await button(page, 'Painted side').boundingBox())!;
         expect.soft(trial.x >= side.x + side.width || trial.y >= side.y + side.height, String(width)).toBe(true);
         for (
@@ -202,7 +202,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Focus',
                 'Create 3D',
                 'Guide',
-                'Try it',
+                'Practice',
                 'Bring to life',
                 'Place preview'
             ]

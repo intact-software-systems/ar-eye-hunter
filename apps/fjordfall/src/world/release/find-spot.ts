@@ -17,6 +17,8 @@ interface SpotSearch extends Placement {
     readonly exact?: boolean;
     readonly radius?: number;
     readonly clearAhead?: number;
+    readonly clearBehind?: number;
+    readonly preferredSpacing?: number;
     readonly skip?: readonly GroundPoint[];
 }
 
@@ -57,6 +59,7 @@ export function findSpot(
     const { clear, waterHint } = createClearanceCheck(world, surface, {
         members,
         clearAhead: search.clearAhead ?? 0,
+        clearBehind: search.clearBehind,
         depth
     });
     const height = heights[0] + lift;
@@ -69,6 +72,8 @@ export function findSpot(
     }
 
     const origin = spotSearchOrigin(pending, gridSnap);
+    let nearest: WorldObject | undefined;
+    const spacing = search.preferredSpacing ?? 0;
     for (const delta of gridSnap ? snapped : nearby) {
         if (delta.x ** 2 + delta.z ** 2 > radius ** 2) {
             break;
@@ -79,8 +84,15 @@ export function findSpot(
             continue;
         }
         if (clear({ x, z })) {
-            return { ...pending, x, z, height };
+            const candidate = { ...pending, x, z, height };
+            if (spacing === 0 || world.objects.every((home) => Math.hypot(home.x - x, home.z - z) >= spacing)) {
+                return candidate;
+            }
+            nearest ??= candidate;
         }
+    }
+    if (nearest) {
+        return nearest;
     }
     const hint = surface === 'Water' ? waterHint() : 'Try another area.';
     return 'No clear ' + surface.toLowerCase() + ' within ' + radius + ' m. ' + hint;

@@ -159,6 +159,7 @@ test('a still creation on or above a treetop suggests flight without choosing it
     await height.fill('0');
     await button(page, 'Hide tools').click();
     await checkCompactPerch(hint, 'still-on-tree');
+    await expect(hint).toContainText('Pine northwest of cabin');
     await button(page, 'Powers').click();
     await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Fly').click();

@@ -93,6 +93,8 @@
 .inspector:has(.placement-tools) .row button { flex:1; }
 .spot-tools, .spot-options { display:grid; gap:var(--tool-gap); }
 .spot-options { grid-template-columns:repeat(5,minmax(44px,1fr)); }
+.spot-options button { flex-direction:column; gap:1px; padding-block:0; }
+.spot-options button svg { width:16px; height:16px; }
 .spot-options [aria-pressed=true] { color:var(--mint); background:var(--ui-selected); border-color:var(--mint); }
 .spot-tools small { color:var(--soft); }
 .spot-tools small:empty { display:none; }

@@ -63,3 +63,25 @@ test('five consecutive creations keep their homes offline except the one explici
     expect(world.id).toBe(first.id);
     expect(world.objects).toEqual(saved.objects);
 });
+
+test('successive quick starts leave space between homes in the same world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    for (const move of ['Fly', 'Drive', 'Walk', 'Crawl']) {
+        if (move !== 'Fly') {
+            await button(page, 'Draw').click();
+        }
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', move + ' now']) {
+            await button(page, action).click();
+        }
+        await expect(page.getByRole('button', { name: /^Exit Creation/ })).toBeVisible();
+    }
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(4);
+    for (const [index, home] of world.objects.entries()) {
+        for (const other of world.objects.slice(0, index)) {
+            expect(Math.hypot(home.x - other.x, home.z - other.z)).toBeGreaterThanOrEqual(5);
+        }
+    }
+});

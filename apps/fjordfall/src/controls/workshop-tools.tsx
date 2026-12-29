@@ -1,4 +1,4 @@
-import { Hammer } from 'lucide-react';
+import { Check, Hammer, MapPin } from 'lucide-react';
 import { useContext, useMemo } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
@@ -170,11 +170,12 @@ export function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProp
             {editing
                 ? (
                     <>
+                        <button onClick={() => studio.cancelEdit()}>{room ? 'Cancel' : 'Discard edits'}</button>
+                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
                         <button className="primary" onClick={() => studio.applyChanges()}>
+                            {destination ? <MapPin aria-hidden="true" /> : <Check aria-hidden="true" />}
                             {destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes'}
                         </button>
-                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                        <button onClick={() => studio.cancelEdit()}>{room ? 'Cancel' : 'Discard edits'}</button>
                     </>
                 )
                 : <NewCreationActions audio={audio} studio={studio} item={item} buildSpot={buildSpot} />}
@@ -199,6 +200,7 @@ function NewCreationActions(
                 className="primary"
                 onClick={() => placeDraft(studio, item, buildSpot)}
             >
+                <MapPin aria-hidden="true" />
                 {placementLabel(studio, 'Place in world')}
             </button>
         </>

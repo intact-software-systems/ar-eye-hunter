@@ -1,4 +1,4 @@
-import { RotateCw } from 'lucide-react';
+import { Cloud, Hand, Mountain, RotateCw, Route, Undo2, Waves } from 'lucide-react';
 import { useState } from 'react';
 
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
@@ -6,6 +6,7 @@ import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx'
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { heightAboveTreetop, mapSurface } from '../../play/exploration-map.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
+import { cabinPineAt } from '../../terrain/archipelago-shore.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
 import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
@@ -54,25 +55,31 @@ interface SurfaceOptionsProps extends Omit<SpotToolsProps, 'aligned'> {
     readonly undo: ReturnType<typeof usePlacementUndo>;
 }
 
+const surfaceIcons = { Land: Mountain, Road: Route, Water: Waves, Air: Cloud };
+
 function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: SurfaceOptionsProps) {
     const { missingSurface } = studio.snapshot();
     const { snap, current } = spots;
     const saving = studio.savingPlacement;
     return (
         <div className="spot-options" data-solo={solo}>
-            {surfaces.map((surface) => (
-                <button
-                    key={surface}
-                    disabled={saving}
-                    aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
-                    onClick={() => {
-                        show(undefined);
-                        snap(surface);
-                    }}
-                >
-                    {surface}
-                </button>
-            ))}
+            {surfaces.map((surface) => {
+                const Icon = surfaceIcons[surface];
+                return (
+                    <button
+                        key={surface}
+                        disabled={saving}
+                        aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
+                        onClick={() => {
+                            show(undefined);
+                            snap(surface);
+                        }}
+                    >
+                        <Icon aria-hidden="true" />
+                        {surface}
+                    </button>
+                );
+            })}
             {solo && (
                 <button
                     disabled={saving}
@@ -85,7 +92,7 @@ function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: Surfac
                         show('Free');
                     }}
                 >
-                    Free
+                    <Hand aria-hidden="true" />Free
                 </button>
             )}
             <button
@@ -103,7 +110,7 @@ function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: Surfac
                         disabled={saving || !undo}
                         onClick={undo}
                     >
-                        Undo
+                        <Undo2 aria-hidden="true" />Undo
                     </button>
                 </>
             )}
@@ -162,12 +169,14 @@ export function SpotTools(props: SpotToolsProps) {
         );
     }
     let hint = panel === 'Free' ? 'Tap or drag to choose the exact spot.' : current?.message;
-    if (solo && placement === 'new') {
-        if (still && mapSurface(world, item) === 'Leaves') {
-            hint = 'Stays here. To fly, choose Powers → Fly.';
+    if (solo && placement === 'new' && mapSurface(world, item) === 'Leaves') {
+        const pine = cabinPineAt(world.terrain, item);
+        const location = pine ? pine + ' · ' : '';
+        if (still) {
+            hint = location + 'Stays here. To fly, choose Powers → Fly.';
         }
         else if (heightAboveTreetop(world, item) === 0) {
-            hint = 'Treetop · Place here, then Steer it to fly.';
+            hint = location + 'Treetop · Place here, then Steer it to fly.';
         }
     }
     return (
