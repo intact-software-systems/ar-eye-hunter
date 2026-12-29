@@ -82,3 +82,32 @@ An independent Arena account checks discovery and retries saved game
 addresses without a seat. Invited players finish both games while an
 invited screen observes. Keep traces, videos and screenshots disabled
 because invitations grant access.
+
+## Check public matches locally
+
+With Cards and Party in the same checkout, run
+`RALLAR_ARENA_PUBLIC_GAMES=1 npm --workspace rallar-arena run test:browser`.
+The suite starts the game servers and previews on loopback ports 18381,
+5381, 18282 and 5282, and Arena on 5384. It registers disposable accounts.
+Keep traces, screenshots and video off to protect credentials and invitations.
+
+For a manual preview, use `RALLAR_GAME_PUBLICATION=true` on each game's
+local API and `VITE_GAME_PUBLICATION=true` when building its preview.
+Set `ARENA_LOCAL_MATCHES=true` for both the Arena build and Vite preview
+on 127.0.0.1. Only that preview proxies the two local game APIs. Rebuild
+and restart without the flags to disable the pilot. Static deployments
+continue to show descriptions.
+
+Sign in separately for each source using an account registered with its
+server. A verified account has an authenticated session and an active
+principal in the game's workspace. No identity or age check is implied.
+Each game lists up to 24 authorized matches. Alias search filters those
+results locally. Game search never forwards an alias. Opening Watch or
+Arena TV requires the game to verify access again. Both are read-only
+broadcasts and take no room seats. Removing an invited watcher revokes
+the private invitation. To end public viewing, disable the corresponding
+broadcast, hide the listing or withdraw consent.
+
+Before hosting, establish a budget for scanning retained matches and
+rechecking authorization under concurrent load. A page of eligible
+matches can require several database batches.

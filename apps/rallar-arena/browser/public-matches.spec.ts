@@ -20,10 +20,6 @@ for (const game of ['Hearts', 'Trivia'] as const) {
         const origin = 'http://127.0.0.1:' + (hearts ? '5381' : '5282');
         const contexts = await Promise.all(Array.from({ length: 5 }, () => browser.newContext()));
         try {
-            const { players, screen } = await invitePlayers(contexts, game, origin);
-            const [host, guest] = players;
-            await host.getByRole('button', { name: hearts ? 'Deal cards' : 'Start game' }).click();
-            await expect(screen.getByText(/Arena audience/)).toHaveCount(0);
             await page.goto('/');
             const list = page.getByRole('region', { name: game + ' matches' });
             const watch = list.getByRole('link', { name: 'Watch ' + game });
@@ -31,6 +27,15 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             await signIn(list, await register(page.request, origin));
             const empty = list.getByText('No public matches.');
             await expect(empty).toBeVisible();
+            const filter = page.getByLabel('Search games');
+            await filter.fill(hearts ? 'Trivia' : 'Hearts');
+            await expect(list).toHaveCount(0);
+            await filter.clear();
+            await expect(empty).toBeVisible();
+            const { players, screen } = await invitePlayers(contexts, game, origin);
+            const [host, guest] = players;
+            await host.getByRole('button', { name: hearts ? 'Deal cards' : 'Start game' }).click();
+            await expect(screen.getByText(/Arena audience/)).toHaveCount(0);
             for (const [index, player] of players.entries()) {
                 await player.getByText(/Arena audience · Private/).click();
                 await signIn(player, await register(player.request, origin));
@@ -47,6 +52,8 @@ for (const game of ['Hearts', 'Trivia'] as const) {
                 }
             }
             await expect(empty).toBeVisible();
+            await host.route('**/publication', (route) => route.abort(), { times: 1 });
+            await expect(host.getByText('Checking Arena availability…')).toBeVisible();
             await host.getByLabel('Allow Arena TV').check();
             await host.getByText('Publish', { exact: true }).click();
             await expect(list.getByText('Watch unavailable')).toBeVisible();
@@ -85,12 +92,13 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             const pending = await holdNextRead(tv.viewer, '**/publications/*/exhibition');
             await pending.held;
             try {
-            await tv.viewer.context().setOffline(true);
-            await expect(tv.display).toHaveCount(0);
-            await host.getByLabel('Allow Arena TV').uncheck();
-            await update.click();
-            await expect(exhibition).toHaveCount(0);
-            } finally {
+                await tv.viewer.context().setOffline(true);
+                await expect(tv.display).toHaveCount(0);
+                await host.getByLabel('Allow Arena TV').uncheck();
+                await update.click();
+                await expect(exhibition).toHaveCount(0);
+            }
+            finally {
                 pending.release();
                 await tv.viewer.context().setOffline(false);
             }

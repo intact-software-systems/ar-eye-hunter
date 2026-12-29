@@ -1,4 +1,3 @@
-import { holdNextRead } from './pending-read.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -6,6 +5,7 @@ import { becomeFriends } from '../../../tests/playwright/party-play-journey.ts';
 import { signInRoomPlayer } from '../../../tests/playwright/room-player-journey.ts';
 
 import { openArena } from './open-arena.ts';
+import { holdNextRead } from './pending-read.ts';
 import {
     checkPrivateDiscovery,
     checkSavedGames,
@@ -89,7 +89,7 @@ test('a party member withdraws their alias while the independent bracket stays p
         await offers.getByRole('button', { name: 'Refresh parties' }).click();
         expect(isDeepStrictEqual(await anonymous, anonymousParty)).toBe(true);
         // Keep the previous public response in flight while the leader revokes the offer.
-        const pending = await holdNextRead(page,'**/offers');
+        const pending = await holdNextRead(page, '**/offers');
         await offers.getByRole('button', { name: 'Refresh parties' }).click();
         await pending.held;
         try {

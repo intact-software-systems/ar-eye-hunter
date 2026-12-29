@@ -203,7 +203,7 @@ at the game boundary. Arena must not infer access by counting players or
 treat a spare player seat as a spectator place. An ordinary directory entry is
 insufficient for Arena publication. A listed room, an active tournament and
 permission to broadcast are three separate facts. Require an explicitly
-permitted spectator destination before offering Watch. Open the game's own
+permitted spectator destination before offering Watch. For room spectators, open the game's own
 view through [room entry](../../packages/shared-web/browser/rooms/entry/rallar-room-entry.ts).
 If direct Watch is unavailable, offer an authorized tournament preview or
 the game landing page. Do not invent a match URL.
@@ -239,8 +239,16 @@ alias and then the listing. Verify search and previews clear while the
 bracket remains. Identical tournament IDs in two scopes remain distinct.
 One offline source cannot hide another source's results.
 
+In the local pilot, Watch and Arena TV are independently authorized
+broadcasts of the owning game's redacted view. Neither grants room
+membership or uses private spectator capacity. A private invitation
+cannot authorize a broadcast. Each player needs a distinct authenticated
+account with an active scoped principal and must consent for this match.
+Only the host may publish after everyone agrees. Aliases are optional.
+Private play remains anonymous and Game Night courts stay private.
+
 For a separate public Hearts session, test listing with Watch disabled,
-then explicit spectator admission through Cards. Check that discovery
+then explicitly authorize read-only viewing through Cards. Check that discovery
 creates no seat or membership. Repeat when Trivia is available. A public group
 offer must reveal no private quiz, even through counts or previews.
 Keep four-player Hearts and six-player Trivia out of tournament registration.
