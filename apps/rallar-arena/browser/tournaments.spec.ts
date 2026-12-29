@@ -6,16 +6,7 @@ import {
     startTournamentMatch,
     tournamentMatch
 } from '../../../tests/playwright/tournament-journey.ts';
-
-async function openArena(page: Page) {
-    const { username, password } = await registerHunter(page, 'relic', 5);
-    await page.goto('http://127.0.0.1:5384');
-    await page.getByRole('button', { name: 'Browse tournaments' }).click();
-    await page.getByLabel('Username').fill(username);
-    await page.getByLabel('Password').fill(password);
-    await page.getByRole('button', { name: 'Sign in to Relic Hunters' }).click();
-    await expect(page.getByText(/No published tournaments/)).toBeVisible({ timeout: 30000 });
-}
+import { openArena } from './open-arena.ts';
 
 test('a published Relic bracket is readable without registration and vanishes on withdrawal', async ({ browser, page }) => {
     test.setTimeout(180000);

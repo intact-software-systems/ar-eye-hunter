@@ -3,9 +3,13 @@ import eye from '../ar-eye-hunter-v1/playwright.config.ts';
 import relic from '../relic-hunters-v1/playwright.full-stack.config.ts';
 
 const live = process.env.RELIC_HUNTERS_FULL_STACK === '1';
+const offers = live && process.env.RALLAR_TEST_PARTY_OFFERS === 'true';
 const servers = live && Array.isArray(relic.webServer)
     ? relic.webServer.map((server) => ({
         ...server,
+        env: offers
+            ? { ...server.env, VITE_TEST_PARTY_OFFERS: 'true', RALLAR_STATE_STRICT_READ_AUTH: 'true' }
+            : server.env,
         command: server.command.replace('CORS_ORIGINS=', 'CORS_ORIGINS=http://127.0.0.1:5384,'),
         cwd: '../relic-hunters-v1'
     }))
@@ -36,7 +40,12 @@ export default defineConfig({
             command: 'npm run build && vite preview --host 127.0.0.1 --port 5384 --strictPort',
             url: baseURL,
             timeout: 120000,
-            env: { ARENA_UNAVAILABLE_APPS: '', ARENA_LOCAL_RELIC: String(live), ARENA_LOCAL_EYE: String(dual) }
+            env: {
+                VITE_TEST_PARTY_OFFERS: String(offers),
+                ARENA_UNAVAILABLE_APPS: '',
+                ARENA_LOCAL_RELIC: String(live),
+                ARENA_LOCAL_EYE: String(dual)
+            }
         },
         ...(live ? [] : [{
             command:
@@ -50,18 +59,18 @@ export default defineConfig({
     projects: live
         ? [{
             name: dual ? 'independent sources' : 'relic',
-            testMatch: dual ? /sources.spec.ts/ : /tournaments.spec.ts/,
+            testMatch: dual ? /sources.spec.ts/ : offers ? /offers.spec.ts/ : /tournaments.spec.ts/,
             use: { baseURL: 'http://127.0.0.1:5175' }
         }]
         : [
             {
                 name: 'keyboard',
-                testIgnore: /(tournaments|sources).spec.ts/,
+                testIgnore: /(tournaments|sources|offers).spec.ts/,
                 use: { viewport: { width: 1366, height: 800 } }
             },
             {
                 name: 'touch',
-                testIgnore: /(tournaments|sources).spec.ts/,
+                testIgnore: /(tournaments|sources|offers).spec.ts/,
                 use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }
             }
         ]

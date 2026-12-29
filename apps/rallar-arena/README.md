@@ -42,7 +42,7 @@ Only explicitly listed tournaments qualify. The showcase includes the
 title, bracket slots, schedules, match status and accepted decision reasons.
 It excludes player identities and room details. Unlisted links remain
 shareable under the game's rules. They do not make a tournament private.
-There is no private-link or public player-alias source in this integration.
+Tournament discovery supplies neither private links nor player aliases.
 
 Run `RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
 with Bun, Chromium and ports 5175, 5384 and 8090 free for the local
@@ -58,3 +58,17 @@ the game, which controls its own session and admission.
 Run `RALLAR_ARENA_FULL_STACK=1 RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
 with port 8080 also free to exercise both game APIs. This test verifies
 independent accounts, same-ID brackets, outage recovery and withdrawal.
+
+## Test party discovery locally
+
+Run `RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
+on the same ports. This opts the development server into strict state reads
+and enables party controls in the local Relic Hunters and Arena clients.
+The production profiles reject this setting.
+
+The leader can publish availability to signed-in players in the same
+workspace. A member can then choose a public alias or stay anonymous.
+Arena filters the first page of up to 24 published candidates by eligible
+aliases. It receives no roster, join link or game details. Changing the roster
+or leader clears the offer and its aliases. Publishing again starts with
+everyone anonymous. Game invitations and tournament publication are separate.
