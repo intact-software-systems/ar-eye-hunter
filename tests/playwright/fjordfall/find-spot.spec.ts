@@ -160,12 +160,12 @@ test('check the proposed swimming home against the rock before placing', async (
     const suggestion = button(page, 'Closer to Big rock by the shell');
     await expect(suggestion).toBeInViewport({ ratio: .99, timeout: 2500 });
     await suggestion.click();
-    await expect(page.getByText('Home · 7 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
+    await expect(page.getByText('Home · 6.8 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
     const next = button(page, 'Next water spot');
     await next.click();
     await button(page, 'Undo adjustment').click();
     await suggestion.click();
-    await expect(page.getByText('No closer spot. Home · 7 m from Big rock by the shell')).toBeVisible();
+    await expect(page.getByText('No closer spot. Home · 6.8 m from Big rock by the shell')).toBeVisible();
     await expect(next).toBeVisible();
     await button(page, 'Undo adjustment').click();
     await expect(page.getByText('Home · 10.1 m from Big rock by the shell')).toBeVisible();

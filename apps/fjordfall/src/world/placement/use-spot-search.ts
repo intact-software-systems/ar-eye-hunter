@@ -46,7 +46,7 @@ function searchSurface(studio: Studio, { item, surface, height, skip, closer }: 
     if (closer) {
         // A better home may be inside the usual two-metre spacing between suggestions.
         const pending = { ...item, x: closer.x, z: closer.z };
-        return findSpot(world, { pending, gridSnap: studio.gridSnap }, 'Water');
+        return findSpot(world, { pending, gridSnap: studio.gridSnap, refineWaterHome: true }, 'Water');
     }
     const pending = height === undefined ? item : { ...item, height };
     const search = { pending, companions, gridSnap: studio.gridSnap, skip };
