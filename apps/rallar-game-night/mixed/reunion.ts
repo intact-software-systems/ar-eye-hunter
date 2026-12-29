@@ -51,10 +51,12 @@ export async function playReunion(players: readonly Page[], tv: Page, totals: Ma
     const oldRoom = first.url();
     await first.getByRole('radio', { name: 'B Octopus' }).click();
     await first.getByText('Confirm answer').click();
-    await expect(first.getByText(/Answer received/)).toBeVisible();
+    await expect(first.getByText('Answer received · B Octopus', { exact: true })).toBeVisible();
     await first.reload();
-    await expect(first.getByText(/Answer received/)).toBeVisible();
-    await expect(peer.getByText(/Answer received/)).toHaveCount(0);
+    // The server can close the question while the player reloads.
+    const savedAnswer = /^(Answer received|Your answer) · B Octopus$/;
+    await expect(first.getByText(savedAnswer)).toBeVisible();
+    await expect(peer.getByText(/^(Answer received|Your answer) ·/)).toHaveCount(0);
     for (let question = 1; question <= 5; question++) {
         await expect(first.getByText('Question ' + question + ' of 5')).toBeVisible();
         await expect(first.getByRole('heading', { name: 'Standings' })).toBeVisible();
