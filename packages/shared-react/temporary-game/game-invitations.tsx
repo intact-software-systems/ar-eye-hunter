@@ -9,7 +9,7 @@ import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-link.ts';
 
 const privacy = 'Private · Hidden from discovery. Public listing is unavailable for guest games.';
-const playerAccess = 'Anyone with this link can preview the game name and open seats, then join if a seat is free.';
+const playerAccess = 'Anyone with this link can preview the room name and open seats, then request entry.';
 const watcherAccess = 'Anyone with this link can take the one read-only spot if it’s free.';
 
 export function InvitationPreview({ invitation }: { readonly invitation: TemporaryGameLink; }) {
@@ -63,10 +63,11 @@ export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; })
                 ? <p>{privacy}</p>
                 : <p>{deadline === 'at-or-after' ? 'Invitations expired.' : 'Checking invitations…'}</p>}
             {available && invitationSecret && (
-                <details>
-                    <summary>Invite players</summary>
-                    <GameInvitation roomRef={roomRef} kind="join" secret={invitationSecret} />
-                </details>
+                <GameInvitation
+                    roomRef={roomRef}
+                    kind="join"
+                    secret={invitationSecret}
+                />
             )}
             {watchSecret && (
                 <details>
@@ -116,7 +117,7 @@ function WatcherRemoval({ roomRef, onRemoved }: WatcherRemovalProps) {
 function GameInvitation(invitation: TemporaryGameLink) {
     const url = toTemporaryGameLink(location.href, invitation.roomRef, invitation);
     const watch = invitation.kind === 'watch';
-    return (
+    const content = (
         <>
             <p>{watch ? watcherAccess : playerAccess}</p>
             <img
@@ -130,5 +131,11 @@ function GameInvitation(invitation: TemporaryGameLink) {
                 <input readOnly value={url} onFocus={(event) => event.target.select()} />
             </label>
         </>
+    );
+    return watch ? content : (
+        <details>
+            <summary>Invite players</summary>
+            {content}
+        </details>
     );
 }

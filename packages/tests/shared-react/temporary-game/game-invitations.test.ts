@@ -26,7 +26,7 @@ it('explains discovery and the two different audiences before showing links or a
     for (const kind of ['join', 'watch'] as const) {
         const invitation = { kind, roomRef, secret: kind === 'join' ? seat.invitationSecret : seat.watchSecret };
         const preview = renderToStaticMarkup(createElement(InvitationPreview, { invitation }));
-        const audience = kind === 'join' ? /anyone.*link.*name.*open seats.*join/i : /anyone.*link.*one read-only/i;
+        const audience = kind === 'join' ? /anyone.*link.*name.*open seats.*request entry/i : /anyone.*link.*one read-only/i;
         expect(preview).toMatch(/private.*discovery/i);
         expect(preview).toMatch(audience);
         const sharing = host.querySelector('input[value*="' + kind + '="]')?.closest('details');
