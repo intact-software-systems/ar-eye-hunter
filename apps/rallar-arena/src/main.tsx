@@ -93,7 +93,7 @@ function Arena() {
             </section>
             {LiveGames && (
                 <Suspense fallback={<p role="status">Opening match listings…</p>}>
-                    <LiveGames games={games} />
+                    <LiveGames games={__GAMES__} visibleGames={games} />
                 </Suspense>
             )}
             {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}

@@ -12,31 +12,35 @@ const localGames = new Map([
     ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
 ]);
 
-export default function LiveGames({ games }: { readonly games: readonly PublicGame[]; }) {
+export default function LiveGames(
+    { games, visibleGames }: { readonly games: readonly PublicGame[]; readonly visibleGames: readonly PublicGame[]; }
+) {
     return games.map(({ gameKey, title }) => {
         const game = localGames.get(gameKey);
         if (!game) {
             return null;
         }
         const { origin, ...scope } = game;
+        const visible = visibleGames.some((entry) => entry.gameKey === gameKey);
         const baseUrl = '/' + scope.applicationId;
         return (
-            <section key={gameKey} className="tournaments" aria-label={title + ' matches'}>
+            <section hidden={!visible} key={gameKey} className="tournaments" aria-label={title + ' matches'}>
                 <h2>Live {title}</h2>
                 <p>
                     Sign in to the default {title}{' '}
                     workspace to see matches shared by every player. The game checks your access again when you open it.
                 </p>
                 <AccountSignIn baseUrl={baseUrl} scope={scope}>
-                    {(session) => (
-                        <MatchList
-                            title={title}
-                            origin={origin}
-                            session={session}
-                            baseUrl={baseUrl}
-                            path={gamePublicationPath(scope) + '/publications'}
-                        />
-                    )}
+                    {(session) =>
+                        visible && (
+                            <MatchList
+                                title={title}
+                                origin={origin}
+                                session={session}
+                                baseUrl={baseUrl}
+                                path={gamePublicationPath(scope) + '/publications'}
+                            />
+                        )}
                 </AccountSignIn>
             </section>
         );
