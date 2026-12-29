@@ -1951,3 +1951,10 @@ fault that was only read before building its repair.
   advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3). [run: TN3]
 - Relic Hunters' "Host a weekly series" offers up to 64 seats per date, while its other rooms take 4 players
   (`relic-room-entry.tsx`). AR Eye Hunter's form stops at the arena's 16 (D1465). [read in code, not run]
+- AR Eye Hunter: free the place of a player who has been away from an arena for a set time. The maintainer kept the place
+  for now (D1465). The platform's `roomLobby`, set when the arena is created, does it: with windows of 5 s a player who
+  returned in time kept the place, and 20 s after the disconnect a new player got in. To repair first: an account holds
+  one such place in the game at a time, and "Leave arena" does not give up the host's. So a host who had left one such
+  arena was refused both a new one and another player's ("Release the existing lobby seat before joining another
+  lobby."). A player who had only closed the page was refused a second one until they left the first. Not tried: the
+  AR Eye page, how long the host's refusal lasts, and whether the seat's `release` operation ends it. [run: D1465]
