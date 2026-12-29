@@ -46,14 +46,16 @@ test('a published Relic bracket is readable without registration and vanishes on
     await page.context().setOffline(false);
     await expect(bracket).toBeVisible({ timeout: 30000 });
     await bracket.getByRole('link').click();
-    await expect(page.getByRole('article',{name:'Tournament bracket',exact:true})).toContainText(title);
-    await expect(page.getByText('Watching',{exact:true})).toHaveCount(0);
+    await expect(page.getByRole('article', { name: 'Tournament bracket', exact: true })).toContainText(title);
+    await expect(page.getByText('Watching', { exact: true })).toHaveCount(0);
     await host.getByRole('button', { name: 'Unlist tournament' }).click();
-    await expect(host.getByText('Unlisted · available through its share link',{exact:true})).toBeVisible();
+    await expect(host.getByText('Unlisted · available through its share link', { exact: true })).toBeVisible();
     await page.goBack();
     await expect(bracket).toHaveCount(0);
-    const browse=page.getByRole('button',{name:'Browse tournaments'});
-    if(await browse.isVisible()) await browse.click();
+    const browse = page.getByRole('button', { name: 'Browse tournaments' });
+    if (await browse.isVisible()) {
+        await browse.click();
+    }
     await expect(page.getByText(/No published tournaments/)).toBeVisible({ timeout: 30000 });
     await expect(bracket).toHaveCount(0);
     await page.getByRole('button', { name: 'Sign out' }).click();
