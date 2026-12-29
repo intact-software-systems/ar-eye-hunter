@@ -29,7 +29,6 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | App                     | Worker             | Production API                      |
 | ----------------------- | ------------------ | ----------------------------------- |
 | `apps/ar-eye-hunter-v1` | `ar-eye-hunter`    | `https://api.rallar.intactss.com`   |
-| `apps/rallar-game-night` | `rallar-game-night` | `GAME_NIGHT_API_TARGET` (opt-in) |
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
