@@ -94,21 +94,21 @@ function decodeTournamentCatalogEntry(value: unknown, view: TournamentCatalogVie
         ['registration', 'active', 'complete', 'cancelled'],
         'Tournament catalogue status'
     );
-    return {
+    const common = {
         ref: decodeTournamentRef(entry.ref),
         title: decodeTournamentTitle(entry.title),
-        ...(view === 'showcase' ? { matches: decodeMatches(entry.matches, status) } : decodeParticipants(entry)),
         status,
         nextScheduledAtEpochMs: entry.nextScheduledAtEpochMs
     };
-}
-
-function decodeParticipants(entry: Record<string, unknown>) {
+    if (view === 'showcase') {
+        return { ...common, matches: decodeMatches(entry.matches, status) };
+    }
     requireEpoch(entry.activeEntrantCount, 'Tournament active entrant count');
     if (entry.activeEntrantCount > 4) {
         throw new TypeError('Tournament active entrant count exceeds capacity');
     }
     return {
+        ...common,
         organizerPrincipalId: assertValidRallarRouteId(entry.organizerPrincipalId),
         activeEntrantCount: entry.activeEntrantCount
     };

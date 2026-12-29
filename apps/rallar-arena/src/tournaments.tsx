@@ -60,7 +60,7 @@ export default function Tournaments(props: TournamentsProps) {
                 password: String(form.get('password'))
             });
             await rallar.start(start);
-            await owner.refresh();
+            await owner.start();
         }
         catch {
             setError('Could not open the catalogue. Check your account and connection.');
