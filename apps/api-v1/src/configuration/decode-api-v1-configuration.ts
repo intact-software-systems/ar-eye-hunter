@@ -133,6 +133,16 @@ export function decodeApiV1Configuration(
         profileName: configuration.profile.name,
         productionHardening: configuration.profile.productionHardening
     });
+    if (
+        configuration.parties.testOffers &&
+        (configuration.profile.name !== 'dev' || !configuration.stateApi.strictReadAuthorization)
+    ) {
+        decoder.invariant(
+            'parties.testOffers',
+            'unsafe-party-offers',
+            'Test party offers require the dev profile and strict state reads.'
+        );
+    }
     decoder.throwIfIssues();
     return configuration;
 }
@@ -783,6 +793,7 @@ function decodeFriends(decoder: ApiV1ConfigurationValueDecoder): ApiV1FriendsCon
 
 function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesConfiguration {
     return {
+        testOffers: decoder.boolean('parties.testOffers'),
         maxInvitations: decoder.integer('parties.maxInvitations', 1, 256),
         invitationLifetimeMs: decoder.integer('parties.invitationLifetimeMs', 1000, 86400000),
         rateLimit: {

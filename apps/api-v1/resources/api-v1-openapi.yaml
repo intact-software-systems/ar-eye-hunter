@@ -82,6 +82,70 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/parties/apps/{applicationId}/workspaces/{workspaceId}/offers:
+    get:
+      tags: [Parties]
+      summary: Read up to 24 current party offers as an active account in this scope
+      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Account-specific result. No join or watch authorization.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartyOffers'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          description: Party offers disabled.
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/parties/apps/{applicationId}/workspaces/{workspaceId}/offer-settings:
+    get:
+      tags: [Parties]
+      summary: Read your own party publication and alias settings
+      description: Available only on dev deployments with strict state reads and parties.testOffers enabled.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Account-specific result. No join or watch authorization.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartyOfferSettingsResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          description: Party offers disabled.
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/parties/apps/{applicationId}/workspaces/{workspaceId}/requests/{requestId}:
     post:
       tags:
@@ -92,7 +156,8 @@ paths:
         expectedRosterRevision; other actions require the observed roster revision. Invitations require mutual
         friendship. Capacity follows the game matchmaking policy. Roster changes cancel pending matchmaking
         cohorts atomically. Party leadership never grants game authority; leaving a party preserves room
-        membership.
+        membership. Offer actions require explicit dev deployment opt-in and the current party revision.
+        Only leaders publish or hide. Each member can set or withdraw their own alias.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -6523,6 +6588,48 @@ components:
           items:
             $ref: '#/components/schemas/PartyReceivedInvitation'
           description: Only invitations addressed to this authenticated account; invited party rosters are never included.
+    PartyOfferAlias:
+      type: string
+      enum: [Badger, Bear, Crane, Deer, Dolphin, Eagle, Falcon, Fox, Heron, Koala, Lynx, Otter, Owl, Panda, Seal, Wolf]
+    PartyOffers:
+      type: object
+      additionalProperties: false
+      required: [offers]
+      properties:
+        offers:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, availability, aliases]
+            properties:
+              label: { const: Party }
+              availability: { enum: [open, full] }
+              aliases:
+                type: array
+                maxItems: 16
+                items: { $ref: '#/components/schemas/PartyOfferAlias' }
+    PartyOfferSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [settings]
+      properties:
+        settings:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [ref, rosterRevision, expectedPartyRevision, published, alias]
+              properties:
+                ref: { $ref: '#/components/schemas/PartyRef' }
+                rosterRevision: { type: integer, minimum: 0 }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+                published: { type: boolean }
+                alias:
+                  oneOf:
+                    - type: 'null'
+                    - { $ref: '#/components/schemas/PartyOfferAlias' }
     PartyRequest:
       type: object
       additionalProperties: false
@@ -6597,6 +6704,22 @@ components:
                 principalId:
                   type: string
                   minLength: 1
+            - type: object
+              additionalProperties: false
+              required: [action, expectedPartyRevision]
+              properties:
+                action: { enum: [publish-offer, hide-offer] }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+            - type: object
+              additionalProperties: false
+              required: [action, expectedPartyRevision, alias]
+              properties:
+                action: { const: set-offer-alias }
+                expectedPartyRevision: { type: integer, minimum: 0 }
+                alias:
+                  oneOf:
+                    - type: 'null'
+                    - { $ref: '#/components/schemas/PartyOfferAlias' }
       allOf:
         - if:
             properties:

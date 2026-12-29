@@ -5,14 +5,16 @@ import {
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
-import { assertValidRallarRouteId } from '../rallar-validation.ts';
-import { decodePartyInvitationId } from './party.ts';
+import { partyOfferAliases, type PartyOfferIntent } from './party-offer.ts';
+import { decodePartyInvitationId, decodePartyRef } from './party.ts';
 import type { PartyPolicy, PartyRef, PartyRefusal, PartyRosterIntent } from './party.ts';
+
+export { decodePartyRef } from './party.ts';
 
 export interface PartyRequest {
     readonly ref: PartyRef;
     readonly expectedRosterRevision: number | null;
-    readonly intent: PartyRosterIntent;
+    readonly intent: PartyRosterIntent | PartyOfferIntent;
 }
 
 export interface PartyMutationResult {
@@ -23,20 +25,10 @@ export interface PartyMutationResult {
     readonly code: PartyRefusal | null;
 }
 
-export function decodePartyRef(value: unknown): PartyRef {
-    const ref = requireRecord(value, 'Party reference');
-    requireExactKeys(ref, ['applicationId', 'workspaceId', 'partyId'], 'Party reference');
-    return {
-        applicationId: assertValidRallarRouteId(ref.applicationId),
-        workspaceId: assertValidRallarRouteId(ref.workspaceId),
-        partyId: assertValidRallarRouteId(ref.partyId)
-    };
-}
-
 export function decodePartyRequest(value: unknown): PartyRequest {
     const request = requireRecord(value, 'Party request');
     requireExactKeys(request, ['ref', 'expectedRosterRevision', 'intent'], 'Party request');
-    const intent = decodePartyRosterIntent(request.intent);
+    const intent = decodePartyIntent(request.intent);
     const ref = decodePartyRef(request.ref);
     const independent = intent.action === 'create' || intent.action === 'accept' || intent.action === 'decline';
     const expectedRosterRevision = request.expectedRosterRevision;
@@ -49,7 +41,7 @@ export function decodePartyRequest(value: unknown): PartyRequest {
     return { ref, expectedRosterRevision, intent };
 }
 
-function decodePartyRosterIntent(value: unknown): PartyRosterIntent {
+function decodePartyIntent(value: unknown): PartyRequest['intent'] {
     const intent = requireRecord(value, 'Party intent');
     const action = requireOneOf(intent.action, [
         'create',
@@ -60,9 +52,25 @@ function decodePartyRosterIntent(value: unknown): PartyRosterIntent {
         'accept',
         'decline',
         'revoke',
+        'publish-offer',
+        'hide-offer',
+        'set-offer-alias',
         'transfer'
     ], 'Party action');
     switch (action) {
+        case 'publish-offer':
+        case 'hide-offer':
+            requireExactKeys(intent, ['action', 'expectedPartyRevision'], 'Party offer');
+            requireEpoch(intent.expectedPartyRevision, 'Party revision');
+            return { action, expectedPartyRevision: intent.expectedPartyRevision };
+        case 'set-offer-alias':
+            requireExactKeys(intent, ['action', 'expectedPartyRevision', 'alias'], 'Party offer alias');
+            requireEpoch(intent.expectedPartyRevision, 'Party revision');
+            return {
+                action,
+                expectedPartyRevision: intent.expectedPartyRevision,
+                alias: intent.alias === null ? null : requireOneOf(intent.alias, partyOfferAliases, 'Public alias')
+            };
         case 'invite':
             requireExactKeys(intent, ['action', 'principalId', 'invitationId'], 'Party invitation');
             requireString(intent.principalId, 'Party invitation recipient');

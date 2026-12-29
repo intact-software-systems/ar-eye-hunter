@@ -89,7 +89,13 @@ export class PartyServiceFixture {
             clients: this.clients,
             nowEpochMs: () => this.clock.now,
             timing: (event) => this.timing.push(event)
-        }, { serviceId: 'party-test', defaultPolicy: { ...policy, maxMembers: this.players }, policiesByApplication: {}, finishedRetentionMs: 60000 });
+        }, {
+            offersEnabled: true,
+            serviceId: 'party-test',
+            defaultPolicy: { ...policy, maxMembers: this.players },
+            policiesByApplication: {},
+            finishedRetentionMs: 60000
+        });
     }
 
     createMatchmakingService(appInbox: RallarServerAppInbox): MatchmakingService {

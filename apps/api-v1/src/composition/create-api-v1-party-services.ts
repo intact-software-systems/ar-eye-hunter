@@ -1,6 +1,7 @@
 import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { PartyOfferReader } from '@shared-server/rallar-system/parties/party-offer-reader.ts';
 import { PartyReader } from '@shared-server/rallar-system/parties/party-reader.ts';
 import { PartyService } from '@shared-server/rallar-system/parties/party-service.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
@@ -32,6 +33,14 @@ export function createApiV1PartyServices(
         Object.entries(configuration.matchmaking.policiesByApplication)
             .map(([applicationId, policy]) => [applicationId, { ...invitationPolicy, maxMembers: policy.players }])
     );
+    const offersEnabled = configuration.profile.name === 'dev' && configuration.parties.testOffers &&
+        configuration.stateApi.strictReadAuthorization;
+    const capacity = {
+        defaultMaxMembers: defaultPolicy.maxMembers,
+        maxMembersByApplication: Object.fromEntries(
+            Object.entries(policiesByApplication).map(([applicationId, policy]) => [applicationId, policy.maxMembers])
+        )
+    };
     const service = new PartyService({
         appInbox: runtime.appInbox,
         parties,
@@ -42,6 +51,7 @@ export function createApiV1PartyServices(
         nowEpochMs,
         timing: input.timing
     }, {
+        offersEnabled,
         serviceId: runtime.wsQBoxServerService.name,
         defaultPolicy,
         policiesByApplication,
@@ -49,14 +59,8 @@ export function createApiV1PartyServices(
     });
     return {
         mutation: service.mutate,
-        reader: new PartyReader({ parties, clients: runtime.clientsRepository, nowEpochMs }, {
-            defaultMaxMembers: defaultPolicy.maxMembers,
-            maxMembersByApplication: Object.fromEntries(
-                Object.entries(policiesByApplication).map((
-                    [applicationId, policy]
-                ) => [applicationId, policy.maxMembers])
-            )
-        }),
+        offers: offersEnabled ? new PartyOfferReader(runtimeStateRepository, parties, capacity) : null,
+        reader: new PartyReader({ parties, clients: runtime.clientsRepository, nowEpochMs }, capacity),
         mutationQuota: new RateLimiterPolicy(
             configuration.parties.rateLimit.windowMs,
             configuration.parties.rateLimit.requests
