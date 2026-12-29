@@ -102,8 +102,11 @@ interface Observation<State> {
     readonly deadline: number;
 }
 
-interface Transition {
+interface Transition extends TransitionWrite {
     readonly receipt: Receipt;
+}
+
+interface TransitionWrite {
     readonly signals: readonly AppOutboxInsert[];
     readonly save: RoomOwnedAppData.Write | null;
 }
@@ -142,20 +145,15 @@ export class TemporaryGameService<State> {
     private async closeDeadline(deadline: TemporaryGameDeadline, context: AppInboxMessageContext<boolean>) {
         const { applicationId, workspaceId } = this.game.binding;
         const read = await this.readGame({ applicationId, workspaceId, groupId: deadline.groupId }, undefined);
-        const save = computeClosure(this.game, deadline, read);
-        const issues = validateComputedProjection(computeClosure(this.game, deadline, read), save, 'closure');
+        const computed = computeClosure(this.game, deadline, read);
+        const issues = validateComputedProjection(computeClosure(this.game, deadline, read), computed, 'closure');
         if (issues.length) {
             throw issues[0].cause;
         }
-        return this.dependencies.appInbox.commit(context, !!save, {
+        return this.dependencies.appInbox.commit(context, !!computed.save, {
             validBeforeEpochMs: read?.deadline ?? null,
             timing: null,
-            write: async (transaction) => {
-                if (read && save) {
-                    await writeObservedGroupAuthority(transaction, read.guard);
-                    await writeRoomOwnedAppData(transaction, save);
-                }
-            }
+            write: (transaction) => writeTransition(transaction, read?.guard, computed)
         });
     }
 
@@ -327,7 +325,11 @@ function computeTransition<State>(
     return { receipt: { requestId, revision: turn.revision + 1, error: null }, save, signals };
 }
 
-async function writeTransition(transaction: PSqlSql, guard: ObservedGroupAuthority | undefined, computed: Transition) {
+async function writeTransition(
+    transaction: PSqlSql,
+    guard: ObservedGroupAuthority | undefined,
+    computed: TransitionWrite
+) {
     if (guard && computed.save) {
         await writeObservedGroupAuthority(transaction, guard);
         await writeRoomOwnedAppData(transaction, computed.save);
@@ -377,24 +379,25 @@ function computeClosure<State>(
     game: TemporaryGame<State>,
     deadline: TemporaryGameDeadline,
     read: Observation<State> | undefined
-) {
+): TransitionWrite {
     if (!read?.turn.state || !game.clock) {
-        return null;
+        return { save: null, signals: [] };
     }
     const current = game.clock.deadline(read.turn.state);
     if (
         !current || current.occurrence !== deadline.occurrence || current.groupId !== deadline.groupId ||
         current.due !== deadline.due
     ) {
-        return null;
+        return { save: null, signals: [] };
     }
     if (read.turn.now < deadline.due) {
         throw new Error('Game deadline not yet due');
     }
-    return computeRoomOwnedAppDataSave({
+    const save = computeRoomOwnedAppDataSave({
         read: read.save,
         value: encodeJsonWireValue(game.clock.close(read.turn.state)),
         schemaVersion: 1,
         expireAtTimestamp: read.turn.snapshot.group.expiresAtEpochMs!
     });
+    return { save, signals: [] };
 }
