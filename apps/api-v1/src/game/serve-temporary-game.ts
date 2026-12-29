@@ -62,6 +62,7 @@ export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
     const rallar = await createDefaultRallarServer({ configuration, databaseLifecycle });
     const service = new TemporaryGameService(game, {
         groups: rallar.runtime.groupsRepository,
+        outbox:rallar.runtime.outboxQueueReader,
         appInbox: rallar.appInbox,
         data: new RoomOwnedAppData(new PSqlAppDataRepository(databaseLifecycle.database), bindings),
         now: Date.now

@@ -1,3 +1,7 @@
+import type {OutboxQueueReader} from '@shared/services/outbox-queue-reader.ts';
+import type {GroupRef} from '@shared/api/group-types.ts';
+import {writeAppOutboxInserts,type AppOutboxInsert} from '../rallar-system/app-outbox/app-outbox-insert.ts';
+import {registerTemporaryGameDeadline,computeTemporaryGameDeadline,type TemporaryGameDeadline} from './temporary-game-deadline.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     requireEpoch,
@@ -53,10 +57,15 @@ export interface TemporaryGame<State> {
         facts: JsonWireValue
     ) => Either<string, State>;
     readonly view: (turn: TemporaryGameTurn<State>) => object;
+    readonly clock?:{
+        readonly deadline:(state:State)=>TemporaryGameDeadline|null;
+        readonly close:(state:State)=>State;
+    };
     readonly acceptConcurrent?: (action: JsonWireValue) => boolean;
 }
 
 interface Dependencies {
+ readonly outbox:OutboxQueueReader;
     readonly data: RoomOwnedAppData;
     readonly groups: Pick<
         GroupStateRepository,
@@ -91,6 +100,7 @@ interface Observation<State> {
 
 interface Transition {
     readonly receipt: Receipt;
+ readonly signals:readonly AppOutboxInsert[];
     readonly save: RoomOwnedAppData.Write | null;
 }
 
@@ -116,10 +126,31 @@ export class TemporaryGameService<State> {
             decodeResult: decodeReceipt,
             writeQueuedCommand: (command, context) => this.applyTurn(command, context)
         });
+        if(game.clock){
+            registerTemporaryGameDeadline({...dependencies,applicationId:game.binding.applicationId,
+                close:(deadline,context)=>this.closeQuestion(deadline,context)});
+        }
+    }
+
+    private async closeQuestion(deadline:TemporaryGameDeadline,context:AppInboxMessageContext<boolean>){
+        const {applicationId,workspaceId}=this.game.binding;
+        const read=await this.readGame({applicationId,workspaceId,groupId:deadline.groupId},undefined);
+        const save=computeClosure(this.game,deadline,read);
+        const issues=validateComputedProjection(computeClosure(this.game,deadline,read),save,'closure');
+        if(issues.length){throw issues[0].cause;}
+        return this.dependencies.appInbox.commit(context,!!save,{
+            validBeforeEpochMs:read?.deadline??null,timing:null,
+            write:async transaction=>{
+                if(read && save){
+                    await writeObservedGroupAuthority(transaction,read.guard);
+                    await writeRoomOwnedAppData(transaction,save);
+                }
+            }
+        });
     }
 
     async readView(guest: RoomGuestRequest) {
-        const observation = await this.readGame(guest);
+        const observation = await this.readGame(guest.roomRef,guest);
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
@@ -132,7 +163,7 @@ export class TemporaryGameService<State> {
     ) {
         const { sessionId, clientId, roomRef } = guest;
         const { traceId, ...input } = request;
-        if (!await this.readGame(guest)) {
+        if (!await this.readGame(guest.roomRef,guest)) {
             throw authorizationDenied('This game session is unavailable.');
         }
         return this.operation.submit({
@@ -141,10 +172,10 @@ export class TemporaryGameService<State> {
         });
     }
 
-    private async readGame(guest: RoomGuestRequest): Promise<Observation<State> | undefined> {
+    private async readGame(roomRef:GroupRef,guest:RoomGuestRequest|undefined): Promise<Observation<State> | undefined> {
         const { groups, data, now } = this.dependencies;
         const { binding } = this.game;
-        const { roomRef, sessionId } = guest;
+        const sessionId=guest?.sessionId??"";
         const saves = await data.read(roomRef);
         const save = saves.find(({ key }) =>
             key.namespace === binding.namespace && key.storeName === binding.storeName
@@ -181,7 +212,7 @@ export class TemporaryGameService<State> {
         const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
         const snapshot = { ...group.snapshot, activeSessions };
         const at = now();
-        if (at >= deadline || !canView(guest, snapshot, at)) {
+        if (at >= deadline || guest && !canView(guest, snapshot, at)) {
             return undefined;
         }
         const guard = computeObservedGroupAuthority({ group, observations: presence.map((row) => row.observation) });
@@ -202,9 +233,10 @@ export class TemporaryGameService<State> {
     private async applyTurn(command: Command, context: AppInboxMessageContext<Receipt>) {
         const { applicationId, workspaceId } = this.game.binding;
         const { groupId, clientId, sessionId } = command;
-        const read = await this.readGame({ roomRef: { applicationId, workspaceId, groupId }, clientId, sessionId });
-        const computed = computeTransition(this.game, command, read);
-        const issues = validateComputedProjection(computeTransition(this.game, command, read), computed, 'game');
+        const roomRef={applicationId,workspaceId,groupId};
+const read=await this.readGame(roomRef,{roomRef,clientId,sessionId});
+        const computed = computeTransition(this.game, command, read,context.message.id.traceId);
+        const issues = validateComputedProjection(computeTransition(this.game, command, read,context.message.id.traceId), computed, 'game');
         if (issues.length) {
             throw issues[0].cause;
         }
@@ -227,7 +259,7 @@ function canView(guest: RoomGuestRequest, snapshot: GroupSnapshot, now: number):
 function computeTransition<State>(
     game: TemporaryGame<State>,
     command: Command,
-    read: Observation<State> | undefined
+    read: Observation<State> | undefined, traceId:string
 ): Transition {
     const { requestId, revision, action, facts } = command;
     if (
@@ -236,18 +268,18 @@ function computeTransition<State>(
             player.sessionId === command.sessionId
         )
     ) {
-        return { receipt: { requestId, revision, error: 'An active player is required.' }, save: null };
+        return { receipt: { requestId, revision, error: 'An active player is required.' }, signals:[],save: null };
     }
     const { turn } = read;
     if (revision > turn.revision || (revision !== turn.revision && !game.acceptConcurrent?.(action))) {
         return {
             receipt: { requestId, revision: turn.revision, error: 'The game changed. Check your turn.' },
-            save: null
+            signals:[],save: null
         };
     }
     const decision = game.compute(turn, action, facts);
     if (decision.right === undefined) {
-        return { receipt: { requestId, revision: turn.revision, error: decision.left! }, save: null };
+        return { receipt: { requestId, revision: turn.revision, error: decision.left! }, signals:[],save: null };
     }
     const save = computeRoomOwnedAppDataSave({
         read: read.save,
@@ -255,13 +287,17 @@ function computeTransition<State>(
         schemaVersion: 1,
         expireAtTimestamp: turn.snapshot.group.expiresAtEpochMs!
     });
-    return { receipt: { requestId, revision: turn.revision + 1, error: null }, save };
+    const deadline=game.clock?.deadline(decision.right);
+    const prior=turn.state && game.clock?.deadline(turn.state);
+    const signals=deadline && prior?.occurrence!==deadline.occurrence ? [computeTemporaryGameDeadline({applicationId:game.binding.applicationId,deadline,now:turn.now,traceId})]:[];
+    return { receipt: { requestId, revision: turn.revision + 1, error: null }, save,signals };
 }
 
 async function writeTransition(transaction: PSqlSql, guard: ObservedGroupAuthority | undefined, computed: Transition) {
     if (guard && computed.save) {
         await writeObservedGroupAuthority(transaction, guard);
         await writeRoomOwnedAppData(transaction, computed.save);
+        await writeAppOutboxInserts(transaction,computed.signals);
     }
 }
 
@@ -301,4 +337,15 @@ function decodeReceipt(data: JsonWireValue, command: Command): Receipt {
         throw new TypeError('Invalid game receipt');
     }
     return { requestId, revision, error };
+}
+
+function computeClosure<State>(game:TemporaryGame<State>,deadline:TemporaryGameDeadline,read:Observation<State>|undefined){
+    if(!read?.turn.state||!game.clock){return null;}
+    const current=game.clock.deadline(read.turn.state);
+    if(!current||current.occurrence!==deadline.occurrence||current.groupId!==deadline.groupId||current.due!==deadline.due){return null;}
+    if(read.turn.now<deadline.due){throw new Error('Game deadline not yet due');}
+    return computeRoomOwnedAppDataSave({
+        read:read.save,value:encodeJsonWireValue(game.clock.close(read.turn.state)),
+        schemaVersion:1,expireAtTimestamp:read.turn.snapshot.group.expiresAtEpochMs!
+    });
 }
