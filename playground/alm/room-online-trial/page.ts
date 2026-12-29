@@ -39,12 +39,15 @@ const log = {
     /** kind, sender, seq, sent at, arrived at, carrier */
     arrivals: [] as [Kind, string, number, number, number, string][],
     lifecycle: [] as [number, string, string][],
-    clockFailures: [] as unknown[],
+    /** at, code, round trip where one was measured */
+    clockFailures: [] as [number, string, number | undefined][],
     /** Each second: at, unsent on ws, unsent on each rtc channel, rtc peers ready */
     seconds: [] as [number, number, number[], number][],
     congestion: {} as Record<string, number>,
     /** Each second while the page knows a time: at, and whether it calls 5 ms ago still to come or 5 ms ahead past. */
     clockClaims: [] as [number, boolean][],
+    /** Each second: at, and whether this page holds itself for the room's director. */
+    directs: [] as [number, boolean][],
     /** By way, direction and type of frame: each frame's instant, bytes and, for an answer, how long it took. */
     wire: {} as Record<string, [number, number, number][]>,
     errors: [] as [number, string][]
@@ -65,7 +68,9 @@ window.WebSocket = class extends NativeWebSocket {
         this.addEventListener('message', (event) => tally(`ws|down|${toFrameKind(event.data)}`, sizeOf(event.data)));
     }
 };
-function toFrameKind(data: unknown): string {
+type SentData = Parameters<WebSocket['send']>[0];
+
+function toFrameKind(data: SentData): string {
     if (typeof data !== 'string') {
         return 'binary';
     }
@@ -87,7 +92,7 @@ function tally(name: string, bytes: number, tookMs = 0): void {
     (log.wire[name] ??= []).push([Date.now(), bytes, tookMs]);
 }
 
-const sizeOf = (data: unknown): number =>
+const sizeOf = (data: SentData): number =>
     typeof data === 'string' ? data.length : (data as ArrayBuffer)?.byteLength ?? 0;
 const sendOnSocket = WebSocket.prototype.send;
 WebSocket.prototype.send = function (data) {
@@ -214,6 +219,9 @@ const trial = {
         return { sessionId: session.sessionId, clientId: session.clientId, accessToken: session.accessToken };
     },
     readyPeers: () => rallar.rtc.readyPeerIds().length,
+    async direct() {
+        await rallar.director.appoint(roomRef());
+    },
     async openRoom() {
         await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
     },
@@ -228,7 +236,7 @@ const trial = {
                     return;
                 }
                 setTimeout(() => {
-                    offer(kind, seq, due, bytes);
+                    offer({ kind, seq, due, bytes });
                     seq += 1;
                     next();
                 }, Math.max(0, due - Date.now()));
@@ -243,6 +251,8 @@ const trial = {
             if (ago !== 'unavailable') {
                 log.clockClaims.push([now, ago === 'before' || ahead === 'at-or-after']);
             }
+            const status = rallar.director.status(roomRef());
+            log.directs.push([now, status.isDirector]);
             log.seconds.push([
                 Date.now(),
                 socket?.bufferedAmount ?? -1,
@@ -271,7 +281,15 @@ const trial = {
     }
 };
 
-function offer(kind: Kind, seq: number, due: number, bytes: number): void {
+interface OfferInput {
+    readonly kind: Kind;
+    readonly seq: number;
+    /** When the stream's clock asked for it. */
+    readonly due: number;
+    readonly bytes: number;
+}
+
+function offer({ kind, seq, due, bytes }: OfferInput): void {
     if (away) {
         log.sends.push([kind, seq, due, 0, -1]);
         return;

@@ -33,14 +33,14 @@ interface TrialRun {
     /** The weak paths lose everything instead, or only what the players send. */
     readonly dead?: 'both' | 'up';
     readonly carrier: Carrier;
+    /** The player who directs the room once all are in it; absent, nobody does. */
+    readonly director?: number;
     readonly streams: readonly Stream[];
     /** The players that send; every player receives. */
     readonly senders: readonly number[];
     readonly settledMs: number;
     readonly badMs: number;
     readonly recoveryMs: number;
-    /** The trial's rule, put on every page as `__shed`. */
-    readonly rule: Readonly<Record<string, unknown>>;
     readonly label: string;
 }
 
@@ -89,6 +89,9 @@ try {
     await sleep(4000);
     const readyPeers = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.readyPeers())));
 
+    if (run.director !== undefined) {
+        await pages[run.director]!.evaluate(() => window.trial.direct());
+    }
     const startAt = Date.now() + 1000;
     const badAt = startAt + run.settledMs;
     const goodAt = badAt + run.badMs;
@@ -178,9 +181,6 @@ async function openPlayer(player: number): Promise<Page> {
     browsers.push(browser);
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.log(`p${player} error: ${error.message}`));
-    await page.addInitScript((rule) => {
-        (globalThis as { __shed?: unknown; }).__shed = rule;
-    }, run.rule);
     await page.goto(`${pageBaseUrl}/index.html`);
     await page.waitForFunction(() => 'trial' in window);
     return page;
@@ -241,7 +241,7 @@ function servePages() {
 /** The server's list of the room's sessions, read once a second past every weak path. */
 function startRosterReadings(groupId: string, session: { clientId: string; accessToken: string; }) {
     const readings: [number, readonly string[] | null][] = [];
-    const url = `http://127.0.0.1:${apiPort}/api/state/apps/room-online-trial/workspaces/default/groups/${groupId}`;
+    const url = `http://127.0.0.1:${apiPort}/api/state/apps/shed-trial/workspaces/default/groups/${groupId}`;
     const headers = { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId };
     const timer = setInterval(async () => {
         const at = Date.now();

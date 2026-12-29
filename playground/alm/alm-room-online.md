@@ -66,6 +66,14 @@ Seen in one run each, none of them counted:
 - **K2 is now plainer than first written:** the 50 s rule stays, but only for a page that is the appointed director of a room. That page loses its connection as today, another player takes over, and it comes back as a player who then stays. Nothing is handed over by a new message, and hosting cannot swing: the page that came back does not host, so the rule no longer applies to it.
 - What K2 costs is known beforehand: a slow player who hosts is still away once. That is reported as its own row, in the share of the bad time and in Dropworks.
 
+### Changes on 2026-12-29, after an independent review and before the runs they name
+
+The review recomputed every figure of the comparison and found none that differs. It found that K2 lets a slow **guest** stay as well, and that nobody had measured what that does to the others. These runs are added, the builds in turn:
+
+- **A slow guest in Dropworks:** as the slow host, but the guest's answers take 1.5 or 2.5 s. Three runs of each. **It must not get worse, as 2c:** the time until the host's page no longer counts the slow guest, and so no longer waits for it, is at most 5 s longer than A's largest. If the guest stays and the host's page counts it all the time, that is written down as a cost and goes to the maintainer, since D1199 names that case.
+- **A weak player who hosts** ("bad for 2 min" over `ws`, the owner is weak and directs the room): three pairs, read as a range.
+- **The server's own list of the room:** three pairs of "bad for 2 min" over `ws`. The list was asked for at a wrong address in every run before, so no earlier run holds it.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
@@ -151,9 +159,17 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 **Added to the instrument before the judged runs:** a path that drops everything without closing, a check each second that the page's time is true to within 5 ms, and loads for 5 and 8 players that fill the weak download as with 3 (`live` every 250 and 437 ms). In rooms of 5 and 8 its upload is therefore less full.
 
+## The answer so far
+
+- **A player whose network is bad for a while stays in the room with K2:** 100 % of the bad time over `ws` and with fallback, against 58 to 76 % on `main`. The server's own list says the same.
+- **One rule fails by its letter, 2c, the slow guest,** by about 2.6 s. In the two runs that tried it, that guest played a round to its end and did not hold up the host.
+- **A slow host is treated as today.** It gains nothing.
+- **What stays bad:** what the others send a weak player over `ws` arrives late, and in the 10-minute run and in rooms of 5 and 8 less of it in time than on `main`.
+- **Not decided here:** D1199's rule is the maintainer's.
+
 ## The comparison: K2 against `main`
 
-72 counted runs on 2026-12-28 and 29, one at a time, the builds in turn; processor at most 65 %, none void. The queue was stopped once at a time limit in the middle of an 8-player run, which was made again. In no run was the page's time untrue.
+72 counted runs on 2026-12-28 and 29, one at a time, the builds in turn; processor at most 65 %. None was void: with 3 players every page had both direct links before the bad time. With 5 and 8 a page links to some of the others only, which is the layout of such a room and no missing link. The queue was stopped once at a time limit in the middle of an 8-player run, which was made again. In no run was the page's time untrue.
 
 **Judged: bad for 2 minutes, 3 players, five pairs a carrier.** Lowest to highest run; differences in points with their 95 % interval.
 
@@ -182,6 +198,7 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 | 5       | 64 to 83 %          | 100 % | 57 to 69 %                      | 74 %       | 32 to 42 %                  | 50 % |
 | 8       | 60 to 76 %          | 100 % | 54 to 65 %                      | 73 to 74 % | 31 to 38 %                  | 50 % |
 
+- **Of the `command`s the weak player should receive, a little fewer come in time under K2:** 47.5 to 47.9 % against 50 to 55 % with 5 players, 46.4 to 48.1 % against 48.8 to 54.4 % with 8. Of those it sends all arrive, against 60 to 83 %.
 - `main` lost the connection in all six, K2 in none. Each player sends less here, so the weak player's upload is not full; that is why half of the `live` arrives.
 - **The presence renewal's answer grows with the room:** 6.7 kB at 3 players, 9.8 at 5 and 14.5 at 8, about 1.55 kB for each more. All renewals but one were answered; it failed as `main` ended its connection.
 - **Rooms of up to 200, calculated only:** at 1.55 kB a player the answer would have about 310 kB at 200, every 20 s. That is three quarters of a path of 20 kB a second, for the renewal alone. So from some size on K2 will not be enough on such a path. Where that begins was not run; at 50 players it is about 4 kB a second, a fifth of the path. How well it shrinks when compressed is not counted.
@@ -199,7 +216,30 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 - **K2 passes rule 1.** All ten ended by the page's own rule, "silent-socket", inside the 11.5 to 26.5 s that D1199 states.
 - **Two earlier sets of ten runs are not counted, as the instrument was wrong.** They dropped the packets in the sender's own queue. Linux sees such a drop and closed the connection itself after 8.0 s in 18 of the 20. By chance one run in each set was closed by the page's rule instead, a K2 run after 25.1 s and an `A` run after 13.1 s; taken by its letter the first would have failed rule 1. A first explanation, that address lookups were lost, was tried and was wrong. The packets now vanish where they arrive.
-- **Only the upload dead, one run each:** no rule named this case; it was found while reading the API reference. The 50 s rule was also there for a socket that "brings frames but takes none". On a real path that hardly exists: without the page's acknowledgements the download stopped within 0.2 s, and both builds closed the socket after 13.1 s.
+- **Only the upload dead, one run each:** no rule named this case; it was found while reading the API reference. The 50 s rule was also there for a socket that "brings frames but takes none". In these two runs it did not last: without the page's acknowledgements the download stopped within 0.2 s, and both builds closed the socket after 13.1 s.
 - **What stays, read and not run:** a middle server that takes the page's frames, passes none on and still delivers, or a server that sends but answers no clock request. A page that directs no room would then stay up to about 8 minutes, not 71 s.
+
+**Late deliveries (rule 3).** No message lay more than 0.1 s beyond its lifetime under K2: three `notification`s came 51 to 73 ms after their 30 s, in two of the 15 judged runs. On `main` 43 `live` in one judged run and 124 in the 10-minute run came up to 1.7 s after they were sent, and no `notification` late. A message's lifetime counts from the latest time the sender's clock allows, so some tens of milliseconds are within what the page promises. By its letter the rule is broken by those three.
+
+**The server's list,** "bad for 2 min" over `ws`, three pairs. The server listed the weak player in 90, 91 and 93 % of the readings on `main` and in all 120 of each run under K2. In the room, as its app sees it: 58 to 61 % and 100 %.
+
+**A weak player who hosts,** the same condition, three pairs: lost once in each run on both builds, after 68 to 69 s. In the room 57 to 75 % on `main` and 62 to 79 % under K2, which is no difference. Nobody else claimed the room here, so the page that came back still hosted. With a longer bad time it would lose its connection again, as on `main`. "It comes back as a player who then stays" holds only where another player takes the room, as in Dropworks.
+
+**A slow guest in Dropworks,** three runs of each build. Seconds from the start of the delay.
+
+| Round trip of the guest | Build  | The host's page drops the guest after | Then                                                                                 |
+| ----------------------- | ------ | ------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1.5 s                   | `main` | 55.7 to 56.2                          | The guest's connection has ended; it does not come back while it is this slow        |
+| 1.5 s                   | K2     | **62.8 to 63.8**                      | The host counts it again after 68 to 78 s; in one run it dropped and came back twice |
+| 2.5 s                   | `main` | 14.7 to 15.2                          | The guest's page waits for the host; its connection ends after 59 s                  |
+| 2.5 s                   | K2     | 14.7 to 15.2                          | The guest's page waits for the host and stays so to the end                          |
+
+- **Rule 2c fails at 1.5 s:** 61.2 s was the limit. At 2.5 s it holds.
+- **Does such a guest play, or only hold up the host?** Four more runs, both players press "Ready to drop" 100 s after the delay began. At 1.5 s under K2, two runs: both were counted ready within 4 s, and the round ended for the host after 116.0 and 116.1 s and for the guest after 118.5 s. On `main`, one run, the host played alone and ended after 115.6 s. At 2.5 s under K2, one run, the host played alone too, after 115.6 s; the guest could not press.
+- **So at 1.5 s K2 gives the guest a game it does not have on `main`,** and the host lost about half a second. A drawing under way was not tried.
+- **D1199 names this case:** "A slow AR Eye guest would have stayed in its match without it, three of three." K2 brings that back. What a slow guest does to an AR Eye match was not run.
+- **At 2.5 s the guest's page says "Waiting for the host to reconnect…"** for as long as its connection lasts, up to about 8 minutes. On `main` it says the same after its connection has ended.
+
+**The builds measured** are `main` 664c41f6f and that commit with K2. Afterwards the question whether the page directs a room moved into a file of its own, and today's `main` was taken in; neither was run again in the browser.
 
 **What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.

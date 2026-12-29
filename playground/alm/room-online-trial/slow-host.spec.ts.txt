@@ -5,11 +5,12 @@ import { expect } from '@playwright/test';
 import { workshopTest } from './workshop-test.ts';
 
 /**
- * D1199's slow host, for the room-online trial. Copy to `tests/playwright/dropworks/zz-slow-host.spec.ts`.
- * From a good start every answer of the server takes SLOW_MS longer for the host alone, on its WebSocket and over HTTP;
- * its direct links stay fast. Written down: when each page last said that it hosts, second by second.
+ * D1199's slow host, or with SLOW=guest a slow guest, for the room-online trial. Copy to `tests/playwright/dropworks/zz-slow-host.spec.ts`.
+ * From a good start every answer of the server takes SLOW_MS longer for that player alone, on its WebSocket and over HTTP;
+ * the direct links stay fast. Written down: when each page last said that it hosts, second by second.
  */
 const SLOW_MS = Number(process.env.SLOW_MS ?? 1500);
+const SLOW_GUEST = process.env.SLOW === 'guest';
 const WATCH_S = Number(process.env.WATCH_S ?? 200);
 
 workshopTest('slow host', async ({ player }) => {
@@ -33,17 +34,34 @@ workshopTest('slow host', async ({ player }) => {
             await route.continue().catch(() => undefined);
         });
     };
-    const host = await player('/', async (page) => {
+    const slowPlayer = async (page: Page) => {
         await slow(page);
         await page.reload();
-    });
-    const guest = await player(await host.locator('#invite').inputValue());
+    };
+    const host = await player('/', SLOW_GUEST ? undefined : slowPlayer);
+    const guest = await player(await host.locator('#invite').inputValue(), SLOW_GUEST ? slowPlayer : undefined);
     await expect(host.locator('#room-status')).toContainText('2/4');
     await expect(host.locator('#room-status')).toContainText('You host');
+    const board = (await host.locator('#drawing').boundingBox())!;
+    await host.locator('#drawing').click({ position: { x: board.width * .2, y: board.height * .3 } });
+    await expect(guest.locator('#count')).toHaveText('1 shape');
     await new Promise((resolve) => setTimeout(resolve, 10_000));
     link.delayMs = SLOW_MS;
     const from = Date.now();
     const seconds: [number, string, string][] = [];
+    /** With READY_AT_S both players then ask for the drop: when each page took it, and when each showed the result. */
+    const ready: Record<string, number | string> = {};
+    if (process.env.READY_AT_S !== undefined) {
+        const at = () => Math.round((Date.now() - from) / 100) / 10;
+        setTimeout(() => {
+            for (const [name, page] of [['host', host], ['guest', guest]] as const) {
+                void page.getByRole('button', { name: 'Ready to drop' }).click({ timeout: 40_000 })
+                    .then(() => { ready[`${name} pressed`] = at(); }, () => { ready[`${name} pressed`] = 'never'; });
+                void page.locator('#outcome').waitFor({ state: 'visible', timeout: 55_000 })
+                    .then(() => { ready[`${name} saw the result`] = at(); }, () => { ready[`${name} saw the result`] = 'never'; });
+            }
+        }, Number(process.env.READY_AT_S) * 1000);
+    }
     while (Date.now() - from < WATCH_S * 1000) {
         const read = (page: Page) => page.locator('#room-status').innerText({ timeout: 2000 }).catch(() => '?');
         const [ofHost, ofGuest] = await Promise.all([read(host), read(guest)]);
@@ -55,6 +73,6 @@ workshopTest('slow host', async ({ player }) => {
     }
     const guestHostsAt = seconds.find(([, , ofGuest]) => ofGuest.includes('You host'))?.[0] ?? null;
     appendFileSync(process.env.OUT!, `${JSON.stringify({
-        arm: process.env.ARM, slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, seconds
+        arm: process.env.ARM, slow: SLOW_GUEST ? 'guest' : 'host', slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, ready, seconds
     })}\n`);
 });
