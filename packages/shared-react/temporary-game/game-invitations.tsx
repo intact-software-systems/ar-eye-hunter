@@ -8,11 +8,15 @@ import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 
 import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-link.ts';
 
-const privacy = 'Private · Hidden from discovery. Public listing is unavailable for guest games.';
+const privateOnly = 'Private · Hidden from discovery. Public listing is unavailable for guest games.';
+const separatePublication =
+    'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.';
 const playerAccess = 'Anyone with this link can preview the room name and open seats, then request entry.';
 const watcherAccess = 'Anyone with this link can take the one read-only spot if it’s free.';
 
-export function InvitationPreview({ invitation }: { readonly invitation: TemporaryGameLink; }) {
+export function InvitationPreview(
+    { invitation, publication }: { readonly invitation: TemporaryGameLink; readonly publication?: boolean; }
+) {
     const [message, setMessage] = useState('Checking invitation…');
     const { kind, secret, roomRef } = invitation;
     const { applicationId, workspaceId, groupId } = roomRef;
@@ -39,13 +43,15 @@ export function InvitationPreview({ invitation }: { readonly invitation: Tempora
     }, [kind, secret, applicationId, workspaceId, groupId]);
     return (
         <>
-            <p>{privacy} {kind === 'watch' ? watcherAccess : playerAccess}</p>
+            <p>{publication ? separatePublication : privateOnly} {kind === 'watch' ? watcherAccess : playerAccess}</p>
             {kind === 'join' && <p>{message}</p>}
         </>
     );
 }
 
-export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; }) {
+export function GameInvitations(
+    { seat, publication }: { readonly seat: TemporaryGameSeat; readonly publication?: boolean; }
+) {
     const { roomRef, invitationSecret, watchSecret } = seat;
     const invitation = rallar.rooms.session(roomRef).snapshot()?.group.guestInvitation;
     const [removed, setRemoved] = useState(false);
@@ -60,7 +66,7 @@ export function GameInvitations({ seat }: { readonly seat: TemporaryGameSeat; })
     return (
         <>
             {available
-                ? <p>{privacy}</p>
+                ? <p>{publication ? separatePublication : privateOnly}</p>
                 : <p>{deadline === 'at-or-after' ? 'Invitations expired.' : 'Checking invitations…'}</p>}
             {available && invitationSecret && (
                 <GameInvitation
