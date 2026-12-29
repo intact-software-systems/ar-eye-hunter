@@ -15,6 +15,7 @@ import {
     restorePath,
     silencePath,
     toNamespace,
+    unsilencePath,
     weakenPath
 } from './player-networks.ts';
 
@@ -29,8 +30,8 @@ interface TrialRun {
     readonly weak: readonly number[];
     readonly bytesPerSecond: number;
     readonly queueMs: number;
-    /** The weak paths drop everything instead. */
-    readonly dead?: boolean;
+    /** The weak paths lose everything instead, or only what the players send. */
+    readonly dead?: 'both' | 'up';
     readonly carrier: Carrier;
     readonly streams: readonly Stream[];
     /** The players that send; every player receives. */
@@ -107,14 +108,16 @@ try {
     await sleepUntil(badAt);
     const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs };
     run.weak.forEach((player) =>
-        run.dead ? silencePath(toNamespace(lane, player)) : weakenPath(toNamespace(lane, player), weakPath)
+        run.dead ? silencePath(toNamespace(lane, player), run.dead) : weakenPath(toNamespace(lane, player), weakPath)
     );
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
     await sleepUntil(goodAt);
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
-    run.weak.forEach((player) => restorePath(toNamespace(lane, player)));
+    run.weak.forEach((player) =>
+        run.dead ? unsilencePath(toNamespace(lane, player), run.dead) : restorePath(toNamespace(lane, player))
+    );
     // The last commands get their time to end.
     await sleepUntil(endAt + 5000);
     const processorAfter = readProcessor();

@@ -58,11 +58,22 @@ export function weakenPath(namespace: string, { bytesPerSecond, queueMs }: WeakP
     run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
 }
 
-/** Both directions drop every packet, and nothing closes. */
-export function silencePath(namespace: string): void {
-    const shape = ['root', 'tbf', 'rate', '8bit', 'burst', '10', 'limit', '10'];
-    inside(namespace, 'tc', 'qdisc', 'replace', 'dev', 'path', ...shape);
-    run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
+/**
+ * Both directions lose every packet where it arrives, and nothing closes. Dropped in the sender's own queue instead,
+ * the operating system sees each loss, tries again every half second and closes the connection after 8 s.
+ */
+export function silencePath(namespace: string, way: 'both' | 'up'): void {
+    if (way === 'both') {
+        inside(namespace, 'iptables', '-t', 'raw', '-A', 'PREROUTING', '-i', 'path', '-j', 'DROP');
+    }
+    run('iptables', '-t', 'raw', '-A', 'PREROUTING', '-i', `${namespace}h`, '-j', 'DROP');
+}
+
+export function unsilencePath(namespace: string, way: 'both' | 'up'): void {
+    if (way === 'both') {
+        inside(namespace, 'iptables', '-t', 'raw', '-D', 'PREROUTING', '-i', 'path', '-j', 'DROP');
+    }
+    run('iptables', '-t', 'raw', '-D', 'PREROUTING', '-i', `${namespace}h`, '-j', 'DROP');
 }
 
 export function restorePath(namespace: string): void {
