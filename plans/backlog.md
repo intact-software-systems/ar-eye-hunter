@@ -1170,7 +1170,9 @@ fault that was only read before building its repair.
   host (`plans/active/deno-to-bun-validation.md`), so a hosted measurement shares the API's machine with its
   load generator. The first campaign rung avoids it: its browsers run on GitHub-hosted runners.
   [read in code, not run]
-- At 50 agents the RTC delivery fails after the connect. With #813 merged, manifests 07 and 09 connect every
+- After 1.0 (D1460): run manifests 07 and 09, 50 players in one room. 07 ran 15 times and 09 five times, none passed, the last on 2026-11-13.
+  By an estimate they cost at most about 0.12 and 1.5 GB of Metered traffic, and each restarts the API for about 8 s. What is known:
+  at 50 agents the RTC delivery failed after the connect. With #813 merged, manifests 07 and 09 connect every
   agent and then fail on delivery: manifest 07 (run 43382453664) ends with 8 of 49 receivers under the 95 %
   threshold (the failing step named 2), and manifest 09 (run 43383760956) has 9 agents at 0.89 to 0.94 send
   success against 0.95, with 2 to 3 s bursts of `RALLAR_BB_RTC_SEND_FAILED`. An analysis of the runs' recorded
@@ -1178,9 +1180,7 @@ fault that was only read before building its repair.
   routed only over its edges before they were open, so for 0.7 to 2.4 s senders and relays dropped their sends
   (`planner-drop`), receivers refused frames from the old parent (`unauthorized`) and a switched relay stopped
   forwarding. It is not a 50-agent limit: the RTT re-plan minimum layout age defaults to 15 s, so a re-plan can
-  land inside any longer stream. Make-before-break routing in the browser (D645, #823) is built for it; no
-  hosted run has read it yet. The delivery loss caps both campaign rungs until a hosted run reads the build
-  (D643). Reproduced in unit tests of the routing code; the `unauthorized` refusal is confirmed from the code
+  land inside any longer stream. Make-before-break routing in the browser (D645, #823), D1352 and D1439 are built for it; no hosted run of this size has read them. The campaign's rungs passed without them. Reproduced in unit tests of the routing code; the `unauthorized` refusal is confirmed from the code
   (`resolveRtcRoomEdgeDenial` in `packages/shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts`).
   Open: which server path produced the re-plans (neither run records the server's planning decision; a tree's
   leader-rooting or update-failure rebuild and the unconditional mesh rebuild both skip #810's gate), run 09's

@@ -680,7 +680,7 @@ The api host has 3.7 GiB of memory by both logs' `free -h`; its server type is s
 runs hosted and the hosted fault step exists". The fault step is built since #1360 and has not run hosted; the workload family has run hosted since 2026-12-26, manifests 25 and 26 once each (item 2 below). What can be decided now is the two guidance
 runs, which are already approved, and the build work below.
 
-Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
+Ruled on 2026-12-29: "1.0 without them" (D1460), so manifests 07 and 09 run after 1.0. Dispatchable when this was written: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
 section 2.2. The runs would answer P2's first question, whether delivery at 50 agents holds with make-before-break
 routing. They would not deliver the three readings queue item 4 joined to them (section 3): those are not built.
 Each rolls the API out with `MESH_MIN_SIZE=51`; a later rollout that passes the key empty, or a `main` push that rolls the API out,

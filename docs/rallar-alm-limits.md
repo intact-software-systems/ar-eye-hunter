@@ -679,7 +679,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
   - Source: [WS server README, "Capacity gates"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates) (#994, #1029); [runbook](rallar-alm-operations-runbook.md#capacity-counters).
-- **Stated limit for 1.0.** Measured hosted: 15 browsers in one room over all three carriers, and 50 in five rooms of ten over `rtc` only, each room with one sender at two messages a second. `ws` and `rtc-with-ws-fallback` at 50, a larger room and a higher load are not measured, so this page states no capacity figure beyond these.
+- **Stated limit for 1.0.** Measured hosted: 15 browsers in one room over all three carriers, and 50 in five rooms of ten over `rtc` only, each room with one sender at two messages a second. `ws` and `rtc-with-ws-fallback` at 50, a larger room and a higher load are not measured, so this page states no capacity figure beyond these. Whether one room can handle 50 players with 20 messages a second from one of them, or 5 from each, is not known: 1.0 goes without those two tests ([D1460](decisions/alm/d1460.md)).
   - Applies to: Every deployment.
   - Removed by: Nothing planned.
   - Source: the first rung's 16 runs of 2026-12-27, with planned loss and with one of three API processes stopped; runs 52470134560 and 52474213762 of 2026-12-29, 27,000 deliveries each, none lost ([D1392](decisions/alm/d962-onwards.md#d1392)). [P1; 1.0 criterion 5]
