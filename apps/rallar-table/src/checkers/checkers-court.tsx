@@ -6,8 +6,7 @@ import {
     useTemporaryGameNavigation,
     type TemporaryGamePlay
 } from '@shared-react/temporary-game/temporary-game.tsx';
-import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
-import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
+import { readTemporaryGameCourt, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import type { Seat } from '../table-match.ts';
@@ -95,16 +94,8 @@ function CourtBoard({ view, pending, send }: TemporaryGamePlay<CourtView>) {
 }
 
 function readEntry(): TemporaryGameEntry | undefined {
-    try {
-        const launch = readCourtLaunch();
-        if (launch) {
-            return { ...launch, kind: 'court' };
-        }
-        return readSavedRoom(scope);
-    }
-    catch {
-        return undefined;
-    }
+    const launch = readTemporaryGameCourt();
+    return launch === null ? undefined : launch ?? readSavedRoom(scope);
 }
 
 function decodeView(value: ApiJsonValue): CourtView {
