@@ -76,6 +76,18 @@ export function decodeMatch(raw: unknown, roomRef: GroupRef): Match {
     return raw as Match;
 }
 
+export function isOnline(player: RallarGameParticipant, active: readonly RallarGameParticipant[]) {
+    return active.some((other) =>
+        other.sessionId === player.sessionId && other.participationKey === player.participationKey
+    );
+}
+
+export function onlineCount(roster: readonly RallarGameParticipant[], active: readonly RallarGameParticipant[]) {
+    return new Set(
+        roster.filter((player) => isOnline(player, active)).map((player) => player.participationKey)
+    ).size;
+}
+
 // The room can be removed before another action arrives. Commit its no-winner
 // deadline with the deal, then cancel it in the same write as a winning result.
 export function interruptionDeadline(snapshot: GroupSnapshot) {

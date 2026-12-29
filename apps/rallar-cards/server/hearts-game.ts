@@ -24,7 +24,16 @@ import { seats } from '../src/hearts/hearts-rules.ts';
 import { computeScores } from '../src/hearts/hearts-scores.ts';
 import { isCard, scope, type HeartsView } from '../src/hearts/hearts-view.ts';
 
-import { applyMove, decodeMatch, interrupted, interruptionDeadline, replay, type Match } from './hearts-match.ts';
+import {
+    applyMove,
+    decodeMatch,
+    interrupted,
+    interruptionDeadline,
+    isOnline,
+    onlineCount,
+    replay,
+    type Match
+} from './hearts-match.ts';
 
 const protocol = 'hearts.v1';
 const zeros = [0, 0, 0, 0];
@@ -93,16 +102,6 @@ function computeTurn(
     }
     const updated = { ...state, moves: [...state.moves, move] };
     return Either.ofRight(next.right.table.tricksPlayed === 13 ? finishHand(turn, updated, next.right) : updated);
-}
-
-function onlineCount(roster: readonly RallarGameParticipant[], active: readonly RallarGameParticipant[]) {
-    return new Set(
-        roster.filter((player) =>
-            active.some((other) =>
-                other.sessionId === player.sessionId && other.participationKey === player.participationKey
-            )
-        ).map((player) => player.participationKey)
-    ).size;
 }
 
 function dealNext(
@@ -224,9 +223,7 @@ function toView(turn: TemporaryGameTurn<Match>): HeartsView {
     }
     const seat = seats.find((index) =>
         state.roster[index].sessionId === sessionId &&
-        active.some((player) =>
-            player.sessionId === sessionId && player.participationKey === state.roster[index].participationKey
-        )
+        isOnline(state.roster[index], active)
     ) ?? null;
     const current = replay(state);
     const { table } = current;
