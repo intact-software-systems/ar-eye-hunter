@@ -20,10 +20,10 @@ export const REPLICA_LINK_PING_AFTER_BYTES = 64 * 1_024;
 export const REPLICA_LINK_MAX_UNANSWERED_BYTES_FOR_FAST = REPLICA_LINK_MAX_UNANSWERED_BYTES / 2;
 
 /**
- * How much of that one sender may hold, so that its burst leaves a quarter to everybody else. Past it that
- * sender's messages are dropped.
+ * How much of what a link takes, for its kind of message, one sender may hold, so that a quarter is left to everybody
+ * else. Past it that sender's messages are dropped.
  */
-export const REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER = REPLICA_LINK_MAX_UNANSWERED_BYTES * 3 / 4;
+export const REPLICA_LINK_SENDER_SHARE = 3 / 4;
 
 interface UnansweredSend {
     readonly senderId: string;
@@ -52,10 +52,10 @@ export class ReplicaLinkUnansweredBytes {
         return this.answeredBytes;
     }
 
-    /** Whether `maxUnansweredBytes` and the bound of the sender both take this many bytes more. */
+    /** Whether `maxUnansweredBytes` and the share of the sender in it both take this many bytes more. */
     hasRoomFor(senderId: string, bytes: number, maxUnansweredBytes: number): boolean {
         return this.sentBytes - this.answeredBytes + bytes <= maxUnansweredBytes &&
-            this.getBytesOf(senderId) + bytes <= REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER;
+            this.getBytesOf(senderId) + bytes <= maxUnansweredBytes * REPLICA_LINK_SENDER_SHARE;
     }
 
     /** Of the unanswered bytes, those of one sender. */

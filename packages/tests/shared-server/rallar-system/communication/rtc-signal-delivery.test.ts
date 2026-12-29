@@ -14,7 +14,7 @@ import {
 import { isRtcSignalingMessage } from '@shared-server/rallar-system/communication/is-rtc-signaling-message.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { ReplicaLinkReceivedDirectMessage } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
-import { REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
+import { REPLICA_LINK_MAX_UNANSWERED_BYTES, REPLICA_LINK_SENDER_SHARE } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -301,7 +301,7 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         freeze(cluster, cluster.processes[1]!);
 
         const sdp = 'x'.repeat(60_000);
-        const signalCount = Math.ceil(REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER / sdp.length) + 1;
+        const signalCount = Math.ceil(REPLICA_LINK_MAX_UNANSWERED_BYTES * REPLICA_LINK_SENDER_SHARE / sdp.length) + 1;
         for (let index = 0; index < signalCount; index += 1) {
             await send(a, createRtcSignalingMessage(`large-${index}`, { sdp }));
         }
@@ -511,7 +511,7 @@ describe('the turns of the signals of one sender to one recipient', () => {
         const step = Promise.withResolvers<void>();
         const sdp = 'x'.repeat(60_000);
         const signals = Array.from({ length: 1_100 }, (_, index) => createRtcSignalingMessage('offer', { sdp, toId: `other-${1_000 + index}` }));
-        const pendingBytes = signals[0].payload.resource.length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES;
+        const pendingBytes = JSON.stringify(signals[0]).length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES;
         const roomFor = Math.floor(DIRECT_MESSAGE_MAX_PENDING_BYTES / pendingBytes);
         const scope = { applicationId: 'app', workspaceId: 'workspace' };
         const waiting = signals.map((signal) => {

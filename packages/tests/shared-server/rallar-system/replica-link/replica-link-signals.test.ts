@@ -10,8 +10,8 @@ import type { ReplicaLinkSendOutcomes } from '@shared-server/rallar-system/repli
 import {
     REPLICA_LINK_MAX_UNANSWERED_BYTES,
     REPLICA_LINK_MAX_UNANSWERED_BYTES_FOR_FAST,
-    REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER,
-    REPLICA_LINK_PING_AFTER_BYTES
+    REPLICA_LINK_PING_AFTER_BYTES,
+    REPLICA_LINK_SENDER_SHARE
 } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 
@@ -189,13 +189,13 @@ describe('the bytes a peer has not answered', () => {
     const largeSignalOf = (id: string) => signalOf(id, LARGE, `sender-${Number(id) % 3}`);
     const frameBytes = JSON.stringify(largeSignalOf('0000')).length;
     const roomFor = Math.floor(REPLICA_LINK_MAX_UNANSWERED_BYTES / frameBytes);
-    const roomForOneSender = Math.floor(REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER / frameBytes);
+    const roomForOneSender = Math.floor(REPLICA_LINK_MAX_UNANSWERED_BYTES * REPLICA_LINK_SENDER_SHARE / frameBytes);
 
     it('have the bounds that were measured (D1272, D1279)', () => {
         // A healthy link had up to 5 MiB unanswered while 200 members dialed at once, and a frozen peer costs all of it.
         expect(REPLICA_LINK_MAX_UNANSWERED_BYTES).toBe(8 * 1_024 * 1_024);
-        // One client's burst leaves a quarter, 2 MiB, to everybody else.
-        expect(REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER).toBe(6 * 1_024 * 1_024);
+        // One client's signals leave a quarter, 2 MiB, to everybody else.
+        expect(REPLICA_LINK_MAX_UNANSWERED_BYTES * REPLICA_LINK_SENDER_SHARE).toBe(6 * 1_024 * 1_024);
         // The largest signal a client may send is 64 KiB: a ping after each keeps a burst answered for by round trips.
         expect(REPLICA_LINK_PING_AFTER_BYTES).toBe(64 * 1_024);
     });
@@ -280,6 +280,18 @@ describe('the bytes a peer has not answered', () => {
         expect(signal).toMatchObject({ sent: 1 });
         await resume(cluster, b);
         expect([b.fastMessages.length, b.signals.length]).toEqual([roomForFast, 1]);
+    });
+
+    it('leave the fast messages of the others the same share of their half as the signals of the others have of the whole', async () => {
+        const { cluster, a, b } = await startPair();
+        freeze(cluster, b);
+        const sendFast = (id: string, senderId: string) => a.service.sendDirectMessage({ ...signalOf(id, LARGE, senderId), kind: 'fast' }).sent;
+
+        const ofOne = Array.from({ length: roomFor }, () => sendFast('fast', 'busy')).reduce((sum, sent) => sum + sent);
+
+        const fastBytes = JSON.stringify({ ...signalOf('fast', LARGE, 'busy'), kind: 'fast' }).length;
+        expect(ofOne).toBe(Math.floor(REPLICA_LINK_MAX_UNANSWERED_BYTES_FOR_FAST * REPLICA_LINK_SENDER_SHARE / fastBytes));
+        expect(Array.from({ length: 10 }, () => sendFast('other', 'quiet'))).toEqual(Array(10).fill(1));
     });
 
     it('do not outlive the connection', async () => {
