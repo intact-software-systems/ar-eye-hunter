@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { publicDescription as checkers } from '../../apps/rallar-table/public-description.ts';
-import { publicDescription as relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
+import relicHunters from '../../apps/relic-hunters-v1/public-description.json' with { type: 'json' };
 import { readPublicApps } from './read-public-apps.ts';
 
 export interface PublicGame {
