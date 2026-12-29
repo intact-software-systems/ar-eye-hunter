@@ -64,7 +64,7 @@ and watch links. Players already in the game can keep playing.
 Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
 and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
 both servers itself and plays five real answer windows. Stop local servers
-before running it. For a persistent deployment run `bun server/serve-trivia.ts`
+before running it. For a standalone persistent API run `bun server/serve-trivia.ts`
 from this directory with the API configuration, matching room data binding,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
@@ -121,3 +121,6 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow `https://rallar-party.intact-software-systems.workers.dev` on the game API.
 Use `PARTY_API_TARGET` for an alternate HTTPS API origin and
 `RALLAR_PARTY_DEPLOY=true` to publish this Worker after validation.
+
+Hetzner runs `trivia` on the shared API-v1 replicas. The controller selects
+installed games by default. Include `trivia` if pinning `RALLAR_HOSTED_GAMES`.
