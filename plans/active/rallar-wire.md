@@ -220,9 +220,8 @@ slice's evidence select it.
 - **The ALM upgrade rule applies to the envelope version.** No wire freeze and no compatibility
   window: a tab on the old build is refused until it reloads, a stored envelope of the old version
   is refused `unsupported`, and no row is migrated. The skew cost is added to the Upgrade skew
-  section of `docs/rallar-alm-limits.md` in the same change. The Cloudflare apps publish on a
-  `main` push while the API deploys by dispatch, so the window between the two is the skew to
-  state.
+  section of `docs/rallar-alm-limits.md` in the same change. The Cloudflare apps and the API
+  go out on a `main` push by two workflows, so the window between the two is the skew to state.
 - **Signed bytes.** Publication and receipt proofs sign classified envelope fields. Any field the
   envelope version moves or removes is reclassified in the same change, with the proof tests.
 - **Convergence gates are not weakened.** No medium-scale constant, operation matrix or assertion

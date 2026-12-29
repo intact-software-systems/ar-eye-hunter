@@ -3,6 +3,7 @@ import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimi
 import { readGroupLobbyState } from '../../lobby/group-lobby-storage.ts';
 import { resolveGroupMutationTargetPrincipalId } from '../orchestration/resolve-group-mutation-target-identity.ts';
 import { GroupStateRepository } from '../../persistence/group-state-repository.ts';
+import { readsTournamentCompetitors } from '../../../tournaments/assert-tournament-room-kept.ts';
 import type { GroupStateMutationExactAuthSession } from '../../persistence/read-exact-group-state-mutation.ts';
 import type {
     GroupMutationCommand,
@@ -43,7 +44,7 @@ export async function readGroupMutation(
     const result = exact === null
         ? { read: await readSequentialGroupMutationWithPolicy(repository, command), authSession: UNREAD_AUTH_SESSION }
         : { read: exact.read, authSession: exact.authSession };
-    return { ...result, read: await readLobbyForMutation({ repository, command, read: result.read, lobbyDefault }) };
+    return { ...result, read: await readGroupRulesForMutation({ repository, command, read: result.read, lobbyDefault }) };
 }
 
 /**
@@ -60,13 +61,13 @@ export async function readGroupMutationWithSnapshot(
         if (exact.groupSnapshot.status !== 'read') {
             throw new TypeError('An exact read that includes the group snapshot returns it');
         }
-        return { read: await readLobbyForMutation({ repository, command, read: exact.read, lobbyDefault }), currentSnapshot: exact.groupSnapshot.snapshot, authSession: exact.authSession };
+        return { read: await readGroupRulesForMutation({ repository, command, read: exact.read, lobbyDefault }), currentSnapshot: exact.groupSnapshot.snapshot, authSession: exact.authSession };
     }
     const [read, currentSnapshot] = await Promise.all([
         readSequentialGroupMutationWithPolicy(repository, command),
         repository.readSnapshot(command.aggregateRef)
     ]);
-    return { read: await readLobbyForMutation({ repository, command, read, lobbyDefault }), currentSnapshot, authSession: UNREAD_AUTH_SESSION };
+    return { read: await readGroupRulesForMutation({ repository, command, read, lobbyDefault }), currentSnapshot, authSession: UNREAD_AUTH_SESSION };
 }
 
 function readsExactGroupMutation(command: GroupMutationCommand): boolean {
@@ -86,14 +87,24 @@ async function readSequentialGroupMutationWithPolicy(
     return await readSequentialGroupMutation({ repository, command, lifecyclePolicy });
 }
 
-interface ReadLobbyForMutationInput {
+interface ReadGroupRulesInput {
     readonly repository: GroupStateRepository;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly lobbyDefault: boolean;
 }
 
-async function readLobbyForMutation({ repository, command, read, lobbyDefault }: ReadLobbyForMutationInput): Promise<GroupMutationRead> {
+/** What owns the room beside its group rows: its lobby, and a tournament match being played in it. */
+async function readGroupRulesForMutation(input: ReadGroupRulesInput): Promise<GroupMutationRead> {
+    const read = await readLobbyForMutation(input);
+    if (read.idempotency !== null || read.group === null || !readsTournamentCompetitors(input.command, read.group.value)) {
+        return read;
+    }
+    // The match begins with its room, so a command that finds the room finds the match; it can only end after this read.
+    return { ...read, tournamentCompetitors: await input.repository.readPlayingCompetitors(input.command.aggregateRef) };
+}
+
+async function readLobbyForMutation({ repository, command, read, lobbyDefault }: ReadGroupRulesInput): Promise<GroupMutationRead> {
     if (!requiresGroupLobbyRead(command, read, lobbyDefault)) return read;
     const configures = command.operation === 'updateGroup' && command.input.roomLobby?.operation === 'configure';
     const principalId = resolveGroupMutationTargetPrincipalId(command);

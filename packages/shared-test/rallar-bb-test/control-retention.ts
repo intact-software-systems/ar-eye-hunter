@@ -143,8 +143,8 @@ export type ControlRunRemoval = 'any' | 'completed';
 
 /**
  * The runs a retention sweep removes past the `maxRuns` most recently updated: every one for an operator's prune
- * (`any`); for the automatic sweep only completed runs (`completed`), so a live run (agents connected, a distributed
- * run under way, or a plain command queue) stays however old it is.
+ * (`any`); for the automatic sweep only completed runs (`completed`). A live run (agents connected, a distributed
+ * run under way, or a plain command queue) is not removed for the number of runs.
  */
 export function resolveRemovedControlRunIds(
     runs: Iterable<Pick<ControlRunSnapshot, 'runId' | 'updatedAtEpochMs' | 'completion'>>,

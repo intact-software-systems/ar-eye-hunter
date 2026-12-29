@@ -16,6 +16,7 @@ import {
     type ALMessagePlanningObservations,
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
+import { readALNoneKeptReport, type ALNoneKeptReport } from '../al-contracts/none-kept/read-al-none-kept-report.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -32,6 +33,7 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import { ALNoneKeptReporter } from '../alm/inbound/none-kept/al-none-kept-reporter.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import {
     AL_SESSION_NO_APP_HAND_OVERS,
@@ -240,6 +242,8 @@ export class WsQueueBoxClientService {
 
     private readonly directMessages: WsQueueBoxClientDirectMessages;
     private readonly inboundRuntime: ALInboundMessageRuntime;
+    private readonly noneKeptReporter: ALNoneKeptReporter;
+    private onNoneKept: ((report: ALNoneKeptReport) => void) | undefined;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     /** The messages `enqueueHandedOverIfAbsent` is admitting now: each is planned at stage `hand-over`. */
     private readonly handedOverMsgIds = new Set<string>();
@@ -261,6 +265,13 @@ export class WsQueueBoxClientService {
         this.dependencies = dependencies;
         this.reconnectOwner = new WsClientReconnect(dependencies);
         this.outboundRuntime = this.createOutboundRuntime(dependencies.outboundRuntime);
+        this.noneKeptReporter = new ALNoneKeptReporter({
+            selfPeerId: this.sessionId,
+            clock: dependencies.inboundRuntime.workClock,
+            newControlId: dependencies.inboundRuntime.effectPreparation.newControlId,
+            random: dependencies.inboundRuntime.random,
+            send: (report) => this.sendLive(report) === 'sent'
+        });
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
         this.directMessages = this.createDirectMessages(dependencies.inboundRuntime);
     }
@@ -337,6 +348,7 @@ export class WsQueueBoxClientService {
                 onResyncRequired: this.dependencies.onResyncRequired,
                 onOrderingSkip: this.dependencies.onOrderingSkip,
                 appHandOvers: this.dependencies.appHandOvers,
+                onDataAdmission: (msg, admission) => this.recordDataAdmission(msg, admission),
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -493,6 +505,20 @@ export class WsQueueBoxClientService {
         return this.onAnyInboxMessageCallbacks.delete(id);
     }
 
+    /** The latest listener stands. It hears each receiver that says it keeps none of this session's live values. */
+    onNoneKeptDo(listener: (report: ALNoneKeptReport) => void): WsQueueBoxClientService {
+        this.onNoneKept = listener;
+        return this;
+    }
+
+    /**
+     * What another carrier's inbound runtime of this session decided about a data message: a copy may arrive over
+     * either, so one reporter judges both, and reports over this socket.
+     */
+    recordDataAdmission(msg: ALMessage, admission: ALInboundMessageRuntime.Admission): void {
+        this.noneKeptReporter.recordAdmission(msg, admission);
+    }
+
     readHealth(): WsQueueBoxClientService.Health {
         const readyStateCode = this.socket.ws?.readyState;
         return {
@@ -579,6 +605,12 @@ export class WsQueueBoxClientService {
         const message = decoded.right!;
         if (message.id.senderId === this.sessionId) {
             return Either.ofRight({ kind: 'duplicate', cause: 'own-echo' });
+        }
+        // Never admitted: it is no receipt's, and nothing about a live value is kept to count it in.
+        const noneKeptReport = readALNoneKeptReport(message);
+        if (noneKeptReport?.toPeerId === this.sessionId) {
+            this.onNoneKept?.(noneKeptReport);
+            return Either.ofRight({ kind: 'control', handled: this.onNoneKept !== undefined });
         }
         // No await may come before this: a direct message is handed on in the socket's turn.
         const direct = this.directMessages.acceptIfDirect(message);

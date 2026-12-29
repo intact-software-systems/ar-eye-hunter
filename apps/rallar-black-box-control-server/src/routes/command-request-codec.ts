@@ -5,12 +5,6 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { toCommandIdSegment } from '../control-command-queue-policy.ts';
 import type { EnqueueControlCommandInput } from '../control-service.ts';
-import type { ControlHttpRejection } from '../http/control-http-responses.ts';
-import {
-    validateBrowserCommandDestination,
-    type BrowserCommandDestinationPolicy
-} from '../validate-browser-command-destination.ts';
-import { toForbiddenDestinationRejection } from './control-route-errors.ts';
 
 export interface CommandRequest {
     readonly command: RallarBlackBoxTestCommand;
@@ -82,16 +76,6 @@ export function decodeBulkCommandRequest(body: unknown): Either<string, BulkComm
         hasExplicitCommandId: typeof body.commandId === 'string',
         deadlineEpochMs: typeof body.deadlineEpochMs === 'number' ? body.deadlineEpochMs : undefined
     });
-}
-
-export function toDestinationAdmittedRequest<TRequest extends CommandRequest | BulkCommandRequest>(
-    request: TRequest,
-    policy: BrowserCommandDestinationPolicy
-): Either<ControlHttpRejection, TRequest> {
-    const destinationIssues = validateBrowserCommandDestination(request.command, policy);
-    return destinationIssues.length > 0
-        ? Either.ofLeft(toForbiddenDestinationRejection(destinationIssues))
-        : Either.ofRight(request);
 }
 
 export function toBulkCommandInputs({ runId, request, nowEpochMs }: BulkCommandTarget): EnqueueControlCommandInput[] {
