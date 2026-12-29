@@ -1,3 +1,4 @@
+import {decodeCourtLaunch,retainCourtLaunches} from './court-destination.ts';
 import { assertStoredGuestTransfers } from './room-event-guest-transfer.ts';
 import { decodeGuestClaims } from './event-invitation.ts';
 import { decodeEventRecoveryFields, decodeEventRecoveryPolicy } from './event-organizer-recovery.ts';
@@ -183,7 +184,7 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'activities', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'activities', 'destinations', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
     if (e.guestHosted !== undefined && e.guestHosted !== true) { throw new TypeError('Invalid event guest hosting policy.'); }
     const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
@@ -193,6 +194,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
         ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
         ...decodeGuestClaims(e),
+        ...(e.destinations !== undefined && { destinations: rows(e.destinations, decodeCourtLaunch) }),
         ...(e.activities !== undefined && { activities: ids(e.activities) }),
         ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
             const row = decodeEventRecord(value, 'Guest event transfer');
@@ -207,6 +209,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
+    if(retainCourtLaunches(event)!==event || event.destinations && new Set(event.destinations.map(launch=>launch.destination.courtId)).size!==event.destinations.length) throw new TypeError('Invalid destination allocation.');
     assertStoredCourtActivities(event);
     assertStoredGuestTransfers(event);
     assertStoredOpposingCourts(event);
