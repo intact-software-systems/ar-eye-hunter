@@ -175,6 +175,7 @@ test('guest event creation enforces the application limits before creating rooms
         const invalid of [
             { capacity: 7 },
             { courtCapacities: [] },
+            { courtActivities: ['hex', 'checkers'] },
             { courtCapacities: [1, 1, 1] },
             { courtCapacities: [7] },
             { courtCapacities: [0] },
@@ -215,4 +216,29 @@ test('guest event creation outside the configured workspace is forbidden before 
         body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2] })
     });
     assert.equal(response.status, 403);
+});
+
+test('guest courts accept only complete activity selections enabled by their application', async () => {
+    const submitted: (string | undefined)[][] = [];
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        guestEventPolicies: { 'app-1': { ...eventLimits, courtActivities: ['checkers', 'hex'] } },
+        groupService: { readCurrentSnapshot: async () => undefined },
+        createGuestEvent: {
+            async submit({ command }) {
+                submitted.push(command.courts.map((court) => court.activity));
+                throw new TypeError('Simulated owner rejection');
+            }
+        }
+    });
+    const submit = (courtActivities: string[]) =>
+        runtime.app.request(scopePath + '/guest-events/requests/create-selected-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2], courtActivities })
+        });
+    assert.equal((await submit(['hex'])).status, 400);
+    assert.equal((await submit(['hex', 'rapid-checkers'])).status, 400);
+    await submit(['hex', 'checkers']);
+    assert.deepEqual(submitted, [['hex', 'checkers']]);
 });
