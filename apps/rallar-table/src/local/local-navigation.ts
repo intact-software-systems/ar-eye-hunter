@@ -204,11 +204,13 @@ export class LocalNavigation {
     private write(entry: LocalEntry, replace = false) {
         const history = this.browser.history;
         const state = { ...history.state, tableLocal: entry };
+        // Without a fragment of its own, a local entry differs from every fragment, so hashchange always follows.
+        const { pathname, search } = this.browser.location;
         if (replace) {
-            history.replaceState(state, '');
+            history.replaceState(state, '', pathname + search);
         }
         else {
-            history.pushState(state, '');
+            history.pushState(state, '', pathname + search);
         }
         // A resignation belongs to the player who opened it. Forward cannot renew that intent.
         this.forwardLimit = entry.overlay === 'resign' ? depth[entry.screen] : historyPosition(entry);

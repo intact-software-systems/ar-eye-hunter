@@ -265,3 +265,42 @@ for (const moment of ['popstate', 'hashchange']) {
         await expect(page.getByLabel('Player 1')).toBeVisible();
     });
 }
+
+for (const control of ['Back', 'Game library']) {
+    test(`Leave stays available when ${control} opens the prompt over an arriving fragment`, async ({ page }) => {
+        await setup(page);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await page.getByRole('button', { name: control, exact: true }).evaluate((button: HTMLButtonElement) => {
+            function leave() {
+                const buttons = Array.from(document.querySelectorAll('button'));
+                buttons.find((button) => button.textContent === 'Leave')!.click();
+            }
+            // The page starts its return to the match between these two hashchange listeners.
+            addEventListener('hashchange', () => button.click(), { once: true });
+            addEventListener('popstate', () => addEventListener('hashchange', leave, { once: true }), { once: true });
+            location.hash = '#unrecognized';
+        });
+
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Resign', exact: true })).toBeHidden();
+    });
+}
+
+test('Forward to a fragment from the opening address returns to the match', async ({ page }) => {
+    await page.goto('/previous');
+    await page.goto('/#foo');
+    await page.getByRole('button', { name: /Four in a Row/ }).click();
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.evaluate(() => {
+        location.hash = '#other';
+        location.hash = '#foo';
+    });
+    const readScreen = () => page.evaluate(() => history.state?.tableLocal?.screen);
+    await expect.poll(readScreen).toBe('playing');
+    await page.evaluate(() => {
+        history.go(2);
+        return new Promise<void>((resolve) => addEventListener('popstate', () => resolve(), { once: true }));
+    });
+    await expect.poll(readScreen).toBe('playing');
+});
