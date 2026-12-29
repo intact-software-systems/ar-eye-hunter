@@ -1,12 +1,11 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomBytes } from 'node:crypto';
 
 import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
-import { authenticationRequired, RequestAuthFailure } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { decodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
@@ -21,6 +20,8 @@ import { serveApiApplication } from '../runtime/serve-api-application.ts';
 import { installApiHttpMiddleware } from '../services/install-api-http-middleware.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { createApiTimingSink, toTimingOnSink } from '../services/timing-service.ts';
+import { gameFailure, requireGuest } from './game-http.ts';
+import { registerGamePublicationRoutes } from './register-game-publication-routes.ts';
 
 interface LocalGame {
     readonly binding: RoomOwnedAppData.Binding;
@@ -56,7 +57,12 @@ export function createTemporaryGameEnvironment(
 }
 
 export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
-    const configuration = await readApiV1Configuration(createApiProcessConfigurationInput());
+    const input = createApiProcessConfigurationInput();
+    const configuration = await readApiV1Configuration(input);
+    const publication = input.environment.RALLAR_GAME_PUBLICATION === 'true';
+    if (publication && (!configuration.stateApi.strictReadAuthorization || !game.publication)) {
+        throw new Error('Game publication requires strict read authorization and a public projection.');
+    }
     const bindings = configuration.group.roomOwnedAppDataBindings;
     requireRoomOwnedAppDataBinding(bindings, game.binding);
     const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
@@ -77,6 +83,19 @@ export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
         stateApi: configuration.stateApi,
         timing: toTimingOnSink(configuration.observability, createApiTimingSink(configuration.observability))
     });
+    if (publication) {
+        registerGamePublicationRoutes(app, {
+            scope: game.binding,
+            game: service,
+            appInbox: rallar.appInbox,
+            auth: rallar.runtime.authSessionRepository,
+            staticAccounts: new Set(configuration.authentication.staticClients.map((account) => account.clientId)),
+            runtime: new PSqlRuntimeStateRepository(databaseLifecycle.database),
+            database: databaseLifecycle.database,
+            now: Date.now,
+            createId: () => crypto.randomUUID()
+        });
+    }
     registerGameRoutes(app, game.binding, service);
     return serveApiApplication({ app, rallar, configuration });
 }
@@ -126,23 +145,4 @@ function registerGameRoutes<State>(app: Hono, binding: RoomOwnedAppData.Binding,
             return gameFailure(context, toError(error));
         }
     });
-}
-
-async function requireGuest(context: Context, { applicationId, workspaceId }: RoomOwnedAppData.Binding) {
-    const groupId = context.req.param('groupId');
-    if (!groupId) {
-        throw authenticationRequired('Missing game room');
-    }
-    const guest = await readRoomGuestRequest(context.req, { applicationId, workspaceId, groupId });
-    if (!guest) {
-        throw authenticationRequired('Guest access required');
-    }
-    return guest;
-}
-
-function gameFailure(context: Context, error: Error) {
-    if (error instanceof RequestAuthFailure) {
-        return context.json({ error: 'Game access has ended.' }, error.status);
-    }
-    return context.json({ error: 'Game unavailable.' }, 503);
 }

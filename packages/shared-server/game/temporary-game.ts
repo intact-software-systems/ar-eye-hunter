@@ -27,7 +27,10 @@ import {
     type ObservedGroupAuthority
 } from '../rallar-system/group-state/persistence/aggregate/observed-group-authority.ts';
 import type { GroupStateRepository } from '../rallar-system/group-state/persistence/group-state-repository.ts';
-import { SESSIONS_NAMESPACE } from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
+import {
+    GROUPS_NAMESPACE,
+    SESSIONS_NAMESPACE
+} from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStatePresenceSessionStorageKey } from '../rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../rallar-system/protocol/compute-sha256-canonical-json.ts';
 import {
@@ -35,6 +38,7 @@ import {
     encodeJsonWireValue,
     type JsonWireValue
 } from '../rallar-system/protocol/json-wire-identity.ts';
+import type { RuntimeStateObservation } from '../runtime-state/observation/runtime-state-observation.ts';
 
 export interface TemporaryGameTurn<State> {
     readonly state: State | null;
@@ -42,6 +46,13 @@ export interface TemporaryGameTurn<State> {
     readonly sessionId: string;
     readonly revision: number;
     readonly now: number;
+}
+
+export interface TemporaryGameProjection {
+    readonly matchId: string;
+    readonly started: number;
+    readonly sessionIds: readonly string[];
+    readonly view: object;
 }
 
 export interface TemporaryGame<State> {
@@ -54,6 +65,7 @@ export interface TemporaryGame<State> {
         facts: JsonWireValue
     ) => Either<string, State>;
     readonly view: (turn: TemporaryGameTurn<State>) => object;
+    readonly publication?: (turn: TemporaryGameTurn<State>) => TemporaryGameProjection | null;
     readonly acceptConcurrent?: (action: JsonWireValue) => boolean;
 }
 
@@ -91,6 +103,7 @@ interface Observation<State> {
     readonly save: RoomOwnedAppData.Read;
     readonly guard: ObservedGroupAuthority;
     readonly deadline: number;
+    readonly observations: readonly RuntimeStateObservation[];
 }
 
 interface Transition {
@@ -123,7 +136,7 @@ export class TemporaryGameService<State> {
     }
 
     async readView(guest: RoomGuestRequest) {
-        const observation = await this.readGame(guest);
+        const observation = await this.readGame(guest.roomRef, guest);
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
@@ -156,7 +169,7 @@ export class TemporaryGameService<State> {
     ) {
         const { sessionId, clientId, roomRef } = guest;
         const { traceId, ...input } = request;
-        if (!await this.readGame(guest)) {
+        if (!await this.readGame(guest.roomRef, guest)) {
             throw authorizationDenied('This game session is unavailable.');
         }
         return this.operation.submit({
@@ -165,10 +178,37 @@ export class TemporaryGameService<State> {
         });
     }
 
-    private async readGame(guest: RoomGuestRequest): Promise<Observation<State> | undefined> {
+    async readPublication(roomRef: GroupRef) {
+        if (
+            !this.game.publication || roomRef.applicationId !== this.game.binding.applicationId ||
+            roomRef.workspaceId !== this.game.binding.workspaceId
+        ) {
+            return null;
+        }
+        const read = await this.readGame(roomRef, undefined);
+        if (!read || read.turn.snapshot.group.eventRoom) {
+            return null;
+        }
+        const projection = this.game.publication(read.turn);
+        if (!projection) {
+            return null;
+        }
+        const { guard, deadline, observations, turn: { snapshot, now } } = read;
+        return { projection, snapshot, now, guard, deadline, observations };
+    }
+
+    private async readGame(
+        roomRef: GroupRef,
+        guest: RoomGuestRequest | undefined
+    ): Promise<Observation<State> | undefined> {
         const { groups, data, now } = this.dependencies;
         const { binding } = this.game;
-        const { roomRef, sessionId } = guest;
+        const sessionId = guest?.sessionId ?? '';
+        // Every turn advances this guard. Capture it before the save so a concurrent turn invalidates the read.
+        const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
+        if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
+            return undefined;
+        }
         const saves = await data.read(roomRef);
         const save = saves.find(({ key }) =>
             key.namespace === binding.namespace && key.storeName === binding.storeName
@@ -177,10 +217,6 @@ export class TemporaryGameService<State> {
             throw new TypeError('Game store unavailable');
         }
         const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
-        const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
-        if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
-            return undefined;
-        }
         const access = guest && group.snapshot.group.eventRoom?.destination
             ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now(), guest.clientId)
             : undefined;
@@ -196,9 +232,34 @@ export class TemporaryGameService<State> {
         if (!deadline) {
             return undefined;
         }
-        const presence = await Promise.all(group.snapshot.activeSessions.map(async (session) => {
+        const presence = await this.readPresence(roomRef, group.snapshot);
+        const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
+        const snapshot = { ...group.snapshot, activeSessions };
+        const at = now();
+        if (at >= deadline || guest && !canView(guest, snapshot, at)) {
+            return undefined;
+        }
+        const observations = [...(access?.observations ?? []), ...presence.map((row) => row.observation)];
+        const guard = computeObservedGroupAuthority({ group, observations });
+        return {
+            turn: { state, snapshot, sessionId, revision: save.entry ? save.entry.revision + 1 : 0, now: at },
+            save,
+            guard,
+            observations: [
+                { namespace: GROUPS_NAMESPACE, key: guard.key, entry: group.authorityGuard.entry },
+                ...observations
+            ],
+            deadline: Math.min(
+                deadline,
+                ...activeSessions.filter((row) => row.expiresAtEpochMs > at).map((row) => row.expiresAtEpochMs)
+            )
+        };
+    }
+
+    private async readPresence(roomRef: GroupRef, snapshot: GroupSnapshot) {
+        return Promise.all(snapshot.activeSessions.map(async (session) => {
             const ref = { ...roomRef, sessionId: session.sessionId };
-            const entry = await groups.readPresenceEntry(ref);
+            const entry = await this.dependencies.groups.readPresenceEntry(ref);
             return {
                 session: entry.value?.value,
                 observation: {
@@ -208,34 +269,13 @@ export class TemporaryGameService<State> {
                 }
             };
         }));
-        const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
-        const snapshot = { ...group.snapshot, activeSessions };
-        const at = now();
-        if (at >= deadline || !canView(guest, snapshot, at)) {
-            return undefined;
-        }
-        const guard = computeObservedGroupAuthority({
-            group,
-            observations: [...(access?.observations ?? []), ...presence.map((row) => row.observation)]
-        });
-        const turn = { state, snapshot, sessionId, revision: save.entry ? save.entry.revision + 1 : 0, now: at };
-        return {
-            turn,
-            save,
-            guard,
-            deadline: Math.min(
-                deadline,
-                ...activeSessions.filter((session) => session.expiresAtEpochMs > at).map((session) =>
-                    session.expiresAtEpochMs
-                )
-            )
-        };
     }
 
     private async applyTurn(command: Command, context: AppInboxMessageContext<Receipt>) {
         const { applicationId, workspaceId } = this.game.binding;
         const { groupId, clientId, sessionId } = command;
-        const read = await this.readGame({ roomRef: { applicationId, workspaceId, groupId }, clientId, sessionId });
+        const roomRef = { applicationId, workspaceId, groupId };
+        const read = await this.readGame(roomRef, { roomRef, clientId, sessionId });
         const computed = computeTransition(this.game, command, read);
         const issues = validateComputedProjection(computeTransition(this.game, command, read), computed, 'game');
         if (issues.length) {
