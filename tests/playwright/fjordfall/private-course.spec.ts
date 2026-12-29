@@ -83,6 +83,9 @@ test('place two trial drawings into one world only after confirmation', async ({
         for (const [width, height] of [[320, 568], [390, 844], [480, 320], [540, 320], [568, 320], [844, 390]]) {
             await page.setViewportSize({ width, height });
             const cue = page.getByRole('strong').filter({ hasText: 'Test only' });
+            if (name === 'Coral') {
+                await expect(page.getByText(/Back → Play in world → Customise/)).toBeInViewport({ ratio: 1 });
+            }
             await expect(cue).toBeInViewport({ ratio: 1 });
             const label = await cue.evaluate((node) => node.getBoundingClientRect().toJSON());
             for (const action of ['Home screen', 'Back', 'Restart', 'Choose spot', 'Mute']) {

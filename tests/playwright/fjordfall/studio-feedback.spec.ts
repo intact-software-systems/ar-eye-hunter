@@ -67,7 +67,7 @@ for (const workshop of [false, true]) {
         else {
             await button(page, 'Powers').click();
         }
-        const launch = workshop ? button(page, 'Fly now') : page.getByRole('button', { name: /Fly copy.*Fjordfall/ });
+        const launch = workshop ? button(page, 'Fly now') : page.getByRole('button', { name: /Save & fly copy.*Fjordfall/ });
         const surface = workshop ? page.getByRole('dialog') : page;
         await expect(launch).toBeEnabled();
         await failDatabaseOpen(page, 'fjordfall', 'once');
