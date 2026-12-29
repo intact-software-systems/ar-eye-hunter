@@ -90,7 +90,7 @@ async function shoreline(page: Page, name: string) {
 test('swim from Wake into the archipelago and leave the trail freely', async ({ page }) => {
     await chooseWorld(page, false);
     await drawInQuickWorld(page, 'Archipelago');
-    for (const action of ['Ideas', 'Use starter', 'Move & play', 'Choose how to play', 'Swim now']) {
+    for (const action of ['Ideas', 'Use starter', 'More tools', 'Pose', 'Choose how to play', 'Swim now']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();

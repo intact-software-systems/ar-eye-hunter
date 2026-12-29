@@ -1,5 +1,7 @@
 # The Art of Simplicity · UI and duplicate journey audit
 
+[From paper to a place in the world](simplicity/creation-flow.md)
+
 [Product plan](../../../../plans/active/fjordfall-the-art-of-simplicity.md) · [Navigation Atlas](README.md#navigation-atlas) · [Observed transitions](coverage.md) · [Screen inventory](inventory.md) · [Intentions](intent.md)
 
 [Cold baseline and paired journeys](simplicity/baseline.md) · [Live surface inventory](surfaces/README.md) · [Scripted route comparisons](simplicity/route-comparisons.md)

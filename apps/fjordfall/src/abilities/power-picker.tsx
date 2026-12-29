@@ -210,23 +210,24 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
 }
 
 interface PowersButtonProps {
+    readonly suggestMotion?: boolean;
     readonly item: WorldObject;
     readonly disabled: boolean;
     readonly open: () => void;
 }
 
-export function PowersButton({ item, disabled, open }: PowersButtonProps) {
+export function PowersButton({ item, disabled, open, suggestMotion }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
     return (
         <button
-            className="current-powers"
+            className={suggestMotion ? 'current-powers primary' : 'current-powers'}
             aria-label="Powers"
             aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{movement}</span>
+            <span>{suggestMotion ? 'To steer' : movement}</span>
         </button>
     );
 }

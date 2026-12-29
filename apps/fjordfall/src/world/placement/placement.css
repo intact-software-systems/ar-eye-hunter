@@ -138,6 +138,15 @@
     .collapsed .placement-recovery { margin-bottom:0; }
     .collapsed .placement-recovery button { font-size: var(--editor-detail); }
 }
+@media (orientation:landscape) and (max-width:999px), (min-width:701px) and (max-width:999px) and (orientation:portrait), (orientation:landscape) and (max-height:599px) {
+    .studio.build .inspector.collapsed:has(.placement-tools) { align-content:safe end; }
+    .collapsed .placement-actions .row {
+        order:1;
+        position:sticky;
+        bottom:0;
+        background:var(--panel);
+    }
+}
 .studio.build > header:has(.placement-world) { align-items:flex-start; }
 .studio-bar:has(.placement-world) .brand .world-name { display:none; }
 .placement-world { align-self:center; margin-left:var(--tool-gap); }
@@ -159,7 +168,6 @@
     .inspector:not(.collapsed) .placement-tools { gap:2px; padding-block:0; margin-block:0; }
     .inspector:not(.collapsed) .spot-options { gap:2px; }
     .studio.build .inspector.collapsed:has(.placement-tools) { overflow-y:auto; }
-    .collapsed .placement-actions .row { order:-3; }
     .collapsed .placement-recovery { order:-2; }
     .collapsed .spot-tools { gap:var(--tool-gap); }
 }

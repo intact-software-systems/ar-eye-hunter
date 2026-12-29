@@ -163,7 +163,8 @@ test('a drawing made from Play can learn to fly directly after placement', async
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            await expect(powers.getByText('Stay', { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
+            const hint = stage === 'arrival' ? 'To steer' : 'Stay';
+            await expect(powers.getByText(hint, { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
             expect(
                 await powers.evaluate((node) =>
                     node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
@@ -181,11 +182,15 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await expect(button(page, 'Enter world')).toHaveAccessibleName('Visit nearby', { timeout: 1000 });
     await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
     await expect(button(page, 'Visit nearby')).toHaveText('Visit nearby');
+    await expect(button(page, 'Visit nearby')).not.toHaveClass(/primary/);
+    await expect(powers).toHaveClass(/primary/);
     await powers.press('Enter');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Apply changes').click();
     await expect(powers).toHaveAccessibleDescription('Fly');
+    await expect(button(page, 'Steer it')).toHaveClass(/primary/);
+    await expect(powers).not.toHaveClass(/primary/);
     await expect(powers.getByText('Fly', { exact: true })).toBeVisible();
     await button(page, 'Steer it').click();
     await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });

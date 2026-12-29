@@ -14,7 +14,8 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await drawBoot(page);
     for (
         const name of [
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Keep movement',
@@ -67,7 +68,8 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     for (
         const name of [
             'Continue',
-            'Move & play',
+            'More tools',
+            'Pose',
             'My Fjordfall Album',
             'Delete postcard',
             'Confirm delete',
@@ -99,7 +101,8 @@ test('Continue shows the unfinished trout instead of the world portrait and land
     await page.getByLabel('Drawing canvas').click();
     for (
         const name of [
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Keep movement',
@@ -200,7 +203,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
         const name of [
             'Ideas',
             'Use starter',
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Back to drawing',
