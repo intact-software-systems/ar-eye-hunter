@@ -477,6 +477,12 @@ slice's evidence select it.
   - Two claimants still give one director, in memory and on PostgreSQL.
   - Takeover missed the limit set before the run: 41 runs a side, a mean difference of -25 ms, but an upper bound (one-sided 95%)
     of 381 ms where 250 was the limit. Not shown slower, and not shown as fast. It is measured again, with more runs, on the final code.
+  - Measured again on 2026-12-28 and 29 (a56d58b3e5 against `main` at 77c0b804e3, rules fixed before): all three parts passed.
+    Takeover, 74 runs a side: 53 ms earlier on average, upper bound 36 ms. A silent guest in rooms of four and eight: published 123 to 597 ms
+    after the lease end in 20 of 20 runs (limit 1,000), last unrepaired loss at most 1,293 ms after it (limit 2,000). Match frame: 437 to 468 B
+    against 584 to 617.
+  - **Still on hold:** three of five discarded trial runs in a room of eight, just before the counted ones, published 1,252 to 1,691 ms after the
+    lease end. The rules do not count them, but the cause is not known, so it is looked for first.
   - A cost found by the review: the renewals also made the server look for members whose lease had ended, once a second. Without
     them a guest who drops out silently is announced 11.5 to 20.7 s after the cut instead of 10.2 to 11.6 s, and in a room of
     eight the pages behind that guest lose unrepaired messages for 17.5 s on average instead of 11.3 s. A room of four lost none.
