@@ -169,7 +169,7 @@ describe('Deploy workflow release gate', () => {
         for (const target of job.strategy?.matrix.include ?? []) {
             const script = (build?.run ?? '').replace(
                 /\$\{\{ matrix\.([a-z_]+) \}\}/gu,
-                (_match, key: keyof CloudflareWebTarget) => target[key] ?? ''
+                (_match, key: keyof CloudflareWebTarget) => String(target[key] ?? '')
             );
             const { stdout } = await runOwnedTestProcess(context, {
                 executable: 'bash',
