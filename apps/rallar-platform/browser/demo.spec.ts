@@ -47,9 +47,47 @@ test('a private controller moves one marker without putting a room in the lesson
     await expect(phone.locator('output')).toHaveText('55, 55');
     await phone.context().setOffline(false);
     await expect(page.locator('output')).toHaveText('55, 55', { timeout: 30000 });
+    const resume = phone.getByRole('button', { name: 'Resume controller' });
+    const entryEffects: string[] = [];
+    phone.on('websocket', () => entryEffects.push('socket'));
+    phone.on('request', (request) => {
+        if (request.method() !== 'GET') {
+            entryEffects.push(request.method());
+        }
+    });
+    const secret = fields.get('join')!;
+    expect(await phone.evaluate((secret) => JSON.stringify(history.state).includes(secret), secret)).toBe(false);
+    await phone.reload();
+    expect(new URL(phone.url()).search).toBe('');
+    expect(new URL(phone.url()).hash).toBe('');
+    await expect(resume).toBeVisible();
+    await expect(pad).toBeHidden();
+    expect(entryEffects).toEqual([]);
+    await resume.click();
+    await pad.press('ArrowLeft', { timeout: 30000 });
+    await expect(page.locator('output')).toHaveText('45, 50', { timeout: 20000 });
+    await phone.goto('about:blank');
+    await phone.route('**/groups/*', (route) => route.fulfill({ status: 410 }), { times: 1 });
+    await phone.goto(url);
+    await expect(phone.getByText('Invitation unavailable')).toBeVisible();
+    await expect(resume).toBeHidden();
+
+    await phone.goto('about:blank');
+    await phone.goto(url);
+    await expect(resume).toBeVisible();
+    expect(new URL(phone.url()).hash).toBe('');
+    expect(await phone.evaluate((secret) => JSON.stringify(history.state).includes(secret), secret)).toBe(false);
+    await resume.click();
+    await pad.press('ArrowUp', { timeout: 30000 });
+    await expect(page.locator('output')).toHaveText('50, 45', { timeout: 20000 });
+
     await page.getByText('Close room').click();
     await expect(invitation).toBeHidden();
     await expect(pad).toBeHidden({ timeout: 15000 });
+    await phone.goto('about:blank');
+    await phone.goto(url);
+    await expect(phone.getByText('Invitation unavailable')).toBeVisible();
+    await expect(resume).toBeHidden();
     await third.goto('about:blank');
     await third.goto(url);
     await expect(third.getByText('Invitation unavailable')).toBeVisible();

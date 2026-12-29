@@ -1,13 +1,24 @@
-import { readTemporaryGameLink, toTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
+import { renderSVG } from 'uqr';
+
+import {
+    readTemporaryGameLink,
+    readTemporaryGameReturn,
+    toTemporaryGameLink
+} from '@shared-react/temporary-game/temporary-game-link.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { createRoomGuestSecret } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
 import { previewRoomGuestInvitation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { readGuestEventAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
-import { enterTemporaryGame, type TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts';
+import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
+import {
+    enterTemporaryGame,
+    type TemporaryGameEntry,
+    type TemporaryGameSeat
+} from '@shared-web/game/temporary-game-seat.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
-import { renderSVG } from 'uqr';
+
 import { requireDemoSeat } from './admission.ts';
 import { openMarker, type Point } from './marker.ts';
 
@@ -20,7 +31,6 @@ const exit = document.querySelector<HTMLButtonElement>('#exit')!;
 const link = document.querySelector('input')!;
 const controller = new AbortController();
 const { signal } = controller;
-const invitation = readTemporaryGameLink(location.href, location.href, scope);
 
 function finish(text: string) {
     if (signal.aborted) {
@@ -73,14 +83,23 @@ function controls(move: (point: Point) => void) {
     board.tabIndex = 0;
     board.onkeydown = (event) => {
         const { x, y } = position;
-        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-            return;
+        switch (event.key) {
+            case 'ArrowRight':
+                move({ x: Math.min(100, x + 5), y });
+                break;
+            case 'ArrowLeft':
+                move({ x: Math.max(0, x - 5), y });
+                break;
+            case 'ArrowDown':
+                move({ x, y: Math.min(100, y + 5) });
+                break;
+            case 'ArrowUp':
+                move({ x, y: Math.max(0, y - 5) });
+                break;
+            default:
+                return;
         }
         event.preventDefault();
-        move({
-            x: event.key === 'ArrowRight' ? Math.min(100, x + 5) : event.key === 'ArrowLeft' ? Math.max(0, x - 5) : x,
-            y: event.key === 'ArrowDown' ? Math.min(100, y + 5) : event.key === 'ArrowUp' ? Math.max(0, y - 5) : y
-        });
     };
     board.onpointerdown = board.onpointermove = (event) => {
         if (!event.buttons) {
@@ -95,12 +114,13 @@ function controls(move: (point: Point) => void) {
     };
 }
 
-async function run() {
+async function run(entry: TemporaryGameEntry) {
+    const display = entry.kind === 'host';
     start.hidden = true;
     notice.textContent = 'Connecting…';
-    const seat = await enterTemporaryGame(scope, invitation ?? { kind: 'host', capacity: 2 }, signal);
+    const seat = await enterTemporaryGame(scope, entry, signal);
     signal.throwIfAborted();
-    const expires = requireDemoSeat(seat, invitation ? 'member' : 'owner');
+    const expires = requireDemoSeat(seat, display ? 'owner' : 'member');
     const expiry = setInterval(() => {
         if (rallar.compareDeadline(expires) === 'at-or-after') {
             finish('Demo ended.');
@@ -115,8 +135,9 @@ async function run() {
         stop();
         clearInterval(expiry);
     }, { once: true });
-    const move = openMarker({ seat, display: !invitation, render, signal, end: () => finish('Demo ended.') });
-    if (invitation) {
+    const move = openMarker({ seat, display, render, signal, end: () => finish('Demo ended.') });
+    if (!display) {
+        history.replaceState('?game=' + encodeURIComponent(seat.roomRef.groupId), '', location.pathname);
         controls(move);
         notice.textContent = 'Drag or use the arrow keys.';
         exit.textContent = 'Leave';
@@ -126,54 +147,90 @@ async function run() {
         notice.textContent = 'Share with one controller on this local preview. The room expires after five minutes.';
     }
     session.hidden = false;
-    exit.onclick = async () => {
-        try {
-            if (invitation) {
-                await rallar.rooms.leave();
+    exit.onclick = () => void leave(seat, display);
+}
+
+async function leave(seat: TemporaryGameSeat, display: boolean) {
+    try {
+        if (display) {
+            const updated = await rallar.rooms.update({
+                roomRef: seat.roomRef,
+                guestInvitationVerifier: await hashRoomInvitationSecret(createRoomGuestSecret())
+            });
+            const phone = updated.members.find((member) => member.role === 'member' && member.status === 'active');
+            if (phone) {
+                await rallar.rooms.removeMember(seat.roomRef, phone.principalId);
             }
-            else {
-                const updated = await rallar.rooms.update({
-                    roomRef: seat.roomRef,
-                    guestInvitationVerifier: await hashRoomInvitationSecret(createRoomGuestSecret())
-                });
-                const phone = updated.members.find((member) => member.role === 'member' && member.status === 'active');
-                if (phone) {
-                    await rallar.rooms.removeMember(seat.roomRef, phone.principalId);
-                }
-            }
-            finish('Demo ended.');
         }
-        catch {
-            notice.textContent = 'Unable to close. Try again.';
+        else {
+            await rallar.rooms.leave();
+            history.replaceState(null, '', location.pathname);
         }
-    };
+        finish('Demo ended.');
+    }
+    catch {
+        notice.textContent = 'Unable to close. Try again.';
+    }
+}
+
+function offer(entry: TemporaryGameEntry, label: string, message: string) {
+    signal.throwIfAborted();
+    start.textContent = label;
+    notice.textContent = message;
+    start.hidden = false;
+    start.onclick = () => void run(entry).catch(() => finish('Could not open this room.'));
 }
 
 async function prepare() {
-    if (location.origin !== 'http://127.0.0.1:5385') {
-        throw new Error('Unavailable');
-    }
-    if (location.hash) {
+    const invitation = readTemporaryGameLink(location.href, location.href, scope);
+    const navigation = performance.getEntriesByType('navigation')[0];
+    const reload = navigation && 'type' in navigation && navigation.type === 'reload';
+    const saved = readTemporaryGameReturn(
+        {
+            search: typeof history.state === 'string' ? history.state : '',
+            hash: location.hash
+        },
+        scope,
+        !reload
+    );
+    if (location.hash || location.search) {
         history.replaceState(null, '', location.pathname);
-        if (invitation?.kind !== 'join') {
-            throw new Error('Unavailable');
+        if (!invitation) {
+            return finish('Invitation unavailable');
         }
-        if (await readGuestEventAccess(guestRoomProofKey(invitation.roomRef, location.origin))) {
-            notice.textContent = 'Open this invitation in a separate browser profile.';
-            return;
-        }
-        const preview = await previewRoomGuestInvitation(invitation.roomRef, invitation.secret, signal);
-        signal.throwIfAborted();
-        if (preview.capacity !== 2 || preview.availableSeats !== 1) {
-            throw new Error('Full');
-        }
-        start.textContent = 'Join as controller';
     }
-    notice.textContent = invitation
-        ? 'One place available. Join this private room?'
-        : 'Use your phone as a controller.';
-    start.hidden = false;
-    start.onclick = () => void run().catch(() => finish('Could not open this room.'));
+    if (location.origin !== 'http://127.0.0.1:5385') {
+        return finish('Invitation unavailable');
+    }
+    const roomRef = invitation?.roomRef ?? saved;
+    if (!roomRef) {
+        return offer({ kind: 'host', capacity: 2 }, 'Start display', 'Use your phone as a controller.');
+    }
+
+    const access = await readGuestEventAccess(guestRoomProofKey(roomRef, location.origin));
+    signal.throwIfAborted();
+    if (access) {
+        const authSession = { ...access, guestRoom: roomRef, username: access.clientId };
+        const { group, members } = await findStateGroup(roomRef.groupId, roomRef, { authSession, signal });
+        const role = members.find((member) => member.principalId === access.clientId && member.status === 'active')
+            ?.role;
+        if (role === 'owner') {
+            return finish('Open this invitation in a separate browser profile.');
+        }
+        if (role !== 'member' || !group.expiresAtEpochMs || group.expiresAtEpochMs <= Date.now()) {
+            return finish('Invitation unavailable');
+        }
+        return offer({ kind: 'return', roomRef }, 'Resume controller', 'Return to your controller seat?');
+    }
+    if (!invitation) {
+        return finish('Invitation unavailable');
+    }
+    const preview = await previewRoomGuestInvitation(roomRef, invitation.secret, signal);
+    if (preview.capacity !== 2 || preview.availableSeats !== 1) {
+        return finish('Invitation unavailable');
+    }
+    offer(invitation, 'Join as controller', 'One place available. Join this private room?');
 }
+
 window.addEventListener('pagehide', () => finish('Demo ended.'), { once: true });
 void prepare().catch(() => finish('Invitation unavailable'));
