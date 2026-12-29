@@ -27,7 +27,13 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     }
     await button(page, 'Home screen').click();
     await page.reload();
-    await button(page, 'Continue').click();
+    const resume = button(page, 'Continue');
+    await expect.soft(resume).toHaveAccessibleDescription('Build · Fjordfall · Pebble · 2', { timeout: 2000 });
+    await button(page, 'My library').click();
+    const library = page.getByRole('dialog', { name: 'My library' });
+    await expect.soft(library.getByRole('group', { name: 'Pebble · 2 in Fjordfall' })).toBeVisible({ timeout: 2000 });
+    await library.getByRole('button', { name: 'Close', exact: true }).click();
+    await resume.click();
     for (const index of [0, 1]) {
         await button(page, 'Deselect').click();
         await page.getByRole('button', { name: /Pebble/ }).nth(index).click();
@@ -50,5 +56,11 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         }
         expect(orange).toBeGreaterThan(500);
         expect.soft(stripe > 200, 'red stripe pixels ' + stripe).toBe(index === 0);
+        if (index === 0) {
+            await button(page, 'Home screen').click();
+            await expect.soft(resume).toContainText('Pebble · 1', { timeout: 2000 });
+            await expect.soft(resume.locator('path[fill="#cc4144"]')).toBeVisible({ timeout: 2000 });
+            await resume.click();
+        }
     }
 });

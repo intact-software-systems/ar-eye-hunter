@@ -620,9 +620,9 @@ test('choose the higher resident when two copies share a spot', async ({ page })
     await expect.soft(button(page, 'Hide residents in Fjordfall')).not.toHaveCSS('background-color', emphasis, {
         timeout: 1500
     });
-    const residents = page.getByRole('group', { name: /Creation 1 in Fjordfall/ });
-    await expect(residents.first()).toHaveAccessibleName(/Resident 1 .*height 0 m/i, { timeout: 2000 });
-    const upper = page.getByRole('group', { name: /Resident 2 .*height 4 m/i });
+    const lower = page.getByRole('group', { name: /Creation 1 · 1 in Fjordfall/ });
+    await expect(lower).toHaveAccessibleName(/Height 0 m/, { timeout: 2000 });
+    const upper = page.getByRole('group', { name: /Creation 1 · 2 in Fjordfall .*Height 4 m/ });
     await upper.getByRole('button', { name: 'Edit in Fjordfall' }).click();
     const name = page.getByLabel('Object name');
     await name.fill('Sky trout');
@@ -644,7 +644,7 @@ test('choose between residents of one drawing and return to a pending placement'
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
     await button(page, 'Choose resident in Fjordfall').click();
-    const residents = page.getByRole('group', { name: /Creation 1 in Fjordfall/ });
+    const residents = page.getByRole('group', { name: /Creation 1 · [12] in Fjordfall/ });
     await expect(residents).toHaveCount(2);
     await expect(residents.first()).toBeInViewport();
     await picture(page, 'choose-resident');
@@ -671,7 +671,7 @@ test('choose between residents of one drawing and return to a pending placement'
     await openLibrary(page);
     expect(await readVersion(page, card)).toBe(source);
     await button(page, 'Choose resident in Fjordfall').click();
-    await expect(residents).toHaveCount(1);
+    await expect(page.getByRole('group', { name: /Creation 1 in Fjordfall/ })).toBeVisible();
     await expect(page.getByRole('group', { name: /Second trout in Fjordfall/ })).toBeVisible();
 });
 

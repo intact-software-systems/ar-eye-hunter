@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 
 import type { Postcard } from '../controls/album/device-album.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
+import { SELF } from '../rules/object-rule.ts';
+import { targetLabel } from '../rules/rule-sentence.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
@@ -50,21 +52,27 @@ interface ContinueProps {
 }
 
 export function Continue({ home, studio, resume, resumeCue }: ContinueProps) {
-    const { mode, world, pending, draft, worlds, placement } = studio.snapshot();
+    const { mode, world, pending, draft, worlds, placement, multi } = studio.snapshot();
     const name = savedWorldName(worlds, world);
     const roster = useSaveRoster(studio);
     const placing = mode === 'Build' ? pending : undefined;
     const previewCue = placement === 'move' ? 'Move preview' : 'Choose spot';
     const stage = mode === 'Create' ? 'Workshop' : mode;
     const cue = resumeCue ?? (placing ? previewCue : stage);
-    const work = mode === 'Create' ? draft : placing;
-    const cover = work ? undefined : home.views?.get(world.id);
-    const saved = !work && mode !== 'Draw' && !cover?.portrait && !cover?.landmark
+    const selected = mode === 'Build' && !multi && world.objects.length > 1 ? studio.selection : undefined;
+    const work = mode === 'Create' ? draft : placing ?? selected;
+    const paper = mode === 'Draw' ? createObject(world, 'preview', { x: 0, z: 0 }) : undefined;
+    const cover = work || paper ? undefined : home.views?.get(world.id);
+    const saved = !work && !paper && !cover?.portrait && !cover?.landmark
         ? resolveSaveIdentity(world, roster)
         : undefined;
-    const paper = mode === 'Draw' ? createObject(world, 'preview', { x: 0, z: 0 }) : undefined;
-    const preview = work ?? cover?.landmark ?? paper ?? saved?.item;
-    const label = work?.name ?? cover?.landmark?.name ?? saved?.label;
+    const subject = work ?? cover?.landmark;
+    const preview = subject ?? paper ?? saved?.item;
+    const label = subject
+        ? targetLabel(SELF, subject, world.objects)
+        : paper && hasMarks(paper.sketch)
+        ? 'Your drawing'
+        : saved?.label;
     return (
         <div className="resume-row">
             <button
