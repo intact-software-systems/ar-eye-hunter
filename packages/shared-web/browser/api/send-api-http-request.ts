@@ -18,6 +18,8 @@ export interface ApiMutationRequestOptions extends ApiRequestOptions {
 
 export interface SendApiHttpRequestInput<TRequest> {
     readonly baseUrl: string;
+    /** A separate account must not share cookies, referrers, responses or redirects with the active tab. */
+    readonly isolated?: boolean;
     readonly path: string;
     readonly method: ApiHttpMethod;
     /** Required by POST and PUT; absent, the request has no body. */
@@ -66,6 +68,8 @@ export async function sendApiHttpRequest<TRequest, TResult>(
     const options = input.options ?? {};
     const response = await fetch(`${input.baseUrl}${input.path}`, {
         method: input.method,
+        ...(input.isolated &&
+            { redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }),
         headers: newApiRequestHeaders(options),
         signal: options.signal,
         body: toHttpRequestBody(input, options)

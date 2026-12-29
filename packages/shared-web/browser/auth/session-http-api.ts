@@ -12,10 +12,12 @@ import { sendApiHttpRequest, type ApiMutationRequestOptions } from '../api/send-
 
 export async function loginToApi(
     request: LoginRequest,
-    options: ApiMutationRequestOptions
+    options: ApiMutationRequestOptions,
+    isolatedBaseUrl?: string
 ): Promise<LoginResponse> {
     return await sendApiHttpRequest<LoginRequest, LoginResponse>({
-        baseUrl: readApiBaseUrl(),
+        baseUrl: isolatedBaseUrl ?? readApiBaseUrl(),
+        isolated: isolatedBaseUrl !== undefined,
         path: toApiMutationRequestPath('/api/auth/login', options.requestId),
         method: 'POST',
         body: request,
@@ -37,10 +39,12 @@ export async function registerWithApi(
 }
 
 export async function logoutFromApi(
-    options: ApiMutationRequestOptions
+    options: ApiMutationRequestOptions,
+    isolatedBaseUrl?: string
 ): Promise<LogoutResponse> {
     return await sendApiHttpRequest<Record<string, never>, LogoutResponse>({
-        baseUrl: readApiBaseUrl(),
+        baseUrl: isolatedBaseUrl ?? readApiBaseUrl(),
+        isolated: isolatedBaseUrl !== undefined,
         path: toApiMutationRequestPath('/api/auth/logout', options.requestId),
         method: 'POST',
         body: {},
