@@ -39,7 +39,9 @@ const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
 if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);
 }
-const incoming = gameNightNavigation.takeInvitation();
+const court = location.pathname === '/checkers-court';
+const CheckersCourt = lazy(async () => ({ default: (await import('./checkers/checkers-court.tsx')).CheckersCourt }));
+const incoming = court ? undefined : gameNightNavigation.takeInvitation();
 
 function invitationScreen(link: string): TableSelection {
     const fragment = URL.parse(link)?.hash;
@@ -204,7 +206,13 @@ const root = createRoot(document.getElementById('root')!);
 const query = new URLSearchParams(location.search);
 const station = enabled && query.has('station');
 root.render(
-    station || (showDisplay && query.has('display'))
+    court
+        ? (
+            <Suspense fallback={<p role="status">Opening Checkers…</p>}>
+                <CheckersCourt />
+            </Suspense>
+        )
+        : station || (showDisplay && query.has('display'))
         ? (
             <Suspense fallback={<p role="status">Opening display…</p>}>
                 <Display station={station} />
