@@ -124,17 +124,16 @@ function resolveGuestCreationPolicy(
     kind: GuestCreationPolicy['kind']
 ): GuestCreationPolicy | undefined {
     const { applicationId, workspaceId } = scope;
-    if (kind === 'guest-event') {
-        const policies = dependencies.guestEventPolicies;
+    function resolve<T extends TemporaryRoomPolicy>(policies: Readonly<Record<string, T>>) {
         const policy = Object.hasOwn(policies, applicationId) ? policies[applicationId] : undefined;
-        if (!policy || (policy.workspaceId !== undefined && policy.workspaceId !== workspaceId)) {
-            return undefined;
-        }
-        return { kind, policy };
+        return policy?.workspaceId === undefined || policy.workspaceId === workspaceId ? policy : undefined;
     }
-
-    const policies = dependencies.temporaryRoomPolicies;
-    return Object.hasOwn(policies, applicationId) ? { kind, policy: policies[applicationId] } : undefined;
+    if (kind === 'guest-event') {
+        const policy = resolve(dependencies.guestEventPolicies);
+        return policy && { kind, policy };
+    }
+    const policy = resolve(dependencies.temporaryRoomPolicies);
+    return policy && { kind, policy };
 }
 
 async function prepareGuestCreation(

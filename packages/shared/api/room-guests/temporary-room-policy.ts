@@ -12,13 +12,13 @@ export interface TemporaryRoomPolicy {
     readonly emptyReturnWindowMs: number;
     readonly creationLimit: number;
     readonly creationWindowMs: number;
+    readonly workspaceId?: string;
 }
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
     readonly courtDestinations?: readonly CourtDestinationPolicy[];
     readonly courtActivities?: readonly string[];
-    readonly workspaceId?: string;
 }
 
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
@@ -31,7 +31,7 @@ const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
 };
 
 export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
-    const overrides = requireRecord(value, 'Temporary room policy');
+    const { workspaceId, ...overrides } = requireRecord(value, 'Temporary room policy');
     requireExactOptionalKeys({
         value: overrides,
         required: [],
@@ -50,11 +50,14 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     if (policy.lifetimeMs > ROOM_GUEST_LIFETIME_MS || policy.emptyReturnWindowMs > policy.lifetimeMs) {
         throw new TypeError('Temporary room recovery must fit within the room lifetime and its creator lease.');
     }
-    return policy;
+    return workspaceId === undefined ? policy : {
+        ...policy,
+        workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID')
+    };
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, courtDestinations, courtActivities, workspaceId, ...room } = requireRecord(
+    const { maximumCourts = 4, courtDestinations, courtActivities, ...room } = requireRecord(
         value,
         'Guest event policy'
     );
@@ -66,10 +69,7 @@ export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
         maximumCourts,
         ...(courtDestinations !== undefined && { courtDestinations: decodeCourtDestinations(courtDestinations) }),
-        ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) }),
-        ...(workspaceId === undefined
-            ? {}
-            : { workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID') })
+        ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) })
     };
 }
 
