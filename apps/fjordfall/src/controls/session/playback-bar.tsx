@@ -98,7 +98,7 @@ function TrialPlacement({ props, session }: PlaySession.PlayControls) {
     );
     if (
         !draft || testing?.candidate !== draft || testing.libraryReturn ||
-        room || world.game || studio.unfinishedWork === 'Build'
+        room || world.game || action?.requiresUngroup || studio.unfinishedWork === 'Build'
     ) {
         return null;
     }

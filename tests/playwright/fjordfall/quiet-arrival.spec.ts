@@ -118,6 +118,22 @@ test('Undo placement gives keyboard focus to Show tools when the confirmation cl
     await expect(button(page, 'Redo')).toBeEnabled();
 });
 
+test('undo in a game skips the feedback for leaving a placement confirmation', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'Create game']) {
+        await button(page, name).click();
+    }
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place here']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Reposition')).toBeVisible();
+    await expect(button(page, 'Undo placement')).toBeHidden();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
+    await expect(page.getByText(/undone · Back in Build/)).toHaveCount(0, { timeout: 1000 });
+});
+
 test('returning from Quick build keeps Resume legible alongside Play and the Guide', async ({ page }) => {
     await page.goto('/#studio');
     for (

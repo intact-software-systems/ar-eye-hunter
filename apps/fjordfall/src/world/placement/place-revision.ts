@@ -8,6 +8,12 @@ import type { StudioSession } from '../studio/studio-session.ts';
 import { place } from './confirm-placement.ts';
 import { requiredResidentSurface } from './resident-surface.ts';
 
+interface RevisionAction {
+    readonly destination: 'Air' | 'Water' | 'Land' | undefined;
+    readonly label: string;
+    readonly requiresUngroup: boolean;
+}
+
 interface RevisionSite {
     readonly world: FjordWorld;
     readonly editing: WorldObject;
@@ -15,11 +21,21 @@ interface RevisionSite {
     readonly home?: ReturnType<typeof computePlacementPreview>;
 }
 
-export function revisionAction(world: FjordWorld, editing: WorldObject | undefined, draft: WorldObject) {
-    const destination = editing && !editing.group && !world.game
+export function revisionAction(
+    world: FjordWorld,
+    editing: WorldObject | undefined,
+    draft: WorldObject
+): RevisionAction {
+    const surface = editing && !world.game
         ? revisionSurface({ world, editing, pending: withPlacement(draft, editing) })
         : undefined;
-    return { destination, label: destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes' };
+    const requiresUngroup = !!surface && !!draft.group;
+    const destination = requiresUngroup ? undefined : surface;
+    return {
+        destination,
+        label: destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes',
+        requiresUngroup
+    };
 }
 
 function revisionSurface({ world, editing, pending, home }: RevisionSite) {

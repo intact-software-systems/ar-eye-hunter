@@ -293,10 +293,7 @@ export class Studio {
         return this.editCreation();
     }
     get arrival() {
-        const { arrival, mode, world, testing } = this.snapshot();
-        return arrival && arrival === this.selection && mode === 'Build' && !this.room && !world.game && !testing
-            ? arrival
-            : undefined;
+        return this.session.arrival;
     }
     get sketch() {
         return this.session.sketch;

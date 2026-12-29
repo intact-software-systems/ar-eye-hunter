@@ -1,11 +1,27 @@
 import { playingShapeIssue } from '../../drawing/sculpt/shape-patch.ts';
 import { swimSiteIssue } from '../../play/swimming/swim-issue.ts';
 import { moveHome } from '../collection.ts';
-import { replaceObject, type FjordWorld, type WorldObject } from '../fjord-world.ts';
+import {
+    replaceObject,
+    type FjordWorld,
+    type WorldObject
+} from '../fjord-world.ts';
 import { findSpot } from '../release/find-spot.ts';
 import { editView, type StudioView } from '../studio-view.ts';
 import { previewBlockRepair } from './revision-preview.ts';
 import type { StudioSession } from './studio-session.ts';
+
+interface WorldChange {
+    readonly world: FjordWorld;
+    readonly token: string | undefined;
+    readonly view: StudioView;
+}
+
+interface NearbySwimHome {
+    readonly issue: string;
+    readonly nearby: WorldObject;
+    readonly distance: number;
+}
 
 function accept(session: StudioSession, world: FjordWorld, token?: string) {
     session.room?.edits.edit(world, token);
@@ -16,11 +32,6 @@ function accept(session: StudioSession, world: FjordWorld, token?: string) {
 }
 export function commit(session: StudioSession, world: FjordWorld, token?: string) {
     return !session.archiving && commitEdit(session, { world, token, view: session.view });
-}
-interface WorldChange {
-    readonly world: FjordWorld;
-    readonly token: string | undefined;
-    readonly view: StudioView;
 }
 export function commitEdit(session: StudioSession, change: WorldChange) {
     if (session.tabs.submittedDraft) {
@@ -90,9 +101,9 @@ export function history(session: StudioSession, redo: boolean) {
     }
     const previous = session.tabs.step(session.view, redo);
     if (previous?.world) {
-        const { arrival, mode } = session.view;
+        const arrival = session.arrival;
         accept(session, previous.world);
-        if (!redo && arrival && mode === 'Build' && !session.room && !session.view.notice) {
+        if (!redo && arrival && !session.view.notice) {
             const restored = previous.world.objects.find((item) => item.id === arrival.id);
             session.publish({ tool: 'Orbit', notice: arrivalUndo(arrival, restored), noticeKind: 'success' });
         }
@@ -115,7 +126,11 @@ function arrivalUndo(arrival: WorldObject, restored: WorldObject | undefined) {
     return 'Edit undone · Back in Build';
 }
 
-export function homeInPlay(session: StudioSession, before: WorldObject, kept: WorldObject | undefined) {
+export function homeInPlay(
+    session: StudioSession,
+    before: WorldObject,
+    kept: WorldObject | undefined
+): string | NearbySwimHome {
     const view = session.view;
     if (
         session.archiving || session.room || view.mode !== 'Play' || view.testing || view.busy || view.world.game ||

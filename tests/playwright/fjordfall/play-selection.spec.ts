@@ -12,13 +12,18 @@ import {
     worldName
 } from './studio-controls.ts';
 
+interface ResidentPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
 test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawSquare(page);
     await place(page);
 });
 
-async function enter(page: Page) {
+async function enter(page: Page): Promise<ResidentPoint> {
     await button(page, 'Enter world').click();
     await expect(button(page, 'Actions for Creation 1')).toBeVisible();
     const { width, height } = page.viewportSize()!;
@@ -156,6 +161,11 @@ test('grouped Powers do not strand a float on land', async ({ page }) => {
     await button(page, 'Group').click();
     await button(page, 'Powers').click();
     await button(page, 'Float').click();
+    await button(page, 'Test as is').click();
+    await expect(page.getByText('Test only', { exact: true })).toBeVisible();
+    await expect(page.getByText(/To keep it, go Back/)).toHaveCount(0, { timeout: 1200 });
+    await expect(button(page, 'Place in world')).toHaveCount(0);
+    await button(page, 'Back').click();
     await button(page, 'Apply changes').click();
     await expect(page.getByText('Ungroup before moving this creation to water.', { exact: true })).toBeVisible();
     await button(page, 'Discard edits').click();
