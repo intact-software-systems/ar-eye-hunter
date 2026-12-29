@@ -81,6 +81,12 @@ async function readGuestAdmissionProof(
     // In rooms with a spectator, the first digest is the watch credential. Only its digest is stored.
     const watchEnabled = hasWatchInvitation(group);
     const spectator = watchEnabled && verifier === group.guestInvitation?.verifier;
+    if (
+        request.expectedParticipation !== undefined &&
+        request.expectedParticipation !== (spectator ? 'spectator' : 'player')
+    ) {
+        throw new TypeError('The invitation does not match the requested participation.');
+    }
     return {
         credential,
         proof: {
@@ -100,7 +106,7 @@ async function readGuestRedemption(
     const request = await readGroupStateRouteRequest<RoomGuestRedemption & { requestId?: string; }>(context);
     if (
         Object.keys(request).some((key) =>
-            !['requestId', 'invitationSecret', 'guestSecret', 'displayName'].includes(key)
+            !['requestId', 'invitationSecret', 'guestSecret', 'displayName', 'expectedParticipation'].includes(key)
         ) || !isGuestInvitationVerifier(request.invitationSecret) ||
         !isGuestInvitationVerifier(request.guestSecret) || request.invitationSecret === request.guestSecret
     ) {
