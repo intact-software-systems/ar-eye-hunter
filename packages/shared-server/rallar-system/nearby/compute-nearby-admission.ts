@@ -15,6 +15,7 @@ import {
 import { GROUPS_NAMESPACE } from '../group-state/persistence/group-state-runtime-namespaces.ts';
 import {
     nearbyApplicationKey,
+    proofFromRequest,
     proofSlot,
     type NearbyAdmissionCommand,
     type NearbyProof
@@ -49,6 +50,17 @@ interface AdmissionDecision {
 export function liveApplication(proof: NearbyProof, lease: NearbyLease, now: number): boolean {
     // Network keys rotate. An accepted application follows its original advertisement until its own deadline.
     return proof.handle === lease.handle && proof.expiresAtEpochMs > now;
+}
+
+/** The host's lease stays under the previous key until its next renewal, so a request submitted then names that key. */
+export function toAdvertisedNetwork(target: AdmissionTarget, previousNetwork: string | null): AdmissionTarget {
+    const { command, lease } = target;
+    const { request } = command;
+    if (request.action !== 'request' || previousNetwork === null || lease.value?.network !== previousNetwork) {
+        return target;
+    }
+    const advertised = { ...command, request: { ...request, network: previousNetwork } };
+    return { ...target, command: advertised, proof: proofFromRequest(advertised) };
 }
 
 /** The same target must be live before reserving an inbox row and at each delivery attempt. */
