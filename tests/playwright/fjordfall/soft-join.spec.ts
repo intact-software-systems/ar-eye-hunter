@@ -12,7 +12,7 @@ test('reconnect a split body from left to right and undo the whole join', async 
     await page.mouse.down();
     await page.mouse.move(x, y + 13 * step);
     await page.mouse.up();
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Soft join');

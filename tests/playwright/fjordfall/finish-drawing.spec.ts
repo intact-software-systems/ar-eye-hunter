@@ -35,7 +35,7 @@ test('compare five finishes under the same light then place the toy with its own
 
 test('wrap a scarf around a model from a single touch', async ({ page, hasTouch }) => {
     await drawSquare(page);
-    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Scarf', { timeout: 3000 });
@@ -68,7 +68,7 @@ async function startBoot(page: Page) {
 test('Round already has Soft and Done leaves the shape as the only undo step', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await startBoot(page);
-    for (const step of ['Make 3D', 'Shape', 'Try shapes', 'Round', 'Use shape', 'Paint', 'Try finishes']) {
+    for (const step of ['Make 3D', 'Shape', 'Change shape', 'Round', 'Use shape', 'Paint', 'Try finishes']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });

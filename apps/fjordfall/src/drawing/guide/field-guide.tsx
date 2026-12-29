@@ -25,11 +25,15 @@ const tips = [
     ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
     [
         'Create 3D',
-        'Choose Shape → Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
+        'For a new drawing, choose Shape → Change shape → Round to soften the edges. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
     ],
     [
         'Build',
         'Select Choose spot. Drag your creation, then select Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
+    ],
+    [
+        'Draw in 3D',
+        'In solo Shape → Draw in 3D, drag from the model. Pencil draws a thin line. Brush adds a thick one. Turn to see another side. Apply keeps all strokes. For precise bends, use Shape → Edit details → Draw on a grid.'
     ],
     [
         'Context menu',

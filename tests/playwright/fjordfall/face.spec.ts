@@ -218,6 +218,7 @@ test('relocate the eye when a stroke loses its support', async ({ page, hasTouch
     await picture(page, 'open-stroke');
     await button(page, 'Keep face').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const views = page.getByRole('dialog', { name: 'Edit six views' });
     await views.getByRole('button', { name: 'Remove', exact: true }).click();

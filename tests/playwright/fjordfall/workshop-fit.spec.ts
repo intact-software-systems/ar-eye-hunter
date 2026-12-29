@@ -236,13 +236,17 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 await expect(placement).toHaveCSS('font-size', '20px');
             }
         }
+        await fits(button(page, 'Blocky'));
+        await fits(button(page, 'Smooth'));
+        await fits(button(page, 'Draw in 3D'));
+        await fits(button(page, 'Change shape'));
+        await fits(button(page, 'Edit details'));
+        await button(page, 'Edit details').tap();
         const sculpt = button(page, 'Sculpt');
         await sculpt.scrollIntoViewIfNeeded();
         await fits(sculpt);
-        const round = button(page, 'Try round body');
+        const round = button(page, 'Round thickness');
         await round.scrollIntoViewIfNeeded();
-        await fits(button(page, 'Blocky'));
-        await fits(button(page, 'Smooth'));
         await fits(round);
         await round.tap();
         await button(page, 'Cancel preview').tap();

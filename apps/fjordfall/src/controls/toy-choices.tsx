@@ -11,7 +11,7 @@ const flatLabels = { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' };
 
 export function ToyChoices({ studio, preview, polish }: ToyProps) {
     const { choices, shape, after } = polish;
-    const labels = polish.flatPaint ? flatLabels : undefined;
+    const labels = polish.flatPaint ? flatLabels : { Sculpt: 'Clay', Plush: 'Plush', Blocky: 'Blocky' };
     const before = after.sketch !== preview.model.sketch;
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
@@ -21,7 +21,7 @@ export function ToyChoices({ studio, preview, polish }: ToyProps) {
             >
                 {choices.map(({ name, model }) => {
                     const base = model.sketch;
-                    const label = labels && (name === 'Sculpt' || name === 'Plush' || name === 'Blocky')
+                    const label = (name === 'Sculpt' || name === 'Plush' || name === 'Blocky')
                         ? labels[name]
                         : name;
                     return (
@@ -44,7 +44,7 @@ export function ToyChoices({ studio, preview, polish }: ToyProps) {
                     );
                 })}
             </div>
-            {!labels && (
+            {!polish.flatPaint && (
                 <div className="row">
                     <button
                         disabled={!polish.canProject || before || shape === 'Blocky'}

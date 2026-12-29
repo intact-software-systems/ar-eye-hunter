@@ -1,5 +1,7 @@
 # Find Your Way · Can I get back?
 
+[Drawing in 3D and simulated trials](simplicity/spatial-drawing.md)
+
 [Effortless Play challenge and Atlas additions](effortless.md)
 
 [Results and remaining risks](results.md) · [Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
@@ -46,7 +48,7 @@ Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returni
 
 ## Navigation Atlas
 
-The [updated walkthrough](simplicity/walkthrough.md) traces what opens, which creation changes and how to return. The [independent replay](simplicity/replay.md) checks whether the player expected those results. The [scenario index](owners.tsv) now includes all 315 browser spec files, each under one primary subject. The [original 289-file index](https://github.com/intact-software-systems/ar-eye-hunter/blob/6c1432c17c9553568a98745dbf862fe72de04e7e/apps/fjordfall/audit/way/owners.tsv) describes the earlier sweep. Indexing an example does not establish that every variant ran.
+The [updated walkthrough](simplicity/walkthrough.md) traces what opens, which creation changes and how to return. The [independent replay](simplicity/replay.md) checks whether the player expected those results. The [scenario index](owners.tsv) now includes all 318 browser spec files, each under one primary subject. The [original 289-file index](https://github.com/intact-software-systems/ar-eye-hunter/blob/6c1432c17c9553568a98745dbf862fe72de04e7e/apps/fjordfall/audit/way/owners.tsv) describes the earlier sweep. Indexing an example does not establish that every variant ran.
 
 [Back after an interruption](history.md) · [Replay of all 44 rows](replay.md) · [Finding both drawings](pair.md) · [Baseline sweep and failures](sweep.md) · [Coverage by area](coverage.md) · [Observed rows](observations.tsv) · [Test groups](owners.tsv) · [Interaction budgets](budgets.md) · [Second blind round](repeat.md) · [Real device session sheet](field.md)
 

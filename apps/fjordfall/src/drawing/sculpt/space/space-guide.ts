@@ -1,44 +1,26 @@
-import type { Drawing } from '../../layers/drawing-layers.ts';
-import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
-import type { BlockGrid } from '../../layers/projection/block-projections.ts';
-import { movesIndependently } from '../../parts/animation/animation.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import type { Drawing } from '../../../layers/drawing-layers.ts';
+import { lockedDrawingBlocks } from '../../../layers/locked-drawing-blocks.ts';
+import type { BlockGrid } from '../../../layers/projection/block-projections.ts';
+import { movesIndependently } from '../../../parts/animation/animation.ts';
+import type { WorldObject } from '../../../world/fjord-world.ts';
 import {
     AREA,
     computeVolume,
     GRID_SIZE,
     MAX_DEPTH,
     type Volume
-} from '../extrusion.ts';
-import { visibleSurface } from './block-stroke.ts';
+} from '../../extrusion.ts';
+import { visibleSurface } from '../block-stroke.ts';
 
-export interface SpaceGuide extends BlockGrid {
+export interface SpaceDrawing {
     readonly item: WorldObject;
     readonly volume: Volume;
-    readonly anchor: number;
-    readonly axis: 'Up' | 'Across';
     readonly protectedBlock: (block: number) => string;
 }
 
-function protection(item: WorldObject, volume: Volume, source?: Drawing) {
-    const locked = lockedDrawingBlocks(source, item, volume.cells);
-    const parts = new Set<number>();
-    for (const part of item.parts ?? []) {
-        if (part.locked || part.hidden || movesIndependently(part)) {
-            for (const block of part.blocks) {
-                parts.add(block);
-            }
-        }
-    }
-    return (block: number) => {
-        if (parts.has(block)) {
-            return 'Choose a spot away from moving, hidden or locked parts.';
-        }
-        if (locked(block)) {
-            return 'Unlock the drawing layer first.';
-        }
-        return '';
-    };
+export interface SpaceGuide extends BlockGrid, SpaceDrawing {
+    readonly anchor: number;
+    readonly axis: 'Up' | 'Across';
 }
 
 interface AnchorPick {
@@ -48,9 +30,32 @@ interface AnchorPick {
     readonly source?: Drawing;
 }
 
-export function spaceGuide({ item, block, axis, source }: AnchorPick): SpaceGuide | string {
+export function createSpaceDrawing(item: WorldObject, source: Drawing | undefined): SpaceDrawing {
     const volume = computeVolume(item.sketch);
-    const visible = visibleSurface(volume, item.parts ?? []);
+    const locked = lockedDrawingBlocks(source, item, volume.cells);
+    const parts = new Set<number>();
+    for (const part of item.parts ?? []) {
+        if (part.locked || part.hidden || movesIndependently(part)) {
+            for (const block of part.blocks) {
+                parts.add(block);
+            }
+        }
+    }
+    function protectedBlock(block: number) {
+        if (parts.has(block)) {
+            return 'Choose a spot away from moving, hidden or locked parts.';
+        }
+        if (locked(block)) {
+            return 'Unlock the drawing layer first.';
+        }
+        return '';
+    }
+    return { item, volume, protectedBlock };
+}
+
+export function spaceGuide({ item, block, axis, source }: AnchorPick): SpaceGuide | string {
+    const drawing = createSpaceDrawing(item, source);
+    const visible = visibleSurface(drawing.volume, item.parts ?? []);
     if (!visible.cells[block]) {
         return 'Pick a visible block.';
     }
@@ -59,8 +64,7 @@ export function spaceGuide({ item, block, axis, source }: AnchorPick): SpaceGuid
             return 'Pick a visible block.';
         }
     }
-    const protectedBlock = protection(item, volume, source);
-    const issue = protectedBlock(block);
+    const issue = drawing.protectedBlock(block);
     if (issue) {
         return issue;
     }
@@ -77,7 +81,7 @@ export function spaceGuide({ item, block, axis, source }: AnchorPick): SpaceGuid
     const anchor = blocks.indexOf(block);
     // Ghost section in grey, reserved layers in blue, anchor in gold.
     const inks = blocks.map((i, point) =>
-        point === anchor ? 4 : visible.cells[i] ? 3 : i < volume.cells.length ? 2 : 1
+        point === anchor ? 4 : visible.cells[i] ? 3 : i < drawing.volume.cells.length ? 2 : 1
     );
-    return { item, volume, axis, protectedBlock, width: MAX_DEPTH, height, blocks, inks, anchor };
+    return { ...drawing, axis, width: MAX_DEPTH, height, blocks, inks, anchor };
 }
