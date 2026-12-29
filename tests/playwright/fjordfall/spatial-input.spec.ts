@@ -45,7 +45,8 @@ async function placeAndExport(page: Page) {
 
 test('a pencil line across the tilted front stays visible all the way to its tip', async ({ page }) => {
     const { dialog, x, y, size, apply } = await openDrawing(page);
-    await dialog.getByLabel('Stroke colour').selectOption({ label: 'Red' });
+    await dialog.getByRole('button', { name: /Stroke colour/ }).click();
+    await button(page, 'Red').click();
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x - size * .18, y, { steps: 8 });

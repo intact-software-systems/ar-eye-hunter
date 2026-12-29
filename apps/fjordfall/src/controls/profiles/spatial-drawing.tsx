@@ -3,9 +3,10 @@ import {
     Pencil,
     Redo2,
     Rotate3D,
-    Undo2
+    Undo2,
+    X
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { AREA } from '../../drawing/extrusion.ts';
 import { colourNames, colours } from '../../drawing/palette.ts';
@@ -131,16 +132,70 @@ function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof use
                     </button>
                 );
             })}
-            <label style={{ backgroundColor: session.item.sketch.palette[ink - 1].colour }}>
-                <select
-                    aria-label="Stroke colour"
-                    disabled={drawing}
-                    value={(ink - 1) % colours.length}
-                    onChange={(event) => paint(ink - (ink - 1) % colours.length + Number(event.target.value))}
-                >
-                    {colourNames.map((name, i) => <option key={name} value={i}>{name}</option>)}
-                </select>
-            </label>
+            <StrokeColour ink={ink} drawing={drawing} paint={paint} />
         </div>
+    );
+}
+
+interface StrokeColourProps {
+    readonly ink: number;
+    readonly drawing: boolean;
+    readonly paint: (ink: number) => void;
+}
+
+function StrokeColour({ ink, drawing, paint }: StrokeColourProps) {
+    const selected = (ink - 1) % colours.length;
+    const dialog = useRef<HTMLDialogElement>(null);
+    const current = useRef<HTMLButtonElement>(null);
+    const [preview, show] = useState(selected);
+    function open() {
+        dialog.current?.showModal();
+        current.current?.focus();
+    }
+    function select(index: number) {
+        paint(ink - selected + index);
+        dialog.current?.close();
+    }
+    return (
+        <>
+            <button
+                disabled={drawing}
+                aria-label={'Stroke colour · ' + colourNames[selected]}
+                aria-haspopup="dialog"
+                onClick={open}
+            >
+                <i style={{ backgroundColor: colours[selected] }} />Colour
+            </button>
+            <dialog
+                ref={dialog}
+                className="stroke-colour"
+                aria-label="Choose stroke colour"
+                onCancel={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                    if (event.target === event.currentTarget) {
+                        event.currentTarget.close();
+                    }
+                }}
+            >
+                <div>
+                    <strong>{colourNames[preview]}</strong>
+                    <button aria-label="Close colours" onClick={() => dialog.current?.close()}>
+                        <X />
+                    </button>
+                    {colourNames.map((name, i) => (
+                        <button
+                            key={name}
+                            ref={selected === i ? current : undefined}
+                            aria-pressed={selected === i}
+                            aria-label={name}
+                            style={{ backgroundColor: colours[i] }}
+                            onFocus={() => show(i)}
+                            onPointerEnter={() => show(i)}
+                            onClick={() => select(i)}
+                        />
+                    ))}
+                </div>
+            </dialog>
+        </>
     );
 }

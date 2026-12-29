@@ -1,6 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, drawSquare, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function openDrawing(page: Page) {
     await drawSquare(page);
@@ -61,6 +70,52 @@ test('draw out from a model, turn and add a thicker stroke, then keep both offli
     expect(Object.values(sketch.overrides).filter(Boolean).length).toBeGreaterThan(6);
 });
 
+test('pick a stroke colour or dismiss the palette without drawing on the model', async ({ page, hasTouch }) => {
+    const dialog = await openDrawing(page);
+    const colour = dialog.getByRole('button', { name: /Stroke colour/ });
+    const palette = page.getByRole('dialog', { name: 'Choose stroke colour' });
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    for (const [width, height] of [[320, 568], [480, 320]]) {
+        await page.setViewportSize({ width, height });
+        const box = (await canvas.boundingBox())!;
+        const x = box.x + 12;
+        const y = box.y + box.height / 2;
+        await expect(colour).toBeInViewport({ ratio: .99, timeout: 3000 });
+        await colour.click();
+        const swatches = palette.getByRole('button', { name: /^(?!Close colours$).+/ });
+        await expect(swatches).toHaveCount(16);
+        await picture(page, 'palette-' + width);
+        for (const swatch of await swatches.all()) {
+            await expect(swatch).toBeInViewport({ ratio: .99 });
+            const target = (await swatch.boundingBox())!;
+            expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+        }
+        if (hasTouch) {
+            await page.touchscreen.tap(x, y);
+        }
+        else {
+            await page.mouse.click(x, y);
+        }
+        await expect(palette).toBeHidden();
+        await expect(button(page, 'Apply')).toBeDisabled();
+    }
+    await colour.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(colour).toBeFocused();
+    await colour.press('Enter');
+    const gold = palette.getByRole('button', { name: 'Gold', exact: true });
+    await gold.focus();
+    await expect(palette.getByText('Gold', { exact: true })).toBeVisible();
+    if (hasTouch) {
+        await gold.tap();
+    }
+    else {
+        await gold.press('Enter');
+    }
+    await expect(colour).toHaveAccessibleName(/Gold/);
+    await expect(button(page, 'Apply')).toBeDisabled();
+});
+
 test('keep the next action visible while changing colour and undoing strokes', async ({ page }) => {
     const dialog = await openDrawing(page);
     const status = dialog.getByRole('status');
@@ -76,7 +131,8 @@ test('keep the next action visible while changing colour and undoing strokes', a
         await picture(page, 'tools-' + width);
     }
     const canvas = dialog.getByLabel('3D drawing canvas');
-    await dialog.getByLabel('Stroke colour').selectOption({ label: 'Gold' });
+    await dialog.getByRole('button', { name: /Stroke colour/ }).click();
+    await button(page, 'Gold').click();
     await canvas.click();
     await expect(status).toContainText('1 stroke');
     await expect(status).toContainText('Apply');
@@ -99,8 +155,9 @@ test('keep the next action visible while changing colour and undoing strokes', a
 test('turn the model over and draw on the back without losing the front stroke', async ({ page }) => {
     const dialog = await openDrawing(page);
     const canvas = dialog.getByLabel('3D drawing canvas');
-    const colour = dialog.getByLabel('Stroke colour');
-    await colour.selectOption({ label: 'Red' });
+    const colour = dialog.getByRole('button', { name: /Stroke colour/ });
+    await colour.click();
+    await button(page, 'Red').click();
     await canvas.click();
     await expect(dialog.getByRole('status')).toContainText('1 stroke');
     await button(page, 'Turn').click();
@@ -111,7 +168,8 @@ test('turn the model over and draw on the back without losing the front stroke',
     await page.mouse.move(box.x + box.width * .94, y, { steps: 5 });
     await page.mouse.up();
     await button(page, 'Pencil').click();
-    await colour.selectOption({ label: 'Gold' });
+    await colour.click();
+    await button(page, 'Gold').click();
     await canvas.click();
     await expect(dialog.getByRole('status')).toContainText('2 strokes');
     await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
