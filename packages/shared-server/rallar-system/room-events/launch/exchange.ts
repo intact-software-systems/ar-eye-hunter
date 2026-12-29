@@ -15,7 +15,11 @@ interface Issue extends Exchange, RoomEventActor {
     readonly offer: RoomEvent.Offer;
 }
 
-export function destinationFor(event: RoomEvent, policy: CourtDestinationPolicy, courtId: string, occurrence: number) {
+export function destinationFor(
+    event: RoomEvent,
+    policy: CourtDestinationPolicy,
+    { groupId: courtId, occurrence }: Pick<RoomEvent.Court, 'groupId' | 'occurrence'>
+) {
     const lobby = event.lobby;
     const activity = policy.activity;
     const matchId = computeSha256CanonicalJson({
@@ -41,7 +45,13 @@ function save(event: RoomEvent, launch: CourtLaunch, grant: CourtGrant) {
     };
 }
 
-export function issueLaunch(event: RoomEvent, policy: CourtDestinationPolicy, input: Issue, now: number): RoomEvent {
+interface LaunchInput<T> {
+    readonly event: RoomEvent;
+    readonly policy: CourtDestinationPolicy;
+    readonly input: T;
+    readonly now: number;
+}
+export function issueLaunch({ event, policy, input, now }: LaunchInput<Issue>): RoomEvent {
     const { offer, principalId, digest, origin } = input;
     const court = event.courts.find((c) => c.groupId === offer.groupId);
     if (
@@ -51,7 +61,7 @@ export function issueLaunch(event: RoomEvent, policy: CourtDestinationPolicy, in
     ) {
         throw new TypeError('A current claim for this game is required.');
     }
-    const destination = destinationFor(event, policy, court.groupId, court.occurrence);
+    const destination = destinationFor(event, policy, court);
     const launch = event.destinations?.find((l) => l.destination.courtId === court.groupId) ??
         { destination, grants: [] };
     if (
@@ -82,12 +92,7 @@ export function readGrant(event: RoomEvent, digest: string) {
     return { launch, grant };
 }
 
-export function redeemLaunch(
-    event: RoomEvent,
-    policy: CourtDestinationPolicy,
-    input: Exchange,
-    now: number
-): RoomEvent {
+export function redeemLaunch({ event, policy, input, now }: LaunchInput<Exchange>): RoomEvent {
     const { launch, grant } = readGrant(event, input.digest);
     const { destination: d } = launch;
     const offer = {
@@ -100,7 +105,7 @@ export function redeemLaunch(
     if (
         event.closed || event.closesAt <= now || grant.expiresAtEpochMs <= now ||
         input.origin !== new URL(policy.launchUrl).origin ||
-        !jsonEquals(destinationFor(event, policy, d.courtId, d.occurrence), d) ||
+        !jsonEquals(destinationFor(event, policy, offer), d) ||
         !jsonEquals(playerOffer(event, grant.principalId), offer) ||
         (grant.sessionId !== null && grant.sessionId !== input.sessionId)
     ) {

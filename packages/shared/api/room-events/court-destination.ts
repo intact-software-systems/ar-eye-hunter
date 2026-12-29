@@ -135,3 +135,13 @@ export function retainCourtLaunches(event: RoomEvent): RoomEvent {
         ? event
         : { ...rest, destinations: live };
 }
+
+export function assertCourtLaunches(event: RoomEvent) {
+    if (
+        retainCourtLaunches(event) !== event ||
+        event.destinations &&
+            new Set(event.destinations.map((launch) => launch.destination.courtId)).size !== event.destinations.length
+    ) {
+        throw new TypeError('Invalid destination allocation.');
+    }
+}

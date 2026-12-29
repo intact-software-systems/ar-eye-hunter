@@ -1,3 +1,4 @@
+import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import type { Context, Hono } from 'hono';
 
 import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
@@ -254,10 +255,7 @@ function toGuestEventCourts(
         }
     }
     return capacities.map((seats, index) => {
-        const destination = policy.courtDestinations?.find((item) => item.activity === activities?.[index]);
-        if (destination && destination.capacity !== seats) {
-            throw new TypeError('Unsupported destination seat count.');
-        }
+        assertDestinationCapacity(policy.courtDestinations, activities?.[index], seats);
         if (!Number.isSafeInteger(seats) || seats < 1 || seats > capacity) {
             throw new TypeError('Invalid guest court capacity.');
         }

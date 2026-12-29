@@ -48,3 +48,15 @@ export async function redeemCourtLaunch(code: string, lobby: GroupRef, signal?: 
     }
     return { room: result.room, access: result.access, returnUrl: result.returnUrl, matchId: result.matchId };
 }
+
+export function toCourtLaunchUrl(result: ApiJsonValue, lobby: GroupRef, code: string) {
+    if (!isApiJsonObject(result) || typeof result.launchUrl !== 'string') {
+        throw new TypeError('Invalid launch.');
+    }
+    const url = new URL(result.launchUrl);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash || url.search) {
+        throw new TypeError('Invalid destination.');
+    }
+    url.hash = 'rallar-court?' + new URLSearchParams({ ...lobby, code });
+    return url;
+}

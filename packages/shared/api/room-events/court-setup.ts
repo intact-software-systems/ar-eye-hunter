@@ -58,3 +58,29 @@ export function nextCourtActivity(event: RoomEvent, player: string, activity: st
     }
     return activity === undefined ? {} : { activity };
 }
+
+export function assertStoredAllocation(event: RoomEvent): void {
+    if (
+        event.expiredOffers?.length === 0 ||
+        event.expiredOffers?.some(({ offer }) =>
+            event.closed || offer.offerRevision > event.revision || offer.deadline > event.closesAt ||
+            !event.courts.some((court) => court.groupId === offer.groupId && court.occurrence >= offer.occurrence)
+        )
+    ) {
+        throw new TypeError('Inconsistent expired court offer.');
+    }
+    if (
+        event.removed.includes(event.organizerId) ||
+        event.proposals.some((p) =>
+            p.proposalRevision > event.revision || p.players.some((id) => event.removed.includes(id))
+        ) ||
+        event.courts.some((c) =>
+            c.seats.some((s) =>
+                s.offerRevision > event.revision || (s.deadline !== null && s.deadline > event.closesAt)
+            )
+        ) ||
+        (event.closed && (event.queue.length || event.proposals.length || event.courts.some((c) => c.seats.length)))
+    ) {
+        throw new TypeError('Inconsistent stored event allocation.');
+    }
+}
