@@ -192,20 +192,32 @@ interface PlaneProps {
     readonly stroke: (points: number[]) => void;
     readonly preview: (points: readonly number[] | undefined) => void;
 }
+function useAcrossGrid({ axis, width, height, blocks, anchor }: SpaceGuide) {
+    // The canvas binds a gesture to these blocks. Only the inks change during a stroke.
+    return useMemo(() => {
+        if (axis !== 'Across') {
+            return;
+        }
+        // Display left to right while storing the path in depth-first order.
+        const toPath = (cell: number) => cell % height * width + Math.floor(cell / height);
+        return {
+            toPath,
+            start: anchor % width * height + Math.floor(anchor / width),
+            blocks: blocks.map((_, i) => blocks[toPath(i)])
+        };
+    }, [axis, width, height, blocks, anchor]);
+}
+
 function DepthPlane({ controls, guide, stroke, preview, section, choose, dragging }: PlaneProps) {
-    const across = guide.axis === 'Across';
-    // Keep the model's horizontal axis horizontal when looking down from above.
-    // The saved path always uses the original depth-first grid.
-    const toPath = (cell: number) => cell % guide.height * guide.width + Math.floor(cell / guide.height);
-    const start = guide.anchor % guide.width * guide.height + Math.floor(guide.anchor / guide.width);
-    const top = across
+    const across = useAcrossGrid(guide);
+    const view = across
         ? {
             width: guide.height,
             height: guide.width,
-            blocks: guide.blocks.map((_, i) => guide.blocks[toPath(i)]),
-            inks: guide.inks.map((_, i) => guide.inks[toPath(i)])
+            blocks: across.blocks,
+            inks: guide.inks.map((_, i) => guide.inks[across.toPath(i)])
         }
-        : undefined;
+        : guide;
     const palette = ['#19344b', '#244662', '#7793a7', '#ffca56', '#62f8cf'].map((colour) => ({
         ...guide.item.sketch.palette[0],
         colour
@@ -230,11 +242,11 @@ function DepthPlane({ controls, guide, stroke, preview, section, choose, draggin
                     key={guide.axis}
                     side="Depth"
                     trace
-                    start={across ? start : guide.anchor}
-                    view={top ?? guide}
+                    start={across?.start ?? guide.anchor}
+                    view={view}
                     palette={palette}
-                    apply={across ? (points) => stroke(points.map(toPath)) : stroke}
-                    preview={across ? (points) => preview(points?.map(toPath)) : preview}
+                    apply={across ? (points) => stroke(points.map(across.toPath)) : stroke}
+                    preview={across ? (points) => preview(points?.map(across.toPath)) : preview}
                 />
             </div>
             <small>

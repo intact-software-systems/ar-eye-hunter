@@ -246,5 +246,33 @@ test('draw across from left to right and move the starting point', async ({ page
     await depth.press('Enter');
     await expect(dialog.getByRole('status')).toContainText('2 new blocks');
     await button(page, 'Move start point').click();
-    await expect(dialog.getByLabel('Anchor blocks')).toBeVisible();
+    await dialog.getByLabel('Anchor blocks').click();
+    await button(page, 'Across').click();
+
+    const rect = (await depth.boundingBox())!;
+    const step = Math.min(rect.width / 19, rect.height / 18);
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2 - 2.5 * step;
+    const apply = button(page, 'Apply');
+    const status = dialog.getByRole('status');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 3 * step);
+    await expect(status).toContainText('3 new blocks · Out to 9');
+    await page.mouse.move(x + 2 * step, y + 3 * step);
+    await expect(status).toContainText('5 new blocks · Out to 9');
+    await expect(apply).toBeDisabled();
+    await page.mouse.up();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { sketch } = (await worldFile(page)).world.objects[0];
+    const bend = [[32, 6], [32, 7], [32, 8], [33, 8], [34, 8]];
+    const added = Object.entries(sketch.overrides).filter(([, ink]) => ink);
+    expect(Object.fromEntries(added)).toEqual(Object.fromEntries(bend.map(([column, z]) => [
+        z * 4096 + 32 * 64 + column,
+        6
+    ])));
 });
