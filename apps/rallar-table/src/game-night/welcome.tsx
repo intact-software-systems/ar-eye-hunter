@@ -38,7 +38,7 @@ function readHostChoices(form: FormData, displayName: string): GameNightChoices 
         return 'Choose an available game.';
     }
     const timed = match ? matchedNight.timed : game === timedGame && form.has('timed');
-    const second = form.get('secondGame');
+    const second = String(form.get('secondGame') ?? '');
     const secondGame = second && second !== game ? second : undefined;
     if (
         secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
@@ -47,7 +47,7 @@ function readHostChoices(form: FormData, displayName: string): GameNightChoices 
     ) {
         return 'Choose supported games for two human tables.';
     }
-    if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed, secondGame))) {
+    if (!isRoomGuestDisplayName(nightTitle(game, displayName, { timed, secondGame }))) {
         return 'Please shorten your display name to fit the game title.';
     }
     const layout = match

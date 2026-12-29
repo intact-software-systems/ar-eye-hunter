@@ -3,7 +3,7 @@ import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-valu
 import { checkersGame, hexGame } from '../games.ts';
 
 export const courtGames = [checkersGame.id, hexGame.id] as const;
-export function isCourtGame(value: unknown): value is typeof courtGames[number] {
+export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
     return courtGames.some((game) => game === value);
 }
 

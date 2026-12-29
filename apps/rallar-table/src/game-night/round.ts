@@ -31,7 +31,8 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 export const timedGame = 'four-in-a-row';
 
-export function nightTitle(game: NightGame, host: string, timed = false, secondGame?: NightGame) {
+export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
+    const { timed, secondGame } = settings ?? {};
     if (secondGame) {
         return nightGames[game] + ' + ' + nightGames[secondGame] + ' · ' + host;
     }
@@ -48,12 +49,12 @@ export interface NightTitle {
 export function readNightTitle(value: string): NightTitle | undefined {
     for (const game of courtGames) {
         const secondGame = courtGames.find((other) => other !== game);
-        const prefix = nightTitle(game, '', false, secondGame);
+        const prefix = nightTitle(game, '', { timed: false, secondGame });
         if (value.startsWith(prefix) && value.length > prefix.length) {
             return { game, secondGame, host: value.slice(prefix.length), timed: false };
         }
     }
-    const timedPrefix = nightTitle(timedGame, '', true);
+    const timedPrefix = nightTitle(timedGame, '', { timed: true });
     if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
         return { game: timedGame, host: value.slice(timedPrefix.length), timed: true };
     }

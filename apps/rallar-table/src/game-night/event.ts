@@ -174,7 +174,7 @@ export async function hostGameNight(
     let created: TemporaryRoomCreation.Created;
     try {
         created = await creation.startEvent({
-            displayName: nightTitle(choices.game, choices.displayName, choices.timed, choices.secondGame),
+            displayName: nightTitle(choices.game, choices.displayName, choices),
             courtActivities: choices.secondGame ? [choices.game, choices.secondGame] : undefined,
             match: choices.match,
             capacity: gameNightCapacity,
