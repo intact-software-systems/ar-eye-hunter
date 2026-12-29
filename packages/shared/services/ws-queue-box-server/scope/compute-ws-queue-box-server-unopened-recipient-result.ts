@@ -16,7 +16,7 @@ export interface ComputeWsQueueBoxServerUnopenedRecipientResultInput {
 }
 
 /**
- * What the send of a copy answers when its connection is not open here (D1452). An awaited socket is waited for. Any
+ * What the send of a copy answers when its connection is not open here (D1453). An awaited socket is waited for. Any
  * other connection ended, or another process of the same database holds it, which this one cannot tell: every process
  * claims these rows. So the copy is tried again, by whichever process claims it, until it is as old as a failing row's
  * whole retry time, and then ends. The wait is uncharged, since a claim here says nothing about the holder, and grows

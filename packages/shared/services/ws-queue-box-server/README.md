@@ -132,7 +132,7 @@ A server without a cluster publisher stores one copy per socket at the dequeue, 
 recipient of a repair. When the copy's connection is not open at the send, a socket whose upgrade was admitted
 here is waited for 50 ms at a time. Any other connection ended, or another process of the same database holds it,
 and no process can tell which: the copy is tried again, uncharged, after a thirtieth of its age, and ends after about
-six minutes (D1452). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
+six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
 
 ## Private receipt evidence
 
