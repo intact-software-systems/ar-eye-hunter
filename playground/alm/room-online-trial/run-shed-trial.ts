@@ -41,8 +41,6 @@ interface TrialRun {
     readonly settledMs: number;
     readonly badMs: number;
     readonly recoveryMs: number;
-    /** The trial's rule, put on every page as `__shed`. */
-    readonly rule: Readonly<Record<string, unknown>>;
     readonly label: string;
 }
 
@@ -183,9 +181,6 @@ async function openPlayer(player: number): Promise<Page> {
     browsers.push(browser);
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.log(`p${player} error: ${error.message}`));
-    await page.addInitScript((rule) => {
-        (globalThis as { __shed?: unknown; }).__shed = rule;
-    }, run.rule);
     await page.goto(`${pageBaseUrl}/index.html`);
     await page.waitForFunction(() => 'trial' in window);
     return page;

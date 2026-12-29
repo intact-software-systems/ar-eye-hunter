@@ -39,7 +39,8 @@ const log = {
     /** kind, sender, seq, sent at, arrived at, carrier */
     arrivals: [] as [Kind, string, number, number, number, string][],
     lifecycle: [] as [number, string, string][],
-    clockFailures: [] as unknown[],
+    /** at, code, round trip where one was measured */
+    clockFailures: [] as [number, string, number | undefined][],
     /** Each second: at, unsent on ws, unsent on each rtc channel, rtc peers ready */
     seconds: [] as [number, number, number[], number][],
     congestion: {} as Record<string, number>,
@@ -67,7 +68,9 @@ window.WebSocket = class extends NativeWebSocket {
         this.addEventListener('message', (event) => tally(`ws|down|${toFrameKind(event.data)}`, sizeOf(event.data)));
     }
 };
-function toFrameKind(data: unknown): string {
+type SentData = Parameters<WebSocket['send']>[0];
+
+function toFrameKind(data: SentData): string {
     if (typeof data !== 'string') {
         return 'binary';
     }
@@ -89,7 +92,7 @@ function tally(name: string, bytes: number, tookMs = 0): void {
     (log.wire[name] ??= []).push([Date.now(), bytes, tookMs]);
 }
 
-const sizeOf = (data: unknown): number =>
+const sizeOf = (data: SentData): number =>
     typeof data === 'string' ? data.length : (data as ArrayBuffer)?.byteLength ?? 0;
 const sendOnSocket = WebSocket.prototype.send;
 WebSocket.prototype.send = function (data) {
@@ -233,7 +236,7 @@ const trial = {
                     return;
                 }
                 setTimeout(() => {
-                    offer(kind, seq, due, bytes);
+                    offer({ kind, seq, due, bytes });
                     seq += 1;
                     next();
                 }, Math.max(0, due - Date.now()));
@@ -278,7 +281,15 @@ const trial = {
     }
 };
 
-function offer(kind: Kind, seq: number, due: number, bytes: number): void {
+interface OfferInput {
+    readonly kind: Kind;
+    readonly seq: number;
+    /** When the stream's clock asked for it. */
+    readonly due: number;
+    readonly bytes: number;
+}
+
+function offer({ kind, seq, due, bytes }: OfferInput): void {
     if (away) {
         log.sends.push([kind, seq, due, 0, -1]);
         return;
