@@ -101,6 +101,7 @@ jobs:
       # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
         env:
+          HUB_WITHDRAWN_APPS: ${{ matrix.app == 'rallar-hub' && vars.HUB_WITHDRAWN_APPS || '' }}
           VITE_GAME_NIGHT: ${{ matrix.app == 'rallar-table' && vars.TABLE_GAME_NIGHT || 'false' }}
           VITE_TABLE_PARTIES: ${{ matrix.app == 'rallar-table' && vars.TABLE_PARTIES || 'false' }}
           VITE_TABLE_MATCHMAKING: ${{ matrix.app == 'rallar-table' && vars.TABLE_MATCHMAKING || 'false' }}
