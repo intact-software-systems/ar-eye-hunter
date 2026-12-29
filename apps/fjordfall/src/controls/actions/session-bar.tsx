@@ -10,7 +10,7 @@ import {
     controlsMotion,
     type Ability
 } from '../../abilities/ability.ts';
-import { withTravelPart } from '../../abilities/travel/travel-design.ts';
+import { withTravelPart, type Gait } from '../../abilities/travel/travel-design.ts';
 import { RoomDeparture } from '../../multiplayer/room-copy-actions.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
@@ -31,7 +31,9 @@ const instructions: Record<Exclude<Ability, 'Drive' | 'Float'>, string> = {
     Spin: 'Watch your creation turn. Walk around it to see the spin from another angle.'
 };
 
-const outcomes: Record<Ability, string> = {
+const outcomes: Record<Ability | Gait, string> = {
+    Walk: 'You walked!',
+    Crawl: 'You crawled!',
     Drive: 'You drove your creation.',
     Fly: 'You lifted off!',
     Float: 'You sailed on water.',
@@ -108,7 +110,7 @@ export function TrialInstructions(props: TrialProps) {
         return null;
     }
     const gait = ability === 'Drive' ? trial.candidate?.travelDesign?.gait?.kind : undefined;
-    const success = gait === 'Walk' ? 'You walked!' : gait === 'Crawl' ? 'You crawled!' : outcomes[ability];
+    const success = outcomes[gait ?? ability];
     let hint: string;
     if (ability === 'Drive' || ability === 'Float') {
         const vehicle = trial.world.objects.find((item) => item.id === trial.source);
