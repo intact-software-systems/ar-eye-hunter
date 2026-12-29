@@ -1,6 +1,6 @@
 # A room stays online on a bad network
 
-Trial for the plan [Adaptive ALM](../../plans/active/alm-adaptiveness.md), sections 5.1, 5.2 and 7. It builds on [the trial of sending less](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415) (D1379). Decision id reserved: D1447. Local only; nothing here is approved to ship.
+Trial for the plan [Adaptive ALM](../../plans/active/alm-adaptiveness.md), sections 5.1, 5.2 and 7. It builds on the trial of sending less (D1379, `playground/alm/alm-shed-trial.md`). Decision id reserved: D1447. Local only; nothing here is approved to ship.
 
 **The question.** When a player's network is bad for a while but still carries messages, does the player stay in the room?
 
@@ -150,3 +150,56 @@ Dropworks, two players, 18 counted runs on 2026-12-28, the builds in turn. From 
 K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 **Added to the instrument before the judged runs:** a path that drops everything without closing, a check each second that the page's time is true to within 5 ms, and loads for 5 and 8 players that fill the weak download as with 3 (`live` every 250 and 437 ms). In rooms of 5 and 8 its upload is therefore less full.
+
+## The comparison: K2 against `main`
+
+72 counted runs on 2026-12-28 and 29, one at a time, the builds in turn; processor at most 65 %, none void. The queue was stopped once at a time limit in the middle of an 8-player run, which was made again. In no run was the page's time untrue.
+
+**Judged: bad for 2 minutes, 3 players, five pairs a carrier.** Lowest to highest run; differences in points with their 95 % interval.
+
+| Carrier       | Measure                      | `main`       | K2           | Difference      |
+| ------------- | ---------------------------- | ------------ | ------------ | --------------- |
+| `ws`          | **In the room**              | 58 to 76 %   | 100 %        | **+34.7 ± 9.2** |
+| `ws`          | Connection lost              | 5 of 5       | 0 of 5       |                 |
+| `ws`          | Weak `command`s in time      | 43 to 51 %   | 64 to 66 %   | +17.3 ± 4.1     |
+| `ws`          | Weak `notification`s in time | 43 to 52 %   | 63 to 66 %   | +16.6 ± 3.4     |
+| `ws`          | Weak `live` in time          | 3.8 to 7.1 % | 3.8 to 4.3 % | -1.6 ± 1.8      |
+| With fallback | **In the room**              | 58 to 65 %   | 100 %        | **+40.1 ± 3.9** |
+| With fallback | Connection lost              | 5 of 5       | 0 of 5       |                 |
+| With fallback | Weak `command`s in time      | 52 to 65 %   | 77 to 90 %   | +23.2 ± 6.0     |
+| With fallback | Weak `notification`s in time | 53 to 65 %   | 76 to 87 %   | +21.8 ± 5.9     |
+| `rtc` alone   | In the room                  | 100 %        | 100 %        | 0               |
+| `rtc` alone   | Weak `command`s in time      | 70 to 76 %   | 75 to 80 %   | +2.3 ± 3.5      |
+
+- **K2 passes over `ws` and with fallback:** clear, and far above the 10 points asked for. Over `rtc` alone nothing was lost before, so there is nothing to gain and nothing got worse.
+- **The gain in `command`s is in what the weak player sends.** Over `ws` 57 to 68 % of those arrive in time on `main` and 93 to 97 % under K2. Of what the others send it, 28 to 38 % against 34 to 35 %: no gain. With fallback both rise: sent 33 to 62 % against 72 to 91 %, received 69 to 77 % against 69 to 98 %.
+- **The healthy players:** all `command`s and 99.9 % and more of their `live` over `ws` and with fallback, on both builds; over `rtc` 98.7 to 99.4 % on `main` and 99.4 to 99.7 % under K2.
+
+**Larger rooms, over `ws`, three pairs each, read as a range**
+
+| Players | In the room, `main` | K2    | Weak `command`s in time, `main` | K2         | Weak `live` in time, `main` | K2   |
+| ------- | ------------------- | ----- | ------------------------------- | ---------- | --------------------------- | ---- |
+| 5       | 64 to 83 %          | 100 % | 57 to 69 %                      | 74 %       | 32 to 42 %                  | 50 % |
+| 8       | 60 to 76 %          | 100 % | 54 to 65 %                      | 73 to 74 % | 31 to 38 %                  | 50 % |
+
+- `main` lost the connection in all six, K2 in none. Each player sends less here, so the weak player's upload is not full; that is why half of the `live` arrives.
+- **The presence renewal's answer grows with the room:** 6.7 kB at 3 players, 9.8 at 5 and 14.5 at 8, about 1.55 kB for each more. All renewals but one were answered; it failed as `main` ended its connection.
+- **Rooms of up to 200, calculated only:** at 1.55 kB a player the answer would have about 310 kB at 200, every 20 s. That is three quarters of a path of 20 kB a second, for the renewal alone. So from some size on K2 will not be enough on such a path. Where that begins was not run; at 50 players it is about 4 kB a second, a fifth of the path. How well it shrinks when compressed is not counted.
+
+**A good network,** three pairs on each carrier: nothing lost, everything in time, on both.
+
+**Bad for 10 minutes, over `ws`, one run each:** `main` lost the connection 8 times and was away 29 % of the time. K2 lost none; it changed its socket once, for less than a second. Of the `command`s the weak player sends 64 % arrive in time on `main` and 96 % under K2. **Of those it should receive 12 % against 4 %, so here K2 is worse,** and `live` 4.9 against 0.8 %. After each loss `main` starts with an empty download, so for a while things arrive in time. K2's download stays more than 30 s behind.
+
+**A dead connection,** over `ws`, five pairs, the time since the last clock answer different in each. The path loses everything and nothing closes.
+
+| Time to the page closing the socket | Pair 1 | 2    | 3    | 4    | 5    |
+| ----------------------------------- | ------ | ---- | ---- | ---- | ---- |
+| `main`                              | 25.2   | 22.1 | 19.2 | 16.1 | 13.2 |
+| K2                                  | 25.2   | 22.1 | 19.1 | 16.1 | 13.1 |
+
+- **K2 passes rule 1.** All ten ended by the page's own rule, "silent-socket", inside the 11.5 to 26.5 s that D1199 states.
+- **Two earlier sets of ten runs are not counted, as the instrument was wrong.** They dropped the packets in the sender's own queue. Linux sees such a drop and closed the connection itself after 8.0 s in 18 of the 20. By chance one run in each set was closed by the page's rule instead, a K2 run after 25.1 s and an `A` run after 13.1 s; taken by its letter the first would have failed rule 1. A first explanation, that address lookups were lost, was tried and was wrong. The packets now vanish where they arrive.
+- **Only the upload dead, one run each:** no rule named this case; it was found while reading the API reference. The 50 s rule was also there for a socket that "brings frames but takes none". On a real path that hardly exists: without the page's acknowledgements the download stopped within 0.2 s, and both builds closed the socket after 13.1 s.
+- **What stays, read and not run:** a middle server that takes the page's frames, passes none on and still delivers, or a server that sends but answers no clock request. A page that directs no room would then stay up to about 8 minutes, not 71 s.
+
+**What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.
