@@ -115,6 +115,7 @@ function useOnlineMatch<P extends TurnState, A>(
         new OnlineTable({
             room: table.room,
             series: connection.state?.series,
+            resuming: table.resuming !== undefined && table.resuming.series === connection.seriesKey,
             diagnostics: connection.diagnostics,
             rules,
             isAction,
@@ -131,6 +132,7 @@ function useOnlineMatch<P extends TurnState, A>(
     );
     const [lifetime] = useState(() => new AbortController());
     useEffect(() => {
+        window.addEventListener('pagehide', () => session.saveForReload(), { signal: lifetime.signal });
         void session.start().catch(() => {
             if (!lifetime.signal.aborted) {
                 onEnd({ title: table.game.name, status: 'Unable to start. Please rejoin the table.' });

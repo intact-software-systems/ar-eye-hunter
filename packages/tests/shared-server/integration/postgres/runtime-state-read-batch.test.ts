@@ -96,7 +96,7 @@ describe('Postgres runtime-state read batches', () => {
         }
     });
 
-    postgresIt('filters a prefix range by stored-value containment and by an expiry floor inside the one statement', async () => {
+    postgresIt('filters a prefix range by stored-value containment and by the row\'s expiry inside the one statement', async () => {
         const sql = await createRuntimeStatePostgresSql(requireDatabaseUrl());
         const namespace = `read-batch-${crypto.randomUUID()}`;
         const seed = new PSqlRuntimeStateRepository(sql);
@@ -127,6 +127,9 @@ describe('Postgres runtime-state read batches', () => {
             });
             await seed.upsert({ namespace, key: 'presence:at-floor', value: '{}', expireAtTimestamp: FLOOR_MS });
             await seed.upsert({ namespace, key: 'presence:after-floor', value: '{}', expireAtTimestamp: FLOOR_MS + 1 });
+            await seed.upsert({ namespace, key: 'presence:at-ceiling', value: '{}', expireAtTimestamp: FLOOR_MS + 1_000 });
+            await seed.upsert({ namespace, key: 'presence:past-ceiling', value: '{}', expireAtTimestamp: FLOOR_MS + 1_001 });
+            await seed.upsert({ namespace, key: 'other:in-window', value: '{}', expireAtTimestamp: FLOOR_MS + 1 });
             const driverRowCounts: number[] = [];
             const repository = new PSqlRuntimeStateRepository(observeDriverRowCounts(sql, driverRowCounts));
 
@@ -134,9 +137,10 @@ describe('Postgres runtime-state read batches', () => {
 
             expect(selections.map((selection) => selection.entries.map((entry) => entry.key))).toEqual([
                 ['principal=alice:session=open'],
-                ['presence:after-floor']
+                ['presence:after-floor', 'presence:at-ceiling', 'presence:past-ceiling'],
+                ['presence:after-floor', 'presence:at-ceiling']
             ]);
-            expect(driverRowCounts).toEqual([2]);
+            expect(driverRowCounts).toEqual([6]);
             const stored = (await seed.findAllEntries(namespace)).map((entry) => ({ namespace, entry }));
             expect(selectRuntimeStateReadBatch(stored, createFilteredSelectors(namespace))).toEqual(selections);
         }
@@ -146,7 +150,7 @@ describe('Postgres runtime-state read batches', () => {
         }
     });
 
-    postgresIt('plans the containment and the expiry floor as filters on the key-range index scan', async () => {
+    postgresIt('plans the containment and the expiry floor as filters on the key-range index scan, and the expiry window on the expiry index', async () => {
         const sql = await createRuntimeStatePostgresSql(requireDatabaseUrl());
         const namespace = `read-batch-${crypto.randomUUID()}`;
         const captured: CapturedStatement[] = [];
@@ -159,6 +163,12 @@ describe('Postgres runtime-state read batches', () => {
                        '{"status":"active","disconnectedAtEpochMs":null}',
                        now() + interval '1 day'
                 from generate_series(1, 2000) as ordinal
+            `;
+            // A deployed store holds many namespaces; in a store with one, an index without the namespace serves as well.
+            await sql`
+                insert into runtime_state_store (store_namespace, store_key, store_value, expire_at_ts)
+                select ${namespace} || ':other-' || other, 'key=' || ordinal, '{}', now() + ordinal * 7919 % 86400 * interval '1 second'
+                from generate_series(1, 10) as other, generate_series(1, 200) as ordinal
             `;
             await sql`analyze runtime_state_store`;
             await new PSqlRuntimeStateRepository(captureStatements(captured)).readRuntimeStateBatch(
@@ -175,9 +185,12 @@ describe('Postgres runtime-state read batches', () => {
                 toKeyRangeScanPattern('containing_entry', String.raw`\(\(store_value\)::jsonb @> `)
             );
             expect(planText).toMatch(toKeyRangeScanPattern('expiring_entry', '.*expire_at_ts'));
+            expect(planText).toMatch(
+                /runtime_state_store_namespace_expire_at_ix(?: on runtime_state_store within_entry)?\n\s*Index Cond: .*store_namespace.*expire_at_ts > .*expire_at_ts <= /u
+            );
         }
         finally {
-            await sql`delete from runtime_state_store where store_namespace = ${namespace}`;
+            await sql`delete from runtime_state_store where starts_with(store_namespace, ${namespace})`;
             await sql.end();
         }
     });
@@ -196,6 +209,13 @@ function createFilteredSelectors(namespace: string): readonly RuntimeStateReadBa
         namespace,
         keyPrefix: 'presence:',
         expiringAfterTimestamp: FLOOR_MS
+    }, {
+        selectorId: 'ended-presence',
+        kind: 'prefix-expiring-within',
+        namespace,
+        keyPrefix: 'presence:',
+        expiringAfterTimestamp: FLOOR_MS,
+        expiringByTimestamp: FLOOR_MS + 1_000
     }];
 }
 

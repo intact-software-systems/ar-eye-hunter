@@ -58,8 +58,11 @@ function toRuntimeStateReadBatchSelector(
             keyPrefix: requireNonEmptyString(selector.keyPrefix, `${label} key prefix`)
         };
     }
-    if (selector.kind === 'prefix-containing' || selector.kind === 'prefix-expiring-after') {
-        return toRuntimeStateReadBatchFilteredPrefixSelector(input);
+    if (selector.kind === 'prefix-containing') {
+        return toRuntimeStateReadBatchContainingSelector(input);
+    }
+    if (selector.kind === 'prefix-expiring-after' || selector.kind === 'prefix-expiring-within') {
+        return toRuntimeStateReadBatchExpiringSelector(input);
     }
     if (selector.kind === 'prefix-suffix' || selector.kind === 'suffix') {
         return toRuntimeStateReadBatchSuffixSelector(input);
@@ -67,30 +70,43 @@ function toRuntimeStateReadBatchSelector(
     throw invalidReadBatch(`${label} kind is invalid`);
 }
 
-function toRuntimeStateReadBatchFilteredPrefixSelector(
+function toRuntimeStateReadBatchContainingSelector(
+    input: RuntimeStateReadBatchSelectorInput
+): RuntimeStateReadBatchSelector {
+    const { selector, selectorId, namespace, label } = input;
+    requireExactKeys(selector, ['selectorId', 'kind', 'namespace', 'keyPrefix', 'storedValueContains'], label);
+    return {
+        selectorId,
+        kind: 'prefix-containing',
+        namespace,
+        keyPrefix: requireNonEmptyString(selector.keyPrefix, `${label} key prefix`),
+        storedValueContains: requireStoredValueFields(
+            selector.storedValueContains,
+            `${label} stored value containment`
+        )
+    };
+}
+
+function toRuntimeStateReadBatchExpiringSelector(
     input: RuntimeStateReadBatchSelectorInput
 ): RuntimeStateReadBatchSelector {
     const { selector, selectorId, namespace, label } = input;
     const keyPrefix = requireNonEmptyString(selector.keyPrefix, `${label} key prefix`);
-    if (selector.kind === 'prefix-containing') {
-        requireExactKeys(selector, ['selectorId', 'kind', 'namespace', 'keyPrefix', 'storedValueContains'], label);
-        return {
-            selectorId,
-            kind: 'prefix-containing',
-            namespace,
-            keyPrefix,
-            storedValueContains: requireStoredValueFields(
-                selector.storedValueContains,
-                `${label} stored value containment`
-            )
-        };
+    const expiringAfterTimestamp = requireSafeInteger(selector.expiringAfterTimestamp, `${label} expiry floor`);
+    const floorKeys = ['selectorId', 'kind', 'namespace', 'keyPrefix', 'expiringAfterTimestamp'];
+    if (selector.kind === 'prefix-expiring-after') {
+        requireExactKeys(selector, floorKeys, label);
+        return { selectorId, kind: 'prefix-expiring-after', namespace, keyPrefix, expiringAfterTimestamp };
     }
-    requireExactKeys(selector, ['selectorId', 'kind', 'namespace', 'keyPrefix', 'expiringAfterTimestamp'], label);
-    const expiringAfterTimestamp = selector.expiringAfterTimestamp;
-    if (typeof expiringAfterTimestamp !== 'number' || !Number.isSafeInteger(expiringAfterTimestamp)) {
-        throw invalidReadBatch(`${label} expiry floor must be a safe integer`);
-    }
-    return { selectorId, kind: 'prefix-expiring-after', namespace, keyPrefix, expiringAfterTimestamp };
+    requireExactKeys(selector, [...floorKeys, 'expiringByTimestamp'], label);
+    return {
+        selectorId,
+        kind: 'prefix-expiring-within',
+        namespace,
+        keyPrefix,
+        expiringAfterTimestamp,
+        expiringByTimestamp: requireSafeInteger(selector.expiringByTimestamp, `${label} expiry ceiling`)
+    };
 }
 
 function requireStoredValueFields(
@@ -201,6 +217,13 @@ function requireNonEmptyString(input: JsonWireValue | undefined, label: string):
     }
     if (input.length === 0) {
         throw invalidReadBatch(`${label} must not be empty`);
+    }
+    return input;
+}
+
+function requireSafeInteger(input: JsonWireValue | undefined, label: string): number {
+    if (typeof input !== 'number' || !Number.isSafeInteger(input)) {
+        throw invalidReadBatch(`${label} must be a safe integer`);
     }
     return input;
 }

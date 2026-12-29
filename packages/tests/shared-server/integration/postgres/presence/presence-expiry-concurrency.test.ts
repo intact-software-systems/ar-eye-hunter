@@ -1238,7 +1238,6 @@ describe('Postgres presence expiry concurrency', () => {
                         sql: leftSql,
                         barrier: expiryBarrier,
                         atEpochMs,
-                        barrierNamespace: 'group-state:sessions',
                         applicationId: scope.applicationId,
                         attemptCount: 1
                     }).maintenance.expireExpiredPresenceSessions(atEpochMs),
@@ -1246,18 +1245,16 @@ describe('Postgres presence expiry concurrency', () => {
                         sql: rightSql,
                         barrier: expiryBarrier,
                         atEpochMs,
-                        barrierNamespace: 'group-state:sessions',
                         applicationId: scope.applicationId,
                         attemptCount: 1
                     }).maintenance.expireExpiredPresenceSessions(atEpochMs)
                 ]);
                 const conflictedIndex = firstAttempts.findIndex((result) => result.status === 'rejected');
-                expect(conflictedIndex).not.toBe(-1);
+                expect(firstAttempts[conflictedIndex]).toMatchObject({ reason: expect.any(RuntimeStateWriteConflictError) });
                 const retryResults = await createPostgresGroupRuntime({
                     sql: conflictedIndex === 0 ? leftSql : rightSql,
                     barrier: new GroupPresenceReadBarrier(1),
                     atEpochMs,
-                    barrierNamespace: 'group-state:sessions',
                     applicationId: scope.applicationId,
                     attemptCount: 2
                 }).maintenance.expireExpiredPresenceSessions(atEpochMs);

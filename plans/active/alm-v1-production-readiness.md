@@ -625,7 +625,7 @@ read code; only item 18 is proven by a test.
 ALM is feature-complete for the modes it advertises. Sixteen releases are on `main`: one envelope
 over `ws`, `rtc` and `rtc-with-ws-fallback`, delivery handles, frozen audiences and receipts, four
 durability tiers, ordering with gap repair, congestion budgets, reply correlation, paced
-publication, grants and subscriptions, signed publications and receipts over RTC, and ordered
+publication with a report to the sender of a player that keeps none of its `live` values (`onNoneKept`, D1432), grants and subscriptions, signed publications and receipts over RTC, and ordered
 subscription entry. Since Slice 9 the work has been recovery under loss, receipt truth, relay
 rules, a lost stream start, and the conformance lane in CI.
 
@@ -2489,7 +2489,7 @@ Notes on the rows that need them:
   maintainer's decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8)
   and confirmed by the maintainer on 2026-12-08 (D794). Since then `ws`'s full scope is the Release
   Gate's `alm-full` lane, two runners split by family on the PostgreSQL API: the Branch Release
-  Gate runs it on every ready pull request its own `alm-changes` job selects, `Branch Release Gate
+  Gate runs it on every ready pull request whose lane selection names it, `Branch Release Gate
   result` waits for it, and the main-push deploy does not run it. `alm-conformance-observation.yml`
   still observes `ws` on `main` pushes and dispatch, so the ledger keeps counting it, and no longer
   on a pull request. G1 stays open until `rtc` and `rtc-with-ws-fallback` are required too.

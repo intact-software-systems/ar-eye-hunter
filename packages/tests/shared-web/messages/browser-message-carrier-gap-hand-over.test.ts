@@ -51,9 +51,9 @@ interface PageBetweenLayouts {
 }
 
 describe('a room send while the layout its room names has not arrived', () => {
-    it('goes out on rtc alone over the replaced layout, and its handle reads as an ordinary send\'s', async () => {
+    it('goes out on rtc alone over the held layout, and its handle reads as an ordinary send\'s', async () => {
         const { page, dispatch } = createPageBetweenLayouts();
-        const message = createRoomCommand('replaced-layout', 'volatile');
+        const message = createRoomCommand('held-layout', 'volatile');
 
         const handle = await dispatch.send(message, false);
 
@@ -177,6 +177,7 @@ function createDispatchFixture(enqueueRtcLeg: EnqueueRtcLeg): DispatchFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {

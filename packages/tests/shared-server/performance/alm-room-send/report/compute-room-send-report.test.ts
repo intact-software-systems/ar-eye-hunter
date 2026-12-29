@@ -55,7 +55,8 @@ const NO_NACKS_BY_REASON = {
     'no-publish-grant': 0,
     'not-subscribed': 0,
     'before-entry': 0,
-    'identity-conflict': 0
+    'identity-conflict': 0,
+    'none-kept': 0
 };
 
 const NO_OFFERS_BY_ACCEPTANCE = {

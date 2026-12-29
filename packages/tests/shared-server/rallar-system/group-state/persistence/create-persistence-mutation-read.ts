@@ -46,6 +46,7 @@ export function createPersistenceMutationRead(): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,
@@ -59,6 +60,7 @@ export function createPersistenceMutationRead(): GroupMutationRead {
         activeMembers: null,
         plannedLayoutRow: null,
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null

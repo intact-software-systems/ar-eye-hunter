@@ -3,8 +3,12 @@
 Production deployments run from `main`. Feature branches use **Branch Release
 Gate** for repository validation and deploy nothing.
 
-Server hosting is on Hetzner across three controller VMs. The API server is rolled
-out with the **Deploy Hetzner Controller** workflow. The game servers are updated
+Server hosting is on Hetzner across three controller VMs. The API server is updated
+by **Run Hetzner Supported Distributed Manifests** at each push to `main` that
+changes its code or selects a test there (see
+[The automatic update of the API](../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api));
+it does not wait for the Release Gate of `main`. **Deploy Hetzner Controller** rolls
+it out by hand. The game servers are updated
 by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
 live and which can be started by hand. The black-box control server is updated by
 **Deploy Hetzner Control Server**, by hand. The
@@ -32,6 +36,8 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
+| `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
+| `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
 
 Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
 A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
@@ -39,6 +45,17 @@ entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
 with a Cloudflare configuration has no entry. Its origin also belongs in the API
 CORS defaults in `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`,
 which take effect at the next Hetzner rollout.
+
+Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
+If the controller overrides `RALLAR_API_CORS_ORIGINS`, include
+`https://fjordfall.intact-software-systems.workers.dev` in that list.
+
+The hosted API grants CRDT access in application `fjordfall`, workspace `default`, for
+`fjordfall` (room), `fjordfall-library` (principal) and `fjordfall-copy` (app). A final
+disabled wildcard denies other documents. Keep it last. An existing
+`RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON` override takes precedence on rollout.
+The controller's read-only inspection reports the SHA-256 of that setting for each replica.
+Deploying the SPA alone leaves API access policies unchanged.
 
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
@@ -92,6 +109,8 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
-   **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
-   run's `Games server` jobs are green or skipped.
+3. The API follows by itself when its code changed: read the notice **What this run
+   did** of that commit's **Run Hetzner Supported Distributed Manifests**. Roll the
+   control server out from that exact commit SHA with **Deploy Hetzner Control
+   Server**. The game servers follow by themselves when their code changed: confirm
+   that the run's `Games server` jobs are green or skipped.

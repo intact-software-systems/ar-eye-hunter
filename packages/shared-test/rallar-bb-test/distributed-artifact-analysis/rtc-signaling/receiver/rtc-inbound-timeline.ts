@@ -2,7 +2,6 @@ import { toALInboundEffectId } from '../../../../../shared/alm/inbound/al-inboun
 import type { ApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
 import { isNonnegativeNumber } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isNonEmptyText } from '../../artifact-json-value-guards.ts';
-import { measureBusy } from '../compute-observed-queue.ts';
 import { decodeInboundObservation } from '../decode-browser-sample.ts';
 import { unique } from '../rtc-answer-timing.ts';
 
@@ -127,4 +126,20 @@ export class RtcInboundTimeline {
             }
         };
     }
+}
+
+/** How much of `from` to `until` the intervals cover, each moment once; they come ordered by their start. */
+function measureBusy(intervals: readonly Interval[], from: number, until: number): number {
+    let busyMs = 0;
+    let cursor = from;
+    for (const { atEpochMs, durationMs } of intervals) {
+        const start = atEpochMs - durationMs;
+        if (start >= until) {
+            break;
+        }
+        const end = Math.min(until, atEpochMs);
+        busyMs += Math.max(0, end - Math.max(cursor, start));
+        cursor = Math.max(cursor, end);
+    }
+    return busyMs;
 }

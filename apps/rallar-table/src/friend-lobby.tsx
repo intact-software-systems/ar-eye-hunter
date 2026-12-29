@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { playerCounts } from './catalogue.ts';
-import { PlayerCount } from './game-setup.tsx';
-import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 
+import { playerCounts } from './catalogue.ts';
+import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { PlayerCount } from './party/player-count.tsx';
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
@@ -37,7 +37,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     const link = editedLink ?? props.link;
     const invitation = link ? readInvitation(link) : undefined;
     const selected = table?.game ?? invitation?.game ?? props.game;
-    if (ready && table) {
+    if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (
@@ -60,40 +60,25 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
-                {user
-                    ? (
-                        <>
-                            <div className="account">
-                                Signed in as {user}
-                                {!table && (
-                                    <button
-                                        className="link"
-                                        onClick={signOut}
-                                    >
-                                        Sign out
-                                    </button>
-                                )}
-                            </div>
-                            {table
-                                ? <Waiting table={table} ready={() => setReady(true)} />
-                                : (
-                                    props.friends
-                                        ? null
-                                        : (
-                                            <ChooseTable
-                                                game={props.game}
-                                                link={editedLink ?? (invitation ? props.link : '')}
-                                                editLink={(value) => {
-                                                    clearError();
-                                                    setEditedLink(value);
-                                                }}
-                                                enter={enter}
-                                            />
-                                        )
-                                )}
-                        </>
-                    )
-                    : <Account login={login} />}
+                {!user && <Account login={login} />}
+                {user && (
+                    <div className="account">
+                        Signed in as {user}
+                        {!table && <button className="link" onClick={signOut}>Sign out</button>}
+                    </div>
+                )}
+                {user && table && <Waiting table={table} ready={() => setReady(true)} />}
+                {user && !table && !props.friends && (
+                    <ChooseTable
+                        game={props.game}
+                        link={editedLink ?? (invitation ? props.link : '')}
+                        editLink={(value) => {
+                            clearError();
+                            setEditedLink(value);
+                        }}
+                        enter={enter}
+                    />
+                )}
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>

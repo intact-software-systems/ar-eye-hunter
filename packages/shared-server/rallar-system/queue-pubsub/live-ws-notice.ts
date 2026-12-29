@@ -1,7 +1,6 @@
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
@@ -117,8 +116,7 @@ export interface LiveWsNoticeTransport {
     subscribe(
         channel: string,
         onNotice: (notice: LiveWsNotice) => Promise<void> | void,
-        onSubscribed?: () => void,
-        onExpired?: (notice: LiveWsNotice) => void
+        onSubscribed?: () => void
     ): Promise<void>;
 }
 
@@ -211,7 +209,7 @@ function hasKeyForm(input: LiveWsPublicationInput): boolean {
 
 /**
  * How a receiving process recovers a peer key's addressee, the one rule the publisher and every receiving process read:
- * `sender-scope` for an RTC signal or a unicast that names no room, in the scope its sender authenticated in;
+ * `sender-scope` for a unicast that names no room, in the scope its sender authenticated in;
  * `room-admitted` for a room unicast, from the stored send's admitted audience in the room's scope. Undefined for any
  * other message, which has no peer key.
  */
@@ -219,15 +217,10 @@ export function resolvePeerKeyRecovery(message: ALMessage): 'sender-scope' | 'ro
     if (message.targets?.mode !== 'unicast') {
         return undefined;
     }
-    if (isRtcSignalingMessage(message) || !isRoomScopedALMessage(message)) {
+    if (!isRoomScopedALMessage(message)) {
         return 'sender-scope';
     }
     return message.targets.groupRef === undefined ? undefined : 'room-admitted';
-}
-
-/** An RTC signal names its topic as both its route and its payload type. */
-export function isRtcSignalingMessage(message: ALMessage): boolean {
-    return message.route.topicId === AppTopics.rtcSignaling && message.payload.typeId === AppTopics.rtcSignaling;
 }
 
 function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
@@ -238,28 +231,6 @@ function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
         publisherId: input.publisherId,
         expiresAtMs: input.expiresAtMs
     };
-}
-
-interface ReceivedLiveNotice {
-    readonly value: JsonWireValue | LiveWsNotice;
-    readonly expectedChannel: string;
-    readonly nowMs: number;
-    readonly onExpired: ((notice: LiveWsNotice) => void) | undefined;
-}
-
-/** Only an otherwise valid notice can yield an expiration observation. */
-export function decodeReceivedLiveWsNotice(
-    { value, expectedChannel, nowMs, onExpired }: ReceivedLiveNotice
-): LiveWsNotice | undefined {
-    if (!onExpired) {
-        return decodeLiveWsNotice(value, expectedChannel, nowMs);
-    }
-    const notice = decodeLiveWsNotice(value, expectedChannel, -1);
-    if (notice && notice.expiresAtMs <= nowMs) {
-        onExpired(notice);
-        return undefined;
-    }
-    return notice;
 }
 
 export function decodeLiveWsNotice(value: unknown, expectedChannel: string, nowMs: number): LiveWsNotice | undefined {

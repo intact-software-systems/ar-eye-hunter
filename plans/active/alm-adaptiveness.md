@@ -75,6 +75,10 @@ and the maintainer's answer.
    - "Selected slices in 1.0": pull the slices that reduce a stated 1.0 limit into the 1.0 work,
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
+   - One exception, ruled on 2026-12-28 ([D1432](../../docs/decisions/alm/d1432.md)): the report that tells a sender of a
+     player that keeps none of its `live` values changes behaviour and lands before 1.0. The maintainer: "I think we
+     should put it in to main as soon as possible. We can always rerun the tests at any moment." It opens the way for no
+     other slice.
 
 Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
 
@@ -242,7 +246,9 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
    requested policy from the effective one (`ALQosPolicyRequest` and `ALQosEffectivePolicy` in
    [`al-policy.ts`](../../packages/shared/al-contracts/al-policy.ts)). Adaptive values are computed
    by each node from its own observations. This agrees with the ruling of 2026-11-28, "Limits are
-   contract, figures are configuration". Section 5.5 states which nodes adapt.
+   contract, figures are configuration". Section 5.5 states which nodes adapt. One message departs
+   from it: a receiver's `none-kept` report carries `lateByMs`, how far past its deadline a value
+   came ([D1432](../../docs/decisions/alm/d1432.md)). Only the application reads it.
 4. **The effective value is fixed at admission and stated.** A message's adapted figures are
    decided once, when it is admitted, recorded with it, and reported as a normalization note. A
    stored message replays with the figures it was admitted with, and a test injects the clock and
@@ -672,23 +678,40 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   valid setting never starves the same recipients or streams for good or reports a delivery that did
   not happen.
 - Part 1, refusals: only what cannot work on any network or in any room. A refusal changes the public
-  surface, so its list goes to the maintainer before it merges.
+  surface, so its list goes to the maintainer before it merges. The maintainer answered "A: Refuse all eight" on
+  2026-12-26 (D1384), and six of them are refused at the call; the two on `semantic-key` fall away, because 1.0 ships
+  without it (D1388). A receipt timeout of 0 is not among them: D64 gives it a
+  meaning.
 - Part 2, defects, each reproduced by a failing test first: the skew of `random-k`, and the `live` streams served first
   every time. The receipts under `semantic-key` were listed here too; the maintainer ruled "A: Keep and document" (D1382).
 - Result of part 2, 2026-12-26 (D1381, D1382): `random-k` and the `live` streams are repaired. The `live` fault was wider
   than the table: it also met more than 64 streams, and `ws`, where the page does not learn what the server refused. Over
   36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on `ws`, where a stream can still wait minutes in
   other settings. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
-  limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
+  limits page.
+- Added to part 1 on 2026-12-26, asked on its own and refused at the call: a `peerId` on `sendRtc`, which sent to the whole
+  room (D1402).
+- Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
+  1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
+     every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone
+     else skipped, it still reads `acknowledged`.
+  2. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
+     2026-12-26.
+  3. Evidence first: on `ws`, a command that the server handled can read `expired`, because its receipt waits for players
+     who are never sent it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
 - Open against section 5.3: a doomed send ends `expired` before it is sent. With a lifetime below the
   route's delay that rule guarantees that nothing arrives, so it can only apply once the lifetime the
   app allows is used up.
-- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane.
+- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane, which runs in
+  the gate at each pull request's handoff.
 
 ### Later outcomes, after 1.0
+
+The report of D1432 is the one behaviour change that lands before 1.0 (ruling 4's exception). It adapts nothing by
+itself: it tells the application, which sets the lifetime.
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
 benefit gate, and the order follows what slice 2 measures. A mechanism that touches `rtc` delivery

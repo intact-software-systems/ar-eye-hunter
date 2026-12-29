@@ -40,7 +40,7 @@ import {
     HELD,
     isFrame,
     openPage,
-    openPageThatMissedTheReplacement,
+    openPageAwaitingTheChain,
     ORIGIN_AT_PAGE,
     receiveBeforeLayout,
     receiveLayout,
@@ -187,8 +187,7 @@ describe('a frame that reaches a page ahead of its room', () => {
 
     it('is handed over when the layout it lacks arrives while it is being admitted', async () => {
         const [frame] = await createRelayedFrames('b', [createOrderedFrame(1)]);
-        const page = await openPageThatMissedTheReplacement();
-        await receiveRoom(page);
+        const page = await openPageAwaitingTheChain();
         const verifyPublicationProof = RtcPublicationProofVerifier.prototype.verifyPublicationProof;
         let verifiedCount = 0;
         // An admission plans the frame between its two verifications, so the layout arrives after a plan without it.

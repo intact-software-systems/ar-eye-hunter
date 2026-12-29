@@ -3,6 +3,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { TryWithExhaustedError, TryWithPolicy } from '@shared/resilience/try-with-policy.ts';
+import { WebSocketOpenError } from '@shared/websocket/web-socket-open-error.ts';
 
 import { ApiHttpError } from './http-error.ts';
 import { sendApiHttpRequest } from './send-api-http-request.ts';
@@ -54,9 +55,13 @@ export function isRetryableApiViewFailure(error: Error): boolean {
         : error instanceof TypeError || error instanceof CommandTimedOutError;
 }
 
-/** Whether the error, or a cause of it, says that the server did not answer or could not serve the request just now. */
+/**
+ * Whether the error, or a cause of it, says that the server did not answer or could not serve the request just now. A
+ * socket that did not open counts too: the ticket of the next attempt tells whether the server refuses for good.
+ */
 export function isTemporaryApiFailure(error: Error): boolean {
-    return isRetryableApiViewFailure(error) || (error.cause instanceof Error && isTemporaryApiFailure(error.cause));
+    return isRetryableApiViewFailure(error) || error instanceof WebSocketOpenError ||
+        (error.cause instanceof Error && isTemporaryApiFailure(error.cause));
 }
 
 /** Whether the error, or a cause of it, says that the request failed on the network. A timeout does not say so. */

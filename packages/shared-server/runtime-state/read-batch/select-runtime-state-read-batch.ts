@@ -48,6 +48,9 @@ function isRuntimeStateReadBatchRowSelected(
             return isStoredValueContaining(entry.value, selector.storedValueContains);
         case 'prefix-expiring-after':
             return entry.expireAtTimestamp > selector.expiringAfterTimestamp;
+        case 'prefix-expiring-within':
+            return entry.expireAtTimestamp > selector.expiringAfterTimestamp &&
+                entry.expireAtTimestamp <= selector.expiringByTimestamp;
         case 'key':
         case 'prefix':
         case 'prefix-suffix':

@@ -12,10 +12,6 @@ interface RequirePresentInput {
     readonly message: string;
 }
 
-interface RequireAnyListInput extends RequirePresentInput {
-    readonly secondaryVariable: string;
-}
-
 export class BlackBoxControlProductionEnvError extends Error {
     public override readonly name = 'BlackBoxControlProductionEnvError';
 
@@ -50,20 +46,6 @@ export function collectBlackBoxControlProductionEnvErrors(
         environment,
         variable: 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET',
         message: 'Operator token verification secret is required.'
-    });
-    requireAnyList({
-        errors,
-        environment,
-        variable: 'RALLAR_BLACK_BOX_HTTP_ALLOWED_HOSTS',
-        secondaryVariable: 'RALLAR_BLACK_BOX_HTTP_ALLOWED_ORIGINS',
-        message: 'HTTP command destinations must be restricted.'
-    });
-    requireAnyList({
-        errors,
-        environment,
-        variable: 'RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS',
-        secondaryVariable: 'RALLAR_BLACK_BOX_WS_ALLOWED_ORIGINS',
-        message: 'WebSocket command destinations must be restricted.'
     });
     requirePresent({
         errors,
@@ -101,24 +83,6 @@ function requirePresent({
 }: RequirePresentInput): void {
     if (!readEnvironmentValue(environment, variable)) {
         errors.push({ variable, message });
-    }
-}
-
-function requireAnyList({
-    errors,
-    environment,
-    variable,
-    secondaryVariable,
-    message
-}: RequireAnyListInput): void {
-    if (
-        readList(environment, variable).length === 0 &&
-        readList(environment, secondaryVariable).length === 0
-    ) {
-        errors.push({
-            variable,
-            message: `${message} Set ${variable} or ${secondaryVariable}.`
-        });
     }
 }
 

@@ -107,6 +107,8 @@ const DEFAULT_SPA_BASE_URL = 'http://localhost:5176';
 const CO_LOCATED_AGENT_CEILING = 50;
 const AUTH_REQUESTS_PER_CO_LOCATED_AGENT_PER_WINDOW = 4;
 const CO_LOCATED_AUTH_IP_RATE_LIMIT = CO_LOCATED_AGENT_CEILING * AUTH_REQUESTS_PER_CO_LOCATED_AGENT_PER_WINDOW;
+/** The processes of a cluster share the certificates of this directory of the repository. */
+const REPLICA_LINK_DIRECTORY = 'tmp/full-stack-api';
 const REQUIRE_LAUNCHING_DATABASE_URL =
     ': "${DATABASE_URL:?must be set in the launching environment; the local Postgres API loads no env files}"';
 
@@ -354,9 +356,15 @@ function createMemoryApiCommand(command: MemoryApiCommandInput): string {
 }
 
 function createPostgresApiCommand({ apiBaseUrl, apiListenPort, spaBaseUrl, apiInvocation }: ApiCommandInput): string {
-    return `cd ../.. && ${REQUIRE_LAUNCHING_DATABASE_URL} && ${toFullStackApiProfileEnvBlock()} RALLAR_SQL_BACKEND=postgres RALLAR_PGLITE_SCHEMA_INIT=disabled RALLAR_DB_PUBSUB=postgres CORS_ORIGINS=${
+    return `cd ../.. && ${REQUIRE_LAUNCHING_DATABASE_URL} && ${
+        toReplicaLinkSettings(apiListenPort)
+    } && ${toFullStackApiProfileEnvBlock()} RALLAR_SQL_BACKEND=postgres RALLAR_PGLITE_SCHEMA_INIT=disabled RALLAR_DB_PUBSUB=postgres CORS_ORIGINS=${
         toShellValue(createFullStackSpaCorsOrigins(spaBaseUrl))
     } PORT=${apiListenPort} ${createFullStackApiUrlEnvBlock(apiBaseUrl)} ${apiInvocation} run apps/api-v1/src/main.ts`;
+}
+
+function toReplicaLinkSettings(apiListenPort: number): string {
+    return `replica_link_settings="$(bun run --no-env-file packages/shared-test/black-box-runner/managed-api/print-managed-replica-link-environment.mts ${REPLICA_LINK_DIRECTORY} ${apiListenPort})" && eval "$replica_link_settings"`;
 }
 
 function toFullStackApiInvocation(input: FullStackApiV1WebServerInput): string {

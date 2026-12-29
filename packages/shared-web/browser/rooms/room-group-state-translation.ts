@@ -12,6 +12,7 @@ import {
 import { ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { ROOM_DEADLINES_METADATA_KEY } from '@shared/api/group-deadlines/room-deadline.ts';
 import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-directory/group-directory-listing.ts';
+import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupLifecycleCommand } from '@shared/api/group-lifecycle/group-lifecycle-commands.ts';
 import type {
@@ -30,7 +31,10 @@ import {
 import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
-import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
+import {
+    isAcceptedRoomLayoutOverlay,
+    isRoutedRoomLayoutOverlay
+} from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 
 import type {
@@ -89,13 +93,18 @@ export interface BrowserRoomTransportTarget {
     readonly transportState?: GroupTransportState;
     readonly acceptedLayoutIdentity?: GroupLayoutIdentity;
     readonly acceptedLayoutCoversCurrentPresence: boolean;
+    /** The neighbours of the layout the session routes over, whose lanes a wait for the room waits for. */
     readonly peerIds: readonly string[];
+    /** Whom a send to the room goes to: those, and the neighbours of the replaced layouts still served (D1439). */
+    readonly sendPeerIds: readonly string[];
 }
 
 export interface ResolveBrowserRoomTransportTargetInput {
     readonly sessionId: string | undefined;
     readonly snapshot: GroupSnapshot | undefined;
     readonly acceptedOverlay: OverlayInfo | undefined;
+    /** The connected neighbours of the replaced layouts the session still serves. */
+    readonly replacedNeighborPeerIds: readonly string[];
 }
 
 export function resolveBrowserRoomTransportTarget(
@@ -107,29 +116,26 @@ export function resolveBrowserRoomTransportTarget(
         !isGroupActive(input.snapshot) ||
         !isSessionInGroup(input.snapshot, input.sessionId)
     ) {
-        return { acceptedLayoutCoversCurrentPresence: false, peerIds: [] };
+        return { acceptedLayoutCoversCurrentPresence: false, peerIds: [], sendPeerIds: [] };
     }
 
     const acceptedOverlay = input.acceptedOverlay;
     const hasAcceptedLayout = isAcceptedRoomLayoutOverlay(acceptedOverlay, input.snapshot.group);
+    const isRouted = isRoutedRoomLayoutOverlay(acceptedOverlay, input.snapshot.group);
     const acceptedLayoutIdentity = hasAcceptedLayout
         ? toOverlayLayoutIdentity(acceptedOverlay)
         : undefined;
     const activeSessionIds = new Set(input.snapshot.activeSessions.map((session) => session.sessionId));
+    const toActivePeerIds = (peerIds: readonly string[]) =>
+        [...new Set(peerIds)].filter((peerId) => peerId !== input.sessionId && activeSessionIds.has(peerId));
+    const neighborPeerIds = isRouted ? acceptedOverlay.nextHopSessionIds : [];
     return {
         transportState: input.snapshot.group.transportState,
         ...(acceptedLayoutIdentity === undefined ? {} : { acceptedLayoutIdentity }),
         acceptedLayoutCoversCurrentPresence: acceptedLayoutIdentity?.presenceRevision ===
             input.snapshot.causalRevision.presenceRevision,
-        peerIds: hasAcceptedLayout
-            ? [
-                ...new Set(
-                    acceptedOverlay.nextHopSessionIds.filter(
-                        (peerId) => peerId !== input.sessionId && activeSessionIds.has(peerId)
-                    )
-                )
-            ]
-            : []
+        peerIds: toActivePeerIds(neighborPeerIds),
+        sendPeerIds: toActivePeerIds([...neighborPeerIds, ...input.replacedNeighborPeerIds])
     };
 }
 
@@ -243,7 +249,7 @@ export function toCreateGroupStateRequest(
     const { room } = input;
     return {
         groupId: input.groupId,
-        slug: toRoomGroupStateSlug(room.displayName),
+        ...toRoomSlugField(room.displayName),
         displayName: room.displayName,
         kind: 'room',
         ...(room.description === undefined ? {} : { description: room.description }),
@@ -595,10 +601,18 @@ function toMutationAuditFields(
     return request.reason === undefined ? {} : { reason: request.reason };
 }
 
+/** A name without a Latin letter or digit gives no slug. A blank name keeps the empty one, which the server refuses. */
+function toRoomSlugField(displayName: string): Pick<CreateStateGroupBody, 'slug'> {
+    const slug = toRoomGroupStateSlug(displayName);
+    return slug === '' && displayName.trim() !== '' ? {} : { slug };
+}
+
 function toRoomGroupStateSlug(displayName: string): string {
     return displayName
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+        .replace(/^-+/, '')
+        .slice(0, GROUP_TEXT_LIMITS.slug)
+        .replace(/-+$/, '');
 }

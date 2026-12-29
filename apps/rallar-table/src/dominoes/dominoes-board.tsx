@@ -1,16 +1,26 @@
-import { useState } from 'react';
-
+import { usePrivateDraft } from '../local/private-turn.ts';
 import type { BoardProps } from '../table-match.ts';
-import { legalTurns, type Action, type Tile, type View } from './dominoes.ts';
+import {
+    legalTurns,
+    type Action,
+    type Tile,
+    type View
+} from './dominoes.ts';
 import './dominoes.css';
 
-export function DominoesBoard({ position, disabled, ended, onTurn }: BoardProps<View, Action, number>) {
+export function DominoesBoard(
+    { position, disabled, ended, onTurn, onActionPending }: BoardProps<View, Action, number>
+) {
     const { chain, stockCount, opponentCount, hand } = position;
-    const [selection, setSelection] = useState<Tile>();
+    const [{ tile: selection }, save] = usePrivateDraft();
     const selected = selection ? hand.indexOf(selection) : -1;
     const moves = disabled ? [] : legalTurns(position);
+    function choose(tile?: Tile) {
+        save({ tile });
+        onActionPending?.(!!tile);
+    }
     function play(action: Action) {
-        setSelection(undefined);
+        choose();
         onTurn(action);
     }
     return (
@@ -31,7 +41,7 @@ export function DominoesBoard({ position, disabled, ended, onTurn }: BoardProps<
                         <>
                             <button onClick={() => play([selected, 'left'])}>Play left</button>
                             <button onClick={() => play([selected, 'right'])}>Play right</button>
-                            <button onClick={() => setSelection(undefined)}>Cancel</button>
+                            <button onClick={() => choose()}>Cancel</button>
                         </>
                     )}
             </div>
@@ -45,7 +55,7 @@ export function DominoesBoard({ position, disabled, ended, onTurn }: BoardProps<
                             aria-label={'Tile ' + label}
                             aria-pressed={index === selected}
                             disabled={!choices.length || index === selected}
-                            onClick={() => choices.length === 1 ? play(choices[0]) : setSelection(tile)}
+                            onClick={() => choices.length === 1 ? play(choices[0]) : choose(tile)}
                         >
                             <Face tile={tile} />
                         </button>

@@ -499,6 +499,7 @@ function useExecuteWorkflowAgentLaunch(
     return useExecuteAgentLaunch({
         connection: workflowInput.connection,
         controlRunId: workflowInput.selection.controlRunId,
+        controlRunSource: workflowInput.selection.controlRunSource,
         group,
         targetRows,
         selectedAgentIds,

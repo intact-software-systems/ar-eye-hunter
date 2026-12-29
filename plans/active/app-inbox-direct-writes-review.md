@@ -339,10 +339,10 @@ in `apps/api-v1/src/composition/create-api-v1-runtime.ts:364-368`, `:462-471`. `
 
 **Which frames reach PostgreSQL.** On a single server only a message whose channel declares
 `local-inbox` durability is admitted to the PostgreSQL inbound store. On a PostgreSQL pub/sub
-cluster every message is, except a small, unacknowledged, best-effort RTC signal
+cluster every message is. An RTC signal enters no store on either: it goes straight from its
+arrival to its recipient's socket or the replica links
 (`packages/shared-server/docs/runtime-navigation.md:203-216`;
-`apps/api-v1/src/composition/create-api-v1-runtime.ts:466`;
-`packages/shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts:23-30`). So in
+`packages/shared-server/rallar-system/communication/install-rtc-signal-delivery.ts`). So in
 the clustered deployment the direct write is the normal path of an incoming message, not a corner.
 A control frame is first offered to the inbound runtime's own control admission
 (`packages/shared/alm/inbound/al-inbound-message-runtime.ts:436-488`). For an ACK of a room send

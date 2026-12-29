@@ -8,6 +8,7 @@ export function toRuntimeStateReadBatchSelectedKey(selector: RuntimeStateReadBat
         case 'prefix':
         case 'prefix-containing':
         case 'prefix-expiring-after':
+        case 'prefix-expiring-within':
         case 'prefix-suffix':
             return selector.keyPrefix;
         case 'suffix':

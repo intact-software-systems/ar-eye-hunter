@@ -1,6 +1,3 @@
-import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
-import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
-
 import type { PublicationWorkloadAdmission } from './decode-publication-workload-admissions.ts';
 import type {
     PublicationWorkloadAcceptedLayout,
@@ -19,12 +16,6 @@ import {
     resolvePublicationWorkloadSuppliersAnyWay,
     resolvePublicationWorkloadSuppliersInLayout
 } from './resolve-publication-workload-suppliers.ts';
-
-/**
- * How long a page forwards over the layout it replaced. The API states its own overlap, which no run records, so this
- * is the longest it may state, and its default.
- */
-const REPLACED_LAYOUT_FORWARDING_MS = computeReplacedLayoutForwardingMs(MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS);
 
 const NO_EDGES: PublicationWorkloadLayoutEdges = new Map();
 
@@ -209,7 +200,7 @@ function hasHolderNeighbor(agentId: string, { frame, evidence, admissions, skips
             }))
     ];
     return holders.some(({ holder, atEpochMs }) =>
-        resolveLayoutsInForce(evidence, holder, { atEpochMs, untilEpochMs: atEpochMs + frame.handOnWithinMs })
+        resolveLayoutsInForce(evidence, holder, atEpochMs + frame.handOnWithinMs)
             .some((edges) => edges.get(holder)?.has(agentId) === true)
     );
 }
@@ -226,35 +217,24 @@ function hasSilentNeighbor(agentId: string, { frame, evidence, layouts }: Skippe
     );
 }
 
-interface EvidenceSpan {
-    readonly atEpochMs: number;
-    readonly untilEpochMs: number;
-}
-
 /**
- * The layouts a page routes over in the span: the last it accepted, and the one before that while it forwards over it. A
- * removed one counts until the next: when a page stops forwarding over it is not on record.
+ * The layouts a page may route over until then: every one it has accepted. It keeps forwarding over a replaced one for
+ * as long as any page of the room needs it (D1439), and no log states when that ended.
  */
 function resolveLayoutsInForce(
     evidence: PublicationWorkloadRoutingEvidence,
     agentId: string,
-    { atEpochMs, untilEpochMs }: EvidenceSpan
+    untilEpochMs: number
 ): readonly PublicationWorkloadLayoutEdges[] {
-    return resolveAcceptedInForce(evidence.acceptedLayouts.get(agentId) ?? [], atEpochMs, untilEpochMs)
+    return resolveAcceptedInForce(evidence.acceptedLayouts.get(agentId) ?? [], untilEpochMs)
         .flatMap(({ neighborsByAgentId }) => neighborsByAgentId === undefined ? [] : [neighborsByAgentId]);
 }
 
 function resolveAcceptedInForce(
     accepted: readonly PublicationWorkloadAcceptedLayout[],
-    atEpochMs: number,
     untilEpochMs: number
 ): readonly PublicationWorkloadAcceptedLayout[] {
-    return accepted.filter(({ acceptedAtEpochMs }, index) => {
-        const replacedAtEpochMs = accepted[index + 1]?.acceptedAtEpochMs ?? Infinity;
-        const nextReplacedAtEpochMs = accepted[index + 2]?.acceptedAtEpochMs ?? Infinity;
-        return acceptedAtEpochMs <= untilEpochMs &&
-            atEpochMs < Math.min(replacedAtEpochMs + REPLACED_LAYOUT_FORWARDING_MS, nextReplacedAtEpochMs);
-    });
+    return accepted.filter(({ acceptedAtEpochMs }) => acceptedAtEpochMs <= untilEpochMs);
 }
 
 /**
@@ -268,7 +248,7 @@ function resolveWindowLayouts(
 ): readonly PublicationWorkloadLayoutEdges[] | undefined {
     const inForce = [...acceptedLayouts.values()].map((accepted) => ({
         unbroken: hasLayoutThroughout(accepted, frame),
-        layouts: resolveAcceptedInForce(accepted, frame.sentAtEpochMs, frame.expiresAtEpochMs)
+        layouts: resolveAcceptedInForce(accepted, frame.expiresAtEpochMs)
             .map(({ neighborsByAgentId }) => neighborsByAgentId)
     }));
     const edges = inForce.flatMap(({ layouts }) => layouts).filter((layout) => layout !== undefined);

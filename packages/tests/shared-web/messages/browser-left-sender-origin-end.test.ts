@@ -484,6 +484,7 @@ function createRoomSender(context: ApiMiddleware, feed: BrowserDeliverySettlemen
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
 

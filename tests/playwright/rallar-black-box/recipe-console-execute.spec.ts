@@ -889,6 +889,8 @@ test('keeps failed Cancel focus trapped and disables dialog motion when requeste
         page.locator('[data-execute-run-status] [data-error-kind="http"]')
     ).toContainText('Cancellation conflict from control truth.');
     await expect(dialog).toBeFocused();
+    // The message is shown while the request ends. Until then both buttons are disabled and Tab stays on the dialog.
+    await expect(dialog.getByRole('button', { name: 'Cancel run', exact: true })).toBeEnabled();
 
     await page.keyboard.press('Shift+Tab');
     await expect(

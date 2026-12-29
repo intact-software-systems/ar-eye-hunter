@@ -145,6 +145,25 @@ describe('a room realtime send topped up over WS for each recipient RTC did not 
         expect(recorded.ws).toEqual([]);
     });
 
+    it('refuses a WS lifetime of 0 before either copy goes out', async () => {
+        const recorded = recordChannels(async () => rtcResult({ bob: 'sent' }));
+
+        const refused = sendRoomRealtimeWithWsTopUp(recorded.channels, {
+            payload: frame,
+            recipientPeerIds: ['bob', 'carol'],
+            rtcKey: 'pose:alice',
+            rtcMaxAgeMs: 100,
+            wsTtlMs: 0,
+            signal: new AbortController().signal
+        });
+
+        await expect(refused).rejects.toMatchObject({
+            name: 'RallarValidationError',
+            issues: [{ path: '$.wsTtlMs', code: 'expires-at-once' }]
+        });
+        expect([recorded.rtc, recorded.ws]).toEqual([[], []]);
+    });
+
     it('passes a refused WS copy to the caller', async () => {
         const recorded = recordChannels(async () => rtcResult({}));
         const refusing: RallarRoomRealtimeTopUpChannels<Frame> = {

@@ -55,6 +55,7 @@ export type {
     RallarListPeopleEventsOptions,
     RallarListRoomEventsInput,
     RallarListRoomEventsOptions,
+    RallarLiveNoneKept,
     RallarMessage,
     RallarMessageDeliveryListener,
     RallarMessageDeliveryOutcome,

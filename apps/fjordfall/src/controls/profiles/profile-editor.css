@@ -1,0 +1,93 @@
+dialog.profile-editor[open] {
+    display:grid;
+    width:min(96vw,740px);
+    height:min(96dvh,810px);
+    max-height:96dvh;
+    max-width:96vw;
+    padding:7px;
+    gap:5px;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(110px,1fr) auto auto auto auto;
+    color:inherit;
+}
+.profile-row {display:flex;gap:4px;}
+.profile-editor .profile-row button {flex:1; padding:2px; font-size:14px;}
+.profile-views {
+    display:grid;
+    grid-template-columns:1fr 1.1fr;
+    grid-template-rows:1fr 1.2fr;
+    gap:5px;
+}
+.profile-views > div {
+    border-radius:10px;
+    background:#0e2035;
+    min-width:0;
+    min-height:0;
+    position:relative;
+    overflow:hidden;
+}
+.profile-views strong {
+    display:block;
+    color:#eaf5ff;
+    text-align:center;
+    font-size:13px;
+    line-height:20px;
+}
+.profile-views .profile-board {grid-row:1/3;cursor:crosshair;}
+.profile-board canvas,.profile-side canvas {top:20px;height:calc(100% - 20px);}
+.profile-board canvas:focus-visible {outline:2px solid #fff;outline-offset:-3px;}
+.profile-editor small {font-size:14px;line-height:1.2; min-height:3.6em;}
+.profile-editor [role=alert] {color:var(--ui-text,#ffabb8);}
+@media (orientation:landscape) and (max-height:590px){
+    dialog.profile-editor[open] {
+        width:min(96vw,900px);
+        grid-template-columns:minmax(0,1fr) min(43vw,300px);
+        grid-template-rows:auto auto auto 1fr auto;
+        gap:4px 8px;
+        padding:6px;
+    }
+    .profile-editor .profile-views {grid-column:1;grid-row:1/6;}
+    .profile-editor .profile-row, .profile-editor small {grid-column:2;}
+}
+.profile-keys { display:none; }
+.profile-editor:has(.profile-board canvas:focus-visible) .profile-keys { display:inline; }
+.profile-editor:has(.profile-board canvas:focus-visible) .profile-keys + span { display:none; }
+.profile-views[data-view=Top] {grid-template-rows:1.1fr 1fr;}
+.profile-views[data-view=Top] .profile-board {grid-column:1/3;grid-row:1;}
+.profile-board[data-width=true]::after {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    top:20px;
+    bottom:0;
+    left:calc(50% - 1px);
+    border-left:2px dashed #fff;
+    filter:drop-shadow(0 0 1px #0e2035);
+}
+.profile-views[data-view=Top] .profile-board[data-width=true]::after {
+    top:calc(50% + 9px);
+    left:0;
+    right:0;
+    bottom:auto;
+    border-left:0;
+    border-top:2px dashed #fff;
+}
+.profile-editor .profile-row:first-child button {font-size:13px;}
+@media(max-width:360px), (orientation:landscape) and (max-height:590px) {
+    .profile-editor .profile-row button {font-size:13px;}
+}
+
+.profile-editor:has(.plane-size[data-large=true]) .profile-views > :not(.profile-board) { display:none; }
+.profile-editor:has(.plane-size[data-large=true]) .profile-board { grid-area:1/1/3/3; }
+.profile-editor:has(.plane-size[data-large=true]) .profile-row:first-child button:has(+ .plane-size) { display:none; }
+/* Keep critical conflicts and multi-view warnings. Fold the ordinary tip for more working height. */
+@media (orientation:portrait) {
+    .profile-editor:has(.plane-size[data-large=true]) > small:has(.profile-keys) {
+        position:absolute;
+        width:1px;
+        height:1px;
+        min-height:0;
+        overflow:hidden;
+        clip-path:inset(50%);
+    }
+}
