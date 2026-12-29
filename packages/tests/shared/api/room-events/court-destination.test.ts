@@ -34,7 +34,7 @@ it('retains a destination only for its live occurrence', () => {
         event: active,
         principalId: 'host',
         nowEpochMs: 2,
-        command: { action: 'release', groupId: 'court', occurrence: 1, requeue: false }
+        command: { action: 'release', abandon: true, groupId: 'court', occurrence: 1, requeue: false }
     });
     expect(rotated.destinations).toBeUndefined();
 });
@@ -57,4 +57,40 @@ it('requires explicitly trusted launch and return destinations', async () => {
     for (const launchUrl of ['http://cards.test/', 'https://user@cards.test/', 'https://cards.test/?next=other', 'https://cards.test/#redirect']) {
         expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, launchUrl }] })).toThrow();
     }
+});
+
+it('requires explicit abandonment without a native receipt and keeps one award after rotation', async () => {
+    const { projectRoomEvent } = await import('@shared/api/room-events/room-event.ts');
+    const { decodeRoomEventView } = await import('@shared/api/room-events/decode-room-event-view.ts');
+    const base = createRoomEvent({
+        lobby,
+        organizerId: 'host',
+        guestHosted: true,
+        nowEpochMs: 1,
+        command: {
+            action: 'create',
+            closesAt: 10000,
+            courts: [{ groupId: 'court', capacity: 4, activity: 'hearts' }, { groupId: 'board', capacity: 2, activity: 'checkers' }]
+        }
+    });
+    const event = { ...base, destinations: [{ destination, grants: [] }] };
+    const command = { action: 'release', groupId: 'court', occurrence: 1, requeue: false } as const;
+    const input = { event, principalId: 'host', command, nowEpochMs: 5 };
+    expect(() => changeRoomEvent(input)).toThrow();
+    expect(() => changeRoomEvent({ ...input, command: { ...command, groupId: 'board', activity: 'hearts' } })).toThrow();
+    const receipt = {
+        destination,
+        finishedAtEpochMs: 4,
+        digest: 'a'.repeat(64),
+        idempotencyKey: 'native',
+        awards: ['host', 'p2', 'p3', 'p4'].map((principalId, i) => ({ principalId, points: 3 - i }))
+    };
+    const accepted = decodeRoomEvent({ ...event, receipts: [receipt] });
+    expect(() => decodeRoomEvent({ ...event, receipts: [receipt, receipt] })).toThrow();
+    expect(decodeRoomEventView(projectRoomEvent(accepted, 'host')).courts[0]?.accepted).toBe(true);
+    const rotated = decodeRoomEvent(changeRoomEvent({ ...input, event: accepted }));
+    const view = decodeRoomEventView(projectRoomEvent(rotated, 'host'));
+    expect(view.eveningPoints).toBe(3);
+    expect(view.courts[0]?.accepted).toBeUndefined();
+    expect(JSON.stringify(view)).not.toContain('p2');
 });

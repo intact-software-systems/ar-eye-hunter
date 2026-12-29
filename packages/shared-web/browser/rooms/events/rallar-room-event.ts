@@ -24,6 +24,7 @@ import { toRequestFailureMessage } from '../../auth/to-session-end-message.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
+import { createRoomGuestSecret } from '../entry/redeem-guest-invitation.ts';
 import { EventGuestGrants } from './event-guest-grants.ts';
 import { subscribeEventView } from './subscribe-event-view.ts';
 
@@ -99,6 +100,36 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
         this.lobby = ref;
         this.grants = grants;
         this.path = path;
+    }
+
+    async issueCourtLaunch(offer: RoomEvent.Offer, signal: AbortSignal): Promise<URL> {
+        const code = createRoomGuestSecret();
+        const result = await this.sendCourtOperation('issue', { code, offer: { ...offer } }, signal);
+        if (!isApiJsonObject(result) || typeof result.launchUrl !== 'string') {
+            throw new TypeError('Invalid launch.');
+        }
+        const url = new URL(result.launchUrl);
+        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash || url.search) {
+            throw new TypeError('Invalid destination.');
+        }
+        url.hash = 'rallar-court?' + new URLSearchParams({ ...this.lobby, code });
+        return url;
+    }
+
+    async collectCourtResult(groupId: string, occurrence: number, signal: AbortSignal) {
+        await this.sendCourtOperation('collect', { groupId, occurrence }, signal);
+        await this.refresh();
+    }
+
+    private async sendCourtOperation(operation: 'issue' | 'collect', body: ApiJsonValue, signal: AbortSignal) {
+        const authSession = await this.grants.lobbySession(this.browser.session(), signal);
+        return await sendApiHttpRequest<ApiJsonValue, ApiJsonValue>({
+            baseUrl: readApiBaseUrl(),
+            path: this.path + '/launch/' + operation,
+            method: 'POST',
+            body,
+            options: { authSession, signal }
+        });
     }
 
     /** Observe event-wide allocations while remaining in the selected room. */

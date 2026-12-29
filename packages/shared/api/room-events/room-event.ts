@@ -1,3 +1,4 @@
+import type {CourtReceipt} from './court-receipt.ts';
 import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
@@ -58,6 +59,7 @@ export interface RoomEvent {
     /** Private event authority. No source identity or credential is part of a player or organizer view. */
     readonly opposingInvitationId?: string;
     readonly matchedActivity?: string;
+    readonly receipts?: readonly CourtReceipt[];
     readonly destinations?: readonly CourtLaunch[];
     readonly activities?: readonly string[];
     readonly guestClaims?: readonly RoomEvent.GuestClaim[];
@@ -88,6 +90,7 @@ export namespace RoomEvent {
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
     export interface View {
+        readonly eveningPoints?:number;
         /** The activity chosen by both sources, independent of the event's display title. */
         readonly matchedActivity?: string;
         readonly isOrganizer: boolean;
@@ -98,7 +101,7 @@ export namespace RoomEvent {
         readonly revision: number;
         readonly closesAt: number;
         readonly closed: boolean;
-        readonly courts: readonly (CourtSetup & { readonly occurrence: number; readonly availableSeats: number })[];
+        readonly courts: readonly (CourtSetup & { readonly occurrence: number; readonly accepted?:true; readonly availableSeats: number })[];
         readonly queue: Party | null;
         readonly proposals: readonly Proposal[];
         readonly offer: Offer | null;
@@ -123,7 +126,7 @@ export namespace RoomEvent {
         | { readonly action: 'accept'; readonly partyId: string; readonly proposalRevision: number }
         | { readonly action: 'leave-queue' | 'close' | 'settle' }
         | { readonly action: 'claim' | 'decline-offer'; readonly groupId: string; readonly occurrence: number; readonly partyId: string; readonly offerRevision: number }
-        | { readonly action: 'release'; readonly activity?: string; readonly groupId: string; readonly occurrence: number; readonly requeue: boolean }
+        | { readonly action: 'release'; readonly abandon?:boolean; readonly activity?: string; readonly groupId: string; readonly occurrence: number; readonly requeue: boolean }
         | { readonly action: 'remove'; readonly targetId: string; readonly rotateVerifier?: string };
 }
 
@@ -146,9 +149,10 @@ export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpoch
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
     const courts = event.courts.map(({ groupId, capacity, activity, occurrence, seats }) =>
-        ({ groupId, capacity, ...(activity && { activity }), occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
+        ({ groupId, capacity, ...(activity && { activity }), occurrence, ...(event.receipts?.some(({destination})=>destination.courtId===groupId&&destination.occurrence===occurrence)&&{accepted:true as const}), availableSeats: event.closed ? 0 : capacity - seats.length }));
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
-    return { principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
+    const eveningPoints=event.receipts?.reduce((total,receipt)=>total+(receipt.awards.find(award=>award.principalId===principalId)?.points??0),0);
+    return { ...(eveningPoints!==undefined&&{eveningPoints}),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
         queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };
