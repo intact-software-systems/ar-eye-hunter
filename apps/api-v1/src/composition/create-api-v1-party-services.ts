@@ -19,6 +19,11 @@ export interface ApiV1PartyServicesInput {
     readonly timing: RallarTimingSink | undefined;
 }
 
+export function arePartyOffersEnabled(configuration: ApiV1Configuration): boolean {
+    return configuration.profile.name === 'dev' && configuration.parties.testOffers &&
+        configuration.stateApi.strictReadAuthorization;
+}
+
 export function createApiV1PartyServices(
     input: ApiV1PartyServicesInput
 ): Omit<PartyRouteDependencies, 'requireSession'> {
@@ -33,8 +38,7 @@ export function createApiV1PartyServices(
         Object.entries(configuration.matchmaking.policiesByApplication)
             .map(([applicationId, policy]) => [applicationId, { ...invitationPolicy, maxMembers: policy.players }])
     );
-    const offersEnabled = configuration.profile.name === 'dev' && configuration.parties.testOffers &&
-        configuration.stateApi.strictReadAuthorization;
+    const offersEnabled = arePartyOffersEnabled(configuration);
     const capacity = {
         defaultMaxMembers: defaultPolicy.maxMembers,
         maxMembersByApplication: Object.fromEntries(
