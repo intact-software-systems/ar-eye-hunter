@@ -2,8 +2,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomBytes } from 'node:crypto';
 
-import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
-import { requireRoomOwnedAppDataBinding, RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
+import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
 import { authenticationRequired, RequestAuthFailure } from '@shared-server/http/request-auth-service.ts';
 import { readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
@@ -14,6 +13,7 @@ import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-reques
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { createDefaultRallarServer } from '../composition/create-default-rallar-server.ts';
+import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1-configuration-environment.ts';
 import { readApiV1Configuration } from '../configuration/read-api-v1-configuration.ts';
 import { createDefaultApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts';
 import { createApiProcessConfigurationInput } from '../runtime/create-api-process-configuration-input.ts';
@@ -30,7 +30,9 @@ interface LocalGame {
     readonly spectatorCapacity?: 1;
 }
 
-export function createTemporaryGameEnvironment({ binding, origin, port, capacity, spectatorCapacity }: LocalGame) {
+export function createTemporaryGameEnvironment(
+    { binding, origin, port, capacity, spectatorCapacity }: LocalGame
+): ApiV1ConfigurationEnvironment {
     return {
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_STATE_STRICT_READ_AUTH: 'true',
@@ -66,7 +68,7 @@ export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
     const service = new TemporaryGameService(game, {
         groups: rallar.runtime.groupsRepository,
         appInbox: rallar.appInbox,
-        data: new RoomOwnedAppData(new PSqlAppDataRepository(databaseLifecycle.database), bindings),
+        data: rallar.appData.roomOwned(bindings),
         now: Date.now
     });
     const app = new Hono();
