@@ -60,6 +60,9 @@ describe('the automatic update of the API', () => {
             ]
         },
         { name: '#1453, a player who leaves after the server ended their presence', files: ['apps/api-v1/resources/api-v1-openapi.yaml', apiFile] },
+        { name: 'a private game handler', files: ['apps/api-v1/src/game/hosts/checkers.ts'] },
+        { name: 'a Hearts rule', files: ['apps/rallar-cards/src/hearts/hearts-rules.ts'] },
+        { name: 'a Trivia round', files: ['apps/rallar-party/server/trivia-game.ts'] },
         { name: 'a migration', files: ['apps/api-v1/prisma/migrations/1/migration.sql'] },
         { name: 'a setting of the API', files: ['apps/api-v1/resources/configuration/defaults-config.json'] }
     ])('rolls out $name, for which no test is selected', async ({ files }, context) => {
@@ -73,7 +76,14 @@ describe('the automatic update of the API', () => {
         expect(decision.summary).toContain(running);
     });
 
-    it.for([pageFile, 'packages/shared-web/browser/rallar.ts', 'packages/shared/README.md', 'packages/shared/alm/a.test.ts', 'apps/api-v1/test/a.ts'])(
+    it.for([
+        pageFile,
+        'apps/rallar-cards/src/hearts-entry.tsx',
+        'packages/shared-web/browser/rallar.ts',
+        'packages/shared/README.md',
+        'packages/shared/alm/a.test.ts',
+        'apps/api-v1/test/a.ts'
+    ])(
         'leaves the API running when only %s changed, and says so',
         async (file, context) => {
             const history = await createMainHistory(context);
