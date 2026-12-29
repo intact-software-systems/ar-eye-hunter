@@ -5,11 +5,10 @@ import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts'
 import { writeGamePublication } from '@shared-web/game/write-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { discoveryAliases, type DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
 import {
     decodeGamePublicationSettingsResponse,
-    gamePublicationAliases,
     gamePublicationPath,
-    type GamePublicationAlias,
     type GamePublicationIntent,
     type GamePublicationSettings
 } from '@shared/api/game-publication.ts';
@@ -153,7 +152,7 @@ interface AccountChoicesProps extends PlayerChoicesProps {
 
 function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
     const [discover, setDiscover] = useState(false);
-    const [alias, setAlias] = useState<GamePublicationAlias>(gamePublicationAliases[0]);
+    const [alias, setAlias] = useState<DiscoveryAlias>(discoveryAliases[0]);
     const { version, consented, host, players, consents } = settings;
     return (
         <>
@@ -174,9 +173,9 @@ function PlayerChoices({ settings, submit, account }: AccountChoicesProps) {
                             <select
                                 style={{ font: 'inherit', padding: '.5rem' }}
                                 value={alias}
-                                onChange={(event) => setAlias(gamePublicationAliases[event.target.selectedIndex])}
+                                onChange={(event) => setAlias(discoveryAliases[event.target.selectedIndex])}
                             >
-                                {gamePublicationAliases.map((name) => <option key={name}>{name}</option>)}
+                                {discoveryAliases.map((name) => <option key={name}>{name}</option>)}
                             </select>
                         </label>
                     )}

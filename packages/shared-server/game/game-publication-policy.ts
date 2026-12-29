@@ -1,5 +1,5 @@
+import type { DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
 import type {
-    GamePublicationAlias,
     GamePublicationIntent,
     GamePublicationSettings
 } from '@shared/api/game-publication.ts';
@@ -18,7 +18,7 @@ export interface PublicationMatch {
 export interface PlayerConsent {
     readonly sessionId: string;
     readonly principalId: string;
-    readonly alias: GamePublicationAlias | null;
+    readonly alias: DiscoveryAlias | null;
 }
 
 export interface PublicationRecord {

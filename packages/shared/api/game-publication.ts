@@ -2,8 +2,6 @@ import { discoveryAliases, type DiscoveryAlias } from './discovery-aliases.ts';
 import { requireEpoch, requireExactKeys, requireOneOf, requireRecord, requireString } from './exact-object-decoding.ts';
 import type { GroupScope } from './group-types.ts';
 
-export { type DiscoveryAlias as GamePublicationAlias, discoveryAliases as gamePublicationAliases };
-
 export interface GamePublication {
     readonly id: string;
     readonly aliases: readonly DiscoveryAlias[];

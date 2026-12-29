@@ -1,3 +1,4 @@
+import { discoveryAliases } from '@shared/api/discovery-aliases.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -5,7 +6,7 @@ import {
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
-import { gamePublicationAliases, isGamePublicationId } from '@shared/api/game-publication.ts';
+import { isGamePublicationId } from '@shared/api/game-publication.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
@@ -102,6 +103,6 @@ function decodeConsent(raw: unknown): PlayerConsent {
     return {
         sessionId,
         principalId,
-        alias: alias === null ? null : requireOneOf(alias, gamePublicationAliases, 'Alias')
+        alias: alias === null ? null : requireOneOf(alias, discoveryAliases, 'Alias')
     };
 }
