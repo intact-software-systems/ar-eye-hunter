@@ -9,7 +9,7 @@
     "paths": ["apps/rallar-hub/browser"],
     "owner": "Rallar Hub",
     "command": "npm --workspace rallar-hub run test:browser",
-    "reason": "Checks keyboard and touch navigation on the static build without scripts or API access. The game lanes exercise separate applications."
+    "reason": "Checks script-free keyboard and touch navigation, then local filtering, clipboard sharing and decoded QR destinations."
   },
   {
     "paths": [
