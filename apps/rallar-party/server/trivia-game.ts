@@ -1,4 +1,4 @@
-import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
+import type { TemporaryGame, TemporaryGameProjection, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
@@ -40,7 +40,7 @@ export const triviaGame: TemporaryGame<TriviaState> = {
     publication: toTriviaPublication
 };
 
-function toTriviaPublication({ state, snapshot, now }: TemporaryGameTurn<TriviaState>) {
+function toTriviaPublication({ state, snapshot, now }: TemporaryGameTurn<TriviaState>): TemporaryGameProjection | null {
     if (!state || state.result || state.courtOccurrence || snapshot.group.eventRoom || now < state.opens) {
         return null;
     }

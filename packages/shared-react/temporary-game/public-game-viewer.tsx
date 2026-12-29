@@ -1,11 +1,15 @@
 import { useState, type ReactNode } from 'react';
 
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { decodeGamePublicationView, gamePublicationPath, isGamePublicationId } from '@shared/api/game-publication.ts';
+import {
+    decodeGamePublicationView,
+    gamePublicationPath,
+    isGamePublicationId
+} from '@shared/api/discovery/game-publication.ts';
 import type { GroupScope } from '@shared/api/group-types.ts';
 
-import { AccountSignIn } from '../account-sign-in.tsx';
-import { useGamePublication } from '../use-game-publication.ts';
+import { AccountSignIn } from '../game-publication/account-sign-in.tsx';
+import { useGamePublication } from '../game-publication/use-game-publication.ts';
 
 interface PublicGameViewerProps {
     readonly scope: GroupScope;

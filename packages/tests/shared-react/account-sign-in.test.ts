@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-import { AccountSignIn } from '@shared-react/account-sign-in.tsx';
+import { AccountSignIn } from '@shared-react/game-publication/account-sign-in.tsx';
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/api-config.ts';
 
 import { createClientSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';

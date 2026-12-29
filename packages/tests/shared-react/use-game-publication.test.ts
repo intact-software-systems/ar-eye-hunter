@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
-import { useGamePublication } from '@shared-react/use-game-publication.ts';
+import { useGamePublication } from '@shared-react/game-publication/use-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 

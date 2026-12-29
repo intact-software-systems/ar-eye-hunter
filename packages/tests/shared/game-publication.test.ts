@@ -4,7 +4,7 @@ import {
     decodeGamePublicationIntent,
     decodeGamePublications,
     decodeGamePublicationSettingsResponse
-} from '@shared/api/game-publication.ts';
+} from '@shared/api/discovery/game-publication.ts';
 
 const version = 'a'.repeat(64);
 const id = 'b42a6120-6721-4e7a-bf65-34bf45d65731';

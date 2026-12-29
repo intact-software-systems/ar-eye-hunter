@@ -1,6 +1,12 @@
+import {
+    requireEpoch,
+    requireExactKeys,
+    requireOneOf,
+    requireRecord,
+    requireString
+} from '../exact-object-decoding.ts';
+import type { GroupScope } from '../group-types.ts';
 import { discoveryAliases, type DiscoveryAlias } from './discovery-aliases.ts';
-import { requireEpoch, requireExactKeys, requireOneOf, requireRecord, requireString } from './exact-object-decoding.ts';
-import type { GroupScope } from './group-types.ts';
 
 export interface GamePublication {
     readonly id: string;
@@ -36,18 +42,18 @@ export function isGamePublicationId(value: unknown): value is string {
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 }
 
-function requireVersion(value: unknown): string {
+function decodeVersion(value: unknown): string {
     if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) {
         throw new TypeError('Invalid match publication revision');
     }
     return value;
 }
 
-function readAlias(alias: unknown) {
+function decodeAlias(alias: unknown): DiscoveryAlias | null {
     return alias === null ? null : requireOneOf(alias, discoveryAliases, 'Public alias');
 }
 
-function permissions(value: Record<string, unknown>) {
+function permissions(value: ReturnType<typeof requireRecord>) {
     const { watch, exhibition } = value;
     if (typeof watch !== 'boolean' || typeof exhibition !== 'boolean') {
         throw new TypeError('Missing viewing decision');
@@ -57,10 +63,10 @@ function permissions(value: Record<string, unknown>) {
 
 export function decodeGamePublicationIntent(raw: unknown): GamePublicationIntent {
     const value = requireRecord(raw, 'Publication choice');
-    const version = requireVersion(value.version);
+    const version = decodeVersion(value.version);
     if (value.action === 'consent') {
         requireExactKeys(value, ['version', 'action', 'alias'], 'Consent');
-        return { version, action: value.action, alias: readAlias(value.alias) };
+        return { version, action: value.action, alias: decodeAlias(value.alias) };
     }
     if (value.action === 'publish') {
         requireExactKeys(value, ['version', 'action', 'watch', 'exhibition'], 'Publication');
@@ -90,7 +96,7 @@ export function decodeGamePublicationSettingsResponse(raw: unknown): { settings:
         'exhibition'
     ], 'Publication settings');
     const { host, consented, players, consents, published } = value;
-    const alias = readAlias(value.alias);
+    const alias = decodeAlias(value.alias);
     const { watch, exhibition } = permissions(value);
     requireEpoch(players, 'Players');
     requireEpoch(consents, 'Consents');
@@ -103,8 +109,8 @@ export function decodeGamePublicationSettingsResponse(raw: unknown): { settings:
     }
     return {
         settings: {
-            occurrence: requireVersion(value.occurrence),
-            version: requireVersion(value.version),
+            occurrence: decodeVersion(value.occurrence),
+            version: decodeVersion(value.version),
             host,
             consented,
             players,
@@ -151,7 +157,7 @@ export function decodeGamePublications(raw: unknown): { publications: readonly G
     return { publications };
 }
 
-export function decodeGamePublicationView(raw: unknown) {
+export function decodeGamePublicationView(raw: unknown): { view: object; } {
     const response = requireRecord(raw, 'Match display');
     requireExactKeys(response, ['view'], 'Match display');
     return { view: requireRecord(response.view, 'Public match view') };

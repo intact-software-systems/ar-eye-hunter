@@ -61,7 +61,7 @@ export async function collectReceipt(
     if (save?.schemaVersion !== 1) {
         throw new TypeError('Missing court save.');
     }
-    const result = readNativeResult(save.value, destination);
+    const result = decodeNativeResult(save.value, destination);
     const authority = { kind: 'server' as const, id: policy.authority, epoch: 1 };
     const { startedAtEpochMs, finishedAtEpochMs } = result;
     requireEpoch(startedAtEpochMs, 'Match start');
@@ -89,7 +89,10 @@ export async function collectReceipt(
     });
 }
 
-function readNativeResult(value: unknown, { room, matchId, occurrence }: CourtLaunch['destination']) {
+function decodeNativeResult(
+    value: unknown,
+    { room, matchId, occurrence }: CourtLaunch['destination']
+): ReturnType<typeof requireRecord> {
     const state = requireRecord(value, 'Court save');
     if ('result' in state) {
         if (

@@ -1,15 +1,15 @@
 import {
+    decodeGamePublicationIntent,
+    decodeGamePublicationResult,
+    isGamePublicationId,
+    type GamePublicationIntent
+} from '@shared/api/discovery/game-publication.ts';
+import {
     requireEpoch,
     requireExactKeys,
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
-import {
-    decodeGamePublicationIntent,
-    decodeGamePublicationResult,
-    isGamePublicationId,
-    type GamePublicationIntent
-} from '@shared/api/game-publication.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 
 import { authorizationDenied } from '../http/request-auth-service.ts';

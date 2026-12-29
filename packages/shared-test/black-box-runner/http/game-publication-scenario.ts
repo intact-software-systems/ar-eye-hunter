@@ -4,7 +4,7 @@ import {
     decodeGamePublications,
     decodeGamePublicationSettingsResponse,
     type GamePublicationIntent
-} from '@shared/api/game-publication.ts';
+} from '@shared/api/discovery/game-publication.ts';
 
 interface Credential {
     readonly clientId: string;

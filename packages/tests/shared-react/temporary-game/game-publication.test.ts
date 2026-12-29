@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { GameAudience } from '@shared-react/temporary-game/game-audience.tsx';
 import { GameSession, TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
-import type { GamePublicationSettings } from '@shared/api/game-publication.ts';
+import type { GamePublicationSettings } from '@shared/api/discovery/game-publication.ts';
 
 import { createClientSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 

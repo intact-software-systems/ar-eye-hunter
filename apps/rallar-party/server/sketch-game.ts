@@ -33,7 +33,7 @@ interface SketchState {
     readonly round: SketchRound;
 }
 
-function readParticipant(value: unknown): RallarGameParticipant {
+function decodeParticipant(value: unknown): RallarGameParticipant {
     const row = requireRecord(value, 'Player');
     requireExactKeys(row, ['sessionId', 'participationKey'], 'Player');
     const { sessionId, participationKey } = row;
@@ -42,7 +42,15 @@ function readParticipant(value: unknown): RallarGameParticipant {
     return { sessionId, participationKey };
 }
 
-function readSeats({ snapshot, now, sessionId, state }: TemporaryGameTurn<SketchState>) {
+type SketchSeats =
+    | {
+        readonly role: 'artist';
+        readonly artist: RallarGameParticipant;
+        readonly guesser: RallarGameParticipant | undefined;
+    }
+    | { readonly role: 'guesser' | 'watcher' | 'waiting'; };
+
+function readSeats({ snapshot, now, sessionId, state }: TemporaryGameTurn<SketchState>): SketchSeats {
     const active = readRallarGameParticipants(snapshot, now);
     const owner = snapshot.group.ownerPrincipalId;
     const artist = active.find((player) =>
@@ -52,14 +60,14 @@ function readSeats({ snapshot, now, sessionId, state }: TemporaryGameTurn<Sketch
         snapshot.activeSessions.some((s) => s.sessionId === player.sessionId && s.principalId !== owner)
     );
     if (artist?.sessionId === sessionId && (!state || jsonEquals(state.artist, artist))) {
-        return { role: 'artist', artist, guesser } as const;
+        return { role: 'artist', artist, guesser };
     }
     if (guesser?.sessionId === sessionId && (!state || jsonEquals(state.guesser, guesser))) {
-        return { role: 'guesser' } as const;
+        return { role: 'guesser' };
     }
     return {
         role: readActiveGroupSessionRole(snapshot, sessionId, now) === 'spectator' ? 'watcher' : 'waiting'
-    } as const;
+    };
 }
 
 export const sketchGame: TemporaryGame<SketchState> = {
@@ -68,8 +76,8 @@ export const sketchGame: TemporaryGame<SketchState> = {
         const row = requireRecord(value, 'Sketch save');
         requireExactKeys(row, ['groupId', 'artist', 'guesser', 'prompt', 'round'], 'Sketch save');
         const { groupId, prompt } = row;
-        const artist = readParticipant(row.artist);
-        const guesser = readParticipant(row.guesser);
+        const artist = decodeParticipant(row.artist);
+        const guesser = decodeParticipant(row.guesser);
         if (
             room.applicationId !== sketchScope.applicationId || room.workspaceId !== sketchScope.workspaceId ||
             groupId !== room.groupId || artist.sessionId === guesser.sessionId ||

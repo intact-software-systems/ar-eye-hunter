@@ -1,4 +1,5 @@
-import { discoveryAliases } from '@shared/api/discovery-aliases.ts';
+import { discoveryAliases } from '@shared/api/discovery/discovery-aliases.ts';
+import { isGamePublicationId } from '@shared/api/discovery/game-publication.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -6,7 +7,6 @@ import {
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
-import { isGamePublicationId } from '@shared/api/game-publication.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';

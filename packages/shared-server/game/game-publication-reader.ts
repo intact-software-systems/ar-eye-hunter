@@ -1,4 +1,4 @@
-import type { GamePublication } from '@shared/api/game-publication.ts';
+import type { GamePublication } from '@shared/api/discovery/game-publication.ts';
 
 import { authorizationDenied } from '../http/request-auth-service.ts';
 import type { RoomGuestRequest } from '../http/room-guest-request.ts';
@@ -8,13 +8,13 @@ import {
     type RuntimeStateObservation
 } from '../runtime-state/observation/runtime-state-observation.ts';
 import { readRuntimeStateObservationsCurrent } from '../runtime-state/postgres/read-runtime-state-observations-current.ts';
-import type { RuntimeStateRepositoryLike } from '../runtime-state/runtime-state-repository.ts';
+import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../runtime-state/runtime-state-repository.ts';
 import {
     readPublicationAudience,
     type PublicationAccount,
     type PublicationAudienceDependencies
 } from './game-publication-audience.ts';
-import { toPublicationSettings } from './game-publication-policy.ts';
+import { toPublicationSettings, type PublicationRecord } from './game-publication-policy.ts';
 import {
     decodePublicationRecord,
     GAME_PUBLICATION_PAGE_SIZE,
@@ -22,7 +22,7 @@ import {
     readListedGames,
     type StoredPublication
 } from './persistence/game-publication-record.ts';
-import { readPublicationMatch } from './read-publication-match.ts';
+import { readPublicationMatch, type PublicationMatchRead } from './read-publication-match.ts';
 import type { TemporaryGameService } from './temporary-game.ts';
 
 export interface PublicationReaderDependencies extends PublicationAudienceDependencies {
@@ -38,7 +38,16 @@ interface AuthorizedGame {
     readonly observations: readonly RuntimeStateObservation[];
 }
 
-export async function readPlayerPublication(dependencies: PublicationReaderDependencies, guest: RoomGuestRequest) {
+interface PlayerPublication {
+    readonly game: PublicationMatchRead;
+    readonly entry: RuntimeStateEntry | null;
+    readonly record: PublicationRecord | null;
+}
+
+export async function readPlayerPublication(
+    dependencies: PublicationReaderDependencies,
+    guest: RoomGuestRequest
+): Promise<PlayerPublication | null> {
     const game = await readPublicationMatch(dependencies.game, guest.roomRef, guest);
     if (!game) {
         return null;

@@ -5,16 +5,16 @@ import type { TemporaryGameSeat } from '@shared-web/game/temporary-game-seat.ts'
 import { writeGamePublication } from '@shared-web/game/write-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { discoveryAliases, type DiscoveryAlias } from '@shared/api/discovery-aliases.ts';
+import { discoveryAliases, type DiscoveryAlias } from '@shared/api/discovery/discovery-aliases.ts';
 import {
     decodeGamePublicationSettingsResponse,
     gamePublicationPath,
     type GamePublicationIntent,
     type GamePublicationSettings
-} from '@shared/api/game-publication.ts';
+} from '@shared/api/discovery/game-publication.ts';
 
-import { AccountSignIn } from '../account-sign-in.tsx';
-import { useGamePublication } from '../use-game-publication.ts';
+import { AccountSignIn } from '../game-publication/account-sign-in.tsx';
+import { useGamePublication } from '../game-publication/use-game-publication.ts';
 
 interface GameAudienceProps {
     readonly seat: TemporaryGameSeat;
