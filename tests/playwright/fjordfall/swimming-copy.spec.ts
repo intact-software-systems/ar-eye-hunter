@@ -220,7 +220,7 @@ test('first swim keeps a painted boot, its heel fin and direction offline and on
 test('a paused swimmer keeps suggested parts, with the fin hinged on the original drawing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await page.getByLabel('Flip copy').check();
@@ -249,7 +249,7 @@ test('fin changes cancel without saving and undo together on a compact screen', 
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Add fin']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Add fin']) {
         await button(page, name).click();
     }
     const blocks = page.getByLabel('Fin position blocks');

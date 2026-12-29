@@ -9,7 +9,7 @@ import {
 
 test('build a motor on a drawing, change it to a hinge and undo that change', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Animate', 'Motor']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Animate', 'Motor']) {
         await button(page, name).click();
     }
     await page.getByLabel('Turn around').selectOption('z');
@@ -44,7 +44,7 @@ test('build a motor on a drawing, change it to a hinge and undo that change', as
 test('wire a hinge and motor together and use the switch after reopening the world', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Animate', 'Motor', 'Fit motor', 'Parts']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Animate', 'Motor', 'Fit motor', 'Parts']) {
         await button(page, name).click();
     }
     await page.getByLabel('Select painted columns').click();
@@ -109,12 +109,14 @@ test('wire a hinge and motor together and use the switch after reopening the wor
 test('turn another drawing on and off from a separate switch', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Powers',
             'Animate',

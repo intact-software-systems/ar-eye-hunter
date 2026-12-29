@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -71,7 +71,8 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place preview',
             'Place here',
@@ -105,7 +106,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
 
 test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, name).click();
     }
     await button(page, 'Undo placement').press('Enter');
@@ -119,7 +120,8 @@ test('returning from Quick build keeps Resume legible alongside Play and the Gui
             'Enter world',
             'Quick build',
             'Draw a creation',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place in world',
             'Place here'
@@ -161,7 +163,8 @@ test('a drawing made from Play can learn to fly directly after placement', async
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            await expect(powers.getByText('Stay', { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
+            const hint = stage === 'arrival' ? 'To steer' : 'Stay';
+            await expect(powers.getByText(hint, { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
             expect(
                 await powers.evaluate((node) =>
                     node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
@@ -179,11 +182,15 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await expect(button(page, 'Enter world')).toHaveAccessibleName('Visit nearby', { timeout: 1000 });
     await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
     await expect(button(page, 'Visit nearby')).toHaveText('Visit nearby');
+    await expect(button(page, 'Visit nearby')).not.toHaveClass(/primary/);
+    await expect(powers).toHaveClass(/primary/);
     await powers.press('Enter');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Apply changes').click();
     await expect(powers).toHaveAccessibleDescription('Fly');
+    await expect(button(page, 'Steer it')).toHaveClass(/primary/);
+    await expect(powers).not.toHaveClass(/primary/);
     await expect(powers.getByText('Fly', { exact: true })).toBeVisible();
     await button(page, 'Steer it').click();
     await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });
@@ -192,7 +199,7 @@ test('a drawing made from Play can learn to fly directly after placement', async
 
 test('visiting a stationary trout leaves the explorer in control and the same resident offline', async ({ page, context }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place in world', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place here']) {
         await button(page, name).click();
     }
     const before = (await worldFile(page)).world;

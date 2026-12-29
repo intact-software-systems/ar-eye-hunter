@@ -14,7 +14,8 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     await drawInQuickWorld(page, 'Archipelago');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place in world',
             'Land',
@@ -92,7 +93,8 @@ test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', a
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',

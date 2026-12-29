@@ -33,6 +33,7 @@ export const RTC_SERVICE_SIGNAL_DISPOSITIONS = [
     'policy-allow',
     'policy-deny',
     'policy-retry',
+    'held-limit',
     'policy-threw',
     'reuse-returned',
     'reuse-threw',

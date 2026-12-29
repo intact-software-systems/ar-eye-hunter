@@ -14,7 +14,7 @@ test('compare body profiles on a phone and keep the source offline', async ({ pa
         await navigator.serviceWorker.ready;
     });
     await context.setOffline(true);
-    for (const label of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const label of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, label).click();
     }
     const initial = (await worldFile(page)).world.sketch;

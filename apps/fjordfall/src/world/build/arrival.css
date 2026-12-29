@@ -69,6 +69,7 @@
 }
 .studio.build:has(> .placement-arrival) > header :is(.another-drawing, .enter-world:not(.resume-play)) { display:none; }
 .build > .placement-arrival .primary { color:#0a2633; }
+.build > .placement-arrival .current-powers.primary span { color:inherit; }
 @media (max-width:700px) and (orientation:portrait) {
     .build > .placement-arrival {
         gap:3px;

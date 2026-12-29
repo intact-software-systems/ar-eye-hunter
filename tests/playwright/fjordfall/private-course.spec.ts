@@ -11,7 +11,7 @@ for (const power of ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']) 
         await page.goto('/');
         await button(page, 'Choose world').click();
         await button(page, 'Blank world').click();
-        for (const action of ['Try the trout', 'Make 3D', 'Powers']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers']) {
             await button(page, action).click();
         }
         const name = page.getByLabel('Object name', { exact: true });
@@ -69,7 +69,8 @@ test('place two trial drawings into one world only after confirmation', async ({
     await page.goto('/');
     await button(page, 'Start drawing').click();
     for (const name of ['Coral', 'Minnow']) {
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         const field = page.getByLabel('Object name', { exact: true });
         await field.fill(name);
@@ -84,7 +85,7 @@ test('place two trial drawings into one world only after confirmation', async ({
         await expect(place).toBeVisible({ timeout: 2000 });
         for (const [width, height] of [[320, 568], [390, 844], [480, 320], [540, 320], [568, 320], [844, 390]]) {
             await page.setViewportSize({ width, height });
-            const cue = page.getByRole('strong').filter({ hasText: 'Testing creation' });
+            const cue = page.getByRole('strong').filter({ hasText: 'Practice only' });
             await expect(cue).toBeInViewport({ ratio: 1 });
             const label = await cue.evaluate((node) => node.getBoundingClientRect().toJSON());
             for (const action of ['Home screen', 'Back', 'Restart', 'Place preview', 'Mute']) {
@@ -127,15 +128,19 @@ test('place two trial drawings into one world only after confirmation', async ({
 
 test('testing an edit or a library copy does not offer another placement', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place preview', 'Place here', 'Edit creation', 'Try it']) {
+    for (
+        const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here', 'Edit creation', 'Try it']
+    ) {
         await button(page, action).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();
+    await expect(page.getByText('Practice only', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Place\b/ })).toHaveCount(0);
     for (const action of ['Back', 'Discard edits', 'Home screen', 'My library', 'Try a copy']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();
+    await expect(page.getByText('Practice only', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Place\b/ })).toHaveCount(0);
     await button(page, 'Back').click();
     await expect(button(page, 'Try a copy')).toBeFocused();

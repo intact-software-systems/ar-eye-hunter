@@ -60,14 +60,13 @@ export type ALInboundDispatchDecision =
     }>
     & ALMessageTraceOrNull;
 
-/** One concrete WS selection; exact callback settlement is not a native application receipt. */
+/** The callback of a direct WS message settled (D1424); this is not a native application receipt. A stored message records none. */
 export interface ALInboundConsumerInvocation extends ALMessageTrace {
     readonly kind: 'consumer-invocation';
     readonly msgId: string;
     readonly typeId: string;
     readonly carrier: 'ws';
-    readonly selection: 'exact-type' | 'absent';
-    readonly outcome: 'returned' | 'retry' | 'threw' | 'not-invoked';
+    readonly outcome: 'returned' | 'threw';
     readonly beganAtMs: number;
     readonly settledAtMs: number;
 }

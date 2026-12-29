@@ -7,14 +7,15 @@ interface EnterWorldProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly entry: 'Play' | 'Resume';
+    readonly secondary?: boolean;
 }
 
-export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
+export function EnterWorld({ studio, audio, entry, secondary }: EnterWorldProps) {
     const resume = entry === 'Resume';
     const room = studio.room;
     const { pending, mode, editing, world, status } = studio.snapshot();
-    const drawing = mode === 'Draw' && !room;
-    const [label, shortLabel, action = label] = drawing
+    const explore = !room && (mode === 'Draw' || mode === 'Create' && !world.game && !editing && !resume);
+    const [label, shortLabel, action = label] = explore
         ? ['Explore world', 'Explore']
         : room && !room.host
         ? ['Host starts', 'Host']
@@ -41,7 +42,7 @@ export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
 
     return (
         <button
-            className={'enter-world' + (mode === 'Build' && !pending && !exploring ? ' primary' : '') +
+            className={'enter-world' + (mode === 'Build' && !pending && !exploring && !secondary ? ' primary' : '') +
                 (exploring ? ' resume-play exploring' : resume ? ' resume-play' : resident ? ' resident-play' : '')}
             aria-label={resident || exploring ? undefined : action}
             aria-description={description}
@@ -58,7 +59,7 @@ export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
                 )
                 : (
                     <>
-                        {drawing ? <Compass /> : <Play fill="currentColor" />}
+                        {explore ? <Compass /> : <Play fill="currentColor" />}
                         <span className="full-label">{label}</span>
                         <span className="short-label">{shortLabel}</span>
                     </>

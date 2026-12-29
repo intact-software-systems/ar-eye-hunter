@@ -12,7 +12,8 @@ import {
 
 test('save a drawing as pushable cargo and reopen the world', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     await page.getByText('Advanced', { exact: true }).click();

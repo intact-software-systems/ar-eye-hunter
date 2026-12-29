@@ -35,7 +35,8 @@ async function checkCompanionInstructions(page: Page) {
 
 test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await checkCompanionInstructions(page);
     if (test.info().project.name === 'phone') {
@@ -48,7 +49,8 @@ test('the full Stop instruction stays above the sticky actions for Call companio
 test('selecting weather with Space keeps the focused choice visible in landscape', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'World effect').click();
     for (const name of ['Rain', 'Warmth']) {
@@ -135,7 +137,8 @@ test('try flowers around a stationary drawing on Low with reduced motion', async
     await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'World effect').click();
     await button(page, 'Open flowers').click();

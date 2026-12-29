@@ -30,7 +30,15 @@ test('my private postcards replace my library and return to its launcher', async
 test('decorate my companion’s house in the same edge panel', async ({ page }) => {
     await page.goto('/#studio');
     for (
-        const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Here · Fjordfall', 'My companion']
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Bring to life',
+            'Make a friend',
+            'Here · Fjordfall',
+            'My companion'
+        ]
     ) {
         await button(page, name).click();
     }
@@ -47,7 +55,8 @@ test('a guest starts with no pages selected and a clear way back in landscape', 
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await page.getByLabel('Drawing canvas').click();
-    await button(page, 'Wake up').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Save to album').click();
     await button(page, 'Add to story').click();
     await page.getByLabel('Page caption').fill('A very small island');

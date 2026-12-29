@@ -46,7 +46,8 @@ async function stripeRows(frame: Buffer) {
 }
 
 test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) => {
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     await page.getByRole('combobox', { name: 'Shape preset' }).selectOption('Round');

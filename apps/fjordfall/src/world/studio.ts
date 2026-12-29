@@ -97,7 +97,6 @@ export namespace Studio {
 export class Studio {
     private readonly session: StudioSession;
     gridSnap = false;
-    animateFromPaper?: string;
     workshopTray?: Studio.WorkshopTray;
     // A shape trial temporarily unmounts the workshop. Only reopen the original draft's tools.
     shapeTrial?: { readonly world: string; readonly draft: string; };

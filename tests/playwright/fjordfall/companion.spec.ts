@@ -55,7 +55,8 @@ test('visit another project, remember home across reload and return without chan
     await button(page, 'Edit world').click();
     const home = (await worldFile(page)).world;
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const destination = (await worldFile(page)).world;
     expect(destination.id).not.toBe(home.id);
@@ -92,7 +93,8 @@ test('take a companion through a portal and back without leaving a copy', async 
     await button(page, 'Edit world').click();
     await button(page, 'Worlds').click();
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await page.getByLabel('World portal').selectOption({ label: 'Archipelago' });

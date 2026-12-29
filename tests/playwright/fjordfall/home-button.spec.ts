@@ -45,7 +45,8 @@ for (const entry of ['#studio', 'Start drawing']) {
 test('repeated Home and Continue keep the drawing and allow Back to the previous document', async ({ page }) => {
     await openPreviousDocument(page);
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const before = await worldFile(page);
     for (const action of ['Close', 'Home screen', 'Continue', 'Home screen', 'My library']) {
@@ -62,7 +63,8 @@ test('repeated Home and Continue keep the drawing and allow Back to the previous
 test('Home returns directly from each editor and keeps the drawing', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await goHome(page);
     await button(page, 'Make 3D').click();
     await goHome(page);
@@ -74,7 +76,8 @@ test('Home returns directly from each editor and keeps the drawing', async ({ pa
 test('Home returns directly from Play and Continue reopens Play', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Enter world').click();
     await expect(button(page, 'Play menu')).toBeVisible();
     await goHome(page);
@@ -83,7 +86,7 @@ test('Home returns directly from Play and Continue reopens Play', async ({ page 
 
 async function launchTrout(page: Page, movement: string) {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', movement]) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', movement]) {
         await button(page, action).click();
     }
 }
@@ -137,7 +140,7 @@ test('choosing the saved world for a fresh visit starts on shore', async ({ page
 test('Home leaves room for Enter world beside camera tools on a landscape phone', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Build tools')).toBeVisible();
@@ -148,7 +151,7 @@ test('Home leaves room for Enter world beside camera tools on a landscape phone'
 
 test('Home ends a private trial and Continue restores the draft', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Try it']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Try it']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();
@@ -158,7 +161,8 @@ test('Home ends a private trial and Continue restores the draft', async ({ page 
 
 test('Home remains usable if graphics fail during Play', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Enter world').click();
     await expect(button(page, 'Play menu')).toBeVisible();
     await page.locator('canvas').evaluate(loseGraphicsContext);
@@ -170,7 +174,8 @@ test('Home remains usable if graphics fail during Play', async ({ page }) => {
 test('a compact workshop keeps Home and the name field touch sized', async ({ page }) => {
     await page.setViewportSize({ width: 420, height: 320 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByRole('textbox', { name: 'Object name' });
     await expect(name).toBeVisible();
@@ -192,7 +197,8 @@ test('Create and Play stay under the same finger after the first drawing', async
         })
     ));
     await create.click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Home screen').click();
     await expect(button(page, 'Continue')).toBeVisible();

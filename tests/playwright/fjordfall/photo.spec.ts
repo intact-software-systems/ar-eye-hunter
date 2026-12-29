@@ -11,7 +11,8 @@ test('frame a swimming fish, save the exact preview and resume from freeze', asy
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',

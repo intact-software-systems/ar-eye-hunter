@@ -10,7 +10,8 @@ import {
 
 test('compare nearby placement surfaces, recover a missing surface and place once', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await placementPrecision(page);
@@ -51,7 +52,8 @@ test('find water for an arbitrary drawing in Archipelago', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Water').click({ timeout: 2500 });
@@ -71,7 +73,8 @@ test('a missing surface still blocks a valid old spot with tools closed and afte
         const step of [
             'Choose world',
             'Blank world',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place preview',
             'Water',
@@ -106,7 +109,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Try the trout', 'Make 3D', 'Place preview', 'Water', 'More tools', 'Hide tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
@@ -132,7 +135,7 @@ test('check the proposed swimming home against the rock before placing', async (
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    for (const action of ['Try the trout', 'Make 3D', 'Place preview', 'Water', 'Undo adjustment']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'Undo adjustment']) {
         await button(page, action).click();
     }
     // Shallow water beside the split rock on this tablet, near the lower edge of the stage.

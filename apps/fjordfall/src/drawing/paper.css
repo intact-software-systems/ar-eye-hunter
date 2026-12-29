@@ -40,7 +40,7 @@
 }
 @media (max-width: 361px) and (orientation: portrait) {
     /* On the narrowest paper, use the start of the navigation row to keep two colours visible. */
-    .studio.draw:has(.paper-action) > header > nav { padding-left: 60px; }
+    .studio.draw:has(.paper-action) > header > nav { padding-left: 72px; }
     .studio.draw:has(.paper-action) .drawing > .swatches {
         grid-template-columns: minmax(52px,1fr) 44px 176px 44px;
     }
@@ -48,7 +48,7 @@
         position: absolute;
         left: env(safe-area-inset-left);
         bottom: env(safe-area-inset-bottom);
-        width: 60px;
+        width: 72px;
         z-index: 2;
     }
 }
@@ -81,7 +81,7 @@
 .studio.draw:has(.tools[data-folded=true]) > header > nav > .paper-shortcut,
 .drawing .tools[data-folded=true] button[data-shape=true]:not([aria-pressed=true]),
 .drawing .tools[data-folded=true]:has([data-shape=true][aria-pressed=true]) button[data-tool=Brush],
-.drawing:has(.tools[data-folded=true]) .drawing-actions > button:not(.primary,.wake,.hide-guide),
+.drawing:has(.tools[data-folded=true]) .drawing-actions > button:not(.primary,.hide-guide),
 .drawing .drawing-actions > span {
     display: none;
 }
@@ -114,7 +114,7 @@
 }
 
 .studio .drawing {
-    grid-template-columns: repeat(7, minmax(44px, 124px));
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
     grid-template-rows: minmax(0,1fr) auto auto auto;
     justify-content: center;
     row-gap: 4px;
@@ -168,6 +168,9 @@
     .drawing .drawing-actions > button.primary { width: calc(100% - 4px); }
 }
 @media (max-width: 340px) and (orientation: portrait) {
+    .studio.draw .studio-bar .save button,
+    .drawing .tools button { padding-block: clamp(0px, 1em - 16px, 2px); }
+    .studio.draw > header > nav .help-button { flex-basis: max-content; }
     .studio .drawing {
         gap: 2px 0;
         grid-template-columns: 44px 48px 44px 44px 44px 48px minmax(48px,1fr);
@@ -175,33 +178,20 @@
     .drawing .drawing-actions > button.wake { width: 44px; }
     .drawing > .swatches { padding-block: 0; }
     .drawing .drawing-actions > .drawing-options { letter-spacing: -.4px; }
-    .studio .drawing:has(.tools[data-folded=true]) {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-    }
     .drawing .tools[data-folded=true] {
         display: flex;
         flex-wrap: wrap;
         gap: 0;
-        grid-column: 1;
+        grid-column: 1 / 6;
         grid-row: 4;
     }
     .drawing .tools[data-folded=true] button { flex: 1 0 max(44px, 3.8em); }
     .drawing .tools[data-folded=true] .fold-tools { flex-grow: 0; }
-    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.wake {
-        grid-column: 2;
-        width: max(44px, 3.4em);
-        margin-right: 4px;
-    }
-    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.primary {
-        grid-column: 3;
-        width: max(44px, 3.4em);
-        margin-right: 4px;
-    }
 }
 @media (max-height: 560px) and (orientation: landscape) {
     .studio .drawing {
         grid-template-columns: minmax(0,1fr) repeat(4,48px);
-        grid-template-rows: 1fr auto auto minmax(44px,auto) auto auto 1fr;
+        grid-template-rows: 1fr auto auto minmax(44px,auto) auto auto 0;
         gap: 0;
         padding: 0;
     }

@@ -1,5 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
+import { readFreePort } from '@shared-test/read-free-port.ts';
+
 import { NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
@@ -7,7 +9,6 @@ import { myRtcTopologyStreamId } from '../../src/runtime/runtime-identity.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { createPGliteTracedRallarServer, issueTracedTestSession } from '../db/pglite-traced-rallar-test-runtime.ts';
-import { readFreePort } from '../runtime/read-free-port.ts';
 import {
     createTestCertificateAuthority,
     toReplicaLinkEnvironmentSource,
