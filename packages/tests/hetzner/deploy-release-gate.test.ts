@@ -11,6 +11,7 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly if?: string;
     readonly 'continue-on-error'?: boolean;
     readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
@@ -32,6 +33,7 @@ interface CloudflareConfig {
 }
 
 interface DeployWorkflowJob {
+    readonly env?: Readonly<Record<string, string>>;
     readonly uses?: string;
     readonly needs?: string;
     readonly if?: string;
@@ -104,7 +106,7 @@ describe('Deploy workflow release gate', () => {
         expect(workflow.jobs['games-server']).toEqual({
             name: 'Games server',
             needs: 'cloudflare-web',
-            if: '${{ !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
+            if: '${{ !inputs.worker && !cancelled() && needs.cloudflare-web.result == \'success\' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != \'off\' }}',
             uses: './.github/workflows/deploy-hetzner-games.yml',
             with: { commit: '${{ github.sha }}', only_when_server_changed: true },
             // Without it, a called workflow's job does not get the secrets of its environment.
@@ -173,6 +175,37 @@ describe('Deploy workflow release gate', () => {
         expect(keep['continue-on-error']).toBe(true);
         // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
+    });
+
+    it('limits a targeted release to the enabled Worker requested by the operator', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        expect(web.env?.RELEASE_ENABLED).toBe('${{ !matrix.release_variable || vars[matrix.release_variable] == \'true\' }}');
+        const deploy = web.steps?.find((step) => step.name === 'Deploy');
+        expect(deploy?.if).toBe('env.RELEASE_ENABLED == \'true\' && (!inputs.worker || inputs.worker == matrix.worker)');
+    });
+
+    it('rejects unknown or disabled manual targets before passing credentials', async (context) => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const check = web.steps?.find((step) => step.name === 'Check manual Worker selection');
+        expect(check?.if).toBe('inputs.worker');
+        const select = (requested: string, enabled: string) =>
+            runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-e', '-c', check?.run ?? ''],
+                options: {
+                    cwd: repoRoot,
+                    env: {
+                        PATH: process.env.PATH,
+                        REQUESTED_WORKER: requested,
+                        CURRENT_WORKER: 'rallar-table',
+                        RELEASE_ENABLED: enabled
+                    }
+                }
+            });
+        await expect(select('missing-worker', 'true')).rejects.toThrow('Unknown production Worker');
+        await expect(select('rallar-table', 'false')).rejects.toThrow('Enable the selected Worker');
+        await select('rallar-table', 'true');
+        await select('fjordfall', 'false');
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {
