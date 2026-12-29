@@ -169,3 +169,11 @@ boundary until a game can supply redacted history, reproduce the accepted
 outcome and check separate replay consent on every read. Missing history
 or withdrawal must remove discovery and invalidate saved links. A recording
 feature would first need approved retention, deletion and revocation rules.
+
+## Production Worker
+
+The gated web deployment publishes the catalogue at
+`https://rallar-arena.intact-software-systems.workers.dev`.
+The static build has no API target, local match proxies or live feeds.
+It serves the root and its query parameters. Missing assets return 404.
+Roll back this Worker independently to restore a prior catalogue.
