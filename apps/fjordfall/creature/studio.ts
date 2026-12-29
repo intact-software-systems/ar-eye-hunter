@@ -1,13 +1,13 @@
+import { beginOutline } from './begin-outline.ts';
 import type { Point, Point3 } from './clay.ts';
 import { addPart, anchor, drawingLimitMessage, extend, near, reshape } from './drawing.ts';
 import { button, element } from './elements.ts';
 import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
-import { beginOutline } from './outline.ts';
-import type { SaveStatus } from './save.ts';
+import { mirror } from './mirror.ts';
+import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
-import { mirror } from './sparkle.ts';
 import type { Stage } from './stage.ts';
 
 export class Studio implements CanvasActions {

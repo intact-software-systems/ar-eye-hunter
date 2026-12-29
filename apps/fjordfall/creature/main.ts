@@ -1,9 +1,9 @@
 import './studio.css';
 import './lesson.css';
-import { bindControls } from './controls.ts';
+import { bindControls } from './bind-controls.ts';
+import { checkOffline } from './check-offline.ts';
 import { button, element } from './elements.ts';
-import { checkOffline } from './install.ts';
-import { SaveStatus } from './save.ts';
+import { SaveStatus } from './save-status.ts';
 import { openBook } from './sketchbook.ts';
 import { Stage } from './stage.ts';
 import { Studio } from './studio.ts';

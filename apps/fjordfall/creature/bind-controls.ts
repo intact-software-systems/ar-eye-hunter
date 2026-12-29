@@ -1,6 +1,6 @@
+import { bindKeys } from './bind-keys.ts';
 import { button, element } from './elements.ts';
 import { Gestures } from './gesture.ts';
-import { bindKeys } from './keyboard.ts';
 import type { Studio } from './studio.ts';
 
 const paints = [
