@@ -5,11 +5,12 @@ import { expect } from '@playwright/test';
 import { workshopTest } from './workshop-test.ts';
 
 /**
- * D1199's slow host, for the room-online trial. Copy to `tests/playwright/dropworks/zz-slow-host.spec.ts`.
- * From a good start every answer of the server takes SLOW_MS longer for the host alone, on its WebSocket and over HTTP;
- * its direct links stay fast. Written down: when each page last said that it hosts, second by second.
+ * D1199's slow host, or with SLOW=guest a slow guest, for the room-online trial. Copy to `tests/playwright/dropworks/zz-slow-host.spec.ts`.
+ * From a good start every answer of the server takes SLOW_MS longer for that player alone, on its WebSocket and over HTTP;
+ * the direct links stay fast. Written down: when each page last said that it hosts, second by second.
  */
 const SLOW_MS = Number(process.env.SLOW_MS ?? 1500);
+const SLOW_GUEST = process.env.SLOW === 'guest';
 const WATCH_S = Number(process.env.WATCH_S ?? 200);
 
 workshopTest('slow host', async ({ player }) => {
@@ -33,11 +34,12 @@ workshopTest('slow host', async ({ player }) => {
             await route.continue().catch(() => undefined);
         });
     };
-    const host = await player('/', async (page) => {
+    const slowPlayer = async (page: Page) => {
         await slow(page);
         await page.reload();
-    });
-    const guest = await player(await host.locator('#invite').inputValue());
+    };
+    const host = await player('/', SLOW_GUEST ? undefined : slowPlayer);
+    const guest = await player(await host.locator('#invite').inputValue(), SLOW_GUEST ? slowPlayer : undefined);
     await expect(host.locator('#room-status')).toContainText('2/4');
     await expect(host.locator('#room-status')).toContainText('You host');
     await new Promise((resolve) => setTimeout(resolve, 10_000));
@@ -55,6 +57,6 @@ workshopTest('slow host', async ({ player }) => {
     }
     const guestHostsAt = seconds.find(([, , ofGuest]) => ofGuest.includes('You host'))?.[0] ?? null;
     appendFileSync(process.env.OUT!, `${JSON.stringify({
-        arm: process.env.ARM, slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, seconds
+        arm: process.env.ARM, slow: SLOW_GUEST ? 'guest' : 'host', slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, seconds
     })}\n`);
 });

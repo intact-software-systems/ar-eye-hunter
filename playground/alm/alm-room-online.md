@@ -66,6 +66,14 @@ Seen in one run each, none of them counted:
 - **K2 is now plainer than first written:** the 50 s rule stays, but only for a page that is the appointed director of a room. That page loses its connection as today, another player takes over, and it comes back as a player who then stays. Nothing is handed over by a new message, and hosting cannot swing: the page that came back does not host, so the rule no longer applies to it.
 - What K2 costs is known beforehand: a slow player who hosts is still away once. That is reported as its own row, in the share of the bad time and in Dropworks.
 
+### Changes on 2026-12-29, after an independent review and before the runs they name
+
+The review recomputed every figure of the comparison and found none that differs. It found that K2 lets a slow **guest** stay as well, and that nobody had measured what that does to the others. These runs are added, the builds in turn:
+
+- **A slow guest in Dropworks:** as the slow host, but the guest's answers take 1.5 or 2.5 s. Three runs of each. **It must not get worse, as 2c:** the time until the host's page no longer counts the slow guest, and so no longer waits for it, is at most 5 s longer than A's largest. If the guest stays and the host's page counts it all the time, that is written down as a cost and goes to the maintainer, since D1199 names that case.
+- **A weak player who hosts** ("bad for 2 min" over `ws`, the owner is weak and directs the room): three pairs, read as a range.
+- **The server's own list of the room:** three pairs of "bad for 2 min" over `ws`. The list was asked for at a wrong address in every run before, so no earlier run holds it.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.

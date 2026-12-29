@@ -45,6 +45,8 @@ const log = {
     congestion: {} as Record<string, number>,
     /** Each second while the page knows a time: at, and whether it calls 5 ms ago still to come or 5 ms ahead past. */
     clockClaims: [] as [number, boolean][],
+    /** Each second: at, and whether this page holds itself for the room's director. */
+    directs: [] as [number, boolean][],
     /** By way, direction and type of frame: each frame's instant, bytes and, for an answer, how long it took. */
     wire: {} as Record<string, [number, number, number][]>,
     errors: [] as [number, string][]
@@ -214,6 +216,9 @@ const trial = {
         return { sessionId: session.sessionId, clientId: session.clientId, accessToken: session.accessToken };
     },
     readyPeers: () => rallar.rtc.readyPeerIds().length,
+    async direct() {
+        await rallar.director.appoint(roomRef());
+    },
     async openRoom() {
         await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
     },
@@ -243,6 +248,8 @@ const trial = {
             if (ago !== 'unavailable') {
                 log.clockClaims.push([now, ago === 'before' || ahead === 'at-or-after']);
             }
+            const status = rallar.director.status(roomRef());
+            log.directs.push([now, status.isDirector]);
             log.seconds.push([
                 Date.now(),
                 socket?.bufferedAmount ?? -1,
