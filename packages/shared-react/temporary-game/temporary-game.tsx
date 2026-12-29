@@ -144,9 +144,7 @@ export function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            {seat?.returnUrl
-                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
-                : <a href={location.pathname}>Exit game</a>}
+            <a href={location.pathname}>Exit game</a>
         </>
     );
 }
@@ -181,7 +179,7 @@ function GameView<T>({ seat, decodeView, children, received, renderPublic, gameT
                 pending: state.pending || state.retry,
                 send: (action) => feed.send(action)
             })}
-            {renderPublic && !seat.returnUrl && (
+            {renderPublic && (
                 <GameAudience key={seat.sessionId} seat={seat} gameTitle={gameTitle ?? seat.roomRef.applicationId} />
             )}
             {seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}

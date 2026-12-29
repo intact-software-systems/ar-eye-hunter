@@ -16,8 +16,8 @@ player confirms **Play again** before the host starts a rematch.
 
 ## Private screens
 
-The public app address opens the entry page. Guest games stay out of
-discovery and cannot be listed publicly. Anyone with a valid player link
+The public app address opens the entry page. By default, guest games stay out of
+discovery. Anyone with a valid player link
 can preview the game name and open seats, then choose **Join game** to
 take an available seat. Share each link or QR code only with people you trust.
 
@@ -55,3 +55,18 @@ before running it. For a persistent deployment run `bun server/serve-trivia.ts`
 from this directory with the API configuration, matching room data binding,
 stable credentials, a persistent database and queue workers. The local clock
 comparison assumes calibration and decision on the same node.
+
+## Local public Trivia pilot
+
+Start the API with `RALLAR_GAME_PUBLICATION=true` and the web app with
+`VITE_GAME_PUBLICATION=true`. Leave both unset for private play.
+After the game starts, each player can open **Arena audience** and
+sign in with a distinct account registered on this server. Each must
+agree to this match. A searchable alias is optional. Only then can the
+host publish and independently enable Watch or Arena TV.
+
+These broadcasts take no private screen spot. They show the current
+question and choices, with the solution only after closure. They omit
+individual answers, names, invitations and future prompts. Any player
+can withdraw to hide the match without ending play. A new game needs
+fresh consent. Signing out alone keeps the existing decision.

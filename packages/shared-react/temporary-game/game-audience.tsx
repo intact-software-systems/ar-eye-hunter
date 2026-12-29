@@ -36,9 +36,9 @@ interface PlayerChoicesProps {
 }
 
 export function GameAudience(props: GameAudienceProps) {
-    const { roomRef, sessionId, returnUrl } = props.seat;
+    const { roomRef, sessionId } = props.seat;
     const [guest] = useState(() => rallar.session());
-    if (returnUrl || !guest?.guestRoom || !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId) {
+    if (!guest?.guestRoom || !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId) {
         return null;
     }
     const path = gamePublicationPath(roomRef) + '/' + encodeURIComponent(roomRef.groupId) + '/publication';
