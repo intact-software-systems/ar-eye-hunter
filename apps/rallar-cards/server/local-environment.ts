@@ -1,5 +1,9 @@
-import { createTemporaryGameEnvironment } from '../../api-v1/src/game/serve-temporary-game.ts';
+import {
+    createTemporaryGameEnvironment,
+    temporaryPlayerRoomPolicy
+} from '../../api-v1/src/game/serve-temporary-game.ts';
 import { publicDescription } from '../public-description.ts';
+import { eightsGame } from './eights-game.ts';
 import { heartsGame } from './hearts-game.ts';
 import { protocol } from './hearts-match.ts';
 
@@ -16,6 +20,11 @@ export const localEnvironment = Object.assign(
         spectatorCapacity: 1
     }),
     {
+        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify([heartsGame.binding, eightsGame.binding]),
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
+            [applicationId]: temporaryPlayerRoomPolicy({ capacity: publicDescription.capacity, spectatorCapacity: 1 }),
+            [eightsGame.binding.applicationId]: temporaryPlayerRoomPolicy({ capacity: 4, spectatorCapacity: 1 })
+        }),
         CORS_ORIGINS: [host, launch].join(','),
         RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
             'rallar-table': {

@@ -1,15 +1,13 @@
 import type { TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
+import { seats } from '../src/card-seats.ts';
 import { toPrivateHand } from '../src/hearts/hearts-hand.ts';
-import { seats } from '../src/hearts/hearts-rules.ts';
 import { computeScores } from '../src/hearts/hearts-scores.ts';
 import type { HeartsView, PublicHeartsView } from '../src/hearts/hearts-view.ts';
+import { interrupted, isOnline, onlineCount } from './card-table.ts';
 import {
     canDeal,
-    interrupted,
-    isOnline,
-    onlineCount,
     readHeartsDestination,
     replay,
     type Match

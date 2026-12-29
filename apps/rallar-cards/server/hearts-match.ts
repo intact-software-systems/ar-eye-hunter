@@ -1,18 +1,21 @@
-import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { Group, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     isRallarGameRematch,
-    type RallarGameParticipant,
     type RallarGameRematch
 } from '@shared/rallar-game/rematch.ts';
 
 import { publicDescription } from '../public-description.ts';
+import { isCard, type Card } from '../src/card-deck.ts';
+import {
+    isScore,
+    isSeat,
+    type Seat
+} from '../src/card-seats.ts';
 import { dealHearts, passCards, playCard, type HeartsHand } from '../src/hearts/hearts-hand.ts';
-import type { Card, Seat } from '../src/hearts/hearts-rules.ts';
-import { isCard, isScore, isSeat, scope } from '../src/hearts/hearts-view.ts';
+import { scope } from '../src/hearts/hearts-view.ts';
+import { decodeCardTable, type CardTable } from './card-table.ts';
 
 export const protocol = publicDescription.id + '.v1';
 
@@ -21,18 +24,11 @@ interface Move {
     readonly cards: readonly Card[];
 }
 
-export interface Match {
-    readonly groupId: string;
-    readonly id: string;
-    readonly interruptAtEpochMs: number | null;
-    readonly started: number;
-    readonly roster: readonly RallarGameParticipant[];
+export interface Match extends CardTable {
     readonly number: number;
     readonly scores: readonly number[];
-    readonly order: readonly Card[];
     readonly moves: readonly Move[];
     readonly rematch: RallarGameRematch | null;
-    readonly results: readonly JsonWireValue[];
 }
 
 export function applyMove(hand: HeartsHand, move: Move) {
@@ -54,15 +50,9 @@ export function replay(state: Match) {
 }
 
 export function decodeMatch(raw: unknown, roomRef: GroupRef): Match {
-    const value = requireRecord(raw, 'Hearts');
+    const value = decodeCardTable(raw, scope, roomRef);
     if (
-        (value.interruptAtEpochMs !== null && !Number.isSafeInteger(value.interruptAtEpochMs)) ||
-        typeof value.groupId !== 'string' || !isSameGroupRef({ ...scope, groupId: value.groupId }, roomRef) ||
-        typeof value.id !== 'string' || !Number.isSafeInteger(value.started) || !Number.isSafeInteger(value.number) ||
-        !Array.isArray(value.roster) || value.roster.length !== 4 ||
-        !value.roster.every((p) => p && typeof p.sessionId === 'string' && typeof p.participationKey === 'string') ||
-        !Array.isArray(value.order) || !value.order.every(isCard) || !isScore(value.scores) ||
-        new Set(value.roster.map((player) => player.sessionId)).size !== 4 ||
+        !Number.isSafeInteger(value.number) || !isScore(value.scores) ||
         !Array.isArray(value.results) ||
         !value.results.every((result) =>
             result && result.trust === 'server-validated' && result.protocol === protocol
@@ -78,36 +68,6 @@ export function decodeMatch(raw: unknown, roomRef: GroupRef): Match {
         throw new TypeError('Invalid Hearts match');
     }
     return raw as Match;
-}
-
-export function isOnline(player: RallarGameParticipant, active: readonly RallarGameParticipant[]) {
-    return active.some((other) =>
-        other.sessionId === player.sessionId && other.participationKey === player.participationKey
-    );
-}
-
-export function onlineCount(roster: readonly RallarGameParticipant[], active: readonly RallarGameParticipant[]) {
-    return new Set(
-        roster.filter((player) => isOnline(player, active)).map((player) => player.participationKey)
-    ).size;
-}
-
-// The room can be removed before another action arrives. Commit its no-winner
-// deadline with the deal, then cancel it in the same write as a winning result.
-export function interruptionDeadline(snapshot: GroupSnapshot) {
-    const deadlines = snapshot.members.flatMap((member) =>
-        member.role !== 'spectator' && member.status === 'active' && member.guestLease
-            ? [member.guestLease.expiresAtEpochMs]
-            : []
-    );
-    if (snapshot.group.expiresAtEpochMs !== null) {
-        deadlines.push(snapshot.group.expiresAtEpochMs);
-    }
-    return deadlines.length ? Math.min(...deadlines) : null;
-}
-
-export function interrupted(state: Match | null, now: number) {
-    return state !== null && state.interruptAtEpochMs !== null && now >= state.interruptAtEpochMs;
 }
 
 export function canDeal(snapshot: GroupSnapshot, sessionId: string, now: number) {

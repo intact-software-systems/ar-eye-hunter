@@ -1,8 +1,5 @@
-import { randomInt, randomUUID } from 'node:crypto';
-
-import { createRallarServerValidatedMatchResult } from '@shared-server/game/match-result.ts';
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
-import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import {
@@ -11,24 +8,19 @@ import {
     setRallarGameRematchReady,
     type RallarGameParticipant
 } from '@shared/rallar-game/rematch.ts';
-import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { publicDescription } from '../public-description.ts';
-import {
-    computeHeartsOrder,
-    type HeartsHand
-} from '../src/hearts/hearts-hand.ts';
-import { seats } from '../src/hearts/hearts-rules.ts';
+import { isCard } from '../src/card-deck.ts';
+import { seats } from '../src/card-seats.ts';
+import type { HeartsHand } from '../src/hearts/hearts-hand.ts';
 import { computeScores } from '../src/hearts/hearts-scores.ts';
-import { isCard, scope } from '../src/hearts/hearts-view.ts';
+import { scope } from '../src/hearts/hearts-view.ts';
+import { computeCardResult, interrupted, interruptionDeadline, materializeDeal, onlineCount } from './card-table.ts';
 import {
     applyMove,
     canDeal,
     decodeMatch,
-    interrupted,
-    interruptionDeadline,
-    onlineCount,
     protocol,
     readHeartsDestination,
     replay,
@@ -38,10 +30,7 @@ import { toHeartsPublication, toHeartsView } from './hearts-projection.ts';
 
 export const heartsGame: TemporaryGame<Match> = {
     binding: { ...scope, namespace: 'rallar-cards', storeName: publicDescription.id },
-    materialize: (action) =>
-        isApiJsonObject(action) && action.kind === 'deal'
-            ? { id: randomUUID(), order: computeHeartsOrder(() => randomInt(2 ** 32) / 2 ** 32) }
-            : null,
+    materialize: materializeDeal,
     decode: decodeMatch,
     compute: computeTurn,
     view: toHeartsView,
@@ -167,31 +156,15 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
     if (scores.winner === undefined) {
         return state;
     }
-    const rows = state.roster.map(({ sessionId }, seat) => ({
-        participantId: sessionId,
-        principalId: turn.snapshot.activeSessions.find((session) => session.sessionId === sessionId)!.principalId,
-        sessionIds: [sessionId],
-        metrics: { points: scores.total[seat] }
-    }));
-    const result = createRallarServerValidatedMatchResult({
-        roomRef: { ...scope, groupId: turn.snapshot.group.groupId },
-        protocol,
-        matchId: state.id,
-        resultId: state.id,
-        authority: { kind: 'server', id: 'rallar-cards', epoch: 1 },
-        startedAtEpochMs: state.started,
-        finishedAtEpochMs: turn.now,
-        standings: deriveRallarMatchStandings({ rows, compare: (a, b) => a.metrics.points - b.metrics.points }),
-        summary: { hands: state.number }
-    });
-    const completed = { ...state, interruptAtEpochMs: null, results: [...state.results, encodeJsonWireValue(result)] };
+    const result = computeCardResult({ ...turn, state, scope, protocol, points: scores.total, hands: state.number });
+    const completed = { ...state, interruptAtEpochMs: null, results: [...state.results, result] };
     if (turn.snapshot.group.eventRoom?.destination) {
         return completed;
     }
     const rematch = createRallarGameRematch({
         completedGameId: state.id,
         settingsKey: protocol,
-        participantSessionIds: rows.map((row) => row.participantId),
+        participantSessionIds: state.roster.map((player) => player.sessionId),
         capacity: publicDescription.capacity
     });
     if (!rematch.right) {

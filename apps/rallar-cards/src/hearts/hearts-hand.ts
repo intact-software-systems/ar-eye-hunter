@@ -1,16 +1,16 @@
-import { computeShuffledOrder } from '@shared/random/compute-shuffled-order.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
+    dealCards,
+    isDeck,
+    type Card
+} from '../card-deck.ts';
+import { seats, type Seat } from '../card-seats.ts';
+import {
     computePenalty,
     computePlayError,
-    ranks,
     resolveTrickWinner,
-    seats,
-    suits,
-    type Card,
     type Play,
-    type Seat,
     type TrickState
 } from './hearts-rules.ts';
 
@@ -33,20 +33,15 @@ export interface PrivateHand {
 }
 
 const directions = ['left', 'right', 'across', 'hold'] as const;
-const deck = suits.flatMap((suit) => ranks.map((rank): Card => `${suit}${rank}`));
-
-export function computeHeartsOrder(random: () => number): readonly Card[] {
-    return computeShuffledOrder(deck, random);
-}
 
 export function dealHearts(order: readonly Card[], handNumber: number): Either<string, HeartsHand> {
     if (!Number.isSafeInteger(handNumber) || handNumber < 1) {
         return Either.ofLeft('Start at hand one.');
     }
-    if (order.length !== deck.length || !deck.every((card) => order.includes(card))) {
+    if (!isDeck(order)) {
         return Either.ofLeft('Deal exactly one of each card.');
     }
-    const hands = seats.map((seat) => order.filter((_, index) => index % 4 === seat));
+    const hands = dealCards(order);
     const direction = directions[(handNumber - 1) % 4];
     return Either.ofRight({
         hands,

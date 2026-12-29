@@ -1,14 +1,14 @@
 import type { TemporaryGamePlay, TemporaryGameProps } from '@shared-react/temporary-game/temporary-game.tsx';
 
+import { HandControls } from './card-controls.tsx';
+import { toCardName } from './card-deck.ts';
+import { seatNames, seats } from './card-seats.ts';
 import {
-    HandControls,
     Trick,
     useHandSelection
 } from './hearts/hand-controls.tsx';
-import { seats, toCardName } from './hearts/hearts-rules.ts';
 import {
     isPublicHeartsView,
-    seatNames,
     type HeartsView,
     type PublicHeartsView
 } from './hearts/hearts-view.ts';

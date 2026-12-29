@@ -1,4 +1,4 @@
-import { seats, type Seat } from './hearts-rules.ts';
+import { seats, type Seat } from '../card-seats.ts';
 
 export interface HeartsScores {
     readonly hand: readonly number[];

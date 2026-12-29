@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
+import { computeDeckOrder, type Card } from '../../../apps/rallar-cards/src/card-deck.ts';
 import {
-    computeHeartsOrder,
     dealHearts,
     passCards,
     playCard,
     toPrivateHand,
     type HeartsHand
 } from '../../../apps/rallar-cards/src/hearts/hearts-hand.ts';
-import { computePlayError, type Card } from '../../../apps/rallar-cards/src/hearts/hearts-rules.ts';
+import { computePlayError } from '../../../apps/rallar-cards/src/hearts/hearts-rules.ts';
 import { computeScores } from '../../../apps/rallar-cards/src/hearts/hearts-scores.ts';
 
 const clubs = ['♣2', '♣3', '♣4', '♣5', '♣6', '♣7', '♣8', '♣9', '♣10', '♣J', '♣Q', '♣K', '♣A'] as const;
@@ -26,9 +26,9 @@ describe('four-seat Hearts', () => {
         expect(hand.table.turn).toBe(0);
         expect(dealHearts(order.slice(1), 4).left).toBeDefined();
         expect(dealHearts([...order.slice(1), '♣3'], 4).left).toBeDefined();
-        const shuffled = computeHeartsOrder(createSeededRandom(42));
-        expect(shuffled).toEqual(computeHeartsOrder(createSeededRandom(42)));
-        expect(shuffled).not.toEqual(computeHeartsOrder(createSeededRandom(43)));
+        const shuffled = computeDeckOrder(createSeededRandom(42));
+        expect(shuffled).toEqual(computeDeckOrder(createSeededRandom(42)));
+        expect(shuffled).not.toEqual(computeDeckOrder(createSeededRandom(43)));
         expect(new Set(dealHearts(shuffled, 4).right!.hands.flat())).toEqual(new Set(order));
     });
 

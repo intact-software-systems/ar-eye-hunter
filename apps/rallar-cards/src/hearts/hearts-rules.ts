@@ -1,8 +1,9 @@
-export const suits = ['♣', '♦', '♠', '♥'] as const;
-export const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'] as const;
-export type Card = `${typeof suits[number]}${typeof ranks[number]}`;
-export type Seat = 0 | 1 | 2 | 3;
-export const seats = [0, 1, 2, 3] as const;
+import {
+    ranks,
+    suitNames,
+    type Card
+} from '../card-deck.ts';
+import { type Seat } from '../card-seats.ts';
 
 export interface Play {
     readonly seat: Seat;
@@ -13,14 +14,6 @@ export interface TrickState {
     readonly trick: readonly Play[];
     readonly tricksPlayed: number;
     readonly heartsBroken: boolean;
-}
-
-const suitNames: Readonly<Record<string, string>> = { '♣': 'clubs', '♦': 'diamonds', '♠': 'spades', '♥': 'hearts' };
-const rankNames: Readonly<Record<string, string>> = { J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
-
-export function toCardName(card: Card): string {
-    const rank = card.slice(1);
-    return `${rankNames[rank] ?? rank} of ${suitNames[card[0]]}`;
 }
 
 export function computePlayError(state: TrickState, cards: readonly Card[], card: Card): string | undefined {

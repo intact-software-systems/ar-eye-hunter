@@ -1,18 +1,15 @@
 import { useState } from 'react';
 
+import { HandControls } from './card-controls.tsx';
+import { toCardName, type Card } from './card-deck.ts';
+import { seats } from './card-seats.ts';
 import {
-    HandControls,
     Rules,
     Trick,
     useHandSelection
 } from './hearts/hand-controls.tsx';
 import { computeTable, type HeartsTable } from './hearts/hearts-hand.ts';
-import {
-    seats,
-    toCardName,
-    type Card,
-    type Play
-} from './hearts/hearts-rules.ts';
+import { type Play } from './hearts/hearts-rules.ts';
 
 const lessons = ['Opening lead', 'Pass left'] as const;
 type Lesson = typeof lessons[number];

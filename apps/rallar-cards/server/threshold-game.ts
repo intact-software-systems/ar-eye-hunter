@@ -1,6 +1,6 @@
 import type { TemporaryGame } from '@shared-server/game/temporary-game.ts';
 
-import { ranks, suits } from '../src/hearts/hearts-rules.ts';
+import { ranks, suits } from '../src/card-deck.ts';
 import { heartsGame } from './hearts-game.ts';
 import type { Match } from './hearts-match.ts';
 

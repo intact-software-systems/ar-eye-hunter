@@ -1,18 +1,17 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 
-import type { HeartsTable, PrivateHand } from './hearts-hand.ts';
+import { isCard } from '../card-deck.ts';
 import {
-    ranks,
+    isScore,
+    isSeat,
     seats,
-    suits,
-    type Card,
-    type Play,
     type Seat
-} from './hearts-rules.ts';
+} from '../card-seats.ts';
+import type { HeartsTable, PrivateHand } from './hearts-hand.ts';
+import type { Play } from './hearts-rules.ts';
 
 export const scope = { applicationId: 'rallar-cards', workspaceId: 'default' };
-export const seatNames = ['South', 'West', 'North', 'East'] as const;
 
 export interface PublicHeartsView {
     readonly trick: readonly Play[];
@@ -43,19 +42,6 @@ export function isPublicHeartsView(value: unknown): value is PublicHeartsView {
         value.trick.every((play) =>
             isApiJsonObject(play) && hasExactKeys(play, ['seat', 'card']) && isSeat(play.seat) && isCard(play.card)
         );
-}
-
-export function isCard(value: unknown): value is Card {
-    return typeof value === 'string' && suits.some((suit) => value[0] === suit) &&
-        ranks.some((rank) => value.slice(1) === rank);
-}
-
-export function isSeat(value: unknown): value is Seat {
-    return typeof value === 'number' && seats.some((seat) => seat === value);
-}
-
-export function isScore(value: unknown): value is readonly number[] {
-    return Array.isArray(value) && value.length === 4 && value.every((n) => Number.isSafeInteger(n) && n >= 0);
 }
 
 export function decodeHeartsView(raw: unknown): HeartsView {

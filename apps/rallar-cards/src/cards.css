@@ -88,3 +88,5 @@ details p { max-width: 70ch; line-height: 1.55; margin-bottom: .7rem; }
 .game-entry { width:100%; display:grid; gap:1rem; margin:1rem 0; }
 .cards input { width:100%; padding:.8rem; font-size:1rem; border:1px solid #637c72; border-radius:.5rem; }
 .cards img { display:block; max-width:100%; }
+.eights .hand button:disabled { opacity: .72; }
+.cards [aria-label="Choose suit"] { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:1rem; }
