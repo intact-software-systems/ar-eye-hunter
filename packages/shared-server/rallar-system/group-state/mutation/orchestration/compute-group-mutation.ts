@@ -1,4 +1,5 @@
 import { assertEventRoomMutation } from '../../../room-events/assert-event-room-mutation.ts';
+import { assertTournamentRoomKept } from '../../../tournaments/assert-tournament-room-kept.ts';
 import { requiresGroupLobbyRead } from '../../lobby/requires-group-lobby-read.ts';
 import { denyGroupPolicy } from '../../policy/group-policy-result.ts';
 import { computeGroupSessionMutation } from '../../schedule/compute-group-session-mutation.ts';
@@ -95,7 +96,9 @@ export function computeGroupMutation(input: GroupMutationInput): GroupMutationCo
     if (requiresGroupLobbyRead(command, read, facts.lobbyDefault !== undefined) && !read.lobbyState) {
         throw new TypeError('Room lobby admission requires the observed private roster and account commitments');
     }
-    return computeFreshGroupMutation(input);
+    const computed = computeFreshGroupMutation(input);
+    assertTournamentRoomKept({ command, read, facts, computed });
+    return computed;
 }
 
 function isOutsideMatchRoster({ command, read, facts }: GroupMutationInput): boolean {

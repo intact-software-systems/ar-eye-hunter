@@ -1854,6 +1854,92 @@ per opportunity, it does not promise delivered history. When the connect
 closes or the session ends, each staged value ends `failed` with
 `failure: { kind: 'skipped', reason: 'disposed' }`.
 
+**Choosing `ttlMs` for `live` values, and hearing that nobody keeps them.**
+Set `ttlMs`, on each send, to the greatest age at which a value is still worth
+showing. A receiver refuses an older one, so a lifetime shorter than the way to
+a player leaves that player with nothing: with 350 ms between players, 250 ms
+delivered no value over `ws` and the default of 1,000 ms delivered all. Leave the
+default unless an older value is worse than none.
+
+A live value asks for no receipt, so its handle reads `transport-accepted` also
+when a far player refused every copy. An app that sets a short lifetime declares
+`onNoneKept`, which ALM 1.0 supports, to hear of that:
+
+```ts
+interface Pose {
+    readonly x: number;
+    readonly y: number;
+}
+
+const FIRST_TTL_MS = 250;
+/** Nothing older is worth showing in this app. */
+const MOST_TTL_MS = 1_000;
+const MARGIN_MS = 50;
+
+let ttlMs = FIRST_TTL_MS;
+let ttlBeforeChangeMs = FIRST_TTL_MS;
+let changedAtMs = 0;
+
+const poses = rallar.messages.room<Pose>({
+    topicId: 'room.live',
+    typeId: 'pose',
+    purpose: 'live',
+    access: 'members',
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    onNoneKept: ({ lateByMs }) => {
+        // Reports that follow a change within a second still speak of the lifetime before it: they must not add up.
+        if (Date.now() - changedAtMs > 1_000) {
+            ttlBeforeChangeMs = ttlMs;
+        }
+        const neededMs = Math.min(ttlBeforeChangeMs + lateByMs + MARGIN_MS, MOST_TTL_MS);
+        if (neededMs > ttlMs) {
+            ttlMs = neededMs;
+            changedAtMs = Date.now();
+        }
+    }
+});
+
+poses.onWs((pose, message) => showPlayer(message.senderId, pose));
+poses.onRtc((pose, message) => showPlayer(message.senderId, pose));
+setInterval(() => void poses.send(readOwnPose(), { resourceId: 'avatar', ttlMs }), 100);
+```
+
+The page of a player that kept nothing of the channel for 3 s, and refused at
+least three values as expired, tells the sender. `peerId` is that player and
+`lateByMs` is how far past its deadline the newest refused value came. While the
+loss lasts the player tells again after 30 to 60 s. A kept value ends the loss, so
+a player that keeps one now and then can tell again after 3 s.
+
+- **Over `rtc`, and on the RTC leg of `rtc-with-ws-fallback`, silence says
+  nothing.** A player behind a relay that drops the expired copy sees nothing and
+  reports nothing: 60 of 100 lost pairs at 350 ms with a lifetime of 250 ms. A
+  longer lifetime may not help there either.
+- **There is no word of a recovery,** on any carrier, and a report can be lost or
+  dropped by a limit. So do not mark a player as too far and wait for the mark to
+  clear.
+- **Keep a limit of your own.** One far player, or one that states a false
+  figure about its own copies, makes older values visible to everybody. The
+  example never shortens the lifetime again.
+- **If `lateByMs` is large or grows, send less.** The values then wait in a
+  queue, and a longer lifetime only shows older ones. Reports that need more than
+  a second to come back can also lengthen the example's lifetime further than
+  needed, up to its limit.
+- **A player reports once a second at most,** one channel at a time, with up to
+  256 senders. A second channel is told about a second later. A sender is told of
+  ten players at once and of ten a second after that; the others report again
+  after 30 to 60 s.
+- The report goes over `ws`, only between two sessions of the values' room that
+  the topic lets read them, and only to a sender connected to the same API
+  process. Values sent without a room are not reported.
+- The latest callback declared for a topic and type stands, for every room, and
+  is not told which room a loss is about. A declaration without one changes
+  nothing, and what the callback throws is logged. `onNoneKept` on another purpose
+  is refused as `$.onNoneKept` `unsupported`, and one that is no function as
+  `invalid-none-kept-handler`. Rallar Game's live channel (`livePublication`)
+  cannot declare it today.
+
+The other holes are on the [limits page](./rallar-alm-limits.md#carriers).
+
 The session holds at most 64 streams, 1 000 staged values and 4 MiB of staged
 envelopes across its live channels (`AL_PUBLICATION_STAGE_LIMITS`), counted
 after the value's own stream drops what it displaces, so a value that displaces

@@ -51,6 +51,37 @@ describe('inbound control addressing', () => {
         expect(relayObservations).toEqual([]);
     });
 
+    it('admits a none-kept NACK from the server alone at the origin, and lets the server judge one by its room', async () => {
+        const report = newALNackControlMessage(
+            { v: 4, msgId: 'report', ts: 1, senderId: 'recipient', traceId: 'trace-none-kept-ingress' },
+            toTestALNackPayload({
+                msgId: 'refused-value',
+                fromPeerId: 'recipient',
+                toPeerId: 'origin',
+                reason: 'none-kept',
+                refusedChannel: {
+                    groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
+                    topicId: 'room.live',
+                    typeId: 'pose',
+                    origins: [{ peerId: 'origin', lateByMs: 110 }]
+                }
+            })
+        );
+        const origin = toALInboundReceiver('origin', undefined, undefined);
+
+        const answers = await Promise.all([
+            readALInboundMessageAuthorization(report, { kind: 'trusted-server' }, origin),
+            readALInboundMessageAuthorization(report, { kind: 'rtc-peer', peerId: 'recipient' }, origin),
+            readALInboundMessageAuthorization(report, toWsClientSource('recipient'), SERVER)
+        ]);
+
+        expect(answers.map((answer) => answer.left?.message)).toEqual([
+            undefined,
+            'A none-kept NACK reaches its origin over WS alone, where the server judges it by the room it names',
+            undefined
+        ]);
+    });
+
     it('supplies the original decoded control identity and the scope its WS sender authenticated in', async () => {
         const message = createReceiverAcknowledgement('stranger');
         const calls: Array<readonly [ALMessage['id'], StateScope]> = [];

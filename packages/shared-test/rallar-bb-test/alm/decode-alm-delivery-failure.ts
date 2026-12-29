@@ -104,7 +104,8 @@ const ALM_NACK_REASONS: Readonly<Record<ALNackReason, true>> = {
     'no-publish-grant': true,
     'not-subscribed': true,
     'before-entry': true,
-    'identity-conflict': true
+    'identity-conflict': true,
+    'none-kept': true
 };
 
 /** Keyed by every failure kind, so a new kind fails to compile here instead of decoding as invalid. */

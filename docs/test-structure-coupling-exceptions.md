@@ -7144,6 +7144,14 @@ moved or changed test.
         "requiredConstraint": "No line at all during and after the stop of a healthy process.",
         "failureRationale": "With the two stopped in the other order every other result of the stop is the same, and each restart would log a database fault that did not happen."
       }
+    },
+    {
+      "id": "black-box-command-network-through-environment",
+      "domain": "Black-box page commands",
+      "owner": "Rallar black-box maintainers",
+      "summary": "No source file that a control command runs through holds a way to the network beside the environment the page gives the command.",
+      "semanticCoverage": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts#no source file a command runs through holds a way to the network beside its environment",
+      "coverageRelation": "The tests in rallar-bb-command-kinds-own-addresses.test.ts run a command of every kind and observe every address it takes. A run shows only the branches it takes, so this test searches the source of all of them and accepts three known lines."
     }
   ],
   "entries": [
@@ -15044,6 +15052,28 @@ moved or changed test.
       "owner": "Rallar realtime maintainers",
       "rationale": "Only the log distinguishes a silent stop from one that reports the reads it ended.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#are dropped when the process stops: no room is read any more, and what the end of a read says is not reported"
+    },
+    {
+      "id": "test-structure-coupling-3800a7503f492333",
+      "path": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts",
+      "kind": "exact-file-tree",
+      "contract": "black-box-command-network-through-environment",
+      "disposition": "durable-boundary",
+      "boundary": "security",
+      "owner": "Rallar black-box maintainers",
+      "rationale": "Lists the folders a command runs through, so that a new file is searched without a change to the test. It pins no file name; that more than 20 files are found only shows that the search found the folders.",
+      "semanticCoverage": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts#no source file a command runs through holds a way to the network beside its environment"
+    },
+    {
+      "id": "test-structure-coupling-06949f1b0199016c",
+      "path": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts",
+      "kind": "production-source-read",
+      "contract": "black-box-command-network-through-environment",
+      "disposition": "durable-boundary",
+      "boundary": "security",
+      "owner": "Rallar black-box maintainers",
+      "rationale": "Reads each listed file for a way to the network. A run of the commands cannot show that a branch it did not take holds none.",
+      "semanticCoverage": "packages/tests/shared-test/rallar-bb-own-addresses.test.ts#no source file a command runs through holds a way to the network beside its environment"
     }
   ]
 }

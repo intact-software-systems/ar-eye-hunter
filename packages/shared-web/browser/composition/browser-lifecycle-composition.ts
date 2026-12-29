@@ -5,6 +5,7 @@ import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import type { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
+import type { BrowserNoneKeptLosses } from '@shared-web/browser/messages/none-kept/browser-none-kept-losses.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
 import type { EnteredRoomRecovery } from '@shared-web/browser/rooms/entry/entered-room-recovery.ts';
@@ -22,6 +23,7 @@ export interface RegisterBrowserStateLifecycleInput {
 export interface RegisterBrowserTransportLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly messageSubscriptions: BrowserRallarMessageSubscriptions;
+    readonly noneKeptLosses: Pick<BrowserNoneKeptLosses, 'attach'>;
     readonly wsInbox: BrowserWebSocketInbox;
     readonly topicSubscriptions: BrowserTopicSubscriptions;
     readonly wsController: RallarWsController;
@@ -77,6 +79,11 @@ export function registerBrowserTransportLifecycle(
         order: 40,
         attach: (context) => input.wsInbox.attach(context),
         detach: (context) => input.wsInbox.detach(context)
+    });
+    input.lifecycle.register({
+        id: 'none-kept-losses',
+        order: 41,
+        attach: (context) => input.noneKeptLosses.attach(context)
     });
     input.lifecycle.register(input.topicSubscriptions);
     input.lifecycle.register({
