@@ -90,6 +90,7 @@ export async function serveTemporaryGame<States extends [object, ...object[]]>(
     const rallar = await createDefaultRallarServer({ configuration, databaseLifecycle });
     const dependencies = {
         groups: rallar.runtime.groupsRepository,
+        outbox: rallar.runtime.outboxQueueReader,
         appInbox: rallar.appInbox,
         data: rallar.appData.roomOwned(bindings),
         now: Date.now

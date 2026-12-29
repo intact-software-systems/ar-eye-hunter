@@ -1,3 +1,4 @@
+import { deriveRallarMatchStandings } from '../../rallar-match/standings.ts';
 import { isSameGroupRef } from '../api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
@@ -76,10 +77,27 @@ export function assertCourtRelease(
     }
 }
 
-export function eveningAward(event: RoomEvent, principalId: string) {
-    const eveningPoints = event.receipts?.reduce(
-        (total, receipt) => total + (receipt.awards.find((award) => award.principalId === principalId)?.points ?? 0),
-        0
-    );
-    return eveningPoints === undefined ? {} : { eveningPoints };
+export function eveningAward(
+    event: RoomEvent,
+    principalId: string
+): Pick<RoomEvent.View, 'eveningPoints' | 'eveningStanding'> {
+    const totals = new Map<string, number>();
+    for (const receipt of event.receipts ?? []) {
+        for (const award of receipt.awards) {
+            totals.set(award.principalId, (totals.get(award.principalId) ?? 0) + award.points);
+        }
+    }
+    const eveningPoints = totals.get(principalId);
+    if (eveningPoints === undefined) {
+        return event.receipts ? { eveningPoints: 0 } : {};
+    }
+    const standings = deriveRallarMatchStandings({
+        rows: Array.from(totals, ([participantId, points]) => ({ participantId, sessionIds: [], metrics: { points } }))
+    });
+    const player = standings.find((row) => row.participantId === principalId);
+    if (!player) {
+        throw new Error('Missing award recipient in evening standings.');
+    }
+    const tied = standings.some((row) => row !== player && row.tieGroup === player.tieGroup);
+    return { eveningPoints, eveningStanding: { rank: player.rank, tied, participants: standings.length } };
 }

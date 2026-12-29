@@ -5,6 +5,10 @@ import { withoutEventAlerts } from './room-event-alerts.ts';
 import { clearEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
 
+export function isCourtClaimed({ seats, capacity }: Pick<RoomEvent.Court, 'seats' | 'capacity'>) {
+    return seats.length === capacity && seats.every((seat) => seat.deadline === null);
+}
+
 export function playerOffer(event: RoomEvent, principalId: string): RoomEvent.Offer | null {
     for (const court of event.courts) {
         const seat = court.seats.find((candidate) => candidate.principalId === principalId);
@@ -39,9 +43,6 @@ export function projectPlayerOffers(
 
 /** Queue order is the order of final consent, including when two commands share a clock reading. */
 export function offerCourts(event: RoomEvent, now: number): RoomEvent {
-    if (!event.queue.length) {
-        return event;
-    }
     const queue: RoomEvent.Party[] = [];
     const courts = [...event.courts];
     const sides = opposingSides(event);

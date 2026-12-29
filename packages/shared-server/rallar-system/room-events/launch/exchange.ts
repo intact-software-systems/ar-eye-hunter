@@ -1,5 +1,5 @@
 import type { CourtGrant, CourtLaunch } from '@shared/api/room-events/court-destination.ts';
-import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
+import { isCourtClaimed, playerOffer } from '@shared/api/room-events/room-event-courts.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -51,18 +51,23 @@ interface LaunchInput<T> {
     readonly input: T;
     readonly now: number;
 }
+function canLaunch(event: RoomEvent, policy: CourtDestinationPolicy, offer: RoomEvent.Offer) {
+    const court = event.courts.find((candidate) => candidate.groupId === offer.groupId);
+    return court?.activity === policy.activity && court.capacity === policy.capacity &&
+        (!policy.requireFullCourt || isCourtClaimed(court));
+}
+
 export function issueLaunch({ event, policy, input, now }: LaunchInput<Issue>): RoomEvent {
     const { offer, principalId, digest, origin } = input;
-    const court = event.courts.find((c) => c.groupId === offer.groupId);
     if (
         event.closed || event.closesAt <= now || origin !== new URL(policy.returnUrl).origin ||
         offer.deadline !== null || !jsonEquals(playerOffer(event, principalId), offer) ||
-        court?.activity !== policy.activity || court.capacity !== policy.capacity
+        !canLaunch(event, policy, offer)
     ) {
         throw new TypeError('A current claim for this game is required.');
     }
-    const destination = destinationFor(event, policy, court);
-    const launch = event.destinations?.find((l) => l.destination.courtId === court.groupId) ??
+    const destination = destinationFor(event, policy, offer);
+    const launch = event.destinations?.find((l) => l.destination.courtId === offer.groupId) ??
         { destination, grants: [] };
     if (
         !jsonEquals(launch.destination, destination) ||
@@ -110,7 +115,7 @@ export function redeemLaunch({ event, policy, input, now }: LaunchInput<Exchange
     if (
         event.closed || event.closesAt <= now || grant.expiresAtEpochMs <= now ||
         input.origin !== new URL(policy.launchUrl).origin ||
-        !jsonEquals(destinationFor(event, policy, offer), d) ||
+        !canLaunch(event, policy, offer) || !jsonEquals(destinationFor(event, policy, offer), d) ||
         !jsonEquals(playerOffer(event, grant.principalId), offer) ||
         (grant.sessionId !== null && grant.sessionId !== input.sessionId)
     ) {

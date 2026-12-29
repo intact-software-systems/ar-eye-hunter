@@ -61,14 +61,7 @@ export async function collectReceipt(
     if (save?.schemaVersion !== 1) {
         throw new TypeError('Missing court save.');
     }
-    const state = requireRecord(save.value, 'Court save');
-    if (
-        state.groupId !== room.groupId || state.id !== matchId || !Array.isArray(state.results) ||
-        state.results.length !== 1
-    ) {
-        throw new TypeError('Court match unavailable.');
-    }
-    const result = requireRecord(state.results[0], 'Native match');
+    const result = decodeNativeResult(save.value, destination);
     const authority = { kind: 'server' as const, id: policy.authority, epoch: 1 };
     const { startedAtEpochMs, finishedAtEpochMs } = result;
     requireEpoch(startedAtEpochMs, 'Match start');
@@ -94,4 +87,27 @@ export async function collectReceipt(
         finishedAtEpochMs,
         awards: decodeAwards(result.standings, launch, policy.capacity)
     });
+}
+
+function decodeNativeResult(
+    value: unknown,
+    { room, matchId, occurrence }: CourtLaunch['destination']
+): ReturnType<typeof requireRecord> {
+    const state = requireRecord(value, 'Court save');
+    if ('result' in state) {
+        if (
+            'results' in state || state.matchId !== matchId || state.courtOccurrence !== occurrence ||
+            !jsonEquals(state.roomRef, room)
+        ) {
+            throw new TypeError('Court match unavailable.');
+        }
+        return requireRecord(state.result, 'Native match');
+    }
+    if (
+        state.groupId !== room.groupId || state.id !== matchId || !Array.isArray(state.results) ||
+        state.results.length !== 1
+    ) {
+        throw new TypeError('Court match unavailable.');
+    }
+    return requireRecord(state.results[0], 'Native match');
 }

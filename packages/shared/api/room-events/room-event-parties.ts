@@ -3,6 +3,18 @@ import { forgetExpiredOffers, playerOffer } from './room-event-courts.ts';
 import { retireQueueTransferCodes } from './room-event-guest-transfer.ts';
 import type { RoomEvent } from './room-event.ts';
 
+export function projectPlayerQueue(
+    event: RoomEvent,
+    principalId: string
+): Pick<RoomEvent.View, 'queue' | 'queuePosition'> {
+    const queue = event.queue.find((party) => party.players.includes(principalId)) ?? null;
+    if (!queue?.activity) {
+        return { queue };
+    }
+    const waiting = event.queue.filter((party) => party.activity === queue.activity);
+    return { queue, queuePosition: waiting.indexOf(queue) + 1 };
+}
+
 export function withoutPlayers(queue: readonly RoomEvent.Party[], leaving: readonly string[]): RoomEvent.Party[] {
     return queue.map((party) => ({
         ...party,

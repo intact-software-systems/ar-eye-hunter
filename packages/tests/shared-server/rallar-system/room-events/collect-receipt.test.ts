@@ -58,7 +58,7 @@ const result = createRallarServerValidatedMatchResult({
     standings,
     summary: { hands: 2 }
 });
-function data(results: readonly object[]) {
+function data(results: readonly object[], state: object = { id: 'match', groupId: room.groupId, results }) {
     return new RoomOwnedAppData({
         findEntry: async (key) => ({
             ...key,
@@ -66,7 +66,7 @@ function data(results: readonly object[]) {
             schemaVersion: 1,
             expireAtTimestamp: 200,
             updatedTimestamp: new Date(100).toISOString(),
-            value: encodeJsonWireValue({ id: 'match', groupId: room.groupId, results })
+            value: encodeJsonWireValue(state)
         })
     }, [binding]);
 }
@@ -107,5 +107,16 @@ it('rejects a substituted identity, authority, room, result or standing', async 
         ]
     ) {
         await expect(collectReceipt(data([{ ...result, ...patch }]), launch, policy)).rejects.toThrow();
+    }
+});
+
+it('binds a single native result to the exact room and occurrence without accepting ambiguous saves', async () => {
+    const state = { roomRef: room, matchId: 'match', result, courtOccurrence: 1 };
+    const receipt = await collectReceipt(data([], state), launch, policy);
+    expect(receipt).toEqual(await collectReceipt(data([result]), launch, policy));
+    for (
+        const change of [{ matchId: 'old' }, { courtOccurrence: 2 }, { roomRef: { ...room, workspaceId: 'other' } }, { result: null }, { results: [result] }]
+    ) {
+        await expect(collectReceipt(data([], { ...state, ...change }), launch, policy)).rejects.toThrow();
     }
 });

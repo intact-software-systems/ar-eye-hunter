@@ -3,6 +3,7 @@ import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
     proposeParty,
+    projectPlayerQueue,
     withoutPlayers
 } from './room-event-parties.ts';
 import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-organizer-recovery.ts';
@@ -12,6 +13,7 @@ import {
     retainCurrentGuestTransfers
 } from './room-event-guest-transfer.ts';
 import type { MatchSide } from '../matchmaking/match-side.ts';
+import { projectCourtReadiness, type CourtDestinationPolicy } from '../room-guests/court-destination-policy.ts';
 import type { GuestTransferCommand } from '../room-guests/guest-transfer-command.ts';
 import {
     enableEventAlerts,
@@ -89,8 +91,15 @@ export namespace RoomEvent {
         readonly players: readonly { readonly principalId: string; readonly displayName: string }[];
     }
     export interface Handover { readonly offerId: string; readonly recipientId: string; readonly offeredBy: string; readonly expiresAt: number; }
+    export interface Projection {
+        readonly nowEpochMs: number;
+        readonly courtDestinations: readonly CourtDestinationPolicy[];
+    }
     export interface View {
-        readonly eveningPoints?:number;
+        readonly eveningPoints?: number;
+        readonly eveningStanding?: { readonly rank: number; readonly tied: boolean; readonly participants: number; };
+        /** One-based order of parties waiting for the same activity, not a promised seat order. */
+        readonly queuePosition?: number;
         /** The activity chosen by both sources, independent of the event's display title. */
         readonly matchedActivity?: string;
         readonly isOrganizer: boolean;
@@ -101,7 +110,12 @@ export namespace RoomEvent {
         readonly revision: number;
         readonly closesAt: number;
         readonly closed: boolean;
-        readonly courts: readonly (CourtSetup & { readonly occurrence: number; readonly accepted?:true; readonly availableSeats: number })[];
+        readonly courts: readonly (CourtSetup & {
+            readonly occurrence: number;
+            readonly accepted?: true;
+            readonly allClaimed?: true;
+            readonly availableSeats: number;
+        })[];
         readonly queue: Party | null;
         readonly proposals: readonly Proposal[];
         readonly offer: Offer | null;
@@ -145,15 +159,35 @@ export function createRoomEvent(input: {
         ...createEventCourts(lobby.groupId, command.courts), queue: [], proposals: [], removed: [] };
 }
 
-export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
+export function projectRoomEvent(
+    event: RoomEvent,
+    principalId: string,
+    projection?: number | RoomEvent.Projection
+): RoomEvent.View {
+    const { nowEpochMs, courtDestinations } = typeof projection === 'object'
+        ? projection
+        : { nowEpochMs: projection, courtDestinations: [] };
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
-    const courts = event.courts.map(({ groupId, capacity, activity, occurrence, seats }) =>
-        ({ groupId, capacity, ...(activity && { activity }), occurrence, ...(event.receipts?.some(({destination})=>destination.courtId===groupId&&destination.occurrence===occurrence)&&{accepted:true as const}), availableSeats: event.closed ? 0 : capacity - seats.length }));
+    const courts = event.courts.map((court) => {
+        const { groupId, capacity, activity, occurrence, seats } = court;
+        const accepted = event.receipts?.some(({ destination }) =>
+            destination.courtId === groupId && destination.occurrence === occurrence
+        );
+        return {
+            groupId,
+            capacity,
+            ...(activity && { activity }),
+            occurrence,
+            ...projectCourtReadiness(court, courtDestinations, event.closed),
+            ...(accepted && { accepted: true as const }),
+            availableSeats: event.closed ? 0 : capacity - seats.length
+        };
+    });
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { ...eveningAward(event,principalId),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
-        queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
+        ...projectPlayerQueue(event, principalId),
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };
 }
 
