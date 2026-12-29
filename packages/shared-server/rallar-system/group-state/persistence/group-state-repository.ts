@@ -8,6 +8,7 @@ import type {
     GroupPresenceSummary,
     GroupRef
 } from '@shared/api/group-types.ts';
+import { activeCourtLaunch } from '@shared/api/room-events/court-destination.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { StateEventPage } from '@shared/api/state-event-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -18,6 +19,7 @@ import type {
     RuntimeStateConditionalWriteResult,
     RuntimeStateRepositoryLike
 } from '../../../runtime-state/runtime-state-repository.ts';
+import { ROOM_EVENTS_NAMESPACE } from '../../room-events/room-event-repository.ts';
 import type { GroupStateEventStore } from '../../state-events/group-state-event-store.ts';
 import { PSqlGroupStateEventRepository } from '../../state-events/postgres/p-sql-group-state-event-repository.ts';
 import type { StateEventListQuery } from '../../state-events/state-event-listing.ts';
@@ -61,6 +63,33 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         this.presence = new GroupPresenceRepository(repository);
     }
 
+    async readCourtDestinationAccess(group: Group, sessionId: string, now: number) {
+        const destination = group.eventRoom?.destination;
+        if (!destination || !isSameGroupRef(group, destination.room)) {
+            return null;
+        }
+        const stored = await new RoomEventRepository(this.repository).read(destination.lobby);
+        if (
+            !stored ||
+            !activeCourtLaunch(stored.value, destination)?.grants.some((grant) => grant.sessionId === sessionId)
+        ) {
+            return null;
+        }
+        const deadline = await this.readTemporaryGroupDeadline({
+            group,
+            now,
+            event: stored.value,
+            expectedRevision: undefined
+        });
+        if (!deadline) {
+            return null;
+        }
+        return {
+            deadline,
+            observations: [{ namespace: ROOM_EVENTS_NAMESPACE, key: stored.entry.key, entry: stored.entry }]
+        };
+    }
+
     async isTemporaryGroupAvailable(group: Group, now: number, expectedRevision?: number): Promise<boolean> {
         return await this.readTemporaryGroupDeadline({ group, now, expectedRevision, event: undefined }) !== null;
     }
@@ -100,7 +129,8 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         if (!group.eventRoom) {
             return limit;
         }
-        const lobby = {
+        const destination = group.eventRoom.destination;
+        const lobby = destination?.lobby ?? {
             applicationId: group.applicationId,
             workspaceId: group.workspaceId,
             groupId: group.eventRoom.lobbyGroupId
@@ -108,7 +138,9 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         const event = input.event ?? (await new RoomEventRepository(this.repository).read(lobby))?.value;
         if (
             !event || !isSameGroupRef(lobby, event.lobby) || event.closed || event.closesAt <= now ||
-            (group.groupId !== lobby.groupId && !event.courts.some((court) => court.groupId === group.groupId))
+            (destination
+                ? !isSameGroupRef(group, destination.room) || !activeCourtLaunch(event, destination)
+                : group.groupId !== lobby.groupId && !event.courts.some((court) => court.groupId === group.groupId))
         ) {
             return null;
         }

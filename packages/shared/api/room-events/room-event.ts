@@ -1,3 +1,4 @@
+import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
     proposeParty,
@@ -57,6 +58,7 @@ export interface RoomEvent {
     /** Private event authority. No source identity or credential is part of a player or organizer view. */
     readonly opposingInvitationId?: string;
     readonly matchedActivity?: string;
+    readonly destinations?: readonly CourtLaunch[];
     readonly activities?: readonly string[];
     readonly guestClaims?: readonly RoomEvent.GuestClaim[];
     readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
@@ -205,7 +207,7 @@ export function changeRoomEvent(input: RoomEvent.ChangeInput): RoomEvent {
     if (next === event) { return event; }
     // Expiry can issue several ordered offers before a command stamps its own revision (for example alert consent).
     const commandRevision = command.action === 'settle' ? event.revision + 1 : settled.revision + 1;
-    return { ...retainCurrentGuestTransfers(next, nowEpochMs),
+    return { ...retainCourtLaunches(retainCurrentGuestTransfers(next, nowEpochMs)),
         ...(next.organizerRecovery && (next.closed || next.organizerId !== event.organizerId) &&
             { organizerRecovery: { ...next.organizerRecovery, loss: null } }), revision: Math.max(commandRevision, next.revision) };
 }
