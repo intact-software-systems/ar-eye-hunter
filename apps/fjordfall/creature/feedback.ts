@@ -74,6 +74,8 @@ export function trace(stage: Stage, points: readonly Point[], colour: string) {
 }
 
 interface Display {
+    guided: boolean;
+    suggesting: boolean;
     current: Creature;
     compare: boolean;
     book: Sketchbook;
@@ -88,7 +90,11 @@ export function display(view: Display) {
     const body = current.outline.length > 0;
     const count = current.parts.length;
     element('rootMark').setAttribute('visibility', 'hidden');
-    element('welcome').hidden = !!current.raw.length;
+    element('welcome').hidden = !!current.raw.length || view.guided;
+    element('actions').hidden = compare || view.guided || view.suggesting;
+    button('help').hidden = false;
+    button('sparkle').hidden = !view.selected || view.selected.points.length < 2 || view.turning;
+    element('mirror').hidden = !view.suggesting;
     element('view').hidden = !body || compare;
     element('compare').hidden = !compare;
     element('paints').hidden = compare;
@@ -96,14 +102,20 @@ export function display(view: Display) {
     document.querySelector('canvas')!.style.visibility = compare ? 'hidden' : 'visible';
     button('undo').disabled = !view.book.canUndo || compare;
     button('redo').disabled = !view.book.canRedo || compare;
-    button('original').hidden = !body || compare || view.book.hasFinish;
-    button('restore').hidden = !view.book.hasFinish;
+    button('original').hidden = !body || compare || view.guided || view.suggesting || view.book.hasFinish;
+    button('restore').hidden = !view.book.hasFinish || view.guided || view.suggesting;
     button('dot').hidden = !view.dot || compare;
     button('turn').setAttribute('aria-pressed', String(view.turning));
 
     element('hint').textContent = hint(view);
 }
 function hint(view: Display) {
+    if (view.guided) {
+        return '';
+    }
+    if (view.suggesting) {
+        return 'Keep the matching shape?';
+    }
     const body = view.current;
     if (view.compare) {
         return 'Your first outline';
@@ -125,6 +137,9 @@ function hint(view: Display) {
     }
     if (!view.gripVisible) {
         return 'Draw from the body · Drag outside to turn';
+    }
+    if (view.selected?.points.length === 1) {
+        return 'Tap the body to add another dot';
     }
     return view.selected ? 'Drag the tip to bend it' : 'Pull ↕ to puff · Draw from the body';
 }

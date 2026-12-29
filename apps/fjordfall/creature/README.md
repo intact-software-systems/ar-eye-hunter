@@ -1,0 +1,39 @@
+# Fjordfall Creature Studio
+
+An isolated offline drawing experiment for one player. Nothing here imports the production game, opens its saves, joins rooms or offers a route into play. There is no model inference. A small set of geometry rules softens a drawn loop, anchors new strokes on the visible surface and checks whether a reflected copy would fit.
+
+## Try it
+
+From the repository root, use the Node version in `.nvmrc` or later with workspace dependencies installed.
+
+```sh
+node_modules/.bin/vite build --config apps/fjordfall/creature/vite.config.ts
+node_modules/.bin/vite preview --config apps/fjordfall/creature/vite.config.ts --port 4791 --strictPort
+```
+
+Open <http://localhost:4791/creature/>. For phone and iPad trials serve the contents of `tmp/creature-build/` under `/creature/` on a dedicated HTTPS origin. Keep it separate from the live game and other workers. Start with a clean output directory and deploy the files together. Localhost on the development machine works without HTTPS.
+
+Wait for **Ready offline**, disconnect and start drawing. **Saved** means the latest edit reached local storage. Wait for it before leaving. **Unsaved** means keep the tab open, make room and press **Retry**. Use a single tab and browser profile. Clearing this separate site's data removes its worker and disposable sketchbook. Removing its deployment alone leaves installed copies offline.
+
+## One minute of play
+
+1. Draw a crooked loop and lift. If the ends are too far apart, continue from one end. Undo an accidental crossing and try again.
+2. Pull the round handle up to puff out the body. Pick another colour and draw from the body into space. Drag the tip to bend the new part. Tap bare clay and choose **Add dot** for an eye.
+3. Drag outside to turn. When the body fills the screen, tap **Turn**, drag and tap **Turn** again. **Front** resets the view. A second contact cancels a pending edit and lets two fingers turn and zoom.
+4. Select an ear, tap the sparkle marked **Mirror**, then **Keep** or **Dismiss**. Try bending just one ear. The book opens **Help me make** with a skippable bunny example.
+5. Close all tabs and reopen offline. Try **Show original**, **Use original**, then draw a variation. **Restore finish** brings the previous creature back. Undo and redo include these changes.
+
+With a keyboard, focus the canvas and move with arrows. Shift makes smaller steps. Space or Enter starts and ends a stroke. Start and end without moving to select. Focus the handle and use arrows to pull, or enable Turn and use arrows on the canvas. Escape cancels a tentative edit.
+
+## Limits and checks
+
+One draft holds up to 40 history states, 2,048 outline samples and 48 attached parts with up to 1,024 samples each. New parts attach to the body. A stroke on a limb selects it. A loop must enclose one simple shape. A thin or crossing loop can stay flat. The joints overlap the surface and may show a seam from some angles. The original comparison shows the source body outline. No exporting, production conversion or multiplayer is included.
+
+```sh
+node_modules/.bin/tsc -p apps/fjordfall/creature
+node_modules/.bin/tsc -p apps/fjordfall/creature/tsconfig.worker.json
+node_modules/.bin/vitest run packages/tests/fjordfall/drawing/creature
+npm -w fjordfall run test:browser -- creature.spec.ts --workers 1
+```
+
+The browser spec builds a separate studio in a temporary directory and serves it on its own port. Check the usual game build independently. Leave production frozen pending physical trials. On both a phone and an iPad, try both orientations and test Safari and Home Screen launches separately. Observe unaided first attempts before explaining the controls. Record accidental turns, lost strokes, recovery, help requests and whether people recognise their own creature. Measure finger tracking, frame times and memory over repeated edits on device.

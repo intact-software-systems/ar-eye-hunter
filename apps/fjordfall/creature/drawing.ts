@@ -1,4 +1,5 @@
 import { bend, outlineFrom, type Point, type Point3 } from './clay.ts';
+import { drawingLimits } from './sketchbook.ts';
 import type { Creature, Limb } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
 
@@ -72,4 +73,13 @@ export function extend({ stage, root, start, point, fullness }: Extension): Poin
         }
     }
     return { x, y, z };
+}
+export function drawingLimitMessage(next: Creature) {
+    if (next.parts.length > drawingLimits.parts) {
+        return 'Part limit reached. Undo a part to add more.';
+    }
+    if (next.raw.length > drawingLimits.raw || next.parts.some((part) => part.points.length > drawingLimits.points)) {
+        return 'Try a shorter stroke.';
+    }
+    return '';
 }

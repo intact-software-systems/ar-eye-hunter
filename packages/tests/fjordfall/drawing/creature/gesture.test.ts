@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Gestures } from '../../../../apps/fjordfall/creature/gesture.ts';
+import { Gestures } from '../../../../../apps/fjordfall/creature/gesture.ts';
 
 test('a second finger replaces tentative drawing with orbit and zoom until both fingers lift', () => {
     const changes: string[] = [];

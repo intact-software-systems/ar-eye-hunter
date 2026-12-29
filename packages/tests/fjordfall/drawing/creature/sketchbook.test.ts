@@ -11,7 +11,7 @@ import {
     openBook,
     Sketchbook,
     type Creature
-} from '../../../../apps/fjordfall/creature/sketchbook.ts';
+} from '../../../../../apps/fjordfall/creature/sketchbook.ts';
 
 const outline = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }];
 const body: Creature = {

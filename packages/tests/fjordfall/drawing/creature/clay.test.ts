@@ -6,7 +6,7 @@ import {
     ClayBody,
     outlineFrom,
     tailGeometry
-} from '../../../../apps/fjordfall/creature/clay.ts';
+} from '../../../../../apps/fjordfall/creature/clay.ts';
 
 const elbow = [
     { x: -1, y: -1 },

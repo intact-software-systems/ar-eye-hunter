@@ -1,11 +1,13 @@
 import type { Point, Point3 } from './clay.ts';
-import { addPart, anchor, extend, inflate, near, reshape, startPath } from './drawing.ts';
+import { addPart, anchor, drawingLimitMessage, extend, inflate, near, reshape, startPath } from './drawing.ts';
 import { button, element } from './elements.ts';
 import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
+import { Lesson } from './lesson.ts';
 import type { SaveStatus } from './save.ts';
 import { drawingLimits } from './sketchbook.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
+import { mirror } from './sparkle.ts';
 import type { Stage } from './stage.ts';
 
 export class Studio implements CanvasActions {
@@ -19,6 +21,8 @@ export class Studio implements CanvasActions {
     private comparing = false;
     private message = '';
     private gripVisible = true;
+    private readonly lesson: Lesson;
+    private ghost?: Limb;
     private rendering = 0;
 
     constructor(book: Sketchbook, stage: Stage, saves: SaveStatus) {
@@ -26,6 +30,19 @@ export class Studio implements CanvasActions {
         this.stage = stage;
         this.saves = saves;
         this.colour = book.current.colour;
+        this.lesson = new Lesson(element('paper'), element('lesson'), () => this.refresh());
+        button('help').onclick = () => {
+            this.turning = false;
+            this.stage.front();
+            this.lesson.open();
+        };
+        button('sparkle').onclick = () => this.suggest();
+        button('keep').onclick = () => {
+            if (this.ghost) {
+                this.commit(addPart(this.book.current, { ...this.ghost, id: crypto.randomUUID() }));
+            }
+        };
+        button('dismiss').onclick = () => this.cancel();
         this.selected = book.current.parts.at(-1);
         button('undo').onclick = () => this.edit(() => book.undo());
         button('redo').onclick = () => this.edit(() => book.redo());
@@ -52,11 +69,27 @@ export class Studio implements CanvasActions {
         };
     }
 
+    private suggest() {
+        if (!this.selected || !this.stage.shell) {
+            return;
+        }
+        const proposal = mirror(this.book.current, this.selected, this.stage.shell);
+        if (typeof proposal === 'string') {
+            this.message = proposal;
+        }
+        else {
+            this.message = '';
+            this.ghost = proposal;
+        }
+        this.refresh();
+    }
+
     private compare(value: boolean) {
         this.comparing = value;
         this.refresh();
     }
     private edit(action: () => void) {
+        this.ghost = undefined;
         action();
         this.dot = undefined;
         this.selected = this.book.current.parts.at(-1);
@@ -68,13 +101,9 @@ export class Studio implements CanvasActions {
         this.refresh();
     }
     commit(next: Creature) {
-        if (
-            next.parts.length > drawingLimits.parts || next.raw.length > drawingLimits.raw ||
-            next.parts.some((part) => part.points.length > drawingLimits.points)
-        ) {
-            this.message = next.parts.length > drawingLimits.parts
-                ? 'Part limit reached. Undo a part to add more.'
-                : 'Try a shorter stroke.';
+        const limit = drawingLimitMessage(next);
+        if (limit) {
+            this.message = limit;
             this.refresh();
             return;
         }
@@ -87,7 +116,7 @@ export class Studio implements CanvasActions {
         positionGrip({
             stage: this.stage,
             selected: body.parts.find((part) => part.id === this.selected?.id),
-            visible: !this.turning && !this.comparing && !!body.outline.length && this.gripVisible
+            visible: !this.ghost && !this.turning && !this.comparing && !!body.outline.length && this.gripVisible
         });
     }
     refresh() {
@@ -100,13 +129,15 @@ export class Studio implements CanvasActions {
         const body = current.outline.length > 0;
         const compare = this.comparing;
 
-        this.stage.show(current);
+        this.stage.show(current, this.ghost);
         if (compare) {
             this.stage.front();
         }
         trace(this.stage, body && !compare ? [] : current.raw, current.colour);
         display({
             current,
+            guided: this.lesson.active,
+            suggesting: !!this.ghost,
             compare,
             book: this.book,
             dot: this.dot,
@@ -116,6 +147,7 @@ export class Studio implements CanvasActions {
             message: this.message
         });
         this.positionGrip(current);
+        this.lesson.update(current, this.stage, this.selected);
     }
     nudge(step: Point) {
         const part = this.selected;
@@ -147,10 +179,14 @@ export class Studio implements CanvasActions {
         this.refresh();
     }
     cancel() {
+        this.ghost = undefined;
         this.refresh();
     }
 
     begin(start: Point, grip: boolean): Drag {
+        if (this.ghost) {
+            this.cancel();
+        }
         const current = this.book.current;
         this.message = '';
         if (!current.outline.length) {
@@ -170,7 +206,28 @@ export class Studio implements CanvasActions {
                 end: () => this.refresh()
             };
         }
-        const root = anchor(hit.at, current.fullness);
+        if (hit.part) {
+            const part = hit.part;
+            return {
+                move: () => {
+                    element('hint').textContent = 'Start a new line on the body';
+                },
+                end: (_, moved) => {
+                    this.selected = part;
+                    this.dot = undefined;
+                    this.gripVisible = true;
+                    if (moved) {
+                        this.message = 'Start a new line on the body';
+                    }
+                    this.refresh();
+                }
+            };
+        }
+        return this.drawPart(start, current, hit.at);
+    }
+
+    private drawPart(start: Point, current: Creature, at: Point3): Drag {
+        const root = anchor(at, current.fullness);
         const limb: Limb = { id: crypto.randomUUID(), colour: this.colour, points: [root], radius: .14 };
         const points = [root];
         const mark = element('rootMark');
@@ -191,9 +248,9 @@ export class Studio implements CanvasActions {
                     this.commit(addPart(current, { ...limb, points }));
                 }
                 else {
-                    this.selected = hit.part;
+                    this.selected = undefined;
                     this.gripVisible = true;
-                    this.dot = hit.part ? undefined : root;
+                    this.dot = root;
                     this.refresh();
                 }
             }
@@ -246,8 +303,6 @@ export class Studio implements CanvasActions {
                 this.preview(preview);
                 if (!part) {
                     showProfile(this.stage, preview.fullness, body.colour);
-                }
-                if (!part) {
                     element('hint').textContent = 'Fullness ' + Math.round(preview.fullness * 100) + '%';
                 }
             },

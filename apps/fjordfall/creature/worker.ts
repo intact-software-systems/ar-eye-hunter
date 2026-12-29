@@ -35,7 +35,11 @@ self.addEventListener('fetch', (event) => {
         return;
     }
     const url = new URL(event.request.url);
-    if (event.request.mode === 'navigate' && url.pathname === new URL(scope).pathname) {
+    if (
+        event.request.mode === 'navigate' && url.origin === self.location.origin &&
+        (url.pathname === new URL(scope).pathname || url.pathname === new URL('index.html', scope).pathname)
+    ) {
+        url.pathname = new URL(scope).pathname;
         url.search = '';
     }
     if (assets.has(url.href)) {

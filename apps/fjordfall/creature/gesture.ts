@@ -78,9 +78,13 @@ export class Gestures {
         this.drag = undefined;
         this.actions.cancel();
     }
-    lost(id: number) {
-        if (this.active.has(id)) {
-            this.cancel();
-        }
+    get contacts() {
+        return this.active.keys();
+    }
+    get busy() {
+        return this.active.size > 0;
+    }
+    has(id: number) {
+        return this.active.has(id);
     }
 }

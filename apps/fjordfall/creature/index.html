@@ -95,14 +95,31 @@
         <button id="grip" hidden></button>
         <div id="hint" role="status"></div>
       </div>
-      <div id="view" hidden>
-        <button id="turn" aria-pressed="false">
+      <div id="lesson" hidden></div>
+      <div id="mirror" hidden>
+        <button id="dismiss">Dismiss</button>
+        <button id="keep">Keep</button>
+      </div>
+      <div id="actions">
+        <button id="help" aria-label="Help me make" hidden>
           <svg viewBox="0 0 24 24">
-            <path d="M17 6C6 2-4 13 7 17M7 21l1-5-5-1M12 19c10 1 13-9 6-11" />
-          </svg>Turn
+            <path d="M12 6Q7 2 2 5v15q5-3 10 1 5-4 10-1V5q-5-3-10 1v15" />
+          </svg><span>Help me make</span>
         </button>
-        <button id="fit">Front</button>
-        <button id="dot" hidden>Add dot</button>
+        <div id="view" hidden>
+          <button id="turn" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <path d="M17 6C6 2-4 13 7 17M7 21l1-5-5-1M12 19c10 1 13-9 6-11" />
+            </svg>Turn
+          </button>
+          <button id="fit">Front</button>
+          <button id="dot" hidden>Add dot</button>
+          <button id="sparkle" hidden aria-label="Sparkle · Try a mirror copy">
+            <svg viewBox="0 0 24 24">
+              <path d="M10 3Q9 12 2 13Q9 14 10 22Q11 14 18 13Q11 12 10 3ZM19 2v6M16 5h6" />
+            </svg>Mirror
+          </button>
+        </div>
       </div>
       <div id="compare" hidden>
         <button id="back">Back</button>

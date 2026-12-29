@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build, preview, type PreviewServer } from 'vite';
+import type { Creature } from '../../../apps/fjordfall/creature/sketchbook.ts';
 
 let server: PreviewServer;
 let directory: string;
@@ -78,7 +79,7 @@ test('draw, bend, turn and reopen the same creature without a network', async ({
         .toBeGreaterThan(before.y + 20);
 });
 
-test('an interrupted installation never promises offline play', async ({ page }) => {
+test('a browser without service workers never promises offline play', async ({ page }) => {
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'serviceWorker', { value: undefined });
     });
@@ -191,4 +192,229 @@ test('show thickness while pulling from the front and leave no edit on returning
     await expect(page.getByLabel('Side view')).toBeHidden();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});
+
+test('first offline Sparkle preview can be dismissed or kept and bent independently', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await stroke(page, pear);
+    await stroke(page, [[.07, -.1], [.14, -.26], [.19, -.34]]);
+    const sparkle = page.getByRole('button', { name: /Sparkle/ });
+    await sparkle.click();
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await sparkle.click();
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(page.getByText('2 parts', { exact: true })).toBeVisible();
+    const grip = page.getByRole('button', { name: 'Bend tip' });
+    const pair = await grip.boundingBox();
+    if (!pair) {
+        throw new Error('No grip on reflected ear');
+    }
+    await grip.press('ArrowLeft');
+    await expect.poll(async () => (await grip.boundingBox())?.x).toBeCloseTo(pair.x - 12, 0);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(async () => (await grip.boundingBox())?.x).toBeCloseTo(pair.x, 0);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('2 parts', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await sparkle.click();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Keep', exact: true })).toHaveCount(0);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+});
+
+test('help is available offline on first use and leaving the lesson keeps my marks', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    const help = page.getByRole('button', { name: 'Help me make' });
+    await help.click();
+    await page.getByRole('button', { name: 'Bunny' }).click();
+    await stroke(page, pear);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'Replay', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await page.getByRole('button', { name: 'Exit guide' }).click();
+    await expect(page.getByRole('button', { name: 'Fullness' })).toBeVisible();
+    await stroke(page, tail);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(help).toBeVisible();
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+});
+
+test('a mark starting on a tail cannot create a floating child when the tail bends', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await stroke(page, [[.12, 0], [.38, 0]]);
+    await stroke(page, [[.29, 0], [.29, .22]]);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await expect(page.getByText('Start a new line on the body')).toBeVisible();
+});
+
+test('a toolbar action during a drag releases capture and cannot revive an undone body', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('No canvas');
+    }
+    const size = Math.min(box.width, box.height);
+    const x = box.x + box.width / 2 + .12 * size;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + .2 * size, y);
+    await page.getByRole('button', { name: 'Undo', exact: true }).evaluate((button) => {
+        button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, pointerId: 92 }));
+        button.click();
+    });
+    expect(await page.locator('#paper').evaluate((paper) => paper.hasPointerCapture(1))).toBe(false);
+    await page.mouse.up();
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});
+
+test('the direct index address reopens in airplane mode', async ({ page, context }) => {
+    await page.goto(studio + 'index.html');
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await page.goto(studio + 'index.html?again');
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});
+
+test('an interrupted build with mismatched HTML cannot report ready', async ({ page }) => {
+    const entry = join(directory, 'index.html');
+    const original = await readFile(entry);
+    try {
+        await appendFile(entry, '<!-- different revision -->');
+        await page.goto(studio);
+        await expect(page.getByText('Online only')).toBeVisible({ timeout: 18000 });
+        await expect(page.getByText('Ready offline')).toHaveCount(0);
+    }
+    finally {
+        await writeFile(entry, original);
+    }
+});
+
+async function touchStroke(page: Page, path: readonly number[][]) {
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing canvas');
+    }
+    const size = Math.min(box.width, box.height);
+    const session = await page.context().newCDPSession(page);
+    for (const [i, [x, y]] of path.entries()) {
+        await session.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: box.x + box.width / 2 + x * size, y: box.y + box.height / 2 + y * size }]
+        });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach();
+}
+
+async function silhouette(page: Page) {
+    const png = await page.locator('canvas').screenshot();
+    return page.evaluate(async (bytes) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + bytes;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, image.width, image.height);
+        let blue = 0;
+        const rows: number[] = [];
+        for (let y = 0; y < image.height; y++) {
+            let width = 0;
+            for (let x = 0; x < image.width; x++) {
+                const i = 4 * (y * image.width + x);
+                if (data[i] - data[i + 1] > 50) {
+                    width++;
+                }
+                if (data[i + 2] - data[i] > 65) {
+                    blue++;
+                }
+            }
+            rows.push(width);
+        }
+        return { rows, blue };
+    }, png.toString('base64'));
+}
+async function draft(page: Page) {
+    return page.evaluate(() =>
+        new Promise<Creature>((resolve, reject) => {
+            const open = indexedDB.open('fjordfall-creature-studio');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+                const db = open.result;
+                const query = db.transaction('entries').objectStore('entries').getAll();
+                query.onerror = () => reject(query.error);
+                query.onsuccess = () => {
+                    const record = query.result[0].value.value;
+                    resolve(record.pages[record.cursor].drawing);
+                };
+                db.close();
+            };
+        })
+    );
+}
+
+test('a coloured rear stroke and changed fullness survive offline restart', async ({ page, context, browserName, hasTouch }) => {
+    const draw = hasTouch && browserName === 'chromium' ? touchStroke : stroke;
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await draw(page, pear);
+    await page.getByRole('button', { name: 'Fullness' }).press('ArrowUp');
+    await expect(page.getByText('Fullness 110%')).toBeVisible();
+    const turn = [[-.39, .12], [-.39 + Math.PI / 18, .12]];
+    await draw(page, turn);
+    await page.getByRole('button', { name: 'Ocean' }).click();
+    await draw(page, [[.12, .02], [.22, -.01], [.32, .04]]);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const drawing = await draft(page);
+    expect(drawing.parts[0].colour).toBe('#3786cf');
+    expect(drawing.parts[0].points[0].z).toBeLessThan(0);
+    expect(drawing.fullness).toBe(1.1);
+    expect(drawing.raw.length).toBeGreaterThan(6);
+    const rear = await silhouette(page);
+    expect(rear.blue).toBeGreaterThan(10);
+    expect(Math.max(...rear.rows)).toBeGreaterThan(55);
+    await page.reload();
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await draw(page, turn);
+    await stroke(page, [[.26, .01]]);
+    await expect(page.getByRole('button', { name: 'Bend tip' })).toBeVisible();
+    expect(await silhouette(page)).toEqual(rear);
+    expect(await draft(page)).toEqual(drawing);
+});
+
+test('arrow keys cannot leave a hidden edit underneath a grip drag', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    const grip = page.getByRole('button', { name: 'Fullness' });
+    await grip.focus();
+    const box = await grip.boundingBox();
+    if (!box) {
+        throw new Error('Missing fullness grip');
+    }
+    await page.mouse.move(box.x + 22, box.y + 22);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 22, box.y - 20);
+    await page.keyboard.press('ArrowDown');
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Draw a loop to start')).toBeVisible({ timeout: 2000 });
 });

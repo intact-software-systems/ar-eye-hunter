@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 
-import { ClayBody, type Point } from '../../../../apps/fjordfall/creature/clay.ts';
-import { Lesson } from '../../../../apps/fjordfall/creature/lesson.ts';
-import { type Creature, type Limb } from '../../../../apps/fjordfall/creature/sketchbook.ts';
-import { mirror } from '../../../../apps/fjordfall/creature/sparkle.ts';
+import { ClayBody, type Point } from '../../../../../apps/fjordfall/creature/clay.ts';
+import { Lesson } from '../../../../../apps/fjordfall/creature/lesson.ts';
+import { type Creature, type Limb } from '../../../../../apps/fjordfall/creature/sketchbook.ts';
+import { mirror } from '../../../../../apps/fjordfall/creature/sparkle.ts';
 
 const outline = [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
 const clay = new ClayBody(outline, 1);

@@ -334,7 +334,7 @@ footer {
     }
     .info {
         position: fixed;
-        top: 0;
+        top: 42px;
         left: -74px;
         width: 66px;
         flex-direction: column;
@@ -397,4 +397,62 @@ footer {
     display: block;
     width: clamp(55px, 8vw, 90px);
     height: auto;
+}
+#actions,
+#mirror {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 4px 0 10px;
+}
+#view {
+    margin: 0;
+}
+#actions:has(#view:not([hidden])) #help span {
+    display: none;
+}
+#actions:has(#view:not([hidden])) #help {
+    padding: 0;
+}
+#help {
+    color: #16665d;
+}
+#keep,
+#sparkle {
+    background: #6b4198;
+    color: white;
+    border-color: #5e318d;
+}
+#lesson {
+    flex-wrap: wrap;
+}
+@media (max-width: 380px) {
+    #view button {
+        padding-inline: 7px;
+        gap: 3px;
+    }
+    #turn svg {
+        display: none;
+    }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+    #actions,
+    #mirror {
+        position: absolute;
+        bottom: 6px;
+        left: max(10px, env(safe-area-inset-left));
+        flex-direction: column;
+        align-items: start;
+    }
+    #view {
+        position: static;
+    }
+    #help span {
+        display: none;
+    }
+    #view button {
+        padding-inline: 8px;
+        gap: 4px;
+    }
 }
