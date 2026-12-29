@@ -134,7 +134,7 @@ test('parked Build work survives opening another resident’s actions in Play', 
 });
 
 test('moving a grouped companion from My library opens placement for the whole group', async ({ page }) => {
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Group').click();
@@ -150,7 +150,7 @@ test('moving a grouped companion from My library opens placement for the whole g
 });
 
 test('grouped Powers do not strand a float on land', async ({ page }) => {
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Group').click();

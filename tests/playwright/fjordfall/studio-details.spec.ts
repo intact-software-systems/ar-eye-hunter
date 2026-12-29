@@ -20,6 +20,8 @@ test('choose by starter silhouette in portrait and landscape', async ({ page }) 
 test('recognise a friend by the place where they live', async ({ page }) => {
     await meet(page, 'Flipper');
     await button(page, 'My friends').click();
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu).toContainText('Make 3D → Play in world → Make a friend');
     const card = page.getByRole('img', { name: 'Home in Fjordfall' });
     await expect(card).toBeInViewport({ ratio: 1, timeout: 1500 });
     await picture(page, 'friend-home');

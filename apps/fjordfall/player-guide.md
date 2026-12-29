@@ -414,7 +414,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 
 ### Take a companion between worlds
 
-1. Draw anything and choose **Make 3D → Bring to life → Make a friend**. Keep the name or give your companion a new one.
+1. Draw anything and choose **Make 3D → Play in world → Make a friend**. Keep the name or give your companion a new one.
 2. Choose **Ground**, **Fly** or **Swim**. Any shape works. Pick a clear home spot in a new landscape or saved solo world, then select **Meet companion**. The original keeps its movement and rules.
 3. Enter another solo world. Tap your companion or open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
 
@@ -634,7 +634,7 @@ The favourite is the action you use most. Ties favour Greet, then Pet, then Play
 
 ### Build a companion home
 
-Draw anything, then choose **Bring to life → Make a friend**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Decorate house**.
+Draw anything, then choose **Play in world → Make a friend**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Decorate house**.
 
 1. Pick a gable, round or flat roof. Try Berry, Lagoon or Honey paint. The preview shows your own drawing inside.
 2. Choose flowers, a lantern, a tree, a cushion, a bed or a chair for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Back** discards your changes.
@@ -648,7 +648,7 @@ Cabins are scenery in solo play. They take up no object slots, have no collision
 
 ### Teach a companion tricks
 
-Give any drawing a home with **Bring to life → Make a friend**. In a solo world, open the paw and choose **Tricks**. Even a companion resting at home can practise on the little stage.
+Give any drawing a home with **Play in world → Make a friend**. In a solo world, open the paw and choose **Tricks**. Even a companion resting at home can practise on the little stage.
 
 1. Name a trick **Ripple**. Tap **Hop**, **Wiggle**, **Hop**. Use **Undo** to take back a move or **Preview** to watch the sequence. **Teach trick** saves it and your companion performs it.
 2. Choose **Show Ripple** to see it again. Choose **Copy** to swap roles. Watch the drawing or read the numbered moves. Once you see **Your turn**, tap the same moves. Miss one? Try that move again or choose **Watch again**. Take as long as you like.
@@ -1018,7 +1018,7 @@ Move the preview with the arrows or choose **Turn creation**. A turn can move th
 
 During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place here** or **Move here** applies the changes in one undo step. Worlds saved before sizing use 100%.
 
-In Build, select a creation or group and choose **Repeat**. Drag a **Line** or tap its two ends. **Paint** follows a drag or a series of taps. **Scatter** spreads copies around a tapped centre. Choose the spacing, use **Shuffle** for another arrangement, or expand **Place by coordinates** to type X and Z. The arrows move the preview one metre. Blocked positions are skipped. Check the count before placing. **Cancel** leaves the world unchanged, and one **Undo** removes a confirmed batch. Each world holds up to 64 creations, counting group members individually.
+In Build, select a creation or group and choose **Make copies**. Drag a **Line** or tap its two ends. **Paint** follows a drag or a series of taps. **Scatter** spreads copies around a tapped centre. Choose the spacing, use **Shuffle** for another arrangement, or expand **Place by coordinates** to type X and Z. The arrows move the preview one metre. Blocked positions are skipped. Check the count before placing. **Cancel** leaves the world unchanged, and one **Undo** removes a confirmed batch. Each world holds up to 64 creations, counting group members individually.
 
 ## Try a challenge
 
