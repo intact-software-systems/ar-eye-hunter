@@ -14,7 +14,7 @@ const BUDGET: WireBudget = {
     role: 'guest',
     messageTopicId: 'game.move',
     maximumBytesPerMessage: 100,
-    plausibleMessagesPerSecond: { minimum: 8, maximum: 15 }
+    plausibleMessagesPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
 };
 const NO_HTTP = { count: 0, receivedBytes: 0, sentBytes: 0 };
 
@@ -134,6 +134,7 @@ it('has no figure for a run that wrote no window of the workload or none of the 
 
 it.each([
     { messageCount: 0, outcome: 'not-measured' },
+    { messageCount: 69, outcome: 'not-measured' },
     { messageCount: 70, outcome: 'within' },
     { messageCount: 150, outcome: 'within' },
     { messageCount: 151, outcome: 'not-measured' },

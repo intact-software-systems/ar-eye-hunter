@@ -117,16 +117,15 @@ function computeCountRefusal({ captured, connectionByteLength }: WireDirectionFi
         : `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`;
 }
 
-/** The traffic beside the messages is shared by fewer of them in a slow run: that can explain a high figure, never a low one. */
 function computePaceRefusal(
-    { plausibleMessagesPerSecond: { minimum, maximum } }: WireBudget,
+    { plausibleMessagesPerSecond: { minimum, minimumToExceed, maximum } }: WireBudget,
     messagesPerSecond: number,
     isWithin: boolean
 ): string | undefined {
-    if (!(messagesPerSecond <= maximum)) {
-        return `it received more than ${maximum} a second`;
+    if (!(messagesPerSecond >= minimum && messagesPerSecond <= maximum)) {
+        return `it received fewer than ${minimum} or more than ${maximum} a second`;
     }
-    return isWithin || messagesPerSecond >= minimum
+    return isWithin || messagesPerSecond >= minimumToExceed
         ? undefined
-        : `it received fewer than ${minimum} a second, which can take unchanged traffic over the limit`;
+        : `it was above the limit at fewer than ${minimumToExceed} a second, where unchanged traffic can be too`;
 }
