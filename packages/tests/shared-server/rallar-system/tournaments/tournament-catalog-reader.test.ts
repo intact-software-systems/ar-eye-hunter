@@ -85,6 +85,20 @@ describe('bounded tournament discovery and personal history', () => {
         expect((await reader.read({ ...request, view: 'showcase' })).entries).toEqual([]);
     });
 
+    it('decodes a published registration and cancellation before launch without inventing matches', async () => {
+        const cup = bracket('early');
+        for (
+            const tournament of [
+                cup,
+                computeTournament({ state: cup, command: { type: 'cancel' }, actorPrincipalId: 'host', nowEpochMs: 2, results: [] }).state
+            ]
+        ) {
+            await seed(tournament, 'listed');
+            const page = await reader.read({ ...request, view: 'showcase' });
+            expect(decodeTournamentCatalogPage(page).entries[0]).toMatchObject({ status: tournament.status, matches: [] });
+        }
+    });
+
     it('returns an empty catalogue when no brackets exist', async () => {
         expect(await reader.read(request)).toEqual({ scope, principalId: 'alice', view: 'public', observedAtEpochMs: 1000, entries: [], nextCursor: null });
     });

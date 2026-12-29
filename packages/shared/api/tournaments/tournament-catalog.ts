@@ -9,7 +9,7 @@ import {
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { decodeStateScope, type StateScope } from '../state-types.ts';
 import { decodeTournamentRef } from './decode-tournament-match-binding.ts';
-import { decodeTournamentTitle, tournamentMatchStatuses } from './decode-tournament.ts';
+import { decodeTournamentTitle, tournamentDecisionReasons, tournamentMatchStatuses } from './decode-tournament.ts';
 import type { Tournament, TournamentMatch, TournamentRef } from './tournament-types.ts';
 
 export const tournamentCatalogViews = ['public', 'mine', 'showcase'] as const;
@@ -19,7 +19,7 @@ export interface PublishedMatch {
     readonly slot: TournamentMatch['slot'];
     readonly status: TournamentMatch['status'];
     readonly scheduledAtEpochMs: number | null;
-    readonly result: string | null;
+    readonly result: NonNullable<TournamentMatch['resolution']>['reason'] | null;
 }
 
 export interface TournamentCatalogEntry {
@@ -89,15 +89,16 @@ function decodeTournamentCatalogEntry(value: unknown, view: TournamentCatalogVie
     if (entry.nextScheduledAtEpochMs !== null) {
         requireEpoch(entry.nextScheduledAtEpochMs, 'Tournament next schedule');
     }
+    const status = requireOneOf(
+        entry.status,
+        ['registration', 'active', 'complete', 'cancelled'],
+        'Tournament catalogue status'
+    );
     return {
         ref: decodeTournamentRef(entry.ref),
         title: decodeTournamentTitle(entry.title),
-        ...(view === 'showcase' ? { matches: decodeMatches(entry.matches) } : decodeParticipants(entry)),
-        status: requireOneOf(
-            entry.status,
-            ['registration', 'active', 'complete', 'cancelled'],
-            'Tournament catalogue status'
-        ),
+        ...(view === 'showcase' ? { matches: decodeMatches(entry.matches, status) } : decodeParticipants(entry)),
+        status,
         nextScheduledAtEpochMs: entry.nextScheduledAtEpochMs
     };
 }
@@ -113,8 +114,11 @@ function decodeParticipants(entry: Record<string, unknown>) {
     };
 }
 
-function decodeMatches(value: unknown): readonly PublishedMatch[] {
-    if (!Array.isArray(value) || value.length !== 3) {
+function decodeMatches(value: unknown, status: Tournament['status']): readonly PublishedMatch[] {
+    if (Array.isArray(value) && value.length === 0 && (status === 'registration' || status === 'cancelled')) {
+        return [];
+    }
+    if (status === 'registration' || !Array.isArray(value) || value.length !== 3) {
         throw new TypeError('Expected two semifinals and a final');
     }
     const slots = ['semifinal-1', 'semifinal-2', 'final'] as const;
@@ -132,7 +136,7 @@ function decodeMatches(value: unknown): readonly PublishedMatch[] {
             slot: slots[index],
             status: requireOneOf(match.status, tournamentMatchStatuses, 'Tournament match status'),
             scheduledAtEpochMs,
-            result: result === null ? null : requireOneOf(result, ['score', 'withdrawal', 'no-show'], 'Decision')
+            result: result === null ? null : requireOneOf(result, tournamentDecisionReasons, 'Decision')
         };
     });
 }

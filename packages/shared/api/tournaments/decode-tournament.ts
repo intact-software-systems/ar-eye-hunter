@@ -82,6 +82,7 @@ function decodeEntrant(value: unknown): TournamentEntrant {
     };
 }
 
+export const tournamentDecisionReasons = ['score', 'withdrawal', 'no-show'] as const;
 export const tournamentMatchStatuses = [
     'waiting',
     'ready',
@@ -154,7 +155,7 @@ function decodeResolution(value: unknown): TournamentResolution {
         ['reason', 'winnerPrincipalId', 'resolvedAtEpochMs', 'resultId'],
         'Tournament resolution'
     );
-    const reason = requireOneOf(resolution.reason, ['score', 'withdrawal', 'no-show'], 'Tournament resolution reason');
+    const reason = requireOneOf(resolution.reason, tournamentDecisionReasons, 'Tournament resolution reason');
     requireEpoch(resolution.resolvedAtEpochMs, 'Tournament resolution time');
     if (resolution.resultId !== null) {
         requireString(resolution.resultId, 'Tournament result identity');

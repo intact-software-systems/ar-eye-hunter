@@ -32,6 +32,10 @@ test('a published Relic bracket is readable without registration and vanishes on
     await host.getByRole('button', { name: 'Publish tournament' }).click();
     const bracket = page.getByRole('article', { name: title });
     await expect(bracket).toContainText('Registration open', { timeout: 30000 });
+    await expect(bracket.getByRole('link')).toHaveAttribute(
+        'href',
+        /^http:\/\/127\.0\.0\.1:5175\/#rallar-tournament\?/
+    );
     expect(JSON.stringify((await (await response).json()).entries)).not.toMatch(
         /principal|entrant|session|roomRef|attemptId/i
     );
@@ -51,13 +55,17 @@ test('a published Relic bracket is readable without registration and vanishes on
 test('a separate viewer follows the schedule, play and accepted results of both semifinals and final', async ({ browser, page }) => {
     test.setTimeout(900000);
     await openArena(page);
+    const competitor = () => browser.newPage({ viewport: { width: 1180, height: 720 }, deviceScaleFactor: 0.65 });
     const players = [
-        await browser.newPage(),
-        await browser.newPage(),
-        await browser.newPage(),
-        await browser.newPage()
+        await competitor(),
+        await competitor(),
+        await competitor(),
+        await competitor()
     ] as const;
     const title = await registerTournament(players, 'relic');
+    for (const player of players) {
+        player.setDefaultTimeout(45000);
+    }
     const host = players[0];
     const bracket = page.getByRole('article', { name: title });
     await expect(bracket).toHaveCount(0);

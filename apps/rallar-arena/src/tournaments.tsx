@@ -8,6 +8,7 @@ import type { TournamentCatalogEntry } from '@shared/api/tournaments/tournament-
 import { toRelicRoomGroupRef } from '../../../packages/relic-hunters/src/protocol.ts';
 
 declare const __RELIC_SOURCE__: 'local' | 'hosted';
+const localGame = 'http://127.0.0.1:5175';
 const { applicationId, workspaceId } = toRelicRoomGroupRef('scope');
 const scope = { applicationId, workspaceId };
 const start = { connect: true, refreshRooms: false, refreshPeople: false };
@@ -17,7 +18,8 @@ interface TournamentsProps {
     readonly destination: string;
 }
 
-export default function Tournaments({ destination }: TournamentsProps) {
+export default function Tournaments(props: TournamentsProps) {
+    const destination = __RELIC_SOURCE__ === 'local' ? localGame : props.destination;
     const [owner] = useState(() =>
         RallarTournamentCatalog.createBrowser(rallar, { scope, limit: 12, timeoutMs: 10000 })
     );
@@ -32,7 +34,7 @@ export default function Tournaments({ destination }: TournamentsProps) {
             await rallar.setup({
                 ...scope,
                 apiBaseUrl: __RELIC_SOURCE__ === 'local'
-                    ? 'http://127.0.0.1:5175'
+                    ? localGame
                     : 'https://relic.rallar.intactss.com',
                 start: { ...start, signal: controller.signal }
             });
@@ -62,6 +64,20 @@ export default function Tournaments({ destination }: TournamentsProps) {
         }
         catch {
             setError('Could not open the catalogue. Check your account and connection.');
+        }
+        finally {
+            setPending(false);
+        }
+    }
+
+    async function refresh() {
+        setPending(true);
+        setError('');
+        try {
+            await owner.refresh();
+        }
+        catch {
+            setError('Could not refresh the catalogue.');
         }
         finally {
             setPending(false);
@@ -102,7 +118,7 @@ export default function Tournaments({ destination }: TournamentsProps) {
             {state.status !== 'signed-out' && (
                 <div className="account">
                     <button type="button" disabled={pending} onClick={() => void signOut()}>Sign out</button>
-                    <button type="button" disabled={pending || state.paused} onClick={() => void owner.refresh()}>
+                    <button type="button" disabled={pending || state.paused} onClick={() => void refresh()}>
                         Refresh tournaments
                     </button>
                 </div>
