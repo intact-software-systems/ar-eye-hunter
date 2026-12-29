@@ -1,7 +1,11 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
-import { hashRoomInvitationSecret, isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
+import {
+    hashRoomInvitationSecret,
+    isGuestInvitationVerifier,
+    type RoomGuestAccess
+} from '@shared/api/room-guests/invitation.ts';
 
 import { browserCredentialStore } from '../browser/auth/browser-credential-store.ts';
 import { rallar } from '../browser/rallar.ts';
@@ -9,6 +13,7 @@ import { guestRoomProofKey } from '../browser/rooms/entry/guest-room-requests.ts
 import { TemporaryRoomCreation } from '../browser/rooms/entry/temporary-room-creation.ts';
 import { saveEventGuestAccess } from '../browser/rooms/events/guest-event-access.ts';
 import { GuestEventTransfer } from '../browser/rooms/events/guest-event-transfer.ts';
+import { findStateGroup } from '../browser/state-read/state-snapshot-http-api.ts';
 
 export interface TemporaryGameSeat {
     readonly roomRef: GroupRef;
@@ -41,10 +46,9 @@ export async function enterTemporaryGame(
     const { roomRef, creation } = entry.kind === 'host'
         ? await hostTemporaryGame(scope, entry, signal)
         : { roomRef: entry.roomRef, creation: undefined };
-    const guest = new GuestEventTransfer(roomRef);
     const access = 'secret' in entry
-        ? await guest.join(entry.secret, signal, entry.kind === 'watch' ? 'spectator' : 'player')
-        : await guest.savedAccess();
+        ? await joinTemporaryGame(entry, signal)
+        : await new GuestEventTransfer(roomRef).savedAccess();
     signal.throwIfAborted();
     if (!access) {
         throw new Error('No saved seat in this browser.');
@@ -83,6 +87,26 @@ export async function enterTemporaryGame(
             ? await hashRoomInvitationSecret(secret)
             : undefined
     };
+}
+
+async function joinTemporaryGame(
+    entry: Extract<TemporaryGameEntry, { kind: 'join' | 'watch'; }>,
+    signal: AbortSignal
+): Promise<RoomGuestAccess> {
+    const { roomRef, kind, secret } = entry;
+    const expectedParticipation = kind === 'watch' ? 'spectator' : 'player';
+    const access = await new GuestEventTransfer(roomRef).join(secret, signal, expectedParticipation);
+
+    // Both a saved seat and a replayed admission can retain a different role.
+    const { members } = await findStateGroup(roomRef.groupId, roomRef, {
+        authSession: { ...access, guestRoom: roomRef, username: access.clientId },
+        signal
+    });
+    const member = members.find((candidate) => candidate.principalId === access.clientId);
+    if (member?.status !== 'active' || (member.role === 'spectator') !== (expectedParticipation === 'spectator')) {
+        throw new Error('The requested role is unavailable.');
+    }
+    return access;
 }
 
 async function hostTemporaryGame(
