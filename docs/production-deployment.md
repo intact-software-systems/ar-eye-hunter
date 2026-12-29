@@ -90,26 +90,6 @@ build and the deploy step:
   cancels a run that is still waiting, and then deploys the older files again.
   Pages opened before it may need a reload.
 
-## Cloudflare settings
-
-Cloudflare Git integration is off: no Worker has a Workers Builds connection, so
-a push never builds in Cloudflare and nothing ships before the Release Gate. The
-former `ar-eye-hunter` Pages project has no Git connection and serves only a
-redirect from `ar-eye-hunter.pages.dev` to the `ar-eye-hunter` Worker.
-
-A `Workers Builds:*` or `Cloudflare Pages` check on any commit means a Git
-connection was added back; remove it in the Cloudflare dashboard.
-
-## Human verification
-
-1. Merge only after Branch Release Gate passes.
-2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
-   `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
-   Workers serve the new build.
-3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
-   **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
-   run's `Games server` jobs are green or skipped.
-
 ## Game Workers
 
 Table and the opt-in game pages package the built assets and server entry
@@ -131,3 +111,23 @@ builds and packages even when publishing is off. Unsetting the variable
 holds future updates and leaves the last deployment serving. To roll back,
 restore the last compatible Worker version and keep its API available for
 existing rooms. Deployment does not authorize discovery or public play.
+
+## Cloudflare settings
+
+Cloudflare Git integration is off: no Worker has a Workers Builds connection, so
+a push never builds in Cloudflare and nothing ships before the Release Gate. The
+former `ar-eye-hunter` Pages project has no Git connection and serves only a
+redirect from `ar-eye-hunter.pages.dev` to the `ar-eye-hunter` Worker.
+
+A `Workers Builds:*` or `Cloudflare Pages` check on any commit means a Git
+connection was added back; remove it in the Cloudflare dashboard.
+
+## Human verification
+
+1. Merge only after Branch Release Gate passes.
+2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
+   `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
+   Workers serve the new build.
+3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
+   **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
+   run's `Games server` jobs are green or skipped.
