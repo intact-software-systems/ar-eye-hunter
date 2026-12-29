@@ -4,6 +4,7 @@ import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
 
 import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
 
+import { publicDescription } from '../public-description.ts';
 import { HeartsPractice } from './hearts-practice.tsx';
 import { HeartsRoom } from './hearts-room.tsx';
 import { Rules } from './hearts/hand-controls.tsx';
@@ -32,14 +33,14 @@ createRoot(document.getElementById('root')!).render(
                     <a href="/?practice">Solo practice</a>
                 </header>
                 <section className="intro">
-                    <h1>Hearts</h1>
-                    <span>Private · 4 players</span>
+                    <h1>{publicDescription.name}</h1>
+                    <span>Private · {publicDescription.capacity} players</span>
                 </section>
                 <TemporaryGame
                     court={court}
                     scope={scope}
-                    capacity={4}
-                    hostLabel="Host Hearts"
+                    capacity={publicDescription.capacity}
+                    hostLabel={'Host ' + publicDescription.name}
                     decodeView={decodeHeartsView}
                 >
                     {(play) => <HeartsRoom {...play} />}

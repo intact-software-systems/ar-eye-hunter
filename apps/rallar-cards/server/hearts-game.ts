@@ -15,6 +15,7 @@ import {
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { publicDescription } from '../public-description.ts';
 import {
     computeHeartsOrder,
     toPrivateHand,
@@ -32,16 +33,16 @@ import {
     interruptionDeadline,
     isOnline,
     onlineCount,
+    protocol,
     readHeartsDestination,
     replay,
     type Match
 } from './hearts-match.ts';
 
-const protocol = 'hearts.v1';
 const zeros = [0, 0, 0, 0];
 
 export const heartsGame: TemporaryGame<Match> = {
-    binding: { ...scope, namespace: 'rallar-cards', storeName: 'hearts' },
+    binding: { ...scope, namespace: 'rallar-cards', storeName: publicDescription.id },
     materialize: (action) =>
         isApiJsonObject(action) && action.kind === 'deal'
             ? { id: randomUUID(), order: computeHeartsOrder(() => randomInt(2 ** 32) / 2 ** 32) }
@@ -82,7 +83,7 @@ function computeTurn(
         const vote = setRallarGameRematchReady({
             preparation: state.rematch,
             participants: active,
-            capacity: 4,
+            capacity: publicDescription.capacity,
             assignment: {
                 completedGameId: state.id,
                 settingsKey: protocol,
@@ -195,7 +196,7 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
         completedGameId: state.id,
         settingsKey: protocol,
         participantSessionIds: rows.map((row) => row.participantId),
-        capacity: 4
+        capacity: publicDescription.capacity
     });
     if (!rematch.right) {
         throw new TypeError('Invalid rematch');

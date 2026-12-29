@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { publicDescription } from '../../public-description.ts';
 import type { HeartsTable } from './hearts-hand.ts';
 import { computePlayError, seats, toCardName, type Card, type Play } from './hearts-rules.ts';
 
@@ -52,7 +53,7 @@ export function Rules() {
                 Lead hearts only after a heart has been played or when you have only hearts. Each heart costs 1 point
                 and the queen of spades costs 13. Collect all 26 and each opponent takes 26 instead.
             </p>
-            <p>Once any score reaches 100, the lowest score wins. If lowest is tied, play another hand.</p>
+            <p>{publicDescription.objective} If lowest is tied, play another hand.</p>
         </details>
     );
 }

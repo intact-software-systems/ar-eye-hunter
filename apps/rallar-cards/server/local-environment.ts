@@ -1,5 +1,7 @@
 import { createTemporaryGameEnvironment } from '../../api-v1/src/game/serve-temporary-game.ts';
+import { publicDescription } from '../public-description.ts';
 import { heartsGame } from './hearts-game.ts';
+import { protocol } from './hearts-match.ts';
 
 const host = 'http://127.0.0.1:5281';
 const launch = 'http://127.0.0.1:5381';
@@ -10,7 +12,7 @@ export const localEnvironment = Object.assign(
         binding: heartsGame.binding,
         origin: launch,
         port: 18381,
-        capacity: 4,
+        capacity: publicDescription.capacity,
         spectatorCapacity: 1
     }),
     {
@@ -18,20 +20,20 @@ export const localEnvironment = Object.assign(
         RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
             'rallar-table': {
                 workspaceId: 'default',
-                courtActivities: ['checkers', 'hex', 'hearts'],
+                courtActivities: ['checkers', 'hex', publicDescription.id],
                 maximumCourts: 2,
                 defaultCapacity: 6,
                 maximumCapacity: 6,
                 courtDestinations: [{
-                    activity: 'hearts',
+                    activity: publicDescription.id,
                     destination: { applicationId, workspaceId },
                     launchUrl: launch + '/',
                     returnUrl: host + '/',
-                    protocol: 'hearts.v1',
+                    protocol,
                     authority: applicationId,
                     namespace,
                     storeName,
-                    capacity: 4
+                    capacity: publicDescription.capacity
                 }]
             }
         })

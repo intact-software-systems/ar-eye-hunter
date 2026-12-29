@@ -9,9 +9,12 @@ import {
     type RallarGameRematch
 } from '@shared/rallar-game/rematch.ts';
 
+import { publicDescription } from '../public-description.ts';
 import { dealHearts, passCards, playCard, type HeartsHand } from '../src/hearts/hearts-hand.ts';
 import type { Card, Seat } from '../src/hearts/hearts-rules.ts';
 import { isCard, isScore, isSeat, scope } from '../src/hearts/hearts-view.ts';
+
+export const protocol = publicDescription.id + '.v1';
 
 interface Move {
     readonly seat: Seat;
@@ -62,7 +65,7 @@ export function decodeMatch(raw: unknown, roomRef: GroupRef): Match {
         new Set(value.roster.map((player) => player.sessionId)).size !== 4 ||
         !Array.isArray(value.results) ||
         !value.results.every((result) =>
-            result && result.trust === 'server-validated' && result.protocol === 'hearts.v1'
+            result && result.trust === 'server-validated' && result.protocol === protocol
         ) ||
         !Array.isArray(value.moves) ||
         !value.moves.every((move) =>
@@ -118,7 +121,7 @@ export function readHeartsDestination(group: Group, state: Match | null) {
     }
     const destination = group.eventRoom.destination;
     if (
-        !destination || destination.activity !== 'hearts' || !isSameGroupRef(destination.room, group) ||
+        !destination || destination.activity !== publicDescription.id || !isSameGroupRef(destination.room, group) ||
         (state && destination.matchId !== state.id)
     ) {
         throw new TypeError('This court is no longer assigned to this Hearts match.');
