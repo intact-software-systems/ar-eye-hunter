@@ -1,4 +1,5 @@
 import {
+    cpSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -55,33 +56,59 @@ it('keeps the room lesson when either public destination is unavailable', () => 
     const hub = { app: 'rallar-hub', worker: 'rallar-hub' };
     const published = readGuide(index, [table, hub]);
     for (const body of [published.lessons.get('/connect/')?.html, published.files.get('/connect.md')]) {
+        expect(body).toContain('rotateJoinCode');
+        expect(body).toContain('read-invitation.test.ts');
         expect(body).toContain('https://rallar-table.intact-software-systems.workers.dev/');
         expect(body).toContain('https://rallar-hub.intact-software-systems.workers.dev/');
     }
     for (
-        const guide of [readGuide(index, [hub]), readGuide(index, [{ ...table, worker: 'unknown' }]), readGuide(index, [{ ...table, worker: 'invalid/name' }])]
+        const guide of [
+            readGuide(index.replace('browser-startup-room/', 'removed/'), [table]),
+            readGuide(index, [hub]),
+            readGuide(index, [{ ...table, worker: 'unknown' }]),
+            readGuide(index, [{ ...table, worker: 'invalid/name' }])
+        ]
     ) {
         for (const body of [guide.lessons.get('/connect/')?.html, ...guide.files.values()]) {
-            expect(body).not.toContain('rallar-table.intact-software-systems.workers.dev');
+            expect(body).not.toContain('Rallar Table');
+            expect(body).not.toContain('rallar-table');
         }
         expect(guide.lessons.get('/connect/')?.html).toContain('Connect two browsers');
+        expect(guide.lessons.get('/connect/')?.html).toContain('id="table"');
         expect(guide.lessons.get('/connect/')?.markdown).toContain('superseded');
     }
     expect(readGuide(index, [table]).lessons.get('/connect/')?.html).not.toContain('All apps');
 });
 
 it.each([
-    [undefined, '/'],
-    ['{"published":false}', '/'],
-    ['{"published":"true"}', '/'],
-    ['{"published":true}', '/join/123'],
-    ['{"published":true}', '/?join=123'],
-    ['{"published":true}', 'https://example.org/']
-])('omits Table for navigation %s and manifest start %s', (navigation, start) => {
+    [undefined, '/', 'released'],
+    ['{"published":true}', '/', 'proposed'],
+    ['{"published":true}', '/', 'changed'],
+    ['{"published":true}', '/', 'missing'],
+    ['{"published":false}', '/', 'released'],
+    ['{"published":"true"}', '/', 'released'],
+    ['{"published":true}', '/join/123', 'released'],
+    ['{"published":true}', '/?join=123', 'released'],
+    ['{"published":true}', 'https://example.org/', 'released']
+])('omits Table for navigation %s and manifest start %s with source %s', (navigation, start, source) => {
     const directory = mkdtempSync(join(tmpdir(), 'table-'));
     try {
         if (navigation) {
             writeFileSync(join(directory, 'public-navigation.json'), navigation);
+        }
+        const owner = new URL('../../../apps/rallar-table/', import.meta.url);
+        for (const file of ['src/table-room.ts', 'src/read-invitation.ts', 'tests/read-invitation.test.ts']) {
+            cpSync(new URL(file, owner), join(directory, file));
+        }
+        const room = join(directory, 'src/table-room.ts');
+        if (source === 'proposed') {
+            writeFileSync(room, 'Proposed feature');
+        }
+        if (source === 'changed') {
+            writeFileSync(room, readFileSync(room, 'utf8').replace('directoryListing: \'unlisted\'', 'directoryListing: \'listed\''));
+        }
+        if (source === 'missing') {
+            rmSync(join(directory, 'tests/read-invitation.test.ts'));
         }
         mkdirSync(join(directory, 'public'));
         const manifest = { name: 'Table', description: 'Board games', start_url: start };
@@ -91,7 +118,8 @@ it.each([
         const guide = readGuide(index, [table], pathToFileURL(directory + '/'));
         for (const body of [guide.lessons.get('/connect/')?.html, guide.files.get('/connect.md')]) {
             expect(body).toContain('Connect two browsers');
-            expect(body).not.toContain('Open Rallar Table');
+            expect(body).not.toContain('Rallar Table');
+            expect(body).not.toContain('rallar-table');
         }
     }
     finally {

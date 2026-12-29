@@ -66,11 +66,18 @@
         For an action such as awarding points, use a command validated by the server and wait for
         the recorded result. Live updates carry no durable history.
       </p>
+      <!-- table-start -->
       <h2 id="<!-- table-anchor -->">How two players meet at Rallar Table</h2>
       <p>
-        When a host invites a friend by code, Table creates an unlisted room. The private link
-        identifies the game and room. The friend also needs the separate join code. Opening the
-        public app never joins that room.
+        Choose <b>Friend</b> and sign in on two devices. Create a table on one device. Share the QR
+        link and the code separately. On the other device, open the link and enter the code. Opening
+        the public app alone never joins that room.
+      </p>
+      <p>
+        This is the room entry step of the Browser Startup And Room recipe. Table creates an
+        unlisted room with <code>createAndSwitch</code> and calls <code>rotateJoinCode</code>.
+        Unlike the recipe’s private link example, Table keeps the code out of the URL. The link
+        identifies the game and room. The live position example above is a separate exercise.
       </p>
       <p>
         In your checkout, follow <code>createTable</code> and <code>joinTable</code> in
@@ -78,6 +85,7 @@
         <code>npm exec -w rallar-table -- vitest run tests/read-invitation.test.ts</code> to check
         which invitation links Table rejects.
       </p>
+      <!-- table-end -->
       <!-- applications -->
       <h2 id="verify">Verify behavior</h2>
       <p>

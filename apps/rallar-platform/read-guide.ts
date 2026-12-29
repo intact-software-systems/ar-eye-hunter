@@ -1,7 +1,7 @@
 import { escapeText } from 'entities';
 import { Window, type Element } from 'happy-dom';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
 import { readPublicTable } from '../../scripts/public-apps/read-public-table.ts';
@@ -39,16 +39,17 @@ interface Example {
 
 const root = publicRoot(config.worker.name);
 
-export function readGuide(index: string, targets: readonly WebTarget[], tableDirectory?: URL): Guide {
+export function readGuide(
+    index: string,
+    targets: readonly WebTarget[],
+    tableDirectory = new URL('../rallar-table/', import.meta.url)
+): Guide {
     const selected = resolveConnectLesson(index);
     const allApps = targets.some(({ app, worker }) => app === 'rallar-hub' && worker === 'rallar-hub')
         ? '<a href="' + publicRoot('rallar-hub') + '">All apps</a>'
         : '';
-    const table = readPublicTable(tableDirectory);
-    const tableLink =
-        table && targets.some(({ app, worker }) => app === 'rallar-table' && worker === tableConfig.worker.name)
-            ? '<a href="' + table.href + '">Open Rallar Table</a>'
-            : '';
+    const browserListed = /^- \[[^\]]+\]\(\.\/browser-startup-room\/README\.md\)/m.test(index);
+    const tableLink = selected && browserListed ? readTableLink(tableDirectory, targets) : '';
     const navigation = [tableLink, allApps].filter(Boolean).join(' ');
     const lessons = new Map<string, Lesson>();
     if (selected) {
@@ -57,12 +58,18 @@ export function readGuide(index: string, targets: readonly WebTarget[], tableDir
                 '<!-- applications -->',
                 navigation ? '<nav aria-label="Applications">' + navigation + '</nav>' : ''
             )
+            .replace(
+                /<!-- table-start -->[\s\S]*?<!-- table-end -->/,
+                (section) =>
+                    tableLink
+                        ? section
+                        : '<p id="<!-- table-anchor -->">A room link identifies a destination. The server checks admission.</p>'
+            )
             .replace('<!-- table-anchor -->', selected.tableAnchor)
             .replace('<!-- live-example -->', () => readLiveExample());
         lessons.set('/connect/', readLesson(selected, template));
     }
     const deadline = index.match(/^- \[([^\]]+)\]\(\.\/shared-deadline-poll\/README\.md\)/m);
-    const browserListed = /^- \[[^\]]+\]\(\.\/browser-startup-room\/README\.md\)/m.test(index);
     const example = deadline && browserListed && readDeadlineExample();
     if (deadline && example) {
         const template = readFileSync(new URL('./deadline/index.html', import.meta.url), 'utf8')
@@ -73,6 +80,35 @@ export function readGuide(index: string, targets: readonly WebTarget[], tableDir
         lessons.set('/deadline/', readLesson({ capability: deadline[1], path: 'deadline/' }, template));
     }
     return { allApps, lessons, files: toGuideFiles(lessons) };
+}
+
+// Review the Friend flow against a successful Table deployment before changing this digest.
+function readTableLink(directory: URL, targets: readonly WebTarget[]): string {
+    const table = readPublicTable(directory);
+    if (!table || !targets.some(({ app, worker }) => app === 'rallar-table' && worker === tableConfig.worker.name)) {
+        return '';
+    }
+
+    const browser = new URL('../../examples/browser-startup-room/README.md', import.meta.url);
+    const room = new URL('src/table-room.ts', directory);
+    const invitation = new URL('src/read-invitation.ts', directory);
+    const check = new URL('tests/read-invitation.test.ts', directory);
+    if (!existsSync(browser) || !existsSync(room) || !existsSync(invitation) || !existsSync(check)) {
+        return '';
+    }
+    const recipe = readFileSync(browser, 'utf8').replaceAll('\r\n', '\n')
+        .match(/const rotated = await rallar\.rooms\.rotateJoinCode[\s\S]*?\n}\);/)?.[0];
+    const creation = readFileSync(room, 'utf8').replaceAll('\r\n', '\n')
+        .match(/export async function openRoom[\s\S]*?\nfunction readPlayerCount/)?.[0];
+    const admission = readFileSync(invitation, 'utf8').replaceAll('\r\n', '\n')
+        .match(/export function readInvitation\([\s\S]*?\n}/)?.[0];
+    if (!recipe || !creation || !admission) {
+        return '';
+    }
+    const test = readFileSync(check, 'utf8').replaceAll('\r\n', '\n');
+    const reviewed = createHash('sha256').update(creation + admission + test + recipe).digest('hex') ===
+        '11e6aeaf11da600f5c891d0a0d4780ede6c1079c2725e6fee48f02c98144ab58';
+    return reviewed ? '<a href="' + table.href + '">Open Rallar Table</a>' : '';
 }
 
 function toGuideFiles(lessons: ReadonlyMap<string, Lesson>): ReadonlyMap<string, string> {
