@@ -79,12 +79,15 @@ it('recognises the last reachable water beside a pin between grid points', () =>
     const play = new SoloPlay({ ...home, objects: [fish] });
     const view = { mode: 'Become', id: fish.id } as const;
     const map = new Navigation();
-    map.target = { name: 'Pin', x: 11, z: 1.7 };
-    expect(play.swimNear(view, map.target).right).toEqual({ x: 11, z: -10.5 });
+    const pin = { name: 'Pin', x: 11, z: 1.7 };
+    expect(play.swimNear(view, pin).right).toEqual({ x: 11, z: -10.5 });
     const frame = play.advance(0, idleInput, view);
-    expect(map.update(frame, undefined, view)).toBe('Pin · Nearby · Ahead · 12 m');
+    map.target = { ...pin, swamNearby: true };
+    expect(map.update(frame, undefined, view)).toBe('Pin · Arrived nearby · 12 m');
     map.target = { ...map.target, z: 1.8 };
     expect(map.update(frame, undefined, view)).toBe('Pin · Ahead · 12 m');
+    map.target = pin;
+    expect(map.update(frame, undefined, view)).toBe('Pin · Nearby · Ahead · 12 m');
 });
 it.each(['Left', 'Right'] as const)('guides a %s-facing swimmer along its actual forward path', (heading) => {
     const fish = {

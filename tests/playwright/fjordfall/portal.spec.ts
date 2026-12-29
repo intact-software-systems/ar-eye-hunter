@@ -14,7 +14,8 @@ test('connect a creation to a saved island, travel from Play and return', async 
     await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Worlds').click();
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const portal = page.getByLabel('World portal');
@@ -72,12 +73,14 @@ test('connect a creation to a saved island, travel from Play and return', async 
 test('distinguishes portal destinations with matching world names', async ({ page }) => {
     await page.goto('/#studio');
     for (let n = 0; n < 2; n++) {
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Worlds').click();
         await button(page, 'New world').click();
     }
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     const portal = page.getByLabel('World portal');
     await expect(portal.locator('option')).toHaveCount(3);

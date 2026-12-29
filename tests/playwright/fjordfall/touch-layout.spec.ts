@@ -89,7 +89,8 @@ test('large left-handed driving controls work in both orientations', async ({ pa
 
     await leftHanded(page);
     await button(page, 'Close').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();

@@ -11,7 +11,8 @@ import {
 for (const action of ['Move', 'Make another']) {
     test(action + ' from Play leaves the original untouched on Cancel', async ({ page }) => {
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await place(page);
         const before = (await worldFile(page)).world.objects;
         await button(page, 'Close').click();
@@ -28,7 +29,8 @@ for (const action of ['Move', 'Make another']) {
 
 test('changing one copy preserves the original through Undo', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     const [original] = (await worldFile(page)).world.objects;
     for (const name of ['Close', 'Enter world', 'Actions for Creation 1', 'Make another', 'Land', 'Place here']) {
@@ -51,7 +53,7 @@ test('changing one copy preserves the original through Undo', async ({ page }) =
 
 test('Retry saves each placement once after a double tap and preserves the moved drawing offline', async ({ page, context }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place preview']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place preview']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Place here')).toBeEnabled();

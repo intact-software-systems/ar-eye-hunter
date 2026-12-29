@@ -4,7 +4,7 @@ import { button, place, worldFile } from './studio-controls.ts';
 
 test('the workshop identifies the resident’s world while editing and leaves the subject visible', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const world = page.getByText('Fjordfall', { exact: true }).filter({ visible: true });
@@ -60,7 +60,8 @@ test('the workshop identifies the resident’s world while editing and leaves th
 test('applying a workshop edit changes only the selected copy among identical names', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Repeat').click();
     await button(page, 'Scatter').click();
@@ -89,14 +90,14 @@ test('applying a workshop edit changes only the selected copy among identical na
 
 test('same-named worlds keep the current save number in sight for new drawings and resident edits', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Worlds', 'New world', 'Worlds']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Worlds', 'New world', 'Worlds']) {
         await button(page, name).click();
     }
     const saves = page.getByRole('button', { name: /Save \d+ · Fjordfall · 0 objects$/ });
     await expect(saves).toHaveCount(2);
     const current = page.getByRole('button', { name: /^Current world · Save / });
     const number = /Save (\d+) ·/.exec(await current.innerText())![1];
-    for (const name of ['Close', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Close', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
 

@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 
 async function addDrawing(page: Page, surface: 'Swim' | 'Land' | 'Air' | 'Water') {
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     if (surface === 'Swim') {
         await button(page, 'Powers').click();

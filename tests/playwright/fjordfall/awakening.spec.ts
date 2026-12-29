@@ -26,7 +26,7 @@ test('a drawn boot wakes up, greets me and lets me choose its motion immediately
 test('reduced motion keeps a still greeting and the paused swimming preview available', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const hero = page.getByLabel('Living drawing');

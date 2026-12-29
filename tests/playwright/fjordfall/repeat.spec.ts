@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { button, picture, place, worldFile } from './studio-controls.ts';
 test('preview repeated creations, cancel, then place a row in one undo step', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Repeat').click({ timeout: 2400 });
     await button(page, 'Line').click();
@@ -31,7 +32,8 @@ test('preview repeated creations, cancel, then place a row in one undo step', as
 });
 test('paint with a drag, clear, and scatter a fresh set around a tapped point', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Repeat').click({ timeout: 2400 });
     await button(page, 'Paint').click();
@@ -60,7 +62,8 @@ test('paint with a drag, clear, and scatter a fresh set around a tapped point', 
 
 test('paint a trail by tapping, cancel a drag and position copies by keyboard', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Repeat').click();
     await button(page, 'Paint').click();

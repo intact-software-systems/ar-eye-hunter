@@ -18,11 +18,11 @@ async function choose(page: Page, labels: readonly string[]) {
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
-    await choose(page, ['Try the trout', 'Make 3D', 'Bring to life']);
+    await choose(page, ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']);
 });
 
 test('low drive keeps the pedals live and yields to the camera cycle', async ({ page }) => {
-    await choose(page, ['Drive', 'Choose world', 'Fjordfall · 0 objects', 'Start driving', 'Play menu', 'Shots']);
+    await choose(page, ['Drive', 'Copy here', 'Start driving', 'Play menu', 'Shots']);
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(button(page, 'Gentle bank')).toBeDisabled();
     await picture(page, 'drive-options');
@@ -116,8 +116,7 @@ test('shots leave the compact vehicle camera and horn within reach', async ({ pa
         'Keep for later',
         'Bring to life',
         'Fly',
-        'Choose world',
-        'Fjordfall · 0 objects',
+        'Copy here',
         'Take flight'
     ]);
     await expect(button(page, 'Shots')).toBeHidden();

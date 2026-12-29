@@ -11,7 +11,8 @@ test('open Fjordfall and recover a saved drawing without secure-context APIs', a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Highlands');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
 
     await page.reload();

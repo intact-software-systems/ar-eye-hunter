@@ -26,7 +26,7 @@ async function readPlayerCoordinates(page: Page) {
 
 async function launchTrout(page: Page, action: 'Step ashore in new Archipelago' | 'Swim now') {
     await page.goto('/');
-    for (const choice of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', action]) {
+    for (const choice of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', action]) {
         await button(page, choice).click();
     }
     await expect(button(page, action === 'Step ashore in new Archipelago' ? 'Make it hop' : 'Dive')).toBeVisible();
@@ -55,7 +55,8 @@ test('Play from an edited swimmer frames the placed fish and keeps unapplied cha
     for (
         const action of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -149,7 +150,8 @@ test('Resume offers the camera to find a moved trout without taking control', as
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',

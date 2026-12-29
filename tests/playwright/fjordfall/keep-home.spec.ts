@@ -22,7 +22,7 @@ for (
 ) {
     test('Play toolbar Draw waits for Keep here · ' + scenario, async ({ page }) => {
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
             await button(page, name).click();
         }
         await expect(button(page, 'Dive')).toBeVisible();
@@ -86,7 +86,8 @@ test('steer a swimmer, change its home and reopen offline with one resident', as
     for (
         const label of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -133,11 +134,12 @@ test('change a flight home twice, undo the second and keep the first altitude', 
     for (
         const label of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Fly',
-            'Preview here',
+            'Copy here',
             'Keep here · Take flight'
         ]
     ) {

@@ -3,7 +3,7 @@ import { button, picture } from './studio-controls.ts';
 
 test('the sculpture gets a stable way back and a single primary placement action', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
     for (const [width, height, minimum] of [[390, 780, .75], [320, 568, .68], [568, 320, .65], [1366, 768, .75]]) {

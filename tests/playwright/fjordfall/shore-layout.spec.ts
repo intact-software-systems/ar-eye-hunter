@@ -5,7 +5,7 @@ import { button, picture } from './studio-controls.ts';
 
 test('the shore invitation stays clear of the drawing and play controls after a hop', async ({ page }) => {
     await meet(page, 'Pebble');
-    for (const action of ['Close', 'Edit world', 'Worlds', 'New world', 'Try the trout']) {
+    for (const action of ['Close', 'Edit world', 'Worlds', 'New world', 'Ideas', 'Use starter']) {
         await button(page, action).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });

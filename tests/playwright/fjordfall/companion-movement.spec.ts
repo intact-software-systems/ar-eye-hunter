@@ -60,7 +60,8 @@ test('suggest flight for a winged drawing and allow another choice', async ({ pa
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Fly',
@@ -103,7 +104,7 @@ async function visibleSwimmer(bytes: string) {
 
 test('invite a trout into the water beside the island', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
@@ -147,7 +148,8 @@ test('a swimmer waits for water in a dry world', async ({ page }) => {
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Make a friend',
@@ -167,7 +169,7 @@ test('a swimmer waits for water in a dry world', async ({ page }) => {
 
 test('find water previews a new home before meeting and keeps it across visits', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Swim']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Make a friend', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Companion name').fill('Ripple');
@@ -185,7 +187,18 @@ test('find water previews a new home before meeting and keeps it across visits',
         await button(page, name).click();
     }
     await expect(dialog).toContainText('Swimming with you');
-    for (const name of ['Close', 'Edit world', 'Worlds', 'New world', 'Try the trout', 'Enter world', 'My companion']) {
+    for (
+        const name of [
+            'Close',
+            'Edit world',
+            'Worlds',
+            'New world',
+            'Ideas',
+            'Use starter',
+            'Enter world',
+            'My companion'
+        ]
+    ) {
         await button(page, name).click();
     }
     await expect(dialog).toContainText('Waiting for water');
