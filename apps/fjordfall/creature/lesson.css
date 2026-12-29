@@ -1,0 +1,59 @@
+.lesson-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin: 4px 0 9px;
+}
+.lesson-controls button {
+    padding: 0 clamp(6px, 2vw, 15px);
+    min-width: 44px;
+    min-height: 44px;
+}
+.lesson-controls button svg {
+    width: 42px;
+    height: 40px;
+    stroke: #243f47;
+}
+.lesson-controls button:has(svg), .lesson-controls button:nth-child(4) {
+    background: #175f56;
+    color: white;
+}
+.lesson-trace, .lesson-trace svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.lesson-trace {
+    text-align: center;
+}
+.lesson-trace span {
+    position: relative;
+    display: inline-block;
+    margin-top: 3px;
+    background: #fffdf3ed;
+    padding: 5px 11px;
+    color: #17574e;
+    border-radius: 18px;
+}
+.lesson-trace svg {
+    stroke: #19645b;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 4px;
+    fill: none;
+    filter: drop-shadow(0 1px 1px #fffbe6);
+}
+.lesson-trace path {
+    stroke-dasharray: 6 8;
+}
+.lesson-trace circle {
+    fill: #ff956a;
+}
+@media (max-height: 530px) and (orientation: landscape) {
+    .lesson-controls {
+        margin: 0;
+    }
+}
