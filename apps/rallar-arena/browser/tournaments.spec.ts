@@ -55,7 +55,8 @@ test('a published Relic bracket is readable without registration and vanishes on
 test('a separate viewer follows the schedule, play and accepted results of both semifinals and final', async ({ browser, page }) => {
     test.setTimeout(900000);
     await openArena(page);
-    const competitor = () => browser.newPage({ viewport: { width: 1180, height: 720 }, deviceScaleFactor: 0.65 });
+    // Keep the game controls at desktop width with a smaller WebGL buffer for each local player.
+    const competitor = () => browser.newPage({ viewport: { width: 1180, height: 720 }, deviceScaleFactor: 0.35 });
     const players = [
         await competitor(),
         await competitor(),
@@ -78,7 +79,7 @@ test('a separate viewer follows the schedule, play and accepted results of both 
             players[3]
         ], ['final', players[0], players[2]]] as const
     ) {
-        const match = bracket.getByRole('listitem').filter({ hasText: slot });
+        const match = bracket.getByRole('listitem').filter({ hasText: new RegExp('^' + slot + ' ·') });
         await Promise.all([
             startTournamentMatch(host, [winner, opponent], slot),
             expect(match).toContainText('scheduled', { timeout: 30000 })
