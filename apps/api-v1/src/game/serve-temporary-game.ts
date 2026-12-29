@@ -10,6 +10,7 @@ import { readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts'
 import { decodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
+import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { createDefaultRallarServer } from '../composition/create-default-rallar-server.ts';
@@ -102,7 +103,7 @@ function registerGameRoutes<State>(app: Hono, binding: RoomOwnedAppData.Binding,
             if (
                 !isApiJsonObject(input) || !hasExactKeys(input, ['action', 'revision']) ||
                 typeof input.revision !== 'number' || !Number.isSafeInteger(input.revision) || input.revision < 0 ||
-                !requestId || !/^[a-zA-Z0-9_-]{1,128}$/.test(requestId)
+                !isApiMutationRequestId(requestId)
             ) {
                 return context.json({ error: 'Invalid turn' }, 400);
             }

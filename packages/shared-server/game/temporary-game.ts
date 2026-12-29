@@ -33,6 +33,7 @@ import {
 import type { GroupStateRepository } from '../rallar-system/group-state/persistence/group-state-repository.ts';
 import { SESSIONS_NAMESPACE } from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStatePresenceSessionStorageKey } from '../rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
+import { computeSha256CanonicalJson } from '../rallar-system/protocol/compute-sha256-canonical-json.ts';
 import {
     decodeJsonWireValue,
     encodeJsonWireValue,
@@ -117,7 +118,7 @@ export class TemporaryGameService<State> {
             decodeEnvelope: ({ data }) => decodeCommand(data),
             encodeEnvelope: (command) => ({ data: { ...command } }),
             toBinding: (command) => ({
-                contextId: JSON.stringify([game.binding.workspaceId, command.groupId, command.sessionId]),
+                contextId: computeSha256CanonicalJson([game.binding.workspaceId, command.groupId, command.sessionId]),
                 resourceId: command.requestId
             }),
             toLogicalCommand: (command) => ({ ...command, facts: null }),
