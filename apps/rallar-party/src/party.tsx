@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
-import { rallar } from '@shared-web/browser/rallar.ts';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
-import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
 import { publicDescription } from '../public-description.ts';
 import {
@@ -20,11 +18,30 @@ import {
     type TriviaView
 } from '../trivia.ts';
 import { renderPublicTrivia, TriviaRound } from './trivia-round.tsx';
+import { useRoundTimer } from './use-round-timer.ts';
 import './trivia.css';
 
-const court = hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
+const sketchEnabled = import.meta.env.VITE_PARTY_SKETCH === 'true' ||
+    import.meta.env.DEV && import.meta.env.VITE_PARTY_SKETCH === undefined;
+const Sketch = sketchEnabled ? lazy(() => import('./sketch-entry.tsx')) : undefined;
+const drawing = location.pathname === '/sketch';
+const landing = !location.search && !location.hash;
+const court = drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
 
 function Party() {
+    if (drawing) {
+        return Sketch
+            ? (
+                <Suspense fallback={<main role="status">Loading Sketch…</main>}>
+                    <Sketch />
+                </Suspense>
+            )
+            : (
+                <main role="alert">
+                    Sketch is unavailable. <a href="/">Trivia</a>
+                </main>
+            );
+    }
     if (court === null) {
         return <main role="alert">This link is invalid. Reopen Trivia from Game Night.</main>;
     }
@@ -160,27 +177,7 @@ interface QuestionProps {
 }
 
 function Question({ round, phone }: QuestionProps) {
-    const [timer, setTimer] = useState<string | number>('Checking time');
-    useEffect(() => {
-        if (round.reveal) {
-            return;
-        }
-        const controller = new AbortController();
-        const handler = () => setTimer(readTimer(round));
-        void tryRunInIntervals({
-            handler,
-            signal: controller.signal,
-            intervalMsecs: 250,
-            retryIntervalMsecs: 0,
-            maxAttempts: 1
-        })
-            .catch(() => {
-                if (!controller.signal.aborted) {
-                    setTimer('Checking time');
-                }
-            });
-        return () => controller.abort();
-    }, [round.opens, round.closes, !!round.reveal]);
+    const timer = useRoundTimer(round, !!round.reveal);
     return (
         <TriviaRound
             question={round.question}
@@ -201,25 +198,17 @@ function Question({ round, phone }: QuestionProps) {
     );
 }
 
-function readTimer(round: TriviaScreen) {
-    if (!rallar.isConnected()) {
-        return 'Connecting';
-    }
-    const authority = { maxAuthorityOffsetMs: 0 };
-    const close = rallar.compareDeadline(round.closes, authority);
-    if (close === 'at-or-after') {
-        return 'Time up';
-    }
-    if (close !== 'before' || rallar.compareDeadline(round.opens, authority) !== 'at-or-after') {
-        return 'Checking time';
-    }
-    const now = rallar.advanced.middleware().serverTime.readWindow().right;
-    return now && now.latestEpochMs < round.closes
-        ? Math.ceil((round.closes - now.latestEpochMs) / 1000)
-        : 'Checking time';
-}
-
 const root = document.getElementById('root');
 if (root) {
-    createRoot(root).render(<Party />);
+    createRoot(root).render(
+        <>
+            {landing && sketchEnabled && (
+                <nav aria-label="Party games">
+                    <a href="/" aria-current={!drawing ? 'page' : undefined}>Trivia</a>
+                    <a href="/sketch" aria-current={drawing ? 'page' : undefined}>Sketch</a>
+                </nav>
+            )}
+            <Party />
+        </>
+    );
 }

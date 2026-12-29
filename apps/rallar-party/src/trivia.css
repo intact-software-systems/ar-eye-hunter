@@ -131,3 +131,6 @@ input:not([type=radio]) { width: 100%; margin: 0; font: inherit; height: 3rem; p
 .game-entry button:first-child { color: #171328; background: var(--accent); }
 details img { margin: 1rem auto; display: block; background:white; }
 a { color: var(--muted); }
+
+nav[aria-label="Party games"] a { padding: 0.6rem 1.2rem; text-decoration: none; border-radius: 2rem; }
+nav[aria-label="Party games"] [aria-current] { background: #483976; color: white; }
