@@ -24,6 +24,7 @@ import type { RuntimeStateEntry } from '../../runtime-state/runtime-state-reposi
 import type { PlayerConsent, PublicationRecord } from '../game-publication-policy.ts';
 
 export const GAME_PUBLICATIONS_NAMESPACE = 'game:publications';
+export const GAME_PUBLICATION_PAGE_SIZE = 24;
 
 export interface StoredPublication {
     readonly ref: GroupRef;
@@ -35,20 +36,22 @@ export interface StoredPublication {
 export async function readListedGames(
     database: PSqlSql,
     scope: GroupScope,
-    id: string | null
+    selection: { id: string; } | { afterKey: string | null; }
 ): Promise<readonly StoredPublication[]> {
     const prefix = groupStateScopeStorageKey(scope) + ':group=';
+    const id = 'id' in selection ? selection.id : null;
+    const start = 'afterKey' in selection ? selection.afterKey ?? prefix : prefix;
     const rows = await database<RuntimeStateDatabaseRow[]>`
         select store_namespace, store_key, store_value, updated_ts, expire_at_ts, revision
         from runtime_state_store
         where store_namespace = ${GAME_PUBLICATIONS_NAMESPACE}
-          and store_key collate "C" >= ${prefix}
+          and store_key collate "C" > ${start}
           and store_key collate "C" < ${toExclusivePrefixEnd(prefix)}
           and expire_at_ts > now()
           and store_value::jsonb ->> 'id' is not null
           and (${id}::text is null or store_value::jsonb ->> 'id' = ${id}::text)
         order by store_key collate "C"
-        limit 24
+        limit ${GAME_PUBLICATION_PAGE_SIZE}
     `;
     const ids = new Set<string>();
     return rows.map((row) => {
@@ -56,7 +59,8 @@ export async function readListedGames(
         const ref = decodeGroupStateGroupStorageKey(entry.key);
         const record = decodePublicationRecord(ref, entry);
         if (
-            !entry.key.startsWith(prefix) || row.store_namespace !== GAME_PUBLICATIONS_NAMESPACE ||
+            !entry.key.startsWith(prefix) || entry.key <= start ||
+            row.store_namespace !== GAME_PUBLICATIONS_NAMESPACE ||
             !record.id || id && record.id !== id || ids.has(record.id)
         ) {
             throw new TypeError('Invalid game publication index');
