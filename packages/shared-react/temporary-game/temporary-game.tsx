@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { renderSVG } from 'uqr';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
@@ -11,7 +10,8 @@ import {
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
-import { readTemporaryGameLink, readTemporaryGameReturn, toTemporaryGameLink } from './temporary-game-link.ts';
+import { GameInvitations, InvitationPreview } from './game-invitations.tsx';
+import { readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -19,7 +19,6 @@ export interface TemporaryGamePlay<T> {
     readonly view: T;
     readonly send: (action: object) => void;
     readonly pending: boolean;
-    readonly invitation: string | null;
 }
 
 export interface TemporaryGameProps<T> {
@@ -69,11 +68,12 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
                     }}
                 />
             </label>
+            {invitation && <InvitationPreview invitation={invitation} key={link} />}
             <button
                 onClick={() =>
                     invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
             >
-                Join game
+                {invitation?.kind === 'watch' ? 'Watch' : 'Join game'}
             </button>
             {error && <p role="alert">{error}</p>}
         </main>
@@ -90,11 +90,11 @@ function savedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
     return roomRef ? { kind: 'return', roomRef } : undefined;
 }
 
-interface GameSessionProps<T> extends TemporaryGameProps<T> {
+export interface GameSessionProps<T> extends TemporaryGameProps<T> {
     readonly entry: TemporaryGameEntry;
 }
 
-function GameSession<T>(props: GameSessionProps<T>) {
+export function GameSession<T>(props: GameSessionProps<T>) {
     const [seat, setSeat] = useState<TemporaryGameSeat>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -158,9 +158,6 @@ function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>)
             </p>
         );
     }
-    const invitation = seat.invitationSecret
-        ? toTemporaryGameLink(location.href, seat.roomRef, { kind: 'join', secret: seat.invitationSecret })
-        : null;
     return (
         <>
             {state.error && <p role="alert">{state.error}</p>}
@@ -168,28 +165,10 @@ function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>)
             {children({
                 ...state.snapshot,
                 roomRef: seat.roomRef,
-                invitation,
                 pending: state.pending || state.retry,
                 send: (action) => feed.send(action)
             })}
-            {invitation && <GameInvitation invitation={invitation} />}
+            {seat.invitationSecret && <GameInvitations seat={seat} />}
         </>
-    );
-}
-
-function GameInvitation({ invitation }: { readonly invitation: string; }) {
-    return (
-        <details>
-            <summary>Invite players</summary>
-            <img
-                alt="Scan to join the private game"
-                width="220"
-                height="220"
-                src={'data:image/svg+xml,' + encodeURIComponent(renderSVG(invitation))}
-            />
-            <label>
-                Private link <input readOnly value={invitation} onFocus={(event) => event.target.select()} />
-            </label>
-        </details>
     );
 }

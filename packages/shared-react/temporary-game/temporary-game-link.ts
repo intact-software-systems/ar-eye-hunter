@@ -4,7 +4,7 @@ import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts
 
 export interface TemporaryGameLink {
     readonly roomRef: GroupRef;
-    readonly kind: 'join';
+    readonly kind: 'join' | 'watch';
     readonly secret: string;
 }
 
@@ -29,7 +29,7 @@ export function readTemporaryGameLink(link: string, page: string, scope: GroupSc
     const current = new URL(page);
     const fields = new URLSearchParams(url.hash.slice(1));
     const groupId = fields.get('groupId');
-    const kind = 'join';
+    const kind = fields.has('watch') ? 'watch' : 'join';
     const secret = fields.get(kind);
     if (
         url.origin !== current.origin || url.pathname !== current.pathname || fields.size !== 4 ||

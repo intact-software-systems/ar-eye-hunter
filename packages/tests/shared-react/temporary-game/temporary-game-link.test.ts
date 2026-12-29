@@ -25,3 +25,9 @@ it('reopens the saved seat on reload and withholds it during history traversal',
     saved.hash = 'invitation';
     expect(readTemporaryGameReturn(saved, scope, false)).toBeUndefined();
 });
+
+it('separates the read-only screen link from player entry', () => {
+    const link = toTemporaryGameLink(page, roomRef, { kind: 'watch', secret });
+    expect(readTemporaryGameLink(link, page, scope)).toEqual({ roomRef, kind: 'watch', secret });
+    expect(readTemporaryGameLink(link + '&join=' + secret, page, scope)).toBeUndefined();
+});
