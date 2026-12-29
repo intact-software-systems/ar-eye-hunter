@@ -86,8 +86,8 @@
   {
     "paths": ["apps/rallar-platform/browser"],
     "owner": "Rallar Platform",
-    "command": "npm --workspace rallar-platform run test:browser",
-    "reason": "Check built developer pages with scripts disabled and verify static routing in Chromium."
+    "command": "npm --workspace rallar-platform run test:browser && PLATFORM_DEMO=local npm --workspace rallar-platform run test:browser",
+    "reason": "Check static routing without scripts, then run the isolated local controller with a guest API."
   },
   {
     "paths": [

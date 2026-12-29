@@ -10,8 +10,16 @@ export default defineConfig({
         javaScriptEnabled: false,
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
-    webServer: {
-        command: 'npm run build && vite preview --host 127.0.0.1 --port 5385 --strictPort',
-        url: baseURL
-    }
+    webServer: [
+        ...(process.env.PLATFORM_DEMO === 'local'
+            ? [{
+                command: 'bun run --no-env-file --preload ./local-api.ts ../api-v1/src/main.ts',
+                url: 'http://127.0.0.1:18385/api/config'
+            }]
+            : []),
+        {
+            command: 'npm run build && vite preview --host 127.0.0.1 --port 5385 --strictPort',
+            url: baseURL
+        }
+    ]
 });

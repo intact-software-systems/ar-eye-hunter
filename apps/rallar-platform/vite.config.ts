@@ -10,14 +10,31 @@ import { readGuide } from './read-guide.ts';
 const index = readFileSync(new URL('../../examples/README.md', import.meta.url), 'utf8');
 const { lesson, files } = readGuide(index);
 const pages = ['index.html', 'agents/index.html'];
+const demo = Boolean(lesson) && process.env.PLATFORM_DEMO === 'local';
+if (demo) {
+    pages.push('demo/index.html');
+}
 if (lesson) {
     pages.push('connect/index.html');
 }
 
 export default defineConfig({
     appType: 'mpa',
-    resolve: { alias: pageBundleAlias },
-    server: { port: 5385, strictPort: true },
+    resolve: {
+        alias: {
+            ...pageBundleAlias,
+            ...Object.fromEntries(
+                ['shared', 'shared-web', 'shared-graph', 'shared-react'].map(
+                    (name) => ['@' + name, resolve(import.meta.dirname, '../../packages', name)]
+                )
+            )
+        }
+    },
+    server: {
+        port: 5385,
+        strictPort: true,
+        proxy: demo ? { '/api': { target: 'http://127.0.0.1:18385', ws: true } } : undefined
+    },
     build: {
         rolldownOptions: { input: pages.map((page) => resolve(import.meta.dirname, page)) }
     },
@@ -39,7 +56,7 @@ export default defineConfig({
                     '<!-- guide-link -->',
                     lesson ? '<a href="/connect/">Developer guide ↗</a>' : ''
                 ).replace('%HUB_ROOT%', publicRoot('rallar-hub'));
-                return links.replace(
+                return links.replace('<!-- demo -->', demo ? '<a class="action" href="/demo/">Try it</a>' : '').replace(
                     '<!-- task-summary -->',
                     () => lesson?.summary ?? '<p>No published lessons.</p>'
                 )
@@ -54,7 +71,7 @@ export default defineConfig({
         configureServer(server) {
             server.middlewares.use((request, response, next) => {
                 const path = request.url?.split('?')[0] ?? '';
-                if (!lesson && path.startsWith('/connect/')) {
+                if ((!lesson && path.startsWith('/connect/')) || (!demo && path.startsWith('/demo/'))) {
                     response.writeHead(404).end();
                     return;
                 }
