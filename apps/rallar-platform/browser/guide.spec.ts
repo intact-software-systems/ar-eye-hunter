@@ -29,9 +29,39 @@ test('source links resolve locally on a phone and unknown pages return 404', asy
             }
             const target = new URL(link, new URL(route, page.url()));
             expect(target.origin).toBe(new URL(page.url()).origin);
+            if (target.pathname.endsWith('.md')) {
+                continue;
+            }
             await page.goto(target.href);
             await expect(page.locator(target.hash || 'h1')).toHaveCount(1);
         }
     }
     expect((await request.get('/connect/unknown/')).status()).toBe(404);
+});
+
+test('a plain client can find the same public lesson, revision and checks in every format', async ({ request }) => {
+    const root = await request.get('/');
+    expect(await root.text()).toContain('href="/agents/"');
+    const agents = await request.get('/agents/');
+    expect(await agents.text()).toContain('href="/examples.json"');
+    const index = await request.get('/examples.json');
+    expect(index.headers()['content-type']).toContain('application/json');
+    const [lesson] = await index.json();
+    expect(lesson.canonical).toBe('https://rallar-platform.intact-software-systems.workers.dev/connect/');
+    expect(lesson.verify).toBe(lesson.canonical + '#verify');
+    const markdown = await request.get(new URL(lesson.markdown).pathname);
+    expect(markdown.headers()['content-type']).toContain('text/markdown');
+    for (const response of [await request.get('/connect/'), markdown]) {
+        const body = await response.text();
+        for (
+            const fact of [lesson.task, lesson.revision, 'Node 26', 'superseded', 'room-session-live-channel.test.ts']
+        ) {
+            expect(body).toContain(fact);
+        }
+    }
+    expect(await (await request.get('/sitemap.xml')).text()).toContain(lesson.canonical);
+    expect(await (await request.get('/robots.txt')).text()).toContain('sitemap.xml');
+    for (const missing of ['/private.md', '/examples/private.json', '/agents/missing/']) {
+        expect((await request.get(missing)).status()).toBe(404);
+    }
 });

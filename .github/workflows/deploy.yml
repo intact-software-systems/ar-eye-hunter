@@ -60,6 +60,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - app: rallar-platform
+            worker: rallar-platform
           - app: ar-eye-hunter-v1
             worker: ar-eye-hunter
             api_variable: API_BASE_URL
