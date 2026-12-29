@@ -40,3 +40,15 @@ export function readTemporaryGameLink(link: string, page: string, scope: GroupSc
     }
     return { roomRef: { ...scope, groupId }, kind, secret };
 }
+
+/** A reload can reconnect. History traversal must not log a different guest back in. */
+export function readTemporaryGameReturn(
+    page: Pick<Location, 'search' | 'hash'>,
+    scope: GroupScope,
+    fromHistory: boolean
+): GroupRef | undefined {
+    const groupId = new URLSearchParams(page.search).get('game');
+    return !fromHistory && !page.hash && groupId && validateRallarRouteId(groupId).ok
+        ? { ...scope, groupId }
+        : undefined;
+}
