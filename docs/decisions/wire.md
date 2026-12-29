@@ -444,11 +444,13 @@ meter and the two budgets.
   three runs at 52c04e6ce.
   - Found afterwards: in that Town workload the guest soon stood at a wall. With both players walking back and forth, `main` at bd1fcde745
     gives 614 to 640 B a frame (nine runs), so the limit stands 9% above the highest.
-  - The limits stand 6 to 15% above the highest of these runs. They catch a setback and ask for no new saving.
+    On GitHub's machines eighteen runs gave 608 to 662 B, 5% below the limit.
+  - The limits stand 6 to 15% above the highest runs the maintainer saw. They catch a setback and ask for no new saving.
   - A renewal, not a second, because a slower connection renews less often: 100 ms more round trip lowered the figure per second by
     16% and moved the one per renewal by 1% (one run).
 - At one renewal a second the idle limits equal 2.2 and 7.3 KiB/s, looser than RW21 and RW23.
 - Not decided: whether a run over a limit blocks a pull request; until the maintainer answers, the check only reports. Nor the budgets
   of larger rooms, of the 20 s renewal, and of a Town guest before compression (RW5).
-- Code and tests: none yet
+- Code and tests: Town, `packages/shared-test/wire-meter/wire-budgets.ts` and `.github/workflows/wire-budget-observation.yml` (PR 1519);
+  the idle room, none yet
 - Source: the maintainer's answer in the session of the Rallar Wire plan

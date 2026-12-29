@@ -573,8 +573,11 @@ slice's evidence select it.
 1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
    compression (RW5). RW26 sets the others. Also whether a run
    over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
-   check, for the Town row, is draft PR 1519; the idle row follows.
-   - On GitHub's machines nine trial runs gave 619 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
+   check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row follows.
+   - On GitHub's machines eighteen trial runs gave 608 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
+     Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
+   - Ten clean runs means ten runs of the job within the limit on an unchanged limit and workload. A "not measured" run neither counts nor
+     resets, but is reported.
    - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
      12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
    - With PR 1474 a frame falls to about 440 to 470 B (old workload) and 700 B would then miss both renewals announced again and PR 1401
