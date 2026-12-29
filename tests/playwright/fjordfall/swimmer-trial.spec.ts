@@ -14,7 +14,7 @@ test('try a swimmer in water and return to the same unfinished edit', async ({ p
             'Swim now',
             'Return to shore',
             'Edit fish',
-            'Practice'
+            'Test only'
         ]
     ) {
         await button(page, action).click({ timeout: 4500 });

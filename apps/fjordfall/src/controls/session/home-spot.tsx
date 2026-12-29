@@ -62,7 +62,8 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
                 {saved && !issue && !accepted && !away && heightAboveTreetop(world, item) === 0 && (
                     <LiftOff controller={controls.session.hud.controller} />
                 )}
-                {hint} · {saved && away && !accepted && !issue && item.swim ? 'Keep here saves this spot as home' : world.name}
+                {hint} ·{' '}
+                {saved && away && !accepted && !issue && item.swim ? 'Keep here saves this spot as home' : world.name}
             </small>
             {accepted && saved
                 ? (

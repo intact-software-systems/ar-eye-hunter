@@ -159,7 +159,7 @@ export function PlayControls({ studio, reset, input }: PlayControlsProps) {
         return (
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
-                <strong>{trial.label === 'creation' ? 'Practice only' : 'Testing ' + label}</strong>
+                <strong>{trial.label === 'creation' ? 'Test only' : 'Testing ' + label}</strong>
                 {reset && <button onClick={reset}>Restart</button>}
                 {trial.label !== 'Camera' && trial.label !== 'creation' && (
                     <button

@@ -298,7 +298,7 @@
     .studio.workshop > header > nav { grid-row: 4; }
 }
 
-/* WebKit sizes the nav from text alone, letting the name field cover Practice. */
+/* WebKit sizes the nav from text alone, letting the name field cover Test only. */
 @media (min-width: 701px) and (min-height: 561px) {
     .studio.workshop > header > nav:has(.try-draft) { min-width: max-content; }
 }
@@ -468,7 +468,7 @@
     .studio.workshop { --camera-space: max(128px, 8.6rem); }
 }
 @media (orientation: landscape) and (max-height: 440px) and (min-width: 641px) {
-    .studio.workshop > header > nav:has(.try-draft) > button { min-width:44px; padding-inline:4px; }
+    .studio.workshop > header > nav:has(.try-draft) > button[aria-pressed] { flex-basis:44px; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
     .studio.workshop { --camera-space: clamp(156px, 100vw - 392px, 176px); }

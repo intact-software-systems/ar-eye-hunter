@@ -76,12 +76,12 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {workshop && (
                     <button
                         className="try-draft"
-                        aria-label="Practice"
+                        aria-label="Test only"
                         onClick={tryDraft}
                         title="Try without changing the world"
                     >
                         <FlaskConical aria-hidden="true" />
-                        <span>Prac&shy;tice</span>
+                        <span>Test only</span>
                     </button>
                 )}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}

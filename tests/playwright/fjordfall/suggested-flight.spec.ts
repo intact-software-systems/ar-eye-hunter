@@ -87,7 +87,7 @@ test('the flight suggestion leaves editing and preview controls reachable in lan
     for (const [width, height] of [[844, 390], [568, 320], [667, 375], [740, 360], [915, 412], [932, 430]]) {
         await page.setViewportSize({ width, height });
         const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
-        const tools = ['Powers', 'Practice', 'Place in world', 'Bring to life'].map((name) => button(page, name));
+        const tools = ['Powers', 'Test only', 'Place in world', 'Bring to life'].map((name) => button(page, name));
         for (const tool of [flight, ...tools]) {
             await expect(tool).toBeInViewport({ ratio: 1 });
             expect(await tool.evaluate(hasClearTarget), width + ' ' + await tool.innerText()).toBe(true);

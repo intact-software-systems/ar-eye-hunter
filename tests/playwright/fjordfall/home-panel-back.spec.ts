@@ -8,12 +8,12 @@ const home = '/?trial=panels';
 test('browser Back ends a trial at its caller and keeps the next Back available', async ({ page }) => {
     await openPreviousDocument(page);
     await page.goto(home);
-    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Practice']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Test only']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();
     await page.goBack();
-    await expect(button(page, 'Practice')).toBeVisible();
+    await expect(button(page, 'Test only')).toBeVisible();
     await expect(page).toHaveURL(home + '#studio');
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Home screen').click();

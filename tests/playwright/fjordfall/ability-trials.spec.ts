@@ -116,14 +116,14 @@ test('offer only the relevant test and explain missing setup before a trial', as
     for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Abilities', 'Move']) {
         await button(page, name).click();
     }
-    await expect(button(page, 'Practice')).toHaveCount(0, { timeout: 1500 });
+    await expect(button(page, 'Test only')).toHaveCount(0, { timeout: 1500 });
     await expect(button(page, 'Try Move')).toBeDisabled();
     await expect(button(page, 'Keep ability')).toBeDisabled();
     await expect(page.getByRole('alert')).toContainText('Add a point');
     await button(page, 'Add point').click();
     await expect(button(page, 'Try Move')).toBeEnabled();
     await button(page, 'Close settings').click();
-    await expect(button(page, 'Practice')).toBeVisible();
+    await expect(button(page, 'Test only')).toBeVisible();
     await button(page, 'Teleport').click();
     await expect(page.getByRole('alert')).toContainText('Place another creation');
     await expect(button(page, 'Try Teleport')).toBeDisabled();
