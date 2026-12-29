@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const table = 'https://rallar-table.intact-software-systems.workers.dev/';
 const relic = 'https://relic-hunters-v1.intact-software-systems.workers.dev/';
+const eye = 'https://ar-eye-hunter.intact-software-systems.workers.dev/';
 
 test(
     'anonymous discovery stays local, launches only approved roots and restores the filtered link',
@@ -11,7 +12,7 @@ test(
         await page.route('**/*', async (route) => {
             const request = route.request();
             const url = new URL(request.url());
-            if (url.href === table || url.href === relic) {
+            if (url.href === table || url.href === relic || url.href === eye) {
                 expect(request.headers().referer).toBeUndefined();
                 return route.fulfill({ contentType: 'text/html', body: 'Game landing page' });
             }
@@ -38,7 +39,13 @@ test(
         await page.getByRole('button', { name: 'Clear search' }).click();
         await expect(search).toBeFocused();
 
-        for (const [filter, label, href] of [['CHECK', 'Open Table', table], ['relic', 'Open Relic Hunters', relic]]) {
+        for (
+            const [filter, label, href] of [['CHECK', 'Open Table', table], ['relic', 'Open Relic Hunters', relic], [
+                'eye',
+                'Open AR Eye Hunter',
+                eye
+            ]]
+        ) {
             await search.fill(filter);
             await expect(page.getByRole('article')).toHaveCount(1);
             await expect(page).toHaveURL('/?q=' + filter);
@@ -60,13 +67,15 @@ test(
     }
 );
 
-test('a disabled app and failed artwork leave both descriptions and the other action available', async ({ page }) => {
+test('a disabled app and failed artwork leave descriptions and the other action available', async ({ page }) => {
     await page.route(/\.(png|webp)$/, (route) => route.abort());
     await page.goto('http://127.0.0.1:5484/');
     const checkers = page.getByRole('article').filter({ hasText: 'Checkers' });
     await expect(checkers).toContainText('Currently unavailable');
     await expect(checkers).toContainText('crown your kings');
     await expect(checkers.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('article').filter({ hasText: 'AR Eye Hunter' })).toContainText('Currently unavailable');
+    await expect(page.getByRole('region', { name: 'AR Eye Hunter tournaments' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
     await expect(page.locator('img')).toHaveCount(0);
 });

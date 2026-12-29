@@ -19,7 +19,7 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
     const unavailable = unavailableApps.split(',').map((key) => key.trim());
     mkdirSync(directory, { recursive: true });
     const games: PublicGame[] = [];
-    for (const app of readPublicApps()) {
+    for (const app of readPublicApps(['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1'])) {
         const href = unavailable.includes(app.key) ? undefined : app.href;
         if (app.key === 'rallar-table') {
             games.push({
@@ -32,7 +32,7 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
                 artwork: publishArtwork(directory, app.key, checkers.image)
             });
         }
-        else if (app.key === 'relic-hunters-v1') {
+        else if (app.key === 'relic-hunters-v1' || app.key === 'ar-eye-hunter-v1') {
             games.push({
                 gameKey: app.key,
                 title: app.name,
@@ -40,7 +40,9 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
                 app: app.name,
                 action: 'Open ' + app.name,
                 href,
-                artwork: publishArtwork(directory, app.key, relicHunters.image)
+                artwork: app.key === 'relic-hunters-v1'
+                    ? publishArtwork(directory, app.key, relicHunters.image)
+                    : undefined
             });
         }
     }

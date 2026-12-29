@@ -8,27 +8,54 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { configureAuthSessionStorage } from '@shared/api/auth.ts';
+
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 
+import type { TournamentSource } from './tournaments.tsx';
 import './arena.css';
 
 declare const __GAMES__: readonly PublicGame[];
 
-declare const __RELIC_SOURCE__: string;
-const Tournaments = __RELIC_SOURCE__ === 'off' ? null : lazy(() => import('./tournaments.tsx'));
-const relic = __GAMES__.find((game) => game.gameKey === 'relic-hunters-v1');
+declare const __RELIC_SOURCE__: TournamentSource['mode'];
+declare const __EYE_SOURCE__: TournamentSource['mode'];
+
+const sources: TournamentSource[] = [];
+for (const { gameKey, href, title } of __GAMES__) {
+    if (href && (gameKey === 'ar-eye-hunter-v1' || gameKey === 'relic-hunters-v1')) {
+        const mode = gameKey === 'ar-eye-hunter-v1' ? __EYE_SOURCE__ : __RELIC_SOURCE__;
+        const local = gameKey === 'ar-eye-hunter-v1' ? 'http://127.0.0.1:5186' : 'http://127.0.0.1:5175';
+        sources.push({ gameKey, title, destination: mode === 'local' ? local : href, mode });
+    }
+}
+
+const parameters = new URLSearchParams(location.search);
+const selected = sources.find((source) => source.mode !== 'off' && source.gameKey === parameters.get('source'));
+// Configure storage before the document's single browser client can read a session.
+if (selected) {
+    configureAuthSessionStorage(selected.gameKey === 'ar-eye-hunter-v1' ? 'session' : 'local');
+}
+const Tournaments = __RELIC_SOURCE__ === 'off' && __EYE_SOURCE__ === 'off'
+    ? null
+    : lazy(() => import('./tournaments.tsx'));
 
 function Arena() {
     const search = useRef<HTMLInputElement>(null);
-    const [show, setShow] = useState(false);
-    const [query, setQuery] = useState(() => new URLSearchParams(location.search).get('q') ?? '');
+    const [query, setQuery] = useState(() => parameters.get('q') ?? '');
     const filter = query.trim().toLowerCase();
     const games = __GAMES__.filter((game) =>
         [game.title, game.app].some((name) => name.toLowerCase().includes(filter))
     );
 
     function changeSearch(value: string) {
-        history.replaceState(null, '', location.pathname + (value ? '?' + new URLSearchParams({ q: value }) : ''));
+        const next = new URLSearchParams();
+        if (value) {
+            next.set('q', value);
+        }
+        if (selected) {
+            next.set('source', selected.gameKey);
+        }
+        history.replaceState(null, '', location.pathname + (next.size ? '?' + next : ''));
         setQuery(value);
     }
 
@@ -59,23 +86,40 @@ function Arena() {
                     </div>
                 )}
             </section>
-            {relic?.href && (
-                <section className="tournaments" aria-label="Relic Hunters tournaments">
-                    <h2>Relic Hunters tournaments</h2>
-                    <p>
-                        Published brackets are visible to signed-in players in Relic Hunters. Registration happens in
-                        the game.
-                    </p>
-                    {!Tournaments ? <a href={relic.href}>See tournaments in Relic Hunters ↗</a> : show
-                        ? (
-                            <Suspense fallback={<p role="status">Opening tournaments…</p>}>
-                                <Tournaments destination={relic.href} />
-                            </Suspense>
-                        )
-                        : <button type="button" onClick={() => setShow(true)}>Browse tournaments</button>}
-                </section>
-            )}
+            {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
         </main>
+    );
+}
+
+interface TournamentSectionProps {
+    readonly source: TournamentSource;
+    readonly query: string;
+}
+
+function TournamentSection({ source, query }: TournamentSectionProps) {
+    const { title, gameKey, mode, destination } = source;
+    return (
+        <section className="tournaments" id={gameKey} aria-label={title + ' tournaments'}>
+            <h2>{title} tournaments</h2>
+            <p>
+                Published brackets are visible to signed-in players in the default {title}{' '}
+                workspace. Registration happens in the game.
+            </p>
+            {!Tournaments || mode === 'off'
+                ? <a href={destination}>See tournaments in {title} ↗</a>
+                : source === selected
+                ? (
+                    <Suspense fallback={<p role="status">Opening tournaments…</p>}>
+                        <Tournaments {...source} />
+                    </Suspense>
+                )
+                : (
+                    <form method="get" action={'/#' + gameKey}>
+                        {query && <input type="hidden" name="q" value={query} />}
+                        <button type="submit" name="source" value={gameKey}>Browse tournaments</button>
+                    </form>
+                )}
+        </section>
     );
 }
 

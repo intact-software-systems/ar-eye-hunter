@@ -5,21 +5,81 @@ import { RallarTournamentCatalog } from '@shared-web/browser/tournaments/rallar-
 import { toTournamentLink } from '@shared-web/browser/tournaments/tournament-link.ts';
 import type { TournamentCatalogEntry } from '@shared/api/tournaments/tournament-catalog.ts';
 
+import { ARENA_TOURNAMENT_SCOPE } from '../../../packages/ar-eye-hunter/arena-tournament-stream.ts';
 import { toRelicRoomGroupRef } from '../../../packages/relic-hunters/src/protocol.ts';
 
-declare const __RELIC_SOURCE__: 'local' | 'hosted';
-const localGame = 'http://127.0.0.1:5175';
 const { applicationId, workspaceId } = toRelicRoomGroupRef('scope');
-const scope = { applicationId, workspaceId };
+const relicScope = { applicationId, workspaceId };
 const start = { connect: true, refreshRooms: false, refreshPeople: false };
 const clock = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-interface TournamentsProps {
+export interface TournamentSource {
+    readonly gameKey: 'ar-eye-hunter-v1' | 'relic-hunters-v1';
+    readonly title: string;
+    readonly mode: 'local' | 'hosted' | 'off';
     readonly destination: string;
 }
 
-export default function Tournaments(props: TournamentsProps) {
-    const destination = __RELIC_SOURCE__ === 'local' ? localGame : props.destination;
+interface TournamentView {
+    readonly owner: RallarTournamentCatalog;
+    readonly state: RallarTournamentCatalog.State;
+    readonly pending: boolean;
+    readonly error: string;
+    readonly setPending: (pending: boolean) => void;
+    readonly setError: (error: string) => void;
+}
+
+export default function Tournaments(source: TournamentSource) {
+    const { title, destination } = source;
+    const view = useTournamentView(source);
+    const { owner, state, pending, error } = view;
+    const ready = !pending && !error && !state.paused && !state.stale && state.status === 'ready' &&
+        state.view === 'showcase';
+    return (
+        <>
+            {error && <p role="alert">{error}</p>}
+            {(pending || state.status === 'loading') && <p role="status">Opening tournaments…</p>}
+            {state.status === 'signed-out' && !pending && <SignIn title={title} view={view} />}
+            {state.status !== 'signed-out' && (
+                <div className="account">
+                    <button type="button" disabled={pending} onClick={() => void changeAccountView(view, 'sign-out')}>
+                        Sign out
+                    </button>
+                    <button
+                        type="button"
+                        disabled={pending || state.paused}
+                        onClick={() => void changeAccountView(view, 'refresh')}
+                    >
+                        Refresh tournaments
+                    </button>
+                </div>
+            )}
+            {state.paused && <p role="status">Return online to check the bracket.</p>}
+            {state.error && <p role="alert">Can’t verify the published tournaments.</p>}
+            {ready &&
+                state.entries.map((entry) => {
+                    const href = toTournamentLink(destination, entry.ref);
+                    return <Bracket key={href} entry={entry} href={href} title={title} />;
+                })}
+            {ready && !state.entries.length && <p>No published tournaments on this page.</p>}
+            {ready && state.nextCursor && (
+                <button type="button" onClick={() => void owner.loadMore()}>
+                    Load more
+                </button>
+            )}
+            {!ready && <a href={destination}>See tournaments in {title} ↗</a>}
+        </>
+    );
+}
+
+function useTournamentView(source: TournamentSource): TournamentView {
+    const { destination, gameKey, mode } = source;
+    const local = mode === 'local';
+    const eye = gameKey === 'ar-eye-hunter-v1';
+    const scope = eye ? ARENA_TOURNAMENT_SCOPE : relicScope;
+    const apiBaseUrl = eye
+        ? (local ? 'http://127.0.0.1:8080' : 'https://ar-eye.rallar.intactss.com')
+        : (local ? destination : 'https://relic.rallar.intactss.com');
     const [owner] = useState(() =>
         RallarTournamentCatalog.createBrowser(rallar, { scope, limit: 12, timeoutMs: 10000 })
     );
@@ -33,9 +93,7 @@ export default function Tournaments(props: TournamentsProps) {
             await owner.changeView('showcase');
             await rallar.setup({
                 ...scope,
-                apiBaseUrl: __RELIC_SOURCE__ === 'local'
-                    ? localGame
-                    : 'https://relic.rallar.intactss.com',
+                apiBaseUrl,
                 start: { ...start, signal: controller.signal }
             });
             controller.signal.throwIfAborted();
@@ -47,104 +105,74 @@ export default function Tournaments(props: TournamentsProps) {
             unsubscribe();
             owner.stop();
         };
-    }, [owner]);
+    }, [owner, scope, apiBaseUrl]);
 
-    async function authenticate(event: FormEvent<HTMLFormElement>) {
+    return { owner, state, pending, error, setPending, setError };
+}
+
+interface SignInProps {
+    readonly title: string;
+    readonly view: TournamentView;
+}
+
+function SignIn({ title, view }: SignInProps) {
+    function authenticate(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setPending(true);
-        setError('');
-        try {
-            await rallar.auth.login({
-                username: String(form.get('username')).trim(),
-                password: String(form.get('password'))
-            });
-            await rallar.start(start);
-            await owner.start();
-        }
-        catch {
-            setError('Could not open the catalogue. Check your account and connection.');
-        }
-        finally {
-            setPending(false);
-        }
+        void changeAccountView(view, new FormData(event.currentTarget));
     }
-
-    async function refresh() {
-        setPending(true);
-        setError('');
-        try {
-            await owner.refresh();
-        }
-        catch {
-            setError('Could not refresh the catalogue.');
-        }
-        finally {
-            setPending(false);
-        }
-    }
-
-    async function signOut() {
-        setPending(true);
-        setError('');
-        try {
-            await rallar.auth.logout();
-        }
-        catch {
-            setError('Could not sign out. Try again.');
-        }
-        finally {
-            setPending(false);
-        }
-    }
-
-    const ready = !pending && !error && !state.paused && !state.stale && state.status === 'ready' &&
-        state.view === 'showcase';
     return (
-        <>
-            {error && <p role="alert">{error}</p>}
-            {(pending || state.status === 'loading') && <p role="status">Opening tournaments…</p>}
-            {state.status === 'signed-out' && !pending && (
-                <form onSubmit={authenticate}>
-                    <label>
-                        Username<input name="username" autoComplete="username" required />
-                    </label>
-                    <label>
-                        Password<input type="password" name="password" autoComplete="current-password" required />
-                    </label>
-                    <button type="submit">Sign in to Relic Hunters</button>
-                </form>
-            )}
-            {state.status !== 'signed-out' && (
-                <div className="account">
-                    <button type="button" disabled={pending} onClick={() => void signOut()}>Sign out</button>
-                    <button type="button" disabled={pending || state.paused} onClick={() => void refresh()}>
-                        Refresh tournaments
-                    </button>
-                </div>
-            )}
-            {state.paused && <p role="status">Return online to check the bracket.</p>}
-            {state.error && <p role="alert">Can’t verify the published tournaments.</p>}
-            {ready &&
-                state.entries.map((entry) => (
-                    <Bracket key={entry.ref.tournamentId} entry={entry} destination={destination} />
-                ))}
-            {ready && !state.entries.length && <p>No published tournaments on this page.</p>}
-            {ready && state.nextCursor && (
-                <button type="button" onClick={() => void owner.loadMore()}>
-                    Load more
-                </button>
-            )}
-            {!ready && <a href={destination}>See tournaments in Relic Hunters ↗</a>}
-        </>
+        <form onSubmit={authenticate}>
+            <label>
+                Username<input name="username" autoComplete="username" required />
+            </label>
+            <label>
+                Password<input type="password" name="password" autoComplete="current-password" required />
+            </label>
+            <button type="submit">Sign in to {title}</button>
+        </form>
     );
 }
 
-interface BracketProps extends TournamentsProps {
+async function changeAccountView(view: TournamentView, action: FormData | 'refresh' | 'sign-out') {
+    view.setPending(true);
+    view.setError('');
+    try {
+        if (action === 'sign-out') {
+            await rallar.auth.logout();
+        }
+        else if (action === 'refresh') {
+            await view.owner.refresh();
+        }
+        else {
+            await rallar.auth.login({
+                username: String(action.get('username')).trim(),
+                password: String(action.get('password'))
+            });
+            await rallar.start(start);
+            await view.owner.start();
+        }
+    }
+    catch {
+        view.setError(
+            action === 'sign-out'
+                ? 'Could not sign out. Try again.'
+                : action === 'refresh'
+                ? 'Could not refresh the catalogue.'
+                : 'Could not open the catalogue. Check your account and connection.'
+        );
+    }
+    finally {
+        view.setPending(false);
+    }
+}
+
+interface BracketProps {
+    readonly title: string;
+    readonly href: string;
     readonly entry: TournamentCatalogEntry;
 }
 
-function Bracket({ entry, destination }: BracketProps) {
+function Bracket({ entry, title, href }: BracketProps) {
     const live = entry.matches?.some((match) => match.status === 'playing');
     return (
         <article aria-label={entry.title}>
@@ -160,9 +188,10 @@ function Bracket({ entry, destination }: BracketProps) {
                     </li>
                 ))}
             </ol>
-            {live && <p>Preview the bracket first. Relic Hunters checks spectator access when you choose a match.</p>}
-            <a href={toTournamentLink(destination, entry.ref)}>
-                {live ? 'Preview live bracket in Relic Hunters ↗' : 'View in Relic Hunters ↗'}
+            {live && <p>Preview the bracket first. {title} controls match admission.</p>}
+            <a href={href}>
+                {live ? 'Preview live bracket in ' : 'View in '}
+                {title} ↗
             </a>
         </article>
     );

@@ -15,6 +15,13 @@ export default defineConfig({
         __RELIC_SOURCE__: JSON.stringify(
             local ? 'local' : process.env.ARENA_RELIC_TOURNAMENTS === 'true' ? 'hosted' : 'off'
         ),
+        __EYE_SOURCE__: JSON.stringify(
+            process.env.ARENA_LOCAL_EYE === 'true'
+                ? 'local'
+                : process.env.ARENA_EYE_TOURNAMENTS === 'true'
+                ? 'hosted'
+                : 'off'
+        ),
         __GAMES__: JSON.stringify(readPublicGames(publicDir, unavailable))
     },
     plugins: [react()],
