@@ -5,6 +5,7 @@ import type { PendingDisplay } from '@shared/api/room-events/pending-display.ts'
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
+import { activityNames, isNightCourt } from '../night-activities.ts';
 import type { NightDisplay, NightTile } from '../server/night-display.ts';
 import { requestDisplay } from './request-display.ts';
 
@@ -75,7 +76,7 @@ export function Television() {
             {screen?.status === 'live' &&
                 screen.tiles.map((tile, index) => (
                     <article key={index + ':' + tile.round} className="night-court">
-                        <h2>{tile.activity === 'checkers' ? 'Checkers' : 'Hearts'}</h2>
+                        <h2>{activityNames[tile.activity]}</h2>
                         <p>Round {tile.round}</p>
                         <p>
                             {tile.finished ? 'Result confirmed' : tile.seats + ' of ' + tile.capacity + ' seats taken'}
@@ -100,7 +101,8 @@ function toScreen(response: ApiJsonValue): Screen {
 }
 
 function isTile(value: unknown): value is NightTile {
-    return isApiJsonObject(value) && (value.activity === 'checkers' || value.activity === 'hearts') &&
+    return isApiJsonObject(value) && typeof value.activity === 'string' && typeof value.capacity === 'number' &&
+        isNightCourt(value.activity, value.capacity) &&
         typeof value.finished === 'boolean' && typeof value.round === 'number' &&
-        typeof value.seats === 'number' && typeof value.capacity === 'number';
+        typeof value.seats === 'number';
 }

@@ -35,3 +35,26 @@ For a checkout that also contains Cards, run
 This exercise uses ports 5481, 5281 and 5381 with one test API on 18381.
 The Cards fixture starts near the scoring threshold so one complete deal
 can finish a match. The fixture is confined to this exercise.
+
+## Bring all six players to Trivia
+
+For a checkout containing both Cards and Party, run the mixed exercise with
+both games enabled. This adds Party on port 5581.
+
+```sh
+VITE_GAME_NIGHT_HEARTS=true VITE_GAME_NIGHT_TRIVIA=true npm run test:mixed -w rallar-game-night
+```
+
+The host requests three courts when creating an evening. The API must
+allow three courts and six guests, with a six-seat Trivia destination
+that requires a full court (`requireFullCourt: true`). Neither flag changes
+an existing evening. After collecting and releasing the two smaller
+games, have each person choose **Play Trivia** and **Take seat**. An
+outstanding offer still needs a claim. After a decline or expiry, that
+guest can choose Trivia again. **Open Trivia** becomes available when
+all six have claimed the same round. The paired TV stays in Game Night
+and shows only court occupancy, round and result status.
+
+For an evening with Checkers and Hearts only, set
+`VITE_GAME_NIGHT_PARTY_URL` to the standalone Party origin to offer
+a separate game without passing any lobby credentials or points.

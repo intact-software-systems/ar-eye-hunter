@@ -13,6 +13,8 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { courtCapacities } from '../night-activities.ts';
+
 export interface Evening {
     readonly lobby: GroupRef;
     readonly displayName: string;
@@ -83,12 +85,18 @@ export async function enterEvening(
         return admission && openLobby(admission, signal);
     }
     const creation = new TemporaryRoomCreation(scope);
-    const mixed = import.meta.env.VITE_GAME_NIGHT_HEARTS === 'true';
+    const courtActivities: (keyof typeof courtCapacities)[] = ['checkers'];
+    if (import.meta.env.VITE_GAME_NIGHT_HEARTS === 'true') {
+        courtActivities.push('hearts');
+        if (import.meta.env.VITE_GAME_NIGHT_TRIVIA === 'true') {
+            courtActivities.push('trivia');
+        }
+    }
     const { room: lobby, invitationSecret, access } = await creation.startEvent({
         displayName: 'Game Night',
         capacity: 6,
-        courtActivities: mixed ? ['checkers', 'hearts'] : ['checkers'],
-        courtCapacities: mixed ? [2, 4] : [2]
+        courtActivities,
+        courtCapacities: courtActivities.map((activity) => courtCapacities[activity])
     }, signal);
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);

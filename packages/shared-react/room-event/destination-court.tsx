@@ -12,6 +12,11 @@ interface DestinationCourtProps extends EventActions {
 }
 
 const destinations = {
+    trivia: {
+        name: 'Trivia',
+        app: 'Party',
+        description: 'All six players must take their seats before opening Trivia in Party.'
+    },
     hearts: { name: 'Hearts', app: 'Cards', description: 'Four players. Each player opens their own hand in Cards.' },
     checkers: {
         name: 'Checkers',
@@ -23,7 +28,7 @@ const destinations = {
 export function DestinationCourt(props: DestinationCourtProps) {
     const { view, index } = props;
     const { activity, capacity, availableSeats, accepted } = view.courts[index];
-    if (activity !== 'hearts' && activity !== 'checkers') {
+    if (activity !== 'hearts' && activity !== 'checkers' && !(activity === 'trivia' && capacity === 6)) {
         return <p>Unsupported game</p>;
     }
     const { name, app, description } = destinations[activity];
@@ -46,7 +51,10 @@ interface CourtActionProps extends DestinationCourtProps {
 
 function useDestination({ event, view, index, disabled, app }: CourtActionProps) {
     const { groupId, occurrence } = view.courts[index];
-    const offer = view.offer?.groupId === groupId && view.offer.deadline === null ? view.offer : null;
+    const offer =
+        view.offer?.groupId === groupId && view.offer.occurrence === occurrence && view.offer.deadline === null
+            ? view.offer
+            : null;
     const [pending, setPending] = useState<AbortController>();
     const [message, setMessage] = useState('');
     useEffect(() => () => pending?.abort(), [pending]);
@@ -91,7 +99,8 @@ function useDestination({ event, view, index, disabled, app }: CourtActionProps)
 function CourtActions(props: CourtActionProps) {
     const { view, index, name, act } = props;
     const { blocked, message, offer, request } = useDestination(props);
-    const { groupId, occurrence, capacity, availableSeats, accepted } = view.courts[index];
+    const { groupId, occurrence, capacity, availableSeats, accepted, activity, allClaimed } = view.courts[index];
+    const waiting = activity === 'trivia' && !allClaimed;
     const [confirm, setConfirm] = useState(false);
     function release() {
         act('releasing ' + name, {
@@ -105,11 +114,15 @@ function CourtActions(props: CourtActionProps) {
     return (
         <div className="night-actions">
             {offer && !accepted && (
-                <button className="primary" disabled={blocked} onClick={() => request('launch')}>
+                <button
+                    className="primary"
+                    disabled={blocked || waiting}
+                    onClick={() => request('launch')}
+                >
                     Open {name}
                 </button>
             )}
-            {!accepted && (view.isOrganizer || offer) && availableSeats === 0 && (
+            {!accepted && !waiting && (view.isOrganizer || offer) && availableSeats === 0 && (
                 <button
                     disabled={blocked}
                     onClick={() => request('collect')}

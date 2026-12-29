@@ -21,6 +21,7 @@ it('rechecks organizer access on each private read and publishes only current al
     };
     const court = { groupId: 'board', activity: 'checkers', occurrence: 1, capacity: 2, availableSeats: 0 };
     const cards = { groupId: 'cards', activity: 'hearts', occurrence: 1, capacity: 4, availableSeats: 1 };
+    const trivia = { groupId: 'party', activity: 'trivia', occurrence: 1, capacity: 6, availableSeats: 1 };
     const privateCourt = { ...court, groupId: 'hidden', activity: 'other' };
     const lobby = { applicationId: 'rallar-game-night', workspaceId: 'default', groupId: 'lobby' };
     let event = {
@@ -30,7 +31,7 @@ it('rechecks organizer access on each private read and publishes only current al
         revision: 2,
         closesAt: Date.now() + 60_000,
         closed: false,
-        courts: [{ ...court, accepted: true }, cards, privateCourt],
+        courts: [{ ...court, accepted: true }, cards, trivia, { ...trivia, groupId: 'small', capacity: 4 }, privateCourt],
         eveningPoints: 1,
         queue: null,
         proposals: [],
@@ -63,6 +64,12 @@ it('rechecks organizer access on each private read and publishes only current al
             round: 1,
             seats: 3,
             capacity: 4,
+            finished: false
+        }, {
+            activity: 'trivia',
+            round: 1,
+            seats: 5,
+            capacity: 6,
             finished: false
         }]
     });

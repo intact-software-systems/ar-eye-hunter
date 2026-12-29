@@ -3,17 +3,16 @@ import { createRoot } from 'react-dom/client';
 
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
-import { SeatControls } from '@shared-react/room-event/seat-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import { GameInvitation, InvitationPreview } from '@shared-react/temporary-game/game-invitations.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
+import { EveningSeating } from './evening-seating.tsx';
 import { enterEvening, readEntry, startEvening, type Entry, type Evening } from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
 import { Television } from './television.tsx';
-
-const activityNames = { checkers: 'Checkers', hearts: 'Hearts' };
 
 function GameNight({ entry }: { readonly entry: Entry; }) {
     const [controller] = useState(() => new AbortController());
@@ -144,25 +143,10 @@ function Lobby(visit: Evening) {
             </p>
             <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
-            {view.queuePosition && <p>Queue position · {view.queuePosition}</p>}
-            {view.eveningStanding && (
-                <p>
-                    Your rank · {view.eveningStanding.rank} of {view.eveningStanding.participants}
-                    {view.eveningStanding.tied && ' (tied)'}
-                </p>
-            )}
-            {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
+            <EveningProgress view={view} />
             {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
             {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
-            <SeatControls
-                {...actions}
-                view={view}
-                event={event}
-                activityNames={activityNames}
-                fallback="Game"
-                playing
-                takeSeat={takeSeat}
-            />
+            <EveningSeating {...actions} view={view} event={event} takeSeat={takeSeat} />
             {view.courts.map(({ groupId, occurrence }, index) => (
                 <DestinationCourt
                     key={groupId + ':' + occurrence}
@@ -178,6 +162,21 @@ function Lobby(visit: Evening) {
                     <PairTelevision lobbyId={lobby.groupId} />
                 </OrganizerControls>
             )}
+        </>
+    );
+}
+
+function EveningProgress({ view }: { readonly view: RoomEvent.View; }) {
+    return (
+        <>
+            {view.queuePosition && <p>Queue position · {view.queuePosition}</p>}
+            {view.eveningStanding && (
+                <p>
+                    Your rank · {view.eveningStanding.rank} of {view.eveningStanding.participants}
+                    {view.eveningStanding.tied && ' (tied)'}
+                </p>
+            )}
+            {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
         </>
     );
 }

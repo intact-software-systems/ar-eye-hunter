@@ -8,8 +8,10 @@ import { decodeRoomEventView } from '../../../packages/shared/api/room-events/de
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 
+import { isNightCourt, type activityNames } from '../night-activities.ts';
+
 export interface NightTile {
-    readonly activity: 'checkers' | 'hearts';
+    readonly activity: keyof typeof activityNames;
     readonly round: number;
     readonly seats: number;
     readonly capacity: number;
@@ -37,7 +39,7 @@ export function createNightDisplay(target: string) {
 function toNightDisplay(event: RoomEvent.View): NightDisplay | undefined {
     const tiles: NightTile[] = [];
     for (const { activity, occurrence, capacity, availableSeats, accepted } of event.courts) {
-        if ((activity === 'checkers' && capacity === 2) || (activity === 'hearts' && capacity === 4)) {
+        if (isNightCourt(activity, capacity)) {
             tiles.push({
                 activity,
                 round: occurrence,
