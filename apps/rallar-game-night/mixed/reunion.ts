@@ -31,7 +31,11 @@ export async function seatFriends(players: readonly Page[], tv: Page) {
         if (index === 5) {
             await expect(start(first)).toBeDisabled();
         }
-        await open(player).click();
+        const [redemption] = await Promise.all([
+            player.waitForResponse('**/event/launch/redeem'),
+            open(player).click()
+        ]);
+        expect(redemption.status()).toBe(200);
         await expect(player.getByText('Game Night · All six players must join')).toBeVisible();
         expect(new URL(player.url()).origin).toBe(origin);
         expect(new URL(player.url()).hash === '').toBe(true);
