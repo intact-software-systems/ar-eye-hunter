@@ -455,3 +455,17 @@ test('a stroke crossing the belly retains its original drawing plane', async ({ 
         expect(point.z).toBeCloseTo(line.points[0].z, 5);
     }
 });
+
+test('new paper can clear a crossing or a body and undo brings it back', async ({ page }) => {
+    await page.goto(studio);
+    const fresh = page.getByRole('button', { name: 'New paper' });
+    await stroke(page, [[-.15, -.15], [.15, .15], [-.15, .15], [.15, -.15], [-.15, -.15]]);
+    await expect(fresh).toBeVisible({ timeout: 2000 });
+    await fresh.click();
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+    await stroke(page, pear);
+    await fresh.click();
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Fullness' })).toBeVisible();
+});

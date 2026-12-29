@@ -24,6 +24,7 @@ interface OpenSketchbook {
 }
 
 interface Page {
+    readonly editingOutline: boolean;
     readonly drawing: Creature;
     readonly finish: Creature | undefined;
 }
@@ -38,9 +39,14 @@ export const drawingLimits = { raw: 2048, parts: 48, points: 1024, coordinate: 1
 
 const pageLimit = 40;
 
+function blankPaper(): Creature {
+    return { raw: [], outline: [], colour: '#ef795d', fullness: 1, parts: [] };
+}
+
 export class Sketchbook {
     private pages: Page[] = [{
-        drawing: { raw: [], outline: [], colour: '#ef795d', fullness: 1, parts: [] },
+        drawing: blankPaper(),
+        editingOutline: false,
         finish: undefined
     }];
     private cursor = 0;
@@ -58,11 +64,15 @@ export class Sketchbook {
         return this.pages[this.cursor].finish !== undefined;
     }
     get original() {
-        return this.hasFinish && !this.current.outline.length;
+        return this.pages[this.cursor].editingOutline;
+    }
+
+    newPaper() {
+        this.commit(blankPaper());
     }
 
     commit(next: Creature) {
-        this.append({ drawing: next, finish: this.pages[this.cursor].finish });
+        this.append({ editingOutline: false, drawing: next, finish: this.pages[this.cursor].finish });
     }
 
     undo() {
@@ -80,14 +90,14 @@ export class Sketchbook {
     restoreOriginal() {
         if (this.current.outline.length) {
             const drawing = { ...this.current, outline: [], parts: [], fullness: 1 };
-            this.append({ drawing, finish: this.pages[this.cursor].finish ?? this.current });
+            this.append({ editingOutline: true, drawing, finish: this.pages[this.cursor].finish ?? this.current });
         }
     }
 
     restoreFinish() {
         const finish = this.pages[this.cursor].finish;
         if (finish) {
-            this.append({ drawing: finish, finish: undefined });
+            this.append({ editingOutline: false, drawing: finish, finish: undefined });
         }
     }
 
@@ -125,7 +135,7 @@ function isSketchbookRecord(value: unknown): value is SketchbookRecord {
         return false;
     }
     for (const page of value.pages) {
-        if (!isApiJsonObject(page) || !isCreature(page.drawing)) {
+        if (!isApiJsonObject(page) || typeof page.editingOutline !== 'boolean' || !isCreature(page.drawing)) {
             return false;
         }
         if (page.finish !== undefined && (!isCreature(page.finish) || !page.finish.outline.length)) {

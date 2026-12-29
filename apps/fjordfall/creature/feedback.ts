@@ -102,8 +102,10 @@ export function display(view: Display) {
     document.querySelector('canvas')!.style.visibility = compare ? 'hidden' : 'visible';
     button('undo').disabled = !view.book.canUndo || compare;
     button('redo').disabled = !view.book.canRedo || compare;
-    button('original').hidden = !body || compare || view.guided || view.suggesting || view.book.hasFinish;
-    button('restore').hidden = !view.book.hasFinish || view.guided || view.suggesting;
+    const editing = !compare && !view.guided && !view.suggesting;
+    button('fresh').hidden = !editing || !current.raw.length;
+    button('original').hidden = !body || !editing || view.book.hasFinish;
+    button('restore').hidden = !view.book.hasFinish || !editing;
     button('dot').hidden = !view.dot || compare;
     button('turn').setAttribute('aria-pressed', String(view.turning));
 

@@ -314,9 +314,17 @@ footer {
         font-size: 12px;
     }
 }
-@media (max-width: 440px) {
+@media (max-width: 490px) {
     header:has(#original:not([hidden]), #restore:not([hidden])) .brand div {
         display: none;
+    }
+}
+@media (max-width: 365px) {
+    header:has(#original:not([hidden]), #restore:not([hidden])) .brand {
+        display: none;
+    }
+    header {
+        justify-content: space-between;
     }
 }
 @media (max-height: 530px) and (orientation: landscape) {

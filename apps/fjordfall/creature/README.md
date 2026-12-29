@@ -21,7 +21,7 @@ Wait for **Ready offline**, disconnect and start drawing. **Saved** means the la
 2. Pull the round handle up to puff out the body. Pick another colour and draw from the body into space. Drag the tip to bend the new part. Tap bare clay and choose **Add dot** for an eye.
 3. Drag outside to turn. When the body fills the screen, tap **Turn**, drag and tap **Turn** again. **Front** resets the view. A second contact cancels a pending edit and lets two fingers turn and zoom.
 4. Select an ear, tap the sparkle marked **Mirror**, then **Keep** or **Dismiss**. Try bending just one ear. The book opens **Help me make** with a skippable bunny example.
-5. Close all tabs and reopen offline. Try **Show original**, **Use original**, then drag the outline to reshape it. **Restore finish** brings the previous creature back. Undo and redo include these changes.
+5. Close all tabs and reopen offline. Try **Show original**, **Use original**, then drag the outline to reshape it. **Restore finish** brings the previous creature back. The page with a plus starts a new drawing. Undo and redo include these changes. A previous creature drops out when its history expires unless you protected it with **Use original**.
 
 With a keyboard, focus the canvas and move with arrows. Shift makes smaller steps. Space or Enter starts and ends a stroke. Start and end without moving to select. Focus the handle and use arrows to pull, or enable Turn and use arrows on the canvas. Escape cancels a tentative edit.
 

@@ -115,3 +115,23 @@ it('writes through to local storage and keeps the previous draft on a rejected s
     restored.restoreFinish();
     expect(restored.current).toEqual(finish);
 });
+
+it('starts fresh after history fills without losing a finish or trapping a new line in outline editing', () => {
+    const book = new Sketchbook();
+    book.commit(finish);
+    book.restoreOriginal();
+    for (let i = 0; i < 42; i++) {
+        book.commit(body);
+    }
+    book.newPaper();
+    expect(book.current.raw).toEqual([]);
+    expect(book.original).toBe(false);
+    book.undo();
+    expect(book.current).toEqual(body);
+    book.redo();
+    book.commit({ ...body, outline: [], raw: [{ x: 1, y: 1 }, { x: 2, y: 2 }] });
+    const reopened = Sketchbook.fromRecord(structuredClone(book.toRecord()));
+    expect(reopened.original).toBe(false);
+    reopened.restoreFinish();
+    expect(reopened.current).toEqual(finish);
+});

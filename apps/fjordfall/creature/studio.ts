@@ -44,6 +44,7 @@ export class Studio implements CanvasActions {
         };
         button('dismiss').onclick = () => this.cancel();
         this.selected = book.current.parts.at(-1);
+        button('fresh').onclick = () => this.edit(() => book.newPaper());
         button('undo').onclick = () => this.edit(() => book.undo());
         button('redo').onclick = () => this.edit(() => book.redo());
         button('use').onclick = () => this.edit(() => book.restoreOriginal());
