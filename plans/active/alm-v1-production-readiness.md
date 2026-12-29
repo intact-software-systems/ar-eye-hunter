@@ -45,7 +45,7 @@ three times, were run here on a PostgreSQL 16 API (31 runs, under "Row 6 against
 cell, and no cluster recipe, PostgreSQL integration test, Playwright spec or hosted run, was run for this block; those
 stand on their merged pull requests and on the workflow runs named below.
 
-**The eight criteria.** All eight are met since 2026-12-29: criterion 2 by D1461 and criterion 8 by D1462, the maintainer's answers; criterion 5 is met since
+**The eight criteria.** "Yes, 1.0 is ready", the maintainer on 2026-12-29 (D1463). All eight are met since that day, and that answer confirms 3 and 5, which were met by a reading: criterion 2 by D1461 and criterion 8 by D1462, the maintainer's answers; criterion 5 is met since
 2026-12-29 (counted here by reading D1392, not ruled met); criterion 6 was open on row 19 alone by the
 ruling D1148, and #1234 closed that row (counted here by reading D1148, not ruled met); criterion 3 is met
 since #1302 (counted here by reading D1236, not ruled met); criterion 7 is met since the hosted rehearsal of 2026-12-24, as
