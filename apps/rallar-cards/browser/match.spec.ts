@@ -1,7 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { replaceGuest, revokeWatcher } from './privacy.ts';
+import { Recovery } from './recovery.ts';
+
+let recovery: Recovery | undefined;
+test.beforeEach(async ({}, info) => {
+    if (process.env.CARDS_RECOVERY) {
+        info.setTimeout(600000);
+        recovery = new Recovery();
+        await recovery.start();
+    }
+});
+test.afterEach(async () => {
+    await recovery?.dispose();
+});
+
 test('four guest phones exchange privately and reload the same hand', async ({ browser, page }) => {
-    test.setTimeout(270000);
+    test.setTimeout(recovery ? 600000 : 270000);
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Hearts' }).click();
     await page.getByText('Invite players').click();
@@ -34,7 +49,12 @@ test('four guest phones exchange privately and reload the same hand', async ({ b
         await selectPass(page);
         await page.getByRole('button', { name: 'Confirm pass' }).click();
         await expect(page.getByText(/Pass confirmed/)).toBeVisible();
-        await page.reload();
+        if (recovery) {
+            await recovery.restart([...players, watcher]);
+        }
+        else {
+            await page.reload();
+        }
         await expect(page.getByText(/Pass confirmed/)).toBeVisible({ timeout: 25000 });
         await Promise.all(guests.map(selectPass));
         await Promise.all(guests.map((guest) => guest.getByRole('button', { name: 'Confirm pass' }).click()));
@@ -43,6 +63,13 @@ test('four guest phones exchange privately and reload the same hand', async ({ b
         }
         await playTrick(players);
         await expect(page.getByText('Last trick')).toBeVisible();
+        if (recovery) {
+            await recovery.finish(players, watcher);
+        }
+        else {
+            await revokeWatcher(page, watcher);
+            await replaceGuest(guests[0]);
+        }
     }
     finally {
         await watcher.close();

@@ -64,3 +64,9 @@ after thirteen tricks and the previous totals in seat order.
 - `npm --workspace rallar-cards run test:browser` exercises desktop keyboard
   and phone touch controls and a four-player table with a spectator in Chromium. Set `CHROMIUM_PATH` to use a local
   executable. Stop the Cards dev server first so the suite can use its port.
+- `CARDS_RECOVERY=1 npm --workspace rallar-cards run test:browser -- match.spec.ts`
+  runs the longer recovery exercise. It launches its own file-backed PGlite
+  API with a fixed first deal and preloaded scores near 100. It restarts
+  after the host passes, plays all 13 tricks, drops the final acknowledgement,
+  restarts again and retries the same request before agreeing to a rematch.
+  This test fixture is separate from both playable API entry points.

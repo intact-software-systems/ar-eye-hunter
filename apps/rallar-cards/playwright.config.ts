@@ -12,8 +12,13 @@ export default defineConfig({
         baseURL,
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
-    webServer: [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }, {
-        command: 'vite build && vite preview --host 127.0.0.1 --port ' + devPort,
-        url: baseURL
-    }]
+    webServer: [
+        ...(process.env.CARDS_RECOVERY
+            ? []
+            : [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }]),
+        {
+            command: 'vite build && vite preview --host 127.0.0.1 --port ' + devPort,
+            url: baseURL
+        }
+    ]
 });
