@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 
 import { MAX_DEPTH } from '../../drawing/extrusion.ts';
-import { spaceGuide, type SpaceGuide } from '../../drawing/sculpt/space/space-guide.ts';
 import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space/grid-stroke.ts';
+import { spaceGuide, type SpaceGuide } from '../../drawing/sculpt/space/space-guide.ts';
 import { projectBlocks, resolveDrawingSide } from '../../layers/projection/block-projections.ts';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 
