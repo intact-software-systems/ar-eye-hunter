@@ -5,11 +5,10 @@ import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bund
 
 import { readWebTargets } from '../../scripts/public-apps/read-web-targets.ts';
 
-import navigation from '../rallar-table/public-navigation.json' with { type: 'json' };
 import { readHubCatalog } from './read-hub-catalog.ts';
 
 const withdrawn = (process.env.HUB_WITHDRAWN_APPS ?? '').split(',').map((app) => app.trim());
-const { entries, unclassified } = readHubCatalog(readWebTargets(), withdrawn, navigation.published === true);
+const { entries, unclassified } = readHubCatalog(readWebTargets(), withdrawn);
 const catalog = JSON.stringify(entries);
 for (const key of unclassified) {
     console.warn('Unclassified app omitted from Hub', key);

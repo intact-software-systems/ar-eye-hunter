@@ -8,11 +8,8 @@ import { resolveConnectLesson } from '../../scripts/public-apps/resolve-connect-
 // Hub is already open. The separately hosted console is for operators only.
 const excluded = new Set(['rallar-hub', 'rallar-black-box']);
 
-export function readHubCatalog(targets: readonly WebTarget[], withdrawn: readonly string[], tablePublished: boolean) {
+export function readHubCatalog(targets: readonly WebTarget[], withdrawn: readonly string[], tableDirectory?: URL) {
     const available = targets.filter(({ app }) => {
-        if (app === 'rallar-table' && !tablePublished) {
-            return false;
-        }
         if (
             app === 'rallar-platform' &&
             !existsSync(new URL('../rallar-platform/public-description.json', import.meta.url))
@@ -21,12 +18,14 @@ export function readHubCatalog(targets: readonly WebTarget[], withdrawn: readonl
         }
         return !excluded.has(app) && !withdrawn.includes(app);
     });
-    const entries = readPublicApps(available.map(({ app }) => app));
+    const entries = readPublicApps(available.map(({ app }) => app), tableDirectory);
     const unclassified: string[] = [];
     for (const { app, worker } of available) {
         const entry = entries.find(({ key }) => key === app);
         if (!entry) {
-            unclassified.push(app);
+            if (app !== 'rallar-table') {
+                unclassified.push(app);
+            }
         }
         else if (entry.href !== publicRoot(worker)) {
             throw new Error('Deployment changed for ' + app);
