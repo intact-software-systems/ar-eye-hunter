@@ -55,29 +55,41 @@ export function createTemporaryGameEnvironment(
     };
 }
 
-export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
+export async function serveTemporaryGame<States extends [unknown, ...unknown[]]>(
+    ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }
+) {
     const configuration = await readApiV1Configuration(createApiProcessConfigurationInput());
     const bindings = configuration.group.roomOwnedAppDataBindings;
-    requireRoomOwnedAppDataBinding(bindings, game.binding);
+    const applications = new Set<string>();
+    for (const { binding } of games) {
+        requireRoomOwnedAppDataBinding(bindings, binding);
+        // AppInbox turn types are scoped by application, even across workspaces.
+        if (applications.has(binding.applicationId)) {
+            throw new Error('Duplicate temporary game application: ' + binding.applicationId);
+        }
+        applications.add(binding.applicationId);
+    }
     const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
         database: configuration.database,
         pgliteEvidence: configuration.blackBox.pgliteEvidence,
         statementCensus: undefined
     });
     const rallar = await createDefaultRallarServer({ configuration, databaseLifecycle });
-    const service = new TemporaryGameService(game, {
+    const dependencies = {
         groups: rallar.runtime.groupsRepository,
         appInbox: rallar.appInbox,
         data: rallar.appData.roomOwned(bindings),
         now: Date.now
-    });
+    };
     const app = new Hono();
     installApiHttpMiddleware(app, {
         http: configuration.http,
         stateApi: configuration.stateApi,
         timing: toTimingOnSink(configuration.observability, createApiTimingSink(configuration.observability))
     });
-    registerGameRoutes(app, game.binding, service);
+    for (const game of games) {
+        registerGameRoutes(app, game.binding, new TemporaryGameService(game, dependencies));
+    }
     return serveApiApplication({ app, rallar, configuration });
 }
 
