@@ -61,7 +61,10 @@ interface Dependencies {
     readonly data: RoomOwnedAppData;
     readonly groups: Pick<
         GroupStateRepository,
-        'readSnapshotWithAuthorityGuard' | 'readPresenceEntry' | 'readTemporaryGroupDeadline'
+        | 'readSnapshotWithAuthorityGuard'
+        | 'readPresenceEntry'
+        | 'readTemporaryGroupDeadline'
+        | 'readCourtDestinationAccess'
     >;
     readonly appInbox: RallarServerAppInbox;
     readonly now: () => number;
@@ -132,6 +135,17 @@ export class TemporaryGameService<State> {
         ) {
             throw authorizationDenied('The guest seat changed during refresh.');
         }
+        if (current.snapshot.group.eventRoom?.destination) {
+            const access = await this.dependencies.groups.readCourtDestinationAccess(
+                current.snapshot.group,
+                guest.sessionId,
+                now
+            );
+            const delivered = this.dependencies.now();
+            if (!access || delivered >= Math.min(access.deadline, observation.deadline)) {
+                throw authorizationDenied('This event assignment has ended.');
+            }
+        }
         return { revision: observation.turn.revision, view: this.game.view(observation.turn) };
     }
 
@@ -163,10 +177,16 @@ export class TemporaryGameService<State> {
         }
         const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
         const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
-        if (!group?.snapshot.group.temporaryPlayerRoom || !isSameGroupRef(group.snapshot.group, roomRef)) {
+        if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
             return undefined;
         }
-        const deadline = await groups.readTemporaryGroupDeadline({
+        const access = group.snapshot.group.eventRoom?.destination
+            ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now())
+            : undefined;
+        if (!access && (!group.snapshot.group.temporaryPlayerRoom || group.snapshot.group.eventRoom)) {
+            return undefined;
+        }
+        const deadline = access?.deadline ?? await groups.readTemporaryGroupDeadline({
             group: group.snapshot.group,
             now: now(),
             expectedRevision: group.authorityGuard.entry.revision,
@@ -193,7 +213,10 @@ export class TemporaryGameService<State> {
         if (at >= deadline || !canView(guest, snapshot, at)) {
             return undefined;
         }
-        const guard = computeObservedGroupAuthority({ group, observations: presence.map((row) => row.observation) });
+        const guard = computeObservedGroupAuthority({
+            group,
+            observations: [...(access?.observations ?? []), ...presence.map((row) => row.observation)]
+        });
         const turn = { state, snapshot, sessionId, revision: save.entry ? save.entry.revision + 1 : 0, now: at };
         return {
             turn,
@@ -226,7 +249,8 @@ export class TemporaryGameService<State> {
 }
 
 function canView(guest: RoomGuestRequest, snapshot: GroupSnapshot, now: number): boolean {
-    return !guest.seatBinding && resolveRoomGuestSeat(guest, snapshot, now) === 'room' &&
+    return (!guest.seatBinding || guest.seatBinding === 'court' && !!snapshot.group.eventRoom?.destination) &&
+        resolveRoomGuestSeat(guest, snapshot, now) === 'room' &&
         snapshot.activeSessions.some((session) =>
             session.sessionId === guest.sessionId && session.principalId === guest.clientId
         ) &&

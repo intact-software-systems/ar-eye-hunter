@@ -1,7 +1,8 @@
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
+import type { Group, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     isRallarGameRematch,
     type RallarGameParticipant,
@@ -104,4 +105,23 @@ export function interruptionDeadline(snapshot: GroupSnapshot) {
 
 export function interrupted(state: Match | null, now: number) {
     return state !== null && state.interruptAtEpochMs !== null && now >= state.interruptAtEpochMs;
+}
+
+export function canDeal(snapshot: GroupSnapshot, sessionId: string, now: number) {
+    const role = readActiveGroupSessionRole(snapshot, sessionId, now);
+    return role === 'owner' || !!snapshot.group.eventRoom?.destination && role !== undefined && role !== 'spectator';
+}
+
+export function readHeartsDestination(group: Group, state: Match | null) {
+    if (!group.eventRoom) {
+        return undefined;
+    }
+    const destination = group.eventRoom.destination;
+    if (
+        !destination || destination.activity !== 'hearts' || !isSameGroupRef(destination.room, group) ||
+        (state && destination.matchId !== state.id)
+    ) {
+        throw new TypeError('This court is no longer assigned to this Hearts match.');
+    }
+    return destination;
 }

@@ -95,7 +95,7 @@ async function checkWatcher(watcher: Page) {
     expect(response.headers()['cache-control']).toContain('no-store');
     const body = await response.text();
     expect(body).not.toMatch(/[♣♦♠♥]|"order"|"roster"|"moves"|"results"/);
-    expect(JSON.parse(body)).toMatchObject({ view: { seat: null, hand: null, owner: false, match: '' } });
+    expect(JSON.parse(body)).toMatchObject({ view: { seat: null, hand: null, canDeal: false, match: '' } });
     const unauthorized = await watcher.request.get(response.url());
     expect(unauthorized.status()).toBe(401);
     const other = await watcher.request.get(response.url().replace(/[^/]+$/, 'unrelated'), {

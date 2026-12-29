@@ -4,7 +4,7 @@ import { createRallarServerValidatedMatchResult } from '@shared-server/game/matc
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
+
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import {
     createRallarGameRematch,
@@ -26,11 +26,13 @@ import { isCard, scope, type HeartsView } from '../src/hearts/hearts-view.ts';
 
 import {
     applyMove,
+    canDeal,
     decodeMatch,
     interrupted,
     interruptionDeadline,
     isOnline,
     onlineCount,
+    readHeartsDestination,
     replay,
     type Match
 } from './hearts-match.ts';
@@ -56,10 +58,12 @@ function computeTurn(
     facts: JsonWireValue
 ): Either<string, Match> {
     const { snapshot, sessionId, state, now } = turn;
+    const destination = readHeartsDestination(snapshot.group, state);
     const active = readRallarGameParticipants(snapshot, now);
     const roster = state?.roster ?? active.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId));
     if (
-        interrupted(state, now) || !isApiJsonObject(action) || action.match !== (state?.id ?? '') ||
+        destination && state?.results.length || interrupted(state, now) || !isApiJsonObject(action) ||
+        action.match !== (state?.id ?? '') ||
         action.number !== (state?.number ?? 0)
     ) {
         return Either.ofLeft('That hand has ended.');
@@ -110,7 +114,7 @@ function dealNext(
     facts: JsonWireValue
 ): Either<string, Match> {
     const { state, snapshot, sessionId, now } = turn;
-    if (readActiveGroupSessionRole(snapshot, sessionId, now) !== 'owner') {
+    if (!canDeal(snapshot, sessionId, now)) {
         return Either.ofLeft('Only the host can deal.');
     }
     if (
@@ -148,7 +152,7 @@ function dealNext(
     }
     return Either.ofRight({
         groupId: snapshot.group.groupId,
-        id: facts.id,
+        id: snapshot.group.eventRoom?.destination?.matchId ?? facts.id,
         started: now,
         interruptAtEpochMs: interruptionDeadline(snapshot),
         roster,
@@ -183,6 +187,10 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
         standings: deriveRallarMatchStandings({ rows, compare: (a, b) => a.metrics.points - b.metrics.points }),
         summary: { hands: state.number }
     });
+    const completed = { ...state, interruptAtEpochMs: null, results: [...state.results, encodeJsonWireValue(result)] };
+    if (turn.snapshot.group.eventRoom?.destination) {
+        return completed;
+    }
     const rematch = createRallarGameRematch({
         completedGameId: state.id,
         settingsKey: protocol,
@@ -193,23 +201,22 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
         throw new TypeError('Invalid rematch');
     }
     return {
-        ...state,
-        interruptAtEpochMs: null,
-        results: [...state.results, encodeJsonWireValue(result)],
+        ...completed,
         rematch: rematch.right
     };
 }
 
 function toView(turn: TemporaryGameTurn<Match>): HeartsView {
     const { state, snapshot, sessionId, now } = turn;
+    const destination = readHeartsDestination(snapshot.group, state);
     const active = readRallarGameParticipants(snapshot, now);
     const online = onlineCount(state?.roster ?? active, active);
-    const owner = readActiveGroupSessionRole(snapshot, sessionId, now) === 'owner';
+    const authority = { event: !!destination, canDeal: canDeal(snapshot, sessionId, now) };
     if (!state || interrupted(state, now)) {
         return {
             interrupted: state !== null,
             online,
-            owner,
+            ...authority,
             seat: null,
             match: '',
             number: 0,
@@ -232,7 +239,7 @@ function toView(turn: TemporaryGameTurn<Match>): HeartsView {
     return {
         interrupted: false,
         online,
-        owner,
+        ...authority,
         seat,
         match: seat === null ? '' : state.id,
         number: state.number,

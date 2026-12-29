@@ -4,7 +4,7 @@ import { seats, toCardName } from './hearts/hearts-rules.ts';
 import { seatNames, type HeartsView } from './hearts/hearts-view.ts';
 
 export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
-    const { table, online, owner, seat, number, match, winner, ready, voted } = play.view;
+    const { table, online, canDeal, event, seat, number, match, winner, ready, voted } = play.view;
     if (play.view.interrupted) {
         return <p role="status">A seat expired. Match interrupted without a winner.</p>;
     }
@@ -16,7 +16,7 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
             <p role="status">
                 {online} of 4 players connected{table && paused ? ' · Paused until everyone returns' : ''}
             </p>
-            {!table && owner && <button disabled={paused || play.pending} onClick={deal}>Deal cards</button>}
+            {!table && canDeal && <button disabled={paused || play.pending} onClick={deal}>Deal cards</button>}
             {table && (
                 <>
                     <p>Hand {number} · {seat === null ? 'Watching' : 'You are ' + seatNames[seat]}</p>
@@ -32,8 +32,8 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
                             ))}
                         </details>
                     )}
-                    {winner !== null && <p>{seatNames[winner]} wins · {ready} of 4 ready</p>}
-                    {winner !== null && seat !== null && !voted && (
+                    {winner !== null && <p>{seatNames[winner]} wins{!event && <>· {ready} of 4 ready</>}</p>}
+                    {!event && winner !== null && seat !== null && !voted && (
                         <button
                             disabled={paused || play.pending}
                             onClick={() => play.send({ kind: 'vote', number, match })}
@@ -41,7 +41,7 @@ export function HeartsRoom(play: TemporaryGamePlay<HeartsView>) {
                             Play again
                         </button>
                     )}
-                    {finished && owner && (winner === null || ready === 4) && (
+                    {finished && canDeal && (winner === null || !event && ready === 4) && (
                         <button disabled={paused || play.pending} onClick={deal}>
                             {winner === null ? 'Next hand' : 'Start rematch'}
                         </button>

@@ -33,15 +33,7 @@ it('withholds passes and hands on replacement, stale scope and spectator reads',
 });
 
 it('commits one moon result, preserves the finish on rematch and requires four matching consents', () => {
-    const initial = heartsGame.compute(start, deal, { id: 'game', order }).right!;
-    let state = { ...initial, number: 4, scores: [0, 75, 76, 77] as readonly number[] };
-    for (const [index, card] of order.entries()) {
-        const turn = { ...start, state, sessionId: sessionIds[index % 4], now: 2000 + index };
-        const action = { kind: 'play', match: 'game', number: 4, cards: [card] };
-        const outcome = heartsGame.compute(turn, action, null);
-        expect(outcome.left).toBeUndefined();
-        state = heartsGame.decode(encodeJsonWireValue(outcome.right), snapshot.group);
-    }
+    let state = finishMoon(snapshot, 'game');
     expect(state.results).toHaveLength(1);
     expect(state.results[0]).toMatchObject({
         trust: 'server-validated',
@@ -82,3 +74,42 @@ it('records a no-winner interruption for the first required guest lease to end',
     expect(heartsGame.view(expired)).toMatchObject({ hand: null, winner: null, interrupted: true });
     expect(heartsGame.compute(expired, { kind: 'pass', match: 'game', number: 1, cards: ['♣2', '♣3', '♣4'] }, null).left).toBeDefined();
 });
+
+it('uses the assigned match, permits a player to deal and requires a new allocation after completion', () => {
+    const destination = {
+        lobby: { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'night' },
+        room: { ...scope, groupId: 'room' },
+        courtId: 'table',
+        occurrence: 3,
+        matchId: 'assigned',
+        activity: 'hearts',
+        returnUrl: 'http://127.0.0.1:5281/'
+    };
+    const eventRoom = { lobbyGroupId: 'night', organizerPlaying: false, emptyReturnWindowMs: 900000, destination };
+    const court = { ...snapshot, group: { ...snapshot.group, eventRoom } };
+    const turn = { ...start, snapshot: court, sessionId: 'ben' };
+    const first = heartsGame.compute(turn, deal, { id: 'ignored', order }).right!;
+    expect(first).toMatchObject({ id: 'assigned' });
+    expect(heartsGame.view({ ...turn, state: first })).toMatchObject({ event: true, hand: { cards: expect.any(Array) } });
+    const state = finishMoon(court, 'assigned');
+    const saved = heartsGame.decode(encodeJsonWireValue(state), court.group);
+    expect(saved.results).toMatchObject([{ matchId: 'assigned', roomRef: destination.room, finishedAtEpochMs: 2051 }]);
+    expect(saved.rematch).toBeNull();
+    for (const kind of ['vote', 'deal']) {
+        expect(heartsGame.compute({ ...turn, state: saved }, { kind, match: 'assigned', number: 4 }, { id: 'new', order }).left).toBeDefined();
+    }
+    const rotated = { ...court, group: { ...court.group, eventRoom: { ...eventRoom, destination: { ...destination, matchId: 'rotated' } } } };
+    expect(() => heartsGame.view({ ...turn, snapshot: rotated, state: first })).toThrow();
+});
+
+function finishMoon(room: typeof snapshot, match: string) {
+    const initial = heartsGame.compute({ ...start, snapshot: room }, deal, { id: 'game', order }).right!;
+    let state = { ...initial, number: 4, scores: [0, 75, 76, 77] as readonly number[] };
+    for (const [index, card] of order.entries()) {
+        const actor = { ...start, snapshot: room, state, sessionId: sessionIds[index % 4], now: 2000 + index };
+        const next = heartsGame.compute(actor, { kind: 'play', match, number: 4, cards: [card] }, null);
+        expect(next.left).toBeUndefined();
+        state = heartsGame.decode(encodeJsonWireValue(next.right), room.group);
+    }
+    return state;
+}

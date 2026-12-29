@@ -8,7 +8,8 @@ export const seatNames = ['South', 'West', 'North', 'East'] as const;
 export interface HeartsView {
     readonly interrupted: boolean;
     readonly online: number;
-    readonly owner: boolean;
+    readonly canDeal: boolean;
+    readonly event: boolean;
     readonly seat: Seat | null;
     readonly match: string;
     readonly number: number;
@@ -39,7 +40,8 @@ export function decodeHeartsView(raw: unknown): HeartsView {
         !hasExactKeys(value, [
             'interrupted',
             'online',
-            'owner',
+            'canDeal',
+            'event',
             'seat',
             'match',
             'number',
@@ -50,7 +52,8 @@ export function decodeHeartsView(raw: unknown): HeartsView {
             'ready',
             'voted'
         ]) ||
-        typeof value.interrupted !== 'boolean' || !Number.isInteger(value.online) || typeof value.owner !== 'boolean' ||
+        typeof value.interrupted !== 'boolean' || !Number.isInteger(value.online) || typeof value.event !== 'boolean' ||
+        typeof value.canDeal !== 'boolean' ||
         (value.seat !== null && !isSeat(value.seat)) ||
         typeof value.match !== 'string' || !Number.isSafeInteger(value.number) || !isScore(value.scores) ||
         (value.winner !== null && !isSeat(value.winner)) || !Number.isInteger(value.ready) ||
