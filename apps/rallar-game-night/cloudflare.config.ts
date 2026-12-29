@@ -8,9 +8,9 @@ export default {
         entrypoint: './server/display-worker.ts',
         env: {
             ...worker.env,
-            DISPLAY: { type: 'durable-object', worker: worker.name, exportName: 'NightDisplay' }
+            DISPLAY: { type: 'durable-object', worker: worker.name, exportName: 'DisplayWorker' }
         },
-        exports: { NightDisplay: { type: 'durable-object', storage: 'sqlite' } },
+        exports: { DisplayWorker: { type: 'durable-object', storage: 'sqlite' } },
         assets: { ...worker.assets, runWorkerFirst: [...worker.assets.runWorkerFirst, '/night-display'] }
     }
 };

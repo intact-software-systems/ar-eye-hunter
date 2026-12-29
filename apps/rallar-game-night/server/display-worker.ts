@@ -9,7 +9,7 @@ import { connectDisplay, createNightDisplay } from './night-display.ts';
 declare const WebSocketPair: typeof Cloudflare.WebSocketPair;
 declare const Response: typeof Cloudflare.Response;
 
-export class NightDisplay extends DurableObject {
+export class DisplayWorker extends DurableObject {
     private readonly display = createNightDisplay(upstream);
 
     async fetch() {
@@ -23,7 +23,7 @@ export class NightDisplay extends DurableObject {
 
 interface Environment {
     readonly ASSETS: Cloudflare.Fetcher;
-    readonly DISPLAY: Cloudflare.DurableObjectNamespace<NightDisplay>;
+    readonly DISPLAY: Cloudflare.DurableObjectNamespace<DisplayWorker>;
 }
 
 const paths = new Set(['/night-display']);
