@@ -29,7 +29,7 @@ const tips = [
     ],
     [
         'Build',
-        'Choose Choose spot. Drag to a spot, then choose Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
+        'Select Choose spot. Drag your creation, then select Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
     ],
     [
         'Context menu',
@@ -37,7 +37,7 @@ const tips = [
     ],
     [
         'Abilities',
-        'In Create, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
+        'In Create 3D, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
     [
         'Play',

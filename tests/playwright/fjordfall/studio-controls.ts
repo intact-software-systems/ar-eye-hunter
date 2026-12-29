@@ -16,7 +16,7 @@ export function button(page: Page, name: string) {
     const control = page.getByRole('button', { name: label, exact: true });
     if (name === 'Enter world') {
         return page.getByRole('button', {
-            name: /^(Play · Enter world|Explore world|Visit nearby|Steer it|Swim as it)$/
+            name: /^(Play · Enter world|Play Friend|Play · My friend|Explore world|Visit nearby|Steer it|Swim as it)$/
         });
     }
     if (name === 'Resume play') {
@@ -136,5 +136,3 @@ export async function placementPrecision(page: Page) {
 export function worldName(page: Page) {
     return button(page, 'Worlds').locator('.world-name');
 }
-
-// Phone history controls overlay the canvas and change independently of the paint.

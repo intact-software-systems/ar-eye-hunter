@@ -108,7 +108,7 @@
 .play .hud.top:has(.trial-placement) {
     max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.play .hud.top:has(.trial-placement) > .trial-instruction {
+.play .hud.top:has(.trial-placement, .trial-revision) > .trial-instruction {
     order: 2;
     font-size: 13px;
 }

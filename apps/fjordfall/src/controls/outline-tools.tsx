@@ -23,6 +23,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     const { draftSource } = studio.snapshot();
     const openings = useRef<HTMLDivElement>(null);
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
+    const autoFilled = choice.profile !== 'Blocky' && regions.some((region) => !choice.open.includes(region.id));
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (preview.polish) {
         return <ToyChoices studio={studio} preview={preview} polish={preview.polish} />;
@@ -46,7 +47,9 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                         ? 'Preview copy · ' + blocked
                         : 'Body depth · Surface stays ' + (preview.model.surface ?? 'Blocky')}
                 </strong>
-                {!blocked && <small>Preview · Drag to turn your model</small>}
+                {!blocked && (
+                    <small>{autoFilled ? 'Auto-filled · Edit in Openings' : 'Preview · Drag to turn your model'}</small>
+                )}
                 <Profiles studio={studio} preview={preview} />
                 <AngleComparison
                     studio={studio}

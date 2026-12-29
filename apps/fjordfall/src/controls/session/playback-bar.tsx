@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import {
     useLayoutEffect,
+    useMemo,
     useRef,
     useState
 } from 'react';
@@ -16,6 +17,7 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { canSwimNearby } from '../../play/session/swim-near.ts';
 import { isReveal } from '../../play/trip-camera.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
+import { revisionAction } from '../../world/placement/place-revision.ts';
 import { HomeButton } from '../actions/home-button.tsx';
 import { placeDraft } from '../actions/place-draft.ts';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
@@ -89,11 +91,24 @@ export function PlaybackBar(controls: PlaybackControls) {
 function TrialPlacement({ props, session }: PlaySession.PlayControls) {
     const { studio, returnToPlay } = props;
     const { testing, draft, editing, world } = studio.snapshot();
+    const room = studio.room;
+    const action = useMemo(
+        () => editing && draft && !room && !world.game ? revisionAction(world, editing, draft) : undefined,
+        [draft, editing, room, world]
+    );
     if (
-        !draft || testing?.candidate !== draft || testing.libraryReturn || editing ||
-        studio.room || world.game || studio.unfinishedWork === 'Build'
+        !draft || testing?.candidate !== draft || testing.libraryReturn ||
+        room || world.game || action?.requiresUngroup || studio.unfinishedWork === 'Build'
     ) {
         return null;
+    }
+    if (action) {
+        return (
+            <small className="trial-instruction trial-revision">
+                To keep it, go Back → {action.label}
+                {action.destination && ' → Move here'}
+            </small>
+        );
     }
     const place = () => {
         session.input.clear();

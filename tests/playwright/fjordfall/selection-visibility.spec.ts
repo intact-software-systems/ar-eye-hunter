@@ -1,7 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import sharp from 'sharp';
 
 import { drawRecipe } from './drawings/draw-recipe.ts';
+import { advanceFrames } from './rendering-checks.ts';
 import { button, picture } from './studio-controls.ts';
 
 async function createSwimmers(page: Page, first: string, second: string) {
@@ -80,23 +85,7 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         await page.getByRole('button', { name: /Pebble/ }).nth(index).click();
         await button(page, 'Edit creation').waitFor();
         await picture(page, 'pebble-' + index);
-        const canvas = page.getByLabel('Fjordfall landscape');
-        const frame = await canvas.screenshot({ scale: 'css' });
-        // Check the flank inside the selection box, including the lower half below the focus point.
-        const { width, height } = await sharp(frame).metadata();
-        const center = { left: Math.floor(width / 2) - 90, top: Math.floor(height / 2) - 56, width: 180, height: 112 };
-        const rgb = await sharp(frame).extract(center).removeAlpha().raw().toBuffer();
-        let stripe = 0, orange = 0;
-        for (let i = 0; i < rgb.length; i += 3) {
-            if (rgb[i] > 190 && rgb[i + 1] < 90 && rgb[i + 2] > 48) {
-                stripe++;
-            }
-            if (rgb[i] > 210 && rgb[i + 1] > 100 && rgb[i + 2] < 100) {
-                orange++;
-            }
-        }
-        expect(orange).toBeGreaterThan(500);
-        expect.soft(stripe > 200, 'red stripe pixels ' + stripe).toBe(index === 0);
+        await checkFlank(page, 'Build', index === 0);
         if (index === 0) {
             await button(page, 'Home screen').click();
             await expect.soft(resume).toContainText(name + ' #1', { timeout: 2000 });
@@ -105,3 +94,44 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         }
     }
 });
+
+test('Watch shows the unstriped swimmer when its striped neighbour lives directly in front', async ({ page }) => {
+    const start = new Date('2026-01-01T12:00:00Z');
+    await page.clock.install({ time: start });
+    await createSwimmers(page, 'Pebble', 'Pebble');
+    await button(page, 'My library').click();
+    const plain = page.getByRole('group', { name: 'Pebble #2 in Fjordfall' });
+    await page.clock.pauseAt(new Date(start.getTime() + 300000));
+    await plain.getByRole('button', { name: 'Watch in Fjordfall' }).click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await advanceFrames(page, 2);
+    await picture(page, 'watch-plain-pebble');
+    await checkFlank(page, 'Watch', false);
+});
+
+async function checkFlank(page: Page, view: 'Build' | 'Watch', striped: boolean) {
+    const canvas = page.getByLabel('Fjordfall landscape');
+    const frame = await canvas.screenshot({ scale: 'css' });
+    const { width, height } = await sharp(frame).metadata();
+    // The steeper shore view shows the foreground swimmer just below the focus point.
+    const watch = view === 'Watch';
+    const center = {
+        left: Math.floor(width / 2) - 90,
+        top: Math.floor(height / 2) - (watch ? 10 : 56),
+        width: 180,
+        height: watch ? 100 : 112
+    };
+    const rgb = await sharp(frame).extract(center).removeAlpha().raw().toBuffer();
+    let stripe = 0;
+    let orange = 0;
+    for (let i = 0; i < rgb.length; i += 3) {
+        if (rgb[i] > (watch ? 155 : 190) && rgb[i + 1] < 90 && rgb[i + 2] > 48) {
+            stripe++;
+        }
+        if (rgb[i] > (watch ? 180 : 210) && rgb[i + 1] > 100 && rgb[i + 2] < 100) {
+            orange++;
+        }
+    }
+    expect(orange).toBeGreaterThan(500);
+    expect.soft(stripe > 200, 'red stripe pixels ' + stripe).toBe(striped);
+}
