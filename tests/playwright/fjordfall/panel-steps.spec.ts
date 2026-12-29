@@ -123,7 +123,8 @@ for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
 test('Worlds keeps keyboard focus clear of its heading on a short screen', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').press('Enter');
     const library = page.getByText('My library', { exact: true });

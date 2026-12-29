@@ -5,7 +5,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 test('compare toy finishes in daylight without repainting the drawing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Smooth', 'Hide tools']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Smooth', 'Hide tools']) {
         await button(page, name).click();
     }
     await picture(page, 'studio');
@@ -37,7 +37,7 @@ test('compare toy finishes in daylight without repainting the drawing', async ({
 
 test('a glaze keeps translucent water paint', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Paint', 'Magic paint']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Paint', 'Magic paint']) {
         await button(page, name).click();
     }
     await page.getByLabel('Paint colour').selectOption({ label: 'Orange · Paint' });

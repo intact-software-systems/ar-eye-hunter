@@ -20,8 +20,7 @@ test('walk a hand-drawn boot and recover its painted legs offline', async ({ pag
     await button(page, 'Walk').click();
     await button(page, 'Berry').click();
     await picture(page, 'walk-preview');
-    await button(page, 'Choose world').click();
-    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, 'Copy here').click();
     await button(page, 'Start walking').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await page.keyboard.down('w');
@@ -45,7 +44,8 @@ test('walk a hand-drawn boot and recover its painted legs offline', async ({ pag
 test('switch a walking trout to a slower crawl without losing the drawing', async ({ page, hasTouch }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
@@ -67,8 +67,7 @@ test('switch a walking trout to a slower crawl without losing the drawing', asyn
     await button(page, 'Crawl').click();
     await expect(button(page, 'Aqua')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'crawl-preview');
-    await button(page, 'Choose world').click();
-    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, 'Copy here').click();
     await button(page, 'Start crawling').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     if (hasTouch) {
@@ -135,7 +134,8 @@ test('removing proposed wheels in Parts restores painted legs and keeps wings', 
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Parts',
             'Wings',

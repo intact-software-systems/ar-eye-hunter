@@ -98,7 +98,8 @@ test('add arms to a tall line that has no room for a complete idea', async ({ pa
 
 test('drag a joint on the trout, nudge it with keys and keep the original layer intact', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     const paper = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();

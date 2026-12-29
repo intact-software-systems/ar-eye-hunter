@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 test('audition movement on one flight and save the last choice without physics changes', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'More tools', 'Animate', 'Fly']) {
+    for (const action of ['Ideas', 'Use starter', 'More tools', 'Animate', 'Fly']) {
         await button(page, action).click();
     }
     const picker = page.getByLabel('Ride feel');
@@ -11,7 +11,7 @@ test('audition movement on one flight and save the last choice without physics c
         await picker.selectOption(style);
         await expect(picker).toHaveValue(style);
     }
-    for (const action of ['Choose world', 'Fjordfall · 0 objects', 'Take flight', 'Edit world']) {
+    for (const action of ['Copy here', 'Take flight', 'Edit world']) {
         await button(page, action).click();
     }
     const [copy] = (await worldFile(page)).world.objects;

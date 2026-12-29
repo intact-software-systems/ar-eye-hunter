@@ -7,7 +7,7 @@ import {
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
 });

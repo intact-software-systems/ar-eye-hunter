@@ -10,7 +10,8 @@ import { button, placementPrecision } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
 });
 

@@ -108,7 +108,7 @@
             }
             const cache = await caches.open(shells[0]);
             const files = await cache.keys();
-            const index = new URL('index.html', registration.scope).href;
+            const index = registration.scope;
             const assets = new URL('assets/', registration.scope).href;
             if (
                 !files.some((file) => file.url === index) || !files.some((file) => file.url.startsWith(assets)) ||

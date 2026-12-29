@@ -25,7 +25,7 @@ for (
 
             const shellBytes = await page.evaluate(async (serviceWorkers) => {
                 const unrelated = await caches.open('another-app');
-                await unrelated.put('/index.html', new Response('excluded'));
+                await unrelated.put('/', new Response('excluded'));
                 if (serviceWorkers === 'block') {
                     return 'unavailable';
                 }

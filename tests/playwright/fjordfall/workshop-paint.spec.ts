@@ -9,7 +9,8 @@ import {
 test('cancelling a finish keeps Fill selected for painting the trout', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await picture(page, 'paint-tray');

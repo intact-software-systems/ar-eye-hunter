@@ -30,7 +30,7 @@ test('pilot a winged boot as my fox and keep its colours offline and on another 
     await picture(page, 'winged-boot');
     await choose(page, 'Keep for later', 'Bring to life', 'Drive', 'Aqua');
     await picture(page, 'road-boot');
-    await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
+    await choose(page, 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     const coat = async () => (await measureCoat(page, 'Pilot')).violet;
     await page.keyboard.down('w');
@@ -99,7 +99,7 @@ for (
 ) {
     test(`a flying driver learns the on-screen control for ${ability} in ${mode}`, async ({ page, hasTouch }) => {
         await page.goto('/#studio');
-        await choose(page, 'Try the trout');
+        await choose(page, 'Ideas', 'Use starter');
         if (mode === 'Build') {
             await place(page);
         }
@@ -126,7 +126,7 @@ test('keep wheels in one edit, undo and redo on a small screen', async ({ page }
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Drive');
+    await choose(page, 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive');
     await expect(button(page, 'Resume preview')).toBeVisible();
     await expect(page.getByLabel('Drive preview')).toBeInViewport({ ratio: .95 });
     const dialog = page.getByRole('dialog');
@@ -156,7 +156,7 @@ test.describe('missing art', () => {
         await choose(page, 'Make 3D', 'Bring to life', 'Fly');
         await failed;
         await picture(page, 'marker-wings');
-        await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Take flight');
+        await choose(page, 'Copy here', 'Take flight');
         await expect(button(page, 'Exit Creation 1')).toBeVisible();
         await page.keyboard.down('w');
         await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
@@ -174,8 +174,8 @@ test('compact flight controls and their help leave the winged drawing clear', as
     await page.getByLabel('Stick size').selectOption('132');
     await page.getByLabel('Action size').selectOption('56');
     await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
-    await choose(page, 'Close', 'Try the trout', 'Make 3D', 'Bring to life', 'Drive', 'Keep for later');
-    await choose(page, 'Bring to life', 'Fly', 'Choose world', 'Fjordfall · 0 objects', 'Take flight');
+    await choose(page, 'Close', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive', 'Keep for later');
+    await choose(page, 'Bring to life', 'Fly', 'Copy here', 'Take flight');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-flight');
 
@@ -211,7 +211,7 @@ test('compact boot driving leaves the sole and both wheels visible', async ({ pa
         'Berry',
         'Keep for later'
     );
-    await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
+    await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-boot');
     await checkCompactControls(page, 44);

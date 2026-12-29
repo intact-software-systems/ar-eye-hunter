@@ -26,11 +26,13 @@ const activities = [
 for (const [ability, instruction] of activities) {
     test('Try ' + ability + ' explains how to test it', async ({ page }) => {
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         if (ability === 'Teleport') {
             await place(page);
             await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
         }
         await button(page, 'Make 3D').click();
         await button(page, 'Powers').click();
@@ -93,7 +95,8 @@ for (const [ability, instruction] of activities) {
 
 test('flight controls stay in place as the speed reaches double digits', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
@@ -110,7 +113,7 @@ test('flight controls stay in place as the speed reaches double digits', async (
 
 test('offer only the relevant test and explain missing setup before a trial', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Abilities', 'Move']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Abilities', 'Move']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Try it')).toHaveCount(0, { timeout: 1500 });
@@ -140,7 +143,7 @@ test('offer only the relevant test and explain missing setup before a trial', as
 test('watch and replay a Springboard demo without saving the ability', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Abilities', 'Springboard']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Abilities', 'Springboard']) {
         await button(page, name).click();
     }
     await button(page, 'Watch demo').click({ timeout: 2000 });
