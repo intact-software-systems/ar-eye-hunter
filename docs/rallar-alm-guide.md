@@ -74,13 +74,10 @@ The `world` broadcast is under [Preview capabilities](#preview-capabilities).
 The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits page's
 [Outside 1.0](./rallar-alm-limits.md#outside-10) section says what stays outside.
 
-1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
-unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
-signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
-across a fallback hand-over and close T1, and the `full` scope is a required gate over every carrier
-(#1109 for `ws`, [D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). Still open: the
-limits page's Blocker for 1.0, the first hosted load rung; the hosted row of the upgrade rule's
-rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
+ALM is 1.0 since 2026-12-29: "Yes, 1.0 is ready" ([D1463](./decisions/alm/d1463.md)). The entry says how each criterion was
+met. The `full` scope is a required gate over every carrier (#1109 for `ws`,
+[D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). What was tested on the real servers, and for how many
+players to plan, is in the limits page's [Capacity](./rallar-alm-limits.md#capacity).
 
 ## Delivery is at-least-once
 
