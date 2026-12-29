@@ -114,6 +114,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
+            {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
             <LobbyCourts game={game} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
             {tableRollout.showStandings && (

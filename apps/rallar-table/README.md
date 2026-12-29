@@ -275,6 +275,29 @@ If both tables now play the same game, waiting players keep their original
 choice until it returns or they leave the queue. Use **Same as Table 1** when
 hosting to keep the ordinary queue, computer and tournament options.
 
+## Checkers and Hearts together
+
+Keep `VITE_TABLE_HEARTS` off until every event server supports destination
+grants and receipts. Deploy both origins with the same API and an explicit
+Table guest-event policy for workspace `default`. Allow `hearts` in
+`courtActivities` and register its four-seat `courtDestinations` entry with
+the trusted Cards launch URL, Table return URL, Cards scope, server authority,
+protocol and room-owned save binding. Configure each proxy to serve its own
+HTTP and WebSocket origin. Allow both origins on the API.
+
+Build Table with `VITE_GAME_NIGHT=true`, `VITE_TABLE_COURT_GAMES=true` and
+`VITE_TABLE_HEARTS=true`, leaving extra games enabled. Choose Checkers,
+**Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
+and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
+reopen the event on the original device and choose **Open Hearts** again.
+The return link selects an existing local visit. It cannot transfer a seat.
+
+After the game, choose **Collect Hearts result**. Each player receives
+four minus their native rank in evening points, including equal points for
+tied ranks. The host can then **Release Hearts**. To end an interrupted hand
+without points, choose **Abandon Hearts** and confirm. The next hand needs
+fresh seat claims. Cards keeps hands private on Table and on public displays.
+
 ## A computer at the second table
 
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers

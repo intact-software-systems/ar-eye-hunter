@@ -83,16 +83,18 @@ export class EventCourts {
         if (!lobby) {
             return;
         }
-        const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats, activity }) => {
-            // Release rotates the court in Rallar before the next players connect to this referee.
-            const round = lobby.courts.get(groupId);
-            const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
-            return {
-                ...(isCourtGame(activity) && { activity }),
-                computer: capacity === 1,
-                view: occupied ? round.publicView() : null
-            };
-        });
+        const tables = event.courts.map<LiveDisplay['tables'][number]>(
+            ({ groupId, occurrence, capacity, availableSeats, activity }) => {
+                // Release rotates the court in Rallar before the next players connect to this referee.
+                const round = lobby.courts.get(groupId);
+                const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
+                return {
+                    ...((isCourtGame(activity) || activity === 'hearts') && { activity }),
+                    computer: capacity === 1,
+                    view: occupied ? round.publicView() : null
+                };
+            }
+        );
         return {
             status: 'live',
             tournament: lobby.tournament.screen(),
@@ -164,6 +166,9 @@ export class EventCourts {
         const rounds = new Map<string, TableRound>();
         const scores = new EveningScores();
         for (const { groupId, occurrence, availableSeats, capacity, activity } of courts) {
+            if (activity === 'hearts') {
+                continue;
+            }
             // An occupied court seen before this referee has any state may have lost a position.
             rounds.set(
                 groupId,

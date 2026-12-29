@@ -152,3 +152,14 @@ it('retains the private invitation and pending request when resuming a manual jo
     expect(await readAdmissionAccess(pending, signal)).toEqual(access);
     expect(await readAdmission(lobby)).toEqual({ visit });
 });
+
+it('a return from Cards selects a local visit without adding access or following a supplied redirect', async () => {
+    window.location.hash = '#returnCourt=unknown&next=https://other.example';
+    expect(gameNightNavigation.takeCourtReturn()).toBe(false);
+    window.location.hash = '#returnCourt=unknown';
+    expect(gameNightNavigation.takeCourtReturn()).toBe(true);
+    expect(gameNightNavigation.active).toBe('unknown');
+    expect(await readAdmission({ ...scope, groupId: 'unknown' })).toBeUndefined();
+    window.location.hash = '';
+    gameNightNavigation.returnToLibrary(false);
+});

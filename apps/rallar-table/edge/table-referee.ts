@@ -1,7 +1,7 @@
 import type * as Cloudflare from '@cloudflare/workers-types/index.ts';
 import { DurableObject } from 'cloudflare:workers';
-import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { createTableHost } from '../server/create-table-host.ts';
+import { tableApiSettings } from '../server/table-api-settings.ts';
 import { EdgeSocket } from './edge-socket.ts';
 
 declare const WebSocketPair: typeof Cloudflare.WebSocketPair;
@@ -62,11 +62,11 @@ export default {
         if (url.pathname !== '/api/config' || !response.ok || request.method !== 'GET') {
             return response;
         }
-        const settings = await response.json<ApiJsonValue>();
-        if (!isApiJsonObject(settings)) {
+        const settings = tableApiSettings(await response.json(), url);
+        if (!settings) {
             return new Response('Invalid API configuration', { status: 502 });
         }
-        return Response.json({ ...settings, apiBaseUrl: url.origin, wsBaseUrl: 'wss://' + url.host }, {
+        return Response.json(settings, {
             headers: { 'Cache-Control': 'no-store' }
         });
     }

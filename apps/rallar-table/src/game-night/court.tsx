@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
+import { HeartsCourt } from './hearts-court.tsx';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
 import type { EventActions } from './seating.tsx';
@@ -22,11 +23,15 @@ export function Court({ view, game, event, index, selection, select, ...actions 
     const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
+    if (court.activity === 'hearts') {
+        return <HeartsCourt {...actions} event={event} view={view} index={index} />;
+    }
+    const fixed = view.courts.some((c) => c.activity === 'hearts');
     const occupied = capacity - availableSeats;
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
     const canWatch = occupied > 0 && !seated && !visible;
-    const canRelease = view.isOrganizer && (occupied > 0 || !!court.activity);
+    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && !!court.activity);
     const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
@@ -58,7 +63,7 @@ export function Court({ view, game, event, index, selection, select, ...actions 
                     {canRelease && (
                         <ReleaseTable
                             key={occupied ? 'release' : 'change'}
-                            court={court}
+                            court={fixed ? { ...court, activity: undefined } : court}
                             interrupted={interrupted}
                             {...actions}
                         />

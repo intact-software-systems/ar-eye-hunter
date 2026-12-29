@@ -125,6 +125,8 @@ async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promis
         event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId }) ||
         !supportsNightActivity(event.matchedActivity) ||
         (event.courts.some((court) => court.activity !== undefined) &&
+            !(readLayout(event.courts.map((c) => c.capacity)) === 'hearts' && event.courts[0].activity === 'checkers' &&
+                event.courts[1].activity === 'hearts') &&
             (event.courts.length !== 2 ||
                 event.courts.some((court) => court.capacity !== 2 || !isCourtGame(court.activity))))
     ) {
@@ -192,7 +194,7 @@ async function readCourtAccess(
     if (court?.occurrence !== occurrence || !readLayout(event.courts.map((candidate) => candidate.capacity))) {
         return 4004;
     }
-    if (court.activity && game !== court.activity) {
+    if (court.activity === 'hearts' || court.capacity > 2 || court.activity && game !== court.activity) {
         return 4001;
     }
     const access = {

@@ -21,6 +21,7 @@ export const nightGames = {
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
 } satisfies Record<keyof PublicPositions | 'battleship', string>;
+export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
 export function isNightGame(value: unknown): value is NightGame {
@@ -34,7 +35,7 @@ export const timedGame = 'four-in-a-row';
 export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
     const { timed, secondGame } = settings ?? {};
     if (secondGame) {
-        return nightGames[game] + ' + ' + nightGames[secondGame] + ' · ' + host;
+        return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
     }
     return nightGames[game] + (timed && game === timedGame ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
@@ -42,11 +43,15 @@ export function nightTitle(game: NightGame, host: string, settings?: Pick<NightT
 export interface NightTitle {
     readonly game: NightGame;
     readonly host: string;
-    readonly secondGame?: NightGame;
+    readonly secondGame?: NightGame | 'hearts';
     readonly timed: boolean;
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
+    const hearts = nightTitle('checkers', '', { timed: false, secondGame: 'hearts' });
+    if (value.startsWith(hearts) && value.length > hearts.length) {
+        return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
+    }
     for (const game of courtGames) {
         const secondGame = courtGames.find((other) => other !== game);
         const prefix = nightTitle(game, '', { timed: false, secondGame });

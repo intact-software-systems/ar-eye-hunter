@@ -5,7 +5,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { requestTable } from '../../party/request-table.ts';
 import { Broadcast } from '../round-table.tsx';
-import { nightGames, type NightGame } from '../round.ts';
+import { activityNames, nightGames, type NightGame } from '../round.ts';
 import { isCourtGame } from '../table-layout.ts';
 import type { EveningStandings, Standing } from './standings.ts';
 import './scoreboard.css';
@@ -31,10 +31,10 @@ export function TvView({ view, game, event, exit }: TvViewProps) {
                     <section key={groupId + ':' + occurrence} aria-label={'Table ' + (index + 1)}>
                         <h2>
                             Table {index + 1}
-                            {isCourtGame(activity) && ' · ' + nightGames[activity]}
+                            {(isCourtGame(activity) || activity === 'hearts') && ' · ' + activityNames[activity]}
                             {capacity === 1 && ' · Computer'}
                         </h2>
-                        {availableSeats === capacity
+                        {activity === 'hearts' ? <p>Private game in Cards</p> : availableSeats === capacity
                             ? <p>Waiting for players</p>
                             : (
                                 <Broadcast

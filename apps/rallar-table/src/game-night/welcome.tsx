@@ -13,6 +13,7 @@ import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
 import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
+    activityNames,
     nightGames,
     timedGame,
     turnSeconds
@@ -84,7 +85,7 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                     : (
                         <>
                             Join the {nightGames[entry.game]}
-                            {entry.secondGame && ' + ' + nightGames[entry.secondGame]} evening started by{' '}
+                            {entry.secondGame && ' + ' + activityNames[entry.secondGame]} evening started by{' '}
                             <bdi>{entry.host}</bdi>.
                             {entry.timed && ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.'}
                         </>
@@ -176,7 +177,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                         checked={twoTables}
                         onChange={(event) => setTwoTables(event.target.checked)}
                     />
-                    Two tables · up to four playing at once
+                    Two tables · up to {second === 'hearts' ? 'six' : 'four'} playing at once
                 </label>
             )}
             {chooseSecond && (
@@ -189,6 +190,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                         onChange={(event) => setSecond(event.target.value)}
                     >
                         <option value="">Same as Table 1</option>
+                        {first === 'checkers' && tableRollout.hostHearts && <option value="hearts">Hearts</option>}
                         {courtGames.filter((id) => id !== first).map((id) => (
                             <option key={id} value={id}>{nightGames[id]}</option>
                         ))}

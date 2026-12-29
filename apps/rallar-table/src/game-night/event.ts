@@ -51,7 +51,7 @@ export type GameNightEntry =
     | {
         readonly kind: 'join';
         readonly game: NightGame;
-        readonly secondGame?: NightGame;
+        readonly secondGame?: NightGame | 'hearts';
         readonly invitation: GameNightInvitation;
         readonly host: string;
         readonly timed: boolean;

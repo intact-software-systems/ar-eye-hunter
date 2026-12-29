@@ -4,17 +4,46 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
+import { tableApiSettings } from './server/table-api-settings.ts';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
 
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
 
+function proxyTableSettings(server: PreviewServer | ViteDevServer) {
+    server.middlewares.use(async (request, response, next) => {
+        if (request.method !== 'GET' || request.url !== '/api/config') {
+            return next();
+        }
+        const base = server.resolvedUrls?.local.find((value) => new URL(value).host === request.headers.host);
+        if (!base) {
+            return next();
+        }
+        try {
+            const upstream = await fetch(new URL('/api/config', target), { redirect: 'error' });
+            if (!upstream.ok) {
+                return next();
+            }
+            const settings = tableApiSettings(await upstream.json(), new URL(base));
+            if (!settings) {
+                throw new TypeError('Invalid API configuration.');
+            }
+            response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            response.end(JSON.stringify(settings));
+        }
+        catch (error) {
+            next(error);
+        }
+    });
+}
+
 export default defineConfig({
     plugins: [react(), {
         name: 'table-play',
         configureServer(server) {
+            proxyTableSettings(server);
             attachTournamentStorage(server.httpServer, target);
             server.middlewares.use('/src/install/table-worker.ts', (_request, response, next) => {
                 response.setHeader('Service-Worker-Allowed', '/');
@@ -22,6 +51,7 @@ export default defineConfig({
             });
         },
         configurePreviewServer(server) {
+            proxyTableSettings(server);
             attachTournamentStorage(server.httpServer, target);
         }
     }, {

@@ -5,7 +5,7 @@ import { GameBoard } from '../../tournament/game-board.tsx';
 import type { StationView } from '../../tournament/station-view.ts';
 import { Television } from '../../tournament/television.tsx';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
-import { nightGames } from '../round.ts';
+import { activityNames, nightGames } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
 import type { DisplayView, LiveDisplay } from './display-view.ts';
 import { ExitStation } from './exit-station.tsx';
@@ -129,9 +129,19 @@ function LiveTables({ view }: { readonly view: LiveDisplay; }) {
             <div className="television-tables">
                 {view.tables.map(({ computer, view: round, activity }, index) => (
                     <section key={index} aria-label={'Table ' + (index + 1)}>
-                        <h2>Table {index + 1}{activity && ' · ' + nightGames[activity]}{computer && ' · Computer'}</h2>
+                        <h2>
+                            Table {index + 1}
+                            {activity && ' · ' + activityNames[activity]}
+                            {computer && ' · Computer'}
+                        </h2>
                         <div className="night-round" data-game={activity ?? view.game}>
-                            <strong>{round ? turnLabel(round) : 'Waiting for players'}</strong>
+                            <strong>
+                                {activity === 'hearts'
+                                    ? 'Private game in Cards'
+                                    : round
+                                    ? turnLabel(round)
+                                    : 'Waiting for players'}
+                            </strong>
                             {round?.turnDeadline !== undefined && (
                                 <span className="turn-clock">
                                     {Math.max(0, Math.ceil((round.turnDeadline - view.now) / 1000))}s to move

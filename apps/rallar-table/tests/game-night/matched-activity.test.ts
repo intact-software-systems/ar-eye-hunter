@@ -60,3 +60,14 @@ it('rejects unsupported court variants even with a recognized title', async () =
     table.event.courtActivity = 'hex-blitz';
     expect(await (await table.lobby('organizer')).read()).toEqual({ closed: 4001 });
 });
+
+it('recognizes a four-seat Hearts court but refuses a Table board or spectator for it', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hearts';
+    expect(await (await table.lobby('organizer')).read()).toEqual({ closed: 4001 });
+    table.event.courtCapacity = 4;
+    expect(await (await table.lobby('organizer')).read()).toMatchObject({ game: 'checkers' });
+    table.event.availableSeats = 0;
+    expect(await (await table.connect('visitor', true)).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-a', false)).read()).toEqual({ closed: 4001 });
+});

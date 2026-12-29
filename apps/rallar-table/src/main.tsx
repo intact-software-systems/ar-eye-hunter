@@ -60,6 +60,10 @@ function RallarTable() {
     const { current, setCurrent, navigation } = useLocalPath(other, setOther);
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
     function openInvitation() {
+        if (enabled && !current && gameNightNavigation.takeCourtReturn()) {
+            open();
+            return;
+        }
         if (!enabled) {
             // The alerts listener is inactive, but still scrub incoming fragments.
             gameNightNavigation.takeAlert();

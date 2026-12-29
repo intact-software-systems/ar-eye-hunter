@@ -13,7 +13,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { nightGames, type NightGame } from './round.ts';
+import { activityNames, type NightGame } from './round.ts';
 import { isCourtGame } from './table-layout.ts';
 import { useCountdown } from './use-countdown.ts';
 
@@ -126,7 +126,8 @@ function SeatControls(props: SeatingProps) {
         return (
             <div className="night-actions">
                 <span role="status">
-                    Waiting for a seat{isCourtGame(view.queue.activity) && ' · ' + nightGames[view.queue.activity]}
+                    Waiting for a seat{(isCourtGame(view.queue.activity) || view.queue.activity === 'hearts') &&
+                        ' · ' + activityNames[view.queue.activity]}
                 </span>
                 <button disabled={disabled} onClick={() => act('leaving the queue', { action: 'leave-queue' })}>
                     Leave queue
@@ -151,7 +152,7 @@ function SeatControls(props: SeatingProps) {
                             players: [view.principalId]
                         })}
                 >
-                    {isCourtGame(activity) ? 'Play ' + nightGames[activity] : 'Play next'}
+                    {isCourtGame(activity) || activity === 'hearts' ? 'Play ' + activityNames[activity] : 'Play next'}
                 </button>
             ))}
         </div>
@@ -172,7 +173,8 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
     return (
         <div className="night-offer">
             <span role="status">
-                Your seat is ready at Table {table} · {nightGames[isCourtGame(activity) ? activity : game]}
+                Your seat is ready at Table {table} ·{' '}
+                {activityNames[isCourtGame(activity) || activity === 'hearts' ? activity : game]}
                 {computer && ' · Computer'}
             </span>
             <span role="timer">

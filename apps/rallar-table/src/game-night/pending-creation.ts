@@ -30,7 +30,7 @@ export interface PendingParty {
 export interface GameNightChoices {
     readonly match?: GuestEventMatch;
     readonly game: NightGame;
-    readonly secondGame?: NightGame;
+    readonly secondGame?: NightGame | 'hearts';
     readonly displayName: string;
     readonly layout: keyof typeof tableLayouts;
     readonly timed: boolean;
@@ -137,14 +137,15 @@ function toPendingGameNight(saved: CreationRequest, discard: () => Promise<void>
     }
     if (title.secondGame) {
         if (
-            layout !== 'double' || saved.match !== undefined || !Array.isArray(saved.courtActivities) ||
+            layout !== (title.secondGame === 'hearts' ? 'hearts' : 'double') || saved.match !== undefined ||
+            !Array.isArray(saved.courtActivities) ||
             saved.courtActivities.length !== 2 || saved.courtActivities[0] !== title.game ||
             saved.courtActivities[1] !== title.secondGame
         ) {
             return;
         }
     }
-    else if (saved.courtActivities !== undefined) {
+    else if (layout === 'hearts' || saved.courtActivities !== undefined) {
         return;
     }
     let match: GuestEventMatch | undefined;
