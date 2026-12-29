@@ -14,7 +14,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
@@ -44,7 +44,7 @@ export interface FastMessageProcess {
     readonly timers: ManualTimers;
     /** The time of day, by which messages expire. */
     readonly timeOfDay: { offsetMs: number; };
-    /** How many times the room was read, for signals and fast messages together. */
+    /** The name of each room read, for signals and fast messages together. */
     readonly reads: string[];
     /** Takes over the answers to the next reads, one for each. */
     readonly answers: Array<() => Promise<GroupSnapshot | undefined>>;
@@ -58,6 +58,8 @@ export interface FastMessageProcess {
 interface AddFastMessageProcessOptions {
     readonly decideDelivery?: DecideSessionRouteDelivery;
     readonly ingress?: ServerIngressFixtureOptions;
+    /** One room less than these is read at once. */
+    readonly databaseConnections?: number;
 }
 
 /** An API process with a real router, both direct deliveries and one room check for them, as the runtime composes them. */
@@ -65,7 +67,7 @@ export async function addFastMessageProcess(
     cluster: TestCluster,
     streamId: string,
     room: GroupSnapshot | undefined,
-    { decideDelivery = deliverToOpenSocket, ingress: ingressOptions = {} }: AddFastMessageProcessOptions = {}
+    { decideDelivery = deliverToOpenSocket, ingress: ingressOptions = {}, databaseConnections = 5 }: AddFastMessageProcessOptions = {}
 ): Promise<FastMessageProcess> {
     const ingress = await createServerIngressFixture(undefined, 'sender', ingressOptions);
     const timers = createManualTimers(0);
@@ -82,7 +84,7 @@ export async function addFastMessageProcess(
         },
         nowEpochMs,
         timers,
-        databaseConnections: 5
+        databaseConnections
     });
     const shared = {
         service: ingress.service,
@@ -126,21 +128,22 @@ interface FastMessageOptions {
     readonly toPeerId?: string;
     readonly reliability?: ALReliability;
     readonly ttlMs?: number;
+    readonly room?: GroupRef;
 }
 
 export function createFastMessage(
     name: string,
-    { topicId = FAST_TOPIC, senderId = 'sender', toPeerId, reliability = 'fast', ttlMs = 5_000 }: FastMessageOptions = {}
+    { topicId = FAST_TOPIC, senderId = 'sender', toPeerId, reliability = 'fast', ttlMs = 5_000, room = FAST_ROOM }: FastMessageOptions = {}
 ): ALMessage {
     const input = {
         createdAtEpochMs: Date.now(),
         senderId,
-        route: newALRoute(topicId, FAST_ROOM.groupId, name),
+        route: newALRoute(topicId, room.groupId, name),
         typeId: 'input.v1',
         resource: { name }
     };
-    const options = { reliability, ttlMs, groupRef: FAST_ROOM };
+    const options = { reliability, ttlMs, groupRef: room };
     return toPeerId === undefined
-        ? newALMulticastMessage({ ...input, groupRef: FAST_ROOM, options })
+        ? newALMulticastMessage({ ...input, groupRef: room, options })
         : newALUnicastMessage({ ...input, toPeerId, options });
 }

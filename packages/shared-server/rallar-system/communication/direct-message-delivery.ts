@@ -40,6 +40,8 @@ export namespace DirectMessageDelivery {
         readonly isTaken: (message: ALMessage) => boolean;
         /** How long a message waits at most for its turn and its room, also when its own deadline is later. */
         readonly maxWaitMs: number;
+        /** Whether the rooms its messages wait for are read before those that only other kinds wait for. */
+        readonly isReadFirst: boolean;
         /**
          * The sessions the message goes to, by the room it names as a read showed it; `undefined` when that room does
          * not let it pass, or the store holds no such room.
@@ -227,7 +229,8 @@ export class DirectMessageDelivery {
             expiresAtEpochMs: Math.min(
                 resolveALMessageEffectiveExpireAtMs(message) ?? Infinity,
                 atEpochMs + kind.maxWaitMs
-            )
+            ),
+            isReadFirst: kind.isReadFirst
         });
     }
 

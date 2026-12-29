@@ -3,9 +3,10 @@ import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-state-snapshots-repository.ts';
 import { BoundedConcurrencyAdmission } from '@shared/resilience/bounded-concurrency-admission.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
+import { DirectMessageRoomLine } from './direct-message-room-line.ts';
 
 /**
  * How long a room read answers for messages, from the moment the read is current at (D1278). It is also the longest that
@@ -64,8 +65,10 @@ export namespace DirectMessageRoomCheck {
         ) => Answer | undefined | Promise<Answer | undefined>;
         /** `getStartedReadCount` when the message arrived. */
         readonly readsStartedBefore: number;
-        /** When the message stops waiting, by `nowEpochMs`. It is looked at whenever a read of the room has ended. */
+        /** When the message stops waiting, by `nowEpochMs`. */
         readonly expiresAtEpochMs: number;
+        /** Whether a read it waits for is made before the reads that only messages without this wait for. */
+        readonly isReadFirst: boolean;
     }
 
     /** `expired`: its deadline passed, or the check was stopped, before a read that may answer for it did. */
@@ -78,6 +81,13 @@ interface RememberedRoom {
     readonly readNumber: number;
 }
 
+/** One read of one room, from the moment it is asked for until another of the room may start. */
+interface RoomReading {
+    readonly line: DirectMessageRoomLine;
+    /** Moves the read, while it waits for its turn, before those that are not read first. */
+    readonly prefer: () => void;
+}
+
 /**
  * Whether the room a message names lets it pass, from one room read a second at most while the read lets it (D1278).
  * What is remembered is the room as its newest read showed it, for one second from the moment that read is current at,
@@ -86,11 +96,13 @@ interface RememberedRoom {
  * A message the remembered room does not let pass waits for the next read of the room, together with every other message
  * of that room, and is judged again by what that read shows. It is refused only by a read that started after it
  * arrived, so a member who just joined is never refused by an older one. A read that fails or answers after the second
- * lets no message pass; the messages go on waiting, and the room is read again, until they expire. Those that wait for
- * one read go on in the order they arrived.
+ * lets no message pass; the messages go on waiting, and the room is read again, until they expire, each at its own
+ * deadline. Those that wait for one read go on in the order they arrived.
  *
  * A room has one read at a time, so no read can answer after a newer one, and the process has a few at a time, one less
- * than its database connections.
+ * than its database connections. Signals are read first; a read nobody waits for is skipped. That holds a read for fast
+ * messages alone up only while as many rooms as are read at once have a signal waiting: all signals of a room share one
+ * read at a time, which answers for a second when it lets them pass.
  */
 export class DirectMessageRoomCheck {
     readonly #dependencies: DirectMessageRoomCheck.Dependencies;
@@ -99,7 +111,7 @@ export class DirectMessageRoomCheck {
     });
     /** The rooms whose newest read failed. */
     readonly #outages = new LatestRepository<string, true>({ maxEntries: DIRECT_MESSAGE_ROOM_READ_OUTAGES });
-    readonly #reads = new SingleFlight<string, void>();
+    readonly #readings = new Map<string, RoomReading>();
     readonly #admission: BoundedConcurrencyAdmission;
     #startedReadCount = 0;
     #lateReadCount = 0;
@@ -135,12 +147,11 @@ export class DirectMessageRoomCheck {
     ): Promise<Either<DirectMessageRoomCheck.Refusal, Answer>> {
         const { nowEpochMs, timers } = this.#dependencies;
         const roomKey = toGroupStateSnapshotRepositoryKey(question.room);
-        while (!this.#isStopped && question.expiresAtEpochMs > nowEpochMs()) {
+        let maxWaitMs = question.expiresAtEpochMs - nowEpochMs();
+        while (!this.#isStopped && maxWaitMs > 0) {
             const remembered = this.#rememberedRooms.readAt(roomKey, timers.nowMs());
             if (remembered !== undefined) {
-                const judged = question.judge(remembered.snapshot, nowEpochMs());
-                // An answer that is ready is taken in the same turn: a signal is written in the turn it arrived.
-                const answer = judged instanceof Promise ? await judged : judged;
+                const answer = await question.judge(remembered.snapshot, nowEpochMs());
                 if (answer !== undefined) {
                     return Either.ofRight(answer);
                 }
@@ -148,43 +159,59 @@ export class DirectMessageRoomCheck {
                     return Either.ofLeft('not-members');
                 }
             }
-            await this.#reads.run(roomKey, () => this.#readRoom(question.room, roomKey));
+            const reading = this.#readings.get(roomKey) ?? this.#startReading(question.room, roomKey);
+            if (question.isReadFirst) {
+                reading.prefer();
+            }
+            if (await reading.line.wait(maxWaitMs) === 'expired') {
+                break;
+            }
+            maxWaitMs = question.expiresAtEpochMs - nowEpochMs();
         }
         return Either.ofLeft('expired');
     }
 
-    /** Settles, never rejecting, once the read ended and another of the room may start. */
+    #startReading(room: GroupRef, roomKey: string): RoomReading {
+        const line = new DirectMessageRoomLine(this.#dependencies.timers);
+        const { result, prefer } = this.#admission.admitPromotable(async () => {
+            if (!this.#isStopped && !line.isEmpty()) {
+                await this.#readRoom(room, roomKey);
+            }
+        }, 'in-turn');
+        const reading = { line, prefer };
+        this.#readings.set(roomKey, reading);
+        void result.catch((error) => this.#pauseAfterFailure(roomKey, toError(error))).then(() => {
+            this.#readings.delete(roomKey);
+            line.endRead();
+        });
+        return reading;
+    }
+
     async #readRoom(room: GroupRef, roomKey: string): Promise<void> {
         const { readRoom, timers } = this.#dependencies;
-        try {
-            await this.#admission.admit(async () => {
-                if (this.#isStopped) {
-                    return;
-                }
-                this.#startedReadCount += 1;
-                const readNumber = this.#startedReadCount;
-                const { snapshot, currentAtMs } = await readRoom(room);
-                this.#outages.take(roomKey);
-                const answeredAtMs = timers.nowMs();
-                const endsAtMs = currentAtMs + DIRECT_MESSAGE_ROOM_MEMORY_MS;
-                this.#lateReadCount += endsAtMs <= answeredAtMs ? 1 : 0;
-                this.#rememberedRooms.acceptAt({
-                    key: roomKey,
-                    value: { snapshot, readNumber },
-                    nowEpochMs: answeredAtMs,
-                    expireAtEpochMs: endsAtMs
-                });
-            });
+        this.#startedReadCount += 1;
+        const readNumber = this.#startedReadCount;
+        const { snapshot, currentAtMs } = await readRoom(room);
+        this.#outages.take(roomKey);
+        const answeredAtMs = timers.nowMs();
+        const endsAtMs = currentAtMs + DIRECT_MESSAGE_ROOM_MEMORY_MS;
+        this.#lateReadCount += endsAtMs <= answeredAtMs ? 1 : 0;
+        this.#rememberedRooms.acceptAt({
+            key: roomKey,
+            value: { snapshot, readNumber },
+            nowEpochMs: answeredAtMs,
+            expireAtEpochMs: endsAtMs
+        });
+    }
+
+    async #pauseAfterFailure(roomKey: string, error: Error): Promise<void> {
+        if (this.#isStopped) {
+            return;
         }
-        catch (error) {
-            if (this.#isStopped) {
-                return;
-            }
-            this.#reportOutage(roomKey, toError(error));
-            await new Promise<void>((resolve) => {
-                timers.schedule(resolve, DIRECT_MESSAGE_FAILED_ROOM_READ_PAUSE_MS);
-            });
-        }
+        this.#reportOutage(roomKey, error);
+        await new Promise<void>((resolve) => {
+            this.#dependencies.timers.schedule(resolve, DIRECT_MESSAGE_FAILED_ROOM_READ_PAUSE_MS);
+        });
     }
 
     /** One line for each outage of a room's read, which can fail four times a second for as long as messages wait. */

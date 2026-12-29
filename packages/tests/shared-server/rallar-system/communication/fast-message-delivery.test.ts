@@ -8,7 +8,7 @@ import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-w
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { A, addressOf, advance, B, C, createCluster, startAll } from '../replica-link/replica-link-test-cluster.ts';
 import {
@@ -43,9 +43,14 @@ describe('a fast message', () => {
         const [one, two, stranger] = [await process.connect('one'), await process.connect('two'), await process.connect('stranger')];
         const messages = ['jump', 'duck', 'jump again'].map((name) => createFastMessage(name));
 
-        for (const message of messages) {
+        await process.hand(messages[0]);
+        let hasTurnEnded = false;
+        setImmediate(() => hasTurnEnded = true);
+        for (const message of messages.slice(1)) {
             expect((await process.hand(message)).right).toEqual({ kind: 'admitted' });
         }
+        // The room is remembered, so nothing is waited for: both were written before the process did anything else.
+        expect(hasTurnEnded).toBe(false);
 
         expect([one.sent, two.sent]).toEqual([textsOf(messages), textsOf(messages)]);
         expect([sender.sent, stranger.sent]).toEqual([[], []]);
@@ -190,6 +195,37 @@ describe('a fast message', () => {
         expect(process.fastMessages.getCounts()).toMatchObject({ written: 1, dropped: { expired: 1 } });
     });
 
+    it('leaves at its own deadline and gives its memory back then, though the read of its room never ends', async () => {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        holdRead(process);
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        onTestFinished(() => clock.mockRestore());
+        const ended: string[] = [];
+        const hand = (name: string, ttlMs: number): void => void process.hand(createFastMessage(name, { ttlMs })).then(() => ended.push(name));
+
+        hand('a second', 60_000);
+        hand('half a second', 500);
+        await settle();
+        await process.timers.advance(499);
+        await settle();
+        expect(ended).toEqual([]);
+        await process.timers.advance(1);
+        await settle();
+        expect(ended).toEqual(['half a second']);
+        hand('a second from here', 60_000);
+        await settle();
+        await process.timers.advance(500);
+        await settle();
+        expect(ended).toEqual(['half a second', 'a second']);
+        expect(process.fastMessages.getCounts()).toMatchObject({ dropped: { expired: 2 }, waiting: { messages: 1 } });
+        await process.timers.advance(500);
+        await settle();
+
+        expect(process.fastMessages.getCounts()).toMatchObject({ dropped: { expired: 3 }, waiting: { messages: 0, bytes: 0 } });
+        expect([process.reads.length, process.timers.pendingCount()]).toEqual([1, 0]);
+    });
+
     it('shares its room read with the RTC signals of the room', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');
@@ -279,6 +315,67 @@ describe('a fast message', () => {
 
         expect(process.signals.getCounts()).toMatchObject({ written: 1, dropped: { 'process-full': 0 } });
         expect(receiver.sent).toHaveLength(roomFor + 1);
+    });
+});
+
+describe('the room reads of fast messages and RTC signals, one at a time', () => {
+    const roomOf = (groupId: string): GroupRef => ({ ...FAST_ROOM, groupId });
+
+    /** A process whose one read at a time is that of the room `reading`, until the test ends it. */
+    async function addReadingProcess(): Promise<Readonly<{ process: FastMessageProcess; endRead(): Promise<void>; }>> {
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']), {
+            databaseConnections: 2
+        });
+        const read = holdRead(process);
+        void process.hand(createFastMessage('jump', { room: roomOf('reading') }));
+        await settle();
+        return {
+            process,
+            endRead: async () => {
+                read.resolve(undefined);
+                await settle();
+            }
+        };
+    }
+
+    it('are made for a signal before those only fast messages wait for', async () => {
+        const { process, endRead } = await addReadingProcess();
+        const receiver = await process.connect('one');
+
+        void process.hand(createFastMessage('jump', { room: roomOf('fast-1') }));
+        void process.hand(createFastMessage('jump', { room: roomOf('fast-2') }));
+        const signal = createRtcSignalingMessage('offer-1', { toId: 'one' });
+        void process.hand(signal);
+        await settle();
+        await endRead();
+
+        expect(receiver.sent).toEqual(textsOf([signal]));
+        expect(process.reads).toEqual(['reading', FAST_ROOM.groupId, 'fast-1', 'fast-2']);
+    });
+
+    it('count as the signal\'s once one waits in the room, though a fast message asked for the read', async () => {
+        const { process, endRead } = await addReadingProcess();
+
+        for (const room of [roomOf('fast-1'), FAST_ROOM]) {
+            void process.hand(createFastMessage('jump', { room }));
+        }
+        void process.hand(createRtcSignalingMessage('offer-1', { toId: 'one' }));
+        await settle();
+        await endRead();
+
+        expect(process.reads).toEqual(['reading', FAST_ROOM.groupId, 'fast-1']);
+    });
+
+    it('are left out once nobody waits for them any more', async () => {
+        const { process, endRead } = await addReadingProcess();
+
+        void process.hand(createFastMessage('jump', { room: roomOf('given-up'), ttlMs: 500 }));
+        void process.hand(createFastMessage('jump', { room: roomOf('waited-for') }));
+        await settle();
+        await process.timers.advance(500);
+        await endRead();
+
+        expect(process.reads).toEqual(['reading', 'waited-for']);
     });
 });
 

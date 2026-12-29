@@ -42,7 +42,8 @@ postgresIt('every room is read in time while transactions hold all connections b
             room: { applicationId: 'busy', workspaceId: 'busy', groupId: `room-${index}` },
             judge: (snapshot) => snapshot?.activeSessions.map((session) => session.sessionId),
             readsStartedBefore: 0,
-            expiresAtEpochMs: Date.now() + 30_000
+            expiresAtEpochMs: Date.now() + 30_000,
+            isReadFirst: true
         })));
 
     expect({

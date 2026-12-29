@@ -38,6 +38,7 @@ export function installRtcSignalDelivery(input: InstallRtcSignalDeliveryInput): 
             name: 'signal',
             isTaken: (message) => isRtcSignalingMessage(message) && message.targets?.mode === 'unicast',
             maxWaitMs: RTC_SIGNAL_MAX_WAIT_MS,
+            isReadFirst: true,
             resolveRecipients: resolveRtcSignalRecipients
         },
         service,

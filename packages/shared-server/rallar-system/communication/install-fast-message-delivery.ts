@@ -26,6 +26,7 @@ export function installFastMessageDelivery(input: InstallFastMessageDeliveryInpu
             name: 'fast',
             isTaken: isALFastMessage,
             maxWaitMs: FAST_MESSAGE_MAX_WAIT_MS,
+            isReadFirst: false,
             resolveRecipients: resolveFastMessageRecipients
         },
         service,

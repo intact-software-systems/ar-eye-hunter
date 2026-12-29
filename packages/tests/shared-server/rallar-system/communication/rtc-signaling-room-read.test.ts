@@ -47,6 +47,7 @@ describe('RTC signals that wait for a room read', () => {
         expect(process.receiver.sent).toEqual(toText(toReceiver));
         expect(process.linked).toEqual(toText(toElsewhere));
         expect(process.reads).toHaveLength(1);
+        expect(process.timers.pendingCount()).toBe(0);
     });
 
     it('are all refused by the one read that started after they arrived', async () => {
@@ -132,6 +133,19 @@ describe('RTC signals that wait for a room read', () => {
         await process.timers.advanceTo(6_000);
         expect(await process.send()).toBe('refused');
         expect(process.roomCheck.getLateReadCount()).toBe(0);
+    });
+
+    it('are delivered by a read that begins to answer only after five seconds', async () => {
+        const process = await createRoomProcess([createRtcSignalingRoom()]);
+        const [slow] = holdReads(process, 1, 5_000);
+
+        const sent = process.send();
+        await settle();
+        process.timeOfDay.offsetMs = 5_000;
+        await process.timers.advanceTo(5_000);
+        slow.resolve(createRtcSignalingRoom());
+
+        expect(await sent).toBe('delivered');
     });
 
     it('are refused when the recipient has left by the read after a late one', async () => {
