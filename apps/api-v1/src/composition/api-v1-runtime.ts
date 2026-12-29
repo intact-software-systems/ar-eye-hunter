@@ -28,6 +28,7 @@ import type {
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type {
     AdminOperationsReplicaLinks,
@@ -62,6 +63,7 @@ export interface ApiV1Runtime extends
     /** Moves each session's socket between API processes: its claims, releases and the view of who serves whom. */
     readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
+    readonly runtimeStateReader: Pick<RuntimeStateRepositoryLike, 'findEntry' | 'readRuntimeStateBatch'>;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
     readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
@@ -92,6 +94,7 @@ export interface RequireApiV1RuntimeInput {
     readonly viewWatches: ViewWatchService;
     readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
+    readonly runtimeStateReader: Pick<RuntimeStateRepositoryLike, 'findEntry' | 'readRuntimeStateBatch'>;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
     readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
@@ -151,6 +154,7 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         rtcTopologyReplay: runtime.rtcTopologyReplay,
         appAuthInboxService: runtime.appAuthInboxService,
         authSessionRepository: input.authSessionRepository,
+        runtimeStateReader: input.runtimeStateReader,
         passwordDerivationAdmission: input.passwordDerivationAdmission,
         clientRestSnapshotReadSelector: input.clientRestSnapshotReadSelector,
         groupRestSnapshotReadSelector: input.groupRestSnapshotReadSelector,

@@ -12,7 +12,7 @@ import { browserCredentialStore } from '../browser/auth/browser-credential-store
 import { rallar } from '../browser/rallar.ts';
 import { guestRoomProofKey } from '../browser/rooms/entry/guest-room-requests.ts';
 import { TemporaryRoomCreation } from '../browser/rooms/entry/temporary-room-creation.ts';
-import { redeemCourtLaunch } from '../browser/rooms/events/court-launch.ts';
+import { readCourtLaunch, redeemCourtLaunch } from '../browser/rooms/events/court-launch.ts';
 import { saveEventGuestAccess } from '../browser/rooms/events/guest-event-access.ts';
 import { GuestEventTransfer } from '../browser/rooms/events/guest-event-transfer.ts';
 import { findStateGroup } from '../browser/state-read/state-snapshot-http-api.ts';
@@ -31,6 +31,17 @@ export type TemporaryGameEntry =
     | { readonly kind: 'return'; readonly roomRef: GroupRef; }
     | { readonly kind: 'join' | 'watch'; readonly roomRef: GroupRef; readonly secret: string; };
 
+/** A malformed grant must not silently resume a different game. */
+export function readTemporaryGameCourt(): Extract<TemporaryGameEntry, { kind: 'court'; }> | null | undefined {
+    try {
+        const launch = readCourtLaunch();
+        return launch ? { ...launch, kind: 'court' } : undefined;
+    }
+    catch {
+        return null;
+    }
+}
+
 export async function enterTemporaryGame(
     scope: GroupScope,
     entry: TemporaryGameEntry,
@@ -45,7 +56,9 @@ export async function enterTemporaryGame(
     const admission = await resolveEntry(scope, entry, signal);
     const { roomRef, creation } = admission;
     const access = admission.court?.access ??
-        ('secret' in entry ? await joinTemporaryGame(entry, signal) : await new GuestEventTransfer(roomRef).savedAccess());
+        ('secret' in entry
+            ? await joinTemporaryGame(entry, signal)
+            : await new GuestEventTransfer(roomRef).savedAccess());
     signal.throwIfAborted();
     if (!access) {
         throw new Error('No saved seat in this browser.');

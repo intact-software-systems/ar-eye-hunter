@@ -9,6 +9,7 @@ import {
     isRoomGuestDisplayName
 } from '@shared/api/room-guests/invitation.ts';
 import {
+    assertGuestCourtActivities,
     decodeGuestEventMatch,
     isRoomGuestPreview,
     isTemporaryRoomAdmission,
@@ -123,7 +124,12 @@ export class TemporaryRoomCreation {
                 guestSecret,
                 invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
                 ...(collection === 'guest-events' &&
-                    { courtCapacities: attempt.courtCapacities, lifetimeMs: attempt.lifetimeMs, match: attempt.match })
+                    {
+                        courtActivities: attempt.courtActivities,
+                        courtCapacities: attempt.courtCapacities,
+                        lifetimeMs: attempt.lifetimeMs,
+                        match: attempt.match
+                    })
             },
             options
         });
@@ -177,13 +183,16 @@ function assertCreationAttempt(
         requirePositiveInteger(value.capacity, 'Room capacity');
     }
     if (collection === 'temporary-rooms') {
-        if (value.match !== undefined) {
+        if (value.match !== undefined || value.courtActivities !== undefined) {
             throw new TypeError('Only an event can host a match.');
         }
         return;
     }
     if (!Array.isArray(value.courtCapacities) || !value.courtCapacities.length) {
         throw new TypeError('An event needs at least one court.');
+    }
+    if (value.courtActivities !== undefined) {
+        assertGuestCourtActivities(value.courtActivities, value.courtCapacities.length, value.match);
     }
     for (const seats of value.courtCapacities) {
         requirePositiveInteger(seats, 'Court capacity');

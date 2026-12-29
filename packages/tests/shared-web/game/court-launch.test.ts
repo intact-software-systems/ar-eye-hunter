@@ -2,13 +2,17 @@ import 'fake-indexeddb/auto';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
-import { enterTemporaryGame } from '@shared-web/game/temporary-game-seat.ts';
+import { enterTemporaryGame, readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
-const browser = vi.hoisted(() => ({ join: vi.fn(), activateGuest: vi.fn() }));
+const browser = vi.hoisted(() => ({ join: vi.fn(), guest: undefined as string | undefined }));
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
         setup: async () => {},
-        auth: { activateGuest: browser.activateGuest },
+        auth: {
+            activateGuest: ({ access }: { access: { sessionId: string; }; }) => {
+                browser.guest = access.sessionId;
+            }
+        },
         rooms: { join: browser.join },
         start: async () => ({ connected: true, session: { sessionId: 'seat' } })
     }
@@ -27,43 +31,62 @@ const reply = { access, origin, room, matchId, returnUrl };
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    browser.guest = undefined;
     vi.clearAllMocks();
 });
 
 it('removes the handoff fragment before exchange and ignores public landing queries', () => {
-    const replaceState = vi.fn();
-    vi.stubGlobal('history', { replaceState });
     const url = new URL(origin + '/?code=' + code + '&returnUrl=https://foreign.example');
+    vi.stubGlobal('history', {
+        replaceState(_state: null, _title: string, path: string) {
+            url.href = new URL(path, url).href;
+        }
+    });
     vi.stubGlobal('location', url);
     expect(readCourtLaunch()).toBeUndefined();
+    expect(readTemporaryGameCourt()).toBeUndefined();
     url.hash = 'rallar-court?' + new URLSearchParams({ ...lobby, code });
-    expect(readCourtLaunch()).toEqual({ code, lobby });
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/');
-    url.hash += '&extra=value';
-    expect(() => readCourtLaunch()).toThrow();
-    expect(replaceState).toHaveBeenCalledTimes(2);
+    expect(readTemporaryGameCourt()).toEqual(entry);
+    expect(url.href).toBe(origin + '/');
+    url.hash = 'rallar-court?' + new URLSearchParams({ ...lobby, code, extra: 'value' });
+    expect(readTemporaryGameCourt()).toBeNull();
+    expect(url.href).toBe(origin + '/');
 });
 
 it('retries a lost exchange with the same proof then restores the destination without a second redemption', async () => {
     vi.stubGlobal('location', new URL(origin));
-    const send = vi.fn().mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce(Response.json(reply));
-    vi.stubGlobal('fetch', send);
+    let proof: BodyInit | null | undefined;
+    let restored = false;
+    let repeatedRedemption = false;
+    vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
+        if (restored) {
+            repeatedRedemption = true;
+        }
+        expect(new Headers(options.headers).has('authorization')).toBe(false);
+        expect(options.body).toBeTypeOf('string');
+        if (!proof) {
+            proof = options.body;
+            throw new Error('Lost response');
+        }
+        expect(options.body).toBe(proof);
+        return Response.json(reply);
+    });
     const destination = { room, lobby, matchId, returnUrl };
     browser.join.mockResolvedValue({ group: { ...room, eventRoom: { destination } }, members: [{ status: 'active', principalId: 'guest', role: 'member' }] });
     await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('Lost response');
     const seat = await enterTemporaryGame(scope, entry, signal);
     expect(seat).toMatchObject({ roomRef: room, sessionId: 'seat', returnUrl });
-    expect(send.mock.calls[0][1].body).toBe(send.mock.calls[1][1].body);
-    expect(send.mock.calls[0][1].headers.has('authorization')).toBe(false);
+    expect(browser.guest).toBe(seat.sessionId);
+    restored = true;
     expect(await enterTemporaryGame(scope, { kind: 'return', roomRef: room }, signal)).toEqual(seat);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(repeatedRedemption).toBe(false);
 });
 
 it('rejects an exchange for another application before activating the guest', async () => {
     vi.stubGlobal('location', new URL(origin));
     vi.stubGlobal('fetch', async () => Response.json({ ...reply, room: lobby }));
     await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('another game');
-    expect(browser.activateGuest).not.toHaveBeenCalled();
+    expect(browser.guest).toBeUndefined();
 });
 
 it('refuses a previous occurrence even when the room is unchanged', async () => {
@@ -82,5 +105,5 @@ it('rejects an unbound return route before activating the destination guest', as
         vi.stubGlobal('fetch', async () => Response.json({ ...reply, returnUrl: url }));
         await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('Invalid return destination');
     }
-    expect(browser.activateGuest).not.toHaveBeenCalled();
+    expect(browser.guest).toBeUndefined();
 });
