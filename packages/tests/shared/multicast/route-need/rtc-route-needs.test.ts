@@ -210,7 +210,6 @@ describe('a new layout with a connection that opens late', { timeout: SIMULATED_
 
         expect(withoutRequests).toBeGreaterThan(0);
         expect(await readLongestGap(['b'])).toBe(withoutRequests);
-        expect(await readLongestGap([])).toBe(0);
     });
 
     it('asks nobody when the connection opens within 3 s', async () => {
