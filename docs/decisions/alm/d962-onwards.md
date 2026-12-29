@@ -17039,7 +17039,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1346
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; confirmed by [D1458](d1458.md)
 - Other entries: amends D903, whose limit it keeps
 - Question to the maintainer: "should the limit you accepted on 2 December still stand for ALM 1.0?" It was put with these
   facts: the question of D903 said "No message is lost", which turned out to be wrong; 11 and 7 of 236 copies never

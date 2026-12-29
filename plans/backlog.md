@@ -190,6 +190,9 @@ fault that was only read before building its repair.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
+- After 1.0 (D903, D1458): a message with a receipt waits while the link is full, instead of more copies being sent. Today it is
+  given up after about 8 to 10 s. Trying for the full 30 s lost 1, 2 and 0 of about 590 copies where it was 27, 15 and 9, but sent
+  almost twice as many second copies and took longer. [run: D1458]
 - After 1.0 (D1456): a player who loses only the server connection drops out of the live updates for that time and about 3 s
   more. Two ideas, both tried locally. The server waits before it ends a lost session: with 30 s almost nothing was lost in
   breaks of up to 15 s, but behind a relay that is really gone the standstill grew from 1.5 to about 12 s. A page keeps its
