@@ -191,6 +191,8 @@ Making	show-stage.spec.ts
 Making	smooth-surface.spec.ts
 Making	soft-join.spec.ts
 Making	space.spec.ts
+Making	spatial-drawing.spec.ts
+Making	spatial-input.spec.ts
 Making	studio.spec.ts
 Making	studio-details.spec.ts
 Making	surprise.spec.ts
@@ -202,6 +204,7 @@ Making	touch.spec.ts
 Making	toy-studio.spec.ts
 Making	try-shapes.spec.ts
 Making	workshop.spec.ts
+Making	workshop-clarity.spec.ts
 Making	workshop-reveal.spec.ts
 Making	wrap.spec.ts
 Making	workshop-fit.spec.ts

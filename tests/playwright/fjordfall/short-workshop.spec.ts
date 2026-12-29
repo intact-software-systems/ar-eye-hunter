@@ -59,17 +59,18 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
                     timeout: 1500
                 });
                 await picture(page, 'shape-' + size.width);
+                await button(page, 'Edit details').click();
                 for (
                     const option of [
-                        'Polish 3D',
-                        'Try shapes',
+                        'Clay or plush',
+                        'Change shape',
                         'Shape by touch',
                         'Stretch',
                         'Sculpt',
-                        'Preview shape',
+                        'Edit outline',
                         'Shape family',
                         'Draw another view',
-                        'Draw in space',
+                        'Draw on a grid',
                         'Edit six views'
                     ]
                 ) {

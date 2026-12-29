@@ -1,5 +1,5 @@
-import { Check, Hammer, MapPin } from 'lucide-react';
-import { useContext, useMemo } from 'react';
+import { Check, ChevronDown, Hammer, MapPin } from 'lucide-react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import { LifeTools } from '../abilities/life-tools.tsx';
@@ -30,6 +30,7 @@ import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
 import { ShapeHandle } from './profiles/shape-handle.tsx';
+import { SpatialDrawing } from './profiles/spatial-drawing.tsx';
 import { Reshape } from './reshape.tsx';
 import type { Panel, WorkshopProps } from './workshop-panel.tsx';
 
@@ -77,6 +78,11 @@ function TryMotion({ studio, item, audio }: Pick<WorkshopProps, 'studio' | 'item
 
 function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 'active' | 'finishKept'>) {
     const { draftSource } = studio.snapshot();
+    const [details, showDetails] = useState(false);
+    const choices = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        choices.current?.scrollIntoView({ block: details ? 'start' : 'end' });
+    }, [details]);
     const focus = { studio, item };
     const round = useMemo(() => !studio.room && !!draftSource && canTryRoundBody(item, draftSource), [
         studio.room,
@@ -85,8 +91,17 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
     ]);
     return (
         <Depth
-            round={round}
             {...focus}
+            details={details}
+            actions={
+                <div ref={choices} className="shape-choices">
+                    {!studio.room && <SpatialDrawing {...focus} />}
+                    {round && <button onClick={() => studio.outline('try shapes')}>Change shape</button>}
+                    <button aria-expanded={details} onClick={() => showDetails(!details)}>
+                        Edit details <ChevronDown aria-hidden="true" />
+                    </button>
+                </div>
+            }
             advanced={
                 <>
                     {children}
@@ -94,26 +109,26 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
                 </>
             }
         >
-            <div className="shape-actions" role="group" aria-label="Shape by hand">
-                {!studio.room && <ShapeHandle {...focus} />}
-                {!studio.room && <Reshape {...focus} start="Stretch" />}
-                <button onClick={() => choose('Sculpt')}>
-                    <Hammer />Sculpt
-                </button>
-            </div>
-            {round && (
-                <div className="model-views" role="group" aria-label="Shape previews">
-                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
-                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
-                </div>
+            {details && (
+                <>
+                    <div className="shape-actions" role="group" aria-label="Shape by hand">
+                        {!studio.room && <ShapeHandle {...focus} />}
+                        {!studio.room && <Reshape {...focus} start="Stretch" />}
+                        <button onClick={() => choose('Sculpt')}>
+                            <Hammer />Sculpt
+                        </button>
+                    </div>
+                    <div className="model-views" role="group" aria-label="Explore shapes and views">
+                        {round && <button onClick={() => studio.outline('try-round')}>Round thickness</button>}
+                        {round && <button onClick={() => studio.outline('polish')}>Clay or plush</button>}
+                        {!studio.room && <button onClick={() => studio.outline('open')}>Edit outline</button>}
+                        {round && <FamilyPicker {...focus} />}
+                        {!studio.room && <ProfileEditor {...focus} />}
+                        {!studio.room && <DrawInSpace {...focus} />}
+                        <ProjectionEditor {...focus} />
+                    </div>
+                </>
             )}
-            <div className="model-views" role="group" aria-label="Explore shapes and views">
-                {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
-                {round && <FamilyPicker {...focus} />}
-                {!studio.room && <ProfileEditor {...focus} />}
-                {!studio.room && <DrawInSpace {...focus} />}
-                <ProjectionEditor {...focus} />
-            </div>
             {!studio.room && <TryMotion {...focus} audio={audio} />}
         </Depth>
     );

@@ -9,7 +9,7 @@ test('pull one cheek and taper the crown from the side and top', async ({ page, 
     await drawSquare(page);
     const source = (await worldFile(page)).world.sketch;
     const before = computeVolume(source);
-    for (const name of ['Close', 'Make 3D', 'Shape', 'Edit six views']) {
+    for (const name of ['Close', 'Make 3D', 'Shape', 'Edit details', 'Edit six views']) {
         await button(page, name).click();
     }
     const editor = page.getByRole('dialog', { name: 'Edit six views' });

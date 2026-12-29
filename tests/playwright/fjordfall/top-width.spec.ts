@@ -37,6 +37,7 @@ async function sailboat(page: Page) {
     await outline([[24, 21], [15, 33], [24, 33], [24, 21]]);
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     // A full-depth hull gives both stencils six layers to trim.
     await page.getByLabel('Shape preset').selectOption('Block');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
@@ -67,6 +68,7 @@ test('taper a sailboat from above with two width strokes or four freehand trims'
     await sailboat(page);
     await views(page, 'before');
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Draw another view').click();
     await picture(page, 'dialog');
     const dialog = page.getByRole('dialog', { name: 'Draw another view' });

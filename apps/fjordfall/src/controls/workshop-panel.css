@@ -357,33 +357,8 @@
     .workshop-panel:not(:has(.pinned-tools)) .workshop-tools {grid-row:1/-1;}
 }
 
-/* Pair preset and thickness to leave a complete surface row above the fold. */
-.workshop-panel .workshop-tools:not([hidden]):has(.shape-actions) {
-    display: grid;
-    align-content: start;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: max-content;
-}
-.workshop-tools:has(.shape-actions) > * { grid-column: 1 / -1; }
-.workshop-tools:has(.shape-actions) > label:has(select):has(+ label input[type=range]),
-.workshop-tools:has(.shape-actions) > label:has(select) + label:has(input[type=range]) {
-    grid-column: auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6em), 1fr));
-    gap: 2px;
-    font-size: var(--editor-detail);
-    line-height: round(1.1em, 1px);
-}
-.workshop-tools:has(.shape-actions) > label:has(+ label) select {
-    flex-shrink: 0;
-    padding-block: 0;
-    padding-inline: var(--tool-gap) 20px;
-    background-position: right 10px center, right 4px center;
-}
-.workshop-tools:has(.shape-actions) > label input[type=range] { margin: 0; width: 100%; }
+.workshop-tools:has(.shape-choices) > label input[type=range] { margin: 0; width: 100%; }
 .workshop-tools > .surface-choice { gap: var(--tool-gap); flex-wrap: wrap; }
-/* Keep Smooth under the same tap when Try round body leaves the row. */
-.workshop-tools > .surface-choice > button:first-of-type { flex: 0 0 25%; }
 .workshop-panel .workshop-tools > .surface-choice > button {
     padding: 1px;
     min-width: min-content;
@@ -391,7 +366,13 @@
     line-height: 1.12;
 }
 @media (orientation: portrait) and (max-height: 700px), (orientation: landscape) and (max-height: 380px) {
-    .workshop-panel .workshop-tools:has(.shape-actions) { padding-block: 0; gap: 2px; }
+    .workshop-panel .workshop-tools:has(.shape-choices) { padding-block: 0; gap: 2px; }
+}
+/* On a 320px-high screen the header and dock leave 221px for five 44px rows. */
+@media (orientation: landscape) and (max-height: 328px) {
+    .studio.workshop > .workshop-panel:has(.shape-choices),
+    .workshop-panel .workshop-tools:has(.shape-choices) { row-gap: 0; }
+    .workshop-tools .shape-choices { margin-top: 1px; }
 }
 @media (max-width: 380px), (orientation: landscape) and (max-width: 650px) {
     .surface-choice > span { display:none; }
@@ -571,3 +552,35 @@
     line-height: 1;
 }
 .workshop:not(:has(.choose-destination)) .brand:has(.save-number) svg { display: none; }
+
+/* The canvas dialog stays outside the strip that captures drag-to-resize gestures. */
+.workshop-draw > button {
+    width: 100%;
+    min-height: 44px;
+    padding: 2px;
+    line-height: 1.1;
+    font-size: var(--editor-action);
+}
+@media (orientation: portrait) {
+    .studio.workshop > .workshop-panel:has(.workshop-draw) {
+        grid-template-columns: minmax(min-content,2fr) minmax(44px,1fr);
+    }
+    .workshop-panel:has(.workshop-draw) .workshop-strip { grid-column: 1; }
+    .workshop-panel:has(.workshop-draw) .workshop-categories { flex: 1; }
+    .workshop-draw { order: 1; display: flex; }
+}
+@media (orientation: landscape) {
+    .studio.workshop > .workshop-panel:has(.workshop-draw) {
+        grid-template-rows: auto auto minmax(0,1fr) auto;
+    }
+    .workshop-draw { grid-row: 2; }
+    .workshop-panel:has(.workshop-draw) .workshop-categories { grid-row: 1; }
+    .workshop-panel:has(.workshop-draw) .pinned-tools { grid-row: 3; }
+    .workshop-panel:has(.workshop-draw) .workshop-actions { grid-row: 4; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+    .workshop-draw > button { max-width: var(--rail); font-size: 13px; }
+}
+@media (orientation: landscape) and (max-height: 328px) {
+    .workshop-panel:has(.workshop-draw):not(:has(.pinned-tools)) .workshop-categories { gap: 0; }
+}

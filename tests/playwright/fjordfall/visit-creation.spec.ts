@@ -65,7 +65,7 @@ test('Play from an edited swimmer frames the placed fish and keeps unapplied cha
     }
     await expect(button(page, 'Saved')).toBeVisible();
     const before = await worldFile(page);
-    for (const action of ['Close', 'Edit creation', 'Shape', 'Shape by touch']) {
+    for (const action of ['Close', 'Edit creation', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, action).click();
     }
     await page.getByRole('group', { name: 'Shape by hand' }).getByRole('button', { name: 'Cancel' }).click();

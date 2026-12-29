@@ -15,12 +15,13 @@ import {
 import { shapePresets } from './forms/shape-presets.ts';
 
 interface DepthToolsProps extends RuleFocus {
-    readonly round?: boolean;
+    readonly actions?: ReactNode;
+    readonly details?: boolean;
     readonly children?: ReactNode;
     readonly advanced?: ReactNode;
 }
 
-export function Depth({ studio, item, round = false, children, advanced }: DepthToolsProps) {
+export function Depth({ studio, item, actions, details, children, advanced }: DepthToolsProps) {
     const sketch = item.sketch;
     function change(next: typeof sketch) {
         const changed = { ...item, sketch: next };
@@ -63,9 +64,10 @@ export function Depth({ studio, item, round = false, children, advanced }: Depth
     );
     return (
         <>
-            {shaping && choices.length > 1 && <ShapeMenu choices={choices} current={active?.name} change={change} />}
             <DepthSlider label={mode === 'Create' ? 'Thickness' : 'Depth'} current={sketch.depth} resize={resize} />
-            {shaping && <SurfaceChoice round={round} studio={studio} item={item} />}
+            {shaping && <SurfaceChoice studio={studio} item={item} />}
+            {actions}
+            {details && choices.length > 1 && <ShapeMenu choices={choices} current={active?.name} change={change} />}
             {children}
             {mode === 'Create' || advanced
                 ? (
@@ -145,11 +147,7 @@ function ShapeMenu({ choices, current, change }: ShapeMenuProps) {
     );
 }
 
-interface SurfaceChoiceProps extends RuleFocus {
-    readonly round: boolean;
-}
-
-function SurfaceChoice({ studio, item, round }: SurfaceChoiceProps) {
+function SurfaceChoice({ studio, item }: RuleFocus) {
     function choose(smooth: boolean) {
         const { surface, ...blocky } = item;
         if ((surface === 'Smooth') === smooth || studio.snapshot().draft !== item) {
@@ -173,7 +171,6 @@ function SurfaceChoice({ studio, item, round }: SurfaceChoiceProps) {
                     Fine curves
                 </button>
             )}
-            {round && <button onClick={() => studio.outline('try-round')}>Try round body</button>}
         </div>
     );
 }

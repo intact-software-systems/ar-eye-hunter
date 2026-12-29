@@ -319,18 +319,19 @@ Run from the repository root:
 npm run check:repo-style
 ```
 
-The default run scans production TypeScript under `apps/**` and `packages/**`.
-It reports warnings and exits successfully even when findings exist. It is a
-review aid, not a CI gate. Output is capped at 200 displayed findings while the
-summary retains the full count; use a focused `--root` when the cap is reached.
+The default run scans production and test TypeScript under `apps/**` and
+`packages/**`. It reports warnings and exits successfully even when findings
+exist. It is a review aid, not a CI gate. Output is capped at 200 displayed
+findings while the summary retains the full count; use a focused `--root` when
+the cap is reached.
 
 Current default warnings cover:
 
 - file cognitive load at the warn, review, and refactor-or-register tiers
   (50/110/330, `file.cognitive-load`);
 - files exporting 12 or more runtime values (`file.responsibility-count`);
-- production files over the 1,200-line navigation backstop after the
-  data-literal discount (`file.length`);
+- files over the navigation backstop after the data-literal discount: 1,200
+  lines, or 1,500 under a test or fixture directory (`file.length`);
 - named functions over 60 physical lines (`function.length`);
 - route handler size and estimated complexity;
 - optional fields in `*Command` contracts;
@@ -348,7 +349,7 @@ Current default warnings cover:
   declarations (`types.runtime-namespace`);
 - TypeScript `enum` declarations, which are not erasable syntax
   (`types.enum-declaration`);
-- directories with more than 20 direct production TypeScript files
+- directories with more than 20 direct TypeScript files
   (`layout.directory-density`);
 - meaningful filename-prefix clusters in those dense directories
   (`layout.feature-prefix-cluster`);
@@ -492,22 +493,24 @@ Scan all reachable TypeScript from the repository root:
 npm run check:repo-style -- --root .
 ```
 
-The full-root command includes production support code outside `apps/**` and
-`packages/**`; it still excludes non-production and generated paths.
+The full-root command also includes support code and tests outside `apps/**` and
+`packages/**`; it still excludes generated paths.
 
 ### Exclusions
 
-The checker excludes test, spec, mock, fixture, story, and generated paths or
-filenames. This includes common forms such as `__tests__`, `mocks`, `fixtures`,
-`generated-types`, `__generated__`, `codegen`, `*.generated.ts`,
+The checker excludes generated paths and filenames. This includes common forms
+such as `generated-types`, `__generated__`, `codegen`, `*.generated.ts`,
 `*.generated.d.ts`, `*.gen.ts`, and `*.pb.ts`. It also excludes test-runner
 configuration files for Playwright, Vitest, Jest, and Cypress.
 
-These exclusions apply to the full-repository scan. The changed-file gate below
-also scans changed test sources, and blocks new or worsened `boundary.unknown`
-and `construction.forward-capture` findings in them; the other rules stay
-warning-only for tests, whose line backstop is 1,500. Humans should still write
-readable tests and support artifacts.
+Test, spec, mock, fixture, and story sources are not excluded. The
+full-repository scan reports them alongside production, as warnings. Only the
+navigation report (`npm run check:repo-style:navigation-details`) reads
+production sources alone. The changed-file gate below also scans changed test
+sources, and blocks new or worsened `boundary.unknown` and
+`construction.forward-capture` findings in them; the other rules stay
+warning-only for tests. Humans should still write readable tests and support
+artifacts.
 
 ### No global strict mode yet
 
