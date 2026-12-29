@@ -14,6 +14,19 @@ choice counts, one point for correct and zero for wrong or absent. The host
 advances after each reveal. Once the fifth question closes, each returning
 player confirms **Play again** before the host starts a rematch.
 
+## Playing from Game Night
+
+In an evening with a six-seat Trivia court, each player claims a seat
+and opens Trivia from Game Night. After all six arrive, any seated
+player can start the quiz and advance after a reveal. Reopening the
+same game preserves the question deadline. Use **Return to Game Night**
+after the fifth question. The organizer collects the standings once,
+then releases the court. Closing the evening ends access immediately.
+
+This match has no separate invitations, rematches or public audience.
+The paired Game Night TV stays in the lobby. Standalone Trivia remains
+available when the evening has no Trivia court.
+
 ## Private screens
 
 The public app address opens the entry page. By default, guest games stay out of
