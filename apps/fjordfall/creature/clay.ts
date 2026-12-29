@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { computeClayShell } from './clay-shell.ts';
+import { computeClayShell, hasConnectedInterior } from './clay-shell.ts';
 
 export interface Point {
     readonly x: number;
@@ -45,7 +45,7 @@ export function outlineFrom(points: readonly Point[], tolerance: number): Point[
             .addScaledVector(samples[(i + 1) % count], 0.2)
             .addScaledVector(samples[(i + count - 1) % count], 0.2)
     );
-    if (crosses(smooth)) {
+    if (crosses(smooth) || !hasConnectedInterior(smooth)) {
         return;
     }
     return smooth.map(({ x, y }) => ({ x, y }));

@@ -159,3 +159,22 @@ class ClayShell {
         polygon.push(vertex);
     }
 }
+
+export function hasConnectedInterior(outline: readonly Point[]): boolean {
+    const { samples, stride } = computeGrid(outline);
+    const inside = samples.filter((sample) => sample.distance > 0);
+    if (!inside.length) {
+        return false;
+    }
+    // The two triangles in each cell share the descending diagonal.
+    const offsets = [-1, 1, -stride, stride, 1 - stride, stride - 1];
+    const connected = new Set([inside[0].index]);
+    for (const index of connected) {
+        for (const offset of offsets) {
+            if (samples[index + offset].distance > 0) {
+                connected.add(index + offset);
+            }
+        }
+    }
+    return connected.size === inside.length;
+}

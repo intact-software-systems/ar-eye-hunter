@@ -88,6 +88,7 @@ function expectClosed(geometry: THREE.BufferGeometry) {
     const edges = new Set<string>();
     const positions = geometry.getAttribute('position');
     const index = geometry.index!;
+    const neighbours: number[][] = Array.from({ length: positions.count }, () => []);
     expect(index.count).toBeGreaterThan(0);
     expect([...positions.array].every(Number.isFinite)).toBe(true);
     for (let i = 0; i < index.count; i++) {
@@ -96,8 +97,16 @@ function expectClosed(geometry: THREE.BufferGeometry) {
         if (from === to || edges.has(`${from},${to}`)) {
             throw Error('Degenerate or duplicated edge');
         }
+        neighbours[from].push(to);
         edges.add(`${from},${to}`);
     }
+    const reached = new Set([0]);
+    for (const vertex of reached) {
+        for (const neighbour of neighbours[vertex]) {
+            reached.add(neighbour);
+        }
+    }
+    expect(reached.size).toBe(positions.count);
     for (const edge of edges) {
         if (!edges.has(edge.split(',').reverse().join(','))) {
             throw Error('Open seam');
@@ -108,4 +117,32 @@ function expectClosed(geometry: THREE.BufferGeometry) {
 it('leaves a near-flat loop too thin for the body grid as an editable stroke', () => {
     const sliver = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 0.02 }, { x: 0, y: 0.02 }, { x: 0, y: 0 }];
     expect(outlineFrom(sliver, 0.15)).toBeUndefined();
+});
+
+it('never splits a two-lobed drawing into disconnected shells when its neck falls between samples', () => {
+    for (const top of [0.061, 0.25]) {
+        const stroke = [
+            [-2, -1],
+            [-0.5, -1],
+            [-0.5, 0.001],
+            [0.5, 0.001],
+            [0.5, -1],
+            [2, -1],
+            [2, 1],
+            [0.5, 1],
+            [0.5, top],
+            [-0.5, top],
+            [-0.5, 1],
+            [-2, 1],
+            [-2, -1]
+        ].map(([x, y]) => ({ x, y }));
+        const outline = outlineFrom(stroke, 0.15);
+        if (!outline) {
+            expect(top).toBe(0.061);
+            continue;
+        }
+        const body = new ClayBody(outline, 1);
+        expectClosed(body.geometry);
+        expect(body.surface(0, 0.03)).toBeGreaterThan(0);
+    }
 });
