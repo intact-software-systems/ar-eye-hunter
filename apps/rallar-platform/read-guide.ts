@@ -32,17 +32,23 @@ function readLesson(capability: string) {
     const content = template.replace('<!-- live-example -->', () => readLiveExample());
     const revision = createHash('sha256').update(content).digest('hex').slice(0, 16);
     const html = content.replace('<!-- revision -->', revision);
-    const blocks = Array.from(html.matchAll(/<(h1|h2|li|p|pre)\b[^>]*>([\s\S]*?)<\/\1>/g), ([, tag, body]) => {
+    const facts = new Map<string, string>();
+    const blocks = Array.from(html.matchAll(/<(h1|h2|li|p|pre)\b[^>]*>([\s\S]*?)<\/\1>/g), ([element, tag, body]) => {
         const text = decodeHTML(body.replace(/<[^>]+>/g, ''));
         if (tag === 'pre') {
             return '```\n' + text + '\n```';
         }
         const prefix = tag === 'h1' ? '# ' : tag === 'h2' ? '## ' : tag === 'li' ? '- ' : '';
-        return prefix + text.replace(/\s+/g, ' ').trim();
+        const line = prefix + text.replace(/\s+/g, ' ').trim();
+        const id = element.match(/^<p id="([^"]+)"/)?.[1];
+        if (id) {
+            facts.set(id, line);
+        }
+        return line;
     });
     const task = blocks[0]?.slice(2);
-    const environment = blocks.find((block) => block.startsWith('This recipe requires'));
-    const limit = blocks.find((block) => block.startsWith('An idle channel'));
+    const environment = facts.get('environment');
+    const limit = facts.get('delivery');
     if (!task || !environment || !limit || !html.includes('id="verify"')) {
         throw new Error('The public lesson must identify the task, prerequisites, delivery and verification.');
     }

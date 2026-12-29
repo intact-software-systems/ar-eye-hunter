@@ -34,8 +34,12 @@ export default defineConfig({
                     : document.replace(
                         /<!-- guide-start -->[\s\S]*?<!-- guide-end -->/,
                         '<main><h1>Rallar Platform</h1></main>'
-                    ).replace('<a href="/connect/">Developer guide ↗</a>', '');
-                return published.replace(
+                    );
+                const links = published.replace(
+                    '<!-- guide-link -->',
+                    lesson ? '<a href="/connect/">Developer guide ↗</a>' : ''
+                ).replace('%HUB_ROOT%', publicRoot('rallar-hub'));
+                return links.replace(
                     '<!-- task-summary -->',
                     () => lesson?.summary ?? '<p>No published lessons.</p>'
                 )

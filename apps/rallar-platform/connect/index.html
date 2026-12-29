@@ -17,7 +17,7 @@
       </p>
       <nav><a href="#source">Inspect source</a><a href="#verify">Verify behavior</a></nav>
       <h2>Start with two sessions</h2>
-      <p>
+      <p id="environment">
         This recipe requires a repository checkout, Node 26 or later and the workspace dependencies
         installed with <code>npm ci</code>. The <code>@shared-web</code> and <code>@shared</code>
         aliases resolve inside the workspace. The isolated tests below need no running server.
@@ -57,7 +57,7 @@
         Unsubscribe when leaving.
       </p>
       <h2>What if two positions arrive together?</h2>
-      <p>
+      <p id="delivery">
         An idle channel can send immediately. During the wait for the next opportunity, a newer
         staged position for the same stream replaces the previous one. The displaced send becomes
         <code>superseded</code>. Transport acceptance gives no receipt from the other browser.
