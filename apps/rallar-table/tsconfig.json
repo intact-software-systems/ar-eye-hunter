@@ -18,6 +18,6 @@
       "@shared-graph/*": ["../../packages/shared-graph/*"]
     }
   },
-  "include": ["src", "edge", "browser", "tests", "*.ts", "../../types/**/*.d.ts"],
+  "include": ["src", "edge", "../../scripts/game-worker/cloudflare-workers.d.ts", "browser", "tests", "*.ts", "../../types/**/*.d.ts"],
   "exclude": ["src/install/table-worker.ts"]
 }

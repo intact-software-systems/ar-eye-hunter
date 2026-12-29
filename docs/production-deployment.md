@@ -108,3 +108,25 @@ connection was added back; remove it in the Cloudflare dashboard.
 3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
    **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
    run's `Games server` jobs are green or skipped.
+
+## Game Workers
+
+Table and the opt-in game pages package the built assets and server entry
+together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
+forwards same-origin API and WebSocket traffic and returns the page origin
+in the API settings. The game server retains authority over rooms and turns.
+
+For a matrix row with a `release_variable`, leave that GitHub Actions
+variable unset until the app's persistent API is ready. Configure the
+repository variable named by `api_variable` with its HTTPS origin if it
+differs from the matrix default. The ordinary API entry point alone does
+not install game handlers. Follow the app README to run the game entry
+point with production settings. Allow the exact Worker origin in the
+server's CORS settings. Verify strict reads, room policies, storage,
+queue processing and the private invitation flow before enabling release.
+
+Set the release variable to `true` for the next gated deploy. Each game
+builds and packages even when publishing is off. Unsetting the variable
+holds future updates and leaves the last deployment serving. To roll back,
+restore the last compatible Worker version and keep its API available for
+existing rooms. Deployment does not authorize discovery or public play.
