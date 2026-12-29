@@ -29,7 +29,7 @@ const tips = [
     ],
     [
         'Build',
-        'Choose Place preview. Drag to a spot, then choose Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
+        'Choose Choose spot. Drag to a spot, then choose Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
     ],
     [
         'Context menu',
@@ -41,10 +41,10 @@ const tips = [
     ],
     [
         'Play',
-        'Explore world leaves your draft in the editor. To move a new creation, choose Make 3D → Bring to life. Walk with WASD or the stick. Drag to look around.'
+        'Explore world leaves your draft in the editor. To move a new creation, choose Make 3D → Play in world. Walk with WASD or the stick. Drag to look around.'
     ],
     ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
-    ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
+    ['Friends', 'Choose Play in world → Make a friend. Use the paw in Play for tricks and Decorate house.'],
     ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']
 ];
 
@@ -272,7 +272,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Place preview · Place here
+                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Choose spot · Place here
                         </p>
                         <button
                             disabled={locked}

@@ -174,7 +174,7 @@ function JourneyPowers({ journey, power, equip, pending }: JourneyPowersProps) {
 function GuidePreview({ studio }: { readonly studio: Studio; }) {
     const { bond } = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
     if (!bond) {
-        return <small>Want a guide? Choose Bring to life → Companion on a drawing first.</small>;
+        return <small>Want a guide? Choose Play in world → Companion on a drawing first.</small>;
     }
     const { world, worlds } = studio.snapshot();
     const home = world.id === bond.world ? world : worlds.find((slot) => slot.id === bond.world);

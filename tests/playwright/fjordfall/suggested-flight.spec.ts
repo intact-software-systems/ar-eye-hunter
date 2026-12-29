@@ -25,7 +25,7 @@ test('fly a starter copy from Home in six taps with the destination visible', as
         await expect(control).toBeInViewport({ ratio: 1 });
         if (control === flight) {
             await expect(control.getByRole('img', { name: 'Flight preview' })).toBeInViewport({ timeout: 1400 });
-            const moves = button(page, 'Bring to life');
+            const moves = button(page, 'Play in world');
             expect(await moves.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
             await expect(control).toContainText('Fjordfall');
             await expect(control).toHaveAccessibleDescription(/editable copy.*removable wings/i);
@@ -48,7 +48,7 @@ test('fly a starter copy from Home in six taps with the destination visible', as
     expect(world.objects[0].sketch.grid).toEqual(world.sketch.grid);
     await button(page, 'Close').click();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await expect(flight).toHaveCount(0);
 });
 
@@ -87,7 +87,7 @@ test('the flight suggestion leaves editing and preview controls reachable in lan
     for (const [width, height] of [[844, 390], [568, 320], [667, 375], [740, 360], [915, 412], [932, 430]]) {
         await page.setViewportSize({ width, height });
         const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
-        const tools = ['Powers', 'Test only', 'Place in world', 'Bring to life'].map((name) => button(page, name));
+        const tools = ['Powers', 'Test only', 'Place in world', 'Play in world'].map((name) => button(page, name));
         for (const tool of [flight, ...tools]) {
             await expect(tool).toBeInViewport({ ratio: 1 });
             expect(await tool.evaluate(hasClearTarget), width + ' ' + await tool.innerText()).toBe(true);
@@ -124,6 +124,6 @@ test('a fresh hand drawing qualifies until the draft changes', async ({ page }) 
     await button(page, 'Draw').click();
     await button(page, 'More tools').click();
     await button(page, 'Make 3D').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await expect(flight).toHaveCount(0);
 });

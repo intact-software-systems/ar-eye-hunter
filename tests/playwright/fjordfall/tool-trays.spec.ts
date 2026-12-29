@@ -28,7 +28,7 @@ for (const mode of ['Create', 'Build']) {
         const field = mode === 'Create'
             ? page.getByLabel('Object name')
             : page.getByRole('spinbutton', { name: 'X', exact: true });
-        const action = button(page, mode === 'Create' ? 'Bring to life' : 'Place');
+        const action = button(page, mode === 'Create' ? 'Play in world' : 'Place');
         await field.click();
         const bottom = () => action.evaluate((element) => element.getBoundingClientRect().bottom);
         const height = () => page.getByRole('complementary').evaluate((tray) => tray.clientHeight);

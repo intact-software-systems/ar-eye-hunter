@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -74,7 +74,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Move again',
             'Air',
@@ -106,7 +106,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
 
 test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await button(page, 'Undo placement').press('Enter');

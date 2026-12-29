@@ -16,7 +16,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',

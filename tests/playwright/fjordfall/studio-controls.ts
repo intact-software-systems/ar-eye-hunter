@@ -28,7 +28,7 @@ export function button(page: Page, name: string) {
         return control.or(page.getByRole('button', { name: label, exact: true }));
     }
     if (name === 'Place in world') {
-        return control.or(page.getByRole('button', { name: 'Place preview', exact: true }));
+        return control.or(page.getByRole('button', { name: 'Choose spot', exact: true }));
     }
     if (name === 'Place') {
         return control.or(page.locator('.placement-actions').getByRole('button', { name: /^(Place|Move) here$/ }));

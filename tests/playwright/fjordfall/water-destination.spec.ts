@@ -12,7 +12,7 @@ import {
 test('choose an island preview from dry ground and keep the drawing on water without adding movement', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water']) {
+    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water']) {
         await button(page, name).click();
     }
     const visit = button(page, 'Visit Archipelago');
@@ -75,7 +75,7 @@ test('keep Float through an island preview, a failed library save and an offline
             'Abilities',
             'Float',
             'Keep ability',
-            'Place preview',
+            'Choose spot',
             'Rotate',
             'Water',
             'Visit Archipelago'
@@ -120,7 +120,7 @@ for (const destination of ['Archipelago', 'Fjordfall']) {
                 'Ideas',
                 'Use starter',
                 'Make 3D',
-                'Place preview'
+                'Choose spot'
             ]
         ) {
             await button(page, name).click();

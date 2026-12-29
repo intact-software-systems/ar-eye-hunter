@@ -86,5 +86,5 @@ test('visiting Play through the editor album keeps a working drawing', async ({ 
     }
     await button(page, 'Edit world').click();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });

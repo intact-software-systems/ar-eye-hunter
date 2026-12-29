@@ -8,7 +8,7 @@ import {
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();

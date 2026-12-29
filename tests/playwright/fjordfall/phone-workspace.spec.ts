@@ -36,7 +36,7 @@ async function checkModes(page: Page, active: string) {
     }
 }
 
-test('turn, shape and paint a draft, undo the paint and return from Bring to life after rotation', async ({ page }) => {
+test('turn, shape and paint a draft, undo the paint and return from Play in world after rotation', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
@@ -67,9 +67,9 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
     await expect(button(page, 'Redo')).toBeEnabled();
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
-    await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
-    await button(page, 'Bring to life').click();
-    await expect(page.getByRole('dialog', { name: 'Bring to life' })).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Play in world').click();
+    await expect(page.getByRole('dialog', { name: 'Play in world' })).toBeVisible();
     await button(page, 'Cancel').click();
     await button(page, 'Shape').click();
     await expect(style).toHaveValue('Round');
@@ -165,7 +165,7 @@ test('keep the guided fish and navigation reachable on a short phone', async ({ 
         await page.setViewportSize(size);
         await picture(page, 'guided-' + size.width);
         await expect(button(page, 'Draw')).toBeInViewport({ ratio: 1 });
-        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1, timeout: 1000 });
+        await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1, timeout: 1000 });
         await expect(page.getByTitle('Dismiss adventure')).toBeInViewport({ ratio: 1 });
         const canvas = page.getByLabel('Creation workshop', { exact: true });
         const visible = await canvas.evaluate((node) => {
@@ -190,7 +190,7 @@ test('return from an expanded phone panel after rotation without losing the sele
         const hide = button(page, 'Hide tools');
         await expect(hide).toBeInViewport({ ratio: 1 });
         const wide = (await panel.boundingBox())!.width;
-        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
         await expect(button(page, 'Shape')).toBeInViewport({ ratio: 1 });
         await expect(page.getByLabel('Object name')).toBeInViewport({ ratio: 1, timeout: 1200 });
         await picture(page, 'expanded-' + size.width);

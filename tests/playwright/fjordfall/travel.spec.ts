@@ -26,9 +26,9 @@ test('pilot a winged boot as my fox and keep its colours offline and on another 
     await drawBoot(page);
     await choose(page, 'Make 3D');
     const original = (await worldFile(page)).world.sketch;
-    await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry');
+    await choose(page, 'Close', 'Play in world', 'Fly', 'Berry');
     await picture(page, 'winged-boot');
-    await choose(page, 'Save design', 'Bring to life', 'Drive', 'Aqua');
+    await choose(page, 'Save design', 'Play in world', 'Drive', 'Aqua');
     await picture(page, 'road-boot');
     await choose(page, 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
@@ -126,20 +126,20 @@ test('keep wheels in one edit, undo and redo on a small screen', async ({ page }
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await choose(page, 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive');
+    await choose(page, 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Drive');
     await expect(button(page, 'Resume preview')).toBeVisible();
     await expect(page.getByLabel('Drive preview')).toBeInViewport({ ratio: .95 });
     const dialog = page.getByRole('dialog');
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await choose(page, 'Berry');
     await picture(page, 'compact-wheels');
-    await choose(page, 'Save design', 'Undo', 'Bring to life', 'Drive');
+    await choose(page, 'Save design', 'Undo', 'Play in world', 'Drive');
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'false');
-    await choose(page, 'Cancel', 'Redo', 'Bring to life', 'Drive');
+    await choose(page, 'Cancel', 'Redo', 'Play in world', 'Drive');
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
     await choose(page, 'Remove wheels');
     await page.keyboard.press('Escape');
-    await choose(page, 'Bring to life', 'Drive');
+    await choose(page, 'Play in world', 'Drive');
     await expect(button(page, 'Remove wheels')).toBeVisible();
 });
 
@@ -153,7 +153,7 @@ test.describe('missing art', () => {
         await choose(page, 'Draw mine');
         await page.getByLabel('Drawing canvas').click();
         const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('feather-wing.'));
-        await choose(page, 'Make 3D', 'Bring to life', 'Fly');
+        await choose(page, 'Make 3D', 'Play in world', 'Fly');
         await failed;
         await picture(page, 'marker-wings');
         await choose(page, 'Copy here', 'Take flight');
@@ -174,8 +174,8 @@ test('compact flight controls and their help leave the winged drawing clear', as
     await page.getByLabel('Stick size').selectOption('132');
     await page.getByLabel('Action size').selectOption('56');
     await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
-    await choose(page, 'Close', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive', 'Save design');
-    await choose(page, 'Bring to life', 'Fly', 'Copy here', 'Take flight');
+    await choose(page, 'Close', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Drive', 'Save design');
+    await choose(page, 'Play in world', 'Fly', 'Copy here', 'Take flight');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-flight');
 
@@ -206,12 +206,12 @@ test('compact boot driving leaves the sole and both wheels visible', async ({ pa
         'Side',
         'Set as front',
         'Done',
-        'Bring to life',
+        'Play in world',
         'Fly',
         'Berry',
         'Save design'
     );
-    await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Copy here', 'Start driving');
+    await choose(page, 'Play in world', 'Drive', 'Aqua', 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-boot');
     await checkCompactControls(page, 44);

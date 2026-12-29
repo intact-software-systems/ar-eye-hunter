@@ -187,17 +187,18 @@ function NewCreationActions(
     { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
 ) {
     const goal = useContext(ChallengeGoalContext);
+    const placeFirst = !!(studio.room || goal || item.swim || item.behavior || item.abilities?.enabled.length);
     return (
         <>
             {!studio.room && (
                 <>
-                    <SwimWorkshop audio={audio} studio={studio} item={item} />
+                    <SwimWorkshop audio={audio} studio={studio} item={item} playFirst={!placeFirst} />
                     <WorkshopDestination studio={studio} item={item} />
                 </>
             )}
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className="primary"
+                className={placeFirst ? 'primary' : undefined}
                 onClick={() => placeDraft(studio, item, buildSpot)}
             >
                 <MapPin aria-hidden="true" />

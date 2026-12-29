@@ -59,7 +59,7 @@ test('fish steering hints match the fixed follow camera', async ({ page }) => {
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

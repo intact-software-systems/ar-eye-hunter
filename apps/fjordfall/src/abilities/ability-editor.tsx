@@ -43,7 +43,7 @@ const help: Record<Ability, string> = {
     Float: 'Sail across water.',
     'Light up': 'Switch a coloured light on and off.',
     'Play sound': 'Play a sound when someone uses this creation.',
-    Bounce: 'Launch players on contact. To move the creation up and down, choose Bring to life → Bob.',
+    Bounce: 'Launch players on contact. To move the creation up and down, choose Play in world → Bob.',
     'Open and close': 'Lift this creation to let someone through.',
     Follow: 'Follow the nearest player.',
     Move: 'Travel between points on a path.',

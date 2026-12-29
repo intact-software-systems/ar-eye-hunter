@@ -86,7 +86,7 @@ test('Home returns directly from Play and Continue reopens Play', async ({ page 
 
 async function launchTrout(page: Page, movement: string) {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', movement]) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', movement]) {
         await button(page, action).click();
     }
 }

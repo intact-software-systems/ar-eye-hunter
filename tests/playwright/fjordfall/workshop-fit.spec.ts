@@ -59,7 +59,7 @@ for (const width of [480, 568]) {
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Test only', 'Place preview']) {
+        for (const action of ['Rectangle', 'Test only', 'Choose spot']) {
             await fits(button(page, action));
         }
     });
@@ -134,7 +134,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
                 'Parts',
                 'Powers',
                 'Back one stage',
-                'Place preview',
+                'Choose spot',
                 'Change world · Fjordfall'
             ]
         ) {
@@ -142,7 +142,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
             await fits(control);
             const lines = await control.evaluate(visibleLines);
             expect.soft(lines, action).toBeGreaterThan(0);
-            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Place preview') {
+            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Choose spot') {
                 expect.soft(lines, action).toBeLessThanOrEqual(2);
             }
         }
@@ -186,7 +186,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
     await page.setViewportSize({ width: 844, height: 390 });
     let right = 0;
-    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test only', 'Bring to life']) {
+    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test only', 'Play in world']) {
         const control = button(page, name);
         await fits(control);
         const box = (await control.boundingBox())!;
@@ -201,7 +201,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await picture(page, 'shape-large-' + width);
         const trial = (await button(page, 'Test only').boundingBox())!;
         if (width === 844) {
-            const life = button(page, 'Bring to life');
+            const life = button(page, 'Play in world');
             await expect(life.locator('svg')).toBeVisible();
             expect.soft(Math.abs((await life.boundingBox())!.y - trial.y)).toBeLessThanOrEqual(1);
         }
@@ -217,12 +217,12 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Create 3D',
                 'Guide',
                 'Test only',
-                'Bring to life',
-                'Place preview'
+                'Play in world',
+                'Choose spot'
             ]
         ) {
             await fits(button(page, name));
-            if (name === 'Place preview') {
+            if (name === 'Choose spot') {
                 const placement = button(page, name);
                 const lines = await placement.evaluate(visibleLines);
                 expect.soft(lines, name).toBeGreaterThan(0);

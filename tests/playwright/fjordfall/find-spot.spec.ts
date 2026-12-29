@@ -76,7 +76,7 @@ test('a missing surface still blocks a valid old spot with tools closed and afte
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Water',
             'More tools',
             'Hide tools'
@@ -109,7 +109,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'More tools', 'Hide tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
@@ -135,7 +135,7 @@ test('check the proposed swimming home against the rock before placing', async (
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'Undo adjustment']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'Undo adjustment']) {
         await button(page, action).click();
     }
     // Shallow water beside the split rock on this tablet, near the lower edge of the stage.

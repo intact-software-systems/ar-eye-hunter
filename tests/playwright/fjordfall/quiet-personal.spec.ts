@@ -34,7 +34,7 @@ test('decorate my companion’s house in the same edge panel', async ({ page }) 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion'

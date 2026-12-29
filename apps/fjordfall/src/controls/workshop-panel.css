@@ -413,7 +413,7 @@
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
     }
-    .workshop-panel .workshop-actions:has(.choose-destination) > button.primary {
+    .workshop-panel .workshop-actions:has(.choose-destination) > button:last-child {
         min-width: min-content;
         overflow-wrap: normal;
     }

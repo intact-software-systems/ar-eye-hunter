@@ -5,17 +5,17 @@ import { button, worldFile } from './studio-controls.ts';
 test('return from swimming and placement without losing the drawing', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
-    const dialog = page.getByRole('dialog', { name: 'Bring to life' });
+    const dialog = page.getByRole('dialog', { name: 'Play in world' });
     await expect(dialog.getByRole('button', { name: 'Back', exact: true })).toBeInViewport({ ratio: .98 });
     await page.goBack();
     await expect(button(page, 'Make a friend')).toBeVisible();
     await button(page, 'Cancel').click();
     await button(page, 'Place in world').click();
     await button(page, 'Back one stage').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await button(page, 'Build').click();
     await expect(button(page, 'Place')).toBeVisible();
     await button(page, 'Cancel').click();
@@ -43,13 +43,13 @@ test('go straight from paper to a parked preview and resume it offline', async (
     await page.getByRole('button', { name: /^Continue/ }).first().click();
     await expect(button(page, 'Place')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('steer a flight rehearsal, reset it and leave the original in Shape', async ({ page }) => {
     await page.goto('/#studio');
     for (
-        const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly', 'Take control', 'Climb', 'Turn left']
+        const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Fly', 'Take control', 'Climb', 'Turn left']
     ) {
         await button(page, name).click();
     }
@@ -57,7 +57,7 @@ test('steer a flight rehearsal, reset it and leave the original in Shape', async
     await button(page, 'Restart preview').click();
     await expect(button(page, 'Turn left')).toHaveAttribute('aria-pressed', 'false');
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('give a flying drawing a swimming copy without deleting its wings', async ({ page }) => {
@@ -67,10 +67,10 @@ test('give a flying drawing a swimming copy without deleting its wings', async (
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             'Save design',
-            'Bring to life',
+            'Play in world',
             'Swim'
         ]
     ) {
@@ -94,7 +94,7 @@ test('resume a parked swim after changing stages and reloading offline', async (
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Stay nearby',
             'Choose world',
@@ -125,7 +125,7 @@ test('resume a parked swim after changing stages and reloading offline', async (
     await button(page, 'Cancel').click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.reload();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('choose movement in 3D even with expanded paper tools', async ({ page }) => {
@@ -139,10 +139,10 @@ test('choose movement in 3D even with expanded paper tools', async ({ page }) =>
     }
     await expect(button(page, 'Animate')).toBeHidden();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await expect(button(page, 'Swim')).toBeVisible();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 for (
@@ -151,9 +151,9 @@ for (
         ['Stay still', 'Fjordfall · 0 objects', 'Visit building']
     ]
 ) {
-    test('choose float or still from Bring to life · ' + motion, async ({ page }) => {
+    test('choose float or still from Play in world · ' + motion, async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', motion, 'Back']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', motion, 'Back']) {
             await button(page, name).click();
         }
         await expect(button(page, motion)).toBeFocused();
@@ -174,7 +174,7 @@ test('use browser Back on paper and continue the same drawing', async ({ page })
 
 test('Escape from Swim returns one step to the movement choices', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await page.keyboard.press('Escape');
@@ -188,7 +188,7 @@ test('Returning through 3D resumes a parked swim before offering a fresh one', a
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -202,5 +202,5 @@ test('Returning through 3D resumes a parked swim before offering a fresh one', a
     }
     await expect(page.getByLabel('Move fish in water')).toBeVisible();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Bring to life')).toBeEnabled();
+    await expect(button(page, 'Play in world')).toBeEnabled();
 });

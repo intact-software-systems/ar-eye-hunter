@@ -23,7 +23,7 @@ async function launchSwimmer(page: Page, hand: 'left' | 'right' = 'right') {
         await page.getByLabel('Left-handed play').check();
         await button(page, 'Close').click();
     }
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now']) {
         await button(page, name).click();
     }
 }

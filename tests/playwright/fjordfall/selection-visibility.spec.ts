@@ -18,7 +18,7 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
         const name = page.getByLabel('Object name', { exact: true });
         await name.fill('Pebble');
         await name.press('Enter');
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await button(page, 'Swim now').click();
         await button(page, 'Dive').waitFor();
         if (striped) {

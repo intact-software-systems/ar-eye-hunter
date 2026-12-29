@@ -14,7 +14,7 @@ test('frame a swimming fish, save the exact preview and resume from freeze', asy
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

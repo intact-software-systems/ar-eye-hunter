@@ -10,7 +10,7 @@ test('try a swimmer in water and return to the same unfinished edit', async ({ p
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim now',
             'Return to shore',
             'Edit fish',

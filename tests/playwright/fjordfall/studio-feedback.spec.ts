@@ -42,7 +42,7 @@ test('world save feedback follows the write through failure and retry', async ({
 });
 
 for (const workshop of [false, true]) {
-    test('muted launch failure and pending retry in ' + (workshop ? 'Bring to life' : 'Create'), async ({ page }) => {
+    test('muted launch failure and pending retry in ' + (workshop ? 'Play in world' : 'Create'), async ({ page }) => {
         await page.goto('/');
         await button(page, 'Settings').click();
         await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
@@ -61,7 +61,7 @@ for (const workshop of [false, true]) {
             await button(page, name).click();
         }
         if (workshop) {
-            await button(page, 'Bring to life').click();
+            await button(page, 'Play in world').click();
         }
         else {
             await button(page, 'Powers').click();
@@ -111,10 +111,10 @@ for (const theme of ['Light', 'Dark', 'High contrast']) {
 
 test('a failed launch stays out of editors that report their own errors', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
-    const dialog = page.getByRole('dialog', { name: 'Bring to life' });
+    const dialog = page.getByRole('dialog', { name: 'Play in world' });
     const failure = dialog.getByRole('alert').filter({ hasText: /could not save.*copy/i });
     await expect(button(page, 'Fly now')).toBeEnabled();
     await failDatabaseOpen(page, 'fjordfall', 'once');

@@ -74,7 +74,7 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
     for (
         const name of [
             'Use shape',
-            'Bring to life',
+            'Play in world',
             'Drive',
             'Aqua',
             'Copy here',

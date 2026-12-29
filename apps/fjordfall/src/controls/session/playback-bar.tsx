@@ -1,6 +1,7 @@
 import {
     Camera,
     Menu,
+    Plus,
     RotateCcw
 } from 'lucide-react';
 import {
@@ -112,6 +113,8 @@ function DrawButton({ props, session }: PlaySession.PlayControls) {
     return (
         <button
             className="play-draw"
+            aria-description="Start a new drawing"
+            title="Start a new drawing"
             disabled={status !== 'Saved' || draftSaveFailed || props.studio.savingPlacement}
             onClick={() => {
                 session.input.clear();
@@ -119,7 +122,7 @@ function DrawButton({ props, session }: PlaySession.PlayControls) {
                 void props.studio.freshPaper();
             }}
         >
-            Draw
+            <Plus aria-hidden="true" size={16} />Draw
         </button>
     );
 }

@@ -42,12 +42,12 @@ test('walk my blinking teapot and recover its wagging handle offline', async ({ 
     await button(page, 'More tools').click();
     await drawPot(page);
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
-    await page.getByRole('dialog', { name: 'Bring to life' }).getByRole('button', { name: 'Face', exact: true })
+    await button(page, 'Play in world').click();
+    await page.getByRole('dialog', { name: 'Play in world' }).getByRole('button', { name: 'Face', exact: true })
         .click();
     await button(page, 'Pair').click();
     await button(page, 'Keep face').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Walk').click();
     await button(page, 'Save design').click();
     await button(page, 'Place in world').click();

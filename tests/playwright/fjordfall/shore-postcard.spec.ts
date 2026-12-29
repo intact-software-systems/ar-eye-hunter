@@ -11,7 +11,7 @@ test('take a private postcard from play and find the same picture offline', asyn
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Step ashore in new Archipelago',
             'Play menu'
         ]

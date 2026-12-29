@@ -96,7 +96,7 @@ test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', a
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
