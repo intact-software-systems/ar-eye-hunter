@@ -96,7 +96,7 @@ test(
             await page.reload();
             await expect(lagoon).toHaveJSProperty('naturalWidth', 1672);
             await button(page, 'Start drawing').click();
-            await expect(button(page, 'Try the trout')).toBeVisible();
+            await expect(button(page, 'Draw mine')).toBeVisible();
         }
         finally {
             close();
@@ -130,7 +130,7 @@ test('create, answer, play and return home offline after closing the installer',
     await button(game, 'Start drawing').click();
     await button(game, 'Draw mine').click();
     await drawBoot(game);
-    await button(game, 'Wake up').click();
+    await button(game, 'Move & play').click();
     await game.keyboard.press('ArrowRight');
     await expect(game.getByText('Facing right')).toBeVisible();
     await button(game, 'Choose how to play').click();

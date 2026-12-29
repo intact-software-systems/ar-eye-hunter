@@ -11,7 +11,8 @@ test('one swimmer can walk, rise and return to the lake', async ({ page }) => {
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Walk',

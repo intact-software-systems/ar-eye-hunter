@@ -259,7 +259,8 @@ test('a full album keeps the drawing and its previous postcards', async ({ page 
     for (
         const action of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Home screen',
             'My library',

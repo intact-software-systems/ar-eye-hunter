@@ -47,10 +47,13 @@ function addBank(blocks: LandscapeBlocks, bank: (typeof COVE_GROUND)[number], ra
 
 function addSpawnPad(blocks: LandscapeBlocks): void {
     const { x, z } = SPAWN;
-    blocks.add([x, -0.125, z], [1.8, 0.25, 1.8], 0x425965);
+    blocks.add([x, -0.125, z], [2, 0.25, 2], 0x425965);
+    // Boot prints mark the player start. Mint outlines belong to the moving preview.
     for (const side of [-1, 1]) {
-        blocks.add([x + side * 0.95, -0.125, z], [0.1, 0.25, 2], 0x65ffcf);
-        blocks.add([x, -0.125, z + side * 0.95], [1.8, 0.25, 0.1], 0x65ffcf);
+        const foot = x + side * 0.35;
+        const step = z + side * 0.16;
+        blocks.add([foot, 0.01, step - 0.22], [0.42, 0.02, 0.54], 0xffe2a6);
+        blocks.add([foot, 0.01, step + 0.3], [0.36, 0.02, 0.29], 0xffe2a6);
     }
 }
 

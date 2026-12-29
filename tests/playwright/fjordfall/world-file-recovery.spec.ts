@@ -8,7 +8,8 @@ import { chooseWorldFile, suggestedWorldFilename } from './worlds-controls.ts';
 test('export unsaved edits from Worlds without scrolling and import them after reload', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Worlds').click();

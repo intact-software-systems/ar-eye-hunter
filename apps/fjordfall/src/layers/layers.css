@@ -160,7 +160,7 @@
     transform: translateX(-50%);
     width: min(100%, 460px);
     display: grid;
-    grid-template-columns: 44px minmax(0, 142px) minmax(0, 106px);
+    grid-template-columns: minmax(0, 128px) minmax(0, 106px);
     justify-content: center;
     gap: 4px;
     text-align: center;
@@ -175,9 +175,9 @@
     white-space: normal;
     color: var(--mint);
 }
-.guide button:first-child { background: transparent; border-color: transparent; }
+.guide .more-starters { background: transparent; border-color: transparent; }
 @container (width < 290px) {
-    .guide button:not(:first-child) svg { display: none; }
+    .guide button svg { display: none; }
 }
 @container (width > 550px) and (height >= 188px) and (aspect-ratio >= 3/2) {
     .drawing-board:has(+ .guide) {

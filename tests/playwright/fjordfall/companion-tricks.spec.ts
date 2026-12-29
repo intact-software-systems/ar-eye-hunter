@@ -14,7 +14,8 @@ async function openTricks(page: Page) {
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Make a friend',

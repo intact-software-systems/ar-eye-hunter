@@ -14,7 +14,7 @@ async function tap(page: Page, ...steps: string[]) {
 
 test('start a second drawing from Build and a third in Play without replacing the first', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'More tools', 'Place drawing', 'Place');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'More tools', 'Place drawing', 'Place');
     const before = (await worldFile(page)).world;
     await tap(page, 'Close', 'Draw another', 'Draw mine');
     expect((await worldFile(page)).world).toEqual(before);
@@ -24,7 +24,7 @@ test('start a second drawing from Build and a third in Play without replacing th
 
 test('Explore world leaves the drawing on paper and Resume drawing brings it back', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter');
     const first = (await worldFile(page)).world;
     await tap(page, 'Close');
     const explore = button(page, 'Explore world');
@@ -57,7 +57,8 @@ test('switch two unfinished drawings and recover the pending pose offline', asyn
     await tap(
         page,
         'Start drawing',
-        'Try the trout',
+        'Ideas',
+        'Use starter',
         'More tools',
         'Place drawing',
         'Rotate',
@@ -86,7 +87,7 @@ test('switch two unfinished drawings and recover the pending pose offline', asyn
 
 test('a failed paper save leaves the original in Home and permits a safe retry', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter');
     const original = (await worldFile(page)).world;
     await tap(page, 'Home');
     await failDatabaseOpen(page, 'fjordfall-paper', 'once');
@@ -100,7 +101,7 @@ test('a failed paper save leaves the original in Home and permits a safe retry',
 
 test('switch directly between two unfinished drawings on paper', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter');
     const first = (await worldFile(page)).world;
     await tap(page, 'Close', 'Home screen', 'Draw new', 'Draw mine');
     await page.getByLabel('Drawing canvas').click();

@@ -3,7 +3,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('change the feel of a ride without changing driving physics', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Drive']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive']) {
         await button(page, action).click();
     }
     await page.getByRole('dialog', { name: 'Bring to life' }).getByText('Physics', { exact: true }).click();
@@ -16,7 +16,7 @@ test('change the feel of a ride without changing driving physics', async ({ page
     await page.getByRole('dialog', { name: 'Bring to life' }).getByText('Physics', { exact: true }).click();
     await expect(feel).toHaveValue('Heavy');
     await feel.selectOption('Light');
-    for (const action of ['Choose world', 'Fjordfall · 0 objects', 'Start driving']) {
+    for (const action of ['Copy here', 'Start driving']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

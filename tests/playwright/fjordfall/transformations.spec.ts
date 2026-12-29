@@ -19,8 +19,7 @@ test('transform a driving boot in place and land it again', async ({ page }) => 
             'Drive',
             'Berry',
             'Wings and wheels',
-            'Choose world',
-            'Fjordfall · 0 objects',
+            'Copy here',
             'Start driving'
         ]
     ) {
@@ -55,7 +54,8 @@ test('keep a flying trout with wheels as one reversible edit', async ({ page }) 
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Fly',

@@ -51,7 +51,8 @@ for (const [name, path] of Object.entries({ trout: [], scribble, wings })) {
             await drawStroke(page, path);
         }
         else {
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
         }
         await button(page, 'Make 3D').click();
         if (name === 'wings') {
@@ -113,7 +114,7 @@ test('expanded tools leave the trout clear for gestures on a short phone', async
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Expand tools']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Expand tools']) {
         await button(page, name).click();
     }
 
@@ -144,7 +145,7 @@ test('camera adjustments keep the projected trout visible on a high contrast pho
     await page.goto('/');
     await button(page, 'Settings').click();
     await page.getByLabel('Interface theme').selectOption('High contrast');
-    for (const name of ['Close', 'Start drawing', 'Try the trout', 'Make 3D', 'Camera']) {
+    for (const name of ['Close', 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Camera']) {
         await button(page, name).click();
     }
     const canvas = page.getByLabel('Creation workshop', { exact: true });
@@ -171,7 +172,9 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390], [
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/');
-        for (const choice of ['Start drawing', 'Try the trout', 'Make 3D', 'Camera', 'Front', 'Turn left', 'Done']) {
+        for (
+            const choice of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Camera', 'Front', 'Turn left', 'Done']
+        ) {
             await button(page, choice).click();
         }
 
