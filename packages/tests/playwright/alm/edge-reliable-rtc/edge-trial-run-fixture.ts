@@ -79,6 +79,7 @@ export function createTrialRun(
             ackTimeoutMs: 2_000,
             maxResends: 3,
             repair: {
+                todayReceipt: undefined,
                 minWaitMs: 2_000,
                 maxWaitMs: 2_000,
                 refusedRetryMs: undefined,

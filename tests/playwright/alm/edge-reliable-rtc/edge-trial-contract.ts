@@ -55,6 +55,8 @@ export interface EdgeTrialPageInput {
 }
 
 export interface EdgeTrialRepairInput {
+    /** Today's arms alone: how long each copy waits for its receipt, and how often it is resent. Undefined: as shipped. */
+    readonly todayReceipt: { readonly timeoutMs: number; readonly maxAttempts: number; } | undefined;
     /** Bounds of the wait that follows the round trip, from `ackTimeoutMs` on. Both as `ackTimeoutMs`: a fixed wait. */
     readonly minWaitMs: number;
     readonly maxWaitMs: number;

@@ -1,7 +1,9 @@
 import type { EdgeTrialRepairInput } from '../edge-trial-contract.ts';
 
-/** The options of the arms `ends-and-server` and `ends-asking` beside `--ack-timeout` and `--resends`. `off` takes a rule out. */
+/** The options of the arms `ends-and-server` and `ends-asking` beside `--ack-timeout` and `--resends`, and one of today's. `off` takes a rule out. */
 export const EDGE_TRIAL_REPAIR_OPTIONS = {
+    /** `500x2`: a wait of 500 ms for each copy, and two resends. */
+    'today-receipt': { type: 'string', default: 'as-shipped' },
     'min-wait': { type: 'string', default: '1000' },
     'max-wait': { type: 'string', default: '8000' },
     'refused-retry': { type: 'string', default: '250' },
@@ -17,6 +19,7 @@ export function toEdgeTrialRepair(
     values: Readonly<Record<keyof typeof EDGE_TRIAL_REPAIR_OPTIONS, string>>
 ): EdgeTrialRepairInput {
     return {
+        todayReceipt: toTodayReceipt(values['today-receipt']),
         minWaitMs: Number(values['min-wait']),
         maxWaitMs: Number(values['max-wait']),
         refusedRetryMs: toOptionalMs(values['refused-retry']),
@@ -27,6 +30,14 @@ export function toEdgeTrialRepair(
             joinMs: Number(values['ask-join'])
         }
     };
+}
+
+function toTodayReceipt(value: string): EdgeTrialRepairInput['todayReceipt'] {
+    if (value === 'as-shipped') {
+        return undefined;
+    }
+    const [timeoutMs, maxAttempts] = value.split('x').map(Number);
+    return { timeoutMs: timeoutMs!, maxAttempts: maxAttempts! };
 }
 
 function toOptionalMs(value: string): number | undefined {

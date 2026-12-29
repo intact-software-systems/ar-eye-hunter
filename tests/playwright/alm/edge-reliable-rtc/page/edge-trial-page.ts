@@ -1,5 +1,6 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import { readableAcceptedOverlayCache } from '@shared/repository/overlays-repository.ts';
@@ -20,6 +21,7 @@ import {
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
     type EdgeTrialReceiptRecord,
+    type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
@@ -89,7 +91,10 @@ function observeFrame(handle: RallarMessageHandle): void {
     void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, (error) => reportFailure(toError(error)));
 }
 
-function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback'): SendTrialMessage {
+function createTodaySend(
+    { roomId, repair: { todayReceipt } }: EdgeTrialPageInput,
+    strategy: 'rtc' | 'rtc-with-ws-fallback'
+): SendTrialMessage {
     const channel = rallar.messages.room<EdgeTrialPayload>({
         typeId: EDGE_TRIAL_DATA_TYPE_ID,
         topicId: 'room.edge.data',
@@ -104,7 +109,8 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
             strategy,
             ack: 'receiver',
             ttlMs: EDGE_TRIAL_TTL_MS,
-            recipientPeerIds: record.audience
+            recipientPeerIds: record.audience,
+            ...(todayReceipt && { qos: toReceiptPolicy(todayReceipt) })
         })
             .then((handle) => {
                 observeFrame(handle);
@@ -113,12 +119,21 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
     };
 }
 
+function toReceiptPolicy(
+    { timeoutMs, maxAttempts }: NonNullable<EdgeTrialRepairInput['todayReceipt']>
+): ALQosPolicyRequest {
+    return {
+        ack: { algo: 'receiver', opts: { timeoutMs } },
+        retry: { algo: 'exp-backoff', opts: { maxAttempts } }
+    };
+}
+
 function createSend(input: EdgeTrialPageInput): SendTrialMessage {
     switch (input.arm) {
         case 'today':
-            return createTodaySend(input.roomId, 'rtc');
+            return createTodaySend(input, 'rtc');
         case 'today-fallback':
-            return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
+            return createTodaySend(input, 'rtc-with-ws-fallback');
         case 'ends-only':
         case 'ends-and-cache':
         case 'ends-and-server':
