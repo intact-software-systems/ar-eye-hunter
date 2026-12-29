@@ -1,0 +1,72 @@
+import { requireExactKeys, requirePositiveInteger, requireRecord, requireString } from '../exact-object-decoding.ts';
+import type { GroupScope } from '../group-types.ts';
+import { assertValidRallarRouteId } from '../rallar-validation.ts';
+
+export interface CourtDestinationPolicy {
+    readonly destination: GroupScope;
+    readonly activity: string;
+    readonly capacity: number;
+    readonly launchUrl: string;
+    readonly returnUrl: string;
+    readonly protocol: string;
+    readonly authority: string;
+    readonly namespace: string;
+    readonly storeName: string;
+}
+
+function endpoint(value: unknown): string {
+    requireString(value, 'Deployment endpoint');
+    const url = new URL(value);
+    if (
+        url.username || url.password || url.search || url.hash || url.protocol !== 'https:' &&
+            !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    ) {
+        throw new TypeError('Untrusted court endpoint.');
+    }
+    return url.href;
+}
+
+export function decodeCourtDestinations(value: unknown): CourtDestinationPolicy[] {
+    if (!Array.isArray(value) || !value.length) {
+        throw new TypeError('Missing court destinations.');
+    }
+    const activities = new Set<string>();
+    return value.map((raw) => {
+        const row = requireRecord(raw, 'Court policy');
+        requireExactKeys(row, [
+            'destination',
+            'activity',
+            'capacity',
+            'launchUrl',
+            'returnUrl',
+            'protocol',
+            'authority',
+            'namespace',
+            'storeName'
+        ], 'Court deployment');
+        const scope = requireRecord(row.destination, 'Court scope');
+        requireExactKeys(scope, ['applicationId', 'workspaceId'], 'Court scope');
+        const destination = {
+            applicationId: assertValidRallarRouteId(scope.applicationId),
+            workspaceId: assertValidRallarRouteId(scope.workspaceId)
+        };
+        requirePositiveInteger(row.capacity, 'Seat count');
+        const activity = assertValidRallarRouteId(row.activity);
+        if (activities.has(activity)) {
+            throw new TypeError('Ambiguous court destination.');
+        }
+        activities.add(activity);
+        requireString(row.protocol, 'Game protocol');
+        return {
+            destination,
+            activity,
+            capacity: row.capacity,
+            launchUrl: endpoint(row.launchUrl),
+            returnUrl: endpoint(row.returnUrl),
+            protocol: row.protocol,
+            authority: assertValidRallarRouteId(row.authority),
+            namespace: assertValidRallarRouteId(row.namespace),
+            storeName: assertValidRallarRouteId(row.storeName)
+        };
+    });
+}

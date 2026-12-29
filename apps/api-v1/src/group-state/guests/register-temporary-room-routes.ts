@@ -255,6 +255,10 @@ function toGuestEventCourts(
         }
     }
     return capacities.map((seats, index) => {
+        const destination = policy.courtDestinations?.find((item) => item.activity === activities?.[index]);
+        if (destination && destination.capacity !== seats) {
+            throw new TypeError('Unsupported destination seat count.');
+        }
         if (!Number.isSafeInteger(seats) || seats < 1 || seats > capacity) {
             throw new TypeError('Invalid guest court capacity.');
         }

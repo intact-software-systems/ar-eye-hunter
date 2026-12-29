@@ -38,3 +38,23 @@ it('retains a destination only for its live occurrence', () => {
     });
     expect(rotated.destinations).toBeUndefined();
 });
+
+it('requires explicitly trusted launch and return destinations', async () => {
+    const { decodeGuestEventPolicy } = await import('@shared/api/room-guests/temporary-room-policy.ts');
+    const config = {
+        activity: 'hearts',
+        destination: { applicationId: 'cards', workspaceId: 'default' },
+        capacity: 4,
+        protocol: 'hearts.v1',
+        authority: 'cards',
+        namespace: 'cards',
+        storeName: 'hearts',
+        launchUrl: 'https://cards.test/',
+        returnUrl: 'https://table.test/'
+    };
+    const policy = { workspaceId: 'default', courtActivities: ['hearts'], courtDestinations: [config] };
+    expect(decodeGuestEventPolicy(policy).courtDestinations).toEqual([config]);
+    for (const launchUrl of ['http://cards.test/', 'https://user@cards.test/', 'https://cards.test/?next=other', 'https://cards.test/#redirect']) {
+        expect(() => decodeGuestEventPolicy({ ...policy, courtDestinations: [{ ...config, launchUrl }] })).toThrow();
+    }
+});

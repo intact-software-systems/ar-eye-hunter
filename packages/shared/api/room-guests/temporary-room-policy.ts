@@ -1,6 +1,7 @@
 import { requireExactOptionalKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import { assertGroupRetentionIntent } from '../group-retention.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtDestinations, type CourtDestinationPolicy } from './court-destination-policy.ts';
 import { ROOM_GUEST_LIFETIME_MS } from './invitation.ts';
 
 export interface TemporaryRoomPolicy {
@@ -15,6 +16,7 @@ export interface TemporaryRoomPolicy {
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
+    readonly courtDestinations?: readonly CourtDestinationPolicy[];
     readonly courtActivities?: readonly string[];
     readonly workspaceId?: string;
 }
@@ -52,7 +54,10 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, courtActivities, workspaceId, ...room } = requireRecord(value, 'Guest event policy');
+    const { maximumCourts = 4, courtDestinations, courtActivities, workspaceId, ...room } = requireRecord(
+        value,
+        'Guest event policy'
+    );
     if (courtActivities !== undefined && (!Array.isArray(courtActivities) || !courtActivities.length)) {
         throw new TypeError('Expected an activity list for guest courts.');
     }
@@ -60,6 +65,7 @@ export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
     return {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
         maximumCourts,
+        ...(courtDestinations !== undefined && { courtDestinations: decodeCourtDestinations(courtDestinations) }),
         ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) }),
         ...(workspaceId === undefined
             ? {}
