@@ -145,6 +145,7 @@ interface BracketProps extends TournamentsProps {
 }
 
 function Bracket({ entry, destination }: BracketProps) {
+    const live = entry.matches?.some((match) => match.status === 'playing');
     return (
         <article aria-label={entry.title}>
             <h3>{entry.title}</h3>
@@ -159,7 +160,10 @@ function Bracket({ entry, destination }: BracketProps) {
                     </li>
                 ))}
             </ol>
-            <a href={toTournamentLink(destination, entry.ref)}>View in Relic Hunters ↗</a>
+            {live && <p>Preview the bracket first. Relic Hunters checks spectator access when you choose a match.</p>}
+            <a href={toTournamentLink(destination, entry.ref)}>
+                {live ? 'Preview live bracket in Relic Hunters ↗' : 'View in Relic Hunters ↗'}
+            </a>
         </article>
     );
 }
