@@ -51,9 +51,11 @@ it('scores committed answers exactly once after recovery and requires every new 
     expect(state.standings.map((row) => row.points)).toEqual([2, 2, 0, 0, 0, 0]);
     for (const session of snapshot.activeSessions) {
         const turn = { ...lobby, state, now: 100101 };
+        expect(triviaGame.view(turn)).toMatchObject({ round: { canRematch: false } });
         expect(triviaGame.compute(turn, { kind: 'start' }, 'next').left).toBeDefined();
         state = triviaGame.compute({ ...turn, sessionId: session.sessionId }, { kind: 'ready', matchId: 'match', position: 5 }, null).right!;
     }
+    expect(triviaGame.view({ ...lobby, state, now: 100102 })).toMatchObject({ round: { canRematch: true } });
     expect(triviaGame.compute({ ...lobby, state, now: 100102 }, { kind: 'start' }, 'next').right).toMatchObject({
         matchId: 'next',
         position: 1,

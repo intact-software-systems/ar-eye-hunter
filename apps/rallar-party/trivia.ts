@@ -31,6 +31,7 @@ export interface TriviaRoundView {
     readonly position: number;
     readonly playing: boolean;
     readonly ready: boolean;
+    readonly canRematch: boolean;
     readonly alias: string | null;
     readonly question: TriviaQuestion;
     readonly opens: number;

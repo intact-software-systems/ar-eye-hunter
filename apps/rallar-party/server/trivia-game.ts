@@ -97,11 +97,11 @@ function computeTurn(
     return Either.ofRight({ ...state, players });
 }
 
-function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Either<string, TriviaState> {
-    const { state, sessionId, now } = turn;
+function canStart(turn: TemporaryGameTurn<TriviaState>) {
+    const { state, sessionId } = turn;
     const { participants, host, seats } = roster(turn);
     if (sessionId !== host || seats.length < 2 || seats.length > capacity || state && !state.rematch) {
-        return Either.ofLeft('The host needs two to six players and no active game.');
+        return false;
     }
     if (state?.rematch) {
         const eligible = evaluateRallarGameRematchStart(state.rematch, {
@@ -112,9 +112,18 @@ function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Eith
             participants
         });
         if (!eligible.right || seats.some((seat) => !eligible.right?.includes(seat))) {
-            return Either.ofLeft('Waiting for everyone to confirm.');
+            return false;
         }
     }
+    return true;
+}
+
+function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Either<string, TriviaState> {
+    if (!canStart(turn)) {
+        return Either.ofLeft('The host needs two to six players and everyone must confirm a rematch.');
+    }
+    const { now } = turn;
+    const { seats } = roster(turn);
     const roomRef = { ...triviaScope, groupId: turn.snapshot.group.groupId };
     return Either.ofRight({
         matchId,
@@ -147,6 +156,7 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
             matchId: state.matchId,
             position: state.position,
             playing: !!player,
+            canRematch: !!state.rematch && canStart(turn),
             alias: player?.alias ?? null,
             ready: state.rematch?.players.some((row) => row.sessionId === sessionId && row.ready) ?? false,
             opens: state.opens,

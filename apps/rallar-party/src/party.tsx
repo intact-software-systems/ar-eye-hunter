@@ -52,7 +52,11 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
                     </button>
                 )}
                 {round.final && round.ready && (host
-                    ? <button disabled={pending} onClick={() => send({ kind: 'start' })}>Start rematch</button>
+                    ? (
+                        <button disabled={pending || !round.canRematch} onClick={() => send({ kind: 'start' })}>
+                            Start rematch
+                        </button>
+                    )
                     : <span>Ready for rematch</span>)}
                 {round.reveal && !round.final && (host
                     ? (
@@ -191,7 +195,8 @@ function decodeView(value: ApiJsonValue): TriviaView {
             !Number.isSafeInteger(round.position) ||
             !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
             typeof round.playing !== 'boolean' ||
-            typeof round.ready !== 'boolean' || typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
+            typeof round.canRematch !== 'boolean' || typeof round.ready !== 'boolean' ||
+            typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
             !round.standings.every((row) =>
                 isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
                 Number.isSafeInteger(row.points)
