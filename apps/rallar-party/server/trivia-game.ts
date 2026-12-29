@@ -8,7 +8,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { capacity, letters, triviaScope, type TriviaView } from '../trivia.ts';
 import { pilotPack } from './pilot-pack.ts';
-import { closeQuestion, decodeTriviaState, type TriviaState } from './trivia-state.ts';
+import { closeQuestion, decodeTriviaState, names, type TriviaState } from './trivia-state.ts';
 
 export const triviaGame: TemporaryGame<TriviaState> = {
     binding: { ...triviaScope, namespace: 'rallar-party', storeName: 'trivia' },
@@ -29,8 +29,6 @@ export const triviaGame: TemporaryGame<TriviaState> = {
     compute: computeTurn,
     view: toTriviaView
 };
-
-const names = ['Atlas', 'Comet', 'Nova', 'Orbit', 'Solis', 'Vega'];
 
 function roster(turn: TemporaryGameTurn<TriviaState>) {
     const participants = readRallarGameParticipants(turn.snapshot, turn.now);

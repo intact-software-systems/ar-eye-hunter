@@ -6,8 +6,7 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -54,7 +53,7 @@ export interface TemporaryGameTurn<State> {
 
 export interface TemporaryGame<State> {
     readonly binding: RoomOwnedAppData.Binding;
-    readonly decode: (raw: JsonWireValue) => State;
+    readonly decode: (raw: JsonWireValue, roomRef: GroupRef) => State;
     readonly materialize: (action: JsonWireValue) => JsonWireValue;
     readonly compute: (
         turn: TemporaryGameTurn<State>,
@@ -135,12 +134,12 @@ export class TemporaryGameService<State> {
             registerTemporaryGameDeadline({
                 ...dependencies,
                 applicationId: game.binding.applicationId,
-                close: (deadline, context) => this.closeQuestion(deadline, context)
+                close: (deadline, context) => this.closeDeadline(deadline, context)
             });
         }
     }
 
-    private async closeQuestion(deadline: TemporaryGameDeadline, context: AppInboxMessageContext<boolean>) {
+    private async closeDeadline(deadline: TemporaryGameDeadline, context: AppInboxMessageContext<boolean>) {
         const { applicationId, workspaceId } = this.game.binding;
         const read = await this.readGame({ applicationId, workspaceId, groupId: deadline.groupId }, undefined);
         const save = computeClosure(this.game, deadline, read);
@@ -197,7 +196,7 @@ export class TemporaryGameService<State> {
         if (!save || (save.entry && save.entry.schemaVersion !== 1)) {
             throw new TypeError('Game store unavailable');
         }
-        const state = save.entry ? this.game.decode(save.entry.value) : null;
+        const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
         const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
         if (!group?.snapshot.group.temporaryPlayerRoom || !isSameGroupRef(group.snapshot.group, roomRef)) {
             return undefined;

@@ -23,7 +23,7 @@ it('accepts once in the half-open window and returns only the current player’s
         expect(triviaGame.compute(turn, { ...answer, ...invalid }, null).left).toBeDefined();
     }
     const accepted = triviaGame.compute(turn, answer, null).right!;
-    const recovered = { ...turn, state: decodeTriviaState(encodeJsonWireValue(accepted)) };
+    const recovered = { ...turn, state: decodeTriviaState(encodeJsonWireValue(accepted), snapshot.group) };
     expect(triviaGame.compute(recovered, { ...answer, letter: 'A' }, null).left).toBeDefined();
     expect(triviaGame.view(recovered)).toMatchObject({ round: { answer: 'B', closes: 20100, reveal: null } });
     expect(triviaGame.view({ ...recovered, sessionId: 'bob' })).toMatchObject({ round: { answer: null, standings: [], reveal: null } });
@@ -39,7 +39,7 @@ it('scores committed answers exactly once after recovery and requires every new 
             state = triviaGame.compute({ ...turn, state, sessionId }, { ...occurrence, kind: 'answer', letter: 'B' }, null).right!;
         }
         const closed = closeQuestion(state);
-        state = decodeTriviaState(encodeJsonWireValue(closed));
+        state = decodeTriviaState(encodeJsonWireValue(closed), snapshot.group);
         expect(state).toEqual(closed);
         if (position !== 5) {
             const advance = { ...occurrence, kind: 'advance' };
@@ -60,4 +60,12 @@ it('scores committed answers exactly once after recovery and requires every new 
         rematch: null,
         result: null
     });
+});
+
+it('rejects a stored quiz under another room and before accepting a tampered alias', () => {
+    const state = triviaGame.compute(lobby, { kind: 'start' }, 'match').right!;
+    const roomRef = { ...triviaScope, groupId: 'friends' };
+    expect(() => triviaGame.decode(encodeJsonWireValue(state), { ...roomRef, groupId: 'foreign' })).toThrow();
+    const players = state.players.map((player, index) => index === 0 ? { ...player, alias: 'raw-id' } : player);
+    expect(() => triviaGame.decode(encodeJsonWireValue({ ...state, players }), roomRef)).toThrow();
 });

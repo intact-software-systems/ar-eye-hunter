@@ -1,6 +1,6 @@
 import { createRallarServerValidatedMatchResult } from '@shared-server/game/match-result.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -15,9 +15,11 @@ import { createRallarGameRematch, isRallarGameRematch, type RallarGameRematch } 
 import type { RallarServerValidatedMatchResult } from '@shared/rallar-match/types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { capacity, letters, triviaScope, type Letter, type TriviaStanding } from '../trivia.ts';
+import { capacity, letters, type Letter, type TriviaStanding } from '../trivia.ts';
 import { computeTriviaStandings } from './compute-trivia-standings.ts';
 import { pilotPack } from './pilot-pack.ts';
+
+export const names = ['Atlas', 'Comet', 'Nova', 'Orbit', 'Solis', 'Vega'] as const;
 
 interface TriviaPlayer {
     readonly sessionId: string;
@@ -80,7 +82,7 @@ export function closeQuestion(state: TriviaState): TriviaState {
     return { ...closed, result, rematch: rematch.right };
 }
 
-export function decodeTriviaState(raw: JsonWireValue): TriviaState {
+export function decodeTriviaState(raw: JsonWireValue, expectedRoom: GroupRef): TriviaState {
     const value = requireRecord(raw, 'Trivia');
     requireExactKeys(value, [
         'roomRef',
@@ -104,7 +106,7 @@ export function decodeTriviaState(raw: JsonWireValue): TriviaState {
     requireEpoch(closes, 'Deadline');
     const roomRef = decodeExactGroupRef(value.roomRef, 'Room');
     if (
-        !isSameGroupScope(roomRef, triviaScope) || pack !== pilotPack.version ||
+        !isSameGroupRef(roomRef, expectedRoom) || pack !== pilotPack.version ||
         position > pilotPack.questions.length ||
         typeof closed !== 'boolean' || !Array.isArray(value.players) || value.players.length < 2 ||
         value.players.length > capacity ||
@@ -115,7 +117,7 @@ export function decodeTriviaState(raw: JsonWireValue): TriviaState {
     const players = value.players.map((player) => decodePlayer(player, position, closed));
     if (
         new Set(players.map((player) => player.sessionId)).size !== players.length ||
-        new Set(players.map((player) => player.alias)).size !== players.length
+        players.some((player, index) => player.alias !== names[index])
     ) {
         throw new TypeError('Duplicate Trivia player');
     }

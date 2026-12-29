@@ -9,15 +9,32 @@ test('host and guest confirm privately, reload and reveal', async ({ browser, pa
     const link = await page.getByLabel('Private link').inputValue();
     const guest = await browser.newPage();
     await guest.goto(link);
+    await expect(guest.getByRole('button', { name: 'Join game' })).toBeVisible();
+    expect(new URL(guest.url()).hash).toBe('');
     await guest.getByRole('button', { name: 'Join game' }).click();
     await expect(page.getByText('Players (2)')).toBeVisible({ timeout: 20000 });
     await page.getByRole('button', { name: 'Start game' }).click();
     await page.getByRole('radio', { name: 'A Seahorse' }).click();
     await page.keyboard.press('ArrowDown');
     await guest.getByRole('radio', { name: 'A Seahorse' }).click();
+    const attempts: string[] = [];
+    await guest.route('**/api/games/**/requests/*', async (route) => {
+        attempts.push(route.request().url());
+        if (attempts.length === 1) {
+            await route.abort('failed');
+            return;
+        }
+        await route.continue();
+    });
+    await page.route('**/api/games/**/requests/*', async (route) => {
+        await route.fetch();
+        await route.abort('failed');
+    }, { times: 1 });
     await Promise.all([page.getByText('Confirm answer').click(), guest.getByText('Confirm answer').click()]);
+    await guest.getByText('Retry action').click({ timeout: 10000 });
     await expect(page.getByRole('status')).toHaveText('Answer received · B Octopus');
     await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse');
+    expect(attempts).toEqual([attempts[0], attempts[0]]);
     await guest.reload();
     await expect(guest.getByRole('status')).toHaveText('Answer received · A Seahorse', { timeout: 10000 });
     await expect(guest.getByText('Correct answer · B Octopus')).toBeVisible({ timeout: 30000 });

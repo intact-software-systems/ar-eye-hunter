@@ -25,27 +25,9 @@ function Party() {
 }
 
 function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
-    const { round, host, roster } = view;
+    const { round, host } = view;
     if (!round) {
-        return (
-            <main>
-                <h1>Trivia</h1>
-                <p>Five questions · 20 seconds each</p>
-                <h2>Players ({roster.length})</h2>
-                <ul>{roster.map((name) => <li key={name}>{name}</li>)}</ul>
-                {host
-                    ? (
-                        <button
-                            className="confirm"
-                            disabled={pending || roster.length < 2}
-                            onClick={() => send({ kind: 'start' })}
-                        >
-                            Start game
-                        </button>
-                    )
-                    : <p>Waiting for the host</p>}
-            </main>
-        );
+        return <Lobby view={view} pending={pending} send={send} />;
     }
     if (!round.playing && !round.final) {
         return <p>Waiting for the next game</p>;
@@ -87,6 +69,28 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
     );
 }
 
+function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'view' | 'pending' | 'send'>) {
+    const { host, roster } = view;
+    return (
+        <main>
+            <h1>Trivia</h1>
+            <p>Five questions · 20 seconds each</p>
+            <h2>Players ({roster.length})</h2>
+            <ul>{roster.map((name) => <li key={name}>{name}</li>)}</ul>
+            {host
+                ? (
+                    <button
+                        className="confirm"
+                        disabled={pending || roster.length < 2}
+                        onClick={() => send({ kind: 'start' })}
+                    >
+                        Start game
+                    </button>
+                )
+                : <p>Waiting for the host</p>}
+        </main>
+    );
+}
 interface QuestionProps {
     readonly round: TriviaRoundView;
     readonly pending: boolean;
@@ -94,7 +98,7 @@ interface QuestionProps {
 }
 
 function Question({ round, pending, answer }: QuestionProps) {
-    const [timer, setTimer] = useState<string>('Checking time');
+    const [timer, setTimer] = useState<string | number>('Checking time');
     useEffect(() => {
         if (round.reveal) {
             return;
@@ -122,12 +126,12 @@ function Question({ round, pending, answer }: QuestionProps) {
             total={5}
             phase={round.reveal
                 ? { kind: 'reveal', reveal: round.reveal, standings: round.standings }
-                : { kind: 'open', timer }}
+                : { kind: 'open', timer: typeof timer === 'number' ? timer + 's' : timer }}
             audience={{
                 kind: 'phone',
                 answer: round.answer ?? undefined,
                 onConfirm: answer,
-                disabled: pending || !timer.endsWith('s')
+                disabled: pending || typeof timer !== 'number'
             }}
         />
     );
@@ -146,7 +150,9 @@ function readTimer(round: TriviaRoundView) {
         return 'Checking time';
     }
     const now = rallar.advanced.middleware().serverTime.readWindow().right;
-    return now ? Math.ceil((round.closes - now.latestEpochMs) / 1000) + 's' : 'Checking time';
+    return now && now.latestEpochMs < round.closes
+        ? Math.ceil((round.closes - now.latestEpochMs) / 1000)
+        : 'Checking time';
 }
 
 function received(view: TriviaView, action: object) {
@@ -167,6 +173,9 @@ function received(view: TriviaView, action: object) {
         : action.kind === 'ready' && view.round.ready;
 }
 
+function validChoices(value: ApiJsonValue) {
+    return isApiJsonObject(value) && letters.every((letter) => typeof value[letter] === 'string');
+}
 function decodeView(value: ApiJsonValue): TriviaView {
     if (
         !isApiJsonObject(value) || typeof value.host !== 'boolean' || !Array.isArray(value.roster) ||
@@ -178,14 +187,20 @@ function decodeView(value: ApiJsonValue): TriviaView {
     if (
         round !== null &&
         (!isApiJsonObject(round) || !isApiJsonObject(round.question) || typeof round.question.prompt !== 'string' ||
-            !isApiJsonObject(round.question.choices) || typeof round.matchId !== 'string' ||
+            !validChoices(round.question.choices) || typeof round.matchId !== 'string' ||
             !Number.isSafeInteger(round.position) ||
             !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
             typeof round.playing !== 'boolean' ||
             typeof round.ready !== 'boolean' || typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
+            !round.standings.every((row) =>
+                isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
+                Number.isSafeInteger(row.points)
+            ) ||
             !(round.alias === null || typeof round.alias === 'string') ||
             !(round.answer === null || letters.some((letter) => letter === round.answer)) ||
-            !(round.reveal === null || isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string'))
+            !(round.reveal === null ||
+                isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
+                    letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct)))
     ) {
         throw new TypeError('Invalid Trivia round');
     }

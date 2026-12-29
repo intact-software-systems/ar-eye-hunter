@@ -1,0 +1,42 @@
+# Rallar Party
+
+Start a private Trivia game from the repository root with Node 26 and Bun. Run
+`npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
+in separate terminals. Open http://127.0.0.1:5282 in an isolated browser context
+for each guest. The local API uses an in-memory database by default. A local
+profile is for loopback testing. A phone needs a trusted origin reachable from
+that device.
+
+Choose **Host Trivia**, then **Invite players**. Other players open the QR link
+or paste it into **Private invitation** and choose **Join game**. The host starts
+with two to six players. Each question lasts twenty seconds. The first accepted
+choice counts, one point for correct and zero for wrong or absent. The host
+advances after each reveal. Once the fifth question closes, each returning
+player confirms **Play again** before the host starts a rematch.
+
+## Ownership
+
+- [Party](src/party.tsx) renders the lobby and phone views. The shared
+  [guest entry](../../packages/shared-web/game/temporary-game-seat.ts) owns
+  admission and recovery. The [game feed](../../packages/shared-web/game/temporary-game-feed.ts)
+  rereads private state before offering a retry with the same request ID.
+- [Server startup](server/serve-trivia.ts) installs the shared
+  [guest routes](../api-v1/src/game/serve-temporary-game.ts) and
+  [AppInbox turn service](../../packages/shared-server/game/temporary-game.ts).
+  It verifies room and guest authority, checks the roster and runs
+  [Trivia decisions](server/trivia-game.ts). The group guard, save, opening
+  deadline and acknowledgement commit together. A conflict returns to AppInbox.
+- [Scheduled delivery](../../packages/shared-server/game/temporary-game-deadline.ts)
+  enqueues a separate server command. The current occurrence and cutoff must
+  still match. [Question closure](server/trivia-state.ts) projects scores and
+  the final validated result. Browsers receive only their own accepted answer,
+  current question and permitted reveal. Neither a browser clock nor a host
+  command closes a question.
+
+Run `npm --workspace rallar-party test`, `npm --workspace rallar-party run build`
+and `npm --workspace rallar-party run test:browser`. The Chromium journey starts
+both servers itself and plays five real answer windows. Stop local servers
+before running it. For a persistent deployment run `bun server/serve-trivia.ts`
+from this directory with the API configuration, matching room data binding,
+stable credentials, a persistent database and queue workers. The local clock
+comparison assumes calibration and decision on the same node.
