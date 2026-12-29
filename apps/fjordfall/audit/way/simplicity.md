@@ -1,5 +1,7 @@
 # The Art of Simplicity · UI and duplicate journey audit
 
+[From one movement to another](simplicity/effortless-changes.md)
+
 [Predicting the next action](simplicity/first-choice.md)
 
 [From a drawing to world play](simplicity/world-play.md)
