@@ -8,6 +8,8 @@ test('choose by purpose and share only the public root', async ({ page, context,
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('/#invitation=private');
     const search = page.getByRole('searchbox');
+    await search.fill('Share');
+    await expect(page.locator('article.rallar-table')).toBeHidden();
     await search.fill('board games');
     const open = page.getByRole('link', { name: 'Open Rallar Table' });
     await expect(page.getByRole('link')).toHaveCount(1);

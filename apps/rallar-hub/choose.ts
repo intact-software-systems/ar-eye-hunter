@@ -4,7 +4,10 @@ const filters = document.querySelector<HTMLElement>('#filters')!;
 const search = filters.querySelector('input')!;
 const purpose = filters.querySelector('select')!;
 const count = filters.querySelector('span')!;
-const articles = [...document.querySelectorAll('article')];
+const articles = [...document.querySelectorAll('article')].map((article) => ({
+    article,
+    text: [article.querySelector('h2')!.textContent, article.querySelector('p')!.textContent].join(' ').toLowerCase()
+}));
 const dialog = document.querySelector('dialog')!;
 const link = dialog.querySelector('input')!;
 const qr = dialog.querySelector('img')!;
@@ -49,9 +52,9 @@ dialog.querySelector('button')!.onclick = async () => {
 function showMatches(): void {
     const query = search.value.trim().toLowerCase();
     let total = 0;
-    for (const article of articles) {
+    for (const { article, text } of articles) {
         const matches = !purpose.value || article.dataset.purpose!.split(' ').includes(purpose.value);
-        article.hidden = !matches || !article.textContent.toLowerCase().includes(query);
+        article.hidden = !matches || !text.includes(query);
         if (!article.hidden) {
             total++;
         }
@@ -60,7 +63,7 @@ function showMatches(): void {
     history.replaceState({ query: search.value, purpose: purpose.value }, '');
 }
 
-for (const article of articles) {
+for (const { article } of articles) {
     for (const category of article.dataset.purpose!.split(' ')) {
         if (![...purpose.options].some((option) => option.value === category)) {
             purpose.add(new Option(category, category));
