@@ -36,6 +36,7 @@
   },
   "include": [
     "demo",
+    "poll",
     "browser",
     "*.ts",
     "../../types/**/*.d.ts",

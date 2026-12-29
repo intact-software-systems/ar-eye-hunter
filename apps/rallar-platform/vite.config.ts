@@ -11,14 +11,22 @@ import config from './cloudflare.config.ts';
 import { readGuide } from './read-guide.ts';
 
 const index = readFileSync(new URL('../../examples/README.md', import.meta.url), 'utf8');
-const { lesson, files, allApps } = readGuide(index, readWebTargets(), navigation.published === true);
+const { lessons, files, allApps } = readGuide(index, readWebTargets(), navigation.published === true);
 const pages = ['index.html', 'agents/index.html'];
-const demo = Boolean(lesson) && process.env.PLATFORM_DEMO === 'local';
+const connect = lessons.has('/connect/');
+const deadline = lessons.has('/deadline/');
+const local = process.env.PLATFORM_DEMO === 'local';
+const demo = connect && local;
+const poll = deadline && local;
+const summaries = Array.from(lessons.values(), (lesson) => lesson.summary).join('');
+for (const path of lessons.keys()) {
+    pages.push(path.slice(1) + 'index.html');
+}
 if (demo) {
     pages.push('demo/index.html');
 }
-if (lesson) {
-    pages.push('connect/index.html');
+if (poll) {
+    pages.push('poll/index.html');
 }
 
 export default defineConfig({
@@ -48,8 +56,8 @@ export default defineConfig({
             handler(html, context) {
                 const path = context.path.replace(/index\.html$/, '');
                 const canonical = new URL(path, publicRoot(config.worker.name));
-                const document = path === '/connect/' && lesson ? lesson.html : html;
-                const published = lesson
+                const document = lessons.get(path)?.html ?? html;
+                const published = connect
                     ? document
                     : document.replace(
                         /<!-- guide-start -->[\s\S]*?<!-- guide-end -->/,
@@ -57,11 +65,16 @@ export default defineConfig({
                     );
                 const links = published.replace(
                     '<!-- guide-link -->',
-                    lesson ? '<a href="/connect/">Developer guide ↗</a>' : ''
-                ).replace('<!-- all-apps -->', allApps);
+                    connect ? '<a href="/connect/">Developer guide ↗</a>' : ''
+                ).replace('<!-- all-apps -->', allApps)
+                    .replace(
+                        '<!-- deadline-link -->',
+                        deadline ? '<a href="/deadline/">Shared deadline poll ↗</a>' : ''
+                    )
+                    .replace('<!-- poll -->', poll ? '<a class="action" href="/poll/">Try a delayed ballot</a>' : '');
                 return links.replace('<!-- demo -->', demo ? '<a class="action" href="/demo/">Try it</a>' : '').replace(
                     '<!-- task-summary -->',
-                    () => lesson?.summary ?? '<p>No published lessons.</p>'
+                    () => summaries || '<p>No published lessons.</p>'
                 )
                     .replace('</head>', '<link rel="canonical" href="' + canonical.href + '"></head>');
             }
@@ -74,7 +87,10 @@ export default defineConfig({
         configureServer(server) {
             server.middlewares.use((request, response, next) => {
                 const path = request.url?.split('?')[0] ?? '';
-                if ((!lesson && path.startsWith('/connect/')) || (!demo && path.startsWith('/demo/'))) {
+                if (
+                    (!connect && path.startsWith('/connect/')) || (!deadline && path.startsWith('/deadline/')) ||
+                    (!poll && path.startsWith('/poll/')) || (!demo && path.startsWith('/demo/'))
+                ) {
                     response.writeHead(404).end();
                     return;
                 }

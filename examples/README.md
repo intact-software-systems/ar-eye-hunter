@@ -6,6 +6,7 @@ surfaces. They are documentation examples, not standalone apps.
 ## Browser Facade
 
 - [Room scoreboard](./room-scoreboard/README.md) shows one room clock to players and gives the appointed director start, pause, and resume controls.
+- [Shared deadline poll](./shared-deadline-poll/README.md) compares a browser countdown with a delayed ballot.
 
 - [Browser Startup And Room](./browser-startup-room/README.md): configure the
   browser facade, restore/login, create a funny RallarAI room name, switch to

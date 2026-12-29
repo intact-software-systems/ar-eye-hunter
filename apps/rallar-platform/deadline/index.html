@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Shared deadline poll · Rallar Platform</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <header><strong>Rallar</strong> Platform <a href="/">← Overview</a></header>
+    <main class="guide">
+      <span>Developer guide / 02</span>
+      <h1>Can a vote arrive too late for a shared deadline?</h1>
+      <p><!-- clock --></p>
+      <p id="delivery"><!-- delivery --></p>
+      <nav><a href="#source">Inspect source</a><a href="#verify">Verify behavior</a></nav>
+      <!-- poll -->
+      <h2 id="source">What the voter sees</h2>
+      <p>From the browser startup recipe in <code>examples/browser-startup-room/README.md</code></p>
+      <pre tabindex="0" aria-label="Deadline display"><code><!-- countdown --></code></pre>
+      <h2>Who counts the vote?</h2>
+      <p><!-- authority --></p>
+      <p>
+        Inspect <code>examples/shared-deadline-poll/poll-authority.ts</code> and the
+        <code>README.md</code> beside it in your checkout.
+      </p>
+      <h2 id="verify">Verify behavior</h2>
+      <p id="environment">
+        Run the authority test at the root of an authorized checkout with Node 26 or later and
+        dependencies installed with <code>npm ci</code>. Workspace aliases resolve locally. The test
+        needs no server.
+      </p>
+      <pre
+        tabindex="0"
+        aria-label="Authority test"
+      ><code>npx vitest run packages/tests/shared-web/session/poll-authority.test.ts</code></pre>
+      <p>
+        To reproduce the delay in two browsers, install Chromium for Playwright and Bun, then run
+        the memory API journey. Compare the No voter’s receipt with the final tally.
+      </p>
+      <pre
+        tabindex="0"
+        aria-label="Browser journey"
+      ><code>npm run test:rallar:full-stack:memory -- --grep 'delayed ballot' --workers=1</code></pre>
+      <p><a href="/deadline.md">Plain Markdown</a> · Revision <!-- revision --></p>
+    </main>
+  </body>
+</html>

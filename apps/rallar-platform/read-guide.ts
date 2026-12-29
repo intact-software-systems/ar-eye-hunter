@@ -1,21 +1,20 @@
 import { escapeText } from 'entities';
-import { Window } from 'happy-dom';
+import { Window, type Element } from 'happy-dom';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
 import type { WebTarget } from '../../scripts/public-apps/read-web-targets.ts';
-import { resolveConnectLesson, type ConnectLesson } from '../../scripts/public-apps/resolve-connect-lesson.ts';
+import { resolveConnectLesson } from '../../scripts/public-apps/resolve-connect-lesson.ts';
 
 import table from '../rallar-table/cloudflare.config.ts';
 import config from './cloudflare.config.ts';
+import { readDeadlineExample } from './read-deadline-example.ts';
 import { readLiveExample } from './read-live-example.ts';
-
-const root = publicRoot(config.worker.name);
 
 interface Guide {
     readonly allApps: string;
-    readonly lesson: Lesson | undefined;
+    readonly lessons: ReadonlyMap<string, Lesson>;
     readonly files: ReadonlyMap<string, string>;
 }
 
@@ -37,6 +36,8 @@ interface Example {
     readonly verify: string;
 }
 
+const root = publicRoot(config.worker.name);
+
 export function readGuide(index: string, targets: readonly WebTarget[], tablePublished: boolean): Guide {
     const selected = resolveConnectLesson(index);
     const allApps = targets.some(({ app, worker }) => app === 'rallar-hub' && worker === 'rallar-hub')
@@ -47,66 +48,64 @@ export function readGuide(index: string, targets: readonly WebTarget[], tablePub
             ? '<a href="' + publicRoot(table.worker.name) + '">Open Rallar Table</a>'
             : '';
     const navigation = [tableLink, allApps].filter(Boolean).join(' ');
-    const lesson = selected
-        ? readLesson(
-            selected,
-            readFileSync(new URL('./connect/index.html', import.meta.url), 'utf8')
-                .replace(
-                    '<!-- applications -->',
-                    navigation ? '<nav aria-label="Applications">' + navigation + '</nav>' : ''
-                )
-        )
-        : undefined;
+    const lessons = new Map<string, Lesson>();
+    if (selected) {
+        const template = readFileSync(new URL('./connect/index.html', import.meta.url), 'utf8')
+            .replace(
+                '<!-- applications -->',
+                navigation ? '<nav aria-label="Applications">' + navigation + '</nav>' : ''
+            )
+            .replace('<!-- table-anchor -->', selected.tableAnchor)
+            .replace('<!-- live-example -->', () => readLiveExample());
+        lessons.set('/connect/', readLesson(selected, template));
+    }
+    const deadline = index.match(/^- \[([^\]]+)\]\(\.\/shared-deadline-poll\/README\.md\)/m);
+    const browserListed = /^- \[[^\]]+\]\(\.\/browser-startup-room\/README\.md\)/m.test(index);
+    const example = deadline && browserListed && readDeadlineExample();
+    if (deadline && example) {
+        const template = readFileSync(new URL('./deadline/index.html', import.meta.url), 'utf8')
+            .replace('<!-- clock -->', () => example.clock)
+            .replace('<!-- countdown -->', () => example.countdown)
+            .replace('<!-- delivery -->', () => example.delivery)
+            .replace('<!-- authority -->', () => example.authority);
+        lessons.set('/deadline/', readLesson({ capability: deadline[1], path: 'deadline/' }, template));
+    }
+    return { allApps, lessons, files: toGuideFiles(lessons) };
+}
+
+function toGuideFiles(lessons: ReadonlyMap<string, Lesson>): ReadonlyMap<string, string> {
     const pages = [root, root + 'agents/'];
     const files = new Map<string, string>();
-    if (lesson) {
-        files.set('/connect.md', lesson.markdown);
+    const entries: Example[] = [];
+    for (const lesson of lessons.values()) {
+        files.set(new URL(lesson.entry.markdown).pathname, lesson.markdown);
         pages.push(lesson.entry.canonical);
+        entries.push(lesson.entry);
     }
-    files.set('/examples.json', JSON.stringify(lesson ? [lesson.entry] : []));
+    files.set('/examples.json', JSON.stringify(entries));
     files.set('/robots.txt', 'User-agent: *\nAllow: /\nSitemap: ' + root + 'sitemap.xml\n');
     files.set(
         '/sitemap.xml',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
             pages.map((page) => '<url><loc>' + page + '</loc></url>').join('') + '</urlset>'
     );
-    return { allApps, lesson, files };
+    return files;
 }
 
-export function readLesson(selected: ConnectLesson, template: string): Lesson {
-    const content = template.replace('<!-- table-anchor -->', selected.tableAnchor).replace(
-        '<!-- live-example -->',
-        () => readLiveExample()
-    );
+export function readLesson(selected: { readonly path: string; readonly capability: string; }, content: string): Lesson {
     const revision = createHash('sha256').update(content).digest('hex').slice(0, 16);
     const html = content.replace('<!-- revision -->', revision);
-    const facts = new Map<string, string>();
     const window = new Window({
         settings: { disableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true }
     });
     const document = new window.DOMParser().parseFromString(html, 'text/html');
     const blocks = Array.from(
         document.querySelectorAll('main h1,main h2,main li,main p,main pre,nav[aria-label="Applications"] a'),
-        (element) => {
-            const tag = element.localName;
-            const text = element.textContent;
-            if (tag === 'a') {
-                return '[' + text + '](' + element.getAttribute('href') + ')';
-            }
-            if (tag === 'pre') {
-                return '```\n' + text + '\n```';
-            }
-            const prefix = tag === 'h1' ? '# ' : tag === 'h2' ? '## ' : tag === 'li' ? '- ' : '';
-            const line = text.replace(/\s+/g, ' ').trim();
-            if (element.id) {
-                facts.set(element.id, line);
-            }
-            return prefix + escapeText(line);
-        }
+        toMarkdownBlock
     );
     const task = document.querySelector('main h1')?.textContent.trim();
-    const environment = facts.get('environment');
-    const limit = facts.get('delivery');
+    const environment = document.getElementById('environment')?.textContent.replace(/\s+/g, ' ').trim();
+    const limit = document.getElementById('delivery')?.textContent.replace(/\s+/g, ' ').trim();
     if (!task || !environment || !limit || !document.getElementById('verify')) {
         throw new Error('The public lesson must identify the task, prerequisites, delivery and verification.');
     }
@@ -115,14 +114,30 @@ export function readLesson(selected: ConnectLesson, template: string): Lesson {
         task,
         capability: selected.capability,
         canonical,
-        markdown: root + 'connect.md',
+        markdown: canonical.slice(0, -1) + '.md',
         environment,
         limit,
         revision,
         verify: canonical + '#verify'
     };
-    const summary = '<h2><a href="/connect/">' + escapeText(task) + '</a></h2><p>' +
+    const summary = '<h2><a href="/' + selected.path + '">' + escapeText(task) + '</a></h2><p>' +
         escapeText(environment) + '</p><p>' + escapeText(limit) +
-        '</p><nav><a href="/connect.md">Plain Markdown</a><a href="/connect/#verify">Verify behavior</a></nav>';
+        '</p><nav><a href="' + new URL(entry.markdown).pathname + '">Plain Markdown</a><a href="/' + selected.path +
+        '#verify">Verify behavior</a></nav>';
     return { entry, html, summary, markdown: blocks.join('\n\n') + '\n\n' + canonical + '\n' };
+}
+
+function toMarkdownBlock(element: Element): string {
+    const tag = element.localName;
+    const text = element.textContent;
+    if (tag === 'a') {
+        return '[' + text + '](' + element.getAttribute('href') + ')';
+    }
+    if (tag === 'pre') {
+        return '```\n' + text + '\n```';
+    }
+    const prefix = tag === 'h1' ? '# ' : tag === 'h2' ? '## ' : tag === 'li' ? '- ' : '';
+    const line = text.replace(/\s+/g, ' ').trim();
+
+    return prefix + escapeText(line);
 }

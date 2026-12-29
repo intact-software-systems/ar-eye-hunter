@@ -1,6 +1,6 @@
 # Rallar Platform
 
-The default build publishes the static lesson and agent index. The controller pilot runs only at
+The default build publishes static lessons and the agent index. The controller pilot runs only at
 `http://127.0.0.1:5385` with a dedicated in-memory API. No production demo is configured.
 
 Run `PLATFORM_DEMO=local npm run test:browser -w rallar-platform` for the local exercise.
@@ -20,3 +20,9 @@ room after five minutes. Stop both processes and omit the flag to disable the pi
 
 Keep the public build disabled until a dedicated origin and workspace, guest admission limits,
 traffic limits, expiry and a physical device run have been verified together.
+
+For the shared deadline exercise, only the local Vite command is needed. Open **Shared
+deadline poll** and **Try a delayed ballot**. Hold Yes and deliver at the cutoff. Start
+over and deliver immediately to compare the receipts. The example runs in one tab with
+synthetic times. The default build omits the exercise. A change to the reviewed recipe
+excerpts withdraws this lesson until review.
