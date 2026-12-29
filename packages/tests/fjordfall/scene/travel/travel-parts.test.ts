@@ -516,7 +516,7 @@ it('carries the wing tint through both visible joins when a trout is switched to
         const joins = visibleStruts(creation);
         for (const feather of feathers) {
             const join = joins.find((mesh) => touchesStrut(mesh, feather) && touchesStrut(mesh, creation.pieces[0].surface.mesh));
-            expect(join?.material.color.getHex()).toBe(wings.tint);
+            expect(join?.material).toMatchObject({ color: new THREE.Color(wings.tint) });
         }
     }
     finally {
