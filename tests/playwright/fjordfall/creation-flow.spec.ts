@@ -16,6 +16,11 @@ for (
         await expect.soft(button(page, 'Move & play')).toBeHidden({ timeout: 500 });
         await expect(button(page, 'Pose')).toBeHidden();
         for (const label of ['Make 3D', 'Place preview', 'Place here']) {
+            if (label !== 'Place here') {
+                const explore = button(page, 'Explore world');
+                await expect(explore).toBeInViewport({ ratio: 1 });
+                expect(await explore.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+            }
             const next = button(page, label);
             await expect(next).toBeInViewport({ ratio: .99 });
             const bounds = (await next.boundingBox())!;
