@@ -3,7 +3,7 @@
     "paths": ["apps/rallar-cards/browser"],
     "owner": "Rallar Cards",
     "command": "npm --workspace rallar-cards run test:browser",
-    "reason": "The Hearts browser suite runs the Cards API and Vite preview with four players, one spectator and solo keyboard and touch exercises."
+    "reason": "The Hearts browser suite runs the Cards API and Vite preview with four players, one spectator and solo keyboard and touch exercises. Opt in with CARDS_RECOVERY=1 for restart and rematch or CARDS_NIGHT=1 with the Table preview for cross-origin launch, score recovery and release."
   },
   {
     "paths": ["tests/playwright/game-assets"],
