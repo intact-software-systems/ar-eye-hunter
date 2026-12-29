@@ -4,6 +4,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { redeemGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
+import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { joinGuestLobby, startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
@@ -24,6 +25,10 @@ export type Entry =
     | { readonly kind: 'join'; readonly invitation: TemporaryGameLink; }
     | { readonly kind: 'return'; readonly lobby: GroupRef; }
     | { readonly kind: 'invalid'; };
+
+interface Admission extends Omit<Evening, 'event'> {
+    readonly access: TemporaryRoomCreation.Created['access'];
+}
 
 const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
 
@@ -85,13 +90,10 @@ export async function enterEvening(
         courtActivities: mixed ? ['checkers', 'hearts'] : ['checkers'],
         courtCapacities: mixed ? [2, 4] : [2]
     }, signal);
+    await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);
     await creation.clear();
     return evening;
-}
-
-interface Admission extends Omit<Evening, 'event'> {
-    readonly access: TemporaryRoomCreation.Created['access'];
 }
 
 async function readEveningAdmission(
@@ -120,17 +122,24 @@ async function readEveningAdmission(
     const visit = { lobby, displayName, invitationSecret: entry.invitation.secret };
     const requestId = await startGuestAdmission(visit, '.night-join');
     const redeemed = await redeemGuestAdmission(visit, requestId, signal);
-    return redeemed ? { ...visit, access: redeemed } : undefined;
+    if (!redeemed) {
+        return;
+    }
+
+    // Saved access bypasses redemption, so the verified invitation must already be durable.
+    await writeEvening(redeemed.proofKey, displayName, visit.invitationSecret);
+    await saveEventGuestAccess(redeemed.proofKey, redeemed.access);
+    return { ...visit, access: redeemed.access };
+}
+
+function writeEvening(proofKey: string, displayName: string, invitationSecret: string) {
+    return browserCredentialStore.write(proofKey + '.night', JSON.stringify({ displayName, invitationSecret }));
 }
 
 async function openLobby(
     { lobby, displayName, invitationSecret, access }: Admission,
     signal: AbortSignal
 ): Promise<Evening> {
-    await browserCredentialStore.write(
-        guestRoomProofKey(lobby) + '.night',
-        JSON.stringify({ displayName, invitationSecret })
-    );
     const name = await joinGuestLobby({ lobby, displayName }, access, signal);
     signal.throwIfAborted();
     history.replaceState({ groupId: lobby.groupId }, '', location.pathname);
