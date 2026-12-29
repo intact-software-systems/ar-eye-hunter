@@ -298,6 +298,11 @@ tied ranks. The host can then **Release Hearts**. To end an interrupted hand
 without points, choose **Abandon Hearts** and confirm. The next hand needs
 fresh seat claims. Cards keeps hands private on Table and on public displays.
 
+The event server verifies Hearts results against the Cards referee’s saved
+match and records each player's award once. The Table referee continues to
+count Checkers wins, draws and losses in Evening standings. This release
+shows Hearts points separately and has no combined ranking.
+
 ## A computer at the second table
 
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
