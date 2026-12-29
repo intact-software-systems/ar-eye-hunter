@@ -11,7 +11,7 @@ for (const power of ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']) 
         await page.goto('/');
         await button(page, 'Choose world').click();
         await button(page, 'Blank world').click();
-        for (const action of ['Try the trout', 'Make 3D', 'Powers']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers']) {
             await button(page, action).click();
         }
         const name = page.getByLabel('Object name', { exact: true });
@@ -69,7 +69,8 @@ test('place two trial drawings into one world only after confirmation', async ({
     await page.goto('/');
     await button(page, 'Start drawing').click();
     for (const name of ['Coral', 'Minnow']) {
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         const field = page.getByLabel('Object name', { exact: true });
         await field.fill(name);
@@ -127,7 +128,9 @@ test('place two trial drawings into one world only after confirmation', async ({
 
 test('testing an edit or a library copy does not offer another placement', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place preview', 'Place here', 'Edit creation', 'Try it']) {
+    for (
+        const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here', 'Edit creation', 'Try it']
+    ) {
         await button(page, action).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();

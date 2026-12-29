@@ -11,7 +11,8 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 test('Drive is legible before hover in the action drawer', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     for (const name of ['Drive', 'Keep ability', 'Enter world', 'Actions for Creation 1']) {
         await button(page, name).click();
@@ -28,7 +29,7 @@ test('Drive is legible before hover in the action drawer', async ({ page }) => {
 test('Sandbox reveals the race and the first shell stays clear in landscape', async ({ page }) => {
     await page.goto('/#studio');
     page.once('dialog', (dialog) => dialog.accept());
-    for (const name of ['Try the trout', 'Build', 'Games', 'Sandbox']) {
+    for (const name of ['Ideas', 'Use starter', 'Build', 'Games', 'Sandbox']) {
         await button(page, name).click();
     }
     const race = button(page, 'Make shell race');

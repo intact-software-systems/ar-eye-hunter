@@ -8,7 +8,7 @@ import { button } from './studio-controls.ts';
 
 async function sketch(page: Page) {
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, step).click();
     }
 }

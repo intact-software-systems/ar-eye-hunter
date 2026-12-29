@@ -9,7 +9,8 @@ test('Build shows the chosen swimmer when a namesake lives directly in front', a
     await page.goto('/');
     await button(page, 'Start drawing').click();
     for (const striped of [true, false]) {
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         if (striped) {
             await drawRecipe(page, 'stripe', [[3, 'Brush', [32, 26, 32, 38]]]);
         }

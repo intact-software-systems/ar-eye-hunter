@@ -40,7 +40,8 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await checkModes(page, 'Draw');
     await expect(button(page, 'Make 3D')).toBeInViewport({ ratio: 1 });
@@ -80,7 +81,8 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
 test('keep navigation at the screen edge after placing an inert copy', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Place in world')).toBeInViewport({ ratio: 1 });
     await button(page, 'Place in world').click();
@@ -103,7 +105,7 @@ test('keep navigation at the screen edge after placing an inert copy', async ({ 
 test('keep Place and Cancel in reach above phone navigation while adjusting the object', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world']) {
         await button(page, name).click();
     }
     await placementPrecision(page);
@@ -126,7 +128,7 @@ test('keep Place and Cancel in reach above phone navigation while adjusting the 
 test('explain disabled placement next to the action even when the phone sheet is collapsed', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world']) {
         await button(page, name).click();
     }
     await placementPrecision(page);
@@ -179,7 +181,7 @@ test('keep the guided fish and navigation reachable on a short phone', async ({ 
 test('return from an expanded phone panel after rotation without losing the selected tool', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Paint']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Paint']) {
         await button(page, name).click();
     }
     const panel = page.getByRole('complementary');
@@ -214,7 +216,8 @@ test.describe('short phone Build tray', () => {
     test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await place(page);
         await expect(button(page, 'Saved')).toBeVisible();
         await expect(button(page, 'Creation 1')).toBeVisible();
@@ -250,7 +253,8 @@ test.describe('short phone Build tray', () => {
 test('restore project, save, history and mode controls when returning to each editor', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
     await name.fill('Harbour trout');

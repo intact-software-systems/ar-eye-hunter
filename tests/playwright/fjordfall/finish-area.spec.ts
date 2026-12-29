@@ -14,7 +14,8 @@ test('sample a face, gloss its block and undo a whole layer in one step', async 
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'More tools',
             'Layers',
             'Duplicate layer',

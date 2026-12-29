@@ -19,10 +19,18 @@ async function choose(page: Page, ...actions: string[]) {
 
 test('fly an editable copy in five actions and return to the original drawing', async ({ page, hasTouch }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly now']) {
-        const control = button(page, action);
+    const flight = button(page, 'Fly now');
+    for (
+        const control of [
+            button(page, 'Start drawing'),
+            page.getByLabel('Drawing canvas'),
+            button(page, 'Make 3D'),
+            button(page, 'Bring to life'),
+            flight
+        ]
+    ) {
         await expect(control).toBeInViewport({ ratio: 1 });
-        if (action === 'Fly now') {
+        if (control === flight) {
             await expect(control).toHaveAccessibleDescription(/copy.*Fjordfall/i);
         }
         if (hasTouch) {
@@ -42,6 +50,7 @@ test('fly an editable copy in five actions and return to the original drawing', 
     expect(world.objects).toHaveLength(1);
     const [copy] = world.objects;
     expect(copy.travelDesign?.wings).toBeDefined();
+    expect(copy.sketch.grid.filter(Boolean)).toHaveLength(1);
     expect(copy.sketch.grid).toEqual(world.sketch.grid);
     await choose(page, 'Close', 'Creation 1', 'Fly', 'Remove wings', 'Keep ability');
     await expect(button(page, 'Saved')).toBeVisible();
@@ -57,7 +66,7 @@ test('offer a new Sky Islands world when the current world has a game', async ({
     await page.goto('/#studio');
     await choose(page, 'Build', 'Games', 'Create game');
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
-    await choose(page, 'Try the trout', 'Make 3D');
+    await choose(page, 'Ideas', 'Use starter', 'Make 3D');
     const original = (await worldFile(page)).world;
     expect(original.game).toBeDefined();
     await choose(page, 'Close', 'Bring to life');
@@ -78,7 +87,15 @@ for (const remove of [true, false]) {
         await page.setViewportSize(remove ? { width: 320, height: 568 } : { width: 568, height: 320 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Fly', remove ? 'Remove wings' : 'Berry');
+        await choose(
+            page,
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Bring to life',
+            'Fly',
+            remove ? 'Remove wings' : 'Berry'
+        );
         await choose(page, 'Keep for later', 'Bring to life');
         const fly = button(page, 'Fly now');
         await expect(fly).toBeInViewport({ ratio: 1 });

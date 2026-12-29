@@ -8,7 +8,7 @@ import {
 
 test('keep the layered eye and animated tail when adding a fin after reload', async ({ page, hasTouch }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Colour #f56726']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Colour #f56726']) {
         await button(page, name).click();
     }
     await button(page, 'More tools').click();

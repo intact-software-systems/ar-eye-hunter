@@ -18,7 +18,8 @@ test('connect a controller during play, fly and return to keyboard after disconn
         });
     });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Enter world').click();
     const show = button(page, 'Show controls');
@@ -55,7 +56,8 @@ test('fish steering hints match the fixed follow camera', async ({ page }) => {
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',

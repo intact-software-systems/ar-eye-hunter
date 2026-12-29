@@ -7,7 +7,8 @@ test('try a swimmer in water and return to the same unfinished edit', async ({ p
     for (
         const action of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim now',

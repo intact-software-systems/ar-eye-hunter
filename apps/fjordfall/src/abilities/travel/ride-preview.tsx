@@ -65,6 +65,7 @@ export function RidePreview(props: PreviewProps & { readonly studio: Studio; }) 
                     worldButton={button}
                     chooseWorld={physics ? chooseWorld : undefined}
                     previewHere={editor.previewHere}
+                    perchRoute={editor.perchRoute}
                 />
             </div>
         </div>

@@ -6,7 +6,8 @@ test('return to an interrupted swim before an explicit save, then forget it on C
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
