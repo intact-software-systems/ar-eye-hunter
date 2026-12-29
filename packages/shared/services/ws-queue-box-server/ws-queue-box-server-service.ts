@@ -23,6 +23,7 @@ import {
     type ALQosNormalizationResult
 } from '../../al-contracts/al-policy.ts';
 import { isALWorldBroadcast } from '../../al-contracts/is-al-world-broadcast.ts';
+import { isALFastMessage } from '../../al-contracts/publication/is-al-fast-message.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-snapshots.ts';
 import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
@@ -840,8 +841,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 targetResolution: this.targetResolution,
                 liveDelivery: this.liveDelivery
             }),
-            directCallbacks: this.directCallbacks,
-            readFastCallback: () => this.fastCallback
+            readDirectCallback: (message) =>
+                isALFastMessage(message) ? this.fastCallback : this.directCallbacks.get(message.route.topicId)
         });
     }
 

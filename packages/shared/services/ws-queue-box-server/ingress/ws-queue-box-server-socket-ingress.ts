@@ -44,10 +44,8 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
         readonly capacityNack: WsQueueBoxServerCapacityNack;
         readonly noneKeptReports: WsQueueBoxServerNoneKeptReports;
-        /** The topics whose messages skip the inbound runtime, read for each authorized message. */
-        readonly directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
-        /** What takes the messages sent as fast, whatever their topic; `undefined`, and each is refused. */
-        readonly readFastCallback: () => OnDirectWebSocketServerMessageCallback | undefined;
+        /** What takes an authorized message that skips the inbound runtime: one sent as fast, or one of a direct topic. */
+        readonly readDirectCallback: (message: ALMessage) => OnDirectWebSocketServerMessageCallback | undefined;
     }
 
     /** A socket frame the connection gate judged: the connection it came in on, and the gate's hold on it. */
@@ -101,8 +99,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
     readonly #noneKeptReports: WsQueueBoxServerNoneKeptReports;
-    readonly #directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
-    readonly #readFastCallback: () => OnDirectWebSocketServerMessageCallback | undefined;
+    readonly #readDirectCallback: WsQueueBoxServerSocketIngress.Dependencies['readDirectCallback'];
 
     constructor(dependencies: WsQueueBoxServerSocketIngress.Dependencies) {
         this.#serverPeerId = dependencies.serverPeerId;
@@ -116,8 +113,7 @@ export class WsQueueBoxServerSocketIngress {
         this.#senderCapacity = dependencies.senderCapacity;
         this.#capacityNack = dependencies.capacityNack;
         this.#noneKeptReports = dependencies.noneKeptReports;
-        this.#directCallbacks = dependencies.directCallbacks;
-        this.#readFastCallback = dependencies.readFastCallback;
+        this.#readDirectCallback = dependencies.readDirectCallback;
     }
 
     /**
@@ -317,13 +313,12 @@ export class WsQueueBoxServerSocketIngress {
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
         const scope = { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId };
-        const isFast = isALFastMessage(message);
-        const direct = isFast ? this.#readFastCallback() : this.#directCallbacks.get(message.route.topicId);
+        const direct = this.#readDirectCallback(message);
         if (direct !== undefined) {
             await direct.onMessage(message, scope);
             return Either.ofRight({ kind: 'admitted' });
         }
-        if (isFast) {
+        if (isALFastMessage(message)) {
             return Either.ofLeft({ code: 'unsupported', message: 'This server delivers no fast message' });
         }
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {

@@ -1,10 +1,5 @@
-import {
-    AL_MESSAGE_ENVELOPE_VERSION,
-    readALTargetGroupRef,
-    type ALMessage
-} from '@shared/al-contracts/al-contract.ts';
+import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
@@ -73,6 +68,7 @@ import {
     type RallarServerWsLiveCopyAuthorization
 } from './republish-rallar-server-ws-live-copy.ts';
 import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
+import { toRallarServerWsRejectionNack } from './to-rallar-server-ws-rejection-nack.ts';
 
 const ROUTER_CALLBACK_ID = 'rallar-server-ws-router';
 
@@ -701,13 +697,6 @@ export class RallarServerWsRouter {
     }
 }
 
-/** The server's own stamp on a NACK it answers a refused message with. */
-interface RallarServerWsNackStamp {
-    readonly serverPeerId: string;
-    readonly nackMsgId: string;
-    readonly observedAtEpochMs: number;
-}
-
 /** The topic policy advertises the router's own payload limit, so the limit needs a JSON form a page decodes. */
 function assertAdvertisedPayloadLimit(maxPayloadBytes: number): void {
     if (!isRallarServerWsPayloadLimit(maxPayloadBytes)) {
@@ -715,36 +704,6 @@ function assertAdvertisedPayloadLimit(maxPayloadBytes: number): void {
             `Rallar server WS router maxPayloadBytes must be a finite number of bytes at or above 0: ${maxPayloadBytes}`
         );
     }
-}
-
-/** The NACK the server answers a refused message's origin with, naming the refusal's reason. */
-function toRallarServerWsRejectionNack(
-    message: ALMessage,
-    rejection: RallarServerWsRouter.Rejection,
-    { serverPeerId, nackMsgId, observedAtEpochMs }: RallarServerWsNackStamp
-): ALMessage {
-    return newALNackControlMessage(
-        {
-            v: AL_MESSAGE_ENVELOPE_VERSION,
-            msgId: nackMsgId,
-            senderId: serverPeerId,
-            ts: observedAtEpochMs,
-            traceId: message.id.traceId
-        },
-        {
-            fromPeerId: serverPeerId,
-            toPeerId: message.id.senderId,
-            logicalRecipientPeerId: serverPeerId,
-            originPeerId: message.id.senderId,
-            msgId: message.id.msgId,
-            reason: rejection.reason,
-            observedAtEpochMs,
-            ...(rejection.serverSnapshotVersion === undefined
-                ? {}
-                : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
-            proof: null
-        }
-    );
 }
 
 /** A proxy rule's room broadcast: the room's route and targets, less the peers the rule leaves out. */
