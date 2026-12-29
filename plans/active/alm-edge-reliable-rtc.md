@@ -696,6 +696,24 @@ who moved, links that closed and full queues, not from single packets, which the
    So today's confirmations in large rooms are about a quarter heavier than first published. From 30 to 100 pages they grow about with the power of 1.5, where the line for a problem is. That is no verdict, since the bench missed its mark and only two rounds were run.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
    **Started in part, 2026-12-28** (the maintainer: "Run the comparison"), for measurement only, on `claude/alm-large-room-today`: today as it is live, today with bundling and one step, and the two ends finished with the server for the missing recipients, at 30, 50, 100 and 200 pages. P, N and G are not in it. A fourth way was added the same day (the maintainer: "Add it to the comparison"): the two ends, where a receiver says at once what it misses and confirms the rest slowly.
+
+**Stage 1, the tuning, is done (2026-12-29)** and judges nothing: one round a cell, on the bench, above 30 pages never compared with a browser. It is on `claude/alm-large-room-today`, in `plans/active/alm-edge-reliable-rtc-large-room-comparison.md`; the coordinating session recounted the raw figures. In 58 runs and 225,331 pairs nothing was missed, given twice or wrongly told `acknowledged` to someone who stayed.
+
+| One round each, good network, typical pace                         |   Today | Today with bundling and one step | Two ends | Two ends, ask fast and confirm slowly |
+| ------------------------------------------------------------------ | ------: | -------------------------------: | -------: | ------------------------------------: |
+| Busiest page, kB/s, one sender, 50 pages (limit 94)                |      82 |                               36 |       52 |                                    30 |
+| Busiest page, kB/s, one sender, 100 pages                          |     137 |                               58 |       69 |                                    41 |
+| ACK frames a message, one sender, 100 pages                        |   1,664 |                              484 |      368 |                                   149 |
+| RTC kB a message, 15 pages, all send                               |      93 |                               65 |       91 |                                    86 |
+| RTC kB a message, 100 pages, all send                              |   3,764 |                            2,470 |    2,104 |                                 2,786 |
+| Told undelivered since someone left, 100 pages, one sender and all | 0 and 0 |                          0 and 0 |  0 and 0 |                16 of 90 and 29 of 101 |
+
+- **Today's way with bundling and one step is close to the two ends**: lightest at 15 pages, lighter on the busiest page with one sender, heavier in all from 30 pages on.
+- **The two ends arrive earlier partly by their times** (a resend after 0.5 s, the server after about 1.5 s; today 2 and 8 s), which today's way might take over. A tuning run asks that.
+- **Asking fast and confirming slowly** is the lightest with one sender, and pays with messages told undelivered because a player left before the slow confirmation. By [D1406](../../docs/decisions/alm/d962-onwards.md#d1406) they are counted apart.
+- **Shipping the two ends** would delete about 1,900 lines, only if `group-leader` and `subtree` leave the relay code too.
+- Stage 2 has its go: 30, 50 and 100 pages at the typical pace in five rounds first, then the other paces, then one round at 200. It decides traffic, the busiest page and truth. Lateness needs browsers.
+
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
 **A room can collapse, and the bench cannot show it.** At 15 pages in browsers, rooms collapsed in 1 of 14 runs of today's way, 2 of 14 with the earlier hand-over, 2 of 7 with no resend and 0 of 7 with the ends alone. The counts are too few to rank the ways.
