@@ -43,6 +43,9 @@ test('rechecks the signed-in viewer, all blocks and the publication revision for
         const headers = { 'x-client-id': viewer.clientId, authorization: 'Bearer ' + viewer.accessToken };
         const listing = () => request(scenario.gamePath + '/publications', { headers });
         const read = () => request(display.url + '/exhibition', { headers });
+        await seedFinishedMatches(runtime);
+        const current = await (await listing()).json();
+        assert.deepEqual(current.publications.map((row: { id: string; }) => row.id), [display.url.split('/').at(-1)]);
         audience.mockImplementationOnce(async (selectors) => {
             const result = await readBatch(selectors);
             await runtime.upsert({
@@ -93,6 +96,19 @@ test('rechecks the signed-in viewer, all blocks and the publication revision for
         await server.stop();
     }
 }, 30000);
+
+// Finished games can retain approval rows until the room expires. They sort before the live game.
+async function seedFinishedMatches(runtime: PSqlRuntimeStateRepository) {
+    const namespace = 'game:publications';
+    const source = await runtime.findEntry(namespace, groupStateGroupStorageKey(ref));
+    assert.ok(source);
+    const record = JSON.parse(source.value);
+    for (let index = 0; index < 24; index++) {
+        const key = groupStateGroupStorageKey({ ...scope, groupId: 'finished-' + index });
+        const value = JSON.stringify({ ...record, key, id: crypto.randomUUID() });
+        await runtime.upsert({ namespace, key, value, expireAtTimestamp: source.expireAtTimestamp });
+    }
+}
 
 async function startGame(server: TracedRallarServer, runtime: PSqlRuntimeStateRepository): Promise<GamePublicationScenario> {
     const host = await toRoomGuestCredential(ref, '1'.repeat(64));
@@ -157,7 +173,10 @@ async function createGame(runtime: PSqlRuntimeStateRepository, players: readonly
     const key = groupStateGroupStorageKey(ref);
     await runtime.upsert({ namespace, key, value: JSON.stringify(group), expireAtTimestamp: deadline });
     return {
-        async readPublication() {
+        async readPublication(room: typeof ref) {
+            if (room.groupId !== ref.groupId) {
+                return null;
+            }
             const entry = await runtime.findEntry(namespace, key);
             assert.ok(entry);
             const guard = {

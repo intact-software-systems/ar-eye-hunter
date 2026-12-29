@@ -17,6 +17,7 @@ import {
 import { toPublicationSettings } from './game-publication-policy.ts';
 import {
     decodePublicationRecord,
+    GAME_PUBLICATION_PAGE_SIZE,
     GAME_PUBLICATIONS_NAMESPACE,
     readListedGames,
     type StoredPublication
@@ -73,9 +74,18 @@ export async function readGamePublicationSettings(
 }
 
 export async function readGamePublications(dependencies: PublicationReaderDependencies, viewer: PublicationAccount) {
-    const rows = await readListedGames(dependencies.database, dependencies.scope, null);
-    const games = await Promise.all(rows.map((row) => readAuthorizedGame(dependencies, viewer, row)));
-    const visible = games.filter((game) => game !== null);
+    const visible: AuthorizedGame[] = [];
+    let afterKey: string | null = null;
+    // The display limit applies to live authorized matches, not to retained approval records.
+    while (visible.length < GAME_PUBLICATION_PAGE_SIZE && dependencies.now() < viewer.expiresAtEpochMs) {
+        const rows = await readListedGames(dependencies.database, dependencies.scope, { afterKey });
+        const games = await Promise.all(rows.map((row) => readAuthorizedGame(dependencies, viewer, row)));
+        visible.push(...games.filter((game) => game !== null).slice(0, GAME_PUBLICATION_PAGE_SIZE - visible.length));
+        if (rows.length < GAME_PUBLICATION_PAGE_SIZE) {
+            break;
+        }
+        afterKey = rows[rows.length - 1].entry.key;
+    }
     if (!visible.length || !await stillAuthorized(dependencies, visible)) {
         return { publications: [] };
     }
@@ -87,7 +97,7 @@ export async function readGamePublicationView(
     viewer: PublicationAccount,
     request: { id: string; mode: 'watch' | 'exhibition'; }
 ) {
-    const [row] = await readListedGames(dependencies.database, dependencies.scope, request.id);
+    const [row] = await readListedGames(dependencies.database, dependencies.scope, { id: request.id });
     const game = row && row.record[request.mode] && await readAuthorizedGame(dependencies, viewer, row);
     if (!game || !await stillAuthorized(dependencies, [game])) {
         throw authorizationDenied('Game unavailable');
