@@ -3,9 +3,11 @@ import { existsSync } from 'node:fs';
 
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
+import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
 
 const input = createApiProcessConfigurationInput();
 const environment = {
+    ...REPLICA_LINK_ENVIRONMENT,
     RALLAR_API_CONFIGURATION_PROFILE: 'prod',
     RALLAR_HOSTED_GAMES: 'installed',
     RALLAR_ICE_MODE: 'local',
