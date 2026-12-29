@@ -1,14 +1,11 @@
 import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import type { Context, Hono } from 'hono';
 
-import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import {
     hashRoomInvitationSecret,
@@ -67,10 +64,6 @@ export function registerTemporaryRoomRoutes(app: Hono, dependencies: GroupStateR
         '/api/state/apps/:applicationId/workspaces/:workspaceId/guest-events/requests/:requestId',
         (context) => createGuestEvent(context, dependencies)
     );
-    app.post(
-        '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/guests/preview',
-        (context) => previewGuestInvitation(context, dependencies)
-    );
 }
 
 async function createTemporaryRoom(context: Context, dependencies: GroupStateRouteDependencies) {
@@ -119,42 +112,6 @@ async function createGuestEvent(context: Context, dependencies: GroupStateRouteD
         return context.json({
             room: creation.roomRef,
             access: await readAdmittedGuestAccess(dependencies, creation.roomRef, credential)
-        });
-    }
-    catch (error) {
-        return toGroupMutationErrorResponse(context, error);
-    }
-}
-
-async function previewGuestInvitation(context: Context, dependencies: GroupStateRouteDependencies) {
-    context.header('Cache-Control', 'no-store');
-    try {
-        const request = await context.req.json<ApiJsonValue>();
-        if (
-            !isApiJsonObject(request) ||
-            !isGuestInvitationVerifier(request.invitationSecret) || Object.keys(request).length !== 1
-        ) {
-            throw new TypeError('Preview requires an invitation secret.');
-        }
-        const verifier = await hashRoomInvitationSecret(request.invitationSecret);
-        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
-        const snapshot = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
-        const group = snapshot?.group;
-        const now = dependencies.nowEpochMs();
-        if (
-            !snapshot || !group || group.kind !== 'room' || group.status !== 'active' ||
-            group.guestInvitation?.verifier !== verifier || group.guestInvitation.expiresAtEpochMs <= now ||
-            (group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) ||
-            (!await availableGuestSnapshot(snapshot, now, dependencies.isTemporaryGroupAvailable)) ||
-            (group.purgeAfterEpochMs !== null && group.purgeAfterEpochMs <= now)
-        ) {
-            return context.json({ error: 'Invitation unavailable.' }, 404);
-        }
-        const capacity = group.maxMembers ?? dependencies.groupDefaultMaxMembers;
-        return context.json({
-            displayName: group.displayName,
-            capacity,
-            availableSeats: capacity === null ? null : Math.max(0, capacity - countGroupPlayers(snapshot))
         });
     }
     catch (error) {
@@ -224,12 +181,16 @@ async function prepareGuestCreation(
             return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', policy.creationWindowMs);
         }
     }
+    const spectatorCapacity = kind === 'temporary-room' ? policy.spectatorCapacity : undefined;
     const creation = {
         roomRef,
         principalId: credential.clientId,
         requestId: request.requestId,
         capacity,
-        invitationVerifier: request.invitationVerifier,
+        ...(spectatorCapacity && { spectatorCapacity }),
+        invitationVerifier: spectatorCapacity
+            ? await hashRoomInvitationSecret(request.invitationVerifier)
+            : request.invitationVerifier,
         ...(request.displayName === undefined ? {} : { displayName: request.displayName }),
         lifetimeMs,
         emptyReturnWindowMs: Math.min(policy.emptyReturnWindowMs, lifetimeMs),
