@@ -26,6 +26,11 @@ const nearby = computeOffsets();
 
 const snapped = nearby.filter(({ x, z }) => Number.isInteger(x) && Number.isInteger(z));
 
+export function spotSearchOrigin(point: GroundPoint, gridSnap = false) {
+    const unit = gridSnap ? 1 : 2;
+    return { x: Math.round(point.x * unit) / unit, z: Math.round(point.z * unit) / unit };
+}
+
 export function findSpot(
     world: FjordWorld,
     search: SpotSearch,
@@ -63,15 +68,13 @@ export function findSpot(
             : 'Choose a clear ' + surface.toLowerCase() + ' spot away from other creations and spawn.';
     }
 
-    const unit = gridSnap ? 1 : 2;
-    const originX = Math.round(pending.x * unit) / unit;
-    const originZ = Math.round(pending.z * unit) / unit;
+    const origin = spotSearchOrigin(pending, gridSnap);
     for (const delta of gridSnap ? snapped : nearby) {
         if (delta.x ** 2 + delta.z ** 2 > radius ** 2) {
             break;
         }
-        const x = originX + delta.x;
-        const z = originZ + delta.z;
+        const x = origin.x + delta.x;
+        const z = origin.z + delta.z;
         if (search.skip?.some((spot) => (spot.x - x) ** 2 + (spot.z - z) ** 2 < 4)) {
             continue;
         }

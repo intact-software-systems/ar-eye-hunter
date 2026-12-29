@@ -37,7 +37,12 @@ is the only command entry. It exposes two direct operations:
 - `conclude` calls
   [distributed-validation-result.mjs#validateDistributedValidationResult](./distributed-validation-result.mjs#validateDistributedValidationResult)
   so an intentional no-risk skip is successful while classifier runtime failures and selected
-  downstream failures remain visible.
+  downstream failures remain visible. It then prints one sentence that says whether the manifests
+  ran, the API was only rolled out, or nothing ran.
+
+The selection decides about tests alone. Whether a push that selects none still brings the API to
+its commit is a separate question, answered by `.github/actions/compare-running-build` from the
+code the API runs (D1441), so a path is not added here to get code onto the API.
 
 ## Control-flow families
 
@@ -59,8 +64,8 @@ is the only command entry. It exposes two direct operations:
 - Additional manually selected validation is stated semantically in the pull request and invoked
   through `workflow_dispatch`; no tracked plan record participates in automatic selection.
 - `.github/workflows/hetzner-supported-distributed-manifests.yml` runs selection first, conditions
-  the unchanged shared preparation and supported-manifest runner matrix on that decision, and
-  converges both selected and skipped routes through one always-visible result.
+  the supported-manifest runner matrix on that decision and the shared preparation on it or on the
+  API's own need, and converges every route through one always-visible result.
 
 Mirrored semantic tests live under `packages/tests/repo/distributed-validation-risk/` and run with
 `npm run test:distributed-validation-risk`.

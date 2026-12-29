@@ -4,7 +4,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 test('choose a world by its name or stay here without starting animation', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const world = button(page, 'Change world · Fjordfall');
@@ -12,7 +12,7 @@ test('choose a world by its name or stay here without starting animation', async
     await picture(page, 'destination');
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(world).toBeInViewport({ ratio: .98 });
-    await expect(button(page, 'Bring into my world')).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Place preview')).toBeInViewport({ ratio: .98 });
     await picture(page, 'destination-wide');
     await world.click();
     await button(page, 'Cancel').click();

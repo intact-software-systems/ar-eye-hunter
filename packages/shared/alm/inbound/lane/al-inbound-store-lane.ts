@@ -1,10 +1,8 @@
-import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -37,7 +35,6 @@ import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-write.ts';
 import type { ALInboundGapRenewalEffect, ALInboundPlanner } from '../al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
-import { toALInboundLocalDeliveryEffectId } from '../al-inbound-effect-intent.ts';
 import { ALInboundMessageAdmission } from '../al-inbound-message-admission.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -54,7 +51,6 @@ import {
     AL_INBOUND_WORK_LEASE_MS,
     assertALInboundWorkCarrier,
     decodeALInboundWorkEntry,
-    toALInboundWorkKey,
     toALInboundWorkType,
     type ALPersistedInboundEffect
 } from '../al-inbound-work-entry.ts';
@@ -67,6 +63,8 @@ import {
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from '../control/to-al-control-hand-over-acceptance.ts';
+import { toALControlReplayOutcome } from '../control/to-al-control-replay-outcome.ts';
 import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -297,46 +295,6 @@ export class ALInboundStoreLane {
                 this.announceRetention(await this.admission.retainIncomingMessage(msg, source, planIncomingMessage)),
             () => ({ kind: 'not-admitted', reason: 'storage-unavailable' })
         );
-    }
-
-    /**
-     * Brings each message's local delivery that waits out a retry delay due now. The row keeps its status,
-     * attempts and deadline, so the retry schedule and its exhaustion are unchanged; a row claimed, settled
-     * or brought due meanwhile is left as it is. Answers the messages whose row it brought due.
-     */
-    async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.disposed) {
-            return [];
-        }
-        const broughtDue = await this.readiness.runStoreOperation(
-            () => this.writeRetainedDeliveriesDueNowInStore(msgs),
-            (): readonly ALMessage[] => []
-        );
-        if (broughtDue.length > 0) {
-            this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
-        }
-        return broughtDue;
-    }
-
-    private async writeRetainedDeliveriesDueNowInStore(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        const { admissionStore } = this.input.stores;
-        const workType = toALInboundWorkType(admissionStore.namespace, this.input.runtime.carrier);
-        const nowMs = this.readNowMs();
-        const broughtDue: ALMessage[] = [];
-        for (const msg of msgs) {
-            if (await this.writeRetainedDeliveryDueNow(toALInboundLocalDeliveryEffectId(msg), workType, nowMs)) {
-                broughtDue.push(msg);
-            }
-        }
-        return broughtDue;
-    }
-
-    /** One retained delivery row of this lane's carrier, brought due now when it waits out a retry delay. */
-    private async writeRetainedDeliveryDueNow(effectId: string, workType: string, nowMs: number): Promise<boolean> {
-        const { workQueue, admissionStore } = this.input.stores;
-        const observed = await workQueue.getItem(toALInboundWorkKey(admissionStore.namespace, effectId));
-        return observed?.typeId === workType && isALInboundRetryDueAfter(observed, nowMs) &&
-            await workQueue.replaceIfObserved(observed, toALInboundRetryDueAt(observed, nowMs)) !== null;
     }
 
     /**
@@ -678,8 +636,8 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * A storage failure retries this claim once; the inbound admission is already committed, so the retry completes
-     * without a second hand-over, and the receipt timeout and the peer's re-ACK heal it.
+     * A hand-over that failed or was cut off, by this lane's end too, retries this claim. Its admission is committed by
+     * then, so the retry is refused as admitted before and hands the control over all the same, as an arrival does.
      */
     private async replayControl(
         payload: ALInboundPendingControl,
@@ -701,17 +659,16 @@ export class ALInboundStoreLane {
             this.commitWork();
         }
         if (this.disposed) {
-            return replayed.outcome;
+            return { status: 'retry' };
         }
-        const handedOver = replayed.admitted.kind === 'committed'
-            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
-            : undefined;
+        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
+        const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
             payload,
             Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
-        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        return toALControlReplayOutcome({ replayed, handedOver, isLaneEnded: this.disposed });
     }
 
     /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
@@ -812,17 +769,6 @@ function createALInboundLaneControlAdmission(
         readGapNackRelayHops: dependencies.readGapNackRelayHops,
         isLayoutChildPeer: dependencies.isLayoutChildPeer
     });
-}
-
-function isALInboundRetryDueAfter(entry: ResourceEntry, nowMs: number): boolean {
-    return entry.status === EntityStatus.RETRY && resolveALWorkEntryDueAtMs(entry) > nowMs;
-}
-
-function toALInboundRetryDueAt(entry: ResourceEntry, nowMs: number): ResourceEntry {
-    return {
-        ...entry,
-        dequeueAudit: { ...entry.dequeueAudit, nextTs: Temporal.Instant.fromEpochMilliseconds(nowMs) }
-    };
 }
 
 function toALInboundReplayOutcome(

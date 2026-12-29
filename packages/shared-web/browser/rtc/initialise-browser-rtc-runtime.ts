@@ -46,7 +46,7 @@ import * as groupStateSnapshotsRepository from '@shared/repository/group-state-s
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -170,6 +170,8 @@ export interface InitialiseRtcRxStreamerInput {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
     readonly roomAuthorityRefresh?: WebRtcRxStreamerService.Input['roomAuthorityRefresh'];
     readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
+    /** Absent, nothing is reported of the live values this receiver keeps none of. */
+    readonly onDataAdmission?: WebRtcRxStreamerService.Input['onDataAdmission'];
     /** Absent, no recovery owner is told of a track this receiver can no longer order: a transport built without the messaging composition. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
     /** Hears each range of a conversation this receiver skips. */
@@ -195,6 +197,7 @@ export function initialiseRtcRxStreamer(
         heartbeat: { maxMissedPings: defaultMaxMissedPings, pingFrequencyMsecs: defaultPingFrequencyMsecs },
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
+        onDataAdmission: input.onDataAdmission,
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers,
@@ -255,9 +258,8 @@ export async function initialiseRtcConnectionService(
         nowEpochMs,
         readServerExpiryEpochMs: input.readServerExpiryEpochMs,
         firstConnectionGeneration,
-        timers: createDefaultTimers(),
+        timers: createDefaultElapsedTimers(),
         signalingDiagnostics: capture.diagnostics,
-        writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission
     };
     try {

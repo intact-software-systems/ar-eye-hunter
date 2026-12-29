@@ -18,7 +18,7 @@ import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { PinControls, usePins } from '../settings/pin-controls.tsx';
-import { MapSurface } from './map-surface.tsx';
+import { LandmarkChoice, MapSurface } from './map-surface.tsx';
 import './exploration-map.css';
 
 interface ExplorationMapProps {
@@ -104,11 +104,6 @@ function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelP
     const { area, selected, outside, mark, updatePin, state } = selection;
     const { here } = snapshot;
 
-    function guide() {
-        navigation.target = selected;
-        close();
-    }
-
     return (
         <dialog className="exploration-map" aria-label="Exploration map" ref={dialog} onCancel={close}>
             <div className="row">
@@ -121,7 +116,14 @@ function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelP
                 <button onClick={close}>Back</button>
             </div>
             <div className="map-layout">
-                <MapSurface world={world} snapshot={selection.snapshot} area={area} selected={selected} mark={mark} />
+                <MapSurface
+                    world={world}
+                    snapshot={selection.snapshot}
+                    area={area}
+                    selected={selected}
+                    mark={mark}
+                    snapToPlaces
+                />
                 {failure && failure.point === selected ? <small role="alert">{failure.message}</small> : outside
                     ? <small role="alert">Outside the cove. Choose a point closer to the bridge.</small>
                     : <small role="status">{pinInstruction(area, here, selected)}</small>}
@@ -141,7 +143,8 @@ function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelP
                     selected={outside ? undefined : selected}
                     swim={swim}
                     report={report}
-                    guide={guide}
+                    navigation={navigation}
+                    close={close}
                 />
             </div>
         </dialog>
@@ -152,10 +155,16 @@ interface MapTravelProps {
     readonly selected: Waypoint | undefined;
     readonly swim: ExplorationMapProps['swim'];
     readonly report: (failure: { point: Waypoint; message: string; }) => void;
-    readonly guide: () => void;
+    readonly navigation: Navigation;
+    readonly close: () => void;
 }
 
-function MapTravel({ selected, swim, report, guide }: MapTravelProps) {
+function MapTravel({ selected, swim, report, navigation, close }: MapTravelProps) {
+    function guide() {
+        navigation.target = selected && { ...selected, swamNearby: false };
+        close();
+    }
+
     return (
         <div className="map-travel">
             <button className="primary" disabled={!selected} onClick={guide}>Guide me</button>
@@ -168,7 +177,8 @@ function MapTravel({ selected, swim, report, guide }: MapTravelProps) {
                             report({ point: selected, message });
                             return;
                         }
-                        guide();
+                        navigation.target = { ...selected, swamNearby: true };
+                        close();
                     }}
                 >
                     Swim nearby
@@ -218,22 +228,9 @@ function useMapSelection(world: FjordWorld, navigation: Navigation, snapshot: Ma
 }
 
 function MapOptions({ snapshot, selected, choose, view, zoom }: MapOptionsProps) {
-    const { places } = snapshot;
-    const index = selected
-        ? places.findIndex((place) =>
-            place === selected || (selected.pin && place.pin === selected.pin) ||
-            (!selected.pin && !selected.object && place.name === selected.name && place.x === selected.x &&
-                place.z === selected.z)
-        )
-        : -1;
     return (
         <>
-            <label>
-                Landmark<select value={index} onChange={(event) => choose(places[Number(event.target.value)])}>
-                    <option value="-1" disabled>{selected?.name ?? 'Choose a place'}</option>
-                    {places.map((place, i) => <option value={i} key={i}>{place.name}</option>)}
-                </select>
-            </label>
+            <LandmarkChoice places={snapshot.places} selected={selected} choose={choose} />
             <strong>{selected ? selected.name + ' · ' + coordinates(selected) : 'Choose a destination'}</strong>
             <div className="map-zoom">
                 {views.map((name) => (

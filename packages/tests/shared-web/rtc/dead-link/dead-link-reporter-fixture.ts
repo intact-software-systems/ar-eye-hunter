@@ -13,6 +13,7 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 import { decodeRtcDeadLinkReportRequest, type RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -51,7 +52,7 @@ export namespace DeadLinkReporterFixture {
     }
 
     /** What a test changes of the room beside who is in it. */
-    export type RoomChange = Partial<Pick<GroupSnapshot['group'], 'lifecycleState' | 'memberPolicy' | 'workspaceId'>>;
+    export type RoomChange = Partial<Pick<GroupSnapshot['group'], 'acceptedLayoutIdentity' | 'lifecycleState' | 'memberPolicy' | 'workspaceId'>>;
 
     export interface LayoutChange {
         /** The room the layout is of, the first one unless stated. */
@@ -129,7 +130,6 @@ export class DeadLinkReporterFixture {
             signal: this.#lifetime.signal
         });
         this.manager = new WebRtcGroupManager(this.connections, ledger, {
-            onOverlayAdopted: async () => {},
             onReconcilePassEnded: () => reporter?.observeLinks(),
             timers: createDefaultTimers()
         });
@@ -186,15 +186,24 @@ export class DeadLinkReporterFixture {
     async adoptLayout(neighbours: readonly string[], change: DeadLinkReporterFixture.LayoutChange = {}): Promise<void> {
         const group = this.#groups.get(change.groupId ?? ROOM)!;
         this.#version += 1;
-        this.#acceptedOverlays.set(
-            toScopedOverlayId(group.group),
-            { ...createOverlayInfo(group, neighbours, this.#version), ...change.overlay }
-        );
-        await this.manager.acceptGroupUpdate(group);
+        const overlay = { ...createOverlayInfo(group, neighbours, this.#version), ...change.overlay };
+        this.#acceptedOverlays.set(toScopedOverlayId(group.group), overlay);
+        const naming = toRoomNaming(group, overlay);
+        this.#groups.set(group.group.groupId, naming);
+        await this.manager.acceptGroupUpdate(naming);
         await this.manager.notifyOverlayTopologyChanged();
     }
 
-    /** The server names a newer layout than the page holds: the page gives its own up until the newer one arrives. */
+    /** The room names a newer layout, which has not arrived: the page holds its own until then. */
+    async nameNewerLayout(): Promise<void> {
+        const group = this.#groups.get(ROOM)!.group;
+        const held = toOverlayLayoutIdentity(this.#acceptedOverlays.read(toScopedOverlayId(group))!);
+        await this.acceptRoom([SELF, NEIGHBOUR, OTHER], {
+            acceptedLayoutIdentity: { ...held, state: 'active', version: held.version + 1 }
+        });
+    }
+
+    /** The page holds no layout of the room any more. */
     async loseLayout(groupId = ROOM): Promise<void> {
         this.#acceptedOverlays.delete(toScopedOverlayId(this.#groups.get(groupId)!.group));
         await this.manager.notifyOverlayTopologyChanged();
@@ -208,7 +217,9 @@ export class DeadLinkReporterFixture {
     ): Promise<void> {
         this.#version += 1;
         const next = this.#createActiveGroup(groupId, this.#version, sessionIds);
-        const accepted = { ...next, group: { ...next.group, ...group } };
+        const held = this.#acceptedOverlays.read(toScopedOverlayId(next.group));
+        const naming = toRoomNaming(next, held);
+        const accepted = { ...naming, group: { ...naming.group, ...group } };
         this.#groups.set(groupId, accepted);
         await this.manager.acceptGroupUpdate(accepted);
     }
@@ -327,4 +338,10 @@ export class DeadLinkReporterFixture {
             })
         };
     }
+}
+
+/** The server's room names the layout in force: a change of the room alone names no other. */
+function toRoomNaming(room: GroupSnapshot, overlay: OverlayInfo | undefined): GroupSnapshot {
+    const acceptedLayoutIdentity = overlay === undefined ? null : toOverlayLayoutIdentity(overlay);
+    return { ...room, group: { ...room.group, acceptedLayoutIdentity } };
 }

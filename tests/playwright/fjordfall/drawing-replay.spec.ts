@@ -17,7 +17,8 @@ async function startDrawing(page: Page) {
     const start = new Date(2026, 11, 17, 10);
     await page.clock.install({ time: start });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await page.clock.pauseAt(new Date(start.getTime() + 60000));
 }
 
@@ -119,7 +120,8 @@ test('muted reduced-motion replay by keyboard stays still and silent', async ({ 
 
 test('replaying a placed creation survives graphics recovery and leaves the world unchanged', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     const before = await worldFile(page);
     await button(page, 'Close').click();
@@ -133,7 +135,7 @@ test('replaying a placed creation survives graphics recovery and leaves the worl
     await expect(retry).toBeHidden();
     await button(page, 'Camera').click();
     await button(page, 'Replay').click();
-    await button(page, 'Cancel').click();
+    await button(page, 'Discard edits').click();
     await button(page, 'Enter world').click();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects).toEqual(before.world.objects);
@@ -142,7 +144,7 @@ test('replaying a placed creation survives graphics recovery and leaves the worl
 test('Replay, Done and the angle picker stay clear of the model on small phones', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Camera']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Camera']) {
         await button(page, name).click();
     }
     const picker = page.getByLabel('Choose angle');

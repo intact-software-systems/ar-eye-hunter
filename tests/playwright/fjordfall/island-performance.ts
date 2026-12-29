@@ -16,7 +16,8 @@ import { button } from './studio-controls.ts';
 
 test('closing each preview releases its WebGL context and leaves the workshop available', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const workshop = page.getByLabel('Creation workshop');
     for (let pass = 1; pass <= 5; pass++) {

@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, worldFile } from './studio-controls.ts';
+import { button, holdWorldSave, worldFile } from './studio-controls.ts';
 
 test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const life = button(page, 'Bring to life');
@@ -15,7 +15,20 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
     await expect(swim).toBeEnabled();
     await expect(swim).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 2000 });
     await expect(button(page, 'Fly now')).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
-    await expect(page.getByRole('group', { name: 'Customise' })).toBeVisible();
+    await expect(swim).not.toHaveAccessibleDescription(/wings/i);
+    await expect(swim).toHaveAccessibleDescription(/automatically.*editable copy.*Fjordfall/i);
+    await expect(button(page, 'Fly now')).toHaveAccessibleDescription(/removable wings/i);
+    const customise = page.getByRole('group', { name: 'Customise' });
+    await expect(customise).toHaveAccessibleDescription(/preview/i);
+    await customise.getByRole('button', { name: 'Fly', exact: true }).click();
+    await expect(page.getByText('Fly preview', { exact: true })).toBeVisible();
+    await button(page, 'Cancel').click();
+    await life.click();
+    await swim.click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await page.reload();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ swim: { mode: 'Free swim' } }]);
 });
 
 test('a car can still swim without a swimming recommendation', async ({ page }) => {
@@ -29,13 +42,33 @@ test('a car can still swim without a swimming recommendation', async ({ page }) 
     await expect(button(page, 'Drive now')).toBeEnabled();
 });
 
+test('a car can swim but Drive now never shows a swimming preview while saving', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    for (
+        const name of ['Choose world', 'Archipelago', 'Draw', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Bring to life']
+    ) {
+        await button(page, name).click();
+    }
+    await button(page, 'See preview').click();
+    await expect(page.getByText(/Swimming copy/)).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Drive now').click();
+    await expect(page.getByRole('dialog').getByText(/Saving copy for launch/)).toBeVisible();
+    await expect(page.getByText(/Swimming copy/)).toHaveCount(0, { timeout: 1200 });
+    await expect(page.getByRole('dialog').locator('.saving-drawing svg path').first()).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ abilities: { enabled: ['Drive'] } }]);
+});
+
 for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
     test(move + ' now gives control of one editable copy', async ({ page, hasTouch }) => {
         if (move === 'Walk' || move === 'Crawl') {
             await page.setViewportSize(move === 'Walk' ? { width: 320, height: 568 } : { width: 568, height: 320 });
         }
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', move + ' now']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', move + ' now']) {
             const control = button(page, name);
             if (name === move + ' now') {
                 for (const action of ['Fly now', 'Drive now', 'Walk now', 'Crawl now', 'Swim now']) {
@@ -79,13 +112,13 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
 test('dry land explains why Swim now needs a new Archipelago', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim in new Archipelago');
     await expect(swim).toHaveAccessibleDescription(/water.*editable copy.*new.*Archipelago/i);
     await expect(button(page, 'Step ashore in new Archipelago')).toHaveAccessibleDescription(
-        /^Editable copy in a new world · Archipelago$/,
+        /^Automatically place an editable copy in a new world · Archipelago$/,
         { timeout: 2500 }
     );
     await swim.click();
@@ -101,7 +134,8 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Drive',

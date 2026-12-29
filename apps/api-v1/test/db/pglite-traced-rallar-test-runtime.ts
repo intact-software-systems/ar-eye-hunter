@@ -4,6 +4,7 @@ import type { DecodeApiV1ConfigurationInput } from '../../src/configuration/deco
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
     ConnectGroupPresenceSessionRequest,
@@ -23,7 +24,6 @@ import {
 import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
-import { readFreePort } from '../runtime/read-free-port.ts';
 import {
     createTestCertificateAuthority,
     toReplicaLinkEnvironmentSource,

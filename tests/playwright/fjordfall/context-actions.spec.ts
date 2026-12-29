@@ -9,7 +9,8 @@ import {
 } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
 });
 test('use the highlighted creation by keyboard or touch', async ({ page }) => {

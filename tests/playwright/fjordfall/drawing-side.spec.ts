@@ -43,7 +43,7 @@ async function expectCubeFace(page: Page, side: string) {
 test('view cube shows the selected face and keeps its corners and drag controls', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     await button(page, 'Camera').click();
@@ -82,7 +82,7 @@ test('view cube shows the selected face and keeps its corners and drag controls'
 test('drawing side stays with the sketch when a different face becomes front', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });
@@ -143,7 +143,7 @@ test('drawing side stays with the sketch when a different face becomes front', a
 test('use compact camera controls and return to an unobstructed canvas', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const angle = page.getByLabel('Choose angle');
@@ -177,7 +177,7 @@ test('use compact camera controls and return to an unobstructed canvas', async (
 
 test('drawing side and tools fit alongside all six views on a small phone', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Edit six views']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
@@ -206,7 +206,7 @@ test('drawing side and tools fit alongside all six views on a small phone', asyn
 
 test('camera directions have full sized touch targets', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Camera']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Camera']) {
         await button(page, name).click();
     }
     const controls = page.getByRole('region', { name: 'Camera controls' });
@@ -221,7 +221,7 @@ test('camera directions have full sized touch targets', async ({ page }) => {
 
 test('collapsed sculpt shows whether a stroke will add or remove', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Sculpt']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Sculpt']) {
         await button(page, name).click();
     }
     for (const operation of ['Remove', 'Add']) {
@@ -239,7 +239,7 @@ for (const mode of ['Pan', 'Orbit']) {
     test('camera ' + mode + ' preserves part selection on a model drag', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts']) {
             await button(page, name).click();
         }
         const selection = page.getByText(/blocks selected/);
@@ -279,7 +279,7 @@ test('camera controls fit when pinned tools are collapsed in landscape', async (
     await page.getByLabel('Workspace preset').selectOption('Sculptor');
     await button(page, 'Apply layout').click();
     await expect(page.getByText('Layout saved on this device.')).toBeVisible();
-    for (const name of ['Close', 'Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Close', 'Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Shortcut 1 Raise')).toBeVisible();
@@ -295,7 +295,7 @@ test('camera controls fit when pinned tools are collapsed in landscape', async (
 test('an open camera turns the model without applying the hidden Remove brush', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Sculpt', 'Remove', 'Camera', 'Front']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Sculpt', 'Remove', 'Camera', 'Front']) {
         await button(page, name).click();
     }
     const undo = page.getByRole('button', { name: 'Undo', exact: true, disabled: false });
@@ -319,12 +319,13 @@ test('an open camera turns the model without applying the hidden Remove brush', 
 
 test('camera stays open on rotation but closes for a different creation', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place']) {
         await button(page, name).click();
     }
     await button(page, 'Build tools').click();
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Camera').click();
     await page.setViewportSize({ width: 844, height: 390 });
@@ -333,6 +334,6 @@ test('camera stays open on rotation but closes for a different creation', async 
     await button(page, 'Creation 1').click();
     await button(page, 'Edit creation').click();
     await expect(button(page, 'Apply changes')).toBeVisible({ timeout: 2000 });
-    await expect(button(page, 'Cancel')).toBeVisible();
+    await expect(button(page, 'Discard edits')).toBeVisible();
     await expect(button(page, 'Camera')).toHaveAttribute('aria-expanded', 'false');
 });

@@ -3,7 +3,7 @@ import { button, picture } from './studio-controls.ts';
 
 test('the sculpture gets a stable way back and a single primary placement action', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
     for (const [width, height, minimum] of [[390, 780, .75], [320, 568, .68], [568, 320, .65], [1366, 768, .75]]) {
@@ -15,9 +15,9 @@ test('the sculpture gets a stable way back and a single primary placement action
         expect(box.width * box.height / (width * height)).toBeGreaterThanOrEqual(minimum);
         const back = button(page, 'Back one stage');
         expect((await back.boundingBox())!.y).toBeLessThan(44);
-        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveText('Bring into my world');
+        await expect(page.locator('.workshop-actions > button.primary:visible')).toHaveText('Place preview');
         await expect(page.getByRole('button', { name: /Fly copy/ })).toBeHidden();
-        for (const name of ['Shape', 'Paint', 'Parts', 'Powers', 'Bring to life', 'Bring into my world']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Powers', 'Bring to life', 'Place preview']) {
             await expect(button(page, name)).toBeInViewport({ ratio: .98 });
         }
         await picture(page, 'workshop-' + width);
@@ -25,6 +25,7 @@ test('the sculpture gets a stable way back and a single primary placement action
     await button(page, 'Powers').click();
     await expect(page.getByRole('button', { name: /Fly copy/ })).toBeVisible();
     await button(page, 'Hide tools').click();
-    await button(page, 'Bring into my world').click();
+    await button(page, 'Place preview').click();
+    await expect(button(page, 'Preview')).toBeVisible();
     await expect(button(page, 'Place here')).toBeVisible();
 });

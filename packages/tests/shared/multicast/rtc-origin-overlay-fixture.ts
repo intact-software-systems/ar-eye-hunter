@@ -46,7 +46,8 @@ import {
     didOverlayAdoptionChange,
     readableLayoutTransitionsCache,
     readablePlannedOverlayCache,
-    setCurrentAcceptedServerOverlayById
+    setCurrentAcceptedServerOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker, type CircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter, type RateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -92,6 +93,8 @@ export interface RtcOriginOverlayFixture {
     readonly layoutTransitions: ReadableKeyedValues<string, readonly OverlayLayoutTransition[]>;
     /** Accepts a layout as the overlay repository does, which records the transition it replaces. */
     acceptOverlay(overlay: OverlayInfo): void;
+    /** A page of the room needs the layout replaced last for that long. */
+    keepReplacedLayout(neededForMs: number): void;
     readonly channels: Readonly<Record<string, CapturedChannel>>;
     readonly ready: { peerIds: readonly string[]; };
     readonly settlements: readonly ALDeliverySettlement[];
@@ -229,6 +232,11 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         overlays,
         layoutTransitions,
         acceptOverlay,
+        keepReplacedLayout: (neededForMs) => {
+            layoutTransitions.read('room')?.slice(0, 1).forEach((transition) =>
+                setReplacedLayoutNeeded({ overlayId: 'room', transition, neededForMs, manager: repositories })
+            );
+        },
         channels,
         ready,
         settlements,
@@ -556,7 +564,6 @@ function createConnectionService(
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
     vi.spyOn(connection, 'readyPeerIdsForLane').mockImplementation(() => ready.peerIds);

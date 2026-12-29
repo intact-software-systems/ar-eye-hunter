@@ -85,6 +85,23 @@ export class RetainedPeerConnections {
         }
     }
 
+    /** Keeps the connections an overlay transition retains for at least `keepForMs` more; one whose grace ended stays ended. */
+    prolongRetainedPeers(peerIds: readonly PeerId[], keepForMs: number): void {
+        const nowEpochMs = this.nowEpochMs();
+        for (const peerId of peerIds) {
+            const retained = this.retainedPeerConnections.get(peerId);
+            if (
+                retained !== undefined && retained.expiresAtEpochMs !== null &&
+                retained.expiresAtEpochMs > nowEpochMs
+            ) {
+                this.retainedPeerConnections.set(peerId, {
+                    ...retained,
+                    expiresAtEpochMs: Math.max(retained.expiresAtEpochMs, nowEpochMs + keepForMs)
+                });
+            }
+        }
+    }
+
     /** A member the room removed or banned gets no grace: the retention of its connection ends now. */
     expireRevokedPeers(revokedPeerIds: readonly PeerId[]): void {
         for (const peerId of revokedPeerIds) {

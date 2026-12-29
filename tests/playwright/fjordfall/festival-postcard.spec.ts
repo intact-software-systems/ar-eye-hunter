@@ -4,7 +4,7 @@ import { button, picture } from './studio-controls.ts';
 
 test('take one saved creation to the stage, skip its greeting and keep a still', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();

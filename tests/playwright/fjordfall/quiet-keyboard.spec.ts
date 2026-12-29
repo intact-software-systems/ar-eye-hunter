@@ -9,7 +9,8 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     await page.addStyleTag({
         content: ':root {font-size:20px} button, label, input, summary {font-size:1rem !important}'
     });
-    await button(page, 'Try the trout').press('Enter');
+    await button(page, 'Ideas').press('Enter');
+    await button(page, 'Use starter').press('Enter');
     await button(page, 'More tools').press('Enter');
     await page.keyboard.press('Escape');
     await expect(button(page, 'More tools')).toBeFocused({ timeout: 1000 });
@@ -25,9 +26,9 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
         await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
         await expect(button(page, category)).toBeFocused();
     }
-    const bring = button(page, 'Bring into my world');
-    await expect(bring).toBeInViewport({ ratio: .98 });
-    await bring.press('Enter');
+    const preview = button(page, 'Place preview');
+    await expect(preview).toBeInViewport({ ratio: .98 });
+    await preview.press('Enter');
     await button(page, 'Air').press('Enter');
     await button(page, 'Rotate').press('Enter');
     const recover = button(page, 'Try nearby air');

@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawBoot, fillSquare, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawBoot,
+    fillSquare,
+    worldFile
+} from './studio-controls.ts';
 
 test('a resting friend identifies its home beside a namesake paper draft after a delivery', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -27,7 +32,7 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     }
     await button(page, 'Colour #ab74ce').click();
     await fillSquare(page);
-    for (const step of ['Make 3D', 'Bring to life', 'Drive', 'Berry', 'Wings and wheels', 'Choose world']) {
+    for (const step of ['Make 3D', 'Bring to life', 'Drive', 'Berry', 'Wings and wheels', 'Other worlds']) {
         await button(page, step).click();
     }
     const destination = page.getByRole('button', { name: /Fjordfall · 1 object$/ }).first();
@@ -46,8 +51,8 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     const paper = recent.filter({ hasText: 'On paper' });
     await expect(paper).toBeVisible();
     await expect(paper.locator('svg path').first()).not.toHaveAttribute('d', portrait!);
-    for (const card of [button(page, 'Continue'), recent.filter({ hasText: 'Friend’s home' })]) {
-        await expect(card).toContainText('Friend’s home');
-        await expect(card.locator('svg path').first()).toHaveAttribute('d', portrait!);
-    }
+    const resume = button(page, 'Continue');
+    await expect(resume).toContainText('Friend’s home');
+    await expect(resume.locator('svg path').first()).toHaveAttribute('d', portrait!);
+    await expect(recent).toHaveCount(1);
 });

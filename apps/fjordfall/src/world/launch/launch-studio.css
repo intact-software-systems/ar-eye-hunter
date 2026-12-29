@@ -20,6 +20,11 @@
 .area-picker .map-surface span { display:none; }
 .area-picker .map-surface b { background:transparent; border:3px solid #ffbc32; box-shadow:0 0 0 2px #122232,inset 0 0 0 1px #122232; }
 .area-picker output { color:var(--mint); font-variant-numeric:tabular-nums; }
+.area-picker .area-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.area-actions button:nth-child(3) { grid-column:1/-1; }
+@media (orientation:landscape) and (max-height:500px) {
+    .area-picker { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:8px; }
+}
 @media (max-width:620px) and (orientation:portrait) {
     .area-picker { grid-template-columns:1fr; gap:10px; }
     .area-picker .map-surface { width:min(100%,42dvh); }
@@ -52,6 +57,7 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
 @media (max-width: 520px), (max-height: 500px) {
     .launch-content:has(.launch-adjust) { flex: 1; gap: 6px; }
     .launch-content:has(.launch-adjust) > .swim-window { flex-grow: 1; }
+    .launch-content[data-perch=true] > .swim-window { min-height: min(28dvh, 42vw); }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -70,7 +76,13 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
         top: 0;
     }
     .launch-content:has(.launch-adjust) > :not(.swim-window) { grid-column: 2; }
+    .launch-content > .launch-adjust + small { line-height: 1.2; }
     .launch-adjust { gap: 4px; }
+    /* The route spans both columns, so the preview must scroll with it. */
+    .launch-content[data-perch=true] > .swim-window { grid-row: 1 / span 2; position: relative; }
+    .launch-content[data-perch=true] > .launch-adjust + small { grid-column: 1 / -1; font-size: 13px; }
+    .launch-content[data-perch=true] .launch-position button { line-height: 1.15; padding-block: 1px; }
+    .launch-content[data-perch=true] + .release-actions { padding-block: 0; }
 }
 
 .friend-world { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
@@ -92,6 +104,7 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
     grid-template-columns: repeat(3, minmax(0,1fr));
     gap:4px;
 }
+.release-actions[data-current-world=true] > small { grid-column: 1/-1; }
 .release-actions[data-current-world=true] button {
     min-height:44px;
     padding:3px;

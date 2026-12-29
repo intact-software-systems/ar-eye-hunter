@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { TransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -42,10 +42,8 @@ export interface NativeRtcConnectionFixture {
     readonly service: WebRtcConnectionService;
     readonly signaler: QRtcSignalingTransport;
     readonly sentSignals: readonly QRtcSignalingMessage[];
-    /** Senders of the signals a hold release asked the transport to bring due; none is redelivered, so each stays held. */
-    readonly broughtDueSenderIds: readonly string[];
-    receive(message: QRtcSignalingMessage): Promise<void | 'retry'>;
-    receiveResource(resource: string, senderId?: string): Promise<void | 'retry'>;
+    receive(message: QRtcSignalingMessage): Promise<void>;
+    receiveResource(resource: string, senderId?: string): Promise<void>;
     nativePeer(peerId: string): SimulatedNativeRtcPeerConnection;
     createdPeerIds(): readonly string[];
     dispose(): void;
@@ -76,7 +74,7 @@ class NativeRtcSignalingTransport implements QRtcSignalingTransport {
         this.sentSignals.push(message);
     }
 
-    readonly receiveResource = async (resource: string, senderId = 'z-peer'): Promise<void | 'retry'> => {
+    readonly receiveResource = async (resource: string, senderId = 'z-peer'): Promise<void> => {
         const connected = this.connected;
         if (!connected) {
             throw new Error('Connect the signaling transport before receiving');
@@ -91,10 +89,10 @@ class NativeRtcSignalingTransport implements QRtcSignalingTransport {
                 resource: null
             }
         );
-        return await connected.callbacks.onMessage(this.input.sessionId, this.input.token, { ...envelope, payload: { ...envelope.payload, resource } });
+        await connected.callbacks.onMessage(this.input.sessionId, this.input.token, { ...envelope, payload: { ...envelope.payload, resource } });
     };
 
-    readonly receive = (message: QRtcSignalingMessage): Promise<void | 'retry'> => this.receiveResource(JSON.stringify(message), message.fromId);
+    readonly receive = (message: QRtcSignalingMessage): Promise<void> => this.receiveResource(JSON.stringify(message), message.fromId);
 }
 
 /** What the fixture's service is built with besides its input. */
@@ -112,7 +110,6 @@ export function createNativeRtcConnectionFixture(
     ports: NativeRtcConnectionPorts
 ): NativeRtcConnectionFixture {
     const signaler = new NativeRtcSignalingTransport(input);
-    const broughtDueSenderIds: string[] = [];
     const dependencies = {
         signalingDiagnostics: ports.signalingDiagnostics,
         faultPort: ports.faultPort,
@@ -121,10 +118,6 @@ export function createNativeRtcConnectionFixture(
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: ports.readServerExpiryEpochMs ?? (() => Date.now()),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
-            broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
-            return [];
-        },
         peerAdmission: ports.peerAdmission
     };
     const allocatedPeers: WebRtcConnectionService.Peer[] = [];
@@ -139,7 +132,6 @@ export function createNativeRtcConnectionFixture(
         service,
         signaler,
         sentSignals: signaler.sentSignals,
-        broughtDueSenderIds,
         receiveResource: signaler.receiveResource,
         receive: signaler.receive,
         createdPeerIds: () =>

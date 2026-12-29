@@ -20,7 +20,8 @@ test('pick a moving creation, mark the lagoon and clear the directions', async (
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -102,6 +103,7 @@ test('tap the bridge marker or place a keyboard pin, with reachable controls aft
     await canvas.click({ position: { x: box.width / 2, y: box.height * 28 / 60 } });
     const places = page.getByLabel('Landmark');
     await expect(places.locator('option:checked')).toHaveText('Bridge', { timeout: 1200 });
+    await expect(places.getByRole('option', { name: 'Bridge', exact: true })).toHaveCount(1, { timeout: 1000 });
     await canvas.press('ArrowLeft');
     await expect(places.locator('option:checked')).toHaveText('Map pin');
     if (test.info().project.name === 'phone') {
@@ -181,7 +183,8 @@ test('guide back to the real shore spawn after releasing a fish', async ({ page 
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',
@@ -285,7 +288,7 @@ for (const [width, height] of [[480, 320], [320, 480]]) {
 test('guide to a flying drawing above the offline return point', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly now']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly now']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

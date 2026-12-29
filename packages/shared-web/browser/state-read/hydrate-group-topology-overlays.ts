@@ -194,7 +194,7 @@ function hydrateCurrentTopologyRoles(
 
 /**
  * Whether the accepted layout the server states is ahead of the one the room state names, or incomparable with it. A
- * session routes only over the layout its room state names, or over the one that layout replaced while it is missing: the
+ * session routes only over the layout its room state names, or over the one it holds until that layout arrives: the
  * stated one leaves the accepted slot as it is and waits as planned until the room state names it.
  */
 function isAcceptedLayoutAwaitingRoomState(

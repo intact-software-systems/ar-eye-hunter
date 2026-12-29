@@ -17,7 +17,7 @@ test('a keyboard press is visible with focus intact and activates on release', a
     await expect(start).not.toHaveCSS('outline-style', 'none');
     expect(await start.screenshot()).not.toEqual(focused);
     await page.keyboard.up('Space');
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
 });
 
 test('world save feedback follows the write through failure and retry', async ({ page }) => {
@@ -57,7 +57,7 @@ for (const workshop of [false, true]) {
             };
             return starts;
         });
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
             await button(page, name).click();
         }
         if (workshop) {
@@ -111,7 +111,7 @@ for (const theme of ['Light', 'Dark', 'High contrast']) {
 
 test('a failed launch stays out of editors that report their own errors', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Bring to life' });

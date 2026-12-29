@@ -32,13 +32,14 @@ async function expectFollowing(page: Page, fish: string) {
     await button(page, 'Back').click();
 }
 
-for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit', 'Minnow']]) {
+for (const [action, chosen] of [['Watch', 'Guppy'], ['Edit', 'Guppy'], ['Watch', 'Minnow']]) {
     test(action + ' ' + chosen + ' keeps that swimmer for play and editing', async ({ page }) => {
         await page.goto('/');
         const name = page.getByLabel('Object name');
         for (const fish of ['Guppy', 'Minnow']) {
             await button(page, fish === 'Guppy' ? 'Start drawing' : 'Draw').click();
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
             await button(page, 'Make 3D').click();
             await name.fill(fish);
             await name.press('Enter');
@@ -68,7 +69,7 @@ for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit',
             await button(page, 'Apply changes').click();
             await button(page, 'Enter world').click();
         }
-        if (action === 'Visit') {
+        if (action === 'Watch') {
             await resumeFromHome(page);
         }
         await button(page, 'Follow fish').click();
@@ -77,7 +78,7 @@ for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit',
         await expectFollowing(page, chosen);
         await button(page, 'Become fish').click();
         await expect(button(page, 'Dive')).toBeVisible();
-        if (action === 'Visit') {
+        if (action === 'Watch') {
             await resumeFromHome(page);
             await expect(button(page, 'Dive')).toBeVisible();
         }

@@ -3,6 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 
 import {
@@ -19,7 +20,6 @@ import { createApiV1Runtime } from '../../src/composition/create-api-v1-runtime.
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
-import { readFreePort } from '../runtime/read-free-port.ts';
 import { createTestCertificateAuthority } from '../runtime/replica-link-test-certificates.ts';
 import { waitFor } from '../wait-for.ts';
 import { createApiV1RuntimeTestInput, TEST_TOPOLOGY_DELIVERY, TestNotificationPort } from './api-v1-runtime-test-input.ts';

@@ -28,7 +28,7 @@ export const LANE_OPENING_LIMIT_MS = 10_000;
 const REPLACED_LANE_LIMIT_MS = 5_000;
 
 /**
- * A page that holds no layout for longer than this counts every link as just named. Neighbours normally
+ * A page without the layout its room names for longer than this counts every link as just named. Neighbours normally
  * keep the connection of a link that their layout dropped for 15 s, and may have heard of the layout earlier.
  */
 const LAYOUT_GAP_LIMIT_MS = 5_000;
@@ -48,15 +48,15 @@ export interface LayoutLink {
 export interface WatchedLink extends LayoutLink {
     /** When the link counts as dead unless its lane opens; null while the lane is open. */
     readonly deadAtMs: number | null;
-    /** Since when this page has held no layout for the room; null while it holds one. */
+    /** Since when this page has lacked the layout its room names; null while it holds it. */
     readonly layoutGoneAtMs: number | null;
 }
 
 export interface LayoutLinks {
     readonly links: readonly LayoutLink[];
     /**
-     * The rooms this page holds no layout for. It gives its layout up when it hears of a newer one, which may arrive a
-     * moment later.
+     * The rooms this page lacks the layout in force of: it holds none, or an earlier one until the one that its room
+     * names arrives, which may be a moment later.
      */
     readonly groupKeysWithoutLayout: ReadonlySet<string>;
 }
@@ -66,8 +66,8 @@ export function toLinkKey(link: Pick<LayoutLink, 'groupRef' | 'peerId' | 'stays'
 }
 
 /**
- * A link that the layout stops naming is forgotten, so its time starts again when it is named again. Without a layout no
- * link is named or dropped, so the links of the last one stay, and their time stands still.
+ * A link that the layout stops naming is forgotten, so its time starts again when it is named again. Without the layout
+ * in force no link is named or dropped, so the links of the last one stay, and their time stands still.
  */
 export function computeWatchedLinks(
     watchedLinks: ReadonlyMap<string, WatchedLink>,
@@ -86,7 +86,7 @@ export function computeWatchedLinks(
     ]);
 }
 
-/** The link as it was when the page gave its layout up, with that time left out. */
+/** The link as it was when the page's layout went out of force, with that time left out. */
 function resumeWatchedLink(link: WatchedLink | undefined, nowMs: number): WatchedLink | undefined {
     if (link === undefined || link.layoutGoneAtMs === null) {
         return link;
@@ -108,7 +108,7 @@ function computeWatchedLink(previous: WatchedLink | undefined, link: LayoutLink,
     return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + limitMs, layoutGoneAtMs: null };
 }
 
-/** A lane that opened is alive, also while this page holds no layout. */
+/** A lane that opened is alive, also while this page lacks the layout in force. */
 export function computeLinksAfterOpening(
     watchedLinks: ReadonlyMap<string, WatchedLink>,
     peerId: PeerId

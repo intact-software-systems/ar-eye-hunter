@@ -40,7 +40,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
         const view = await usableCanvas(page);

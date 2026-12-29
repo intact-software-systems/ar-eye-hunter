@@ -4,9 +4,7 @@ import {
     useState
 } from 'react';
 
-import { originalStarter } from '../../layers/editable-starters.ts';
 import type { CompanionMovement } from '../../play/companions/travelling-companion.ts';
-import { Thumbnail } from '../../rules/target-picker.tsx';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
 import type { WorldObject } from '../fjord-world.ts';
 import type { Destination } from '../release-creation.ts';
@@ -22,13 +20,15 @@ import { CompanionPreview } from './companion-preview.tsx';
 import { friendNotice } from './launch-actions.tsx';
 import { LaunchHeader } from './launch-header.tsx';
 import { LaunchPlacement } from './launch-placement.tsx';
+import { LaunchSource } from './launch-source.tsx';
 import { MovementPicker } from './movement-picker.tsx';
 
 import './launch-studio.css';
-import { useLaunchPlacement, type PlacementInput } from './use-launch-placement.ts';
+import { useLaunchPlacement } from './use-launch-placement.ts';
 
 export interface LaunchStudioProps {
-    readonly here?: boolean;
+    readonly originalRoute?: string;
+    readonly travelPreview?: 'here' | 'choose';
     readonly travel?: { readonly model: WorldObject; readonly kind: LaunchKind; };
     readonly source: WorldObject;
     readonly studio: Studio;
@@ -51,26 +51,8 @@ function suggestedMovement(source: WorldObject): CompanionMovement {
     return source.abilities?.enabled.includes('Fly') || source.travelDesign?.wings ? 'Fly' : 'Ground';
 }
 
-function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion: CompanionMovement | undefined) {
-    if (companion === 'Swim') {
-        return 'Meet your companion near open water. It waits until you reach water.';
-    }
-    if (companion === 'Ground' && originalStarter(model.sketch.grid) === 'Trout') {
-        return 'Meet your trout. Try swimming together. Choose Swim, then Archipelago.';
-    }
-    if (companion) {
-        return 'Meet a copy that follows you between worlds. Your original stays here.';
-    }
-    if (kind === 'Building') {
-        return 'This copy stays in one place. Its animated parts still play.';
-    }
-    if (kind === 'Vehicle' && model.travelDesign?.gait) {
-        return model.travelDesign.gait.kind + ' as a copy of your drawing.';
-    }
-    return kind ? launches[kind].hint : 'Choose how to enter the world with a copy.';
-}
-
-function useLaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
+function useLaunchStudio({ studio, source, back, cancel, travel, travelPreview }: LaunchStudioProps) {
+    const here = travelPreview === 'here';
     const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
@@ -81,7 +63,8 @@ function useLaunchStudio({ studio, source, back, cancel, travel, here }: LaunchS
         : travel?.model ?? source;
     const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const view = studio.snapshot();
-    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
+    const others = view.worlds.filter((world) => !world.game && world.id !== view.world.id);
+    const worlds = travelPreview === 'choose' || view.world.game ? others : [view.world, ...others];
     const selection = { kind, source, model, companion };
     const { friendLocked, another, choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
         studio,
@@ -137,6 +120,8 @@ export function LaunchStudio(props: LaunchStudioProps) {
                     key={choice.initial.destination.id}
                     {...choice}
                     studio={studio}
+                    travelPreview={props.travelPreview}
+                    originalRoute={props.originalRoute}
                     back={here ? back : cancelPlacement}
                     cancel={cancel}
                     findWater={() => select('Archipelago', 'water')}
@@ -227,32 +212,6 @@ function LaunchOptions({ hidden, children }: { readonly hidden: boolean; readonl
             }}
         >
             {children}
-        </div>
-    );
-}
-
-interface LaunchSourceProps extends Pick<PlacementInput, 'model' | 'source' | 'kind' | 'companion'> {
-    readonly name: string;
-    readonly rename: (name: string) => void;
-}
-
-function LaunchSource({ model, source, kind, companion, name, rename }: LaunchSourceProps) {
-    return (
-        <div className="launch-source" data-movement={companion}>
-            <Thumbnail item={model} fit={!!companion} />
-            {companion
-                ? (
-                    <label>
-                        Companion name<input
-                            maxLength={48}
-                            placeholder={source.name}
-                            value={name}
-                            onChange={(event) => rename(event.target.value)}
-                        />
-                    </label>
-                )
-                : <strong>{source.name}</strong>}
-            <small>{launchHint(kind, model, companion)}</small>
         </div>
     );
 }

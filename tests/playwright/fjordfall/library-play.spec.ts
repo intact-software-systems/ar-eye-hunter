@@ -12,6 +12,7 @@ import {
     button,
     hasDrawingAndWater,
     picture,
+    placementPrecision,
     worldFile
 } from './studio-controls.ts';
 
@@ -20,6 +21,15 @@ async function openLibrary(page: Page) {
     if (!await page.getByLabel('Import library file').isVisible()) {
         await page.getByText('My library', { exact: true }).click();
     }
+}
+
+async function openLibraryWithPlacedStarter(page: Page) {
+    await page.goto('/#studio');
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here', 'Build tools']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
 }
 
 async function readVersion(page: Page, card: Locator) {
@@ -75,7 +85,9 @@ async function readVioletFlank(page: Page) {
         const pixels = context.getImageData(0, image.height * .4, image.width, image.height * .2).data;
         let violet = 0;
         for (let i = 0; i < pixels.length; i += 4) {
-            const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
+            const red = pixels[i];
+            const green = pixels[i + 1];
+            const blue = pixels[i + 2];
             if (blue > green + 30 && red > green + 25 && Math.abs(red - blue) < 40) {
                 violet++;
             }
@@ -89,7 +101,8 @@ test('drive a saved creation and return to a different draft without changing ei
     await page.goto('/#studio');
     for (
         const action of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place in world',
             'Place',
@@ -108,7 +121,8 @@ test('drive a saved creation and return to a different draft without changing ei
     const card = page.getByRole('article').filter({ hasText: 'Road trout' });
     const source = await readVersion(page, card);
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
     await name.fill('Swimmer');
@@ -134,7 +148,8 @@ test('drive a saved creation and return to a different draft without changing ei
 
 test('editing a copy, duplicating and placing preserve the original creation', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
@@ -173,7 +188,7 @@ test('editing a copy, duplicating and placing preserve the original creation', a
 
 test('Back returns focus to the working draft tried from Home', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -188,7 +203,7 @@ test('Back returns focus to the working draft tried from Home', async ({ page })
 
 test('Back returns to the same saved draft in both open and compact Home libraries', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -225,7 +240,7 @@ test('Back returns to the same saved draft in both open and compact Home librari
 test('a saved swimmer starts in water with steering and can restart without changing its island', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim now', 'Edit world']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now', 'Edit world']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -314,7 +329,8 @@ test('library Play preserves an unfinished rule and its target picker', async ({
 
 test('library Play keeps a Create rule before choosing any target', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
@@ -332,9 +348,67 @@ test('library Play keeps a Create rule before choosing any target', async ({ pag
     await expect(page.getByLabel('When')).toHaveValue('Touch begins', { timeout: 3000 });
 });
 
+test('Home library separates a nearby visit from watching a stationary creation', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const action of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Place in world',
+            'Place',
+            'Home screen',
+            'My library'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    const card = page.getByRole('article').filter({ hasText: 'Draft · 1 object' });
+    await expect(card).toBeVisible();
+    await picture(page, 'library-stationary');
+    const resident = card.getByRole('group', { name: 'Creation 1 in Fjordfall' });
+    await expect(card).toContainText('Private original', { timeout: 2000 });
+    const visit = resident.getByRole('button', { name: 'Visit nearby' });
+    await expect(visit).toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(resident.getByRole('button', { name: 'Watch' })).not.toHaveCSS(
+        'background-color',
+        'rgb(96, 237, 195)'
+    );
+    await visit.press('Enter');
+    await expect(button(page, 'Actions for Creation 1')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await openLibrary(page);
+    await resident.getByRole('button', { name: 'Watch' }).click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await expect(button(page, 'Actions for Creation 1')).toBeHidden();
+});
+
+for (const launch of ['Fly now', 'Make a friend']) {
+    test('a single library shortcut reaches the resident after ' + launch, async ({ page }) => {
+        await page.goto('/');
+        for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', launch]) {
+            await button(page, action).click();
+        }
+        if (launch === 'Make a friend') {
+            await button(page, 'Here · Fjordfall').click();
+        }
+        const control = button(page, launch === 'Fly now' ? 'Ascend' : 'My companion');
+        await expect(control).toBeVisible();
+        await button(page, 'Edit world').click();
+        await openLibrary(page);
+        const card = page.getByRole('article').filter({ hasText: 'Draft · 1 object' });
+        const shortcut = card.getByRole('button', { name: launch === 'Fly now' ? 'Steer it' : 'Visit nearby' });
+        await expect(shortcut).toBeEnabled();
+        await expect(card.getByRole('button', { name: /^(Watch|Play|Visit) in / })).toHaveCount(0);
+        await shortcut.click();
+        await expect(control).toBeVisible();
+    });
+}
+
 test('Home library separates two saved creatures from the autosave and highlights visiting in Play', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();
@@ -353,9 +427,11 @@ test('Home library separates two saved creatures from the autosave and highlight
     await picture(page, 'library-saved-and-autosaved');
     const count = page.getByText('2 saved · 1 autosave', { exact: true });
     await expect(count).toBeInViewport();
-    const visit = button(page, 'Visit in Fjordfall');
-    await expect(visit).toHaveCount(2);
-    await expect(visit.first()).toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    const watch = button(page, 'Watch in Fjordfall');
+    const steer = button(page, 'Steer it');
+    await expect(watch).toHaveCount(1);
+    await expect(watch).toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(steer).toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText(/Choose Edit world to place a copy/)).toHaveCount(2);
     const place = button(page, 'Place draft copy').first();
     await expect(place).toBeDisabled();
@@ -377,22 +453,22 @@ test('Home library separates two saved creatures from the autosave and highlight
 
 test('Home library distinguishes visiting the placed fish from trying a copy', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim now']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();
     await button(page, 'Home screen').click();
     await button(page, 'My library').click();
-    const visit = button(page, 'Visit in Fjordfall');
-    await expect(visit).toBeEnabled({ timeout: 3000 });
-    await visit.click();
+    const watch = button(page, 'Watch in Fjordfall');
+    await expect(watch).toBeEnabled({ timeout: 3000 });
+    await watch.click();
     await expect(button(page, 'Follow fish')).toBeVisible();
     await button(page, 'Edit world').click();
     const before = await worldFile(page);
     await button(page, 'Close').click();
     await button(page, 'Home screen').click();
     await button(page, 'My library').click();
-    await expect(visit).toBeEnabled();
+    await expect(watch).toBeEnabled();
     await button(page, 'Try a copy').click();
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
@@ -400,6 +476,10 @@ test('Home library distinguishes visiting the placed fish from trying a copy', a
     await button(page, 'Close').click();
     await button(page, 'Continue').click();
     expect((await worldFile(page)).world).toEqual(before.world);
+    await button(page, 'Close').click();
+    await openLibrary(page);
+    await button(page, 'Swim as it').click();
+    await expect(button(page, 'Dive')).toBeVisible();
 });
 
 test('edit a resident from Home without placing a third fish or losing unfinished work', async ({ page }) => {
@@ -410,7 +490,8 @@ test('edit a resident from Home without placing a third fish or losing unfinishe
         if (fish === 'Minnow') {
             await button(page, 'Draw').click();
         }
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         if (fish === 'Minnow') {
             await button(page, 'Colour #ab74ce').click();
             await button(page, 'Fill').click();
@@ -452,7 +533,9 @@ test('edit a resident from Home without placing a third fish or losing unfinishe
 
 test('a blocked copy reopens the unfinished edit from Draw and Build in one tap', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools', 'Edit creation']) {
+    for (
+        const action of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place', 'Build tools', 'Edit creation']
+    ) {
         await button(page, action).click();
     }
     await button(page, 'Draw').click();
@@ -474,12 +557,7 @@ test('a blocked copy reopens the unfinished edit from Draw and Build in one tap'
 });
 
 test('a resident in another world has a route to visit alongside placing a copy', async ({ page }) => {
-    await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
-        await button(page, action).click();
-    }
-    await expect(button(page, 'Saved')).toBeVisible();
-    await openLibrary(page);
+    await openLibraryWithPlacedStarter(page);
     await button(page, 'New world').click();
     await openLibrary(page);
     const card = page.getByRole('article').filter({ hasText: /Lives in .*Fjordfall/ });
@@ -489,7 +567,8 @@ test('a resident in another world has a route to visit alongside placing a copy'
 
 test('a past version does not claim the latest drawing’s gallery number', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
@@ -503,18 +582,13 @@ test('a past version does not claim the latest drawing’s gallery number', asyn
 });
 
 test('placing from Draw preserves a pending Build placement', async ({ page }) => {
-    await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
-        await button(page, action).click();
-    }
-    await expect(button(page, 'Saved')).toBeVisible();
-    await openLibrary(page);
+    await openLibraryWithPlacedStarter(page);
     await button(page, 'Place draft copy').click();
     await button(page, 'Try nearby land').click();
     await button(page, 'More tools').click();
     await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
     await openLibrary(page);
-    await expect(button(page, 'Visit in Fjordfall')).toBeVisible();
+    await expect(button(page, 'Watch in Fjordfall')).toBeVisible();
     await expect(button(page, 'Edit in Fjordfall')).toHaveCount(0, { timeout: 2000 });
     await button(page, 'Place draft copy').click();
     await button(page, 'Place draft copy').click();
@@ -524,13 +598,48 @@ test('placing from Draw preserves a pending Build placement', async ({ page }) =
     await expect(button(page, 'Place')).toBeEnabled();
 });
 
-test('choose between residents of one drawing and return to a pending placement', async ({ page }) => {
+test('choose the higher resident when two copies share a spot', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
+    const [ground] = (await worldFile(page)).world.objects;
+    await button(page, 'Close').click();
     await openLibrary(page);
+    await button(page, 'Place draft copy').click();
+    await placementPrecision(page);
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(String(ground.x));
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill(String(ground.z));
+    await page.getByRole('spinbutton', { name: 'Height (m)' }).fill('4');
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const [, high] = (await worldFile(page)).world.objects;
+    expect(high).toMatchObject({ x: ground.x, z: ground.z, height: 4, name: ground.name });
+    await button(page, 'Close').click();
+    await openLibrary(page);
+    const choose = button(page, 'Choose resident in Fjordfall');
+    const emphasis = await choose.evaluate((node) => getComputedStyle(node).backgroundColor);
+    await choose.click();
+    await picture(page, 'stacked-residents');
+    await expect.soft(button(page, 'Hide residents in Fjordfall')).not.toHaveCSS('background-color', emphasis, {
+        timeout: 1500
+    });
+    const residents = page.getByRole('group', { name: /Creation 1 in Fjordfall/ });
+    await expect(residents.first()).toHaveAccessibleName(/Resident 1 .*height 0 m/i, { timeout: 2000 });
+    const upper = page.getByRole('group', { name: /Resident 2 .*height 4 m/i });
+    await upper.getByRole('button', { name: 'Edit in Fjordfall' }).click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Sky trout');
+    await name.press('Enter');
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    expect((await worldFile(page)).world.objects).toEqual([ground, { ...high, name: 'Sky trout' }]);
+});
+
+test('choose between residents of one drawing and return to a pending placement', async ({ page }) => {
+    await openLibraryWithPlacedStarter(page);
     await button(page, 'Place draft copy').click();
     await openLibrary(page);
     await expect(page.getByText('Finish placing your creation first.')).toBeVisible();
@@ -539,32 +648,50 @@ test('choose between residents of one drawing and return to a pending placement'
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
-    await button(page, 'Choose who to visit').click();
-    const residents = page.getByRole('group', { name: 'Visit in Fjordfall' }).getByRole('button');
+    await button(page, 'Choose resident in Fjordfall').click();
+    const residents = page.getByRole('group', { name: /Creation 1 in Fjordfall/ });
     await expect(residents).toHaveCount(2);
     await expect(residents.first()).toBeInViewport();
     await picture(page, 'choose-resident');
-    await residents.last().click();
+    await residents.last().getByRole('button', { name: 'Watch in Fjordfall' }).click();
     await expectResidentArrival(page, 'Creation 1', 1);
     const [original, copy] = (await worldFile(page)).world.objects;
     await button(page, 'Close').click();
     await openLibrary(page);
-    await button(page, 'Choose who to edit').click({ timeout: 2500 });
-    const edits = page.getByRole('group', { name: 'Edit in Fjordfall' }).getByRole('button');
-    await expect(edits).toHaveCount(2);
-    await edits.last().click();
+    const card = page.getByRole('article').filter({ hasText: 'Draft · 1 object' });
+    const source = await readVersion(page, card);
+    await page.context().setOffline(true);
+    await page.reload();
+    await openLibrary(page);
+    await button(page, 'Choose resident in Fjordfall').press('Enter');
+    await residents.last().getByRole('button', { name: 'Edit in Fjordfall' }).click();
     const name = page.getByLabel('Object name');
     await name.fill('Second trout');
     await name.press('Enter');
     await button(page, 'Apply changes').click();
     await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
     expect((await worldFile(page)).world.objects).toEqual([original, { ...copy, name: 'Second trout' }]);
+    await button(page, 'Close').click();
+    await openLibrary(page);
+    expect(await readVersion(page, card)).toBe(source);
+    await button(page, 'Choose resident in Fjordfall').click();
+    await expect(residents).toHaveCount(1);
+    await expect(page.getByRole('group', { name: /Second trout in Fjordfall/ })).toBeVisible();
 });
 
 test('return to a drawing from Home when an edit would replace it', async ({ page }) => {
     await page.goto('/');
     for (
-        const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Home screen', 'My library', 'Keep as version']
+        const action of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Home screen',
+            'My library',
+            'Keep as version'
+        ]
     ) {
         await button(page, action).click();
     }
@@ -579,7 +706,8 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     await page.goto('/');
     await button(page, 'Start drawing').click();
     for (const index of [1, 2]) {
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         if (index === 2) {
             await button(page, 'Colour #ab74ce').click();
             await button(page, 'Fill').click();
@@ -639,7 +767,7 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     await expect(trial).toBeFocused();
     expect(await readVersion(page, cards.first())).toEqual(first);
     expect(await readVersion(page, cards.last())).toEqual(second);
-    await cards.nth(plain).getByRole('button', { name: 'Visit in Fjordfall' }).click();
+    await cards.nth(plain).getByRole('button', { name: 'Watch in Fjordfall' }).click();
     await expect(button(page, 'Follow fish')).toBeVisible();
     await button(page, 'Follow fish').click();
     await expect(button(page, 'Feed fish')).toBeVisible();

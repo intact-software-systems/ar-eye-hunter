@@ -3,7 +3,7 @@ import { button, worldFile } from './studio-controls.ts';
 test('choose the seat and grip before boarding', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Drive']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive']) {
         await button(page, action).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Bring to life' });
@@ -13,8 +13,7 @@ test('choose the seat and grip before boarding', async ({ page }) => {
     for (
         const action of [
             'Wings and wheels',
-            'Choose world',
-            'Fjordfall · 0 objects',
+            'Copy here',
             'Start driving',
             'Take flight',
             'Land',

@@ -62,7 +62,8 @@ test('release a fish into an existing favourite island while a favourite without
     await star(page, 'Archipelago · 0 objects');
     await button(page, 'All worlds').click();
     await button(page, 'Blank world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Swim').click();
@@ -135,7 +136,7 @@ test('open a favourite in a short landscape launch picker and cancel without pla
     await island(page);
     await star(page, 'Archipelago');
     await button(page, 'Close').click();
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', 'Boat']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…', 'Boat']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
@@ -191,7 +192,8 @@ test('reopen identical drawings offline by the same visible save label after rec
         if (index) {
             await button(page, 'New world').click();
         }
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         await expect(button(page, 'Saved')).toBeVisible();
         originals.push((await worldFile(page)).world);
@@ -206,18 +208,19 @@ test('reopen identical drawings offline by the same visible save label after rec
     await page.reload();
 
     const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
-    await expect(projects).toHaveCount(2);
-    const names = projects.locator('bdi');
-    const [recent, previous] = await names.allInnerTexts();
-    await expect(projects.last()).toHaveAccessibleDescription('On paper');
+    await expect(projects).toHaveCount(1);
+    const resume = button(page, 'Continue');
+    const recent = await resume.locator('bdi').last().innerText();
+    const previous = await projects.locator('bdi').innerText();
+    await expect(projects).toHaveAccessibleDescription('On paper');
     expect(previous).not.toBe(recent);
     expect(previous).not.toContain(older.id);
-    await expect(projects.last()).toHaveAccessibleName('Open ' + previous);
-    await activate(projects.last());
+    await expect(projects).toHaveAccessibleName('Open ' + previous);
+    await activate(projects);
     expect((await worldFile(page)).world).toEqual(older);
     await button(page, 'Home').click();
-    await expect(names.first()).toHaveText(previous);
-    await expect(names.last()).toHaveText(recent);
+    await expect(resume).toContainText(previous);
+    await expect(projects).toHaveAccessibleName('Open ' + recent);
 
     await activate(button(page, 'Choose world'));
     const saves = page.getByRole('region', { name: 'My worlds' });

@@ -32,12 +32,15 @@ interface SurfaceProps {
 const files = Array.from('abcdefg');
 const centres = points.map((point) => ({ x: files.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
 
-export function MorrisBoard({ position, seat, disabled, onTurn }: BoardProps<Position, Action>) {
+export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending }: BoardProps<Position, Action>) {
     const [preview, setPreview] = useState<Selection>();
     const locked = disabled || position.side !== seat || !!position.result;
     // Idle snapshots recreate the same position while the player is choosing a capture.
     const boardKey = position.board.join(',');
     useLayoutEffect(() => setPreview(undefined), [boardKey, position.side, position.reserves[seat], locked]);
+    useLayoutEffect(() => {
+        onActionPending?.(!!preview);
+    }, [preview, onActionPending]);
 
     const turns = locked ? [] : legalTurns(position);
     const from = preview?.from ?? null;

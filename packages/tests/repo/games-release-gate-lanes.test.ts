@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
-import { toEvaluatedWorkflowText } from './to-evaluated-workflow-text.ts';
+import rallarTableConfig from '../../../apps/rallar-table/playwright.config.ts';
 
 interface WorkflowStep {
     readonly env?: Readonly<Record<string, string>>;
@@ -26,7 +26,7 @@ interface WorkflowJob {
     readonly outputs?: Readonly<Record<string, string>>;
     readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: Readonly<{ 'fail-fast': boolean; matrix: Readonly<{ shard?: readonly (number | string)[]; }>; }>;
+    readonly strategy?: Readonly<{ 'fail-fast': boolean; matrix: Readonly<{ project?: readonly string[]; shard?: readonly (number | string)[]; }>; }>;
 }
 
 interface WorkflowDocument {
@@ -134,15 +134,14 @@ describe('Games Release Gate lanes', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
     });
 
-    it('runs each third of the Table suite once in a distinct single-worker job', () => {
+    it('runs both halves of every project of the Rallar Table suite', () => {
         const table = gamesReleaseGate.jobs['e2e-rallar-table'];
-        const tableRun = toRunText({ table });
-        const shards = table.strategy?.matrix.shard ?? [];
 
-        expect(shards.map((shard) => toEvaluatedWorkflowText(tableRun, { 'matrix.shard': String(shard) }).trim())).toEqual(
-            ['1/3', '2/3', '3/3'].map((shard) => `npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --shard=${shard}`)
+        expect(rallarTableConfig.projects?.map((project) => project.name)).toEqual(table.strategy?.matrix.project);
+        expect(table.strategy?.matrix.shard).toEqual([1, 2]);
+        expect(toRunText({ job: table })).toContain(
+            'npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2'
         );
-        expect(new Set(shards.map((shard) => toEvaluatedWorkflowText(table.name, { 'matrix.shard': String(shard) }))).size).toBe(shards.length);
     });
 
     it('observes two Grumpy Town files without letting them block the lane (D1211)', () => {
