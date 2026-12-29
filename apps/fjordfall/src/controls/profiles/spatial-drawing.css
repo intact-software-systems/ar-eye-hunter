@@ -23,7 +23,7 @@ dialog.spatial-drawing[open] {
 .spatial-actions button[aria-label] {padding:4px;}
 .spatial-drawing svg {width:19px;height:19px;}
 .spatial-tools > button {flex:1;max-width:160px;gap:6px;}
-.spatial-tools > button[aria-pressed=true] {background:#90efcf;color:#112738;border-color:#dcfff7;}
+.spatial-drawing .spatial-tools > button[aria-pressed=true] {background:#90efcf;color:#112738;border-color:#dcfff7;}
 .spatial-tools i {width:20px;height:20px;border:2px solid #e2edff;border-radius:6px;}
 dialog.stroke-colour {
     width:fit-content;

@@ -10,6 +10,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { textContrast } from './text-contrast.ts';
 
 async function openDrawing(page: Page) {
     await drawSquare(page);
@@ -120,6 +121,9 @@ test('keep the next action visible while changing colour and undoing strokes', a
     const dialog = await openDrawing(page);
     const status = dialog.getByRole('status');
     await expect(status).toContainText('thin');
+    const pencil = button(page, 'Pencil');
+    await pencil.hover();
+    expect(await pencil.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
     await expect(status).toContainText('Choose Turn', { timeout: 1500 });
     await expect(status).toContainText('Grid in Shape → Edit details', { timeout: 1500 });
     for (const [width, height] of [[320, 568], [480, 320], [568, 320], [844, 390], [820, 1180], [1366, 768]]) {
