@@ -116,7 +116,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
     for (
         const name of [
             'Use shape',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

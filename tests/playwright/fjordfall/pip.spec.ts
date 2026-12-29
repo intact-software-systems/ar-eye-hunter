@@ -245,7 +245,7 @@ test('Pip uses the current drawing when the 3D draft is older', async ({ page, h
 async function tryOnPlacedCreation(page: Page, hasTouch: boolean) {
     for (
         const name of [
-            'Bring to life',
+            'Play in world',
             'Launch as…',
             'Building',
             'Fjordfall · 0 objects',
@@ -268,7 +268,7 @@ async function tryOnPlacedCreation(page: Page, hasTouch: boolean) {
 
 test('Pip shows the full face replacement warning before keeping a copy', async ({ page, hasTouch }) => {
     await drawPixel(page);
-    for (const name of ['Make 3D', 'Bring to life', 'Face', 'Keep face']) {
+    for (const name of ['Make 3D', 'Play in world', 'Face', 'Keep face']) {
         await button(page, name).click();
     }
     const original = await tryOnPlacedCreation(page, hasTouch);

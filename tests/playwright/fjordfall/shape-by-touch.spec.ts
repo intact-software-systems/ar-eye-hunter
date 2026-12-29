@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { button, drawSquare, picture, waitForProjectionBitmap, worldFile } from './studio-controls.ts';
+import { waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, drawSquare, picture, worldFile } from './studio-controls.ts';
 
 test('pull one cheek and taper the crown from the side and top', async ({ page, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

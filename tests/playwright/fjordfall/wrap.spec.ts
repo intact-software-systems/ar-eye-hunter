@@ -5,12 +5,8 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 
-import {
-    button,
-    picture,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { workshopFrame } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function view(page: Page, angle: string, name: string) {
     await button(page, 'Camera').click();

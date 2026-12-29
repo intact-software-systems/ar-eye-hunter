@@ -101,6 +101,8 @@ function ModeTabs({ studio }: { readonly studio: Studio; }) {
                 <button
                     disabled={disabled}
                     aria-pressed={mode === 'Draw'}
+                    aria-description="Return to the current drawing"
+                    title="Return to the current drawing"
                     onClick={() => studio.mode('Draw')}
                 >
                     <Pencil />Draw

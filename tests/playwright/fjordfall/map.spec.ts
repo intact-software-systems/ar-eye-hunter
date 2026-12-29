@@ -23,7 +23,7 @@ test('pick a moving creation, mark the lagoon and clear the directions', async (
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -186,7 +186,7 @@ test('guide back to the real shore spawn after releasing a fish', async ({ page 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -288,7 +288,7 @@ for (const [width, height] of [[480, 320], [320, 480]]) {
 test('guide to a flying drawing above the offline return point', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly now']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Fly now']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

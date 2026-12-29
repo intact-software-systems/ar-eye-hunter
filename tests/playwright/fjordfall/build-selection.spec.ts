@@ -6,7 +6,7 @@ const sizes = [[320, 480], [320, 568], [390, 780], [480, 320], [512, 320], [568,
 
 test('Build keeps Edit creation readable beside four full-size touch targets', async ({ page }) => {
     await page.goto('/#studio');
-    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here', 'Build tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here', 'Build tools']) {
         await button(page, step).click();
     }
     for (const [width, height] of [[820, 1180], [320, 568], [480, 320]]) {

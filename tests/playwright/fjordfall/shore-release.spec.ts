@@ -6,18 +6,14 @@ import {
 
 import type { GroundPoint } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import {
-    advanceFrames,
-    button,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { advanceFrames } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function releaseTrout(page: Page) {
     const start = new Date('2026-01-01T12:00:00Z');
     await page.clock.install({ time: start });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, name).click();
     }
     await page.clock.pauseAt(new Date(start.getTime() + 60000));

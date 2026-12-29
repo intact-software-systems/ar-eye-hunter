@@ -2,14 +2,8 @@ import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    placementPrecision,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, workshopFrame } from './rendering-checks.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -71,7 +65,7 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    const life = button(page, 'Bring to life');
+    const life = button(page, 'Play in world');
     const place = button(page, 'Place in world');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
@@ -130,7 +124,7 @@ test('keep all four workshop categories together and depth reachable on a small 
             await button(page, 'Hide tools').click();
             await expect.poll(async () => (await stage.boundingBox())!.height).toBeCloseTo(height);
         }
-        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
     }
 });
 

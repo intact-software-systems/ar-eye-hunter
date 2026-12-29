@@ -1,6 +1,7 @@
 import {
     Camera,
     Menu,
+    Plus,
     RotateCcw
 } from 'lucide-react';
 import {
@@ -100,9 +101,14 @@ function TrialPlacement({ props, session }: PlaySession.PlayControls) {
         placeDraft(studio, draft, returnToPlay?.buildSpot(world));
     };
     return (
-        <button className="primary trial-placement" onClick={place}>
-            {placementLabel(studio, 'Place in world')}
-        </button>
+        <>
+            <button className="primary trial-placement" onClick={place}>
+                {placementLabel(studio, 'Place in world')}
+            </button>
+            {!draft.swim && !draft.swimDesign && !draft.behavior && !draft.abilities?.enabled.length && (
+                <small className="trial-instruction">Preview moves via Back → Play in world → Customise</small>
+            )}
+        </>
     );
 }
 
@@ -112,6 +118,8 @@ function DrawButton({ props, session }: PlaySession.PlayControls) {
     return (
         <button
             className="play-draw"
+            aria-description="Start a new drawing"
+            title="Start a new drawing"
             disabled={status !== 'Saved' || draftSaveFailed || props.studio.savingPlacement}
             onClick={() => {
                 session.input.clear();
@@ -119,7 +127,7 @@ function DrawButton({ props, session }: PlaySession.PlayControls) {
                 void props.studio.freshPaper();
             }}
         >
-            Draw
+            <Plus aria-hidden="true" size={16} />Draw
         </button>
     );
 }

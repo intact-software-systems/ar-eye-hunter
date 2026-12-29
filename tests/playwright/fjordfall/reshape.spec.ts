@@ -152,7 +152,7 @@ test('punch a mug handle through six layers and drive it offline', async ({ page
     await button(page, 'Undo').click();
     await expect(button(page, 'Undo')).toBeDisabled();
     await button(page, 'Redo').click();
-    for (const name of ['Bring to life', 'Drive', 'Aqua', 'Copy here', 'Start driving']) {
+    for (const name of ['Play in world', 'Drive', 'Aqua', 'Copy here', 'Start driving']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

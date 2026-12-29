@@ -46,7 +46,16 @@
     .play-tools button {font-size:14px;}
 }
 
-.play .hud.top .play-draw { min-height:44px;min-width:44px;padding:3px;color:var(--mint);font-size:13px; }
+.play .hud.top .play-draw {
+    --tool-icon: 16px;
+    flex-direction: column;
+    gap: 0;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 3px;
+    color: var(--mint);
+    font-size: 13px;
+}
 .play:has(.play-draw) .play-navigation {max-width:calc(100% - 220px);}
 
 .play dialog.play-options[open]:has(.play-reset) {
@@ -98,6 +107,10 @@
 
 .play .hud.top:has(.trial-placement) {
     max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+}
+.play .hud.top:has(.trial-placement) > .trial-instruction {
+    order: 2;
+    font-size: 13px;
 }
 @media (max-width: 540px) {
     .play .hud.top:has(.trial-placement) > strong {

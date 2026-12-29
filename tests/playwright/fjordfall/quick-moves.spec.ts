@@ -1,13 +1,20 @@
 import { expect, test } from '@playwright/test';
 
-import { button, holdWorldSave, worldFile } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
-    const life = button(page, 'Bring to life');
+    const life = button(page, 'Play in world');
+    await expect(life).toHaveClass(/primary/);
+    await expect(life.locator('small')).toHaveCSS(
+        'color',
+        await life.evaluate((button) => getComputedStyle(button).color)
+    );
+    await expect(button(page, 'Choose spot')).not.toHaveClass(/primary/);
     await expect.soft(life).toContainText(/Swim.*Fly.*Drive/, { timeout: 2000 });
     await expect.soft(life).toHaveAccessibleDescription(/Swim.*Fly.*Drive/, { timeout: 2000 });
     await life.click();
@@ -33,7 +40,7 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
 
 test('a car can still swim without a swimming recommendation', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Start drawing', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim now');
@@ -46,7 +53,7 @@ test('a car can swim but Drive now never shows a swimming preview while saving',
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     for (
-        const name of ['Choose world', 'Archipelago', 'Draw', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Bring to life']
+        const name of ['Choose world', 'Archipelago', 'Draw', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Play in world']
     ) {
         await button(page, name).click();
     }
@@ -68,7 +75,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
             await page.setViewportSize(move === 'Walk' ? { width: 320, height: 568 } : { width: 568, height: 320 });
         }
         await page.goto('/');
-        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', move + ' now']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', move + ' now']) {
             const control = button(page, name);
             if (name === move + ' now') {
                 for (const action of ['Fly now', 'Drive now', 'Walk now', 'Crawl now', 'Swim now']) {
@@ -112,7 +119,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
 test('dry land explains why Swim now needs a new Archipelago', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim in new Archipelago');
@@ -137,10 +144,10 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Drive',
             'Save design',
-            'Bring to life'
+            'Play in world'
         ]
     ) {
         await button(page, name).click();
@@ -151,4 +158,24 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
     await expect(moves).not.toContainText(/check water/i);
     await expect(button(page, 'Swim now')).toHaveCount(0);
     await expect(button(page, 'Drive now')).toBeEnabled();
+});
+
+test('Build directs a swimmer to the movement switch before trying to keep flight', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Edit world').click();
+    if (!await button(page, 'Edit creation').isVisible()) {
+        await button(page, 'Creation 1').click();
+    }
+    await button(page, 'Abilities').click();
+    await button(page, 'Fly').click();
+    await expect(page.getByText('To switch from Swim, choose Edit creation → Powers → Fly.')).toBeVisible();
+    await expect(button(page, 'Keep ability')).toBeDisabled();
+    for (const name of ['Edit creation', 'Powers', 'Fly']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Switch to Fly')).toBeVisible();
 });

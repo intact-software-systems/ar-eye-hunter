@@ -10,7 +10,7 @@ async function addDrawing(page: Page, surface: 'Swim' | 'Land' | 'Air' | 'Water'
         await button(page, 'Powers').click();
         await button(page, 'Swim').click();
     }
-    await button(page, 'Place preview').click();
+    await button(page, 'Choose spot').click();
     if (surface !== 'Swim') {
         await button(page, surface).click();
     }
@@ -71,7 +71,7 @@ test('successive quick starts leave space between homes in the same world', asyn
         if (move !== 'Fly') {
             await button(page, 'Draw').click();
         }
-        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', move + ' now']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', move + ' now']) {
             await button(page, action).click();
         }
         await expect(page.getByRole('button', { name: /^Exit Creation/ })).toBeVisible();
@@ -87,7 +87,7 @@ test('a blocked first preview offers a clear home without a manual correction', 
         if (move !== 'Drive') {
             await button(page, 'Draw another').click();
         }
-        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers', move, 'Place preview']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers', move, 'Choose spot']) {
             await button(page, action).click();
         }
         await expect(button(page, 'Place here')).toBeEnabled();

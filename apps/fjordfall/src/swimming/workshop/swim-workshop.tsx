@@ -31,6 +31,7 @@ import {
 import './swim-workshop.css';
 
 export interface WorkshopProps {
+    readonly playFirst?: boolean;
     readonly audio: SoundBank;
     readonly studio: Studio;
     readonly item: WorldObject;
@@ -48,7 +49,7 @@ export interface SessionProps extends WorkshopProps {
     readonly change: (recipe: SwimRecipe) => void;
 }
 
-const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
+const steps = ['Play in world', 'Swim', 'Choose world', 'Release fish'] as const;
 
 export function SwimWorkshop(props: WorkshopProps) {
     const draftKey = JSON.stringify([props.studio.snapshot().world.id, props.item.id]);
@@ -67,10 +68,10 @@ function DraftWorkshop(props: DraftProps) {
                 ? <FinButton item={props.item} open={show} disabled={false} />
                 : (
                     <button
-                        className={parked ? 'primary' : undefined}
+                        className={props.playFirst ? 'primary' : undefined}
                         disabled={loading}
                         aria-busy={loading}
-                        aria-label={parked ? 'Place in water' : 'Bring to life'}
+                        aria-label={parked ? 'Place in water' : 'Play in world'}
                         aria-description={moves}
                         onClick={(event) => {
                             event.currentTarget.focus();
@@ -79,7 +80,7 @@ function DraftWorkshop(props: DraftProps) {
                     >
                         {parked ? <Waves aria-hidden="true" /> : <Gamepad2 aria-hidden="true" />}
                         <span>
-                            {parked ? 'Place in water' : 'Bring to life'}
+                            {parked ? 'Place in water' : 'Play in world'}
                             {moves && (
                                 <>
                                     <br />
@@ -90,7 +91,7 @@ function DraftWorkshop(props: DraftProps) {
                     </button>
                 )}
             <dialog
-                aria-label={editing ? 'Swim direction and fin' : 'Bring to life'}
+                aria-label={editing ? 'Swim direction and fin' : 'Play in world'}
                 className="swim-workshop"
                 ref={dialog}
                 onCancel={(event) => cancel(event, props.studio, closeWorkshop)}

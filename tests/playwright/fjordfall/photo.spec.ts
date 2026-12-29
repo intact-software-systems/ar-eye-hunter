@@ -1,11 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import {
-    button,
-    changePlaySpeed,
-    hasDrawingAndWater,
-    picture
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, changePlaySpeed, picture } from './studio-controls.ts';
 
 test('frame a swimming fish, save the exact preview and resume from freeze', async ({ page }) => {
     await page.goto('/#studio');
@@ -14,7 +10,7 @@ test('frame a swimming fish, save the exact preview and resume from freeze', asy
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

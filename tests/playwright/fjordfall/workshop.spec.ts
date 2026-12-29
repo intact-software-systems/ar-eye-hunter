@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
@@ -513,7 +508,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
     await button(page, 'Keep ability').click();
-    await expect(page.getByText(/Flight · Place preview/)).toBeVisible();
+    await expect(page.getByText(/Flight · Choose spot/)).toBeVisible();
 });
 
 test('challenge hints leave all workspace controls clickable', async ({ page }) => {

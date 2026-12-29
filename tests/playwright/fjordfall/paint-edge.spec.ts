@@ -80,7 +80,7 @@ async function importDrawing(page: Page, world: FjordWorld) {
         buffer: Buffer.from(JSON.stringify(world))
     });
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
 }
 
 async function dusk(page: Page) {

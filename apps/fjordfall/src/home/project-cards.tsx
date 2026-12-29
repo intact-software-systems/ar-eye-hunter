@@ -54,7 +54,7 @@ export function Continue({ home, studio, resume, resumeCue }: ContinueProps) {
     const name = savedWorldName(worlds, world);
     const roster = useSaveRoster(studio);
     const placing = mode === 'Build' ? pending : undefined;
-    const previewCue = placement === 'move' ? 'Move preview' : 'Place preview';
+    const previewCue = placement === 'move' ? 'Move preview' : 'Choose spot';
     const stage = mode === 'Create' ? 'Workshop' : mode;
     const cue = resumeCue ?? (placing ? previewCue : stage);
     const work = mode === 'Create' ? draft : placing;

@@ -15,7 +15,7 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     for (
         const step of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Fly',
             'Here · Fjordfall',
@@ -32,7 +32,7 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     }
     await button(page, 'Colour #ab74ce').click();
     await fillSquare(page);
-    for (const step of ['Make 3D', 'Bring to life', 'Drive', 'Berry', 'Wings and wheels', 'Other worlds']) {
+    for (const step of ['Make 3D', 'Play in world', 'Drive', 'Berry', 'Wings and wheels', 'Other worlds']) {
         await button(page, step).click();
     }
     const destination = page.getByRole('button', { name: /Fjordfall · 1 object$/ }).first();

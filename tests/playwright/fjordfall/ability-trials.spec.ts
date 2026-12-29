@@ -1,11 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    place
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, picture, place } from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
 const activities = [

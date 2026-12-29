@@ -19,7 +19,7 @@ test('a world keeps its own landmark and private portrait offline, even beside a
             'Save to album',
             'Back to editing',
             'Keep movement',
-            'Place preview',
+            'Choose spot',
             'Place here'
         ]
     ) {
@@ -106,7 +106,7 @@ test('Continue shows the unfinished trout instead of the world portrait and land
             'Save to album',
             'Back to editing',
             'Keep movement',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Home screen',
             'My view of home',
@@ -125,11 +125,11 @@ test('Continue shows the unfinished trout instead of the world portrait and land
     const title = page.getByLabel('Object name', { exact: true });
     await title.fill('Ripple');
     await title.blur();
-    await button(page, 'Place preview').click();
+    await button(page, 'Choose spot').click();
     await button(page, 'Home screen').click();
     await page.reload();
     await expect(button(page, 'My view of home')).toBeEnabled();
-    await expect(resume).toHaveAccessibleDescription('Place preview · Fjordfall · Ripple');
+    await expect(resume).toHaveAccessibleDescription('Choose spot · Fjordfall · Ripple');
     await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2500 });
     await resume.click();
     await expect(page.getByText('Place Ripple')).toBeVisible();
@@ -149,7 +149,7 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Worlds',
             'Home',

@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 
-import { button, picture, waitForProjectionBitmap, worldFile } from './studio-controls.ts';
+import { waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function startTrout(page: Page) {
     await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -24,7 +24,7 @@ async function checkFirstView(page: Page) {
             'Parts',
             'Powers',
             'Place in world',
-            'Bring to life'
+            'Play in world'
         ]
     ) {
         const control = button(page, name);
@@ -89,8 +89,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
             await button(page, 'Hide tools').click();
             await expect(choice).toHaveAttribute('aria-expanded', 'false');
         }
-        await button(page, 'Bring to life').click();
-        await expect(page.getByRole('dialog', { name: 'Bring to life' })).toBeVisible();
+        await button(page, 'Play in world').click();
+        await expect(page.getByRole('dialog', { name: 'Play in world' })).toBeVisible();
         await button(page, 'Cancel').click();
         await button(page, 'Place in world').click();
         await expect(button(page, 'Place')).toBeInViewport({ ratio: 1 });

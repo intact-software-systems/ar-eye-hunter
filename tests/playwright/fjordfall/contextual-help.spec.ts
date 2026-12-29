@@ -76,7 +76,7 @@ for (const size of ['default', 'short landscape']) {
                 'Abilities',
                 'Float',
                 'Keep ability',
-                'Place preview',
+                'Choose spot',
                 'Place here'
             ]
         ) {
