@@ -18,9 +18,24 @@
     </header>
     <main>
       <h1>Explore apps<span>.</span></h1>
+      <section id="filters" hidden>
+        <input type="search" placeholder="Search apps" aria-label="Search apps">
+        <select aria-label="Purpose"><option value="">All purposes</option></select>
+        <button>Reset</button>
+        <span role="status"></span>
+      </section>
       <div class="directory">
         <!-- applications -->
       </div>
     </main>
+    <dialog aria-labelledby="title">
+      <h2 id="title"></h2>
+      <img alt="Scan to open this app">
+      <input readonly aria-label="Public link">
+      <button>Copy link</button>
+      <form method="dialog"><button>Close</button></form>
+      <div role="status"></div>
+    </dialog>
+    <script type="module" src="./choose.ts"></script>
   </body>
 </html>

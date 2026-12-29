@@ -48,7 +48,9 @@ function toAppListing(app: (typeof entries)[number]): string {
     const cover = artwork
         ? '<img alt="" src="' + artwork + '">'
         : '<span aria-hidden="true">' + escapeText(app.name[0]) + '</span>';
-    return `<article class="${escapeAttribute(app.key)}">
+    const purpose = app.key === 'rallar-platform' ? 'Learn' : 'Play';
+    const create = ['fjordfall', 'dropworks'].includes(app.key);
+    return `<article data-purpose="${create ? 'Play Create' : purpose}" class="${escapeAttribute(app.key)}">
         <div class="cover">${cover}</div>
         <h2>${escapeText(app.name)}</h2>
         ${app.availability === 'preview' ? '<strong>Preview</strong>' : ''}
@@ -58,5 +60,6 @@ function toAppListing(app: (typeof entries)[number]): string {
                 <path d="M5 19 19 5M5 5h14v14" />
             </svg>
         </a>
+        <button hidden>Share ${escapeText(app.name)}</button>
     </article>`;
 }

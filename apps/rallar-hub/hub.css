@@ -120,3 +120,16 @@ a svg {
     stroke: currentColor;
     stroke-width: 2.4;
 }
+
+[hidden] { display: none !important }
+#filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; margin-bottom:2rem }
+button, input, select { font:inherit; padding:.8rem 1rem; background:white; color:inherit; border-radius:1.5rem; border:1px solid #899794; max-width:100%; box-sizing:border-box }
+button { cursor:pointer }
+button:hover { background:#f7f6f1 }
+article button { position:relative; align-self:flex-start; margin-top:.75rem }
+dialog { border:0; border-radius:1.5rem; width:20rem; padding:1.5rem; color:inherit }
+dialog::backdrop { background:#192625aa }
+dialog h2 { margin:0 }
+dialog img, dialog input { width:100%; margin-bottom:1rem }
+dialog form { display:inline-block }
+dialog div { margin-top:.75rem }
