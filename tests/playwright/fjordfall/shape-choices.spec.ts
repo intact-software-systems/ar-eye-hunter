@@ -164,10 +164,13 @@ test('compare two angles, try one opening and return to the unmodified drawing',
     await expect(button(page, 'Use shape')).toBeDisabled();
     await cancel.click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'More shapes').click();
     expect(original.equals(await angles.screenshot())).toBe(true);
+    await button(page, 'More shapes').click();
     await button(page, 'Blocky').click();
     await button(page, 'Round depth').click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'More shapes').click();
     expect(original.equals(await angles.screenshot())).toBe(false);
     await picture(page, 'round-comparison');
     await button(page, 'Openings').click();
