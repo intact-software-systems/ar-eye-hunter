@@ -120,6 +120,7 @@ test('keep the next action visible while changing colour and undoing strokes', a
     const dialog = await openDrawing(page);
     const status = dialog.getByRole('status');
     await expect(status).toContainText('thin');
+    await expect(status).toContainText('Choose Turn', { timeout: 1500 });
     for (const [width, height] of [[320, 568], [480, 320], [568, 320], [844, 390], [820, 1180], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Cancel', 'Undo', 'Redo', 'Apply', 'Fit', 'Pencil', 'Brush', 'Turn']) {
