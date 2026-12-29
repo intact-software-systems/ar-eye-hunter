@@ -36,6 +36,12 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
 | `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
 
+For a single release, dispatch **Deploy Web + API** on `main` with
+`worker` set to the exact Worker name. Keep the Release Gate enabled.
+The matrix still checks the builds. Only the selected Worker publishes
+and the games server stays unchanged. Unknown or disabled targets fail.
+An empty selection keeps the normal rollout.
+
 Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
 A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
 entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
