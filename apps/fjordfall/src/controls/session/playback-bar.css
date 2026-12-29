@@ -46,7 +46,16 @@
     .play-tools button {font-size:14px;}
 }
 
-.play .hud.top .play-draw { flex-direction:column;gap:0;min-height:44px;min-width:44px;padding:3px;color:var(--mint);font-size:13px; }
+.play .hud.top .play-draw {
+    --tool-icon: 16px;
+    flex-direction: column;
+    gap: 0;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 3px;
+    color: var(--mint);
+    font-size: 13px;
+}
 .play:has(.play-draw) .play-navigation {max-width:calc(100% - 220px);}
 
 .play dialog.play-options[open]:has(.play-reset) {
