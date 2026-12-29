@@ -98,12 +98,15 @@ a {
     text-decoration: none;
 }
 
-a::after {
+article a:first-of-type::after {
     content: "";
     position: absolute;
     inset: 0;
     border-radius: 1.4rem;
 }
+
+.explanation { position:relative; color:inherit; background:none; text-decoration:underline; margin-top:.5rem }
+.explanation:hover, .explanation:focus-visible { color:white }
 
 a:hover, a:focus-visible {
     background: #ae3816;

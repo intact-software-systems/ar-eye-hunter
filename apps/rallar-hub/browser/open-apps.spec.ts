@@ -43,7 +43,7 @@ test('open each app and return to the directory with scripts and APIs unavailabl
     });
 
     await page.goto('/');
-    await expect(page.getByRole('link')).toHaveCount(published.length);
+    await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(published.length);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     for (const { key, name, href, description } of published) {
@@ -55,7 +55,7 @@ test('open each app and return to the directory with scripts and APIs unavailabl
             await link.tap();
         }
         else {
-            for (let tab = 0; tab < published.length; tab++) {
+            for (let tab = 0; tab <= published.length; tab++) {
                 await page.keyboard.press('Tab');
                 if (await link.evaluate((element) => element === document.activeElement)) {
                     break;
@@ -70,4 +70,25 @@ test('open each app and return to the directory with scripts and APIs unavailabl
         await expect(page).toHaveURL('/');
     }
     expect(unexpected).toEqual([]);
+});
+
+test('only a published Platform lesson adds a public Table explanation to HTML and JSON', async ({ page, request }) => {
+    const apps: (PublicApp & { readonly howItWorks?: string; })[] = await (await request.get('/catalog.json')).json();
+    const table = apps.find(({ key }) => key === 'rallar-table');
+    const platform = apps.find(({ key }) => key === 'rallar-platform');
+    await page.goto('/?room=private#invite');
+    const link = page.getByRole('link', { name: 'How it works' });
+    if (!platform || !table) {
+        await expect(link).toHaveCount(0);
+        expect(table?.howItWorks).toBeUndefined();
+        return;
+    }
+    const lesson = platform.href + 'connect/#table';
+    expect(table.howItWorks).toBe(lesson);
+    await page.route(
+        platform.href + 'connect/',
+        (route) => route.fulfill({ contentType: 'text/html', body: '<h1 id="table">Table</h1>' })
+    );
+    await link.click();
+    await expect(page).toHaveURL(lesson);
 });

@@ -3,10 +3,13 @@ import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
-import { readHubCatalog, readWebTargets } from './read-hub-catalog.ts';
+import { readWebTargets } from '../../scripts/public-apps/read-web-targets.ts';
+
+import navigation from '../rallar-table/public-navigation.json' with { type: 'json' };
+import { readHubCatalog } from './read-hub-catalog.ts';
 
 const withdrawn = (process.env.HUB_WITHDRAWN_APPS ?? '').split(',').map((app) => app.trim());
-const { entries, unclassified } = readHubCatalog(readWebTargets(), withdrawn);
+const { entries, unclassified } = readHubCatalog(readWebTargets(), withdrawn, navigation.published === true);
 const catalog = JSON.stringify(entries);
 for (const key of unclassified) {
     console.warn('Unclassified app omitted from Hub', key);
@@ -60,6 +63,9 @@ function toAppListing(app: (typeof entries)[number]): string {
                 <path d="M5 19 19 5M5 5h14v14" />
             </svg>
         </a>
+        ${
+        app.howItWorks ? '<a class="explanation" href="' + escapeAttribute(app.howItWorks) + '">How it works</a>' : ''
+    }
         <button hidden>Share ${escapeText(app.name)}</button>
     </article>`;
 }
