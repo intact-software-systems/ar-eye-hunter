@@ -36,9 +36,9 @@ const MAX_UNANSWERED_REQUESTS = 4;
  * How long clock requests over an open socket may go on failing, from the first failure after a good answer, before
  * the connection of a page that directs a room ends, so that another player can direct it. The clock itself would hold
  * its last good reading for minutes, while the page's short-lived messages are already lost. Any other page keeps a
- * connection that still brings its messages, however late. Not counted from the good answer: a page that stood still asked nothing meanwhile, and
- * its first request afterwards can fail on a healthy connection. It is 1.5 times the longest run of failures seen in
- * ordinary play on a slow machine, which was 32 s (D1199).
+ * connection that still brings its messages, however late. Not counted from the good answer: a page that stood still
+ * asked nothing meanwhile, and its first request afterwards can fail on a healthy connection. It is 1.5 times the
+ * longest run of failures seen in ordinary play on a slow machine, which was 32 s (D1199).
  */
 export const MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST = 50_000;
 

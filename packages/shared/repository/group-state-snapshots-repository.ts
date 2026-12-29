@@ -349,6 +349,13 @@ export function getAllGroupStateSnapshots(
     return readAllObservableLatestRepository(groupStateSnapshotRepositoryToken, manager);
 }
 
+/** The snapshot the cache last held of every group, expired or not; a removed one is gone. */
+export function getAllLastGroupStateSnapshots(
+    manager?: RepositoryManager
+): GroupSnapshot[] {
+    return [...requireGroupStateSnapshotRepository(manager).values()].flatMap((entry) => entry.peek() ?? []);
+}
+
 function groupSessionIndexForRepository(
     repository: ObservableLatestRepository<string, GroupSnapshot>
 ): Map<string, Set<string>> {

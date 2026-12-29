@@ -48,6 +48,7 @@ import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -254,6 +255,34 @@ describe('server clock startup gate', () => {
 
         expect(closes).toEqual(['silent-socket']);
         expect(socket.ws).toBeUndefined();
+    });
+
+    it.each([
+        { page: 'directs a room', director: SESSION, isKept: false },
+        { page: 'is a player in one', director: { clientId: 'other', sessionId: 'other-1' }, isKept: true }
+    ])('keeps a connection that brings frames but no clock answer: $isKept, for a page that $page', async ({ director, isKept }) => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'other-1']);
+        const appointment = createRallarGroupDirectorAppointment({ session: director });
+        groupStateSnapshotsRepository.setGroupStateSnapshot({
+            ...room,
+            group: { ...room.group, metadata: mergeRallarGroupDirectorMetadata(room.group.metadata, appointment) }
+        });
+        const slow = new TestWebSocket('ws://test');
+        slow.open();
+        connected.middleware.webSocketQueueBox.socket.ws = slow;
+
+        for (let passedMs = 0; passedMs < 90_000; passedMs += 3_000) {
+            await vi.advanceTimersByTimeAsync(3_000);
+            slow.receive('{}');
+        }
+
+        expect(connected.serverClock.signal.aborted).toBe(!isKept);
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {

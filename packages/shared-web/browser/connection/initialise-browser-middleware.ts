@@ -131,7 +131,7 @@ import {
     type BrowserServerClockSession
 } from './server-clock/browser-server-clock-session.ts';
 import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
-import { isSessionDirectingRoom } from './server-clock/is-session-directing-room.ts';
+import { isAppointedDirector } from './server-clock/is-appointed-director.ts';
 import { startDefaultBrowserServerClockSession } from './server-clock/start-default-browser-server-clock-session.ts';
 import { toBrowserHeartbeatOptions } from './to-browser-heartbeat-options.ts';
 
@@ -359,7 +359,12 @@ export async function initialiseMiddleware(
         serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
-        directsRoom: () => isSessionDirectingRoom(groupStateSnapshotsRepository.getAllGroupStateSnapshots(), session),
+        // As last held: a room lapses from the cache in 60 s, sooner than a director in trouble would be found.
+        directsRoom: () =>
+            isAppointedDirector(
+                groupStateSnapshotsRepository.getAllLastGroupStateSnapshots().map(({ group }) => group),
+                session
+            ),
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
         serverBuildSink: options.serverBuildSink
