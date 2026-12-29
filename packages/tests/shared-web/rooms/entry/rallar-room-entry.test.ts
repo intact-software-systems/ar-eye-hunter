@@ -337,10 +337,24 @@ describe('pending room entry lifecycle', () => {
         expect(browser.requests).toHaveLength(1);
     });
 
-    it('names a full room and enters it once a place is free', async () => {
+    it.each(
+        [
+            {
+                participation: 'preserve',
+                refusal: 'Player capacity has been reached.',
+                message: 'This room is full. Choose another one or start your own.'
+            },
+            {
+                participation: 'spectator',
+                refusal: 'Spectator capacity has been reached.',
+                message: 'All places to watch this room are taken. Try again later or choose another room.'
+            }
+        ] as const
+    )('names the places that are taken for $participation and enters once one is free', async ({ participation, refusal, message }) => {
+        const destination = { ...DESTINATION, participation };
         const browser = new EntryBrowser();
         browser.authenticate();
-        const denial = { code: 'group-full', message: 'Player capacity has been reached.', details: null };
+        const denial = { code: 'group-full', message: refusal, details: null };
         browser.respond = async () => {
             throw new ApiHttpError(
                 'POST',
@@ -360,12 +374,12 @@ describe('pending room entry lifecycle', () => {
         };
         const entry = browser.createEntry();
         entry.start();
-        entry.enter(DESTINATION);
+        entry.enter(destination);
 
         expect(await entry.resume()).toMatchObject({
             status: 'failed',
-            destination: DESTINATION,
-            failure: { kind: 'denied', message: 'This room is full. Choose another one or start your own.' }
+            destination,
+            failure: { kind: 'denied', message }
         });
         browser.respond = async (roomRef) => roomSnapshot(roomRef);
         expect((await entry.resume()).status).toBe('entered');

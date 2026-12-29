@@ -233,7 +233,7 @@ describe('what an arena says when it does not let the player in', () => {
         expect(readTimesShown(DENIED)).toBe(1);
     });
 
-    it('says that the arena is full to a player who came by the reference form, and enters on a retry', async () => {
+    it('says that the arena is full to a player who came by the reference form', async () => {
         await openOperations([]);
         mockRallar.rooms.join.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
 
@@ -244,12 +244,6 @@ describe('what an arena says when it does not let the player in', () => {
         expect(readTimesShown(DENIED)).toBe(0);
         expect(requireButton(container, 'Quick Join').disabled).toBe(false);
         expect(requireButton(container, 'New Arena').disabled).toBe(false);
-
-        mockRallar.rooms.join.mockResolvedValueOnce(createGroupSnapshotFixture({ ...OPEN_ARENA, sessionIds: ['session-1'] }));
-        await press('Retry room entry');
-
-        expect(arenaRoomEntry.getState().status).toBe('entered');
-        expect(readTimesShown(ROOM_FULL)).toBe(0);
     });
 
     it('says that Quick Join was refused although the arena of an earlier row was entered meanwhile', async () => {

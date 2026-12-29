@@ -25,7 +25,7 @@ export const GAME_COMBAT_LANE_ID = 'combat';
 export const GAME_FX_LANE_ID = 'fx';
 export const GAME_AI_LANE_ID = 'ai-events';
 export const GAME_ROOM_NAME = 'AR Eye Hunter Arena';
-/** Players in one arena, open or scheduled; watchers have places of their own (D1465). */
+/** The most players in an arena that a player creates or schedules; watchers have places of their own (D1465). */
 export const ARENA_PLAYER_LIMIT = 16;
 export const GAME_DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
 export const GAME_AI_TOPIC_ID = 'room.ar-eye-hunter.ai-director';

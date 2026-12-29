@@ -496,7 +496,7 @@ async function openOperationsPanel(page: Page): Promise<void> {
 }
 
 roomBrowserTest(
-    'watches a live arena, keeps the role after reload, promotes explicitly and leaves',
+    'refuses an extra player by row and link, watches a live arena, keeps the role after reload, promotes explicitly and leaves',
     async ({ page: host, guest: watcher }, testInfo) => {
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local full-stack server.');
         const hostOperations = await openOperations(host, '/');

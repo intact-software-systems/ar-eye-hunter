@@ -287,7 +287,7 @@ async function quickJoinArena(
         return false;
     }
     if (roomId === undefined) {
-        say(failure ? toRoomEntryFailure(failure, null).message : NO_ARENA_AVAILABLE);
+        say(failure ? toRoomEntryFailure(failure, null, 'player').message : NO_ARENA_AVAILABLE);
         return false;
     }
     adoptArenaRoom(input, roomId);
@@ -418,7 +418,7 @@ async function enterArenaRoom(
     if (failure) {
         say(
             roomId === undefined
-                ? toRoomEntryFailure(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId }).message
+                ? toRoomEntryFailure(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId }, 'player').message
                 : PREVIOUS_ARENA_KEPT
         );
     }
@@ -446,7 +446,7 @@ async function promoteArenaSpectator(
         if (input.sessionRef.current !== session) {
             return;
         }
-        say(toRoomEntryFailure(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }).message);
+        say(toRoomEntryFailure(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }, 'player').message);
     }
     await refreshRooms();
 }

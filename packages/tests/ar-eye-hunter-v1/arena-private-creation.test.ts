@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { ArenaRuntimeTestHarness, mockRallar, waitForState } from './arena-runtime-test-harness.ts';
+import { ArenaRuntimeTestHarness, mockRallar, renderArenaOperations, requireButton, waitForState } from './arena-runtime-test-harness.ts';
 
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -52,6 +52,20 @@ describe('AR Eye private arena creation', () => {
             maxSpectators: 16,
             retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
         });
+    });
+
+    it('offers a host at most 16 seats for each date of a weekly series', async () => {
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        try {
+            await renderArenaOperations(arena, root);
+            await act(async () => requireButton(container, 'Host a weekly series').click());
+
+            expect(container.querySelector<HTMLInputElement>('form[aria-label="Publish weekly series"] input[name="capacity"]')?.max).toBe('16');
+        }
+        finally {
+            await act(async () => root.unmount());
+        }
     });
 
     it('issues the join code for the created room when leaving the previous room fails before the cache observes the host in it', async () => {
