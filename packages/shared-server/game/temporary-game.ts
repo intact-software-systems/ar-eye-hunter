@@ -164,6 +164,14 @@ export class TemporaryGameService<State> {
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
+        const current = await this.dependencies.groups.readSnapshotWithAuthorityGuard(guest.roomRef);
+        const now = this.dependencies.now();
+        if (
+            !current || current.authorityGuard.entry.revision !== observation.guard.expectedRevision ||
+            now >= observation.deadline || !canView(guest, current.snapshot, now)
+        ) {
+            throw authorizationDenied('The guest seat changed during refresh.');
+        }
         return { revision: observation.turn.revision, view: this.game.view(observation.turn) };
     }
 
