@@ -194,6 +194,7 @@ function goHome({ props, solo, input, subject, hud }: HomeDeparture) {
                 adventure,
                 swimmer,
                 subject: swimmer?.id ?? subject,
+                occupied: hud.occupied,
                 progress: hud.game?.progress
             });
         }
