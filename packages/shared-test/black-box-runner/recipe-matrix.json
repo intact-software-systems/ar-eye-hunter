@@ -2453,10 +2453,7 @@
       "category": "api-v1-black-box",
       "mode": "run",
       "tier": 1,
-      "profiles": [
-        "api-v1-black-box",
-        "api-v1-black-box-recipes"
-      ],
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
       "expectedExitCode": 0,
       "artifactName": "api-v1-server-time",
       "requires": {
@@ -2476,9 +2473,7 @@
       "category": "api-v1-black-box",
       "mode": "run",
       "tier": 1,
-      "profiles": [
-        "api-v1-black-box"
-      ],
+      "profiles": ["api-v1-black-box"],
       "expectedExitCode": 0,
       "artifactName": "api-v1-server-time-build",
       "requires": {
@@ -2498,10 +2493,7 @@
       "category": "api-v1-black-box",
       "mode": "run",
       "tier": 1,
-      "profiles": [
-        "api-v1-black-box",
-        "api-v1-black-box-recipes"
-      ],
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
       "expectedExitCode": 0,
       "artifactName": "api-v1-config-ws-topic-policy",
       "requires": {
