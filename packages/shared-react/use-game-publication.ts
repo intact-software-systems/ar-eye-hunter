@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
 interface GamePublicationRead<T> {
     readonly session: AuthSession;
     readonly baseUrl: string;
     readonly path: string;
-    readonly decode: (value: unknown) => T;
+    readonly decode: (value: ApiJsonValue) => T;
 }
 
 interface CurrentPublication<T> {
@@ -67,7 +68,7 @@ async function readPublication<T>(
 ) {
     const signal = AbortSignal.any([active, AbortSignal.timeout(5000)]);
     try {
-        const result = await sendApiHttpRequest<undefined, unknown>({
+        const result = await sendApiHttpRequest<undefined, ApiJsonValue>({
             baseUrl: source.baseUrl,
             path: source.path,
             method: 'GET',

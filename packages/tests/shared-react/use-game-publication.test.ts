@@ -5,11 +5,12 @@ import { expect, it, vi } from 'vitest';
 
 import { useGamePublication } from '@shared-react/use-game-publication.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 const session = { clientId: 'viewer', username: 'viewer', sessionId: 'first', accessToken: 'example', expiresAtEpochMs: 1000 };
 const baseUrl = 'https://game.example';
 const path = '/api/games/game/default/publications';
-function decode(value: unknown) {
+function decode(value: ApiJsonValue) {
     if (typeof value !== 'string') {
         throw new TypeError();
     }
