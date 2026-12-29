@@ -6,9 +6,9 @@
     "reason": "This manual browser suite runs Game Night, Table and a local API together to verify invitations, court navigation and lobby recovery."
   },
   {
-    "paths": ["tests/playwright/game-night"],
+    "paths": ["apps/rallar-game-night/mixed"],
     "owner": "Knut-Helge Vik",
-    "command": "VITE_GAME_NIGHT_HEARTS=true npx playwright test --config tests/playwright/game-night/playwright.config.ts",
+    "command": "VITE_GAME_NIGHT_HEARTS=true npm run test:mixed -w rallar-game-night",
     "reason": "This six-player integration suite requires both Game Night and Cards in the checkout. It runs three independent origins against one local API with a fixed Hearts deal."
   },
   {

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { dealAndCheck, playTrick, selectPass } from '../../../apps/rallar-cards/browser/hand.ts';
-import { finishUninterruptedHand } from '../../../apps/rallar-cards/browser/recovery.ts';
-import { host, join, playCheckers, takeSeat } from '../../../apps/rallar-game-night/browser/evening.ts';
+import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
+import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import { host, join, playCheckers, takeSeat } from '../browser/evening.ts';
 
 test('both game routes require guest authorization on the shared API', async ({ request }) => {
     for (const application of ['rallar-table', 'rallar-cards']) {

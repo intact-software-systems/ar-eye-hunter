@@ -1,12 +1,6 @@
 import { defineConfig } from '@playwright/test';
-import { existsSync } from 'node:fs';
 
-if (
-    process.env.VITE_GAME_NIGHT_HEARTS !== 'true' ||
-    !existsSync(new URL('../../../apps/rallar-cards/server/threshold-game.ts', import.meta.url))
-) {
-    throw new Error('Run with VITE_GAME_NIGHT_HEARTS=true in a checkout containing both Game Night and Cards.');
-}
+import './require-cards.ts';
 
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 const baseURL = 'http://127.0.0.1:5481';
@@ -26,20 +20,20 @@ export default defineConfig({
             timeout: 120000
         },
         {
-            cwd: '../../../apps/rallar-table',
+            cwd: '../../rallar-table',
             command: 'npm run dev -- --host 127.0.0.1 --port 5281',
             stderr: 'ignore',
             env: { TABLE_API_TARGET: target },
             url: 'http://127.0.0.1:5281'
         },
         {
-            cwd: '../../../apps/rallar-cards',
+            cwd: '../../rallar-cards',
             command: 'npm run dev -- --host 127.0.0.1 --port 5381',
             stderr: 'ignore',
             url: 'http://127.0.0.1:5381'
         },
         {
-            cwd: '../../../apps/rallar-game-night',
+            cwd: '..',
             command: 'npm run dev -- --host 127.0.0.1 --port 5481',
             stderr: 'ignore',
             env: { GAME_NIGHT_API_TARGET: target },

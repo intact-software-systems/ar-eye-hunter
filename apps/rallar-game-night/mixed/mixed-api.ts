@@ -1,10 +1,10 @@
 import {
     createTemporaryGameEnvironment,
     serveTemporaryGame
-} from '../../../apps/api-v1/src/game/serve-temporary-game.ts';
-import { protocol } from '../../../apps/rallar-cards/server/hearts-match.ts';
-import { thresholdGame } from '../../../apps/rallar-cards/server/threshold-game.ts';
-import * as Table from '../../../apps/rallar-table/server/checkers-court.ts';
+} from '../../api-v1/src/game/serve-temporary-game.ts';
+import { protocol } from '../../rallar-cards/server/hearts-match.ts';
+import { thresholdGame } from '../../rallar-cards/server/threshold-game.ts';
+import * as Table from '../../rallar-table/server/checkers-court.ts';
 
 const host = 'http://127.0.0.1:5481';
 const table = 'http://127.0.0.1:5281';
