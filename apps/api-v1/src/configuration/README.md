@@ -149,8 +149,10 @@ maps server secrets. The notes below explain selected settings. See the
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
-  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
   Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  Both policy tables support an optional `workspaceId` per application. When set,
+  the API accepts creation requests only in that workspace. Event matching
+  requires a workspace allowed by both policies.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.

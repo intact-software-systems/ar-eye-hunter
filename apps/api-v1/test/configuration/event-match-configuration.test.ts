@@ -27,6 +27,12 @@ function decode(overrides: Partial<typeof deployment>) {
 
 test('a deployment may enable guest matching only in an invitation workspace that can host its formats', () => {
     assert.deepEqual(decode({}).matchmaking.policiesByApplication, { game: policy });
+    assert.deepEqual(
+        decode({
+            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ game: { workspaceId: 'west' } })
+        }).matchmaking.policiesByApplication,
+        { game: policy }
+    );
     assert.throws(() => decode({ RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: 'invalid' }), /RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON/);
     assert.throws(() => decode({ RALLAR_STATE_STRICT_READ_AUTH: 'false' }), /strictReadAuthorization/);
     for (
@@ -34,6 +40,7 @@ test('a deployment may enable guest matching only in an invitation workspace tha
             { RALLAR_EVENT_INVITATION_SCOPES_JSON: '[]' },
             { RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: '{}' },
             { RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}' },
+            { RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ game: { workspaceId: 'east' } }) },
             { RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ game: { workspaceId: 'east' } }) },
             { RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ game: { maximumCourts: 1 } }) },
             { RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ game: { maximumCapacity: 5, defaultCapacity: 5 } }) }
