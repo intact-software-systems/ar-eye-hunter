@@ -35,23 +35,14 @@ export interface TemporaryGameProps<T> {
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
-export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
-    if (hasPublicGameLink(location.search)) {
-        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
-    }
-    return <GuestGame {...props} />;
-}
-
-function GuestGame<T>(props: TemporaryGameProps<T>) {
-    const [entry, setEntry] = useState<TemporaryGameEntry | undefined>(() => props.court ?? savedRoom(props.scope));
+export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry | undefined) {
+    const [entry, setEntry] = useState(readEntry);
     const [link, setLink] = useState(() => location.hash ? location.href : '');
-    const [error, setError] = useState('');
-    const invitation = readTemporaryGameLink(link, location.href, props.scope);
     useEffect(() => {
         if (location.hash || navigationKind() === 'back_forward') {
             history.replaceState(null, '', location.pathname);
         }
-        // A cached history entry keeps its JS heap and never reruns savedRoom.
+        // A cached history entry keeps its JS heap and never reruns readEntry.
         const leave = (event: PageTransitionEvent) => {
             if (event.persisted) {
                 history.replaceState(null, '', location.pathname);
@@ -62,6 +53,22 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
         window.addEventListener('pagehide', leave);
         return () => window.removeEventListener('pagehide', leave);
     }, []);
+    return { entry, setEntry, link, setLink };
+}
+
+export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
+    if (hasPublicGameLink(location.search)) {
+        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
+    }
+    return <GuestGame {...props} />;
+}
+
+function GuestGame<T>(props: TemporaryGameProps<T>) {
+    const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() =>
+        props.court ?? readSavedRoom(props.scope)
+    );
+    const [error, setError] = useState('');
+    const invitation = readTemporaryGameLink(link, location.href, props.scope);
     if (entry) {
         return <GameSession {...props} entry={entry} />;
     }
@@ -97,7 +104,7 @@ function navigationKind() {
     return navigation && 'type' in navigation ? navigation.type : undefined;
 }
 
-function savedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
+export function readSavedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
     const roomRef = readTemporaryGameReturn(location, scope, navigationKind() === 'back_forward');
     return roomRef ? { kind: 'return', roomRef } : undefined;
 }

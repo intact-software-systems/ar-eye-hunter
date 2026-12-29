@@ -3,6 +3,7 @@ import {retainCourtLaunches,type CourtLaunch} from './court-destination.ts';
 import {
     acceptParty,
     proposeParty,
+    projectPlayerQueue,
     withoutPlayers
 } from './room-event-parties.ts';
 import { decodeEventRecoveryPolicy, type EventOrganizerRecovery } from './event-organizer-recovery.ts';
@@ -95,7 +96,10 @@ export namespace RoomEvent {
         readonly courtDestinations: readonly CourtDestinationPolicy[];
     }
     export interface View {
-        readonly eveningPoints?:number;
+        readonly eveningPoints?: number;
+        readonly eveningStanding?: { readonly rank: number; readonly tied: boolean; readonly participants: number; };
+        /** One-based order of parties waiting for the same activity, not a promised seat order. */
+        readonly queuePosition?: number;
         /** The activity chosen by both sources, independent of the event's display title. */
         readonly matchedActivity?: string;
         readonly isOrganizer: boolean;
@@ -183,7 +187,7 @@ export function projectRoomEvent(
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { ...eveningAward(event,principalId),principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
-        queue: event.queue.find(party => party.players.includes(principalId)) ?? null,
+        ...projectPlayerQueue(event, principalId),
         proposals: event.proposals.filter(party => party.players.includes(principalId)) };
 }
 

@@ -120,7 +120,7 @@ function WatcherRemoval({ roomRef, onRemoved }: WatcherRemovalProps) {
     );
 }
 
-function GameInvitation(invitation: TemporaryGameLink) {
+export function GameInvitation(invitation: TemporaryGameLink) {
     const url = toTemporaryGameLink(location.href, invitation.roomRef, invitation);
     const watch = invitation.kind === 'watch';
     const content = (

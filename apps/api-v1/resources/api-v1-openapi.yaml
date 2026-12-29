@@ -12713,7 +12713,19 @@ components:
                   availableSeats: { type: integer, minimum: 0 }
                   allClaimed: { const: true, description: Every assigned player has claimed a place. }
                   accepted: { const: true, description: The current court result was collected. }
+        queuePosition:
+          description: One-based position among waiting parties for the chosen activity.
+          type: integer
+          minimum: 1
         eveningPoints: { type: integer, minimum: 0 }
+        eveningStanding:
+          type: object
+          additionalProperties: false
+          required: [rank, tied, participants]
+          properties:
+            rank: { type: integer, minimum: 1 }
+            tied: { type: boolean }
+            participants: { type: integer, minimum: 1 }
         queue:
           oneOf: [{ $ref: '#/components/schemas/EventParty' }, { type: 'null' }]
         proposals:
