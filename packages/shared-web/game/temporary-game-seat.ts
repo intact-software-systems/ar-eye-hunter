@@ -45,7 +45,9 @@ export async function enterTemporaryGame(
     const admission = await resolveEntry(scope, entry, signal);
     const { roomRef, creation } = admission;
     const access = admission.court?.access ??
-        ('secret' in entry ? await joinTemporaryGame(entry, signal) : await new GuestEventTransfer(roomRef).savedAccess());
+        ('secret' in entry
+            ? await joinTemporaryGame(entry, signal)
+            : await new GuestEventTransfer(roomRef).savedAccess());
     signal.throwIfAborted();
     if (!access) {
         throw new Error('No saved seat in this browser.');
