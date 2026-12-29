@@ -23,6 +23,7 @@ env:
   API_SERVER_PATHS: |
     apps/api-v1
     apps/rallar-table/server/checkers-court.ts
+    apps/rallar-table/server/checkers-event-policy.ts
     apps/rallar-table/src/checkers
     apps/rallar-table/src/games.ts
     apps/rallar-table/src/table-match.ts
