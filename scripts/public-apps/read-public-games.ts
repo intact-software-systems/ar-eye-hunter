@@ -1,7 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { publicDescription as checkers } from '../../apps/rallar-table/public-description.ts';
+import * as Cards from '../../apps/rallar-cards/public-description.ts';
+import * as Party from '../../apps/rallar-party/public-description.ts';
+import * as Table from '../../apps/rallar-table/public-description.ts';
 import relicHunters from '../../apps/relic-hunters-v1/public-description.json' with { type: 'json' };
 import { readPublicApps } from './read-public-apps.ts';
 
@@ -10,7 +12,7 @@ export interface PublicGame {
     readonly title: string;
     readonly description: string;
     readonly app: string;
-    readonly action: string;
+    readonly action: string | undefined;
     readonly href: string | undefined;
     readonly artwork: string | undefined;
 }
@@ -22,6 +24,7 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
     for (const app of readPublicApps(['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1'])) {
         const href = unavailable.includes(app.key) ? undefined : app.href;
         if (app.key === 'rallar-table') {
+            const checkers = Table.publicDescription;
             games.push({
                 gameKey: app.key + '/' + checkers.id,
                 title: checkers.name,
@@ -46,7 +49,27 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
             });
         }
     }
+    games.push(
+        toUnlinkedGame('rallar-cards', 'Rallar Cards', Cards.publicDescription),
+        toUnlinkedGame('rallar-party', 'Rallar Party', Party.publicDescription)
+    );
     return games;
+}
+
+function toUnlinkedGame(
+    key: string,
+    app: string,
+    game: typeof Cards.publicDescription | typeof Party.publicDescription
+): PublicGame {
+    return {
+        gameKey: key + '/' + game.id,
+        title: game.name,
+        description: 'Maximum ' + game.capacity + ' players · ' + game.objective,
+        app,
+        action: undefined,
+        href: undefined,
+        artwork: undefined
+    };
 }
 
 function publishArtwork(directory: string, key: string, image: string): string | undefined {

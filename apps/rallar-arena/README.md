@@ -11,6 +11,13 @@ Checkers opens Table's library because the game query is part of a room
 invitation. Relic Hunters and AR Eye Hunter open their landing pages. No link forwards
 the search or the referring URL.
 
+Hearts and Trivia are searchable by game or app name. Each shows the game objective
+and maximum player count. The build reads only
+the [Cards](../rallar-cards/public-description.ts) and
+[Party](../rallar-party/public-description.ts) descriptions. Neither app has
+an approved launch destination. These entries offer no links or live status
+and never identify a private game.
+
 To suspend launches while keeping descriptions visible, set
 `ARENA_UNAVAILABLE_APPS` to a comma-separated list of deployment keys
 (`rallar-table`, `relic-hunters-v1`, `ar-eye-hunter-v1`) before rebuilding. Unset it and rebuild

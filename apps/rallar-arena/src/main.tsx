@@ -173,8 +173,8 @@ function Game({ gameKey, title, app, artwork, description, action, href }: Publi
             <div className="info">
                 <h2>{title}</h2>
                 <p>{description}</p>
-                {app !== title && <p className="parent">Choose {title} in {app}.</p>}
-                {href
+                {app !== title && <p className="parent">{href ? `Choose ${title} in ${app}.` : app}</p>}
+                {href && action
                     ? (
                         <a
                             href={href}
@@ -187,7 +187,7 @@ function Game({ gameKey, title, app, artwork, description, action, href }: Publi
                             </svg>
                         </a>
                     )
-                    : <strong>Currently unavailable</strong>}
+                    : action && <strong>Currently unavailable</strong>}
             </div>
         </article>
     );
