@@ -404,6 +404,7 @@
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* The action row shares the bottom edge with the five navigation buttons. */
+    .studio.workshop > header > nav:has(.try-draft) { width:calc(100% - var(--action-width)); justify-content:space-evenly; }
     .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - max(260px, 13rem))); }
     .workshop-panel .workshop-actions:has(.choose-destination) {
         width: var(--action-width);
@@ -466,6 +467,9 @@
 @media (orientation: landscape) and (min-width: 641px) and (max-height: 560px) {
     .studio.workshop { --camera-space: max(128px, 8.6rem); }
 }
+@media (orientation: landscape) and (max-height: 440px) and (min-width: 641px) {
+    .studio.workshop > header > nav:has(.try-draft) > button { min-width:44px; padding-inline:4px; }
+}
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
     .studio.workshop { --camera-space: clamp(156px, 100vw - 392px, 176px); }
     .studio.workshop > header > nav:has(.try-draft) > button {
@@ -473,7 +477,7 @@
         padding-inline: 0;
     }
     .studio.workshop > header > nav:has(.try-draft) > button.create-tab { flex-basis: 60px; }
-    .studio.workshop > header > nav:has(.try-draft) { width:calc(100% - var(--action-width)); justify-content:space-between; }
+    .studio.workshop > header > nav:has(.try-draft) { justify-content:space-between; }
     .studio.workshop > header > nav:has(.try-draft) > .try-draft { flex:0 1 auto; white-space:normal; line-height:1; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 567px) {

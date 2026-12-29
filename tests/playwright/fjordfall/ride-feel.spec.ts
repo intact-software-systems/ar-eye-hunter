@@ -10,7 +10,7 @@ test('change the feel of a ride without changing driving physics', async ({ page
     const feel = page.getByLabel('Ride feel');
     await expect(feel).toHaveValue('Steady');
     await feel.selectOption('Heavy');
-    await button(page, 'Keep for later').click();
+    await button(page, 'Save design').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Drive').click();
     await page.getByRole('dialog', { name: 'Bring to life' }).getByText('Physics', { exact: true }).click();

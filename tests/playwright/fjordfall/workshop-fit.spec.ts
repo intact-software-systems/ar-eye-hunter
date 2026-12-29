@@ -184,6 +184,15 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     const canvas = page.getByLabel('Creation workshop', { exact: true });
     await picture(page, 'shape-normal');
     expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
+    await page.setViewportSize({ width: 844, height: 390 });
+    let right = 0;
+    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Practice', 'Bring to life']) {
+        const control = button(page, name);
+        await fits(control);
+        const box = (await control.boundingBox())!;
+        expect.soft(box.x - right, name).toBeGreaterThanOrEqual(8);
+        right = box.x + box.width;
+    }
     await page.addStyleTag({
         content: ':root {font-size:20px} button,label,input,summary {font-size:1rem !important}'
     });

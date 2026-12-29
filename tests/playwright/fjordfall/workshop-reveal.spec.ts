@@ -46,7 +46,7 @@ test('Make 3D starts with the workshop backdrop even on the first frame', async 
 
 test('add Drive after keeping Fly and preview swimming without replacing either', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly', 'Keep for later', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Fly', 'Save design', 'Bring to life']) {
         await button(page, name).click();
     }
     const picker = page.getByRole('dialog', { name: 'Bring to life' });
@@ -57,7 +57,7 @@ test('add Drive after keeping Fly and preview swimming without replacing either'
     await expect(button(page, 'Resume preview')).toBeVisible();
     await button(page, 'Drive').click();
     await expect(page.getByLabel('Drive preview')).toBeVisible();
-    await button(page, 'Keep for later').click();
+    await button(page, 'Save design').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Swim').click();
     await expect(picker.getByRole('alert')).toHaveCount(0);

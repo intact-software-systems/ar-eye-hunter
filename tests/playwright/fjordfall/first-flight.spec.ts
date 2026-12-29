@@ -96,7 +96,7 @@ for (const remove of [true, false]) {
             'Fly',
             remove ? 'Remove wings' : 'Berry'
         );
-        await choose(page, 'Keep for later', 'Bring to life');
+        await choose(page, 'Save design', 'Bring to life');
         const fly = button(page, 'Fly now');
         await expect(fly).toBeInViewport({ ratio: 1 });
         await expect(fly).toBeEnabled();

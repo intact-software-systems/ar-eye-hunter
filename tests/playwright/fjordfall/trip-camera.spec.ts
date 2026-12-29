@@ -113,7 +113,7 @@ test('shots leave the compact vehicle camera and horn within reach', async ({ pa
     await page.setViewportSize({ width: 320, height: 568 });
     await choose(page, [
         'Drive',
-        'Keep for later',
+        'Save design',
         'Bring to life',
         'Fly',
         'Copy here',
