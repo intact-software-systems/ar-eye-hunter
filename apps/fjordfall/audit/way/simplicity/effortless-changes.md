@@ -59,7 +59,7 @@ The Collector chose Watch on unstriped Pebble #2 on phone. Striped #1 filled the
 
 ## Independent results
 
-The [100 individual attempts](effortless-attempts.md) include every first run. Each explorer worked from screenshots and received only the task and starting scene. All runs used index-Crpx2lps.js. Later changes, known routes and retries earn no points. First choice and save are separate prediction checks. Silent players did not answer prediction questions.
+The [100 individual attempts](effortless-attempts.md) include every first run. Each explorer worked from screenshots. The attempt log specifies extra landmark views and identity cues. The results with these cues cannot certify the sentence-only challenge. All runs used index-Crpx2lps.js. Later changes, known routes and retries earn no points. First choice and save are separate prediction checks. Silent players did not answer prediction questions.
 
 | Exercise           | Layout    | Complete | Missed tasks | First choice | Save  |
 | ------------------ | --------- | -------- | ------------ | ------------ | ----- |
@@ -71,8 +71,8 @@ The [100 individual attempts](effortless-attempts.md) include every first run. E
 | Anything, Anywhere | Phone     | 8/10     | 1, 2         | 9/10         | 9/10  |
 | Anything, Anywhere | Landscape | 9/10     | 1            | 6/10         | 10/10 |
 | Anything, Anywhere | Tablet    | 9/10     | 6            | 7/10         | 10/10 |
-| No Instructions    | Phone     | 7/10     | 4, 5, 8      | —            | —     |
-| No Instructions    | Tablet    | 8/10     | 4, 8         | —            | —     |
+| No Instructions | Phone | 6/10 | 4, 5, 7, 8 | — | — |
+| No Instructions | Tablet | 7/10 | 4, 7, 8 | — | — |
 
 ## What the scores mean
 
@@ -87,3 +87,13 @@ The [100 individual attempts](effortless-attempts.md) include every first run. E
 - **Waiting safely.** Both delayed writes held the next drawing back. On tablet a retry started paper after the save. On phone the explorer stopped before seeing completion. Each reopen showed one placement. Avoid accepting a second drawing while the first write is uncertain. In both exploration runs a player also created a return pin before discovering Return home. The old destination guidance remained after returning.
 
 The observer compared the stored records at finish and after an offline reopen across all 100 attempts. Differences were confined to Home views. That tests persistence of what was actually saved. It cannot establish that a player chose the result they intended.
+
+Both adventurers resumed via Home and won at 3/3. Neither rotated nor exited after winning. Counting the full [original exercise](../effortless.md) makes both partial even though both achieved the spoken goal. A separate scripted test cannot supply missing unaided actions.
+
+## Fresh checks of the changes
+
+Four different explorers tried the affected goals on index-TBmwqEhQ.js. Keep these outside the scored round.
+
+- **Machine on phone and tablet.** Both predicted that Play Friend would return them to their friend. Both reached play with the same travelling companion and the conveyor moving a parcel. The saved world matched the original eight objects. On phone Undo removed the machine during an unfinished switch and the explorer recovered it with Redo. On tablet Undo reversed Bounce directly.
+- **Bird on phone.** The explorer corrected the west pine to the northwest pine, chose Fly and flew away at 10 km/h. The hand-drawn gull reopened in the leaves at 5.4, 9 with height zero. This route did not select Air first. The targeted browser test covers that specific height correction.
+- **Collector on phone.** The explorer tried a copy of the striped fish and watched the other one. The plain fish was in front. Both originals matched. The explorer still found them difficult to distinguish where the silhouettes overlapped.
