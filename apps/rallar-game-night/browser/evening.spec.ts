@@ -14,6 +14,8 @@ test('players return to one verified result, release the table and hand over hos
     await page.getByRole('button', { name: 'Collect Checkers result' }).click();
     await expect(winner.getByText('Evening points · 1')).toBeVisible();
     await expect(loser.getByText('Evening points · 0')).toBeVisible();
+    await expect(winner.getByText('Your rank · 1 of 2')).toBeVisible();
+    await expect(loser.getByText('Your rank · 2 of 2')).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Release Checkers' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Release Checkers' }).click();
     await expect(guest.getByText('0 of 2 seats taken')).toBeVisible();
@@ -110,4 +112,23 @@ test('a guest can retry when presence fails after invitation redemption', async 
     await guest.getByRole('button', { name: 'Join Game Night' }).click();
     await expect(guest.getByText('You joined as a guest.')).toBeVisible();
     await guest.close();
+});
+
+test('a waiting guest sees their Checkers position until leaving the queue', async ({ page, browser }) => {
+    await host(page);
+    await page.getByText('Invite players').click();
+    const invitation = await page.getByLabel('Private link').inputValue();
+    const opponent = await browser.newPage();
+    const waiting = await browser.newPage({ viewport: { width: 375, height: 700 } });
+    await join(opponent, invitation, 'Bea');
+    await join(waiting, invitation, 'Cam');
+    await takeSeat(page, 'Checkers');
+    await takeSeat(opponent, 'Checkers');
+    await waiting.getByRole('button', { name: 'Play Checkers' }).click();
+    await expect(waiting.getByText('Queue position · 1')).toBeVisible();
+    await waiting.getByRole('button', { name: 'Leave queue' }).click();
+    await expect(waiting.getByRole('button', { name: 'Play Checkers' })).toBeEnabled();
+    await expect(waiting.getByText('Queue position · 1')).toHaveCount(0);
+    await waiting.close();
+    await opponent.close();
 });

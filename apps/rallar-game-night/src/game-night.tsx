@@ -131,6 +131,13 @@ function Lobby(visit: Evening) {
             </p>
             <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
+            {view.queuePosition && <p>Queue position · {view.queuePosition}</p>}
+            {view.eveningStanding && (
+                <p>
+                    Your rank · {view.eveningStanding.rank} of {view.eveningStanding.participants}
+                    {view.eveningStanding.tied && ' (tied)'}
+                </p>
+            )}
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
             {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
             {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
