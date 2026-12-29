@@ -1,4 +1,5 @@
 import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { requireEpoch, requireExactKeys, requireString } from '@shared/api/exact-object-decoding.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
@@ -34,7 +35,7 @@ export async function signInIsolatedAccount(
     try {
         signal.throwIfAborted();
         const path = toStateScopeHttpPath(scope) + '/clients/' + principal + '/principal';
-        const snapshot = await sendApiHttpRequest<UpsertClientPrincipalRequest, unknown>({
+        const snapshot = await sendApiHttpRequest<UpsertClientPrincipalRequest, ApiJsonValue>({
             baseUrl,
             isolated: true,
             path: toApiMutationRequestPath(path, crypto.randomUUID()),
