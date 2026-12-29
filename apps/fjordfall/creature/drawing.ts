@@ -17,7 +17,15 @@ export function startPath(raw: readonly Point[], start: Point, tolerance: number
     if (near(raw[0], start, tolerance)) {
         return [...raw].reverse().concat(start);
     }
-    return [start];
+}
+
+export function pullOutline(raw: readonly Point[], start: Point, end: Point) {
+    const radius = Math.max(.5, Math.max(...raw.map((p) => Math.hypot(p.x - start.x, p.y - start.y))) * .52);
+    return raw.map((point) => {
+        const t = Math.min(1, Math.hypot(point.x - start.x, point.y - start.y) / radius);
+        const weight = (1 - t) ** 2 * (1 + 2 * t);
+        return { x: point.x + (end.x - start.x) * weight, y: point.y + (end.y - start.y) * weight };
+    });
 }
 
 export function inflate(path: readonly Point[], colour: string, tolerance: number): Creature {
@@ -54,25 +62,12 @@ interface Extension {
     root: Point3;
     start: Point;
     point: Point;
-    fullness: number;
 }
-export function extend({ stage, root, start, point, fullness }: Extension): Point3 {
+export function extend({ stage, root, start, point }: Extension): Point3 {
     const delta = stage.offset(point.x - start.x, point.y - start.y);
     const x = root.x + delta.x;
     const y = root.y + delta.y;
-    let z = root.z + delta.z;
-    const outward = stage.offset(1, 0).cross(stage.offset(0, -1)).normalize();
-    if (Math.abs(outward.z) > .3) {
-        const height = stage.shell?.surface(x, y);
-        if (height !== undefined) {
-            const front = (Math.sign(outward.z) * height - root.z) * fullness + root.z;
-            if ((front - z) * outward.z > 0) {
-                const shift = (front - z) / outward.z;
-                return { x: x + outward.x * shift, y: y + outward.y * shift, z: front };
-            }
-        }
-    }
-    return { x, y, z };
+    return { x, y, z: root.z + delta.z };
 }
 export function drawingLimitMessage(next: Creature) {
     if (next.parts.length > drawingLimits.parts) {

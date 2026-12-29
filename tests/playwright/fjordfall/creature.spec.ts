@@ -114,9 +114,14 @@ test('tap selects, a dot is deliberate, and the source survives editing an origi
     await expect(page.getByText('1 part', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Show original' }).click();
     await page.getByRole('button', { name: 'Use original' }).click();
+    const original = await draft(page);
     await stroke(page, [[0, -.24], [.2, -.33]]);
+    await expect(page.getByRole('button', { name: 'Fullness' })).toBeVisible();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
+    const changed = await draft(page);
+    expect(changed.raw[0].x).toBeGreaterThan(original.raw[0].x);
+    expect(changed.raw).toHaveLength(original.raw.length);
     await page.getByRole('button', { name: 'Restore finish' }).click();
     await expect(page.getByText('1 part', { exact: true })).toBeVisible();
 });
@@ -417,4 +422,36 @@ test('arrow keys cannot leave a hidden edit underneath a grip drag', async ({ pa
     await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible({ timeout: 2000 });
+});
+
+test('a far landscape sketch remains visible and editable on portrait paper', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 390 });
+    await page.goto(studio);
+    await stroke(page, [[1, -.18], [1.25, -.18], [1.25, .13], [1, .13]]);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    const line = page.locator('#trace');
+    await expect(line).toBeInViewport({ ratio: .99, timeout: 3000 });
+    const box = await line.boundingBox();
+    if (!box) {
+        throw new Error('Missing outline');
+    }
+    await page.mouse.move(box.x, box.y + box.height);
+    await page.mouse.down();
+    await page.mouse.move(box.x, box.y, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByRole('button', { name: 'Fullness' })).toBeVisible();
+});
+
+test('a stroke crossing the belly retains its original drawing plane', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await stroke(page, [[-.18, .04], [0, .04], [.32, .04]]);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const [line] = (await draft(page)).parts;
+    for (const point of line.points) {
+        expect(point.z).toBeCloseTo(line.points[0].z, 5);
+    }
 });

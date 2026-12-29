@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { pullOutline, startPath } from '../../../../../apps/fjordfall/creature/drawing.ts';
 
 import {
     bend,
@@ -145,4 +146,19 @@ it('never splits a two-lobed drawing into disconnected shells when its neck fall
         expectClosed(body.geometry);
         expect(body.surface(0, 0.03)).toBeGreaterThan(0);
     }
+});
+
+it('pulls the original outline without splitting the closing point or erasing the far side', () => {
+    const start = { x: -1, y: -1 };
+    const raw = [...elbow, start];
+    const changed = pullOutline(raw, start, { x: -1.8, y: -1.4 });
+    expect(changed[0]).toEqual(changed.at(-1));
+    expect(changed[0].x).toBeCloseTo(-1.8);
+    expect(changed[4]).toEqual(elbow[4]);
+    expect(raw[0]).toEqual(start);
+    expect(outlineFrom(changed, .2)).toBeDefined();
+});
+
+it('keeps the line when a continuation misses both ends', () => {
+    expect(startPath(elbow, { x: 0, y: 0 }, .2)).toBeUndefined();
 });

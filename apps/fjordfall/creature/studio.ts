@@ -1,11 +1,11 @@
 import type { Point, Point3 } from './clay.ts';
-import { addPart, anchor, drawingLimitMessage, extend, inflate, near, reshape, startPath } from './drawing.ts';
+import { addPart, anchor, drawingLimitMessage, extend, near, reshape } from './drawing.ts';
 import { button, element } from './elements.ts';
 import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
+import { beginOutline } from './outline.ts';
 import type { SaveStatus } from './save.ts';
-import { drawingLimits } from './sketchbook.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
 import { mirror } from './sparkle.ts';
 import type { Stage } from './stage.ts';
@@ -109,9 +109,6 @@ export class Studio implements CanvasActions {
         }
         this.edit(() => this.book.commit(next));
     }
-    private get tolerance() {
-        return Math.max(.24, 18 / this.stage.unit);
-    }
     private positionGrip(body: Creature) {
         positionGrip({
             stage: this.stage,
@@ -190,7 +187,7 @@ export class Studio implements CanvasActions {
         const current = this.book.current;
         this.message = '';
         if (!current.outline.length) {
-            return this.drawBody(start, current);
+            return beginOutline(this, start);
         }
         if (grip) {
             return this.pull(start, current);
@@ -237,7 +234,7 @@ export class Studio implements CanvasActions {
         button('grip').hidden = true;
         return {
             move: (point) => {
-                points.push(extend({ stage: this.stage, root, start, point, fullness: current.fullness }));
+                points.push(extend({ stage: this.stage, root, start, point }));
                 const visible = points.length > 256
                     ? Array.from({ length: 256 }, (_, i) => points[Math.round(i * (points.length - 1) / 255)])
                     : points;
@@ -257,30 +254,6 @@ export class Studio implements CanvasActions {
         };
     }
 
-    private drawBody(start: Point, current: Creature): Drag {
-        const path = startPath(current.raw, this.stage.paper(start), this.tolerance);
-        element('welcome').hidden = true;
-        element('hint').textContent = '';
-        return {
-            move: (point) => {
-                path.push(this.stage.paper(point));
-                trace(this.stage, path, this.colour);
-            },
-            end: (_, moved) => {
-                if (path.length > drawingLimits.raw) {
-                    this.message = 'Try a shorter stroke.';
-                    this.refresh();
-                    return;
-                }
-                if (moved) {
-                    this.commit(inflate(path, this.colour, this.tolerance));
-                }
-                else {
-                    this.refresh();
-                }
-            }
-        };
-    }
     private preview(body: Creature) {
         cancelAnimationFrame(this.rendering);
         this.rendering = requestAnimationFrame(() => {

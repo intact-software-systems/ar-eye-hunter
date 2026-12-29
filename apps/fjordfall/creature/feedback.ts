@@ -127,7 +127,7 @@ function hint(view: Display) {
         return '';
     }
     if (!body.outline.length) {
-        return 'Join the ends to puff it up';
+        return view.book.original ? 'Drag the outline to reshape it' : 'Join the ends to puff it up';
     }
     if (view.turning) {
         return 'Drag to turn · Tap Turn again to draw';

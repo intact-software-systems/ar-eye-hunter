@@ -45,6 +45,7 @@ export class Stage {
     private height = 1;
     private zoom = 1;
     private frame = 0;
+    private drawing?: Creature;
     constructor(canvas: HTMLCanvasElement) {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -58,10 +59,16 @@ export class Stage {
     }
 
     resize(width: number, height: number) {
+        const turned = (this.width > this.height) !== (width > height);
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
         this.renderer.setSize(this.width, this.height, false);
-        this.setZoom(this.zoom);
+        if (turned) {
+            this.front();
+        }
+        else {
+            this.setZoom(this.zoom);
+        }
     }
     get magnification() {
         return this.zoom;
@@ -70,7 +77,7 @@ export class Stage {
         return Math.min(this.width, this.height) * this.zoom / 6;
     }
     setZoom(value: number) {
-        this.zoom = THREE.MathUtils.clamp(value, .5, 3);
+        this.zoom = THREE.MathUtils.clamp(value, .05, 3);
         const camera = this.camera;
         camera.right = this.width / 2 / this.unit;
         camera.top = this.height / 2 / this.unit;
@@ -90,10 +97,32 @@ export class Stage {
     front() {
         this.model.rotation.set(0, 0, 0);
         this.model.position.set(0, 0, 0);
+        this.camera.position.set(0, 0, 60);
         this.setZoom(1);
+        const drawing = this.drawing;
+        if (drawing?.raw.length) {
+            const bounds = new THREE.Box2();
+            for (const point of drawing.raw) {
+                bounds.expandByPoint(new THREE.Vector2(point.x, point.y));
+            }
+            for (const part of drawing.parts) {
+                for (const point of part.points) {
+                    bounds.expandByPoint(new THREE.Vector2(point.x, point.y));
+                }
+            }
+            const { right, top } = this.camera;
+            if (bounds.max.x > right || bounds.min.x < -right || bounds.max.y > top || bounds.min.y < -top) {
+                const center = bounds.getCenter(new THREE.Vector2());
+                const size = bounds.getSize(new THREE.Vector2());
+                this.camera.position.set(center.x, center.y, 60);
+                this.setZoom(Math.min(1, 1.7 * right / size.x, 1.7 * top / size.y));
+            }
+        }
+        this.camera.updateMatrixWorld();
     }
 
     show(creature: Creature, ghost?: Limb) {
+        this.drawing = creature;
         if (this.outline !== creature.outline) {
             this.outline = creature.outline;
             if (this.skin) {
@@ -169,7 +198,10 @@ export class Stage {
         return { x: (v.x + 1) * this.width / 2, y: (1 - v.y) * this.height / 2 };
     }
     paper(p: Point): Point {
-        return { x: (p.x - this.width / 2) / this.unit, y: (this.height / 2 - p.y) / this.unit };
+        return {
+            x: this.camera.position.x + (p.x - this.width / 2) / this.unit,
+            y: this.camera.position.y + (this.height / 2 - p.y) / this.unit
+        };
     }
     offset(dx: number, dy: number) {
         return new THREE.Vector3(dx / this.unit, -dy / this.unit, 0).applyQuaternion(
