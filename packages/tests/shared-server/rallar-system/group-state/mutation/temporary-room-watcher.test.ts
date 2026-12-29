@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { roomGuestTransportSessionId } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { toGroupGuestAdmissionCommand } from '@shared-server/rallar-system/group-state/mutation/membership/group-guest-admission.ts';
 import { toTemporaryGroupCreationCommand } from '@shared-server/rallar-system/group-state/mutation/membership/temporary-group-creation.ts';
+import { readGroupVisibility } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 
 import {
@@ -31,6 +32,7 @@ it('admits one spectator separately from a full temporary player room and refuse
         const snapshot = await fixture.repository.readSnapshot(RETENTION_REF);
         expect(snapshot?.members.map((row) => row.role).sort()).toEqual(['owner', 'spectator']);
         expect(countGroupPlayers(snapshot!)).toBe(1);
+        expect(readGroupVisibility({ snapshot: snapshot!, actor: { principalId: 'outside' } })).toBe('none');
         const another = toGroupGuestAdmissionCommand({ ...await guest('c'), participation: 'spectator' });
         const declined = await fixture.mutations.captureGuestMembershipMutationIngress(another, fixture.nowEpochMs);
         await expect(retryMutation(fixture, declined)).rejects.toThrow(/spectator capacity/i);
