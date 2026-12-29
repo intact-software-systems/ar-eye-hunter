@@ -10,7 +10,10 @@ export function assertCourtCapacity(capacity: unknown): asserts capacity is numb
     }
 }
 
-export function createEventCourts(lobbyId: string, settings: readonly RoomEvent.CourtSetup[]) {
+export function createEventCourts(
+    lobbyId: string,
+    settings: readonly RoomEvent.CourtSetup[]
+): Pick<RoomEvent, 'courts' | 'activities'> {
     const ids = new Set([lobbyId]);
     const courts = settings.map(({ groupId, capacity, activity }) => {
         assertValidRallarRouteId(groupId);
