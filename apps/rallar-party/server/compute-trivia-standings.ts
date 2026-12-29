@@ -1,7 +1,13 @@
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
+import type { RallarMatchStanding } from '@shared/rallar-match/types.ts';
 
-import type { Letter } from '../trivia.ts';
+import type { Letter, TriviaStanding } from '../trivia.ts';
 import type { PackEntry } from './pilot-pack.ts';
+
+interface TriviaStandings {
+    readonly ranked: readonly RallarMatchStanding[];
+    readonly standings: readonly TriviaStanding[];
+}
 
 interface PlayerAnswers {
     /** Unique display alias cleared for this audience. */
@@ -12,7 +18,7 @@ interface PlayerAnswers {
 export function computeTriviaStandings(
     closedQuestions: readonly PackEntry[],
     players: readonly PlayerAnswers[]
-) {
+): TriviaStandings {
     const rows = players.map(({ alias, answers }) => {
         const points = closedQuestions.filter(({ reveal }, index) => answers[index] === reveal.correct).length;
         return { participantId: alias, sessionIds: [], metrics: { points } };
