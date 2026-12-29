@@ -16,7 +16,11 @@ test('all game routes require guest authorization on the shared API', async ({ r
     }
 });
 
-test('six players swap courts and keep verified points after a phone disconnect, Cards outage and abandoned hand', async ({ browser, page }) => {
+const evening = trivia
+    ? 'six players reunite for Trivia after Checkers and Hearts and return with one verified award each'
+    : 'six players swap courts and keep verified points after a phone disconnect, Cards outage and abandoned hand';
+
+test(evening, async ({ browser, page }) => {
     test.setTimeout(1500000);
     const { tv, guests } = await gather(browser, page);
     try {

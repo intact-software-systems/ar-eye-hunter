@@ -30,6 +30,7 @@ export default defineConfig({
         },
         {
             cwd: '../../rallar-cards',
+            env: { VITE_CARDS_EIGHTS: 'false' },
             command: 'npm run dev -- --host 127.0.0.1 --port 5381',
             stderr: 'ignore',
             url: 'http://127.0.0.1:5381'

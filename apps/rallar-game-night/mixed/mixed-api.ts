@@ -61,6 +61,7 @@ export async function serveMixedApi<State extends object>(trivia: TriviaDeployme
     });
 
     Object.assign(process.env, createMixedEnvironment(trivia), {
+        RALLAR_GAME_PUBLICATION: 'false',
         RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(games.map(({ binding }) => binding)),
         RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
             'rallar-game-night': {
