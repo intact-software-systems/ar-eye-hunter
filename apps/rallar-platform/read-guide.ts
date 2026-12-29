@@ -1,4 +1,5 @@
-import { decodeHTML, escapeText } from 'entities';
+import { escapeText } from 'entities';
+import { Window } from 'happy-dom';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -10,7 +11,9 @@ const root = publicRoot(config.worker.name);
 
 export function readGuide(index: string) {
     const selected = index.match(/^- \[([^\]]+)\]\(\.\/room-live-channel\/README\.md\)/m);
-    const lesson = selected ? readLesson(selected[1]) : undefined;
+    const lesson = selected
+        ? readLesson(selected[1], readFileSync(new URL('./connect/index.html', import.meta.url), 'utf8'))
+        : undefined;
     const pages = [root, root + 'agents/'];
     const files = new Map<string, string>();
     if (lesson) {
@@ -27,29 +30,32 @@ export function readGuide(index: string) {
     return { lesson, files };
 }
 
-function readLesson(capability: string) {
-    const template = readFileSync(new URL('./connect/index.html', import.meta.url), 'utf8');
+export function readLesson(capability: string, template: string) {
     const content = template.replace('<!-- live-example -->', () => readLiveExample());
     const revision = createHash('sha256').update(content).digest('hex').slice(0, 16);
     const html = content.replace('<!-- revision -->', revision);
     const facts = new Map<string, string>();
-    const blocks = Array.from(html.matchAll(/<(h1|h2|li|p|pre)\b[^>]*>([\s\S]*?)<\/\1>/g), ([element, tag, body]) => {
-        const text = decodeHTML(body.replace(/<[^>]+>/g, ''));
+    const window = new Window({
+        settings: { disableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true }
+    });
+    const document = new window.DOMParser().parseFromString(html, 'text/html');
+    const blocks = Array.from(document.querySelectorAll('main h1,main h2,main li,main p,main pre'), (element) => {
+        const tag = element.localName;
+        const text = element.textContent;
         if (tag === 'pre') {
             return '```\n' + text + '\n```';
         }
         const prefix = tag === 'h1' ? '# ' : tag === 'h2' ? '## ' : tag === 'li' ? '- ' : '';
-        const line = prefix + text.replace(/\s+/g, ' ').trim();
-        const id = element.match(/^<p id="([^"]+)"/)?.[1];
-        if (id) {
-            facts.set(id, line);
+        const line = text.replace(/\s+/g, ' ').trim();
+        if (element.id) {
+            facts.set(element.id, line);
         }
-        return line;
+        return prefix + escapeText(line);
     });
-    const task = blocks[0]?.slice(2);
+    const task = document.querySelector('main h1')?.textContent.trim();
     const environment = facts.get('environment');
     const limit = facts.get('delivery');
-    if (!task || !environment || !limit || !html.includes('id="verify"')) {
+    if (!task || !environment || !limit || !document.getElementById('verify')) {
         throw new Error('The public lesson must identify the task, prerequisites, delivery and verification.');
     }
     const canonical = root + 'connect/';

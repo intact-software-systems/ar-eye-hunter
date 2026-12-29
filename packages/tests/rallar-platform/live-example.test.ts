@@ -25,3 +25,18 @@ it('withdraws a removed recipe from the task, agent links, index and sitemap tog
         expect(body).not.toContain('/connect/');
     }
 });
+
+it('keeps markup inert in prose and preserves literal TypeScript inside fenced code', async () => {
+    const { readLesson } = await import('../../../apps/rallar-platform/read-guide.ts');
+    const lesson = readLesson(
+        'test',
+        `<main><h1>Read &lt;script&gt;</h1>
+        <p id="environment">A <code title="x > y">checkout</code></p>
+        <p id="delivery">Do not run &lt;script&gt;</p>
+        <pre><code>room&lt;Pose&gt;</code></pre><h2 id="verify">Check</h2></main>`
+    );
+    expect(lesson.entry.environment).toBe('A checkout');
+    expect(lesson.summary).not.toContain('<script>');
+    expect(lesson.markdown).toContain('&lt;script&gt;');
+    expect(lesson.markdown).toContain('room<Pose>');
+});
