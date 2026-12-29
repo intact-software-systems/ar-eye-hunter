@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 lifecycle command race: no recipe in the corpus places a lifecycle command inside a parallel block. Two members command plan on one group at once, released together by a barrier so the contention is real rather than adjacent. Both are required to succeed -- planned to planned is the idempotent cell, so the loser is a no-op and not a conflict -- and the formation epoch is required to have advanced exactly once, however many principals asked. initiator any-member is what makes the race expressible; manual plan and connect triggers keep the automation from moving the stage underneath it.",
+  "description": "No-browser API-v1 lifecycle command race: no recipe in the corpus places a lifecycle command inside a parallel block. An owner and an admin command plan on one group at once, released together by a barrier so the contention is real rather than adjacent. Both are required to succeed -- planned to planned is the idempotent cell, so the loser is a no-op and not a conflict -- and the formation epoch is required to have advanced exactly once, however many principals asked. initiator any-member admits an active owner or admin (D1466), which is what makes the race expressible with two principals; manual plan and connect triggers keep the automation from moving the stage underneath it.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -244,6 +244,34 @@
       }
     },
     {
+      "name": "ownerPromotesBobToAdmin",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{bobClientId}/role/requests/cmdrace-promote-bob-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "role": "admin"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "members": [
+            {
+              "principalId": "{bobClientId}",
+              "role": "admin",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "connectAlicePresence",
       "type": "http",
       "connection": "api",
@@ -298,7 +326,7 @@
       }
     },
     {
-      "name": "twoMembersPlanTheSameGroupAtOnce",
+      "name": "ownerAndAdminPlanTheSameGroupAtOnce",
       "type": "parallel",
       "request": {
         "barrier": true,
