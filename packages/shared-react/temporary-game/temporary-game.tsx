@@ -10,9 +10,8 @@ import {
 } from '@shared-web/game/temporary-game-seat.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
-import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 
-import { readTemporaryGameLink, toTemporaryGameLink } from './temporary-game-link.ts';
+import { readTemporaryGameLink, readTemporaryGameReturn, toTemporaryGameLink } from './temporary-game-link.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -38,9 +37,19 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
     const [error, setError] = useState('');
     const invitation = readTemporaryGameLink(link, location.href, props.scope);
     useEffect(() => {
-        if (location.hash) {
+        if (location.hash || navigationKind() === 'back_forward') {
             history.replaceState(null, '', location.pathname);
         }
+        // A cached history entry keeps its JS heap and never reruns savedRoom.
+        const leave = (event: PageTransitionEvent) => {
+            if (event.persisted) {
+                history.replaceState(null, '', location.pathname);
+                setEntry(undefined);
+                setLink('');
+            }
+        };
+        window.addEventListener('pagehide', leave);
+        return () => window.removeEventListener('pagehide', leave);
     }, []);
     if (entry) {
         return <GameSession {...props} entry={entry} />;
@@ -71,11 +80,14 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
     );
 }
 
+function navigationKind() {
+    const navigation = performance.getEntriesByType('navigation')[0];
+    return navigation && 'type' in navigation ? navigation.type : undefined;
+}
+
 function savedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
-    const groupId = new URLSearchParams(location.search).get('game');
-    return !location.hash && groupId && validateRallarRouteId(groupId).ok
-        ? { kind: 'return', roomRef: { ...scope, groupId } }
-        : undefined;
+    const roomRef = readTemporaryGameReturn(location, scope, navigationKind() === 'back_forward');
+    return roomRef ? { kind: 'return', roomRef } : undefined;
 }
 
 interface GameSessionProps<T> extends TemporaryGameProps<T> {
