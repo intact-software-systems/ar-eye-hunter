@@ -16,29 +16,35 @@ export interface PublicApp {
     readonly href: string;
 }
 
-interface Publication {
-    readonly worker: string;
-    read(key: string): { readonly name: string; readonly description: string; readonly start?: string; };
+interface Description extends Pick<PublicApp, 'name' | 'description'> {
+    readonly start?: string;
 }
 
-function readDescription(file: URL, key: string) {
+interface Publication {
+    readonly worker: string;
+    read(key: string): Description;
+}
+
+function readDescription(file: URL, key: string): Description {
     const data = requireRecord(JSON.parse(readFileSync(file, 'utf8')), key);
     requireString(data.name, key + ' name');
     requireString(data.description, key + ' description');
-    return { name: data.name, description: data.description, start: data.start_url };
-}
-
-function readTable() {
-    const file = new URL('../../apps/rallar-table/public/manifest.webmanifest', import.meta.url);
-    const { name, description, start } = readDescription(file, 'rallar-table');
-    requireString(start, 'rallar-table start_url');
-    return { name, description, start };
-}
-
-function readMetadata(key: string) {
-    const file = new URL('../../apps/' + key + '/public-description.json', import.meta.url);
-    const { name, description } = readDescription(file, key);
+    const { name, description } = data;
+    if (key === 'rallar-table') {
+        requireString(data.start_url, 'rallar-table start_url');
+        return { name, description, start: data.start_url };
+    }
     return { name, description };
+}
+
+function readTable(): Description {
+    const file = new URL('../../apps/rallar-table/public/manifest.webmanifest', import.meta.url);
+    return readDescription(file, 'rallar-table');
+}
+
+function readMetadata(key: string): Description {
+    const file = new URL('../../apps/' + key + '/public-description.json', import.meta.url);
+    return readDescription(file, key);
 }
 
 // Only explicitly reviewed app fields may enter the static directory.
