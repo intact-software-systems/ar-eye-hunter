@@ -1,5 +1,4 @@
-import { randomInt } from 'node:crypto';
-
+import type { ScreenPairing } from '../../../packages/shared-server/game/screen-pairing/screen-pairing.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
@@ -9,7 +8,7 @@ import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
 import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
 import { Room } from './room.ts';
-import { ScreenPairing } from './screen-pairing.ts';
+import { createTableScreenPairing } from './screen-pairing.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
 import { verifyPlayer } from './verify-player.ts';
 
@@ -52,7 +51,7 @@ export function createTableHost(target: string, snapshots?: () => Promise<TableS
         random: Math.random,
         newMatchId: () => crypto.randomUUID()
     });
-    const screens = new ScreenPairing({ target, timers, courts, code: () => String(randomInt(100000, 1000000)) });
+    const screens = createTableScreenPairing(target, timers, courts);
     const stopExpiry = startRepeating({
         timers,
         firstRun: 'after-interval',

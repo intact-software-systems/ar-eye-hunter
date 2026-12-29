@@ -1,20 +1,22 @@
-import type { ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
-import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
-import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
-import { KeyedRateLimiter } from '../../../packages/shared/cache/keyed-rate-limiter.ts';
-import { LatestRepository } from '../../../packages/shared/cache/LatestRepository.ts';
-import { RateLimiter } from '../../../packages/shared/resilience/rate-limiter.ts';
-import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+import type { ApiJsonObject } from '../../../shared/api/api-json-value.ts';
+import { hasExactKeys } from '../../../shared/api/exact-object-decoding.ts';
+import type { PendingDisplay } from '../../../shared/api/room-events/pending-display.ts';
+import type { RoomEvent } from '../../../shared/api/room-events/room-event.ts';
+import { KeyedRateLimiter } from '../../../shared/cache/keyed-rate-limiter.ts';
+import { LatestRepository } from '../../../shared/cache/LatestRepository.ts';
+import { RateLimiter } from '../../../shared/resilience/rate-limiter.ts';
+import type { Timers } from '../../../shared/resilience/timers.ts';
 
-import type { PendingDisplay } from '../src/game-night/display/display-view.ts';
-import { isPaused } from './tournament/pilot.ts';
-import type { Tournament } from './tournament/tournament.ts';
-
-export type Grant = { readonly role: 'display'; } | {
+export interface StationGrant {
     readonly role: 'station';
-    readonly station: 1 | 2;
-    readonly tournament: Tournament;
-};
+    readonly station: number;
+    readonly owner: object;
+    pair(): boolean;
+    revoke(): Promise<void>;
+    read(event: RoomEvent.View, request: ApiJsonObject): Promise<object | undefined>;
+}
+
+export type Grant = { readonly role: 'display'; } | StationGrant;
 
 interface PairedScreen {
     readonly status: 'paired';
@@ -36,6 +38,7 @@ export namespace ScreenGrants {
     export interface Dependencies {
         readonly timers: Timers;
         code(): string;
+        paused(): boolean;
     }
 }
 
@@ -73,7 +76,7 @@ export class ScreenGrants {
             await this.revokeTarget(grant, event.lobby.groupId, now);
             return true;
         }
-        if (!this.attempts.allowAt(event.principalId, now, 1)) {
+        if (now >= event.closesAt || !this.attempts.allowAt(event.principalId, now, 1)) {
             return false;
         }
         // Consume only after authorization. Parallel approvals cannot both take a pending code.
@@ -84,7 +87,7 @@ export class ScreenGrants {
             ) {
                 continue;
             }
-            if (grant.role === 'station' && !grant.tournament.pairStation(grant.station)) {
+            if (grant.role === 'station' && !grant.pair()) {
                 return false;
             }
             const { principalId, sessionId, authorization, lobbyId } = request;
@@ -121,7 +124,7 @@ export class ScreenGrants {
         }
         const screen = this.screens.get(key);
         if (!screen) {
-            return isPaused('pairing') ? revoked : this.issue(role, key, now);
+            return this.dependencies.paused() ? revoked : this.issue(role, key, now);
         }
         if (now >= screen.expiresAt) {
             return this.forget(key, now);
@@ -133,6 +136,7 @@ export class ScreenGrants {
 
         return screen.grant.role === role ? screen : revoked;
     }
+
     private issue(role: Grant['role'], key: string, now: number): PendingDisplay | typeof revoked {
         if (!this.issuance.allowAt(now) || this.screens.size >= 512) {
             return revoked;
@@ -167,7 +171,7 @@ export class ScreenGrants {
         const screen = this.screens.get(key);
         this.forget(key, nowEpochMs);
         if (screen?.status === 'paired' && screen.grant.role === 'station') {
-            await screen.grant.tournament.revokeStation(screen.grant.station);
+            await screen.grant.revoke();
         }
         return revoked;
     }
@@ -176,5 +180,5 @@ export class ScreenGrants {
 function sameTarget(a: Grant, b: Grant) {
     return a.role === 'display'
         ? b.role === 'display'
-        : b.role === 'station' && a.station === b.station && a.tournament === b.tournament;
+        : b.role === 'station' && a.station === b.station && a.owner === b.owner;
 }
