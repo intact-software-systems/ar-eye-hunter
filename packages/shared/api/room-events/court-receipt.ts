@@ -1,0 +1,41 @@
+import { requireEpoch, requireExactKeys, requireRecord, requireString } from '../exact-object-decoding.ts';
+import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
+import { decodeCourtDestination, type CourtDestination } from './court-destination.ts';
+
+export interface CourtReceipt {
+    readonly destination: CourtDestination;
+    readonly digest: string;
+    readonly idempotencyKey: string;
+    readonly finishedAtEpochMs: number;
+    readonly awards: readonly { readonly principalId: string; readonly points: number; }[];
+}
+
+export function decodeCourtReceipt(value: unknown): CourtReceipt {
+    const row = requireRecord(value, 'Result receipt');
+    requireExactKeys(row, ['destination', 'digest', 'idempotencyKey', 'finishedAtEpochMs', 'awards'], 'Result receipt');
+    requireEpoch(row.finishedAtEpochMs, 'Match finish');
+    requireString(row.idempotencyKey, 'Native identity');
+    if (!isGuestInvitationVerifier(row.digest) || !Array.isArray(row.awards) || !row.awards.length) {
+        throw new TypeError('Missing native result.');
+    }
+    const awards = row.awards.map((entry) => {
+        const award = requireRecord(entry, 'Evening points');
+        requireExactKeys(award, ['principalId', 'points'], 'Evening points');
+        requireEpoch(award.points, 'Evening points');
+        return { principalId: assertValidRallarRouteId(award.principalId), points: award.points };
+    });
+    if (
+        new Set(awards.map((a) => a.principalId)).size !== awards.length ||
+        awards.some((a) => a.points >= awards.length)
+    ) {
+        throw new TypeError('Invalid match awards.');
+    }
+    return {
+        destination: decodeCourtDestination(row.destination),
+        digest: row.digest,
+        idempotencyKey: row.idempotencyKey,
+        finishedAtEpochMs: row.finishedAtEpochMs,
+        awards
+    };
+}

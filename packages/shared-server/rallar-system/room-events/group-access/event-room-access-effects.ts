@@ -54,10 +54,7 @@ export class EventRoomAccessEffects {
 
     async prepare(input: EventRoomAccessEffects.Input): Promise<readonly GroupMutationComputedWrite[]> {
         const changes = eventRoomChanges(input);
-        return (await Promise.all([...changes].map(async ([groupId, roomChanges]) => {
-            const launch = input.after.destinations?.find(({ destination }) => destination.room.groupId === groupId) ??
-                input.before?.destinations?.find(({ destination }) => destination.room.groupId === groupId);
-            const ref = launch?.destination.room ?? { ...input.lobbyRef, groupId };
+        return (await Promise.all([...changes.values()].map(async ({ ref, roomChanges }) => {
             const reads = await Promise.all(roomChanges.map((change) => this.readChange(input, ref, change)));
             const initial = reads[0]?.read.group;
             const writes: GroupMutationComputedWrite[] = [];

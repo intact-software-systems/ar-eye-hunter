@@ -63,7 +63,7 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         this.presence = new GroupPresenceRepository(repository);
     }
 
-    async readCourtDestinationAccess(group: Group, sessionId: string, now: number) {
+    async readCourtDestinationAccess(group: Group, sessionId: string, now: number, clientId: string) {
         const destination = group.eventRoom?.destination;
         if (!destination || !isSameGroupRef(group, destination.room)) {
             return null;
@@ -71,7 +71,9 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         const stored = await new RoomEventRepository(this.repository).read(destination.lobby);
         if (
             !stored ||
-            !activeCourtLaunch(stored.value, destination)?.grants.some((grant) => grant.sessionId === sessionId)
+            !activeCourtLaunch(stored.value, destination)?.grants.some((grant) =>
+                grant.sessionId === sessionId && grant.clientId === clientId
+            )
         ) {
             return null;
         }

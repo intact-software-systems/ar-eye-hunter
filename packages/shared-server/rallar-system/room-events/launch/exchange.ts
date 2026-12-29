@@ -1,0 +1,110 @@
+import type { CourtGrant, CourtLaunch } from '@shared/api/room-events/court-destination.ts';
+import { playerOffer } from '@shared/api/room-events/room-event-courts.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { CourtDestinationPolicy } from '@shared/api/room-guests/court-destination-policy.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
+import type { RoomEventActor } from '../room-event-command.ts';
+
+interface Exchange {
+    readonly origin: string;
+    readonly digest: string;
+    readonly sessionId: string;
+}
+interface Issue extends Exchange, RoomEventActor {
+    readonly offer: RoomEvent.Offer;
+}
+
+function destinationFor(event: RoomEvent, policy: CourtDestinationPolicy, courtId: string, occurrence: number) {
+    const lobby = event.lobby;
+    const activity = policy.activity;
+    const matchId = computeSha256CanonicalJson({
+        lobby,
+        courtId,
+        occurrence,
+        activity,
+        destination: policy.destination
+    });
+    const room = { ...policy.destination, groupId: 'match-' + matchId };
+    const url = new URL(policy.returnUrl);
+    url.hash = 'returnCourt=' + encodeURIComponent(lobby.groupId);
+    return { lobby, room, courtId, occurrence, activity, matchId, returnUrl: url.href };
+}
+
+function save(event: RoomEvent, launch: CourtLaunch, grant: CourtGrant) {
+    const other = (event.destinations ?? []).filter((d) => d.destination.courtId !== launch.destination.courtId);
+    const grants = [...launch.grants.filter((g) => g.principalId !== grant.principalId), grant];
+    return {
+        ...event,
+        destinations: [...other, { destination: launch.destination, grants }],
+        revision: event.revision + 1
+    };
+}
+
+export function issueLaunch(event: RoomEvent, policy: CourtDestinationPolicy, input: Issue, now: number): RoomEvent {
+    const { offer, principalId, digest, origin } = input;
+    const court = event.courts.find((c) => c.groupId === offer.groupId);
+    if (
+        event.closed || event.closesAt <= now || origin !== new URL(policy.returnUrl).origin ||
+        offer.deadline !== null || !jsonEquals(playerOffer(event, principalId), offer) ||
+        court?.activity !== policy.activity || court.capacity !== policy.capacity
+    ) {
+        throw new TypeError('A current claim for this game is required.');
+    }
+    const destination = destinationFor(event, policy, court.groupId, court.occurrence);
+    const launch = event.destinations?.find((l) => l.destination.courtId === court.groupId) ??
+        { destination, grants: [] };
+    if (
+        !jsonEquals(launch.destination, destination) ||
+        event.destinations?.some((l) => l.grants.some((g) => g.digest === digest))
+    ) {
+        throw new TypeError('Invalid destination or repeated code.');
+    }
+    const sessionId = launch.grants.find((g) => g.principalId === principalId)?.sessionId ?? null;
+    return save(event, launch, {
+        principalId,
+        digest,
+        sessionId,
+        issuerSessionId: input.sessionId,
+        partyId: offer.partyId,
+        offerRevision: offer.offerRevision,
+        expiresAtEpochMs: Math.min(now + 90000, event.closesAt),
+        clientId: 'guest-' + computeSha256CanonicalJson({ match: destination.matchId, principalId })
+    });
+}
+
+export function readGrant(event: RoomEvent, digest: string) {
+    const launch = event.destinations?.find((l) => l.grants.some((g) => g.digest === digest));
+    const grant = launch?.grants.find((g) => g.digest === digest);
+    if (!launch || !grant) {
+        throw new TypeError('Court exchange is unavailable.');
+    }
+    return { launch, grant };
+}
+
+export function redeemLaunch(
+    event: RoomEvent,
+    policy: CourtDestinationPolicy,
+    input: Exchange,
+    now: number
+): RoomEvent {
+    const { launch, grant } = readGrant(event, input.digest);
+    const { destination: d } = launch;
+    const offer = {
+        groupId: d.courtId,
+        occurrence: d.occurrence,
+        partyId: grant.partyId,
+        offerRevision: grant.offerRevision,
+        deadline: null
+    };
+    if (
+        event.closed || event.closesAt <= now || grant.expiresAtEpochMs <= now ||
+        input.origin !== new URL(policy.launchUrl).origin ||
+        !jsonEquals(destinationFor(event, policy, d.courtId, d.occurrence), d) ||
+        !jsonEquals(playerOffer(event, grant.principalId), offer) ||
+        (grant.sessionId !== null && grant.sessionId !== input.sessionId)
+    ) {
+        throw new TypeError('Court exchange is unavailable.');
+    }
+    return grant.sessionId ? event : save(event, launch, { ...grant, sessionId: input.sessionId });
+}
