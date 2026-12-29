@@ -28,7 +28,7 @@ test('pilot a winged boot as my fox and keep its colours offline and on another 
     const original = (await worldFile(page)).world.sketch;
     await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry');
     await picture(page, 'winged-boot');
-    await choose(page, 'Keep for later', 'Bring to life', 'Drive', 'Aqua');
+    await choose(page, 'Save design', 'Bring to life', 'Drive', 'Aqua');
     await picture(page, 'road-boot');
     await choose(page, 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
@@ -133,7 +133,7 @@ test('keep wheels in one edit, undo and redo on a small screen', async ({ page }
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await choose(page, 'Berry');
     await picture(page, 'compact-wheels');
-    await choose(page, 'Keep for later', 'Undo', 'Bring to life', 'Drive');
+    await choose(page, 'Save design', 'Undo', 'Bring to life', 'Drive');
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'false');
     await choose(page, 'Cancel', 'Redo', 'Bring to life', 'Drive');
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
@@ -174,7 +174,7 @@ test('compact flight controls and their help leave the winged drawing clear', as
     await page.getByLabel('Stick size').selectOption('132');
     await page.getByLabel('Action size').selectOption('56');
     await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
-    await choose(page, 'Close', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive', 'Keep for later');
+    await choose(page, 'Close', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Drive', 'Save design');
     await choose(page, 'Bring to life', 'Fly', 'Copy here', 'Take flight');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-flight');
@@ -209,7 +209,7 @@ test('compact boot driving leaves the sole and both wheels visible', async ({ pa
         'Bring to life',
         'Fly',
         'Berry',
-        'Keep for later'
+        'Save design'
     );
     await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Copy here', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

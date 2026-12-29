@@ -76,7 +76,7 @@ test('swim near a landmark and keep the new home explicitly', async ({ page }) =
     await swim.click();
     const directions = page.getByLabel('Waypoint directions');
     await expect(directions).toContainText('Big rock by the shell · Arrived nearby · 7 m', { timeout: 1800 });
-    await expect(page.getByText(/Keep here sets home/)).toBeVisible({ timeout: 1800 });
+    await expect(page.getByText(/Keep here saves this spot as home/)).toBeVisible({ timeout: 1800 });
     await button(page, 'Map').click();
     await button(page, 'Guide me').click();
     await expect(directions).toContainText('· Nearby · Ahead · 7 m');

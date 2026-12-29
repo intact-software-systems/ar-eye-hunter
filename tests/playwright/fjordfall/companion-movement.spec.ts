@@ -65,7 +65,7 @@ test('suggest flight for a winged drawing and allow another choice', async ({ pa
             'Make 3D',
             'Bring to life',
             'Fly',
-            'Keep for later',
+            'Save design',
             'Bring to life',
             'Make a friend'
         ]

@@ -63,7 +63,7 @@ test('keep for later, retry a failed flight and ignore another tap during save',
     await page.goto('/');
     await choose(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D');
     const original = (await worldFile(page)).world;
-    await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry', 'Keep for later');
+    await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry', 'Save design');
     expect((await worldFile(page)).world).toEqual(original);
     await choose(page, 'Close', 'Bring to life');
     const fly = button(page, 'Fly now');

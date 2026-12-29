@@ -49,7 +49,7 @@ test('walk my blinking teapot and recover its wagging handle offline', async ({ 
     await button(page, 'Keep face').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Walk').click();
-    await button(page, 'Keep for later').click();
+    await button(page, 'Save design').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
     await button(page, 'Build tools').click();

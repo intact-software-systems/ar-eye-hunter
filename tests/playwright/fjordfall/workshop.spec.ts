@@ -377,7 +377,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     await button(page, 'Side').click();
     await button(page, 'Done').click();
     await button(page, 'Paint').click();
-    await button(page, 'Practice').click();
+    await button(page, 'Test only').click();
     for (let i = 0; i < 3; i++) {
         await button(page, 'Restart').click();
     }
@@ -393,7 +393,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });
 
-test('return from Practice with the unsaved part selection intact', async ({ page }) => {
+test('return from Test only with the unsaved part selection intact', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
@@ -402,7 +402,7 @@ test('return from Practice with the unsaved part selection intact', async ({ pag
     await page.getByLabel('Select painted columns').click();
     await page.getByLabel('Part name').fill('Rotor');
     await expect(button(page, 'Create part')).toBeEnabled();
-    await button(page, 'Practice').click();
+    await button(page, 'Test only').click();
     await button(page, 'Back').click();
     await expect(button(page, 'Parts')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Part name')).toHaveValue('Rotor');
@@ -527,7 +527,7 @@ test('challenge hints leave all workspace controls clickable', async ({ page }) 
     await expect(button(page, 'Undo')).toBeEnabled();
     for (const [width, height] of [[1440, 900], [960, 700], [820, 1180], [390, 844], [844, 390], [320, 640]]) {
         await page.setViewportSize({ width, height });
-        for (const name of ['Draw', 'Practice', 'Build', 'Undo', 'Help', 'Worlds']) {
+        for (const name of ['Draw', 'Test only', 'Build', 'Undo', 'Help', 'Worlds']) {
             expect(
                 await button(page, name).first().evaluate((node) => {
                     const box = node.getBoundingClientRect();
