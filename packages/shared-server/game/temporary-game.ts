@@ -139,7 +139,8 @@ export class TemporaryGameService<State> {
             const access = await this.dependencies.groups.readCourtDestinationAccess(
                 current.snapshot.group,
                 guest.sessionId,
-                now
+                now,
+                guest.clientId
             );
             const delivered = this.dependencies.now();
             if (!access || delivered >= Math.min(access.deadline, observation.deadline)) {
@@ -181,7 +182,7 @@ export class TemporaryGameService<State> {
             return undefined;
         }
         const access = group.snapshot.group.eventRoom?.destination
-            ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now())
+            ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now(), guest.clientId)
             : undefined;
         if (!access && (!group.snapshot.group.temporaryPlayerRoom || group.snapshot.group.eventRoom)) {
             return undefined;
