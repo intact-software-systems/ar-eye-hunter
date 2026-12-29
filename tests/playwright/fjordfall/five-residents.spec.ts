@@ -77,6 +77,27 @@ test('successive quick starts leave space between homes in the same world', asyn
         await expect(page.getByRole('button', { name: /^Exit Creation/ })).toBeVisible();
     }
     await button(page, 'Edit world').click();
+    await expectSeparateHomes(page);
+});
+
+test('a blocked first preview offers a clear home without a manual correction', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    for (const move of ['Drive', 'Walk', 'Fly', 'Crawl']) {
+        if (move !== 'Drive') {
+            await button(page, 'Draw another').click();
+        }
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers', move, 'Place preview']) {
+            await button(page, action).click();
+        }
+        await expect(button(page, 'Place here')).toBeEnabled();
+        await button(page, 'Place here').click();
+        await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    }
+    await expectSeparateHomes(page);
+});
+
+async function expectSeparateHomes(page: Page) {
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(4);
     for (const [index, home] of world.objects.entries()) {
@@ -84,4 +105,4 @@ test('successive quick starts leave space between homes in the same world', asyn
             expect(Math.hypot(home.x - other.x, home.z - other.z)).toBeGreaterThanOrEqual(5);
         }
     }
-});
+}

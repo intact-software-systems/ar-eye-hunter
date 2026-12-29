@@ -1,5 +1,7 @@
 # The Art of Simplicity · UI and duplicate journey audit
 
+[Landmarks, practice and separate homes](simplicity/landmarks-and-play.md)
+
 [From paper to a place in the world](simplicity/creation-flow.md)
 
 [Product plan](../../../../plans/active/fjordfall-the-art-of-simplicity.md) · [Navigation Atlas](README.md#navigation-atlas) · [Observed transitions](coverage.md) · [Screen inventory](inventory.md) · [Intentions](intent.md)
@@ -41,9 +43,9 @@ Desktop missed the required rock task in Simplicity. Every layout missed the req
 | Finish what I started         | Continue                                 | Returns to the current task. My library lets me choose a different drawing or resident.                                                 |
 | Decide where it will live     | Place preview, then Place here           | The preview can be cancelled. Move here changes the home of an existing creation.                                                       |
 | Visit without relocating      | Visit nearby or Swim nearby              | Visit puts the explorer by the creation. Swim nearby takes a swimmer to water near a landmark. Keep here deliberately changes its home. |
-| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. Try it opens a private practice scene.                             |
+| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. Practice opens a private scene.                                    |
 | Make the car float            | Float → Keep ability, or Switch to Float | Adding kept Drive on desktop. Switching removed Drive on landscape phone. Both players predicted the result correctly.                  |
-| Try an idea without saving it | Try it, then Back                        | Returns to the editor. Discard edits abandons an uncommitted solo resident edit.                                                        |
+| Try an idea without saving it | Practice, then Back                      | Returns to the editor. Discard edits abandons an uncommitted solo resident edit.                                                        |
 
 ## What remains open
 

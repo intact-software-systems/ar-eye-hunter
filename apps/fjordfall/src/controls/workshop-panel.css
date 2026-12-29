@@ -404,7 +404,7 @@
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* The action row shares the bottom edge with the five navigation buttons. */
-    .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - max(244px, 13rem))); }
+    .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - max(260px, 13rem))); }
     .workshop-panel .workshop-actions:has(.choose-destination) {
         width: var(--action-width);
         gap: 2px;
@@ -437,7 +437,8 @@
     .studio.workshop .studio-bar .save[role=status] button { height:auto; align-self:stretch; min-height:max(44px,2.35em); }
     .studio.workshop .studio-bar .save[role=status] button { min-width: min-content; overflow-wrap: normal; line-height: 1; }
     .studio.workshop > header > nav:has(.try-draft) > button { min-width: min-content; padding-inline: 0; font-weight:500; }
-    .studio.workshop > header > nav > .try-draft { flex: 0 0 auto; }
+    .studio.workshop > header > nav > .try-draft { flex: 0 0 auto; flex-direction:column; }
+    .studio.workshop > header > nav:has(.try-draft) > button[aria-pressed] { flex: 0 1 auto; }
     .studio.workshop > header > nav > button[aria-pressed=true]::after { font-size: 12px; }
 }
 @media (orientation:portrait) and (max-width:700px) {
@@ -471,7 +472,9 @@
         flex: 0 0 46px;
         padding-inline: 0;
     }
-    .studio.workshop > header > nav:has(.try-draft) > .create-tab { flex-basis: 60px; }
+    .studio.workshop > header > nav:has(.try-draft) > button.create-tab { flex-basis: 60px; }
+    .studio.workshop > header > nav:has(.try-draft) { width:calc(100% - var(--action-width)); justify-content:space-between; }
+    .studio.workshop > header > nav:has(.try-draft) > .try-draft { flex:0 1 auto; white-space:normal; line-height:1; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 567px) {
     .studio.workshop .studio-bar { gap: 0; }
@@ -480,11 +483,6 @@
     .studio.workshop .camera-trigger > button { font-weight: 500; }
     .studio.workshop .camera-trigger { padding: 0; }
     .workshop-panel .workshop-categories { gap: 1px; }
-    /* Reserve one uninterrupted row so Practice cannot cover the camera shortcut. */
-    .studio.workshop > header > nav:has(.try-draft) {
-        width: calc(100% - var(--action-width));
-        justify-content: space-between;
-    }
     .studio.workshop > header > nav > :is(.try-draft,.help-button) { background: var(--panel); }
 }
 

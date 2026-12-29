@@ -74,8 +74,14 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <ModeTabs studio={studio} />
                 <FieldGuide studio={studio} challengeState={challengeState} />
                 {workshop && (
-                    <button className="try-draft" onClick={tryDraft} title="Try without changing the world">
-                        <FlaskConical aria-hidden="true" />Practice
+                    <button
+                        className="try-draft"
+                        aria-label="Practice"
+                        onClick={tryDraft}
+                        title="Try without changing the world"
+                    >
+                        <FlaskConical aria-hidden="true" />
+                        <span>Prac&shy;tice</span>
                     </button>
                 )}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}

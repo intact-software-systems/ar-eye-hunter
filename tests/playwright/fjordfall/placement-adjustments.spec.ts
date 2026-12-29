@@ -442,3 +442,15 @@ for (const start of ['Fly', 'Launch as…']) {
         }]);
     });
 }
+
+test('walking beneath the cabin pines shows the same name as the placement preview', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await page.keyboard.down('d');
+    await expect(page.getByText('Pine northwest of cabin', { exact: true })).toBeVisible();
+    await page.keyboard.up('d');
+    await picture(page, 'pine-on-foot');
+});

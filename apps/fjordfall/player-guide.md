@@ -382,7 +382,7 @@ In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Fly n
 
 Open **Abilities** and choose an ability to see its settings. Choose **Watch demo** to see the selected ability on your own model. You can pause, replay and close the demo. It runs on a temporary course without your other abilities or advanced rules. It never saves the demonstration.
 
-The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
+The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Practice** button returns when you close settings.
 
 ### Give a drawing a face
 
@@ -580,7 +580,7 @@ Give a boot a fish for a hat, or build a flying boat with a spinning lookout.
 2. Pick **Copy from** to choose a drawing on this device. Try **Top**, **Bottom**, **Left**, **Right** or **Front**. Use **Turn view** to inspect the join. **Full** keeps the original blocks. **Half** and **Quarter** simplify the copy so it can fit in a smaller space.
 3. Use the arrows to move the copy along that side. **Reset** brings it back. Pick **Hinge** for a wing or **Centre** for a wheel. Choose **Test pivot** to try the motion. This pose stays in the preview.
 4. **Attach part** adds the visible blocks as one named part. **Undo** removes that attachment in one step. Repeat **Combine** to add more. **Cancel** discards the preview. When editing a placed base, choose **Save as new** to keep that original too.
-5. Open **Parts → Edit part**, select the new part and try **Flap** or **Spin**. Choose **Try it** or put the invention in a world. The base keeps its abilities.
+5. Open **Parts → Edit part**, select the new part and try **Flap** or **Spin**. Choose **Practice** or put the invention in a world. The base keeps its abilities.
 
 For ready-made gear, choose **Wings** or **Wheels** in Parts.
 Pick a colour and watch the creation move before choosing **Keep Fly**
@@ -906,6 +906,10 @@ shows your creation in the named world with its current movement. Both stay visi
 scroll through tools. Tap the title to rename your creation. Open a category
 when you want to make a change.
 
+To fly from a particular tree, choose **Powers → Fly** and then **Place preview**. Tap the treetop and check the pine’s position relative to the cabin in Archipelago. Choose **Place here → Steer it**. Flying away leaves home in the tree.
+
+To walk your swimmer, choose **Powers → Walk → Switch to Walk**. If it needs a new home, choose **Choose land**, check the preview and select **Move here → Steer it**. Use **Edit → Undo** to restore the swimmer.
+
 | Choose     | Try                                                              |
 | ---------- | ---------------------------------------------------------------- |
 | **Shape**  | Adjust depth, choose a shape, sculpt or edit six views.          |
@@ -924,7 +928,7 @@ Earlier workshop pictures show **Life** where the editor now says **Powers**.
 
 During placement, **Powers** shows the current movement. **Stay** means the creation stays still. Choose **Powers** to change it. **Place here** adds the creation and **Move here** changes its home. **Cancel** discards the preview. If placement is disabled, check the message and move your creation. Open **More tools → Advanced** to edit coordinates. In shared worlds, use **Place in world** and then **Place**.
 
-Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
+Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Practice** lets you try the draft without placing it or changing its home. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
 In solo **Paint**, choose **Wrap** and a colour. Turn the
 trout until you can see its back and

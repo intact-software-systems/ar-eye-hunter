@@ -29,7 +29,7 @@ function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Wa
         return findSpot(world, { pending }, surface);
     }
     // Prefer a clear camera view behind the walker, then just a runway, then any legal bank.
-    for (const [clearAhead, clearBehind] of [[6, 5], [6, 0], [0, 0]]) {
+    for (const [clearAhead, clearBehind] of [[6, 1.5], [6, 0], [0, 0]]) {
         for (const ground of ['Land', 'Road'] as const) {
             const spot = findSpot(world, { pending, clearAhead, clearBehind }, ground);
             if (typeof spot !== 'string') {

@@ -4,6 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { proposePower, type MovementPower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
+import { mapSurface } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { shellBankBounds } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
@@ -379,4 +380,13 @@ it('does not return another resident or rewind an intervening edit', async () =>
     expect(studio.snapshot().pending).toBeUndefined();
     await studio.dispose();
     expect(disk.slot.world.objects).toEqual([{ ...rock, name: 'Peak' }, walker]);
+});
+
+it('suggests a walking start without a canopy between the camera and the trout', async () => {
+    const { studio } = await openEditor({ ...bay, objects: [fish] }, 'Walk');
+    const start = studio.snapshot().pending!;
+    for (let step = 1; step <= 6; step++) {
+        expect(mapSurface(bay, { x: start.x, z: start.z + step })).not.toBe('Leaves');
+    }
+    await studio.dispose();
 });
