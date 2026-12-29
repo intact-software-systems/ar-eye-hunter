@@ -1,7 +1,10 @@
 import { useState } from 'react';
 
+import { HostingOffer } from '@shared-react/room-event/organizer-controls.tsx';
+import { changesHosting, type PendingAction } from '@shared-react/room-event/use-event-actions.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { isCupGame } from '../tournament/cup.ts';
@@ -11,14 +14,13 @@ import { TableAlerts } from './alerts/table-alerts.tsx';
 import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { changesHosting, useCourts, type PendingAction } from './lobby/use-courts.ts';
-import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
-import type { NightGame } from './round.ts';
+import { useCourts } from './lobby/use-courts.ts';
+import { TableOrganizerControls } from './organizer-controls.tsx';
+import { activityNames, type NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
 import { isCourtGame } from './table-layout.ts';
 import { tableRollout } from './table-rollout.ts';
-import { toParticipantCode } from './to-participant-code.ts';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';
@@ -52,7 +54,13 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
     const courtProps = { game, view, event, ...courts.actions };
     return (
         <>
-            <Seating {...courtProps} playing={selection?.watch === false} takeSeat={courts.takeSeat} />
+            <Seating
+                {...courtProps}
+                fallback={activityNames[game]}
+                activityNames={activityNames}
+                playing={selection?.watch === false}
+                takeSeat={courts.takeSeat}
+            />
             {courtOrder(view, selection).map(({ court, index }) => (
                 <Court
                     key={court.groupId + ':' + court.occurrence}
@@ -72,8 +80,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
     const [tournament, setTournament] = useState(false);
-    const { state, actions } = courts;
-    const { view } = state;
+    const { state: { view }, actions } = courts;
     if (!view || view.closed) {
         return (
             <UnavailableLobby
@@ -152,7 +159,7 @@ function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
             {failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending.description}…</p>}
             {retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
-            {view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
+            {view.isOrganizer && <TableOrganizerControls event={event} visit={visit} {...actions} view={view} />}
             <p>
                 Your place stays reserved while you’re away. Return from the library
                 {visit.invitationSecret !== null && ' or reopen your invitation'}.

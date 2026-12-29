@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
+
 import { rallar, type RallarRoomMember } from '@shared-web/browser/rallar.ts';
 import type { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import { useEffect, useState } from 'react';
 
 import { readPairingSecret, readPartyInvitation } from '../../read-invitation.ts';
 import { GameNightShare } from '../../table-invitation.tsx';
@@ -14,11 +16,9 @@ import { forgetRoomVisit, useRoomVisits } from '../game-night-visits.ts';
 import { NearbyHost } from '../nearby/nearby-host.tsx';
 import { NearbySearch } from '../nearby/nearby-search.tsx';
 import { tableRollout } from '../table-rollout.ts';
-import { toParticipantCode } from '../to-participant-code.ts';
 import { PartyEntry } from './party-entry.tsx';
 import { PartyInvitation } from './party-invitation.tsx';
 import { openParty, type PartyRoom } from './party-room.ts';
-import '../lobby.css';
 
 interface GatheringProps {
     readonly action: 'host' | 'find' | 'resume' | 'link';

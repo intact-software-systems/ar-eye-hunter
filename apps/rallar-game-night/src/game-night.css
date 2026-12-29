@@ -1,0 +1,90 @@
+:root {
+    font: 17px/1.5 system-ui, sans-serif;
+    background: #173d37;
+    color: #173d37;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    padding: clamp(1rem, 7vw, 5rem) 1rem;
+    background: repeating-conic-gradient(#ffffff05 0 25%, transparent 0 50%) 50% 0 / 6rem 6rem;
+}
+
+main {
+    max-width: 42rem;
+    margin: auto;
+    background-color: #fff8e8;
+    border-radius: 1.25rem;
+    padding: clamp(1rem, 5vw, 2.6rem);
+    box-shadow: 0 .4rem 0 #102b26;
+    overflow-wrap: anywhere;
+}
+
+main:has(form) { max-width: 29rem; }
+main:has(form)::before {
+    content: '';
+    display: block;
+    height: 3rem;
+    width: 3rem;
+    border-radius: 50%;
+    background: repeating-conic-gradient(#d45631 0 25%, transparent 0 50%) center / 2rem 2rem;
+    margin-bottom: 1rem;
+}
+
+h1, h2 {
+    font-family: Georgia, serif;
+    letter-spacing: -.04em;
+    line-height: 1.15;
+    margin: 0;
+}
+
+h1 { font-size: clamp(2.2rem, 9vw, 3.85rem); }
+p { margin: .6rem 0; }
+a, summary { color: #134e46; font-weight: bold; }
+summary { cursor: pointer; padding: .8rem 0; }
+
+label { display: block; margin: 1.4rem 0 .7rem; font-weight: 600; }
+input, button {
+    font: inherit;
+    border: 1px solid #95a99c;
+    border-radius: .6rem;
+    min-height: 2.75rem;
+    padding: .6rem .85rem;
+    background: #fffefa;
+    color: inherit;
+}
+
+input { display: block; width: 100%; margin-top: .4rem; }
+button { cursor: pointer; font-weight: 600; }
+button.primary { background-color: #174f43; color: white; border-color: #174f43; }
+form button { width: 100%; }
+button:disabled { cursor: wait; opacity: .55; }
+button:enabled:hover { box-shadow: 0 .16rem #c15330; }
+:focus-visible { outline: 3px solid #bb4124; outline-offset: 2px; }
+[role=alert] { color: #983815; }
+fieldset { min-width: 0; margin: 1.5rem 0 0; padding: 1rem 0 0; border: none; border-top: 1px solid #cac6ae; }
+fieldset button { margin: .3rem .4rem .3rem 0; }
+img { display: block; max-width: 100%; height: auto; padding: .6rem; background: white; }
+ul { padding: 0; }
+li, .night-actions, .night-table {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
+li { padding: .35rem 0; }
+li bdi { flex: 1 1 10rem; }
+.night-court, .night-offer {
+    margin-top: 1rem;
+    padding: 1rem;
+    background: #ecebd6;
+    border-radius: .75rem;
+}
+
+.night-offer span { display: block; }
+.night-table { justify-content: space-between; font-weight: 700; }
+.night-actions:not(:empty) { margin-top: .8rem; }
