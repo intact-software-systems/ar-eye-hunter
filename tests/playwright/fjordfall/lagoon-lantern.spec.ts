@@ -94,7 +94,7 @@ test.describe('lagoon on an unreliable connection', () => {
         }
         await request.response();
         await button(page, 'Start drawing').click();
-        await expect(button(page, 'Try the trout')).toBeVisible();
+        await expect(button(page, 'Draw mine')).toBeVisible();
         expect(faults).toEqual([]);
     });
 });

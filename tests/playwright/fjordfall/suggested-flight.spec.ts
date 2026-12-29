@@ -8,14 +8,15 @@ import {
 } from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
-test('fly a copy from Create in five taps with the destination visible', async ({ page, hasTouch }) => {
+test('fly a starter copy from Home in six taps with the destination visible', async ({ page, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     const flight = page.getByRole('button', { name: /Fly copy.*Fjordfall/i });
     for (
         const control of [
             button(page, 'Start drawing'),
-            button(page, 'Try the trout'),
+            button(page, 'Ideas'),
+            button(page, 'Use starter'),
             button(page, 'Make 3D'),
             button(page, 'Powers'),
             flight
@@ -53,7 +54,7 @@ test('fly a copy from Create in five taps with the destination visible', async (
 
 test('a failed suggestion leaves the original and one explicit retry flies once', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const original = (await worldFile(page)).world;
@@ -80,7 +81,7 @@ test('a failed suggestion leaves the original and one explicit retry flies once'
 
 test('the flight suggestion leaves editing and preview controls reachable in landscape', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     for (const [width, height] of [[844, 390], [568, 320], [667, 375], [740, 360], [915, 412], [932, 430]]) {

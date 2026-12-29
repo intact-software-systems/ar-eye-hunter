@@ -145,7 +145,7 @@ test('taper a sailboat from above with two width strokes or four freehand trims'
     await page.setViewportSize({ width: 320, height: 568 });
     await button(page, 'Hide tools').click();
     await views(page, 'after');
-    for (const name of ['Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving']) {
+    for (const name of ['Bring to life', 'Drive', 'Aqua', 'Copy here', 'Start driving']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

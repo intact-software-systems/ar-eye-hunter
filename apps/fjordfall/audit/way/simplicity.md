@@ -10,6 +10,19 @@
 
 **Keep the freeze.** The independent software trials missed required goals. Guided repeats explain what happened and do not replace misses.
 
+## Second pass
+
+[Drawing and placement](simplicity/draw-and-place.md) records the builds, changes and separate follow-ups. Each linked challenge below used 40 fresh software players on a single build. Anything, Anywhere ran first. Simplicity used the revised controls. Neither run measures unaided human performance.
+
+| Challenge                                             | Desktop | Portrait phone | Landscape phone | Tablet |
+| ----------------------------------------------------- | ------- | -------------- | --------------- | ------ |
+| [Anything, Anywhere](simplicity/drawing-challenge.md) | 6/10    | 8/10           | 6/10            | 8/10   |
+| [Simplicity](simplicity/simplicity-challenge.md)      | 8/10    | 9/10           | 9/10            | 7/10   |
+
+The biggest gap was between doing something and doing it in the intended place. All four Simplicity players flew their birds, but three saved the neighbouring pine. Two swimmers lived outside the required rock area. Two players used private practice without playing with the creation in the live world. All four continued a drawing offline. A restart simulated the interruption, without an overnight delay.
+
+## Earlier integrated run
+
 | Challenge                        | Desktop | Portrait phone | Landscape phone | Tablet |
 | -------------------------------- | ------- | -------------- | --------------- | ------ |
 | Simplicity                       | 8/10    | 9/10           | 10/10           | 10/10  |
@@ -26,7 +39,7 @@ Desktop missed the required rock task in Simplicity. Every layout missed the req
 | Finish what I started         | Continue                                 | Returns to the current task. My library lets me choose a different drawing or resident.                                                 |
 | Decide where it will live     | Place preview, then Place here           | The preview can be cancelled. Move here changes the home of an existing creation.                                                       |
 | Visit without relocating      | Visit nearby or Swim nearby              | Visit puts the explorer by the creation. Swim nearby takes a swimmer to water near a landmark. Keep here deliberately changes its home. |
-| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. All four players gave a stationary fish wings in goal 8.           |
+| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. Try it opens a private practice scene.                             |
 | Make the car float            | Float → Keep ability, or Switch to Float | Adding kept Drive on desktop. Switching removed Drive on landscape phone. Both players predicted the result correctly.                  |
 | Try an idea without saving it | Try it, then Back                        | Returns to the editor. Discard edits abandons an uncommitted solo resident edit.                                                        |
 

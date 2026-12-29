@@ -11,6 +11,7 @@ import {
 } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
 import { EDGE_ORDER_ACKNOWLEDGED_SETTLE_MS } from '@shared-web/browser/messages/edge-order/edge-order-sender.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
+import { BrowserNoneKeptLosses } from '@shared-web/browser/messages/none-kept/browser-none-kept-losses.ts';
 import type {
     RallarMessageListener,
     RallarRoomMessageChannelDefinition,
@@ -86,6 +87,8 @@ export class BrowserRallarMessagesController {
     private readonly sender: BrowserRallarMessageSender;
     public readonly subscriptions: BrowserRallarMessageSubscriptions;
     public readonly operations: RallarMessagesOperations;
+    /** Each connect is attached to it, so channels declared before one hear of their lost receivers. */
+    public readonly noneKeptLosses = new BrowserNoneKeptLosses();
     public readonly crdtTransport: RallarCrdtMessageTransport;
 
     public constructor(input: BrowserRallarMessagesController.Input) {
@@ -183,7 +186,8 @@ export class BrowserRallarMessagesController {
             ws,
             recoveryOwners: channelOwners.recoveryOwners,
             topicSubscriptions: channelOwners.topicSubscriptions,
-            edgeOrder: this.subscriptions
+            edgeOrder: this.subscriptions,
+            noneKeptLosses: this.noneKeptLosses
         });
         return {
             rtc,

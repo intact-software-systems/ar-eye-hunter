@@ -102,7 +102,8 @@ test('the named adventure comes before an incidental text match', async ({ page 
 
 test('finish a pending placement before leaving for a practice world and find it again later', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await expect(button(page, 'Preview')).toBeVisible();

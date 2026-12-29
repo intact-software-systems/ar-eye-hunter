@@ -7,7 +7,7 @@ test('polish on a small phone, compare the original and place a smooth copy offl
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
     await context.setOffline(true);
     await page.setViewportSize({ width: 320, height: 568 });
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const paper = (await worldFile(page)).world.sketch;
@@ -38,7 +38,7 @@ test('polish on a small phone, compare the original and place a smooth copy offl
 test('choose a toy from the drawing and compare a one-sided painting without losing the finish', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Polish 3D']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Polish 3D']) {
         await button(page, step).click();
     }
     for (const option of ['Sculpt', 'Plush', 'Blocky']) {

@@ -117,24 +117,7 @@ runs:
           "cd \"\${HOME}/rallar-controller\" && RALLAR_CONTROLLER_ROLE=${ROLE} ./03-smoke-controller.sh"
 
     - name: Confirm the server runs the commit
-      shell: bash
-      env:
-        BUILD_URLS: ${{ inputs.build-urls }}
-        COMMIT: ${{ inputs.commit }}
-      run: |
-        set -euo pipefail
-        confirmed=true
-        for url in ${BUILD_URLS}; do
-          host="$(cut -d/ -f3 <<< "${url}")"
-          for attempt in 1 2 3 4 5; do
-            running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
-            [[ "${running}" != "${COMMIT}" && "${attempt}" -lt 5 ]] || break
-            sleep 3
-          done
-          printf -- '- Running on %s after this run: `%s`\n' "${host}" "${running}" | tee -a "${GITHUB_STEP_SUMMARY}"
-          if [[ "${running}" != "${COMMIT}" ]]; then
-            echo "::error::${host} does not run the requested commit; it answers: ${running}." >&2
-            confirmed=false
-          fi
-        done
-        [[ "${confirmed}" == true ]]
+      uses: ./.github/actions/confirm-running-build
+      with:
+        build-urls: ${{ inputs.build-urls }}
+        commit: ${{ inputs.commit }}

@@ -64,7 +64,7 @@ describe('a buffered track on the browser WS client', () => {
     it('delivers all 65 messages of a 64-message buffered track in order within the default message lifetime', async () => {
         const receiver = await openBufferedTrackReceiver();
         const deliveredSeqs: (number | undefined)[] = [];
-        receiver.service.onInboxMessageDo(TYPE_ID, {
+        receiver.service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 deliveredSeqs.push(message.ordering?.seq);
             }

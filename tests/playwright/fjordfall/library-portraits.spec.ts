@@ -12,7 +12,7 @@ test('an empty library explains how to keep a drawing', async ({ page }) => {
 test('autosaved and named portraits lead the library in Worlds and Home', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -40,7 +40,7 @@ test('autosaved and named portraits lead the library in Worlds and Home', async 
 test('opening a portrait reveals actions and closing it keeps keyboard focus', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();

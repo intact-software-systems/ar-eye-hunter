@@ -92,7 +92,7 @@ test('Alpine Flowers is optional, sized before download and removable offline in
             for (const name of await caches.keys()) {
                 const cache = await caches.open(name);
                 const pack = await cache.match(url);
-                if (pack && !await cache.match('/index.html')) {
+                if (pack && !await cache.match('/')) {
                     return (await pack.arrayBuffer()).byteLength;
                 }
             }

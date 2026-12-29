@@ -9,7 +9,7 @@ async function startTrout(page: Page) {
     await button(page, 'Settings').click();
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
 }

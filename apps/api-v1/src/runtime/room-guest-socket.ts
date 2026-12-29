@@ -54,7 +54,7 @@ export class RoomGuestSocket {
     private readonly now: () => number;
 
     constructor({ guest, readSnapshot, now, serverPeerId }: RoomGuestSocket.Input) {
-        this.controls = new RoomGuestDeliveryControls(serverPeerId, guest.sessionId);
+        this.controls = new RoomGuestDeliveryControls(serverPeerId, guest);
         this.guest = guest;
         this.readSnapshot = readSnapshot;
         this.now = now;

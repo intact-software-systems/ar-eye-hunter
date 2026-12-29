@@ -105,6 +105,35 @@ tournamentBrowserTest(
 );
 
 tournamentBrowserTest(
+    'a playing match runs on to its result after one competitor presses Leave arena',
+    async ({ players }) => {
+        tournamentBrowserTest.skip(
+            process.env.RALLAR_ARENA_FULL_STACK !== '1',
+            'Requires the native game server and SPA.'
+        );
+        tournamentBrowserTest.setTimeout(300000);
+        const [host, guest] = players;
+        const frames = new TournamentFrameObserver(host);
+        await registerTournament(players, 'arena');
+        await startTournamentMatch(host, [host, guest], 'semifinal-1');
+        const roomId = toGroupId(await host.getByLabel('Room link', { exact: true }).inputValue());
+        await guest.bringToFront();
+        const leave = guest.getByRole('button', { name: 'Leave arena', exact: true });
+        if (!await leave.isVisible()) {
+            await openArenaOperations(guest);
+        }
+        await leave.click();
+        await expect(leave).toHaveCount(0);
+
+        const atLeave = await frames.playing(roomId);
+        await expect.poll(async () => (await frames.playing(roomId)).simulatedAtEpochMs)
+            .toBeGreaterThan(atLeave.simulatedAtEpochMs);
+        await expect(host.getByRole('dialog', { name: 'Match results', exact: true })).toBeVisible({ timeout: 75000 });
+        await expect(tournamentMatch(guest, 'semifinal-1')).toContainText('tied', { timeout: 30000 });
+    }
+);
+
+tournamentBrowserTest(
     'a queued native canvas shot progresses while animation frames remain paused',
     async ({ page, players }) => {
         tournamentBrowserTest.skip(

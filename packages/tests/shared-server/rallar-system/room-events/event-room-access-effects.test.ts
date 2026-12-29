@@ -2,10 +2,14 @@ import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/ha
 import { toEventCourtGuestCredential, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
+import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import { TOURNAMENT_ATTEMPTS_NAMESPACE } from '@shared-server/rallar-system/tournaments/tournament-result-repository.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
+import type { TournamentMatchBinding } from '@shared/api/tournaments/tournament-types.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { expect, it } from 'vitest';
 import {
     commitMutation,
@@ -190,6 +194,63 @@ it('creates private courts, admits only the claimed same-identity seat and revok
         await f.storage.close();
     }
 });
+
+it('makes the room of a tournament match the lobby of an event only once the match is over', async () => {
+    const f = await createRetentionDatabaseFixture();
+    try {
+        await seedRetentionRoom(f);
+        const { computed } = await prepareMutation(
+            f,
+            mutationDescriptor({
+                operation: 'updateGroup',
+                scope: RETENTION_REF,
+                groupId: RETENTION_REF.groupId,
+                request: { requestId: 'two-seats', maxMembers: 2, actorPrincipalId: 'owner' }
+            })
+        );
+        await commitMutation(f, requireMutationWrite(computed));
+        const command = {
+            action: 'create',
+            courts: [{ groupId: 'court-a', capacity: 1 }],
+            emptyReturnWindowMs: 12_345,
+            closesAt: f.nowEpochMs + 30_000
+        } as const;
+        const attach = async () =>
+            await commitEventChange(f, {
+                before: null,
+                after: createRoomEvent({ command, lobby: RETENTION_REF, organizerId: 'owner', nowEpochMs: f.nowEpochMs }),
+                command
+            });
+
+        await seedTournamentAttempt(f, 'playing');
+        await expect(attach()).rejects.toThrow('Event creation requires an available organizer-owned lobby.');
+        await seedTournamentAttempt(f, 'cancelled');
+        await attach();
+        expect((await f.repository.readSnapshot(RETENTION_REF))?.group.eventRoom).toBeDefined();
+    }
+    finally {
+        await f.storage.close();
+    }
+});
+
+async function seedTournamentAttempt(fixture: RetentionDatabaseFixture, status: 'playing' | 'cancelled'): Promise<void> {
+    const { applicationId, workspaceId } = RETENTION_REF;
+    const binding: TournamentMatchBinding = {
+        tournamentRef: { applicationId, workspaceId, tournamentId: 'cup' },
+        slot: 'final',
+        attemptId: 'attempt',
+        roomRef: RETENTION_REF,
+        gameId: 'game',
+        rulesId: 'rules',
+        principalIds: ['owner', 'opponent']
+    };
+    await fixture.runtime.upsert({
+        namespace: TOURNAMENT_ATTEMPTS_NAMESPACE,
+        key: groupStateGroupStorageKey(RETENTION_REF),
+        value: JSON.stringify({ binding, status, startedAtEpochMs: fixture.nowEpochMs }),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    });
+}
 
 /** The room and the principal of each row that tells a player to read their access again, in the order written. */
 async function readAccessNotices(fixture: RetentionDatabaseFixture): Promise<readonly string[]> {

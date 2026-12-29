@@ -356,7 +356,6 @@ describe('native observation handoff cleanup', () => {
             signalingDiagnostics: capture.diagnostics,
             readServerExpiryEpochMs: () => Date.now(),
             firstConnectionGeneration: Date.now(),
-            writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
         onTestFinished(() => service.disposeNativeObservations());
@@ -418,7 +417,6 @@ describe('the inbound stores a connect hands its two carriers', () => {
             faultPort: createPassThroughTransportFaultPort(),
             readServerExpiryEpochMs: () => Date.now(),
             firstConnectionGeneration: Date.now(),
-            writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
         const middleware = createDefaultApiMiddlewareTestDouble({
@@ -470,6 +468,26 @@ describe('the inbound stores a connect hands its two carriers', () => {
     });
 });
 
+describe('what the RTC receiver decides about a value', () => {
+    it('is told to the connect\'s WS client, whose one reporter judges both carriers', async () => {
+        const { connected, rxStreamerInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webSocketQueueBox } = connected.middleware;
+        const recorded: Parameters<typeof webSocketQueueBox.recordDataAdmission>[] = [];
+        vi.spyOn(webSocketQueueBox, 'recordDataAdmission').mockImplementation((...told) => {
+            recorded.push(told);
+        });
+        const value: ALMessage = {
+            id: { v: 4, msgId: 'value-1', ts: 1, senderId: 'peer', traceId: 'trace-rtc-value' },
+            route: { topicId: 'room.live', resourceId: 'avatar', contextId: 'room' },
+            payload: { typeId: 'pose', contentType: 'application/json', resource: '{}' }
+        };
+
+        rxStreamerInput.onDataAdmission?.(value, { kind: 'not-admitted', reason: 'expired' });
+
+        expect(recorded).toEqual([[value, { kind: 'not-admitted', reason: 'expired' }]]);
+    });
+});
+
 describe('the connection generation a room send waits for', () => {
     it('is the one the connect\'s room presence reads, so a restored presence releases the send', async () => {
         const { connected, queueBoxInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
@@ -482,19 +500,12 @@ describe('browser RTC layout adoption composition', () => {
     it('applies an offer the browser held for its layout as soon as the connect adopts that layout', async () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
-        const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
         const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
-        const options: BrowserConnectOptions = {
-            ...OPTIONS,
-            scope: group.group,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
-        };
+        const options: BrowserConnectOptions = { ...OPTIONS, scope: group.group };
 
         const { connected } = await connectWithCarrierDoubles(options, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
-        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer'));
-        // The sixth refusal leaves the offer's next retry a second out.
-        await vi.waitFor(() => expect(readRetriedOfferCount(inboundEvents)).toBe(6), { timeout: 5_000 });
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer', 'held-offer'));
         expect(nativeRuntime.createdConnections).toEqual([]);
 
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
@@ -507,7 +518,24 @@ describe('browser RTC layout adoption composition', () => {
             () => expect(nativeRuntime.createdConnections[0]?.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'held-offer-sdp' }]),
             { timeout: 400 }
         );
-        expect(readRetriedOfferCount(inboundEvents)).toBe(6);
+    });
+
+    it('applies an offer of a peer it already has as soon as the connect adopts a layout that names the peer again', async () => {
+        const page = await connectWithNeighbours(['startup-peer']);
+        const { webSocketQueueBox, webRtcConnectionService } = page.connected.middleware;
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer', 'first-offer'));
+        await vi.advanceTimersByTimeAsync(0);
+        await page.adoptLayout([]);
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer', 'second-offer', 2));
+        await vi.advanceTimersByTimeAsync(0);
+        const readAppliedOfferSdp = () => webRtcConnectionService.readPeer('startup-peer')?.connection.status.pc?.remoteDescription?.sdp;
+        expect(readAppliedOfferSdp()).toBe('first-offer-sdp');
+
+        await page.adoptLayout(['startup-peer']);
+        // No timer runs: the holds are looked at again on their own only after a second.
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(readAppliedOfferSdp()).toBe('second-offer-sdp');
     });
 });
 
@@ -965,7 +993,7 @@ describe('the checkpoint stores a connect hands its carriers', () => {
     });
 });
 
-function toHeldOfferEnvelope(senderId: string): ALMessage {
+function toHeldOfferEnvelope(senderId: string, offerId: string, connectionGeneration = 1): ALMessage {
     const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId,
@@ -980,16 +1008,12 @@ function toHeldOfferEnvelope(senderId: string): ALMessage {
             sessionId: senderId,
             token: 'test-token',
             signalType: 'Offer',
-            offerId: 'offer-1',
-            connectionGeneration: 1,
-            payload: { description: { type: 'offer', sdp: 'held-offer-sdp' }, candidate: null }
+            offerId,
+            connectionGeneration,
+            payload: { description: { type: 'offer', sdp: `${offerId}-sdp` }, candidate: null }
         }
     });
-    return { ...message, id: { ...message.id, msgId: 'held-offer' } };
-}
-
-function readRetriedOfferCount(events: readonly ALInboundRuntimeDiagnosticsEvent[]): number {
-    return events.filter((event) => event.kind === 'consumer-invocation' && event.msgId === 'held-offer' && event.outcome === 'retry').length;
+    return { ...message, id: { ...message.id, msgId: offerId } };
 }
 
 function createConnectionService(): WebRtcConnectionService {
@@ -1009,7 +1033,6 @@ function createConnectionService(): WebRtcConnectionService {
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
 }
@@ -1028,8 +1051,8 @@ describe('the room a connect\'s RTC signals name', () => {
         await enterRoom(webRtcGroupManager, { ...ownRoom, workspaceId: 'other', groupId: 'other-room' }, ['room-peer', 'other-peer']);
         await enterRoom(webRtcGroupManager, ownRoom, ['room-peer']);
 
-        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('room-peer'));
-        const otherOffer = toHeldOfferEnvelope('other-peer');
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('room-peer', 'held-offer'));
+        const otherOffer = toHeldOfferEnvelope('other-peer', 'held-offer');
         await webSocketQueueBox.acceptIncomingMessage({ ...otherOffer, id: { ...otherOffer.id, msgId: 'other-offer' } });
 
         const readSentTargets = () => sent.mock.calls.map(([message]) => message.targets);
@@ -1306,6 +1329,7 @@ interface ConnectedOverCarrierDoubles {
     /** What the connect built its RTC overlay from. */
     readonly overlayInput: rtcEngine.InitialiseRtcOverlayMulticastManagerInput;
     readonly queueBoxInput: websocketFactory.CreateBrowserWebSocketQueueBox.Input;
+    readonly rxStreamerInput: rtcEngine.InitialiseRtcRxStreamerInput;
 }
 
 /** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
@@ -1315,6 +1339,8 @@ interface ConnectedWithNeighbours {
     readonly reportedPeerIds: readonly string[];
     /** The first native channel of the lane that the page judges a link by. */
     lane(peerId: string): SimulatedNativeRtcDataChannel;
+    /** The page adopts an accepted layout of its room that names these neighbours. */
+    adoptLayout(neighbourPeerIds: readonly string[]): Promise<void>;
 }
 
 /** A connected page, on fake time, that has dialled these neighbours of its layout; none of their lanes is open yet. */
@@ -1337,7 +1363,8 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
         return 'sent';
     });
     groupStateSnapshotsRepository.setGroupStateSnapshot(room);
-    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
+    let layoutVersion = 1;
+    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, layoutVersion, peerIds));
     await webRtcGroupManager.acceptGroupUpdate(room);
     return {
         connected,
@@ -1345,6 +1372,14 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
         lane: (peerId) => {
             const connection = webRtcConnectionService.readPeer(peerId)!.connection.status.pc;
             return nativeRuntime.createdConnections.find((native) => native === connection)!.channels[0]!;
+        },
+        adoptLayout: async (neighbourPeerIds) => {
+            layoutVersion += 1;
+            overlaysRepository.setAcceptedOverlayById(
+                toScopedOverlayId(room.group),
+                createAcceptedOverlayFixture(room, layoutVersion, neighbourPeerIds)
+            );
+            await webRtcGroupManager.notifyOverlayTopologyChanged();
         }
     };
 }
@@ -1393,7 +1428,7 @@ async function connectWithCarrierDoubles(
     });
     const overlay = vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager')
         .mockReturnValue(doubles.webRtcOverlayMulticastManager);
-    vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
+    const rxStreamer = vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockReturnValue(doubles.rtcRxStreamer);
     vi.spyOn(browserStateCacheLifecycle, 'initialise').mockImplementation(() => {});
     vi.spyOn(browserStateCacheLifecycle, 'hydrate').mockResolvedValue();
     vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockResolvedValue({ clients: [], groups: [] });
@@ -1401,5 +1436,10 @@ async function connectWithCarrierDoubles(
 
     const connected = await initialiseMiddleware(SESSION, 'rtc', options);
     onTestFinished(() => connected.serverClock.close());
-    return { connected, overlayInput: overlay.mock.calls[0][0], queueBoxInput: queueBoxFactory.mock.calls[0][0] };
+    return {
+        connected,
+        overlayInput: overlay.mock.calls[0][0],
+        queueBoxInput: queueBoxFactory.mock.calls[0][0],
+        rxStreamerInput: rxStreamer.mock.calls[0][0]
+    };
 }

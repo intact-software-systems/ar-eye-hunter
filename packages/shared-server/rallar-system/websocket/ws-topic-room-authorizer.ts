@@ -35,6 +35,7 @@ import type {
     RallarServerWsRoomAuthorizer,
     RallarServerWsTopicAccess
 } from './router/rallar-server-ws-router-contracts.ts';
+import { shareRoomJudgement, type RoomJudgementSources } from './share-room-judgement.ts';
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -68,7 +69,7 @@ export function createGroupRoomWsAuthorizer(
     dependencies: GroupRoomWsAuthorizerDependencies
 ): RallarServerWsRoomAuthorizer {
     const keys = new VerificationKeyCache();
-    return (input) => authorizeGroupRoomMessage(dependencies, keys, input);
+    return (input) => authorizeGroupRoomMessage(shareRoomJudgement(dependencies, input.sharedRoom), keys, input);
 }
 
 export interface ComputeServerRoomPublicationAudienceInput extends RallarServerWsPublishAudienceInputDto {
@@ -100,7 +101,7 @@ export function computeServerRoomPublicationAudience(
 }
 
 async function authorizeGroupRoomMessage(
-    dependencies: GroupRoomWsAuthorizerDependencies,
+    dependencies: RoomJudgementSources,
     keys: VerificationKeyCache,
     input: RallarServerWsRoomAuthorizationInput
 ): Promise<RallarServerWsRoomAuthorizationDecision> {
@@ -142,7 +143,13 @@ async function authorizeGroupRoomMessage(
             };
         }
     }
-    return toRoomAuthorizationDecision({ input, targets, authority, nowEpochMs: dependencies.nowEpochMs() });
+    return toRoomAuthorizationDecision({
+        input,
+        targets,
+        authority,
+        nowEpochMs: dependencies.nowEpochMs(),
+        computeAudience: dependencies.computeAudience
+    });
 }
 
 async function readRoomPolicyDenial(
@@ -191,11 +198,12 @@ interface ToRoomAuthorizationDecisionInput {
     readonly targets: ALTargets;
     readonly authority: GroupPublicationAuthority;
     readonly nowEpochMs: number;
+    readonly computeAudience: RoomJudgementSources['computeAudience'];
 }
 
 /** The sender passed the room's policy, as a live session or as a resend's member; its topic's admission decides the rest. */
 function toRoomAuthorizationDecision(
-    { input, targets, authority, nowEpochMs }: ToRoomAuthorizationDecisionInput
+    { input, targets, authority, nowEpochMs, computeAudience }: ToRoomAuthorizationDecisionInput
 ): RallarServerWsRoomAuthorizationDecision {
     const { snapshot } = authority;
     const sender = resolveRoomMessagePublisher(input, snapshot);
@@ -208,7 +216,7 @@ function toRoomAuthorizationDecision(
         publisher: { kind: 'session', sessionId: sender.sessionId, principalId: sender.principalId },
         message: { ...input.message, targets },
         nowEpochMs
-    });
+    }, computeAudience);
     if (admission.left) {
         return {
             authorized: false,
