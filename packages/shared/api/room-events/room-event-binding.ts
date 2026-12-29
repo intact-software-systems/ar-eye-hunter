@@ -5,9 +5,11 @@ import {
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
+import { decodeCourtDestination, type CourtDestination } from './court-destination.ts';
 
 /** A room owned by the event lifecycle. Its organizer may enter a court as a player only while assigned. */
 export interface RoomEventBinding {
+    readonly destination?: CourtDestination;
     readonly guestHosted?: true;
     readonly opposing?: true;
     readonly lobbyGroupId: string;
@@ -25,7 +27,7 @@ export function validatedRoomEventFields(group: object): readonly string[] {
     requireExactOptionalKeys({
         value,
         required: ['lobbyGroupId', 'organizerPlaying', 'emptyReturnWindowMs'],
-        optional: flags,
+        optional: [...flags, 'destination'],
         label: 'Event room binding'
     });
     if (
@@ -33,6 +35,17 @@ export function validatedRoomEventFields(group: object): readonly string[] {
         (value.opposing && (!value.guestHosted || 'guestInvitation' in group))
     ) {
         throw new TypeError('Invalid event room fields.');
+    }
+    if (value.destination !== undefined) {
+        const { lobby, room } = decodeCourtDestination(value.destination);
+        if (
+            !isApiJsonObject(group) || !value.guestHosted || value.organizerPlaying ||
+            lobby.groupId !== value.lobbyGroupId ||
+            group.applicationId !== room.applicationId || group.workspaceId !== room.workspaceId ||
+            group.groupId !== room.groupId
+        ) {
+            throw new TypeError('Invalid destination binding.');
+        }
     }
     requireString(value.lobbyGroupId, 'Event lobby');
     requirePositiveInteger(value.emptyReturnWindowMs, 'Empty return window');
