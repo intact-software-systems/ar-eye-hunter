@@ -7,10 +7,11 @@ import {
     useState
 } from 'react';
 
+import { currentMovements } from '../../abilities/movement-power.ts';
 import { AdvancedTools, TrayVisible } from '../../controls/settings/advanced-tools.tsx';
 import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext, placementLabel } from '../../drawing/guide/challenge-hints.tsx';
-import { heightAboveTreetop } from '../../play/exploration-map.ts';
+import { heightAboveTreetop, mapSurface } from '../../play/exploration-map.ts';
 import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
 import { cabinPineAt } from '../../terrain/archipelago-shore.ts';
 import type { WorldObject } from '../fjord-world.ts';
@@ -59,17 +60,18 @@ function SavingHint() {
     return waiting ? <small role="status">Draw another when saved.</small> : null;
 }
 
-function TreetopMove({ studio, item }: PlacementProps) {
+function TreetopHeight({ studio, item }: PlacementProps) {
     const open = useContext(TrayVisible);
-    const { world, companions } = studio.snapshot();
-    if (studio.room || world.game || companions?.length) {
+    const { world, companions, placement } = studio.snapshot();
+    if (studio.room || world.game || companions?.length || (placement !== 'move' && placement !== 'new')) {
         return null;
     }
-    const height = heightAboveTreetop(world, item);
-    const pine = cabinPineAt(world.terrain, item);
-    if (height === undefined || height < 0) {
+    const still = placement === 'new' && currentMovements(item).includes('Stay');
+    const height = still && mapSurface(world, item) === 'Leaves' ? item.height : heightAboveTreetop(world, item);
+    if (height === undefined || height < 0 || (placement === 'new' && height === 0)) {
         return null;
     }
+    const pine = !still && cabinPineAt(world.terrain, item);
     return (
         <small role="status" className="moving-space">
             {pine && pine + ' · '}
@@ -105,7 +107,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
         <div className="placement-actions">
             {saving && placement === 'new' && !world.game && !studio.room && <SavingHint />}
             {issue && <Recovery studio={studio} item={item} spots={spots} invalid={issue} />}
-            {!issue && !aligned && placement === 'move' && <TreetopMove studio={studio} item={item} />}
+            {!issue && !aligned && <TreetopHeight studio={studio} item={item} />}
             {!issue && sweep && (
                 <small role="status" className="moving-space">
                     {sweep.obstacle
@@ -131,7 +133,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     );
 }
 
-function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObject; }) {
+function PlacementAdjustments({ studio, item }: PlacementProps) {
     const { companions } = studio.snapshot();
     const saving = studio.savingPlacement;
     const scale = item.scale ?? 1;
@@ -168,7 +170,7 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
     );
 }
 
-function Position({ studio, item }: { studio: Studio; item: WorldObject; }) {
+function Position({ studio, item }: PlacementProps) {
     return (
         <>
             <strong>Fine adjustments</strong>
@@ -195,7 +197,7 @@ function Position({ studio, item }: { studio: Studio; item: WorldObject; }) {
     );
 }
 
-function Height({ studio, item }: { studio: Studio; item: WorldObject; }) {
+function Height({ studio, item }: PlacementProps) {
     const minimum = canLower(item) ? -32 : 0;
     return (
         <>

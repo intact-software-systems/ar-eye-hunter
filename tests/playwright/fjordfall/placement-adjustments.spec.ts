@@ -171,6 +171,55 @@ test('a still creation on or above a treetop suggests flight without choosing it
     expect((await worldFile(page)).world.objects).toMatchObject([{ x: 5.5, z: 8.5, abilities: { enabled: ['Fly'] } }]);
 });
 
+async function tapPine(page: Page, hasTouch: boolean) {
+    // Top face of the pine ahead of the starting point in the 390 × 844 view.
+    if (hasTouch) {
+        await page.touchscreen.tap(290, 334);
+    }
+    else {
+        await page.mouse.click(290, 334);
+    }
+}
+
+test('a tree tap after Air keeps the height visible through Fly until the player lowers it', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    await previewStarterPlacement(page);
+    await button(page, 'Air').click();
+    await tapPine(page, hasTouch);
+    await picture(page, 'above-pine');
+    const hover = page.getByText(/4\sm above treetop/);
+    const route = 'More tools → Advanced → Height 0 m';
+    await expect.soft(hover).toContainText(route, { timeout: 2000 });
+    await expect.soft(hover).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await button(page, 'Powers').click();
+    await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await picture(page, 'fly-above-pine');
+    await expect.soft(hover).toContainText(route, { timeout: 2000 });
+    await checkCompactPerch(hover, 'fly-above-pine');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await picture(page, 'fly-above-pine-wide');
+    await expect(hover).toBeInViewport({ ratio: .98 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await placementPrecision(page);
+    const height = page.getByLabel('Height (m)', { exact: true });
+    await expect(height).toHaveValue('4');
+    await expect.soft(hover).toContainText('Advanced → Height 0 m', { timeout: 2000 });
+    await expect.soft(hover).not.toContainText('More tools');
+    await height.fill('0');
+    await button(page, 'Hide tools').click();
+    await expect(hover).toHaveCount(0);
+    await expect(page.getByText(/Treetop .*Place here.*Steer it/)).toBeVisible();
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const [{ height: savedHeight = 0, abilities }] = (await worldFile(page)).world.objects;
+    expect(savedHeight).toBe(0);
+    expect(abilities?.enabled).toContain('Fly');
+});
+
 test('lower a hovering flyer onto a treetop before Move here', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/');
@@ -249,13 +298,7 @@ test('choose a treetop home instead of launching a copy in clear air', async ({ 
         await button(page, action).click();
     }
     await picture(page, 'perch');
-    // Top face of the pine ahead of the starting point in this fixed portrait view.
-    if (hasTouch) {
-        await page.touchscreen.tap(290, 334);
-    }
-    else {
-        await page.mouse.click(290, 334);
-    }
+    await tapPine(page, hasTouch);
     await picture(page, 'tapped');
     await expect.soft(page.getByText(/Treetop .*Place here.*Steer it/)).toBeInViewport({ ratio: .98, timeout: 1000 });
     await button(page, 'Place here').click();
