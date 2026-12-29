@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { readTemporaryGameReturn } from '@shared-react/temporary-game/temporary-game-link.ts';
-import { GameSession, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
+import {
+    GameSession,
+    readSavedRoom,
+    useTemporaryGameNavigation,
+    type TemporaryGamePlay
+} from '@shared-react/temporary-game/temporary-game.tsx';
 import { readCourtLaunch } from '@shared-web/browser/rooms/events/court-launch.ts';
 import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -20,16 +24,7 @@ interface CourtView {
 }
 
 export function CheckersCourt() {
-    const [entry, setEntry] = useState(readEntry);
-    useEffect(() => {
-        const leave = (event: PageTransitionEvent) => {
-            if (event.persisted) {
-                setEntry(undefined);
-            }
-        };
-        window.addEventListener('pagehide', leave);
-        return () => window.removeEventListener('pagehide', leave);
-    }, []);
+    const { entry } = useTemporaryGameNavigation(readEntry);
     if (!entry) {
         return (
             <main className="page">
@@ -105,13 +100,7 @@ function readEntry(): TemporaryGameEntry | undefined {
         if (launch) {
             return { ...launch, kind: 'court' };
         }
-        const navigation = performance.getEntriesByType('navigation')[0];
-        const roomRef = readTemporaryGameReturn(
-            location,
-            scope,
-            !!navigation && 'type' in navigation && navigation.type === 'back_forward'
-        );
-        return roomRef ? { kind: 'return', roomRef } : undefined;
+        return readSavedRoom(scope);
     }
     catch {
         return undefined;
