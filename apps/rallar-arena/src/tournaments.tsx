@@ -8,6 +8,8 @@ import type { TournamentCatalogEntry } from '@shared/api/tournaments/tournament-
 import { ARENA_TOURNAMENT_SCOPE } from '../../../packages/ar-eye-hunter/arena-tournament-stream.ts';
 import { toRelicRoomGroupRef } from '../../../packages/relic-hunters/src/protocol.ts';
 
+import { PartyOffers } from './party-offers.tsx';
+
 const { applicationId, workspaceId } = toRelicRoomGroupRef('scope');
 const relicScope = { applicationId, workspaceId };
 const start = { connect: true, refreshRooms: false, refreshPeople: false };
@@ -56,6 +58,10 @@ export default function Tournaments(source: TournamentSource) {
             )}
             {state.paused && <p role="status">Return online to check the bracket.</p>}
             {state.error && <p role="alert">Can’t verify the published tournaments.</p>}
+            {import.meta.env.VITE_TEST_PARTY_OFFERS === 'true' && source.mode === 'local' &&
+                source.gameKey === 'relic-hunters-v1' && state.status !== 'signed-out' &&
+                ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+                <PartyOffers scope={relicScope} />}
             {ready &&
                 state.entries.map((entry) => {
                     const href = toTournamentLink(destination, entry.ref);
