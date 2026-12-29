@@ -41,15 +41,21 @@ it('requires explicit, exact acceptance and the registered origins for both ends
 });
 
 it('keeps a full-court launch private until every offer is claimed and rechecks on redemption', () => {
-    const full = { ...policy, requireFullCourt: true };
+    const full = { ...policy, requireFullCourt: true } as const;
+    const projection = { nowEpochMs: 2, courtDestinations: [full] };
     const seats = [seat, ...['a', 'b', 'c'].map((principalId) => ({ ...seat, principalId, partyId: principalId }))];
-    const complete = { ...event, courts: [{ ...event.courts[0], seats }] };
-    const pending = { ...complete, courts: [{ ...complete.courts[0], seats: [...seats.slice(0, 3), { ...seats[3], deadline: 55 }] }] };
+    const complete = { ...event, courts: [{ ...event.courts[0]!, seats }] };
+    const pending = { ...complete, courts: [{ ...complete.courts[0]!, seats: [...seats.slice(0, 3), { ...seats[3]!, deadline: 55 }] }] };
     for (const waiting of [event, pending]) {
-        expect(projectRoomEvent(waiting, 'host', 2).courts[0].allClaimed).toBeUndefined();
+        expect(projectRoomEvent(waiting, 'host', projection).courts[0]?.allClaimed).toBeUndefined();
         expect(() => issueLaunch({ event: waiting, policy: full, input, now: 2 })).toThrow();
     }
-    expect(projectRoomEvent(complete, 'host', 2).courts[0].allClaimed).toBe(true);
+    expect(projectRoomEvent(complete, 'host', 2).courts[0]).not.toHaveProperty('allClaimed');
+    for (const destination of [policy, { ...full, activity: 'other' }, { ...full, capacity: 3 }]) {
+        const view = projectRoomEvent(complete, 'host', { nowEpochMs: 2, courtDestinations: [destination] });
+        expect(view.courts[0]).not.toHaveProperty('allClaimed');
+    }
+    expect(projectRoomEvent(complete, 'host', projection).courts[0]?.allClaimed).toBe(true);
     const launched = issueLaunch({ event: complete, policy: full, input, now: 2 });
     const redemption = { origin: 'https://cards.test', digest: input.digest, sessionId: 'cards-session' };
     expect(() => redeemLaunch({ event: { ...launched, courts: pending.courts }, policy: full, input: redemption, now: 3 })).toThrow();

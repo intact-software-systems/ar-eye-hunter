@@ -31,6 +31,7 @@ import {
     type EventMatchDependencies,
     type MatchedEvent
 } from './invitations/matched-event.ts';
+import { CourtExchange, type CourtDeployments } from './launch/court-exchange.ts';
 import { nextEventForPlayer, observeRecovery } from './organizer-recovery/compute-organizer-recovery-change.ts';
 import { readOrganizerRoster, readPrivateEvent } from './read-private-event.ts';
 import { readRoomEventLifetime } from './read-room-event-lifetime.ts';
@@ -83,7 +84,6 @@ export namespace TemporaryEventService {
     }
 }
 
-import { CourtExchange, type CourtDeployments } from './launch/court-exchange.ts';
 export interface EventTransition {
     readonly validBeforeEpochMs?: number;
     readonly match?: MatchedEvent | null;
@@ -211,7 +211,9 @@ export class TemporaryEventService {
     }
 
     async read(lobby: GroupRef, actor: RoomEventActor): Promise<RoomEvent.View | null> {
+        const policy = this.dependencies.courtDeployments?.policies[lobby.applicationId];
         return await readPrivateEvent({
+            courtDestinations: policy?.workspaceId === lobby.workspaceId ? policy.courtDestinations ?? [] : [],
             lobby,
             actor,
             repository: this.repository,
