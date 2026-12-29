@@ -36,8 +36,8 @@
     grid-auto-columns: minmax(0, 1fr);
 }
 .workshop-tools .shape-choices > button { gap: 2px; }
-.workshop-tools .shape-choices svg { width: 16px; flex: none; }
-.workshop-tools .shape-choices [aria-expanded=true] svg { transform: rotate(180deg); }
+.workshop-tools .shape-choices > button svg { width: 16px; flex: none; }
+.workshop-tools .shape-choices > button[aria-expanded=true] svg { transform: rotate(180deg); }
 
 /* Larger type can wrap the category strip to a second line. */
 @media (orientation: portrait) and (max-height: 700px) {
@@ -51,5 +51,5 @@
         letter-spacing: -.02em;
         line-height: 1;
     }
-    .workshop-tools .shape-choices svg { flex-shrink: 1; }
+    .workshop-tools .shape-choices > button svg { flex-shrink: 1; }
 }
