@@ -19,7 +19,7 @@ import {
     type PlainJsonValue
 } from '../../repository/compare-plain-json.ts';
 import { assertStoredOpposingCourts } from './opposing-courts.ts';
-import { assertCourtCapacity } from './room-event-courts.ts';
+import { assertCourtCapacity, assertStoredCourtActivities, decodeCourtActivity } from './court-setup.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import {
     requireEpoch,
@@ -81,10 +81,10 @@ export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
 }
 
 function courtSetup(court: PlainJsonRecord): RoomEvent.CourtSetup {
-    requireExactKeys(court, ['groupId','capacity'], 'Court settings');
+    requireExactOptionalKeys({ value: court, required: ['groupId','capacity'], optional: ['activity'], label: 'Court settings' });
     const capacity = court.capacity;
     assertCourtCapacity(capacity);
-    return { groupId: assertValidRallarRouteId(court.groupId), capacity };
+    return { groupId: assertValidRallarRouteId(court.groupId), capacity, ...decodeCourtActivity(court.activity) };
 }
 
 export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
@@ -94,7 +94,11 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
         case 'create': {
             requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
             requireEpoch(c.closesAt, 'Closing time');
-            return { action: c.action, courts: decodeEventCourts(c.courts), closesAt: c.closesAt,
+            const courts = decodeEventCourts(c.courts);
+            if (courts.some(court => court.activity)) {
+                throw new TypeError('Court activities require configured guest creation.');
+            }
+            return { action: c.action, courts, closesAt: c.closesAt,
                 ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
                 ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
                 ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
@@ -120,15 +124,15 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
             requireExactKeys(c, ['action', 'offerId'], 'Respond to handover');
             return { action: c.action, offerId: assertValidRallarRouteId(c.offerId) };
         case 'propose':
-            requireExactKeys(c, ['action','partyId','players'], 'Event party proposal');
-            return { action: c.action, partyId: assertValidRallarRouteId(c.partyId), players: ids(c.players) };
+            requireExactOptionalKeys({ value: c, required: ['action','partyId','players'], optional: ['activity'], label: 'Event party proposal' });
+            return { action: c.action, partyId: assertValidRallarRouteId(c.partyId), players: ids(c.players), ...decodeCourtActivity(c.activity) };
         case 'accept':
             requireExactKeys(c, ['action','partyId','proposalRevision'], 'Accept party');
             return { action: c.action, partyId: assertValidRallarRouteId(c.partyId), proposalRevision: positive(c.proposalRevision, 'Proposal revision') };
         case 'release':
-            requireExactOptionalKeys({ value: c, required: ['action','groupId','occurrence'], optional: ['requeue'], label: 'Court release' });
+            requireExactOptionalKeys({ value: c, required: ['action','groupId','occurrence'], optional: ['requeue','activity'], label: 'Court release' });
             return { action: c.action, groupId: assertValidRallarRouteId(c.groupId), occurrence: positive(c.occurrence, 'Court occurrence'),
-                requeue: c.requeue === undefined ? true : boolean(c.requeue) };
+                ...decodeCourtActivity(c.activity), requeue: c.requeue === undefined ? true : boolean(c.requeue) };
         case 'claim': case 'decline-offer':
             requireExactKeys(c, ['action','groupId','occurrence','partyId','offerRevision'], 'Court offer decision');
             return { action: c.action, groupId: assertValidRallarRouteId(c.groupId), partyId: assertValidRallarRouteId(c.partyId),
@@ -147,10 +151,10 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
 
 export function decodeEventParty(value: PlainJsonValue | undefined): RoomEvent.Party {
     const row = decodeEventRecord(value, 'Party');
-    requireExactKeys(row, ['id','players'], 'Party');
+    requireExactOptionalKeys({ value: row, required: ['id','players'], optional: ['activity'], label: 'Party' });
     const players = ids(row.players);
     if (!players.length) { throw new TypeError('An event party needs players.'); }
-    return { id: assertValidRallarRouteId(row.id), players };
+    return { id: assertValidRallarRouteId(row.id), players, ...decodeCourtActivity(row.activity) };
 }
 
 export function decodeEventProposal(value: PlainJsonValue | undefined): RoomEvent.Proposal {
@@ -179,7 +183,7 @@ export function decodeEventCourt(value: PlainJsonValue): RoomEvent.Court {
 
 export function decodeRoomEvent(value: unknown): RoomEvent {
     const e = decodeEventRecord(value, 'Room event');
-    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
+    requireExactOptionalKeys({ value: e, required: ['lobby','organizerId','createdAt','emptyReturnWindowMs','revision','closesAt','claimWindowMs','closed','courts','queue','proposals','removed'], optional: ['guestHosted', 'activities', 'organizerWakeAt', 'organizerRecovery', 'handover', 'alerts', 'expiredOffers', 'opposingInvitationId', 'matchedActivity', 'guestClaims', 'guestTransfers', 'transferred'], label: 'Room event' });
     requireEpoch(e.createdAt, 'Event creation time');
     if (e.guestHosted !== undefined && e.guestHosted !== true) { throw new TypeError('Invalid event guest hosting policy.'); }
     const event = { ...(e.guestHosted && { guestHosted: e.guestHosted }), ...decodeEventRecoveryFields(e),
@@ -189,6 +193,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         claimWindowMs: positive(e.claimWindowMs, 'Court claim window'), closed: boolean(e.closed),
         ...(e.transferred !== undefined && { transferred: ids(e.transferred) }),
         ...decodeGuestClaims(e),
+        ...(e.activities !== undefined && { activities: ids(e.activities) }),
         ...(e.guestTransfers !== undefined && { guestTransfers: rows(e.guestTransfers, value => {
             const row = decodeEventRecord(value, 'Guest event transfer');
             requireExactKeys(row, ['principalId', 'digest', 'partyId', 'expiresAtEpochMs'], 'Guest event transfer');
@@ -202,6 +207,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
+    assertStoredCourtActivities(event);
     assertStoredGuestTransfers(event);
     assertStoredOpposingCourts(event);
     assertStoredEventAlerts(event);
