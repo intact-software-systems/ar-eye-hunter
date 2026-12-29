@@ -6,9 +6,11 @@ import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { RoomGuestDeliveryControls } from '../../src/runtime/room-guest-delivery-controls.ts';
 
 const FULL_MEMORY = 1_024;
+const ROOM = { applicationId: 'app', workspaceId: 'default', groupId: 'room' };
+const GUEST = { roomRef: ROOM, clientId: 'guest', sessionId: 'guest' };
 
 test('fast messages, which are never acknowledged, do not push out the ones a guest still owes a receipt for', () => {
-    const controls = new RoomGuestDeliveryControls('server', 'guest');
+    const controls = new RoomGuestDeliveryControls('server', GUEST);
     const receipted = messageOf('at-least-once');
     controls.remember('outbound', receipted);
 
@@ -24,7 +26,7 @@ function messageOf(reliability: ALReliability): ALMessage {
         createdAtEpochMs: 1_000,
         senderId: 'host',
         route: { topicId: 'app.jump', contextId: 'room', resourceId: 'jump' },
-        groupRef: { applicationId: 'app', workspaceId: 'default', groupId: 'room' },
+        groupRef: ROOM,
         typeId: 'app.jump.v1',
         resource: {},
         options: { ttlMs: 1_000, reliability, ack: reliability === 'fast' ? 'none' : 'receiver' }
