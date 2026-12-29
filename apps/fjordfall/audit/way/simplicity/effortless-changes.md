@@ -48,3 +48,9 @@ The [13 short routes](../budgets.md) worked on Chromium with touch at 390 × 844
 ## What changed after the trial build
 
 Keep all attempts on index-Crpx2lps.js. The two tablet players editing Pebble both saved the intended resident at height 4 without a placement correction. Both questioned the wing mounts. The gray support blended into the gray grid. The [wing change](../../../../../docs/decisions/fjordfall/fj195.md) uses the wing tint for each existing support. Both connections met the feather and the body in geometry checks. Replaying the same view showed the near support clearly, while the tail still partly hid the far one. The replay and the rechecked travel tests earn no additional attempt points.
+
+On phone and tablet, two players left the machine editor via Back to draft. They reached private paper and missed their friend. [Name the friend on Play](../../../../../docs/decisions/fjordfall/fj196.md) keeps both exits because one continues drawing and the other returns to the world. The browser test failed on both the visible label and accessible name. With the cue in place, both layouts reached Pebble via Play and My companion.
+
+A phone player selected the intended pine after Air and flew away. The home remained four metres above the tree. The [height cue](../../../../../docs/decisions/fjordfall/fj197.md) explains how to perch before confirmation. The browser check first found the four metres in the Height field without the message. On replay, the distance remained visible through Fly, lowering to zero cleared the warning and the saved flyer kept its perch. The existing Move case also passed. Compact views included 320 × 568 and 568 × 320.
+
+Both the product reviewer and the separate code reviewer cleared the two changes. The combined build is index-DYuzA8xx.js.
