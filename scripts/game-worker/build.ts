@@ -1,8 +1,15 @@
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import { build } from 'esbuild';
 
-import configuration from '../cloudflare.config.ts';
+const { default: configuration } = await import(pathToFileURL(resolve('cloudflare.config.ts')).href);
+const upstream = new URL(process.env.GAME_API_TARGET ?? '');
+if (upstream.protocol !== 'https:' || upstream.href !== upstream.origin + '/') {
+    throw new Error('Expected an HTTPS game API origin');
+}
 
 const output = '.cloudflare/output/v1';
 const worker = output + '/workers/default';
@@ -18,7 +25,7 @@ await build({
     entryPoints: [entrypoint],
     outfile: worker + '/bundle/worker.mjs',
     bundle: true,
-    define: { TABLE_API_TARGET: JSON.stringify(process.env.TABLE_API_TARGET ?? 'https://api.rallar.intactss.com') },
+    define: { GAME_API_TARGET: JSON.stringify(upstream.origin) },
     minify: true,
     platform: 'node',
     target: 'es2022',
