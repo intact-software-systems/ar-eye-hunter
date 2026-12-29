@@ -13,8 +13,7 @@ import { enterEvening, readEntry, startEvening, type Entry, type Evening } from 
 
 const activityNames = { checkers: 'Checkers', hearts: 'Hearts' };
 
-function GameNight() {
-    const [entry] = useState(readEntry);
+function GameNight({ entry }: { readonly entry: Entry; }) {
     const [controller] = useState(() => new AbortController());
     const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -78,6 +77,7 @@ function Welcome({ entry, signal }: WelcomeProps) {
         <>
             <h1>Game Night</h1>
             {failed && <p role="alert">Could not open the evening. Check your invitation and connection.</p>}
+            {failed && <Home />}
             {entry.kind === 'return'
                 ? <button disabled={busy} onClick={() => enter('')}>Reconnect</button>
                 : (
@@ -102,6 +102,10 @@ function Welcome({ entry, signal }: WelcomeProps) {
     );
 }
 
+function Home() {
+    return <a href="/" onClick={() => history.replaceState(null, '', location.pathname)}>Home</a>;
+}
+
 function Lobby(visit: Evening) {
     const { event, displayName, lobby, invitationSecret } = visit;
     const { state, actions, failure, takeSeat } = useEventActions(event);
@@ -109,9 +113,13 @@ function Lobby(visit: Evening) {
     if (!view || view.closed) {
         return (
             <>
-                <p role="status">{view?.closed ? 'Game Night is closed.' : 'Waiting for the lobby…'}</p>
+                {view?.closed
+                    ? <p role="status">Game Night is closed.</p>
+                    : error
+                    ? <p role="alert">Could not load the lobby. Check your connection and reconnect.</p>
+                    : <p role="status">Waiting for the lobby…</p>}
                 {!view && <button onClick={() => event.refresh()}>Reconnect</button>}
-                <a href="/">Home</a>
+                <Home />
             </>
         );
     }
@@ -156,6 +164,16 @@ function Lobby(visit: Evening) {
 const root = document.getElementById('night');
 if (root) {
     const app = createRoot(root);
-    app.render(<GameNight />);
-    import.meta.hot?.dispose(() => app.unmount());
+    let visit = 0;
+    function openEntry() {
+        const entry = readEntry();
+        visit += 1;
+        app.render(<GameNight key={visit} entry={entry} />);
+    }
+    window.addEventListener('hashchange', openEntry);
+    openEntry();
+    import.meta.hot?.dispose(() => {
+        window.removeEventListener('hashchange', openEntry);
+        app.unmount();
+    });
 }

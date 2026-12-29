@@ -79,3 +79,41 @@ test('history traversal and reload cannot reactivate a departed Checkers player'
     await expect(page.getByText('Open Checkers from your Game Night seat.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resign' })).toHaveCount(0);
 });
+
+test('an invitation opened in the running lobby replaces it with the join form', async ({ page }) => {
+    await host(page);
+    await page.getByText('Invite players').click();
+    await page.goto(await page.getByLabel('Private link').inputValue());
+    await expect.poll(() => !new URL(page.url()).hash).toBe(true);
+    await expect(page.getByRole('button', { name: 'Join Game Night' })).toBeVisible();
+});
+
+test('a court return in the running app restores the selected lobby', async ({ page }) => {
+    await host(page);
+    await page.getByText('Invite players').click();
+    const link = new URL(await page.getByLabel('Private link').inputValue());
+    const groupId = new URLSearchParams(link.hash.slice(1)).get('groupId')!;
+    await page.goto('about:blank');
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeVisible();
+    await page.goto('/#returnCourt=' + encodeURIComponent(groupId));
+    await expect.poll(() => !new URL(page.url()).hash).toBe(true);
+    await expect(page.getByText('You are hosting.')).toBeVisible();
+});
+
+test('a return without saved access can start over from Home', async ({ page }) => {
+    await page.goto('/#returnCourt=missing');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.getByRole('link', { name: 'Home' }).click();
+    await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeVisible();
+});
+
+test('a failed first lobby read reports an error and can reconnect', async ({ page }) => {
+    await page.route('**/event', (route) => route.fulfill({ status: 503 }));
+    await host(page);
+    await expect(page.getByRole('button', { name: 'Reconnect' })).toBeVisible();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.unroute('**/event');
+    await page.getByRole('button', { name: 'Reconnect' }).click();
+    await expect(page.getByText('You are hosting.')).toBeVisible();
+});
