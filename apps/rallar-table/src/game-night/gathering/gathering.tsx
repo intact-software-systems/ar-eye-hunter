@@ -19,6 +19,7 @@ import { tableRollout } from '../table-rollout.ts';
 import { PartyEntry } from './party-entry.tsx';
 import { PartyInvitation } from './party-invitation.tsx';
 import { openParty, type PartyRoom } from './party-room.ts';
+import '../lobby.css';
 
 interface GatheringProps {
     readonly action: 'host' | 'find' | 'resume' | 'link';
