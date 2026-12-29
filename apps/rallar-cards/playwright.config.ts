@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 import { devPort } from './vite.config.ts';
 
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 const baseURL = `http://127.0.0.1:${devPort}`;
 
 export default defineConfig({

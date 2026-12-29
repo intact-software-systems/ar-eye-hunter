@@ -77,11 +77,17 @@ export class Recovery {
     }
 }
 
-export async function finishUninterruptedHand(players: readonly Page[]) {
+export async function finishUninterruptedHand(players: readonly Page[], mode: 'court' | 'standalone' = 'court') {
     const last = await selectFinalCard(players);
     await last.getByRole('button', { name: 'Play card' }).click();
     await expect(last.getByText(/South wins/)).toBeVisible();
-    await expect(last.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+    const rematch = last.getByRole('button', { name: 'Play again' });
+    if (mode === 'standalone') {
+        await expect(rematch).toBeEnabled();
+    }
+    else {
+        await expect(rematch).toHaveCount(0);
+    }
 }
 
 async function selectFinalCard(players: readonly Page[]) {
@@ -97,9 +103,6 @@ async function selectFinalCard(players: readonly Page[]) {
         const page = ordered[move % 4];
         await chooseFirst(page);
         await page.getByRole('button', { name: 'Play card' }).click();
-        if (move % 12 === 11) {
-            console.log('Completed trick', (move + 1) / 4);
-        }
     }
     const last = ordered[3];
     await chooseFirst(last);
