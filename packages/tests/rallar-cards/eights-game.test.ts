@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 
 import { eightsGame } from '../../../apps/rallar-cards/server/eights-game.ts';
 import { computeEightsTurn } from '../../../apps/rallar-cards/src/eights/eights-rules.ts';
@@ -33,33 +34,53 @@ it('deals privately, withholds the stock and fences membership changes and other
 });
 
 it('allows only a matching owned card on turn, commits the native penalties once and hides result identities', () => {
-    let state = eightsGame.compute(start, deal, facts).right!;
-    const turn = { ...start, state };
+    const turn = { ...start, state: eightsGame.compute(start, deal, facts).right! };
     expect(eightsGame.compute({ ...turn, sessionId: 'ben' }, { kind: 'play', card: '♦2' }, null).left).toBeDefined();
     expect(eightsGame.compute(turn, { kind: 'play', card: '♦7' }, null).left).toBeDefined();
     expect(eightsGame.compute(turn, { kind: 'draw' }, null).left).toBeDefined();
-    const sequence = ['♣2', '♦2', '♠2', '♥2', '♥3', '♦3', '♠3', '♣3', '♣4', '♦4', '♠4', '♥4', '♥5', '♦5', '♠5', '♣5', '♣6'];
-    const fixed = [...sequence, '♦6', '♠6', '♥6', '♣7', ...order.slice(21)];
-    state = eightsGame.compute(start, deal, { id: 'match', order: fixed }).right!;
-    for (const [index, card] of sequence.entries()) {
-        const actor = { ...start, state, sessionId: sessionIds[index % 4], now: 2000 + index };
-        const result = eightsGame.compute(actor, { kind: 'play', card }, null);
-        expect(result.left).toBeUndefined();
-        state = eightsGame.decode(encodeJsonWireValue(result.right), scope);
-    }
+    const state = finishGame();
     expect(state.results).toMatchObject([{
         trust: 'server-validated',
         matchId: 'match',
         finishedAtEpochMs: 2016,
-        standings: [{ rank: 1, metrics: { points: 0 } }, { rank: 2, metrics: { points: 6 } }, { rank: 2, metrics: { points: 6 } }, {
-            rank: 2,
-            metrics: { points: 6 }
-        }]
+        standings: [
+            { participantId: 'anna', principalId: 'anna', sessionIds: ['anna'], rank: 1, metrics: { points: 0 } },
+            { rank: 2, metrics: { points: 6 } },
+            { rank: 2, metrics: { points: 6 } },
+            { rank: 2, metrics: { points: 6 } }
+        ]
     }]);
     expect(eightsGame.compute({ ...turn, state }, { kind: 'draw' }, null).left).toBeDefined();
     const watcher = eightsGame.view({ ...turn, state, sessionId: 'watcher' });
     expect(watcher).toMatchObject({ hand: null, seat: null, table: { scores: [0, 6, 6, 6] } });
     expect(JSON.stringify(watcher)).not.toMatch(/anna|ben|cal|don|match|♦6/);
+});
+
+it('rejects a partial result, wrong standings or an outcome inconsistent with replay', () => {
+    const state = finishGame();
+    const result = requireRecord(state.results[0], 'Saved result');
+    const { trust, protocol, matchId, roomRef } = result;
+    const standings = Array.isArray(result.standings) ? result.standings : [];
+    const winner = requireRecord(standings[0], 'Winner');
+    for (
+        const corrupted of [
+            { trust, protocol, matchId, roomRef },
+            { ...result, authority: { kind: 'server', id: 'rallar-cards', epoch: 1 } },
+            { ...result, idempotencyKey: 'unrelated' },
+            { ...result, finishedAtEpochMs: 999 },
+            { ...result, summary: { hands: 2 } },
+            ...[{ principalId: 'other' }, { sessionIds: ['other'] }, { rank: 2 }, { metrics: { points: 5 } }]
+                .map((change) => ({ ...result, standings: [{ ...winner, ...change }, ...standings.slice(1)] }))
+        ]
+    ) {
+        const saved = { ...state, results: [encodeJsonWireValue(corrupted)] };
+        expect(() => eightsGame.decode(encodeJsonWireValue(saved), scope)).toThrow(TypeError);
+        expect(() => eightsGame.view({ ...start, state: saved })).toThrow(TypeError);
+    }
+    const swappedSeats = [state.roster[1], state.roster[0], ...state.roster.slice(2)];
+    for (const change of [{ roster: swappedSeats }, { results: [] }, { interruptAtEpochMs: 3000 }, { moves: state.moves.slice(0, -1) }]) {
+        expect(() => eightsGame.decode(encodeJsonWireValue({ ...state, ...change }), scope)).toThrow(TypeError);
+    }
 });
 
 it('requires a suit on eights, forces a draw when blocked and scores a stalemate after four passes', () => {
@@ -78,3 +99,16 @@ it('requires a suit on eights, forces a draw when blocked and scores a stalemate
     }
     expect(blocked.scores).toEqual([2, 2, 10, 1]);
 });
+
+function finishGame() {
+    const sequence = ['♣2', '♦2', '♠2', '♥2', '♥3', '♦3', '♠3', '♣3', '♣4', '♦4', '♠4', '♥4', '♥5', '♦5', '♠5', '♣5', '♣6'];
+    const fixed = [...sequence, '♦6', '♠6', '♥6', '♣7', ...order.slice(21)];
+    let state = eightsGame.compute(start, deal, { id: 'match', order: fixed }).right!;
+    for (const [index, card] of sequence.entries()) {
+        const actor = { ...start, state, sessionId: sessionIds[index % 4], now: 2000 + index };
+        const result = eightsGame.compute(actor, { kind: 'play', card }, null);
+        expect(result.left).toBeUndefined();
+        state = eightsGame.decode(encodeJsonWireValue(result.right), scope);
+    }
+    return state;
+}

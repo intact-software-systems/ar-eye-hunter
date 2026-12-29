@@ -34,6 +34,10 @@ players and `spectatorCapacity` set to 1. Register its room-owned app data
 binding with workspace `default`, namespace `rallar-cards` and store `hearts`.
 For Crazy Eights, add the same room policy for `rallar-cards-eights` and
 a binding in the same workspace and namespace with store `crazy-eights`.
+Set `RALLAR_CARDS_EIGHTS=true` on that server and `VITE_CARDS_EIGHTS=true`
+when building its web app. Leave both unset for a Hearts-only deployment.
+The local dev pair enables both games. Set `VITE_CARDS_EIGHTS=false` when
+using the dev web app with a Hearts-only server.
 Serve the SPA at both paths with a same-origin proxy for `/api` and WebSocket upgrades.
 
 ## Crazy Eights
@@ -97,7 +101,7 @@ after thirteen tricks and the previous totals in seat order.
 - `npm --workspace rallar-cards run test:browser` exercises desktop keyboard
   and phone touch controls and a four-player table with a spectator in Chromium. Set `CHROMIUM_PATH` to use a local
   executable. Stop the Cards dev server first so the suite can use its port.
-- `CARDS_RECOVERY=1 npm --workspace rallar-cards run test:browser -- match.spec.ts`
+- `CARDS_RECOVERY=1 npm --workspace rallar-cards run test:browser -- match.spec.ts landing.spec.ts`
   runs the longer recovery exercise. It launches its own file-backed PGlite
   API with a fixed first deal and preloaded scores near 100. It restarts
   after the host passes, plays all 13 tricks, drops the final acknowledgement,

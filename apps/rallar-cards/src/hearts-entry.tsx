@@ -11,7 +11,7 @@ import { decodeHeartsView, scope } from './hearts/hearts-view.ts';
 const watching = hasPublicGameLink(location.search);
 const court = watching ? undefined : readTemporaryGameCourt();
 
-export default function HeartsEntry() {
+export default function HeartsEntry({ eightsEnabled }: { readonly eightsEnabled: boolean; }) {
     return (
         court === null
             ? <main role="alert">This link is invalid. Reopen Hearts from Game Night.</main>
@@ -21,7 +21,7 @@ export default function HeartsEntry() {
                 <div className="cards">
                     <header>
                         <strong>Rallar Cards</strong>
-                        <a href="/eights">Crazy Eights</a>
+                        {eightsEnabled && !watching && !court && <a href="/eights">Crazy Eights</a>}
                         <a href="/?practice">Solo practice</a>
                     </header>
                     <section className="intro">

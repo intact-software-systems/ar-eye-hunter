@@ -1,11 +1,11 @@
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
+import { hasExactKeys, requireEpoch, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -17,12 +17,12 @@ import { computeEightsTurn, dealEights, isEightsMove, type EightsMove } from '..
 import { eightsScope, type EightsView } from '../src/eights/eights-view.ts';
 import {
     computeCardResult,
+    decodeCardTable,
     interrupted,
     interruptionDeadline,
     isOnline,
     materializeDeal,
     onlineCount,
-    decodeCardTable,
     type CardTable
 } from './card-table.ts';
 
@@ -82,15 +82,7 @@ function computeTurn(
         if (!scores) {
             return updated;
         }
-        const result = computeCardResult({
-            state,
-            snapshot,
-            now,
-            scope: eightsScope,
-            protocol,
-            points: scores,
-            hands: 1
-        });
+        const result = computeEightsResult(state, scores, now);
         return { ...updated, interruptAtEpochMs: null, results: [result] };
     });
 }
@@ -104,10 +96,26 @@ function replay(state: EightsMatch) {
         }
         hand = next.right;
     }
-    if (state.results.length !== (hand.scores ? 1 : 0)) {
+    const { scores } = hand;
+    if (state.results.length !== (scores ? 1 : 0)) {
         throw new TypeError('Invalid saved outcome');
     }
+    if (scores) {
+        const result = requireRecord(state.results[0], 'Crazy Eights result');
+        const { finishedAtEpochMs } = result;
+        requireEpoch(finishedAtEpochMs, 'Crazy Eights finish');
+        if (
+            state.interruptAtEpochMs !== null || finishedAtEpochMs < state.started ||
+            !jsonEquals(result, computeEightsResult(state, scores, finishedAtEpochMs))
+        ) {
+            throw new TypeError('Saved result differs from the completed hand');
+        }
+    }
     return hand;
+}
+
+function computeEightsResult(state: EightsMatch, points: readonly number[], now: number) {
+    return computeCardResult({ state, now, scope: eightsScope, protocol, points, hands: 1 });
 }
 
 function decodeMatch(raw: unknown, room: GroupRef): EightsMatch {
@@ -124,15 +132,13 @@ function decodeMatch(raw: unknown, room: GroupRef): EightsMatch {
             'results'
         ]) ||
         !Array.isArray(value.moves) || !value.moves.every(isEightsMove) ||
-        !Array.isArray(value.results) || !value.results.every((result) =>
-            result?.trust === 'server-validated' &&
-            result.protocol === protocol && result.matchId === value.id && result.roomRef &&
-            isSameGroupRef(result.roomRef, room)
-        )
+        !Array.isArray(value.results)
     ) {
         throw new TypeError('Invalid Crazy Eights match');
     }
-    return raw as EightsMatch;
+    const state = raw as EightsMatch;
+    replay(state);
+    return state;
 }
 
 function toEightsView({ snapshot, state, sessionId, now }: TemporaryGameTurn<EightsMatch>): EightsView {

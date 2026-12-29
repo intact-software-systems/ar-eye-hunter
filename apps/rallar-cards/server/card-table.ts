@@ -5,6 +5,7 @@ import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-s
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupScope, GroupSnapshot } from '@shared/api/group-types.ts';
+import { decodeRallarParticipantPrincipalId } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 
@@ -23,7 +24,6 @@ export interface CardTable {
 interface CardResultInput {
     readonly now: number;
     readonly state: CardTable;
-    readonly snapshot: GroupSnapshot;
     readonly scope: GroupScope;
     readonly protocol: string;
     readonly points: readonly number[];
@@ -36,15 +36,16 @@ export function materializeDeal(action: JsonWireValue) {
         : null;
 }
 
-export function computeCardResult({ now, state, snapshot, scope, protocol, points, hands }: CardResultInput) {
-    const rows = state.roster.map(({ sessionId }, seat) => ({
-        participantId: sessionId,
-        principalId: snapshot.activeSessions.find((session) => session.sessionId === sessionId)!.principalId,
-        sessionIds: [sessionId],
+export function computeCardResult({ now, state, scope, protocol, points, hands }: CardResultInput) {
+    const roomRef = { ...scope, groupId: state.groupId };
+    const rows = state.roster.map((player, seat) => ({
+        participantId: player.sessionId,
+        principalId: decodeRallarParticipantPrincipalId(player, roomRef),
+        sessionIds: [player.sessionId],
         metrics: { points: points[seat] }
     }));
     const result = createRallarServerValidatedMatchResult({
-        roomRef: { ...scope, groupId: snapshot.group.groupId },
+        roomRef,
         protocol,
         matchId: state.id,
         resultId: state.id,
