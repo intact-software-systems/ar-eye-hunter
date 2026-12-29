@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
+import { readPublicTable } from '../../scripts/public-apps/read-public-table.ts';
 import type { WebTarget } from '../../scripts/public-apps/read-web-targets.ts';
 import { resolveConnectLesson } from '../../scripts/public-apps/resolve-connect-lesson.ts';
 
-import table from '../rallar-table/cloudflare.config.ts';
+import tableConfig from '../rallar-table/cloudflare.config.ts';
 import config from './cloudflare.config.ts';
 import { readDeadlineExample } from './read-deadline-example.ts';
 import { readLiveExample } from './read-live-example.ts';
@@ -38,14 +39,15 @@ interface Example {
 
 const root = publicRoot(config.worker.name);
 
-export function readGuide(index: string, targets: readonly WebTarget[], tablePublished: boolean): Guide {
+export function readGuide(index: string, targets: readonly WebTarget[], tableDirectory?: URL): Guide {
     const selected = resolveConnectLesson(index);
     const allApps = targets.some(({ app, worker }) => app === 'rallar-hub' && worker === 'rallar-hub')
         ? '<a href="' + publicRoot('rallar-hub') + '">All apps</a>'
         : '';
+    const table = readPublicTable(tableDirectory);
     const tableLink =
-        tablePublished && targets.some(({ app, worker }) => app === 'rallar-table' && worker === table.worker.name)
-            ? '<a href="' + publicRoot(table.worker.name) + '">Open Rallar Table</a>'
+        table && targets.some(({ app, worker }) => app === 'rallar-table' && worker === tableConfig.worker.name)
+            ? '<a href="' + table.href + '">Open Rallar Table</a>'
             : '';
     const navigation = [tableLink, allApps].filter(Boolean).join(' ');
     const lessons = new Map<string, Lesson>();

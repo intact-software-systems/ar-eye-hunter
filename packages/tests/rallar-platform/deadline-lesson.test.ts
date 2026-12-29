@@ -6,16 +6,16 @@ import { readGuide } from '../../../apps/rallar-platform/read-guide.ts';
 const index = readFileSync(new URL('../../../examples/README.md', import.meta.url), 'utf8');
 
 it('publishes the deadline recipe independently and withdraws only its artifacts when unlisted', () => {
-    const guide = readGuide(index, [], false);
+    const guide = readGuide(index, []);
     const markdown = guide.files.get('/deadline.md');
     expect(markdown).toContain('rallar.compareDeadline');
     expect(markdown).toContain('PollAuthority');
     expect(markdown).toContain('poll-authority.test.ts');
-    const deadlineOnly = readGuide(index.replace('room-live-channel/', 'removed/'), [], false);
+    const deadlineOnly = readGuide(index.replace('room-live-channel/', 'removed/'), []);
     expect(deadlineOnly.files.get('/deadline.md')).toBe(markdown);
     expect(deadlineOnly.files.has('/connect.md')).toBe(false);
-    expect(readGuide(index.replace('browser-startup-room/', 'removed/'), [], false).files.has('/deadline.md')).toBe(false);
-    const withdrawn = readGuide(index.replace('shared-deadline-poll/', 'removed/'), [], false);
+    expect(readGuide(index.replace('browser-startup-room/', 'removed/'), []).files.has('/deadline.md')).toBe(false);
+    const withdrawn = readGuide(index.replace('shared-deadline-poll/', 'removed/'), []);
     expect(withdrawn.files.get('/connect.md')).toContain('superseded');
     for (const body of withdrawn.files.values()) {
         expect(body).not.toContain('/deadline');

@@ -6,12 +6,11 @@ import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bund
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
 import { readWebTargets } from '../../scripts/public-apps/read-web-targets.ts';
 
-import navigation from '../rallar-table/public-navigation.json' with { type: 'json' };
 import config from './cloudflare.config.ts';
 import { readGuide } from './read-guide.ts';
 
 const index = readFileSync(new URL('../../examples/README.md', import.meta.url), 'utf8');
-const { lessons, files, allApps } = readGuide(index, readWebTargets(), navigation.published === true);
+const { lessons, files, allApps } = readGuide(index, readWebTargets());
 const pages = ['index.html', 'agents/index.html'];
 const connect = lessons.has('/connect/');
 const deadline = lessons.has('/deadline/');
