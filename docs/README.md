@@ -53,6 +53,8 @@ page, the operations runbook and the upgrade rule.
 ## Operate
 
 - [Production Deployment And Branch Controls](./production-deployment.md)
+- [Database Backup And Restore Runbook](./database-backup-runbook.md): the off-server copy, its status, and a restore
+  onto a new server or to a moment in time.
 - [Environment Variables](./environment-variables.md)
 - [Production Env Hardening Checklist](./production-env-hardening-checklist.md)
 - [Troubleshooting Checklist](./rallar-troubleshooting-checklist.md)

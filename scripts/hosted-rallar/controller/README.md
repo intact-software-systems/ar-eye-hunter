@@ -431,6 +431,13 @@ configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
 
+## Database Backups
+
+With `/etc/rallar/database-backup.env` on the server, a deploy and a rollout set up a continuous, encrypted copy of its
+PostgreSQL to S3-compatible storage; without that file they copy nothing. `23-restore-database.sh` restores it, also onto
+a new server. The [database backup runbook](../../../docs/database-backup-runbook.md) has the setup, the status, the
+restore and the files to keep off the server.
+
 ## Changing the Node.js Major
 
 `01-install-runtime.sh` installs the Node.js major that the repository's `.nvmrc`
@@ -1962,6 +1969,11 @@ Replica link authority and certificate (api, games):
   /etc/rallar/replica-link-ca/
   /etc/rallar-replica-link/
 
+Database backup settings, and what is written from them (api, games):
+  /etc/rallar/database-backup.env
+  /etc/pgbackrest/pgbackrest.conf
+  /etc/postgresql/16/main/conf.d/rallar-database-backup.conf
+
 Caddy config (per role):
   /etc/caddy/Caddyfile
 ```
@@ -1976,6 +1988,8 @@ control /etc/systemd/system/rallar-black-box-control.service
         /etc/systemd/system/rallar-black-box-headless-worker.service
 games   /etc/systemd/system/rallar-relic-hunter-server-v1.service
         /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
+backups /etc/systemd/system/rallar-database-backup.{service,timer}
+        /etc/systemd/system/rallar-database-backup-status.{service,timer}
 ```
 
 Data and cache:
@@ -1983,6 +1997,9 @@ Data and cache:
 ```text
 Control server persisted runs (control):
   /var/lib/rallar-black-box-control
+
+State of the database backups (api, games):
+  /var/lib/rallar-database-backup/status.json
 ```
 
 Useful inspection commands on the VM:
