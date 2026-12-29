@@ -30,6 +30,17 @@ interface LocalGame {
     readonly spectatorCapacity?: 1;
 }
 
+export function temporaryPlayerRoomPolicy(
+    { capacity, spectatorCapacity }: Pick<LocalGame, 'capacity' | 'spectatorCapacity'>
+) {
+    return {
+        defaultCapacity: capacity,
+        maximumCapacity: capacity,
+        spectatorCapacity,
+        emptyReturnWindowMs: 14_400_000
+    };
+}
+
 export function createTemporaryGameEnvironment(
     { binding, origin, port, capacity, spectatorCapacity }: LocalGame
 ): ApiV1ConfigurationEnvironment {
@@ -37,12 +48,7 @@ export function createTemporaryGameEnvironment(
         RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
         RALLAR_STATE_STRICT_READ_AUTH: 'true',
         RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
-            [binding.applicationId]: {
-                defaultCapacity: capacity,
-                maximumCapacity: capacity,
-                spectatorCapacity,
-                emptyReturnWindowMs: 14_400_000
-            }
+            [binding.applicationId]: temporaryPlayerRoomPolicy({ capacity, spectatorCapacity })
         }),
         RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify([binding]),
         RALLAR_HTTP_HOSTNAME: '127.0.0.1',
