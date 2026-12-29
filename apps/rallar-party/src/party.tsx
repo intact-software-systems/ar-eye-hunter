@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game.tsx';
+import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
