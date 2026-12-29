@@ -1,7 +1,7 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
-import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
+import { hashRoomInvitationSecret, isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
 
 import { browserCredentialStore } from '../browser/auth/browser-credential-store.ts';
 import { rallar } from '../browser/rallar.ts';
@@ -14,12 +14,13 @@ export interface TemporaryGameSeat {
     readonly roomRef: GroupRef;
     readonly sessionId: string;
     readonly invitationSecret: string | undefined;
+    readonly watchSecret?: string;
 }
 
 export type TemporaryGameEntry =
     | { readonly kind: 'host'; readonly capacity: number; }
     | { readonly kind: 'return'; readonly roomRef: GroupRef; }
-    | { readonly kind: 'join'; readonly roomRef: GroupRef; readonly secret: string; };
+    | { readonly kind: 'join' | 'watch'; readonly roomRef: GroupRef; readonly secret: string; };
 
 interface HostedGame {
     readonly roomRef: GroupRef;
@@ -62,7 +63,8 @@ export async function enterTemporaryGame(
     const role = members.find((member) => member.principalId === access.clientId && member.status === 'active')?.role;
     if (
         !role || !group.temporaryPlayerRoom || group.eventRoom || !isSameGroupRef(roomRef, group) ||
-        role === 'spectator' && readGroupSpectatorCapacity(group.metadata) === 0
+        role === 'spectator' && readGroupSpectatorCapacity(group.metadata) === 0 ||
+        entry.kind === 'watch' && role !== 'spectator' || entry.kind === 'join' && role === 'spectator'
     ) {
         throw new Error('The room or seat is unavailable.');
     }
@@ -74,7 +76,10 @@ export async function enterTemporaryGame(
     return {
         roomRef,
         sessionId: access.sessionId,
-        invitationSecret: isGuestInvitationVerifier(secret) ? secret : undefined
+        invitationSecret: isGuestInvitationVerifier(secret) ? secret : undefined,
+        watchSecret: isGuestInvitationVerifier(secret) && readGroupSpectatorCapacity(group.metadata) === 1
+            ? await hashRoomInvitationSecret(secret)
+            : undefined
     };
 }
 
