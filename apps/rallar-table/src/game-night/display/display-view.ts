@@ -26,3 +26,7 @@ export interface PendingDisplay {
 }
 
 export type DisplayView = PendingDisplay | LiveDisplay | { readonly status: 'revoked'; };
+
+export function idleTableLabel(activity: DisplayTable['activity']) {
+    return activity === 'hearts' ? 'Private game in Cards' : 'Waiting for players';
+}

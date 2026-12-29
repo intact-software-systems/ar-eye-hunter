@@ -31,3 +31,7 @@ export function readLayout(capacities: ApiJsonValue | undefined) {
         }
     }
 }
+
+export function isSelectedActivity(value: string | undefined) {
+    return isCourtGame(value) || value === 'hearts';
+}

@@ -7,7 +7,7 @@ import { Television } from '../../tournament/television.tsx';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
 import { activityNames, nightGames } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
-import type { DisplayView, LiveDisplay } from './display-view.ts';
+import { idleTableLabel, type DisplayView, type LiveDisplay } from './display-view.ts';
 import { ExitStation } from './exit-station.tsx';
 import { leaveDisplay, useDisplay } from './use-display.ts';
 import '../lobby.css';
@@ -136,11 +136,7 @@ function LiveTables({ view }: { readonly view: LiveDisplay; }) {
                         </h2>
                         <div className="night-round" data-game={activity ?? view.game}>
                             <strong>
-                                {activity === 'hearts'
-                                    ? 'Private game in Cards'
-                                    : round
-                                    ? turnLabel(round)
-                                    : 'Waiting for players'}
+                                {round ? turnLabel(round) : idleTableLabel(activity)}
                             </strong>
                             {round?.turnDeadline !== undefined && (
                                 <span className="turn-clock">

@@ -1,7 +1,7 @@
-import { isApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
 
 /** HTTP and WebSocket traffic both use the Table origin when proxying a shared API. */
-export function tableApiSettings(settings: unknown, url: URL) {
+export function decodeTableApiSettings(settings: unknown, url: URL): ApiJsonObject | undefined {
     if (!isApiJsonObject(settings)) {
         return;
     }

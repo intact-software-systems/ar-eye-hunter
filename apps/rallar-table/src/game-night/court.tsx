@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import { HeartsCourt } from './hearts-court.tsx';
+import { HeartsCourt } from './lobby/hearts-court.tsx';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
 import type { EventActions } from './seating.tsx';

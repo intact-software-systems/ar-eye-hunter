@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
 import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
-import { tableApiSettings } from './server/table-api-settings.ts';
+import { decodeTableApiSettings } from './server/table-api-settings.ts';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
@@ -26,7 +26,7 @@ function proxyTableSettings(server: PreviewServer | ViteDevServer) {
             if (!upstream.ok) {
                 return next();
             }
-            const settings = tableApiSettings(await upstream.json(), new URL(base));
+            const settings = decodeTableApiSettings(await upstream.json(), new URL(base));
             if (!settings) {
                 throw new TypeError('Invalid API configuration.');
             }

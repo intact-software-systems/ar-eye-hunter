@@ -1,7 +1,7 @@
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { useEffect, useState } from 'react';
-import type { EventActions } from './seating.tsx';
+import type { EventActions } from '../seating.tsx';
 
 interface Props extends EventActions {
     readonly event: RallarRoomEvent;
