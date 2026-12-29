@@ -112,14 +112,35 @@ in the API settings. The game server retains authority over rooms and turns.
 | `rallar-cards`      | `RALLAR_CARDS_DEPLOY`      | `CARDS_API_TARGET`      |
 | `rallar-party`      | `RALLAR_PARTY_DEPLOY`      | `PARTY_API_TARGET`      |
 
-For a matrix row with a `release_variable`, leave that GitHub Actions
-variable unset until the app's persistent API is ready. Configure the
-repository variable named by `api_variable` with its HTTPS origin if it
-differs from the matrix default. The ordinary API entry point alone does
-not install game handlers. Follow the app README to run the game entry
-point with production settings. Allow the exact Worker origin in the
-server's CORS settings. Verify strict reads, room policies, storage,
-queue processing and the private invitation flow before enabling release.
+The default origin for all three Workers and Table is
+`https://api.rallar.intactss.com`. The Hetzner API controller runs the
+private game handlers in API-v1 on every replica. They use the existing
+PostgreSQL database, AppInbox, queue workers and replica links. The
+separate **Deploy Hetzner Games** workflow still owns the other game servers.
+
+The controller sets `RALLAR_HOSTED_GAMES=installed`. Only reviewed adapters
+present in the build can run. The first release is Checkers through Game
+Night, standalone Hearts and standalone Trivia. No local API entry point,
+practice fixture or public listing is enabled. A comma-separated subset of
+`checkers,hearts,trivia` limits the handlers. Set `off` to withdraw them.
+Keep the same selection on every replica. An operator selection in
+`/etc/rallar/api-v1.env` survives controller rollouts. All installed
+room-owned stores stay reserved even when the corresponding game is off.
+
+Keep the Worker release variables unset until the API rollout succeeds.
+Check **Run Hetzner Supported Distributed Manifests** for the deployed
+commit and compare `/api/time`. The staged configuration check validates
+the profile, strict state reads, database, exact Worker origins, policies
+and bindings before stopping services. If the controller overrides
+`RALLAR_API_CORS_ORIGINS`, include each selected Worker origin and include
+Table for Checkers. An alternate API must serve the same contracts.
+Keep Table and Game Night on the same API.
+
+Confirm that each selected route requires guest authorization. With test
+guests on an approved deployment, create an invitation, join in another
+profile, reload and confirm private access. Collect a Checkers result back
+in Game Night. Verify an unrelated room cannot read a hand or answer.
+Keep private links and credentials out of logs.
 
 Set the release variable to `true` for the next gated deploy. Each game
 builds and packages even when publishing is off. Unsetting the variable

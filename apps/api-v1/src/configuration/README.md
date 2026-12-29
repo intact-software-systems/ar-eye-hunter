@@ -145,6 +145,10 @@ maps server secrets. The notes below explain selected settings. See the
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
+- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
+  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
+  unchanged. Explicit room, event and binding tables still replace their defaults.
+  Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
