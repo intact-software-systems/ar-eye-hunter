@@ -6,7 +6,7 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { Group, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -74,7 +74,7 @@ export interface TemporaryGame<State> {
     readonly view: (turn: TemporaryGameTurn<State>) => object;
     readonly clock?: {
         readonly deadline: (state: State) => TemporaryGameDeadline | null;
-        readonly close: (state: State) => State;
+        readonly close: (state: State, snapshot: GroupSnapshot) => State | null;
     };
     readonly publication?: (turn: TemporaryGameTurn<State>) => TemporaryGameProjection | null;
     readonly acceptConcurrent?: (action: JsonWireValue) => boolean;
@@ -109,6 +109,8 @@ interface Receipt {
     readonly revision: number;
     readonly error: string | null;
 }
+
+type GameRequester = RoomGuestRequest | 'deadline' | 'publication';
 
 interface Observation<State> {
     readonly turn: TemporaryGameTurn<State>;
@@ -160,7 +162,7 @@ export class TemporaryGameService<State> {
 
     private async closeDeadline(deadline: TemporaryGameDeadline, context: AppInboxMessageContext<boolean>) {
         const { applicationId, workspaceId } = this.game.binding;
-        const read = await this.readGame({ applicationId, workspaceId, groupId: deadline.groupId }, undefined);
+        const read = await this.readGame({ applicationId, workspaceId, groupId: deadline.groupId }, 'deadline');
         const computed = computeClosure(this.game, deadline, read);
         const issues = validateComputedProjection(computeClosure(this.game, deadline, read), computed, 'closure');
         if (issues.length) {
@@ -189,9 +191,8 @@ export class TemporaryGameService<State> {
         if (current.snapshot.group.eventRoom?.destination) {
             const access = await this.dependencies.groups.readCourtDestinationAccess(
                 current.snapshot.group,
-                guest.sessionId,
                 now,
-                guest.clientId
+                guest
             );
             const delivered = this.dependencies.now();
             if (!access || delivered >= Math.min(access.deadline, observation.deadline)) {
@@ -223,7 +224,7 @@ export class TemporaryGameService<State> {
         ) {
             return null;
         }
-        const read = await this.readGame(roomRef, undefined);
+        const read = await this.readGame(roomRef, 'publication');
         if (!read || read.turn.snapshot.group.eventRoom) {
             return null;
         }
@@ -237,14 +238,18 @@ export class TemporaryGameService<State> {
 
     private async readGame(
         roomRef: GroupRef,
-        guest: RoomGuestRequest | undefined
+        requester: GameRequester
     ): Promise<Observation<State> | undefined> {
         const { groups, data, now } = this.dependencies;
         const { binding } = this.game;
-        const sessionId = guest?.sessionId ?? '';
+        const guest = typeof requester === 'string' ? undefined : requester;
         // Every turn advances this guard. Capture it before the save so a concurrent turn invalidates the read.
         const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
         if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
+            return undefined;
+        }
+        const access = await this.readGameAccess(group.snapshot.group, group.authorityGuard.entry.revision, requester);
+        if (!access) {
             return undefined;
         }
         const saves = await data.read(roomRef);
@@ -255,32 +260,23 @@ export class TemporaryGameService<State> {
             throw new TypeError('Game store unavailable');
         }
         const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
-        const access = guest && group.snapshot.group.eventRoom?.destination
-            ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now(), guest.clientId)
-            : undefined;
-        if (!access && (!group.snapshot.group.temporaryPlayerRoom || group.snapshot.group.eventRoom)) {
-            return undefined;
-        }
-        const deadline = access?.deadline ?? await groups.readTemporaryGroupDeadline({
-            group: group.snapshot.group,
-            now: now(),
-            expectedRevision: group.authorityGuard.entry.revision,
-            event: undefined
-        });
-        if (!deadline) {
-            return undefined;
-        }
         const presence = await this.readPresence(roomRef, group.snapshot);
         const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
         const snapshot = { ...group.snapshot, activeSessions };
         const at = now();
-        if (at >= deadline || guest && !canView(guest, snapshot, at)) {
+        if (at >= access.deadline || guest && !canView(guest, snapshot, at)) {
             return undefined;
         }
-        const observations = [...(access?.observations ?? []), ...presence.map((row) => row.observation)];
+        const observations = [...access.observations, ...presence.map((row) => row.observation)];
         const guard = computeObservedGroupAuthority({ group, observations });
         return {
-            turn: { state, snapshot, sessionId, revision: save.entry ? save.entry.revision + 1 : 0, now: at },
+            turn: {
+                state,
+                snapshot,
+                sessionId: guest?.sessionId ?? '',
+                revision: save.entry ? save.entry.revision + 1 : 0,
+                now: at
+            },
             save,
             guard,
             observations: [
@@ -288,10 +284,30 @@ export class TemporaryGameService<State> {
                 ...observations
             ],
             deadline: Math.min(
-                deadline,
+                access.deadline,
                 ...activeSessions.filter((row) => row.expiresAtEpochMs > at).map((row) => row.expiresAtEpochMs)
             )
         };
+    }
+
+    private async readGameAccess(group: Group, expectedRevision: number, requester: GameRequester) {
+        const { groups, now } = this.dependencies;
+        if (group.eventRoom) {
+            if (requester === 'publication' || !group.eventRoom.destination) {
+                return null;
+            }
+            return groups.readCourtDestinationAccess(group, now(), requester);
+        }
+        if (!group.temporaryPlayerRoom) {
+            return null;
+        }
+        const deadline = await groups.readTemporaryGroupDeadline({
+            group,
+            now: now(),
+            expectedRevision,
+            event: undefined
+        });
+        return deadline === null ? null : { deadline, observations: [] };
     }
 
     private async readPresence(roomRef: GroupRef, snapshot: GroupSnapshot) {
@@ -454,9 +470,13 @@ function computeClosure<State>(
     if (read.turn.now < deadline.due) {
         throw new Error('Game deadline not yet due');
     }
+    const closed = game.clock.close(read.turn.state, read.turn.snapshot);
+    if (closed === null) {
+        return { save: null, signals: [] };
+    }
     const save = computeRoomOwnedAppDataSave({
         read: read.save,
-        value: encodeJsonWireValue(game.clock.close(read.turn.state)),
+        value: encodeJsonWireValue(closed),
         schemaVersion: 1,
         expireAtTimestamp: read.turn.snapshot.group.expiresAtEpochMs!
     });
