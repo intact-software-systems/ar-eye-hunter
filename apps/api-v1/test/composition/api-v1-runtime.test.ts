@@ -60,6 +60,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.viewWatches, additions.viewWatches);
     assert.equal(complete.sessionRoutes, additions.sessionRoutes);
     assert.equal(complete.authSessionRepository, additions.authSessionRepository);
+    assert.equal(complete.runtimeStateReader, additions.runtimeStateReader);
     assert.equal(
         complete.clientRestSnapshotReadSelector,
         additions.clientRestSnapshotReadSelector
@@ -146,6 +147,7 @@ interface RuntimeAdditions {
     readonly viewWatches: ViewWatchService;
     readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
+    readonly runtimeStateReader: FakeRuntimeStateRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
     readonly groupRestSnapshotReadSelector: GroupRestSnapshotReadSelector;
@@ -183,11 +185,12 @@ function createRuntimeCandidate(
 
 function createRuntimeAdditions(): RuntimeAdditions {
     const appInbox = createTestServerAppInbox();
+    const runtimeStateReader = new FakeRuntimeStateRepository();
     return {
         appInbox,
         viewWatches: new ViewWatchService({
             appInbox,
-            repository: new ViewWatchRepository(new FakeRuntimeStateRepository()),
+            repository: new ViewWatchRepository(runtimeStateReader),
             clients: { listSessionsForPrincipal: async () => [], findSessionEntry: async () => undefined },
             authorizers: {
                 'session-preview': { read: async () => null, readRelease: async () => null },
@@ -197,6 +200,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         }),
         sessionRoutes: createTestSessionRouteHandover(new JsonWebSocketServer(), undefined).sessionRoutes,
         authSessionRepository: {} as AuthSessionRepository,
+        runtimeStateReader,
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
         clientRestSnapshotReadSelector: {} as ClientRestSnapshotReadSelector,
         groupRestSnapshotReadSelector: {} as GroupRestSnapshotReadSelector,

@@ -5,7 +5,6 @@ import { randomBytes } from 'node:crypto';
 import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
 import { decodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
@@ -90,7 +89,7 @@ export async function serveTemporaryGame<State>(game: TemporaryGame<State>) {
             appInbox: rallar.appInbox,
             auth: rallar.runtime.authSessionRepository,
             staticAccounts: new Set(configuration.authentication.staticClients.map((account) => account.clientId)),
-            runtime: new PSqlRuntimeStateRepository(databaseLifecycle.database),
+            runtime: rallar.runtime.runtimeStateReader,
             database: databaseLifecycle.database,
             now: Date.now,
             createId: () => crypto.randomUUID()
