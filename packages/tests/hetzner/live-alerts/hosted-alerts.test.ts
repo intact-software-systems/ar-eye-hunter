@@ -126,11 +126,11 @@ it('keeps a message until it is delivered, and tells no fault again after the al
     const [late] = await readMessagesAfter('message service back', async () => receiver.refuseMessages(false), 1);
     expect(late!.title).toContain(`API server ${API_PORTS[1]} does not answer`);
 
-    await host.stopAlerts();
+    await stopAlertsAfterDelivery();
     await host.startAlerts(SHORT_GOOD_ROUNDS);
     await expectNoFurtherMessage(LONGEST_ALERT_MS);
 
-    await host.stopAlerts();
+    await stopAlertsAfterDelivery();
     await host.startApi(API_PORTS[1]);
     const [over] = await readMessagesAfter('alerts started after the fault was over', () => host.startAlerts(SHORT_GOOD_ROUNDS), 1, 360_000);
     expect(over!.title).toBe(`[api] OVER: API server ${API_PORTS[1]} does not answer`);
@@ -138,9 +138,10 @@ it('keeps a message until it is delivered, and tells no fault again after the al
 
 it('tells of a server that fails again and again once, at the hosted number of good rounds', async () => {
     const [port] = API_PORTS;
-    await host.stopAlerts();
+    await stopAlertsAfterDelivery();
     await host.startAlerts(HOSTED_GOOD_ROUNDS);
-    await readMessagesAfter('API server stopped', () => host.stopApi(port), 1);
+    const [problem] = await readMessagesAfter('API server stopped', () => host.stopApi(port), 1);
+    expect(problem!.title).toBe(`[api] PROBLEM: API server ${port} does not answer`);
     for (let restart = 0; restart < 2; restart += 1) {
         await host.startApi(port);
         await expectNoFurtherMessage(90_000);
@@ -163,6 +164,12 @@ it('stops the pings to the outside check when everything stops', async () => {
     await sleep(125_000);
     expect(receiver.pings.length).toBe(pingsAtStop);
 });
+
+/** Monit ends a delivery at once when it stops, and a message sent but not yet removed from the outbox comes twice. */
+async function stopAlertsAfterDelivery(): Promise<void> {
+    await sleep(20_000);
+    await host.stopAlerts();
+}
 
 async function stopApis(): Promise<void> {
     await Promise.all(API_PORTS.map((port) => host.stopApi(port)));

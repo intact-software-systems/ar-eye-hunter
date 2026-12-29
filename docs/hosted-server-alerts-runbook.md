@@ -172,4 +172,4 @@ starts the alerts again. To remove them for good: `systemctl disable --now ralla
 `scripts/hosted-rallar/controller/rallar-alerts.sh` writes the checks of the machine's role for Monit.
 `rallar-alert-check.sh` is one check and `rallar-alert-message.sh` writes and delivers the messages. A message
 that cannot be delivered is kept in `/var/lib/rallar-alerts/outbox` and tried again every 15 seconds. After 5
-minutes the outside service is told. `npm run test:live-alerts` runs all of it against real servers.
+minutes the outside service is told. When the alerts are stopped while they send a message, it can come twice. `npm run test:live-alerts` runs all of it against real servers.
