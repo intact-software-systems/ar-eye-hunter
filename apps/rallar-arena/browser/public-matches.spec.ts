@@ -1,4 +1,9 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Locator,
+    type Page
+} from '@playwright/test';
 
 import { holdNextRead } from './pending-read.ts';
 import { invitePlayers } from './private-games.ts';
@@ -36,17 +41,18 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             const [host, guest] = players;
             await host.getByRole('button', { name: hearts ? 'Deal cards' : 'Start game' }).click();
             await expect(screen.getByText(/Arena audience/)).toHaveCount(0);
+            const consentCount = (player: Page, count: number) =>
+                player.getByText(count + ' of ' + players.length + ' players agreed');
             for (const [index, player] of players.entries()) {
                 await player.getByText(/Arena audience · Private/).click();
                 await signIn(player, await register(player.request, origin));
+                await expect(consentCount(player, index)).toBeVisible();
                 if (player === guest) {
                     await player.getByLabel('Show me in Discover').check();
                     await player.getByLabel('Public alias').selectOption({ label: 'Otter' });
                 }
                 await player.getByText('Allow publication', { exact: true }).click();
-                await expect(
-                    host.getByText((index + 1) + ' of ' + players.length + ' players agreed', { exact: false })
-                ).toBeVisible();
+                await expect(consentCount(host, index + 1)).toBeVisible();
                 if (index + 1 < players.length) {
                     await expect(host.getByText('Publish', { exact: true })).toHaveCount(0);
                 }
@@ -84,6 +90,7 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             }
             const tv = await open(exhibition, 'View exhibition');
             const update = host.getByText('Update publication', { exact: true });
+            await expect(host.getByText('Confirmed · Public · Watch off · Arena TV on')).toBeVisible();
             await host.getByLabel('Allow Watch').check();
             await update.click();
             await expect(watch).toBeVisible();
@@ -96,16 +103,23 @@ for (const game of ['Hearts', 'Trivia'] as const) {
                 await expect(tv.display).toHaveCount(0);
                 await host.getByLabel('Allow Arena TV').uncheck();
                 await update.click();
+                await expect(guest.getByText('Confirmed · Public · Watch on · Arena TV off')).toBeVisible();
                 await expect(exhibition).toHaveCount(0);
             }
             finally {
                 pending.release();
-                await tv.viewer.context().setOffline(false);
             }
             await pending.delivered;
             await expect(tv.display).toHaveCount(0);
+            const [denial] = await Promise.all([
+                tv.viewer.waitForResponse('**/publications/*/exhibition'),
+                tv.viewer.context().setOffline(false)
+            ]);
+            expect(denial.status()).toBe(403);
+            await expect(tv.display).toHaveCount(0);
             await expect(spectator.display).toBeVisible();
             await guest.getByText('Remove alias', { exact: true }).click();
+            await expect(guest.getByText(/You agreed to publication anonymously/)).toBeVisible();
             await expect(list.getByText('Otter')).toHaveCount(0);
             await expect(watch).toBeVisible();
             await guest.getByText('Withdraw consent', { exact: true }).click();
