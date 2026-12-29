@@ -2,11 +2,15 @@ import { expect, it, vi } from 'vitest';
 
 import { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { readPartyOffers, readPartyOfferSettings } from '@shared-web/browser/parties/party-http-api.ts';
+import { createPartyOfferSettings } from '@shared-web/browser/parties/party-offer-resource.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
+import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import type { PartyOffers } from '@shared/api/parties/party-offer.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+
+import { ViewPushBrowser } from '../api/view-push-browser.ts';
 
 const scope = { applicationId: 'game', workspaceId: 'default' };
 const listed: PartyOffers = { offers: [{ label: 'Party', availability: 'open', aliases: ['Otter'] }] };
@@ -88,6 +92,54 @@ it('accepts only the bounded offer projection and rejects settings from another 
         expect(fetch).toHaveBeenCalledWith('/api/parties/apps/game/workspaces/default/offer-settings', expect.objectContaining({ method: 'GET' }));
     }
     finally {
+        vi.unstubAllGlobals();
+    }
+});
+
+it('replaces the private offer revision after matchmaking fences the same roster', async () => {
+    const browser = new ViewPushBrowser(() => ({ clientId: 'bob', username: 'bob', sessionId: 'b', accessToken: 'test', expiresAtEpochMs: 9999999999999 }));
+    const owner = createPartyOfferSettings({
+        messages: browser.messages,
+        session: browser.session,
+        auth: { onChange: () => () => undefined },
+        ws: {
+            ...browser.ws,
+            status: () => ({
+                connectState: 'connected',
+                readyState: 'open',
+                isOpen: true,
+                reconnecting: false,
+                reconnectEnabled: true,
+                reconnectAttempts: 0,
+                maxReconnectAttempts: 10,
+                reconnectExhausted: false
+            })
+        }
+    }, scope);
+    const settings = { ref: { ...scope, partyId: 'party' }, rosterRevision: 1, expectedPartyRevision: 4, published: true, alias: 'Otter' };
+    let current = settings;
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    vi.stubGlobal('fetch', async () => Response.json({ settings: current }));
+    try {
+        await owner.start();
+        expect(owner.getState().view).toEqual({ settings });
+        current = { ...settings, expectedPartyRevision: 5 };
+        const message = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'api',
+            route: newALRoute(AppTopics.viewInvalidated, 'change', 'all'),
+            scope: 'all',
+            typeId: AppTopics.viewInvalidated,
+            resource: { version: 1, resource: 'matchmaking', scope, principalId: 'bob', changeId: 'search' }
+        });
+        browser.deliver({ ...message, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...scope, principalId: 'bob' } } });
+        expect(owner.getState().view).toBeNull();
+        await vi.waitFor(() => expect(owner.getState().view).toEqual({ settings: current }));
+    }
+    finally {
+        owner.stop();
         vi.unstubAllGlobals();
     }
 });

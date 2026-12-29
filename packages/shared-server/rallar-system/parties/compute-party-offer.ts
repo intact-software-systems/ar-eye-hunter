@@ -52,20 +52,6 @@ export function computePartyOffer(read: PartyService.Read, computed: PartyRoster
         return { outbox: [], effects: [] };
     }
     const identity = { effectId: 'party-offer', namespace: PARTY_OFFERS_NAMESPACE, key: partyRecordKey(ref) };
-    const publication = computeViewInvalidationPublication({
-        resource: 'party-offers',
-        principalIds: null,
-        scope: { applicationId: ref.applicationId, workspaceId: ref.workspaceId },
-        changeId: computeSha256CanonicalJson({
-            ref,
-            revision: read.party.entry?.revision ?? 0,
-            requestId: read.command.requestId
-        }),
-        serviceId: read.serviceId,
-        traceId: computeSha256CanonicalJson(read.traceId),
-        createdAtEpochMs: read.nowEpochMs,
-        retentionMs: read.finishedRetentionMs
-    });
     const effect: RuntimeStateGuardedBatchEffect = current === null
         ? {
             ...identity,
@@ -84,6 +70,25 @@ export function computePartyOffer(read: PartyService.Read, computed: PartyRoster
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         }
         : { ...identity, operation: 'delete', expectedRevision: current.entry.revision };
+
+    // A roster change still retires an offer persisted before the feature was disabled.
+    if (!read.offersEnabled) {
+        return { outbox: [], effects: [effect] };
+    }
+    const publication = computeViewInvalidationPublication({
+        resource: 'party-offers',
+        principalIds: null,
+        scope: { applicationId: ref.applicationId, workspaceId: ref.workspaceId },
+        changeId: computeSha256CanonicalJson({
+            ref,
+            revision: read.party.entry?.revision ?? 0,
+            requestId: read.command.requestId
+        }),
+        serviceId: read.serviceId,
+        traceId: computeSha256CanonicalJson(read.traceId),
+        createdAtEpochMs: read.nowEpochMs,
+        retentionMs: read.finishedRetentionMs
+    });
     return { outbox: publication.outbox, effects: [effect, ...publication.provenance] };
 }
 

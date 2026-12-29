@@ -30,7 +30,7 @@ export function createPartyOfferSettings(browser: PartyOfferBrowser, scope: Stat
         changeResult: 'read',
         discardOnRefresh: true,
         subscribeRefresh: (changed) =>
-            subscribeViewInvalidations({ browser, scope, resource: ['party', 'party-offers'], changed })
+            subscribeViewInvalidations({ browser, scope, resource: ['party', 'party-offers', 'matchmaking'], changed })
     }, { read: readPartyOfferSettings });
 }
 
