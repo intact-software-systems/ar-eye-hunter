@@ -55,7 +55,7 @@ export function createTemporaryGameEnvironment(
     };
 }
 
-export async function serveTemporaryGame<States extends [unknown, ...unknown[]]>(
+export async function serveTemporaryGame<States extends [object, ...object[]]>(
     ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }
 ) {
     const configuration = await readApiV1Configuration(createApiProcessConfigurationInput());
