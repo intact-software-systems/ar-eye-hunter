@@ -5,6 +5,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
+import { computeApiReplicaLimitShare } from '../configuration/compute-api-replica-limit-share.ts';
 import {
     readApiV1Configuration,
     type ReadApiV1ConfigurationInput
@@ -93,9 +94,16 @@ function verifyGame(configuration: ApiV1Configuration, game: HostedGame) {
     if (!game.origins.every((origin) => http.corsOrigins.includes(origin))) {
         throw new Error('Missing game Worker origin for ' + game.binding.applicationId);
     }
-    const room = group.temporaryRoomPoliciesByApplication[game.binding.applicationId];
-    const event = group.guestEventPoliciesByApplication['rallar-game-night'];
-    if (game.room && !jsonEquals(room, game.room) || game.event && !jsonEquals(event, game.event)) {
+    const policy = game.event ?? game.room;
+    const configured = game.event
+        ? group.guestEventPoliciesByApplication['rallar-game-night']
+        : group.temporaryRoomPoliciesByApplication[game.binding.applicationId];
+    if (
+        !policy || !jsonEquals(configured, {
+            ...policy,
+            creationLimit: computeApiReplicaLimitShare(policy.creationLimit, http.replicaCount)
+        })
+    ) {
         throw new Error('Hosted room policy does not match ' + game.binding.applicationId);
     }
 }
