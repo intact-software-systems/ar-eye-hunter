@@ -33,7 +33,7 @@ export function PublicGameViewer({ scope, renderPublic }: PublicGameViewerProps)
             <p>
                 Sign in with Rallar for read-only access in {scope.workspaceId}. You won’t join the room or take a seat.
             </p>
-            <AccountSignIn baseUrl={location.origin} scope={scope}>
+            <AccountSignIn sharedScreen baseUrl={location.origin} scope={scope}>
                 {(session) => (
                     <PublicGameScreen session={session} path={path} label={label} renderPublic={renderPublic} />
                 )}

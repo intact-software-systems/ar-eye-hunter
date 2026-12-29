@@ -8,6 +8,7 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 interface AccountSignInProps extends IsolatedAccountDestination {
+    readonly sharedScreen?: true;
     readonly children: (session: AuthSession) => ReactNode;
 }
 
@@ -16,7 +17,7 @@ export function AccountSignIn(props: AccountSignInProps) {
     return <AccountForm key={JSON.stringify([baseUrl, scope.applicationId, scope.workspaceId])} {...props} />;
 }
 
-function AccountForm({ baseUrl, scope, children }: AccountSignInProps) {
+function AccountForm({ baseUrl, scope, children, sharedScreen }: AccountSignInProps) {
     const [account, setAccount] = useState<AuthSession>();
 
     useEffect(() => {
@@ -36,7 +37,8 @@ function AccountForm({ baseUrl, scope, children }: AccountSignInProps) {
     return (
         <>
             <p>
-                Signed in as {account.username} <button onClick={() => setAccount(undefined)}>Sign out</button>
+                {!sharedScreen && <>Signed in as {account.username}</>}
+                <button onClick={() => setAccount(undefined)}>Sign out</button>
             </p>
             {children(account)}
         </>

@@ -65,7 +65,7 @@ function serve(response: (path: string, init: RequestInit) => Response) {
     });
 }
 
-it('refuses ambiguous public links and requires explicit read-only Watch without a guest or room join', async () => {
+it.each([['watch', 'Watch'], ['exhibition', 'View exhibition']])('keeps %s read-only and hides the viewer name on a shared screen', async (action, label) => {
     const root = createRoot(container);
     const reads: string[] = [];
     serve((path, init) => {
@@ -83,17 +83,18 @@ it('refuses ambiguous public links and requires explicit read-only Watch without
             children: () => 'Guest'
         });
     try {
-        history.replaceState(null, '', '/?watch=' + id + '&game=guest-room');
+        history.replaceState(null, '', '/?' + action + '=' + id + '&game=guest-room');
         await act(async () => root.render(view()));
         expect(container.textContent).toMatch(/unavailable/i);
         expect(requests).toEqual([]);
-        history.replaceState(null, '', '/?watch=' + id);
+        history.replaceState(null, '', '/?' + action + '=' + id);
         await act(async () => root.render(view()));
         await signIn();
         expect(reads).toEqual([]);
-        await click('Watch');
+        await click(label);
         expect(container.textContent).toContain('Public trick');
-        expect(reads).toEqual(['/api/games/cards/default/publications/' + id + '/watch account']);
+        expect(container.textContent).not.toContain(account.username);
+        expect(reads).toEqual(['/api/games/cards/default/publications/' + id + '/' + action + ' account']);
         await click('Sign out');
         expect(container.textContent).not.toContain('Public trick');
     }
