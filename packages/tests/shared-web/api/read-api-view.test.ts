@@ -68,13 +68,19 @@ describe('canonical view transport recovery', () => {
 
     it('never retries with obsolete credentials after cancellation during backoff', async () => {
         const test = fixture();
-        test.fetch.mockRejectedValue(new TypeError('Network disconnected'));
+        const credentials = new Set<string | null>();
+        test.fetch.mockImplementation(async (_url, options) => {
+            credentials.add(new Headers(options?.headers).get('authorization'));
+            throw new TypeError('Network disconnected');
+        });
         const assertion = expect(test.read()).rejects.toBeInstanceOf(CommandCancelledError);
         await vi.advanceTimersByTimeAsync(0);
+        expect(credentials.has('Bearer ' + session.accessToken)).toBe(true);
+        credentials.clear();
         test.controller.abort();
         await assertion;
         expect(vi.getTimerCount()).toBe(0);
         await vi.advanceTimersByTimeAsync(10000);
-        expect(test.fetch).toHaveBeenCalledTimes(1);
+        expect(credentials).toEqual(new Set());
     });
 });
