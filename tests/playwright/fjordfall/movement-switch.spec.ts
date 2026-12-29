@@ -6,7 +6,12 @@ import {
 
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { holdWorldSave } from './hold-world-save.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
@@ -40,6 +45,13 @@ test('Powers explains water and size before a still drawing swims or a car float
     await button(page, 'Switch to Float').click();
     await expect(button(page, 'Float')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'false');
+    await button(page, 'Swim').click();
+    await expect(question).toContainText(/Solid off/i);
+    await expect(question).toContainText(/speed.*2/i);
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await expect(question).toBeInViewport({ ratio: .98 });
+    }
 });
 
 test('Powers names a moving platform and explains what switching removes before I decide', async ({ page }) => {
@@ -137,7 +149,17 @@ test('switching a custom swimmer explains what changes before saving or placing 
     await expect(button(page, 'Edit swimming')).toBeVisible();
     await expect(button(page, 'Apply changes')).toContainText(/this one/i);
     await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
+    await page.setViewportSize({ width: 900, height: 500 });
+    await openEditorSettings(page);
+    for (const name of ['Workspace layout', 'Advanced', 'Apply layout', 'Close']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByRole('group', { name: 'Pinned tools' })).toBeVisible();
     await button(page, 'Fly').click();
+    await expect(button(page, 'Switch to Fly')).toBeVisible();
+    for (const name of ['Save as new', 'Apply changes']) {
+        await expect.soft(button(page, name)).toBeHidden({ timeout: 1500 });
+    }
     await button(page, 'Switch to Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Save as new')).toContainText(/place a copy/i);
@@ -155,6 +177,7 @@ async function walkAshore(page: Page) {
         await button(page, name).click();
     }
     await page.getByLabel('Personality').selectOption('Social');
+    await page.getByRole('region', { name: 'Swim settings' }).getByRole('slider', { name: /Speed/ }).fill('5');
     await page.getByLabel('Rest between swims').check();
     for (const name of ['Choose world', 'Archipelago', 'Set swim path', 'Add left', 'Release fish', 'Edit world']) {
         await button(page, name).click();
@@ -184,7 +207,16 @@ test('Swim offers the last water home, keeps legs and saves only on Move here', 
     await picture(page, 'return-choice');
     const home = button(page, 'Preview previous home');
     await expect(home).toBeInViewport({ ratio: .98, timeout: 2000 });
-    await expect(page.getByRole('group', { name: 'Change movement' })).toContainText(/keeps legs.*Social.*Curious/i);
+    const question = page.getByRole('group', { name: 'Change movement' });
+    await expect(question).toContainText(/keeps legs.*Social.*previous speed.*New swim settings.*Curious.*2 m\/s/i);
+    const viewport = page.viewportSize();
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await expect(question).toBeInViewport({ ratio: .98, timeout: 2000 });
+    }
+    if (viewport) {
+        await page.setViewportSize(viewport);
+    }
     await expect(button(page, 'New swim settings')).toBeInViewport({ ratio: .98 });
     await home.click();
     await expect(button(page, 'Move here')).toBeEnabled();
@@ -254,6 +286,6 @@ test('after a walk I can cancel the return and deliberately choose new water', a
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     const { world } = await worldFile(page);
-    expect(world.objects).toMatchObject([{ id: fish.id, swim: { mode: 'Free swim', route: [] } }]);
+    expect(world.objects).toMatchObject([{ id: fish.id, speed: 2, swim: { mode: 'Free swim', route: [] } }]);
     expect([world.objects[0].x, world.objects[0].z]).not.toEqual([fish.x, fish.z]);
 });
