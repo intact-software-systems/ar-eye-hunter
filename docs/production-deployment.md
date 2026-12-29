@@ -31,7 +31,6 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/ar-eye-hunter-v1` | `ar-eye-hunter`    | `https://api.rallar.intactss.com`   |
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
-| `apps/rallar-party` | `rallar-party` | `PARTY_API_TARGET` (opt-in) |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
 | `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
 | `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
