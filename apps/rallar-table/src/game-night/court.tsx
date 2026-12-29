@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
+import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
+import type { EventActions } from '@shared-react/room-event/seat-controls.tsx';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import { HeartsCourt } from './lobby/hearts-court.tsx';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
-import type { EventActions } from './seating.tsx';
 import { courtGames } from './table-layout.ts';
 import type { RoundSelection } from './use-round.ts';
 
@@ -24,7 +24,7 @@ export function Court({ view, game, event, index, selection, select, ...actions 
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
     if (court.activity === 'hearts') {
-        return <HeartsCourt {...actions} event={event} view={view} index={index} />;
+        return <DestinationCourt {...actions} event={event} view={view} index={index} />;
     }
     const fixed = view.courts.some((c) => c.activity === 'hearts');
     const occupied = capacity - availableSeats;

@@ -1,0 +1,135 @@
+import { readTemporaryGameLink, type TemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
+import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
+import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
+import { readGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import { joinGuestLobby, startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
+import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
+
+export interface Evening {
+    readonly lobby: GroupRef;
+    readonly displayName: string;
+    readonly invitationSecret: string;
+    readonly event: RallarRoomEvent;
+}
+
+export type Entry =
+    | { readonly kind: 'host'; }
+    | { readonly kind: 'join'; readonly invitation: TemporaryGameLink; }
+    | { readonly kind: 'return'; readonly lobby: GroupRef; }
+    | { readonly kind: 'invalid'; };
+
+const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
+
+export function readEntry(): Entry {
+    const invitation = readTemporaryGameLink(location.href, location.href, scope);
+    const fields = new URLSearchParams(location.hash.slice(1));
+    const groupId = fields.get('returnCourt');
+    if (location.hash) {
+        history.replaceState(null, '', location.pathname);
+        if (invitation?.kind === 'join') {
+            return { kind: 'join', invitation };
+        }
+        if (fields.size === 1 && groupId && validateRallarRouteId(groupId).ok) {
+            const lobby = { ...scope, groupId };
+            history.replaceState({ groupId }, '', location.pathname);
+            return { kind: 'return', lobby };
+        }
+        return { kind: 'invalid' };
+    }
+    const state: ApiJsonValue = history.state;
+    if (isApiJsonObject(state) && typeof state.groupId === 'string' && validateRallarRouteId(state.groupId).ok) {
+        return { kind: 'return', lobby: { ...scope, groupId: state.groupId } };
+    }
+    return { kind: 'host' };
+}
+
+export async function startEvening(signal: AbortSignal) {
+    await rallar.setup({
+        ...scope,
+        apiBaseUrl: location.origin,
+        start: {
+            restoreSession: false,
+            connect: false,
+            refreshRooms: false,
+            refreshPeople: false,
+            signal
+        }
+    });
+    signal.throwIfAborted();
+}
+
+export async function enterEvening(
+    entry: Entry,
+    displayName: string,
+    signal: AbortSignal
+): Promise<Evening | undefined> {
+    if (entry.kind === 'return') {
+        const { lobby } = entry;
+        const raw = await browserCredentialStore.read(guestRoomProofKey(lobby) + '.night');
+        const saved: ApiJsonValue = raw && JSON.parse(raw);
+        if (
+            !isApiJsonObject(saved) || !isRoomGuestDisplayName(saved.displayName) ||
+            !isGuestInvitationVerifier(saved.invitationSecret)
+        ) {
+            return;
+        }
+        const access = await new GuestEventTransfer(lobby).savedAccess();
+        if (!access) {
+            return;
+        }
+        return openLobby(
+            { lobby, displayName: saved.displayName, invitationSecret: saved.invitationSecret, access },
+            signal
+        );
+    }
+    if (entry.kind === 'invalid' || !isRoomGuestDisplayName(displayName)) {
+        return;
+    }
+    if (entry.kind === 'join') {
+        const { roomRef: lobby, secret: invitationSecret } = entry.invitation;
+        const visit = { lobby, displayName, invitationSecret };
+        const requestId = await startGuestAdmission(visit, '.night-join');
+        const access = await readGuestAdmission(visit, requestId, signal);
+        if (!access) {
+            return;
+        }
+        return openLobby({ lobby, displayName, invitationSecret, access }, signal);
+    }
+    const creation = new TemporaryRoomCreation(scope);
+    const mixed = import.meta.env.VITE_GAME_NIGHT_HEARTS === 'true';
+    const { room: lobby, invitationSecret, access } = await creation.startEvent({
+        displayName: 'Game Night',
+        capacity: 6,
+        courtActivities: mixed ? ['checkers', 'hearts'] : ['checkers'],
+        courtCapacities: mixed ? [2, 4] : [2]
+    }, signal);
+    const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);
+    await creation.clear();
+    return evening;
+}
+
+interface Admission extends Omit<Evening, 'event'> {
+    readonly access: TemporaryRoomCreation.Created['access'];
+}
+
+async function openLobby(
+    { lobby, displayName, invitationSecret, access }: Admission,
+    signal: AbortSignal
+): Promise<Evening> {
+    const name = await joinGuestLobby({ lobby, displayName }, access, signal);
+    await browserCredentialStore.write(
+        guestRoomProofKey(lobby) + '.night',
+        JSON.stringify({ displayName: name, invitationSecret })
+    );
+    signal.throwIfAborted();
+    history.replaceState({ groupId: lobby.groupId }, '', location.pathname);
+    const event = await startGuestEvent(lobby, signal);
+    return { event, lobby, displayName: name, invitationSecret };
+}

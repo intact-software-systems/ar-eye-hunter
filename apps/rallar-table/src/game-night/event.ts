@@ -5,7 +5,8 @@ import {
     previewRoomGuestInvitation,
     TemporaryRoomCreation
 } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
-import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import { joinGuestLobby, startGuestEvent } from '@shared-web/browser/rooms/events/guest-lobby.ts';
+import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
@@ -205,7 +206,7 @@ export async function connectGameNight(
     invitation?: GameNightInvitation
 ): Promise<GameNightEntry> {
     const { visit } = admission;
-    const { lobby, displayName } = visit;
+    const { lobby } = visit;
     signal.throwIfAborted();
     await writeRoomVisit('game-night', lobby.groupId, Date.now());
     let access;
@@ -229,8 +230,8 @@ export async function connectGameNight(
     signal.throwIfAborted();
     gameNightNavigation.activate(lobby.groupId);
     try {
-        await rallar.auth.activateGuest({ room: lobby, access, username: displayName });
-        return await joinLobby(visit, access.clientId, signal);
+        const displayName = await joinGuestLobby(visit, access, signal);
+        return await joinLobby({ ...visit, displayName }, signal);
     }
     catch (error) {
         return recoverLobby({ lobby, invitation, signal, error: toError(error) });
@@ -258,17 +259,8 @@ async function recoverLobby({ lobby, invitation, signal, error }: LobbyFailure):
     return failure;
 }
 
-async function joinLobby(visit: GameNightVisit, principalId: string, signal: AbortSignal): Promise<GameNightEntry> {
+async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
     const { lobby } = visit;
-    signal.throwIfAborted();
-    await rallar.connect({ signal });
-    signal.throwIfAborted();
-    const { members } = await rallar.rooms.join(lobby, {
-        signal,
-        presenceOnly: true,
-        preserveCurrentMembership: true
-    });
-    signal.throwIfAborted();
     const selection = await requestTable<ApiJsonValue>(
         '/table-round',
         { kind: 'lobby', lobbyId: lobby.groupId },
@@ -277,34 +269,15 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
     if (!isApiJsonObject(selection) || !isNightGame(selection.game)) {
         return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
     }
-    const event = new RallarRoomEvent(rallar, lobby);
-    // Losing lobby access can close the socket before it delivers the event revision.
-    const unsubscribe = rallar.ws.onLifecycle((change) => {
-        if (change.kind === 'close' && !change.intentional && change.code === 1008) {
-            void event.refresh();
-        }
-    }, { emitCurrent: false });
-    signal.addEventListener('abort', () => {
-        unsubscribe();
-        event.stop();
-    }, { once: true });
-    await event.start();
-    const displayName = members.find((member) => member.principalId === principalId)?.guestLease?.displayName ??
-        visit.displayName;
+    const event = await startGuestEvent(lobby, signal);
+
     return {
         kind: 'active',
         game: selection.game,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
         event,
-        visit: { ...visit, displayName }
+        visit
     };
-}
-
-export function followMembers(visit: GameNightVisit, refresh: () => Promise<void>) {
-    return rallar.rooms.onEvent(refresh, {
-        roomRef: visit.lobby,
-        eventTypes: ['member-joined', 'member-left', 'member-banned']
-    });
 }
 
 export function stopGameNight() {

@@ -1,7 +1,7 @@
 import type * as Cloudflare from '@cloudflare/workers-types/index.ts';
 import { DurableObject } from 'cloudflare:workers';
+import { decodePageApiSettings } from '../../../packages/shared-web/page-bundle/decode-page-api-settings.ts';
 import { createTableHost } from '../server/create-table-host.ts';
-import { decodeTableApiSettings } from '../server/table-api-settings.ts';
 import { EdgeSocket } from './edge-socket.ts';
 
 declare const WebSocketPair: typeof Cloudflare.WebSocketPair;
@@ -62,7 +62,7 @@ export default {
         if (url.pathname !== '/api/config' || !response.ok || request.method !== 'GET') {
             return response;
         }
-        const settings = decodeTableApiSettings(await response.json(), url);
+        const settings = decodePageApiSettings(await response.json(), url);
         if (!settings) {
             return new Response('Invalid API configuration', { status: 502 });
         }
