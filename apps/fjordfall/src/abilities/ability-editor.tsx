@@ -26,6 +26,7 @@ import {
     abilities,
     abilityConflict,
     abilityLabel,
+    controlsMotion,
     isTravelControl,
     setAbility,
     type Ability,
@@ -174,10 +175,14 @@ function Settings(props: SettingsProps) {
     function patch(values: Partial<AbilitySettings>) {
         change({ ...draft, abilities: { ...settings, ...values } });
     }
-    const destinations = studio.snapshot().world.objects.filter((other) => other.id !== item.id);
+    const view = studio.snapshot();
+    const destinations = view.world.objects.filter((other) => other.id !== item.id);
     const missingRoute = name === 'Move' && !settings.route.length;
     const missingTarget = name === 'Teleport' && !destinations.some((other) => other.id === settings.destination);
+    const switchingSwimmer = item.swim && controlsMotion(name) && view.mode === 'Build' &&
+        !studio.room && !view.world.game && !view.pending;
     const conflict = abilityConflict(draft) ||
+        (switchingSwimmer && 'To switch from Swim, choose Edit creation → Powers → ' + name + '.') ||
         (missingRoute && 'Add a point to tell your creation where to go.') ||
         (missingTarget &&
             (destinations.length

@@ -159,3 +159,23 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
     await expect(button(page, 'Swim now')).toHaveCount(0);
     await expect(button(page, 'Drive now')).toBeEnabled();
 });
+
+test('Build directs a swimmer to the movement switch before trying to keep flight', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Edit world').click();
+    if (!await button(page, 'Edit creation').isVisible()) {
+        await button(page, 'Creation 1').click();
+    }
+    await button(page, 'Abilities').click();
+    await button(page, 'Fly').click();
+    await expect(page.getByText('To switch from Swim, choose Edit creation → Powers → Fly.')).toBeVisible();
+    await expect(button(page, 'Keep ability')).toBeDisabled();
+    for (const name of ['Edit creation', 'Powers', 'Fly']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Switch to Fly')).toBeVisible();
+});
