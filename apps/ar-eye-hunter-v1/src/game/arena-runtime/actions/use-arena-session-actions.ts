@@ -8,7 +8,6 @@ import {
     useRef
 } from 'react';
 
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import type {
@@ -21,11 +20,11 @@ import { toRoomEntryFailure } from '@shared-web/browser/rooms/entry/to-room-entr
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
-import type { GroupJoinMode, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import { createRallarAiFunnyRoomName, createRallarAiRoomNameSeed } from '@shared/rallar-ai/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { GAME_ROOM_NAME } from '../../arena-contracts.ts';
+import { ARENA_PLAYER_LIMIT, GAME_ROOM_NAME } from '../../arena-contracts.ts';
 import type {
     ArenaConnection,
     ArenaConnectionState,
@@ -50,7 +49,6 @@ import { useArenaEntryAttempts, type SayArenaEntrySentence } from './use-arena-e
 
 const PREVIOUS_ARENA_KEPT =
     'You are in the arena, but leaving the previous arena failed. Your membership there may remain.';
-const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
 const NO_ARENA_AVAILABLE = 'No available arena. Try again or create one.';
 
 interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
@@ -289,7 +287,7 @@ async function quickJoinArena(
         return false;
     }
     if (roomId === undefined) {
-        say(failure ? toArenaEntryRefusal(failure, null) : NO_ARENA_AVAILABLE);
+        say(failure ? toRoomEntryFailure(failure, null).message : NO_ARENA_AVAILABLE);
         return false;
     }
     adoptArenaRoom(input, roomId);
@@ -314,13 +312,6 @@ function toJoinedRoomSnapshot(error: Error, operation: RallarRoomSwitchOperation
     catch {
         return undefined;
     }
-}
-
-/** The sentences of the room link, except that a full arena is named; `roomRef` is null when the server chose the arena. */
-function toArenaEntryRefusal(error: Error, roomRef: GroupRef | null): string {
-    return error instanceof ApiHttpError && error.mutationFailure?.code === 'group-full'
-        ? ARENA_FULL
-        : toRoomEntryFailure(error, roomRef).message;
 }
 
 function toArenaCreationRefusal(error: Error): string {
@@ -362,6 +353,7 @@ async function createAndSelectArenaRoom(
         snapshot = await runWithoutCombatTick(input, () =>
             rallar.rooms.createAndSwitch({
                 displayName,
+                maxMembers: ARENA_PLAYER_LIMIT,
                 maxSpectators: 16,
                 ...options,
                 retention: { mode: 'temporary', reconnectGraceMs: 600_000 }
@@ -426,7 +418,7 @@ async function enterArenaRoom(
     if (failure) {
         say(
             roomId === undefined
-                ? toArenaEntryRefusal(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId })
+                ? toRoomEntryFailure(failure, { ...ARENA_ROOM_SCOPE, groupId: nextRoomId }).message
                 : PREVIOUS_ARENA_KEPT
         );
     }
@@ -454,7 +446,7 @@ async function promoteArenaSpectator(
         if (input.sessionRef.current !== session) {
             return;
         }
-        say(toArenaEntryRefusal(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }));
+        say(toRoomEntryFailure(toError(error), { ...ARENA_ROOM_SCOPE, groupId: roomId }).message);
     }
     await refreshRooms();
 }

@@ -291,7 +291,7 @@ browser entry owner and a host-sharing example are documented in
 ## Watching games
 
 AR Eye Hunter and Relic Hunters offer Watch alongside player entry. New rooms allow 16 spectators
-in addition to player capacity. Existing rooms enable watching only when their owner configures
+in addition to player capacity, which is 16 in an AR Eye arena and 4 in a Relic room. Existing rooms enable watching only when their owner configures
 spectator capacity. Code protection, invitations, bans, room expiry, and removal apply to watchers.
 Directory counts distinguish players and spectators, so a full player room can still be watched.
 

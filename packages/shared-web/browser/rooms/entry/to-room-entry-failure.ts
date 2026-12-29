@@ -37,6 +37,14 @@ export function toRoomEntryFailure(error: Error, roomRef: GroupRef | null): Rall
             cause: error
         };
     }
+    if (error instanceof ApiHttpError && error.mutationFailure?.code === 'group-full') {
+        return {
+            kind: 'denied',
+            message: 'This room is full. Choose another one or start your own.',
+            admittedRoom: null,
+            cause: error
+        };
+    }
     if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500 && error.status !== 408) {
         return {
             kind: 'denied',

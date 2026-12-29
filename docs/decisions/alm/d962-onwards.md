@@ -4544,7 +4544,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1338
 
 - Date: 2026-12-25
-- Status: In force. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
+- Status: In force; amended by D1465. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
   being overturned by the maintainer.
 - Other entries: D1327 (an owner who enters another arena; its sentences stay)
 - Fault: in AR Eye Hunter a click on an arena that the server refuses, or does not answer, showed the player nothing and
