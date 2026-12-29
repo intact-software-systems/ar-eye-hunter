@@ -5,6 +5,7 @@ import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-g
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
+import { publicDescription } from '../public-description.ts';
 import { capacity, decodeTriviaView, triviaScope, type Letter, type TriviaScreen, type TriviaView } from '../trivia.ts';
 import { TriviaRound } from './trivia-round.tsx';
 import './trivia.css';
@@ -14,7 +15,7 @@ function Party() {
         <TemporaryGame
             scope={triviaScope}
             capacity={capacity}
-            hostLabel="Host Trivia"
+            hostLabel={'Host ' + publicDescription.name}
             decodeView={decodeTriviaView}
             received={received}
         >
@@ -91,8 +92,9 @@ function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'vie
     const { host, roster } = view;
     return (
         <main>
-            <h1>Trivia</h1>
-            <p>Private · Invitation only</p>
+            <h1>{publicDescription.name}</h1>
+            <p>Private · Invitation only · Up to {capacity} players</p>
+            <p>{publicDescription.objective}</p>
             <p>Five questions · 20 seconds each</p>
             <h2>Players ({roster.length})</h2>
             <ul>{roster.map((name) => <li key={name}>{name}</li>)}</ul>

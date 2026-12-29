@@ -26,6 +26,7 @@ export default defineConfig({
                 resolve(import.meta.dirname, '../../packages/shared'),
                 resolve(import.meta.dirname, 'src'),
                 resolve(import.meta.dirname, 'trivia.ts'),
+                resolve(import.meta.dirname, 'public-description.ts'),
                 resolve(import.meta.dirname, 'index.html'),
                 resolve(import.meta.dirname, '../../node_modules')
             ]

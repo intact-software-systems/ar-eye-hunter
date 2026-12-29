@@ -1,5 +1,7 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { publicDescription } from './public-description.ts';
+
 export const letters = ['A', 'B', 'C', 'D'] as const;
 export type Letter = typeof letters[number];
 
@@ -20,7 +22,7 @@ export interface TriviaStanding {
 }
 
 export const triviaScope = { applicationId: 'rallar-party', workspaceId: 'default' };
-export const capacity = 6;
+export const { capacity } = publicDescription;
 
 export interface TriviaView {
     readonly host: boolean;

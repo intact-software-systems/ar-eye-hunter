@@ -1,4 +1,6 @@
 import { createTemporaryGameEnvironment, serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.ts';
+
+import { capacity } from '../trivia.ts';
 import { triviaGame } from './trivia-game.ts';
 
 if (process.env.PARTY_LOCAL === 'true') {
@@ -8,7 +10,7 @@ if (process.env.PARTY_LOCAL === 'true') {
             binding: triviaGame.binding,
             origin: 'http://127.0.0.1:5282',
             port: 18282,
-            capacity: 6,
+            capacity,
             spectatorCapacity: 1
         })
     );
