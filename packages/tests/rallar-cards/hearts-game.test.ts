@@ -1,8 +1,10 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
 import { heartsGame } from '../../../apps/rallar-cards/server/hearts-game.ts';
+import { renderPublicHearts } from '../../../apps/rallar-cards/src/hearts-room.tsx';
 import { scope } from '../../../apps/rallar-cards/src/hearts/hearts-view.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
@@ -47,6 +49,7 @@ it('commits one moon result, preserves the finish on rematch and requires four m
     });
     const result = state.results[0];
     const turn = { ...start, state, now: 3000 };
+    expect(heartsGame.publication!(turn)).toBeNull();
     const next = { kind: 'deal', match: 'game', number: 4 };
     expect(heartsGame.compute(turn, next, { id: 'another', order }).left).toBeDefined();
     for (const sessionId of sessionIds) {
@@ -71,6 +74,7 @@ it('records a no-winner interruption for the first required guest lease to end',
     const state = heartsGame.compute({ ...start, snapshot: room }, deal, { id: 'game', order }).right!;
     expect(state).toMatchObject({ interruptAtEpochMs: 4000, results: [] });
     const expired = { ...start, state, snapshot: room, now: 4000 };
+    expect(heartsGame.publication!(expired)).toBeNull();
     expect(heartsGame.view(expired)).toMatchObject({ hand: null, winner: null, interrupted: true });
     expect(heartsGame.compute(expired, { kind: 'pass', match: 'game', number: 1, cards: ['♣2', '♣3', '♣4'] }, null).left).toBeDefined();
 });
@@ -90,6 +94,7 @@ it('uses the assigned match, permits a player to deal and requires a new allocat
     const turn = { ...start, snapshot: court, sessionId: 'ben' };
     const first = heartsGame.compute(turn, deal, { id: 'ignored', order }).right!;
     expect(first).toMatchObject({ id: 'assigned' });
+    expect(heartsGame.publication!({ ...turn, state: first })).toBeNull();
     expect(heartsGame.view({ ...turn, state: first })).toMatchObject({ event: true, hand: { cards: expect.any(Array) } });
     const state = finishMoon(court, 'assigned');
     const saved = heartsGame.decode(encodeJsonWireValue(state), court.group);
@@ -113,3 +118,33 @@ function finishMoon(room: typeof snapshot, match: string) {
     }
     return state;
 }
+
+it('separates private roster and match identity from anonymous public tricks and scores', () => {
+    const publicRead = { ...start, sessionId: '' };
+    expect(heartsGame.publication!(publicRead)).toBeNull();
+    const dealt = heartsGame.compute(start, deal, { id: 'private-match', order }).right!;
+    const pass = { kind: 'pass', match: dealt.id, number: 1, cards: ['♣2', '♣3', '♣4'] };
+    const state = heartsGame.compute({ ...start, state: dealt }, pass, null).right!;
+    const expected = {
+        matchId: 'private-match',
+        started: 1000,
+        sessionIds,
+        view: { trick: [], penalties: [0, 0, 0, 0], scores: [0, 0, 0, 0] }
+    };
+    expect(heartsGame.publication!({ ...publicRead, state })).toStrictEqual(expected);
+    const play = { kind: 'play', match: dealt.id, number: 4, cards: ['♣2'] };
+    const played = heartsGame.compute({ ...start, state: { ...dealt, number: 4 } }, play, null).right!;
+    expect(heartsGame.publication!({ ...start, state: played })?.view).toStrictEqual({
+        ...expected.view,
+        trick: [{ seat: 0, card: '♣2' }]
+    });
+});
+
+it('renders anonymous scores and card faces without offering a player action', () => {
+    const view = { trick: [{ seat: 0, card: '♣2' }], penalties: [1, 0, 0, 0], scores: [17, 3, 0, 1] };
+    const table = renderToStaticMarkup(renderPublicHearts(view));
+    expect(table).toContain('South played 2 of clubs');
+    expect(table).toContain('1 / 17');
+    expect(table).not.toContain('<button');
+    expect(renderToStaticMarkup(renderPublicHearts({ ...view, hand: [] }))).toContain('unavailable');
+});

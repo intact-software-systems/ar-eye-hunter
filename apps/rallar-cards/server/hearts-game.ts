@@ -4,7 +4,6 @@ import { createRallarServerValidatedMatchResult } from '@shared-server/game/matc
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import {
     createRallarGameRematch,
@@ -18,28 +17,24 @@ import { Either } from '@shared/resilience/Either.ts';
 import { publicDescription } from '../public-description.ts';
 import {
     computeHeartsOrder,
-    toPrivateHand,
     type HeartsHand
 } from '../src/hearts/hearts-hand.ts';
 import { seats } from '../src/hearts/hearts-rules.ts';
 import { computeScores } from '../src/hearts/hearts-scores.ts';
-import { isCard, scope, type HeartsView } from '../src/hearts/hearts-view.ts';
-
+import { isCard, scope } from '../src/hearts/hearts-view.ts';
 import {
     applyMove,
     canDeal,
     decodeMatch,
     interrupted,
     interruptionDeadline,
-    isOnline,
     onlineCount,
     protocol,
     readHeartsDestination,
     replay,
     type Match
 } from './hearts-match.ts';
-
-const zeros = [0, 0, 0, 0];
+import { toHeartsPublication, toHeartsView } from './hearts-projection.ts';
 
 export const heartsGame: TemporaryGame<Match> = {
     binding: { ...scope, namespace: 'rallar-cards', storeName: publicDescription.id },
@@ -49,7 +44,8 @@ export const heartsGame: TemporaryGame<Match> = {
             : null,
     decode: decodeMatch,
     compute: computeTurn,
-    view: toView,
+    view: toHeartsView,
+    publication: toHeartsPublication,
     acceptConcurrent: (action) => isApiJsonObject(action) && (action.kind === 'pass' || action.kind === 'vote')
 };
 
@@ -158,7 +154,7 @@ function dealNext(
         interruptAtEpochMs: interruptionDeadline(snapshot),
         roster,
         order,
-        scores: zeros,
+        scores: [0, 0, 0, 0],
         moves: [],
         number: 1,
         rematch: null,
@@ -204,51 +200,5 @@ function finishHand(turn: TemporaryGameTurn<Match>, state: Match, hand: HeartsHa
     return {
         ...completed,
         rematch: rematch.right
-    };
-}
-
-function toView(turn: TemporaryGameTurn<Match>): HeartsView {
-    const { state, snapshot, sessionId, now } = turn;
-    const destination = readHeartsDestination(snapshot.group, state);
-    const active = readRallarGameParticipants(snapshot, now);
-    const online = onlineCount(state?.roster ?? active, active);
-    const authority = { event: !!destination, canDeal: canDeal(snapshot, sessionId, now) };
-    if (!state || interrupted(state, now)) {
-        return {
-            interrupted: state !== null,
-            online,
-            ...authority,
-            seat: null,
-            match: '',
-            number: 0,
-            table: null,
-            hand: null,
-            scores: zeros,
-            winner: null,
-            ready: 0,
-            voted: false
-        };
-    }
-    const seat = seats.find((index) =>
-        state.roster[index].sessionId === sessionId &&
-        isOnline(state.roster[index], active)
-    ) ?? null;
-    const current = replay(state);
-    const { table } = current;
-    const scored = table.tricksPlayed === 13 ? computeScores(table.penalties, state.scores) : undefined;
-    const ready = state.rematch?.players.filter((player) => player.ready) ?? [];
-    return {
-        interrupted: false,
-        online,
-        ...authority,
-        seat,
-        match: seat === null ? '' : state.id,
-        number: state.number,
-        table: scored ? { ...table, penalties: scored.hand } : table,
-        hand: seat === null ? null : toPrivateHand(current, seat),
-        scores: scored?.total ?? state.scores,
-        winner: scored?.winner ?? null,
-        ready: ready.length,
-        voted: ready.some((player) => player.sessionId === sessionId)
     };
 }
