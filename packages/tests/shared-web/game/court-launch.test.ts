@@ -75,3 +75,12 @@ it('refuses a previous occurrence even when the room is unchanged', async () => 
     });
     await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('no longer assigned');
 });
+
+it('rejects an unbound return route before activating the destination guest', async () => {
+    vi.stubGlobal('location', new URL(origin));
+    for (const url of ['https://table.example/#returnCourt=other', 'https://table.example/?secret=1#returnCourt=night', 'javascript:alert(1)']) {
+        vi.stubGlobal('fetch', async () => Response.json({ ...reply, returnUrl: url }));
+        await expect(enterTemporaryGame(scope, entry, signal)).rejects.toThrow('Invalid return destination');
+    }
+    expect(browser.activateGuest).not.toHaveBeenCalled();
+});

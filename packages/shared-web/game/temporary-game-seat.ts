@@ -122,6 +122,7 @@ async function resolveEntry(scope: GroupScope, entry: TemporaryGameEntry, signal
     if (!isSameGroupScope(scope, court.room)) {
         throw new Error('This assignment belongs to another game.');
     }
+    verifyReturnUrl(court.returnUrl, entry.lobby);
     return { roomRef: court.room, court };
 }
 
@@ -135,8 +136,15 @@ function verifyAssignment(destination: CourtDestination, entry: TemporaryGameEnt
     ) {
         throw new Error('The court is no longer assigned.');
     }
-    const url = new URL(destination.returnUrl);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    return verifyReturnUrl(destination.returnUrl, destination.lobby);
+}
+
+function verifyReturnUrl(value: string, lobby: GroupRef) {
+    const url = new URL(value);
+    if (
+        !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search ||
+        url.hash !== '#returnCourt=' + encodeURIComponent(lobby.groupId)
+    ) {
         throw new TypeError('Invalid return destination');
     }
     return url.href;
