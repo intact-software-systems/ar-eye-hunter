@@ -8,7 +8,26 @@ import {
 } from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
 import { connectedLine } from './connected-line.ts';
-import type { SpaceGuide } from './space-guide.ts';
+import type { SpaceDrawing, SpaceGuide } from './space-guide.ts';
+
+export type Section = 'Line' | 'Ribbon' | 'Taper';
+
+export function computeSpaceStroke(
+    guide: SpaceGuide,
+    points: readonly number[],
+    section: Section = 'Line'
+): WorldObject | string {
+    const { volume, blocks, anchor } = guide;
+    if (!points.length || points.some((point) => !Number.isInteger(point) || point < 0 || point >= blocks.length)) {
+        return 'Stay inside the depth guide.';
+    }
+    const stroke = section === 'Line' ? path(guide, points) : sweep(guide, points, section);
+    if (typeof stroke === 'string') {
+        return stroke;
+    }
+    // The start point picker always shows the drawing's +Z face.
+    return applySpaceStroke(guide, stroke, resolveFaceInk(volume, blocks[anchor], 5));
+}
 
 function* path(guide: SpaceGuide, points: readonly number[]) {
     // connectedLine crosses one face at a time on the drawing grid.
@@ -22,8 +41,6 @@ function* path(guide: SpaceGuide, points: readonly number[]) {
         from = to;
     }
 }
-
-export type Section = 'Line' | 'Ribbon' | 'Taper';
 
 function sweep(guide: SpaceGuide, points: readonly number[], section: Section) {
     const spine = new Set<number>();
@@ -49,7 +66,7 @@ function sweep(guide: SpaceGuide, points: readonly number[], section: Section) {
         const radius = section === 'Ribbon' ? 1 : Math.round(2 * (spine.size - index) / Math.max(1, spine.size - 2));
         const coordinate = Math.floor(block / stride) % GRID_SIZE;
         if (coordinate < radius || coordinate + radius >= GRID_SIZE) {
-            return 'Too wide at the edge. Try Line or change anchor.';
+            return 'Too wide at the edge. Try Line or Move start point.';
         }
         for (let offset = -radius; offset <= radius; offset++) {
             blocks.push(block + offset * stride);
@@ -58,25 +75,12 @@ function sweep(guide: SpaceGuide, points: readonly number[], section: Section) {
     return blocks;
 }
 
-export function computeSpaceStroke(
-    guide: SpaceGuide,
-    points: readonly number[],
-    section: Section = 'Line'
-): WorldObject | string {
-    const { item, volume, blocks, anchor, protectedBlock } = guide;
-    if (!points.length || points.some((point) => !Number.isInteger(point) || point < 0 || point >= blocks.length)) {
-        return 'Stay inside the depth guide.';
-    }
+export function applySpaceStroke(drawing: SpaceDrawing, stroke: Iterable<number>, ink: number): WorldObject | string {
+    const { item, volume, protectedBlock } = drawing;
     const next = new Uint8Array(AREA * MAX_DEPTH);
     next.set(volume.cells);
-    // The anchor picker always shows the drawing's +Z face.
-    const ink = resolveFaceInk(volume, blocks[anchor], 5);
     let depth = item.sketch.depth;
     let added = 0;
-    const stroke = section === 'Line' ? path(guide, points) : sweep(guide, points, section);
-    if (typeof stroke === 'string') {
-        return stroke;
-    }
     for (const block of stroke) {
         if (next[block]) {
             const issue = protectedBlock(block);
@@ -97,8 +101,8 @@ export function computeSpaceStroke(
         depth = Math.max(depth, Math.floor(block / AREA) + 1);
     }
     if (!added) {
-        return 'Draw into empty space. Try an edge or reduce Depth first.';
+        return 'Draw into empty space. Try starting at an edge.';
     }
-    const result = applyShape(guide, next.subarray(0, depth * AREA));
+    const result = applyShape(drawing, next.subarray(0, depth * AREA));
     return result.error || result.item;
 }
