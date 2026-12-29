@@ -100,7 +100,8 @@ const name = [
 ]
     .join('-');
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
-await writeFile(join(values.out, `${name}.api.log`), `${serverLog.join('\n')}\n`);
+// Line by line: of a room of 200 the log is longer than one string can be.
+await writeFile(join(values.out, `${name}.api.log`), serverLog.map((line) => `${line}\n`));
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.
 process.exit(0);
