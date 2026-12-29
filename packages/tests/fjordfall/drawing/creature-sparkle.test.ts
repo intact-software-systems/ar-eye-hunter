@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 
-import { ClayBody } from '../../../../apps/fjordfall/creature/clay.ts';
+import { ClayBody, type Point } from '../../../../apps/fjordfall/creature/clay.ts';
 import { Lesson } from '../../../../apps/fjordfall/creature/lesson.ts';
 import { type Creature, type Limb } from '../../../../apps/fjordfall/creature/sketchbook.ts';
 import { mirror } from '../../../../apps/fjordfall/creature/sparkle.ts';
@@ -64,10 +64,11 @@ it('does not pile a second preview onto an accepted or stretched match', () => {
 it('offers skip, replay and early exit without writing guide marks to the drawing', () => {
     const paper = document.createElement('div');
     const controls = document.createElement('div');
+    Object.defineProperties(paper, { clientWidth: { value: 330 }, clientHeight: { value: 330 } });
     const stage = {
-        screen: () => ({ x: 125, y: 150 }),
+        screen: ({ x, y }: Point) => ({ x: 50 + x * 70, y: 200 - y * 60 }),
         grip: () => ({ x: 55, y: 95 }),
-        hit: () => undefined
+        hit: () => ({ at: ear.points[0] })
     };
     const before = structuredClone(bunny);
     const lesson = new Lesson(paper, controls, () => {});
@@ -89,17 +90,60 @@ it('offers skip, replay and early exit without writing guide marks to the drawin
     lesson.update(bunny, stage);
     expect(paper.textContent).toMatch(/ear/i);
     press('Next');
-    expect(paper.textContent).toMatch(/pull/i);
+    expect(paper.textContent).toMatch(/select|tap/i);
     lesson.update({ ...bunny, parts: [] }, stage);
     expect(paper.textContent).toMatch(/draw an ear/i);
+    const activeGrip = document.createElement('button');
+    activeGrip.id = 'grip';
+    paper.append(activeGrip);
     lesson.update(bunny, stage, ear);
     expect(paper.textContent).toMatch(/pull/i);
     press('Replay');
     expect(paper.textContent).toMatch(/loop/i);
     press('Next');
     press('Exit guide');
+    activeGrip.remove();
     expect(lesson.active).toBe(false);
     expect(controls.hidden).toBe(true);
     expect(paper.childElementCount).toBe(0);
     expect(bunny).toEqual(before);
+});
+
+it('only guides attachment where a stroke can reach bare clay outside the grip', () => {
+    const paper = document.createElement('div');
+    Object.defineProperties(paper, { clientWidth: { value: 330 }, clientHeight: { value: 330 } });
+    const controls = document.createElement('div');
+    const grip = document.createElement('button');
+    grip.id = 'grip';
+    Object.defineProperties(grip, { offsetWidth: { value: 44 }, offsetHeight: { value: 44 }, offsetLeft: { value: 183 }, offsetTop: { value: 86 } });
+    paper.append(grip);
+    const stage = {
+        screen: ({ x, y }: Point) => ({ x: 50 + x * 70, y: 200 - y * 60 }),
+        grip: () => ({ x: 205, y: 108 }),
+        hit: () => ({ at: ear.points[0], part: ear })
+    };
+    const lesson = new Lesson(paper, controls, () => {});
+    lesson.open();
+    lesson.update(bunny, stage);
+    for (const name of ['Bunny', 'Next']) {
+        const button = Array.from(controls.querySelectorAll('button')).find((button) => button.textContent?.trim() === name);
+        button?.click();
+    }
+    expect(paper.textContent).toMatch(/turn|zoom/i);
+    lesson.update(bunny, { ...stage, hit: () => undefined });
+    expect(paper.textContent).toMatch(/turn|zoom/i);
+    lesson.update(bunny, { ...stage, hit: ({ x, y }) => Math.hypot(x - 205, y - 108) < 20 ? { at: ear.points[0] } : undefined });
+    expect(paper.textContent).toMatch(/turn|zoom/i);
+    lesson.update(bunny, { ...stage, hit: ({ x }) => x < 170 ? { at: ear.points[0] } : stage.hit() });
+    expect(paper.textContent).toMatch(/draw an ear/i);
+    const eye = { ...ear, id: 'eye', points: [ear.points[0]] };
+    lesson.update({ ...bunny, parts: [ear, eye] }, stage, eye);
+    Array.from(controls.querySelectorAll('button')).find((button) => button.textContent === 'Next')?.click();
+    expect(paper.textContent).toMatch(/select|tap/i);
+    grip.hidden = true;
+    lesson.update(bunny, stage, ear);
+    expect(paper.textContent).toMatch(/select|tap/i);
+    grip.hidden = false;
+    lesson.update(bunny, stage, ear);
+    expect(paper.textContent).toMatch(/pull the tip/i);
 });

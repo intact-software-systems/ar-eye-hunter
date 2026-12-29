@@ -102,33 +102,23 @@ export class Lesson {
             createButton('Skip', advance),
             next
         );
-        this.instruction.textContent = instructions[step];
-        this.trace.setAttribute('aria-label', instructions[step]);
         if (this.drawing) {
             this.draw(step, this.drawing);
         }
         next.focus();
     }
 
-    private draw(step: Step, { body, stage, selected }: LessonDrawing) {
+    private draw(step: Step, drawing: LessonDrawing) {
         const scale = Math.min(this.paper.clientWidth, this.paper.clientHeight) / 330;
-        const centre = stage.grip();
-        let start = { x: centre.x, y: centre.y - 42 * scale };
-        if (step === 'ear') {
-            start = body.outline.length
-                ? computeEarStart(body, stage)
-                : { x: centre.x + 33 * scale, y: centre.y - 26 * scale };
+        const start = this.resolveStart(step, drawing, scale);
+        const instruction = typeof start === 'string' ? start : instructions[step];
+        if (this.instruction.textContent !== instruction) {
+            this.instruction.textContent = instruction;
+            this.trace.setAttribute('aria-label', instruction);
         }
-        if (step === 'pull') {
-            const ear = selected && selected.points.length > 1
-                ? selected
-                : body.parts.findLast((part) => part.points.length > 1);
-            const instruction = ear ? instructions.pull : '3/3 Draw an ear, then pull the tip';
-            if (this.instruction.textContent !== instruction) {
-                this.instruction.textContent = instruction;
-                this.trace.setAttribute('aria-label', instruction);
-            }
-            start = ear ? stage.grip(ear) : { x: centre.x + 52 * scale, y: centre.y - 110 * scale };
+        if (typeof start === 'string') {
+            this.trace.replaceChildren();
+            return;
         }
         const flipX = step !== 'loop' && start.x + 45 * scale > this.paper.clientWidth ? -1 : 1;
         const flipY = step !== 'loop' && start.y < 35 + 90 * scale ? -1 : 1;
@@ -136,8 +126,32 @@ export class Lesson {
             scale * flipY
         })">
             <path d="${paths[step]}"/>
-            <circle r="6"/>
+            ${step === 'pull' ? '' : '<circle r="6"/>'}
         </g>`;
+    }
+
+    private resolveStart(step: Step, drawing: LessonDrawing, scale: number): Point | string {
+        const { stage, body, selected } = drawing;
+        const centre = stage.grip();
+        if (step === 'loop') {
+            return { x: centre.x, y: centre.y - 42 * scale };
+        }
+        const grip = this.paper.querySelector<HTMLElement>('#grip:not([hidden])');
+        const occupied = grip
+            ? { x: grip.offsetLeft + grip.offsetWidth / 2, y: grip.offsetTop + grip.offsetHeight / 2 }
+            : undefined;
+        if (step === 'pull') {
+            if (occupied && selected && selected.points.length > 1 && body.parts.includes(selected)) {
+                return occupied;
+            }
+            return body.parts.some((part) => part.points.length > 1)
+                ? '3/3 Tap an ear to select it'
+                : '3/3 Draw an ear, then pull the tip';
+        }
+        if (!body.outline.length) {
+            return { x: centre.x + 33 * scale, y: centre.y - 26 * scale };
+        }
+        return computeEarStart(drawing, this.paper, occupied) ?? '2/3 Turn or zoom to find room for an ear';
     }
 }
 
@@ -149,16 +163,32 @@ function createButton(label: string, click: () => void) {
     return button;
 }
 
-function computeEarStart(body: Creature, stage: Projection): Point {
+function computeEarStart(
+    { body, stage }: LessonDrawing,
+    paper: HTMLElement,
+    occupied: Point | undefined
+): Point | undefined {
     const outline = body.outline.map((point) => stage.screen({ ...point, z: 0 }));
     const xs = outline.map((p) => p.x);
     const ys = outline.map((p) => p.y);
-    const x = Math.max(...xs) * .74 + Math.min(...xs) * .26;
-    const y = Math.min(...ys) * .77 + Math.max(...ys) * .23;
-    if (stage.hit({ x, y })) {
-        return { x, y };
+    const left = Math.max(8, Math.min(...xs));
+    const right = Math.min(paper.clientWidth - 8, Math.max(...xs));
+    const top = Math.max(35, Math.min(...ys));
+    const bottom = Math.min(paper.clientHeight - 8, Math.max(...ys));
+    if (left > right || top > bottom) {
+        return;
     }
-    return outline.reduce((nearest, p) =>
-        Math.hypot(p.x - x, p.y - y) < Math.hypot(nearest.x - x, nearest.y - y) ? p : nearest
-    );
+    for (const row of [.23, .36, .12, .5, .66, .8]) {
+        const y = top + row * (bottom - top);
+        for (const column of [.74, .6, .86, .4, .26, .14, .5]) {
+            const x = left + column * (right - left);
+            if (occupied && Math.hypot(x - occupied.x, y - occupied.y) < 34) {
+                continue;
+            }
+            const hit = stage.hit({ x, y });
+            if (hit && !hit.part) {
+                return { x, y };
+            }
+        }
+    }
 }

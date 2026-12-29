@@ -57,3 +57,6 @@
         margin: 0;
     }
 }
+#paper:has(.lesson-trace) #grip {
+    z-index: 1;
+}
