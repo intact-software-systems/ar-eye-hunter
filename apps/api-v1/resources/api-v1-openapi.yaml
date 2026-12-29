@@ -11401,7 +11401,9 @@ components:
           enum: [manager, any-member, server-auto]
           description: >-
             Who may issue the application-facing group-authority commands. One
-            policy governs all of them; server-auto denies every principal.
+            policy governs all of them. any-member admits only an active owner
+            or admin (its name is wider than its rule); manager admits a
+            resolved lifecycle manager; server-auto denies every principal.
         manager:
           type: object
           properties:
