@@ -26,6 +26,7 @@ interface SwimReturn {
 }
 
 interface MovementOptionsProps {
+    readonly canUndoSwitch?: boolean;
     readonly swimReturn?: SwimReturn;
     readonly world: FjordWorld;
     readonly item: WorldObject;
@@ -46,6 +47,7 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
     const previous = studio.previousSwimmer;
     return (
         <MovementOptions
+            canUndoSwitch
             world={studio.snapshot().world}
             item={item}
             apply={studio.update}
@@ -60,7 +62,7 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
     );
 }
 
-export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: MovementOptionsProps) {
+export function MovementOptions({ world, item, apply, onEditSwim, swimReturn, canUndoSwitch }: MovementOptionsProps) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
     const [returnFocus, focus] = useState<MovementPower>();
@@ -91,7 +93,16 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
             confirm(undefined);
             apply(choice.candidate);
         };
-        return <ChangeMovement choice={choice} current={current} back={back} change={change} swimReturn={swimReturn} />;
+        return (
+            <ChangeMovement
+                choice={choice}
+                current={current}
+                back={back}
+                change={change}
+                swimReturn={swimReturn}
+                canUndoSwitch={canUndoSwitch}
+            />
+        );
     }
     return (
         <div className="power-picker" role="group" aria-label="Movement">
@@ -120,6 +131,7 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
 }
 
 interface ChangeMovementProps {
+    readonly canUndoSwitch?: boolean;
     readonly choice: SwitchChoice;
     readonly current: readonly string[];
     readonly back: () => void;
@@ -127,18 +139,22 @@ interface ChangeMovementProps {
     readonly swimReturn: SwimReturn | undefined;
 }
 
-function ChangeMovement({ choice, current, back, change, swimReturn }: ChangeMovementProps) {
+function ChangeMovement({ choice, current, back, change, swimReturn, canUndoSwitch }: ChangeMovementProps) {
     const returning = choice.power === 'Swim' && swimReturn;
     return (
         <div className="power-change" role="group" aria-label="Change movement">
-            <span>{switchQuestion(choice, current)}</span>
+            <span>
+                {switchQuestion(choice, current)}
+                {canUndoSwitch && choice.source.swim && ' Undo restores your swim while editing.'}
+            </span>
             {returning && (
                 <small>
-                    {choice.candidate.travelDesign?.gait && 'Legs stay. '}
-                    Restore your {swimReturn.personality} swim or choose new water.
+                    Restore your {swimReturn.personality} swim and home or start fresh
+                    {choice.candidate.swim?.personality !== swimReturn.personality &&
+                        ' with ' + choice.candidate.swim?.personality}.
                 </small>
             )}
-            <button data-creation-back="step" autoFocus onClick={back}>Back</button>
+            <button data-creation-back="step" autoFocus onClick={back}>Cancel switch</button>
             {returning
                 ? (
                     <>
@@ -163,12 +179,28 @@ function switchQuestion({ source, candidate, power }: SwitchChoice, current: rea
         ? ' ' + power + ' needs open water. Size stays the same.'
         : '';
     const lost = removedSettings(source, candidate);
+    const added: string[] = [];
+    const kept: string[] = [];
+    for (const part of ['wings', 'wheels', 'gait'] as const) {
+        const name = part === 'gait' ? 'legs' : part;
+        if (candidate.travelDesign?.[part]) {
+            const parts = source.travelDesign?.[part] ? kept : added;
+            parts.push(name);
+        }
+        else if (source.travelDesign?.[part]) {
+            lost.push(name);
+        }
+    }
+    if (current.includes('Drive rule')) {
+        kept.push('the Drive rule');
+    }
+    const additions = added.length ? ' Adds ' + added.join(' and ') + '.' : '';
+    const retained = kept.length ? ' Keeps ' + kept.join(' and ') + '.' : '';
     const removed = lost.length ? ' Removes ' + lost.join(', ') + '.' : '';
-    const kept = current.includes('Drive rule') ? ' The Drive rule stays.' : '';
-    return question + terrain + removed + kept;
+    return question + terrain + additions + retained + removed;
 }
 
-function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObject, candidate: WorldObject) {
+function removedSettings({ abilities, behavior, swim }: WorldObject, candidate: WorldObject) {
     const lost: string[] = [];
     if (abilities?.route.length && !candidate.abilities?.route.length) {
         lost.push('movement path');
@@ -189,7 +221,7 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
         lost.push('swim path');
     }
     if (swim) {
-        lost.push(swim.personality + ' personality');
+        lost.push(swim.personality + ' swim personality');
     }
     if (swim?.schedule) {
         lost.push('rest schedule');
@@ -199,12 +231,6 @@ function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObjec
     }
     if (swim?.mode === 'Stay nearby') {
         lost.push('nearby range');
-    }
-    if (travelDesign?.wheels && !candidate.travelDesign?.wheels) {
-        lost.push('wheels');
-    }
-    if (travelDesign?.gait && !candidate.travelDesign?.gait) {
-        lost.push('legs');
     }
     return lost;
 }

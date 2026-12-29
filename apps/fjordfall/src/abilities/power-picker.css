@@ -17,6 +17,14 @@
     box-shadow: inset 0 -3px var(--mint);
 }
 .power-change { grid-template-columns: 1fr 2fr; }
+/* Until Switch is confirmed, the draft and its save actions still use the old movement. */
+.workshop-panel:has(.power-change) > .workshop-actions,
+.build .inspector:has(.spot-tools .power-change) > .placement-actions,
+.placement-tools > .spot-tools:has(.power-change) ~ *,
+.spot-tools:has(.power-change) > .placement-back,
+:is(.workshop-tools, .spot-tools) > .power-change ~ * {
+    display: none;
+}
 .power-change > span, .power-picker > small { grid-column: 1 / -1; }
 .power-change:has(> small) {
     grid-template-columns: 1fr 2fr 2fr;

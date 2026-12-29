@@ -56,7 +56,7 @@ test('Powers names a moving platform and explains what switching removes before 
     await button(page, 'Swim').click();
     const question = page.getByRole('group', { name: 'Change movement' });
     await expect.soft(question).toContainText(/path.*rider/i);
-    await question.getByRole('button', { name: 'Back' }).click();
+    await button(page, 'Cancel switch').click();
     await button(page, 'Abilities').click();
     await button(page, 'Move').click();
     await expect(page.getByLabel('Allow a rider')).toBeChecked();
@@ -74,10 +74,13 @@ for (const stage of ['Create', 'Placement']) {
         }
         const swim = button(page, 'Swim');
         const question = page.getByRole('group', { name: 'Change movement' });
-        for (const exit of ['Back one stage', 'Browser Back', 'Escape', 'Back']) {
+        const commit = button(page, stage === 'Placement' ? 'Place here' : 'Choose spot');
+        for (const exit of ['Back one stage', 'Browser Back', 'Escape', 'Cancel switch']) {
+            await expect(commit).toBeVisible();
             await swim.press('Enter');
             await expect(button(page, 'Switch to Swim')).toBeVisible();
-            await expect(question.getByRole('button', { name: 'Back' })).toBeFocused();
+            await expect.soft(commit).toBeHidden({ timeout: 1500 });
+            await expect(button(page, 'Cancel switch')).toBeFocused({ timeout: 2000 });
             if (exit === 'Browser Back') {
                 await page.goBack();
             }
@@ -99,7 +102,7 @@ for (const stage of ['Create', 'Placement']) {
     });
 }
 
-test('switching a custom swimmer warns about its path, personality and rests before Back', async ({ page }) => {
+test('switching a custom swimmer explains what changes before saving or placing a copy', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
@@ -121,8 +124,26 @@ test('switching a custom swimmer warns about its path, personality and rests bef
         await button(page, name).click();
     }
     const question = page.getByRole('group', { name: 'Change movement' });
-    await expect(question).toContainText(/swim path.*Social.*rest/i);
-    await question.getByRole('button', { name: 'Back' }).click();
+    await expect.soft(question).toContainText(/adds wings.*swim path.*Social swim.*rest.*Undo/i, { timeout: 2000 });
+    for (const name of ['Save as new', 'Apply changes', 'Edit swimming']) {
+        await expect.soft(button(page, name)).toBeHidden({ timeout: 1500 });
+    }
+    for (const [width, height] of [[1366, 768], [820, 1180], [390, 844], [844, 390], [320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'switch-to-flight-' + width);
+        await expect.soft(question).toBeInViewport({ ratio: .98, timeout: 2000 });
+    }
+    await button(page, 'Cancel switch').click();
+    await expect(button(page, 'Edit swimming')).toBeVisible();
+    await expect(button(page, 'Apply changes')).toContainText(/this one/i);
+    await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await button(page, 'Switch to Fly').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Save as new')).toContainText(/place a copy/i);
+    await expect(button(page, 'Apply changes').or(button(page, 'Choose air'))).toContainText(/this one/i);
+    await picture(page, 'flight-draft');
+    await button(page, 'Undo').click();
     await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Personality')).toHaveValue('Social');
     await expect(page.getByLabel('Rest between swims')).toBeChecked();
@@ -163,7 +184,7 @@ test('Swim offers the last water home, keeps legs and saves only on Move here', 
     await picture(page, 'return-choice');
     const home = button(page, 'Preview previous home');
     await expect(home).toBeInViewport({ ratio: .98, timeout: 2000 });
-    await expect(page.getByRole('group', { name: 'Change movement' })).toContainText('Social');
+    await expect(page.getByRole('group', { name: 'Change movement' })).toContainText(/keeps legs.*Social.*Curious/i);
     await expect(button(page, 'New swim settings')).toBeInViewport({ ratio: .98 });
     await home.click();
     await expect(button(page, 'Move here')).toBeEnabled();

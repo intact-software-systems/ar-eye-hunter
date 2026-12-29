@@ -41,6 +41,26 @@
 }
 .workshop-panel .workshop-actions > button { padding: var(--tool-gap); font-size: var(--editor-action); }
 .workshop-panel .workshop-actions > button.primary small { color: inherit; }
+.workshop-panel .workshop-actions[data-editing=true] > button:has(> small) {
+    flex-direction: column;
+    gap: 0;
+}
+.workshop-panel .workshop-actions[data-editing=true] > button {
+    padding: 0;
+    line-height: 1;
+}
+.workshop-panel .workshop-actions[data-editing=true] > button small {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+}
+@media (orientation: portrait) and (max-width: 440px), (orientation: landscape) and (max-height: 440px) {
+    .workshop-panel .workshop-actions[data-editing=true] > button.primary {
+        flex-grow: 1.2;
+        font-size: clamp(12px, 3.7vmin, var(--editor-action));
+    }
+    .workshop-panel .workshop-actions[data-editing=true] > button.primary svg { display: none; }
+}
 .workshop-actions .move-examples { display: block; }
 @media (max-width: 700px), (max-height: 560px) {
     .workshop-actions .move-examples { display: none; }

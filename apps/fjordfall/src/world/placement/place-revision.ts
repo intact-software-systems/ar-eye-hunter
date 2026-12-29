@@ -15,7 +15,14 @@ interface RevisionSite {
     readonly home?: ReturnType<typeof computePlacementPreview>;
 }
 
-export function revisionSurface({ world, editing, pending, home }: RevisionSite) {
+export function revisionAction(world: FjordWorld, editing: WorldObject | undefined, draft: WorldObject) {
+    const destination = editing && !editing.group && !world.game
+        ? revisionSurface({ world, editing, pending: withPlacement(draft, editing) })
+        : undefined;
+    return { destination, label: destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes' };
+}
+
+function revisionSurface({ world, editing, pending, home }: RevisionSite) {
     const takingFlight = !world.game && fliesOverWater(pending) && !fliesOverWater(editing);
     const surface = takingFlight ? 'Air' : requiredResidentSurface(editing, pending);
     if (!surface) {

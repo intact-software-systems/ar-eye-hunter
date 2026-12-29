@@ -71,8 +71,12 @@ it('explains the surface before choosing a power and keeps a custom size through
         expect(selected.swim).toBeDefined();
         expect(selected.scale).toBe(.5);
         show();
+        choose('Fly');
+        expect.soft(panel.textContent).toMatch(/adds wings.*Curious swim/i);
+        choose('Cancel switch');
         choose('Walk');
         expect.soft(panel.textContent).toMatch(/land.*road.*size/i);
+        expect.soft(panel.textContent).toMatch(/adds legs/i);
         expect(selected.swim).toBeDefined();
         choose('Switch to Walk');
         expect(selected.travelDesign?.gait?.kind).toBe('Walk');
@@ -80,9 +84,16 @@ it('explains the surface before choosing a power and keeps a custom size through
         show();
         choose('Float');
         expect.soft(panel.textContent).toMatch(/water.*size/i);
+        expect.soft(panel.textContent).toMatch(/keeps legs/i);
         choose('Switch to Float');
         expect(selected.abilities?.enabled).toContain('Float');
         expect(selected.scale).toBe(.5);
+        show();
+        choose('Fly');
+        choose('Switch to Fly');
+        show();
+        choose('Drive');
+        expect.soft(panel.textContent).toMatch(/adds wheels.*keeps wings.*removes legs/i);
     }
     finally {
         root.unmount();

@@ -22,9 +22,8 @@ import { PartEditor } from '../parts/part-editor.tsx';
 import { SwimWorkshop } from '../swimming/workshop/swim-workshop.tsx';
 import { BrushTools, localSculptName } from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
-import { withPlacement } from '../world/history/build-workspace.ts';
 import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
-import { revisionSurface } from '../world/placement/place-revision.ts';
+import { revisionAction } from '../world/placement/place-revision.ts';
 import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import { placeDraft } from './actions/place-draft.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
@@ -158,23 +157,36 @@ export function WorkshopTools({ studio, item, audio, active, children, choose, f
 export function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
     const { editing, world } = studio.snapshot();
     const room = studio.room;
-    const destination = useMemo(() => {
-        if (!editing || editing.group || room || world.game) {
-            return;
-        }
-        return revisionSurface({ world, editing, pending: withPlacement(item, editing) });
-    }, [editing, item, world, room]);
+    const { destination, label: applyLabel } = useMemo(
+        () => revisionAction(world, room ? undefined : editing, item),
+        [editing, item, world, room]
+    );
     return (
-        <div className="workshop-actions">
+        <div className="workshop-actions" data-editing={!!editing}>
             <DraftAudience studio={studio} />
             {editing
                 ? (
                     <>
                         <button onClick={() => studio.cancelEdit()}>{room ? 'Cancel' : 'Discard edits'}</button>
-                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                        <button className="primary" onClick={() => studio.applyChanges()}>
+                        <button
+                            aria-label="Save as new"
+                            aria-description="Place a copy"
+                            onClick={() => studio.saveAsNew()}
+                        >
+                            Save as new
+                            <small>Place a copy</small>
+                        </button>
+                        <button
+                            className="primary"
+                            aria-label={applyLabel}
+                            aria-description="Edit this creation"
+                            onClick={() => studio.applyChanges()}
+                        >
                             {destination ? <MapPin aria-hidden="true" /> : <Check aria-hidden="true" />}
-                            {destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes'}
+                            <span>
+                                {applyLabel}
+                                <small>This one</small>
+                            </span>
                         </button>
                     </>
                 )
