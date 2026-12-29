@@ -8,6 +8,7 @@ import { toEventCourtGuestCredential } from '@shared-server/rallar-system/auth/c
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { readOrganizerRecovery } from '@shared-server/rallar-system/room-events/organizer-recovery/read-organizer-recovery.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { changeRoomEvent, createRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -36,6 +37,7 @@ async function launchCourt(f: RetentionDatabaseFixture) {
         action: 'create',
         organizerRecovery: { graceMs: 100, tierWindowMs: 200 },
         courts: [{ groupId: 'court', capacity: 4, activity: 'hearts' }],
+        emptyReturnWindowMs: 30_000,
         closesAt: nowEpochMs + 90000
     } as const;
     const base = createRoomEvent({ lobby, organizerId: 'owner', command: create, nowEpochMs });
@@ -63,6 +65,31 @@ async function launchCourt(f: RetentionDatabaseFixture) {
     const command = { action: 'settle' } as const;
     await commitEventChange(f, { before: claimed, after: launched, command });
     return { room, destination, principalId, clientId, grant, launched, command, nowEpochMs };
+}
+
+async function connectPlayer(f: RetentionDatabaseFixture, room: GroupRef) {
+    const { nowEpochMs, owner: { clientId, sessionId } } = f;
+    const presence = await prepareMutation(
+        f,
+        mutationDescriptor({
+            scope: room,
+            groupId: room.groupId,
+            operation: 'connectPresence',
+            sessionId,
+            request: {
+                principalId: clientId,
+                actorPrincipalId: clientId,
+                requestId: 'generation',
+                generationId: 'generation',
+                connectionGenerationId: 'generation',
+                publicationKey: null,
+                connectedAtEpochMs: nowEpochMs,
+                lastHeartbeatAtEpochMs: nowEpochMs,
+                expiresAtEpochMs: nowEpochMs + 60_000
+            }
+        })
+    );
+    await commitMutation(f, requireMutationWrite(presence.computed));
 }
 
 it('issues an isolated player transport once and revokes the destination on rotation', async () => {
@@ -99,27 +126,7 @@ it('issues an isolated player transport once and revokes the destination on rota
             issuedAtEpochMs: nowEpochMs,
             expiresAtEpochMs: nowEpochMs + ROOM_GUEST_LIFETIME_MS
         };
-        const presence = await prepareMutation(
-            { ...f, owner },
-            mutationDescriptor({
-                scope: room,
-                groupId: room.groupId,
-                operation: 'connectPresence',
-                sessionId,
-                request: {
-                    principalId: clientId,
-                    actorPrincipalId: clientId,
-                    requestId: 'generation',
-                    generationId: 'generation',
-                    connectionGenerationId: 'generation',
-                    publicationKey: null,
-                    connectedAtEpochMs: nowEpochMs,
-                    lastHeartbeatAtEpochMs: nowEpochMs,
-                    expiresAtEpochMs: nowEpochMs + 10000
-                }
-            })
-        );
-        await commitMutation(f, requireMutationWrite(presence.computed));
+        await connectPlayer({ ...f, owner }, room);
         const recovery = await readOrganizerRecovery({
             event: active,
             policy: active.organizerRecovery!,
@@ -140,7 +147,7 @@ it('issues an isolated player transport once and revokes the destination on rota
     }
 });
 
-it('closes only the current deadline of a live court without a guest or a public view', async () => {
+it('retries across the initial return window and closes only the current live court deadline', async () => {
     const f = await createRetentionDatabaseFixture();
     try {
         const { room, destination, launched, principalId, nowEpochMs } = await launchCourt(f);
@@ -151,6 +158,16 @@ it('closes only the current deadline of a live court without a guest or a public
         const binding = { applicationId, workspaceId, namespace: 'cards', storeName: 'game' };
         const saves = new PSqlAppDataRepository(database);
         const key = { namespace: binding.namespace, storeName: binding.storeName, key: groupId };
+        const firstWindow = launched.createdAt + launched.emptyReturnWindowMs;
+        const data = new RoomOwnedAppData({
+            async findEntry(key) {
+                const entry = await saves.findEntry(key);
+                if (f.nowEpochMs === firstWindow - 1) {
+                    f.nowEpochMs = firstWindow;
+                }
+                return entry;
+            }
+        }, [binding]);
         const service = new TemporaryGameService<string>({
             binding,
             decode: (value) => {
@@ -167,13 +184,14 @@ it('closes only the current deadline of a live court without a guest or a public
                 deadline: (occurrence) => ({ groupId, occurrence, due: nowEpochMs }),
                 close: (state, snapshot) => snapshot.group.eventRoom?.destination?.occurrence === Number(state) ? 'closed' : null
             }
-        }, { appInbox: inbox, groups: f.repository, outbox, data: new RoomOwnedAppData(saves, [binding]), now });
+        }, { appInbox: inbox, groups: f.repository, outbox, data, now });
         inbox.start();
         const deliver = async (occurrence: string, due: number) => {
             const signal = computeTemporaryGameDeadline({ applicationId, traceId: 'clock', now: nowEpochMs - 100, deadline: { groupId, occurrence, due } });
             await database.begin((transaction) => writeAppOutboxInserts(transaction, [signal]));
             await outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-            expect(await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0))).toBe(1);
+            const onlyNew = { NEW: true, RETRY: false, FAIRNESS: false, TIMEOUT: false, FINALIZATION: false };
+            expect(await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0), onlyNew)).toBe(1);
             return saves.findEntry(key);
         };
         const initial = { ...key, schemaVersion: 1, expireAtTimestamp: launched.closesAt, value: String(destination.occurrence) };
@@ -181,7 +199,14 @@ it('closes only the current deadline of a live court without a guest or a public
         expect(await service.readPublication(room)).toBeNull();
         expect(await deliver('1', nowEpochMs - 1)).toMatchObject({ value: '1', revision: 0 });
         expect(await deliver('stale', nowEpochMs)).toMatchObject({ value: '1', revision: 0 });
-        expect(await deliver('1', nowEpochMs)).toMatchObject({ value: 'closed', revision: 1 });
+
+        await connectPlayer(f, RETENTION_REF);
+        f.nowEpochMs = firstWindow - 1;
+        expect(await deliver('1', nowEpochMs)).toMatchObject({ value: '1', revision: 0 });
+        f.nowEpochMs += 1000;
+        await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        expect(await saves.findEntry(key)).toMatchObject({ value: 'closed', revision: 1 });
+
         await saves.upsert({ ...initial, value: '2' });
         expect(await deliver('2', nowEpochMs)).toMatchObject({ value: '2', revision: 2 });
         const release = { action: 'release', abandon: true, groupId: 'court', occurrence: 1, requeue: false } as const;

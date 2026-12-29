@@ -46,6 +46,7 @@ import {
     type JsonWireValue
 } from '../rallar-system/protocol/json-wire-identity.ts';
 import type { RuntimeStateObservation } from '../runtime-state/observation/runtime-state-observation.ts';
+import { RuntimeStateWriteConflictError } from '../runtime-state/optimistic-runtime-state-write.ts';
 
 export interface TemporaryGameTurn<State> {
     readonly state: State | null;
@@ -264,6 +265,10 @@ export class TemporaryGameService<State> {
         const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
         const snapshot = { ...group.snapshot, activeSessions };
         const at = now();
+        // The first return window can end while players keep the room alive. Redeliver the sole timer signal.
+        if (requester === 'deadline' && at >= access.deadline) {
+            throw new RuntimeStateWriteConflictError();
+        }
         if (at >= access.deadline || guest && !canView(guest, snapshot, at)) {
             return undefined;
         }
