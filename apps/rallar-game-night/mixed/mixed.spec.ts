@@ -1,13 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
 import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
+import { trivia } from './require-cards.ts';
+import { playReunion, seatFriends } from './reunion.ts';
+
 const cardsOrigin = 'http://127.0.0.1:5381';
 
-test('both game routes require guest authorization on the shared API', async ({ request }) => {
-    for (const application of ['rallar-table', 'rallar-cards']) {
+test('all game routes require guest authorization on the shared API', async ({ request }) => {
+    for (const application of ['rallar-table', 'rallar-cards', ...(trivia?['rallar-party']:[])]) {
         const response = await request.get('/api/games/' + application + '/default/unassigned');
         expect(response.status()).toBe(401);
     }
@@ -15,17 +18,8 @@ test('both game routes require guest authorization on the shared API', async ({ 
 
 test('six players swap courts and keep verified points after a phone disconnect, Cards outage and abandoned hand', async ({ browser, page }) => {
     test.setTimeout(1500000);
-    await host(page);
-    await page.getByText('Invite players').click();
-    const invitation = await page.getByLabel('Private link').inputValue();
-    const tv = await browser.newPage();
-    const guests: Page[] = [];
+    const {tv,guests} = await gather(browser,page);
     try {
-        for (const name of ['Bea', 'Cam', 'Dan', 'Eli', 'Finn']) {
-            const guest = await browser.newPage({ viewport: { width: 390, height: 800 } });
-            guests.push(guest);
-            await join(guest, invitation, name);
-        }
         const [bea, cam, dan, eli, finn] = guests;
         const totals = new Map<Page, number>();
         const identities = new Map<Page, string>();
@@ -35,12 +29,12 @@ test('six players swap courts and keep verified points after a phone disconnect,
         }
         await tv.goto('/');
         await tv.getByRole('link', { name: 'Show on TV' }).click();
-        for (const round of [1, 2]) {
+        for (const round of trivia ? [1] : [1, 2]) {
             const [organizer, opponent] = round === 1 ? [page, bea] : [cam, dan];
             const players = round === 1 ? [cam, dan, eli, finn] : [page, bea, eli, finn];
             await organizer.getByText('Pair TV').click();
             await pairTelevision(organizer, tv);
-            await expect(tv.getByText('Round ' + round, { exact: true })).toHaveCount(2);
+            await expect(tv.getByText('Round ' + round, { exact: true })).toHaveCount(trivia?3:2);
             await takeSeat(organizer, 'Checkers');
             await takeSeat(opponent, 'Checkers');
             for (const player of players) {
@@ -89,14 +83,15 @@ test('six players swap courts and keep verified points after a phone disconnect,
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
             await expect(tv.getByText('Result confirmed')).toHaveCount(0);
             await expect(tv.getByText('Round ' + (round + 1), { exact: true })).toHaveCount(2);
-            await expect(tv.getByText('Round ' + round, { exact: true })).toHaveCount(0);
+            await expect(tv.getByText('Round ' + round, { exact: true })).toHaveCount(trivia?1:0);
+            if(trivia) await playReunion([page,...guests], tv,totals);
 
             await organizer.reload();
             for (const [player, total] of totals) {
                 await expect(player.getByText('Evening points · ' + total, { exact: true })).toBeVisible();
                 expect(await readIdentity(player) === identities.get(player)).toBe(true);
             }
-            if (round === 1) {
+            if (!trivia && round === 1) {
                 await page.getByRole('button', { name: /Offer hosting to Cam/ }).click();
                 await cam.getByRole('button', { name: 'Accept hosting' }).click();
                 await expect(page.getByText('You joined as a guest.')).toBeVisible();
@@ -111,6 +106,42 @@ test('six players swap courts and keep verified points after a phone disconnect,
         await Promise.all([tv, ...guests].map((guest) => guest.close()));
     }
 });
+
+async function gather(browser: Browser,page: Page){
+    await host(page);
+    await page.getByText('Invite players').click();
+    const invitation = await page.getByLabel('Private link').inputValue();
+    const tv = await browser.newPage();
+    const guests: Page[] = [];
+    for (const name of ['Bea', 'Cam', 'Dan', 'Eli', 'Finn']) {
+        const guest = await browser.newPage({ viewport: { width: 390, height: 800 } });
+        guests.push(guest);
+        await join(guest, invitation, name);
+    }
+    return {tv,guests};
+}
+
+if(trivia){
+    test('closing the evening cuts off Trivia before the question deadline',async({browser,page})=>{
+        const {tv,guests}=await gather(browser,page);
+        try{
+            await tv.goto('/');
+            await tv.getByRole('link',{name:'Show on TV'}).click();
+            await page.getByText('Pair TV').click();
+            await pairTelevision(page,tv);
+            await seatFriends([page,...guests],tv);
+            await page.getByRole('link',{name:'Return to Game Night'}).click();
+            await page.getByRole('button',{name:'Close Game Night'}).click();
+            await expect(guests[0].getByRole('radio').first()).toBeEnabled();
+            await page.getByRole('button',{name:'Confirm close'}).click();
+            await expect(guests[0].getByText(/Checking your seat/)).toBeVisible();
+            await expect(guests[0].getByRole('radio')).toHaveCount(0);
+            await expect(tv.getByText('TV disconnected')).toBeVisible();
+        }finally{
+            await Promise.all([tv,...guests].map(player=>player.close()));
+        }
+    });
+}
 
 async function readIdentity(player: Page) {
     return player.getByRole('paragraph').filter({ hasText: /#[A-Z0-9]{7}$/ }).innerText();
