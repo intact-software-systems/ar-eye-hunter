@@ -1,7 +1,4 @@
-import {
-    expect,
-    test
-} from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { register, signIn } from './register.ts';
 
@@ -48,4 +45,24 @@ test('each active account and the guest keep their own browser favorites', async
     await expect(firstChoice).toHaveAttribute('aria-pressed', 'true');
     await expect(secondChoice).toHaveAttribute('aria-pressed', 'false');
     await expect(hearts.getByText('No public matches.')).toBeVisible();
+
+    await signIn(trivia, third);
+    await expect(trivia.getByText('No public matches.')).toBeVisible();
+    await secondChoice.click();
+    await expect(secondChoice).toHaveAttribute('aria-pressed', 'true');
+    await page.route(
+        '**/rallar-party/api/games/rallar-party/default/publications',
+        (route) => route.fulfill({ status: 401 })
+    );
+    await expect(trivia.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(hearts.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(firstChoice).toHaveAttribute('aria-pressed', 'true');
+    await expect(secondChoice).toHaveAttribute('aria-pressed', 'false');
+    await page.route(
+        '**/rallar-cards/api/games/rallar-cards/default/publications',
+        (route) => route.fulfill({ status: 401 })
+    );
+    await expect(hearts.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(guestChoice).toHaveAttribute('aria-pressed', 'true');
+    await expect(firstChoice).toHaveAttribute('aria-pressed', 'false');
 });

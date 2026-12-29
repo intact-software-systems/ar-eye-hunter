@@ -16,6 +16,7 @@ test('favorite games survive reload, respect search and can be removed without a
     await favorite.press('Enter');
     await expect(favorite).toHaveAttribute('aria-pressed', 'false');
     await page.reload();
+    await expect(favorite).toBeEnabled();
     await expect(favorite).toHaveAttribute('aria-pressed', 'false');
 });
 

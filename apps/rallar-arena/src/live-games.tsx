@@ -37,6 +37,7 @@ interface ExhibitionControls {
 
 interface MatchListProps extends ExhibitionControls {
     readonly session: AuthSession;
+    readonly onUnauthorized: (rejected: AuthSession) => void;
     readonly title: string;
     readonly baseUrl: string;
     readonly path: string;
@@ -68,7 +69,7 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
                     workspace to see matches shared by every player. The game checks your access again when you open it.
                 </p>
                 <AccountSignIn baseUrl={baseUrl} scope={scope}>
-                    {(session) => (
+                    {(session, onUnauthorized) => (
                         <>
                             <FavoriteProfile
                                 gameKey={gameKey}
@@ -79,6 +80,7 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
                             />
                             {visible && (
                                 <MatchList
+                                    onUnauthorized={onUnauthorized}
                                     title={title}
                                     setExhibitions={setExhibitions}
                                     select={select}
@@ -102,8 +104,8 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
     );
 }
 
-function MatchList({ session, title, baseUrl, path, origin, select, setExhibitions }: MatchListProps) {
-    const result = useGamePublication({ session, baseUrl, path, decode: decodeGamePublications });
+function MatchList({ session, onUnauthorized, title, baseUrl, path, origin, select, setExhibitions }: MatchListProps) {
+    const result = useGamePublication({ session, baseUrl, path, onUnauthorized, decode: decodeGamePublications });
     const [search, setSearch] = useState('');
     const query = search.trim().toLowerCase();
     const visible = result?.publications.filter((game) =>

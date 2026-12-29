@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 
 import {
     signInIsolatedAccount,
@@ -8,7 +14,7 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 interface AccountSignInProps extends IsolatedAccountDestination {
-    readonly children: (session: AuthSession) => ReactNode;
+    readonly children: (session: AuthSession, onUnauthorized: (rejected: AuthSession) => void) => ReactNode;
 }
 
 export function AccountSignIn(props: AccountSignInProps) {
@@ -18,6 +24,9 @@ export function AccountSignIn(props: AccountSignInProps) {
 
 function AccountForm({ baseUrl, scope, children }: AccountSignInProps) {
     const [account, setAccount] = useState<AuthSession>();
+    const onUnauthorized = useCallback((rejected: AuthSession) => {
+        setAccount((current) => current === rejected ? undefined : current);
+    }, []);
 
     useEffect(() => {
         if (!account) {
@@ -38,7 +47,7 @@ function AccountForm({ baseUrl, scope, children }: AccountSignInProps) {
             <p>
                 Signed in as {account.username} <button onClick={() => setAccount(undefined)}>Sign out</button>
             </p>
-            {children(account)}
+            {children(account, onUnauthorized)}
         </>
     );
 }
