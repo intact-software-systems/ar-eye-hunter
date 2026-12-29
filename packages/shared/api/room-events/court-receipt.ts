@@ -1,7 +1,9 @@
+import { isSameGroupRef } from '../api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { isGuestInvitationVerifier } from '../room-guests/invitation.ts';
 import { decodeCourtDestination, type CourtDestination } from './court-destination.ts';
+import type { RoomEvent } from './room-event.ts';
 
 export interface CourtReceipt {
     readonly destination: CourtDestination;
@@ -38,4 +40,21 @@ export function decodeCourtReceipt(value: unknown): CourtReceipt {
         finishedAtEpochMs: row.finishedAtEpochMs,
         awards
     };
+}
+
+export function assertCourtReceipts(event: RoomEvent) {
+    const matches = new Set<string>();
+    const occurrences = new Set<string>();
+    for (const { destination, awards } of event.receipts ?? []) {
+        const court = event.courts.find((c) => c.groupId === destination.courtId);
+        const occurrence = JSON.stringify([destination.courtId, destination.occurrence]);
+        if (
+            !court || !isSameGroupRef(event.lobby, destination.lobby) || destination.occurrence > court.occurrence ||
+            court.capacity !== awards.length || matches.has(destination.matchId) || occurrences.has(occurrence)
+        ) {
+            throw new TypeError('Invalid receipt binding.');
+        }
+        matches.add(destination.matchId);
+        occurrences.add(occurrence);
+    }
 }

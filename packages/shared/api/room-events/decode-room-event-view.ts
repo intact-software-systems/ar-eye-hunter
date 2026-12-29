@@ -18,18 +18,22 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
     requireExactOptionalKeys({
         value: row,
         required: ['groupId', 'capacity', 'occurrence', 'availableSeats'],
-        optional: ['activity'],
+        optional: ['activity', 'accepted'],
         label: 'Event court'
     });
     requireEpoch(row.capacity, 'Court capacity');
     requireEpoch(row.occurrence, 'Court occurrence');
     requireEpoch(row.availableSeats, 'Available seats');
-    if (!row.capacity || !row.occurrence || row.availableSeats > row.capacity) {
+    if (
+        (row.accepted !== undefined && row.accepted !== true) || !row.capacity || !row.occurrence ||
+        row.availableSeats > row.capacity
+    ) {
         throw new TypeError('Invalid court availability.');
     }
     return {
         groupId: assertValidRallarRouteId(row.groupId),
         capacity: row.capacity,
+        ...(row.accepted === true && { accepted: true }),
         ...decodeCourtActivity(row.activity),
         occurrence: row.occurrence,
         availableSeats: row.availableSeats
@@ -37,7 +41,7 @@ function decodeCourt(value: PlainJsonValue): RoomEvent.View['courts'][number] {
 }
 
 export function decodeRoomEventView(value: unknown): RoomEvent.View {
-    const { recoveryClaim, matchedActivity, ...row } = decodeEventRecord(value, 'Private event view');
+    const { recoveryClaim, matchedActivity, eveningPoints, ...row } = decodeEventRecord(value, 'Private event view');
     requireExactKeys(row, [
         'isOrganizer',
         'principalId',
@@ -68,7 +72,11 @@ export function decodeRoomEventView(value: unknown): RoomEvent.View {
     const offer = row.offer === null ? null : decodeEventOffer(row.offer);
     const lastExpiredOffer = row.lastExpiredOffer === null ? null : decodeExpiredEventOffer(row.lastExpiredOffer);
     const handover = row.handover === null ? null : decodeEventHandover(row.handover);
+    if (eveningPoints !== undefined) {
+        requireEpoch(eveningPoints, 'Evening points');
+    }
     const view = {
+        ...(eveningPoints !== undefined && { eveningPoints }),
         ...(matchedActivity !== undefined && { matchedActivity: assertValidRallarRouteId(matchedActivity) }),
         ...(recoveryClaim !== undefined && { recoveryClaim: assertValidRallarRouteId(recoveryClaim) }),
         isOrganizer: row.isOrganizer,

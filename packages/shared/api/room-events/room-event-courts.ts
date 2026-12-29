@@ -153,6 +153,16 @@ export function changeCourt(
     let next: RoomEvent.Court;
     let queue = event.queue;
     if (command.action === 'release') {
+        if (command.activity && event.courts.some((c) => c.capacity !== court.capacity)) {
+            throw new TypeError('Unequal courts cannot exchange activities.');
+        }
+        const launch = event.destinations?.find(({ destination }) => destination.courtId === court.groupId);
+        if (
+            launch && !command.abandon &&
+            !event.receipts?.some(({ destination }) => destination.matchId === launch.destination.matchId)
+        ) {
+            throw new TypeError('Collect the result or abandon the match explicitly.');
+        }
         next = {
             ...court,
             ...nextCourtActivity(event, player, command.activity),

@@ -2,6 +2,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import type { GuestEventPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { RoomOwnedAppData } from '../../../app-data/room-owned-app-data.ts';
 import type { RallarServerAppInbox } from '../../../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
@@ -10,8 +11,9 @@ import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { RoomEventAuthority } from '../room-event-authority.ts';
 import type { RoomEventRepository } from '../room-event-repository.ts';
 import type { EventTransition, TemporaryEventService } from '../temporary-event-service.ts';
+import { collectReceipt } from './collect-receipt.ts';
 import { decodeCourtCommand, type CourtCommand } from './command.ts';
-import { issueLaunch, readGrant, redeemLaunch } from './exchange.ts';
+import { destinationFor, issueLaunch, readGrant, redeemLaunch } from './exchange.ts';
 
 type Result = TemporaryEventService.Result;
 export interface CourtDeployments {
@@ -63,6 +65,35 @@ export class CourtExchange {
             throw new TypeError('Court deployment unavailable.');
         }
         return deployment;
+    }
+
+    private async collect(
+        event: RoomEvent,
+        command: Extract<CourtCommand, { action: 'collect'; }>
+    ): Promise<RoomEvent> {
+        const { groupId, occurrence, principalId, origin } = command;
+        const policy = this.policy(event, groupId);
+        const launch = event.destinations?.find((l) =>
+            l.destination.courtId === groupId && l.destination.occurrence === occurrence
+        );
+        if (
+            !launch || origin !== new URL(policy.returnUrl).origin ||
+            !jsonEquals(launch.destination, destinationFor(event, policy, groupId, occurrence)) ||
+            (principalId !== event.organizerId &&
+                !launch.grants.some((g) => g.principalId === principalId && g.sessionId))
+        ) {
+            throw new TypeError('This match is not available for collection.');
+        }
+        const receipt = await collectReceipt(this.dependencies.data, launch, policy);
+        const receipts = event.receipts ?? [];
+        const previous = receipts.find((r) => r.destination.matchId === launch.destination.matchId);
+        if (previous) {
+            if (!jsonEquals(previous, receipt)) {
+                throw new TypeError('A different result has already been accepted.');
+            }
+            return event;
+        }
+        return { ...event, revision: event.revision + 1, receipts: [...receipts, receipt] };
     }
 
     async current(lobby: GroupRef, digest: string) {
@@ -124,11 +155,12 @@ export class CourtExchange {
             );
         }
         const verified = await authority.read(command, event, now);
-        if (command.action !== 'issue') {
-            throw new TypeError('No result available.');
+        const after = command.action === 'issue'
+            ? issueLaunch(event, this.policy(event, command.offer.groupId), command, now)
+            : await this.collect(event, command);
+        if (after === event) {
+            return await appInbox.commit(context, { revision: event.revision }, async () => {});
         }
-        const policy = this.policy(event, command.offer.groupId);
-        const after = issueLaunch(event, policy, command, now);
         return await commit(
             { ...base, after, actor: command, authority: verified, validBeforeEpochMs: event.closesAt },
             context,
