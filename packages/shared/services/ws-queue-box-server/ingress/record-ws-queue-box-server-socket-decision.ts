@@ -7,19 +7,24 @@ import {
 } from '../ws-queue-box-server-receipt-observation.ts';
 import type { WsQueueBoxServerSocketIngress } from './ws-queue-box-server-socket-ingress.ts';
 
+interface RecordSocketDecisionInput {
+    readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
+    readonly serverPeerId: string;
+    readonly subject: WsQueueBoxServerSocketIngress.SocketSubject;
+    readonly decision: WsQueueBoxServerSocketIngress.SocketDecision;
+}
+
 /**
  * The observability of one socket decision, kept out of the admission flow: for an attached receipt observer it records
  * the ack-level and business-level socket-decision facts, and, before them, a currentness ack rejection the authority
  * reported. It reads the decision the sender is answered with and returns that result unchanged.
  */
 export function recordWsQueueBoxServerSocketDecision(
-    receiptObserver: WsQueueBoxServerReceiptObserver | undefined,
-    serverPeerId: string,
-    subject: WsQueueBoxServerSocketIngress.SocketSubject,
-    decision: WsQueueBoxServerSocketIngress.SocketDecision
+    input: RecordSocketDecisionInput
 ): Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance> {
+    const { receiptObserver, serverPeerId, subject, decision } = input;
     const outcome = decision.result.left !== undefined ? 'rejected' : decision.result.right?.kind;
-    recordCurrentnessAckRejection(receiptObserver, serverPeerId, subject, decision);
+    recordCurrentnessAckRejection(input);
     if (subject.ackFacts !== undefined && outcome !== undefined) {
         recordWsQueueBoxServerReceiptObservation(receiptObserver, {
             ...subject.ackFacts,
@@ -56,12 +61,10 @@ export function recordWsQueueBoxServerSocketDecision(
     return decision.result;
 }
 
-function recordCurrentnessAckRejection(
-    receiptObserver: WsQueueBoxServerReceiptObserver | undefined,
-    serverPeerId: string,
-    { ackFacts, connectionId }: WsQueueBoxServerSocketIngress.SocketSubject,
-    { currentnessRejection }: WsQueueBoxServerSocketIngress.SocketDecision
-): void {
+function recordCurrentnessAckRejection(input: RecordSocketDecisionInput): void {
+    const { receiptObserver, serverPeerId } = input;
+    const { ackFacts, connectionId } = input.subject;
+    const { currentnessRejection } = input.decision;
     if (receiptObserver === undefined || currentnessRejection === undefined || ackFacts === undefined) {
         return;
     }

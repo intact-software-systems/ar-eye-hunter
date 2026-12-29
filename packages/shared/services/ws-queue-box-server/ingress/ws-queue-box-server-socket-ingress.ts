@@ -196,7 +196,12 @@ export class WsQueueBoxServerSocketIngress {
         const decision = await this.acceptDecodedMessage(decoded, connectionId, frame);
         return subject === undefined
             ? decision.result
-            : recordWsQueueBoxServerSocketDecision(this.#receiptObserver, this.#serverPeerId, subject, decision);
+            : recordWsQueueBoxServerSocketDecision({
+                receiptObserver: this.#receiptObserver,
+                serverPeerId: this.#serverPeerId,
+                subject,
+                decision
+            });
     }
 
     private async acceptDecodedMessage(
