@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#fff9e9">
+    <title>Creature Studio · Fjordfall</title>
+  </head>
+  <body>
+    <main id="studio">
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 60 58" aria-hidden="true">
+            <path
+              fill="#db5d43"
+              d="M10 25Q-2 4 8 5Q17 5 21 15Q31 10 39 14Q52 0 55 6Q59 10 50 24C66 56 37 53 29 53S-5 51 10 25Z"
+            />
+            <path
+              fill="#ff956a"
+              d="M10 25Q4 3 10 10L21 20Q28 11 40 19L52 9L47 24Q57 48 28 48Q4 46 10 25"
+            />
+            <g fill="#283541">
+              <circle cx="21" cy="30" r="3" />
+              <circle cx="38" cy="30" r="3" />
+            </g>
+            <path
+              d="M25 37Q30 42 35 37"
+              stroke="#283541"
+              fill="none"
+              stroke-width="2.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div><b>Fjordfall</b><small>Creature Studio</small></div>
+        </div>
+        <div class="history">
+          <button id="undo" aria-label="Undo" title="Undo" disabled>
+            <svg viewBox="0 0 24 24"><path d="M9 5l-6 6 6 6M4 11h10q7 0 7 8" /></svg>
+          </button>
+          <button id="redo" aria-label="Redo" title="Redo" disabled>
+            <svg viewBox="0 0 24 24"><path d="M15 5l6 6-6 6m5-6H10q-7 0-7 8" /></svg>
+          </button>
+        </div>
+        <button id="original" hidden>Show original</button>
+        <button id="restore" hidden>Restore finish</button>
+      </header>
+      <div id="paper">
+        <canvas
+          aria-label="Drawing canvas"
+          aria-describedby="hint"
+          tabindex="0"
+          role="application"
+        ></canvas>
+        <svg id="ink" aria-hidden="true">
+          <polyline id="trace" />
+          <line id="join" />
+          <circle id="rootMark" r="8" visibility="hidden" />
+        </svg>
+        <div id="welcome">
+          <h1>Draw a loop to start</h1>
+          <p>Lift your finger to puff it up.</p>
+          <svg viewBox="0 0 260 210" aria-hidden="true">
+            <path
+              d="M46 154C24 122 74 34 119 29S172 68 203 95S212 182 141 185Q70 189 46 154Z"
+              fill="#ffb889"
+              fill-opacity=".18"
+              stroke="#c16a51"
+              stroke-width="3"
+              stroke-dasharray="6 9"
+              stroke-linecap="round"
+            />
+            <g transform="translate(186 71) rotate(38)">
+              <path
+                fill="#fff3cb"
+                stroke="#383345"
+                stroke-width="3"
+                d="M-10 -64Q0 -74 10 -64V-18L0 0-10-18Z"
+              />
+              <path fill="#f5ac38" d="M-8 -56H8V-20H-8Z" />
+              <path fill="#dc7847" d="M2 -56H8V-20H2Z" />
+              <path fill="#383345" d="M0 0L-5 -8H5Z" />
+              <path d="M-10 -56H10" stroke="#383345" stroke-width="3" />
+            </g>
+            <g stroke="#dd8d38" stroke-width="4" stroke-linecap="round">
+              <path d="M45 50L34 39M37 66L22 63M61 40L57 26M225 165L235 173M216 176L221 188" />
+            </g>
+          </svg>
+        </div>
+        <aside id="profile" hidden>
+          <svg aria-label="Side view" role="img" viewBox="-1 -1 2 2">
+            <polygon id="silhouette" />
+          </svg>Side
+        </aside>
+        <i id="cursor" hidden></i>
+        <button id="grip" hidden></button>
+        <div id="hint" role="status"></div>
+      </div>
+      <div id="view" hidden>
+        <button id="turn" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M17 6C6 2-4 13 7 17M7 21l1-5-5-1M12 19c10 1 13-9 6-11" />
+          </svg>Turn
+        </button>
+        <button id="fit">Front</button>
+        <button id="dot" hidden>Add dot</button>
+      </div>
+      <div id="compare" hidden>
+        <button id="back">Back</button>
+        <button id="use">Use original</button>
+      </div>
+      <footer>
+        <div id="paints" role="group" aria-label="Colours"></div>
+        <div class="info">
+          <span id="network">Installing</span><span id="saved" role="status"></span><span
+            id="count"
+          ></span><button id="retry" hidden>Retry</button>
+        </div>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

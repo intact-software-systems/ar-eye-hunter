@@ -34,7 +34,7 @@ interface SketchbookRecord {
     readonly cursor: number;
 }
 
-export const drawingLimits = { raw: 2048, parts: 48, points: 1024 } as const;
+export const drawingLimits = { raw: 2048, parts: 48, points: 1024, coordinate: 1024 } as const;
 
 const pageLimit = 40;
 
@@ -181,7 +181,7 @@ function isStroke(value: unknown): value is readonly Point[] {
 }
 
 function isCoordinate(value: unknown): value is number {
-    return typeof value === 'number' && Math.abs(value) <= 1024;
+    return typeof value === 'number' && Math.abs(value) <= drawingLimits.coordinate;
 }
 
 function isColour(value: unknown): value is string {
