@@ -44,6 +44,20 @@ describe('Rallar server app data stores', () => {
         vi.useRealTimers();
     });
 
+    it('reads room saves from the configured repository only for the bound workspace', async () => {
+        const repository = new FakeAppDataRepository();
+        const lookup = vi.spyOn(repository, 'findEntry');
+        const scope = { applicationId: 'cards', workspaceId: 'default' };
+        const store = { namespace: 'cards', storeName: 'hearts' };
+        const rooms = createAppData(repository).roomOwned([{ ...scope, ...store }]);
+        const room = { ...scope, groupId: 'friends' };
+        expect(await rooms.read({ ...room, workspaceId: 'other' })).toEqual([]);
+        expect(lookup).not.toHaveBeenCalled();
+        const key = { ...store, key: room.groupId };
+        expect(await rooms.read(room)).toEqual([{ key, entry: null }]);
+        expect(lookup).toHaveBeenCalledWith(key);
+    });
+
     it('rejects invalid codec schema versions when defining stores', () => {
         const appData = createAppData(new FakeAppDataRepository());
 
