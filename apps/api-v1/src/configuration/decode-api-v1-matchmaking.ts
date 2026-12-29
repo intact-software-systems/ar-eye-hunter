@@ -44,6 +44,7 @@ export function resolveEventMatchScopes(
     ) {
         return [];
     }
+    const roomWorkspace = group.temporaryRoomPoliciesByApplication[applicationId]!.workspaceId;
     const { workspaceId, maximumCapacity, maximumCourts } = group.guestEventPoliciesByApplication[applicationId]!;
     if (
         policy.eventFormats.some((format) =>
@@ -53,7 +54,8 @@ export function resolveEventMatchScopes(
         return [];
     }
     return group.eventInvitationScopes.filter((scope) =>
-        scope.applicationId === applicationId && (workspaceId === undefined || scope.workspaceId === workspaceId)
+        scope.applicationId === applicationId && (roomWorkspace === undefined || scope.workspaceId === roomWorkspace) &&
+        (workspaceId === undefined || scope.workspaceId === workspaceId)
     );
 }
 

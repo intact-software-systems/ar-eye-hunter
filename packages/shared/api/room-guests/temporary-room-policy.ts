@@ -10,11 +10,11 @@ export interface TemporaryRoomPolicy {
     readonly emptyReturnWindowMs: number;
     readonly creationLimit: number;
     readonly creationWindowMs: number;
+    readonly workspaceId?: string;
 }
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
-    readonly workspaceId?: string;
 }
 
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
@@ -27,7 +27,7 @@ const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
 };
 
 export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
-    const overrides = requireRecord(value, 'Temporary room policy');
+    const { workspaceId, ...overrides } = requireRecord(value, 'Temporary room policy');
     requireExactOptionalKeys({
         value: overrides,
         required: [],
@@ -43,18 +43,18 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     if (policy.lifetimeMs > ROOM_GUEST_LIFETIME_MS || policy.emptyReturnWindowMs > policy.lifetimeMs) {
         throw new TypeError('Temporary room recovery must fit within the room lifetime and its creator lease.');
     }
-    return policy;
+    return workspaceId === undefined ? policy : {
+        ...policy,
+        workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID')
+    };
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, workspaceId, ...room } = requireRecord(value, 'Guest event policy');
+    const { maximumCourts = 4, ...room } = requireRecord(value, 'Guest event policy');
     requirePositiveInteger(maximumCourts, 'Maximum event courts');
     return {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
-        maximumCourts,
-        ...(workspaceId === undefined
-            ? {}
-            : { workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID') })
+        maximumCourts
     };
 }
 
