@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
 import { publicDescription } from '../public-description.ts';
@@ -10,6 +12,7 @@ import {
     capacity,
     decodeTriviaView,
     questionCount,
+    receivedTriviaAction,
     triviaScope,
     type Letter,
     type TriviaRoundView,
@@ -19,16 +22,22 @@ import {
 import { renderPublicTrivia, TriviaRound } from './trivia-round.tsx';
 import './trivia.css';
 
+const court = hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
+
 function Party() {
+    if (court === null) {
+        return <main role="alert">This link is invalid. Reopen Trivia from Game Night.</main>;
+    }
     return (
         <TemporaryGame
+            court={court}
             scope={triviaScope}
             capacity={capacity}
             gameTitle={publicDescription.name}
             hostLabel={'Host ' + publicDescription.name}
             decodeView={decodeTriviaView}
             renderPublic={import.meta.env.VITE_GAME_PUBLICATION === 'true' ? renderPublicTrivia : undefined}
-            received={received}
+            received={receivedTriviaAction}
         >
             {(play) => <Game {...play} />}
         </TemporaryGame>
@@ -67,22 +76,23 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
                     confirm: (letter) => send({ ...occurrence, kind: 'answer', letter })
                 }}
             />
-            <RoundActions host={host} round={round} pending={pending} send={send} />
+            <RoundActions court={!!view.court} host={host} round={round} pending={pending} send={send} />
         </>
     );
 }
 
 interface RoundActionsProps extends Pick<TemporaryGamePlay<TriviaView>, 'pending' | 'send'> {
     readonly host: boolean;
+    readonly court: boolean;
     readonly round: TriviaRoundView;
 }
 
-function RoundActions({ host, round, pending, send }: RoundActionsProps) {
+function RoundActions({ host, court, round, pending, send }: RoundActionsProps) {
     const occurrence = { matchId: round.matchId, position: round.position };
     return (
         <footer>
             <span>{round.alias}</span>
-            {round.final && !round.ready && (
+            {!court && round.final && !round.ready && (
                 <button
                     disabled={pending}
                     onClick={() => send({ ...occurrence, kind: 'ready' })}
@@ -90,14 +100,14 @@ function RoundActions({ host, round, pending, send }: RoundActionsProps) {
                     Play again
                 </button>
             )}
-            {round.final && round.ready && (host
+            {!court && round.final && round.ready && (host
                 ? (
                     <button disabled={pending || !round.canRematch} onClick={() => send({ kind: 'start' })}>
                         Start rematch
                     </button>
                 )
                 : <span>Ready for rematch</span>)}
-            {round.reveal && !round.final && (host
+            {round.reveal && !round.final && (host || court
                 ? (
                     <button
                         disabled={pending}
@@ -112,20 +122,24 @@ function RoundActions({ host, round, pending, send }: RoundActionsProps) {
 }
 
 function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'view' | 'pending' | 'send'>) {
-    const { host, roster } = view;
+    const { host, roster, court } = view;
     return (
         <main>
             <h1>{publicDescription.name}</h1>
-            <p>Private · Invitation only · Up to {capacity} players</p>
+            <p>
+                {court
+                    ? 'Game Night · All six players must join'
+                    : 'Private · Invitation only · Up to ' + capacity + ' players'}
+            </p>
             <p>{publicDescription.objective}</p>
             <p>Five questions · 20 seconds each</p>
             <h2>Players ({roster.length})</h2>
             <ul>{roster.map((name) => <li key={name}>{name}</li>)}</ul>
-            {host
+            {host || court
                 ? (
                     <button
                         className="confirm"
-                        disabled={pending || roster.length < 2}
+                        disabled={pending || (court ? roster.length !== capacity : roster.length < 2)}
                         onClick={() => send({ kind: 'start' })}
                     >
                         Start game
@@ -203,27 +217,6 @@ function readTimer(round: TriviaScreen) {
     return now && now.latestEpochMs < round.closes
         ? Math.ceil((round.closes - now.latestEpochMs) / 1000)
         : 'Checking time';
-}
-
-function received(view: TriviaView, action: object) {
-    if (!('kind' in action)) {
-        return false;
-    }
-    if (view.invitation && action.kind === 'ready') {
-        return view.invitation.ready;
-    }
-    if (action.kind === 'start') {
-        return view.round !== null && !view.round.final;
-    }
-    if (
-        !view.round || !('matchId' in action) || action.matchId !== view.round.matchId || !('position' in action) ||
-        action.position !== view.round.position
-    ) {
-        return true;
-    }
-    return action.kind === 'answer'
-        ? !!view.round.answer || !!view.round.reveal
-        : action.kind === 'ready' && view.round.ready;
 }
 
 const root = document.getElementById('root');

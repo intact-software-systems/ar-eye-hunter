@@ -7,6 +7,7 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 
 import { publicDescription } from './public-description.ts';
 
+export const triviaProtocol = 'trivia';
 export const questionCount = 5;
 export const letters = ['A', 'B', 'C', 'D'] as const;
 export type Letter = typeof letters[number];
@@ -32,6 +33,7 @@ export const { capacity } = publicDescription;
 
 export interface TriviaView {
     readonly host: boolean;
+    readonly court?: true;
     readonly roster: readonly string[];
     readonly waiting?: true;
     readonly invitation?: { readonly matchId: string; readonly position: number; readonly ready: boolean; };
@@ -76,6 +78,8 @@ export function isPublicTriviaView(value: unknown): value is PublicTriviaView {
 export function decodeTriviaView(value: ApiJsonValue): TriviaView {
     if (
         !isApiJsonObject(value) || typeof value.host !== 'boolean' || !Array.isArray(value.roster) ||
+        (value.court !== undefined &&
+            (value.court !== true || value.host || value.screen !== undefined || value.invitation !== undefined)) ||
         !value.roster.every((name) => typeof name === 'string')
     ) {
         throw new TypeError('Invalid Trivia lobby');
@@ -106,6 +110,27 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
         throw new TypeError('Invalid Trivia round');
     }
     return value as typeof value & TriviaView;
+}
+
+export function receivedTriviaAction(view: TriviaView, action: object) {
+    if (!('kind' in action)) {
+        return false;
+    }
+    if (view.invitation && action.kind === 'ready') {
+        return view.invitation.ready;
+    }
+    if (action.kind === 'start') {
+        return view.round !== null && !view.round.final;
+    }
+    if (
+        !view.round || !('matchId' in action) || action.matchId !== view.round.matchId || !('position' in action) ||
+        action.position !== view.round.position
+    ) {
+        return true;
+    }
+    return action.kind === 'answer'
+        ? !!view.round.answer || !!view.round.reveal
+        : action.kind === 'ready' && view.round.ready;
 }
 
 function validScreen(round: ApiJsonValue): round is ApiJsonObject {

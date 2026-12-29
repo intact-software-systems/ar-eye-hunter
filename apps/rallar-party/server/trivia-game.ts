@@ -1,10 +1,9 @@
 import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/temporary-game.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
-import { evaluateRallarGameRematchStart, setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
+import { setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -15,6 +14,7 @@ import {
     type TriviaView
 } from '../trivia.ts';
 import { pilotPack } from './pilot-pack.ts';
+import { computeTriviaRoster, matchesTriviaAssignment, type TriviaRoster } from './trivia-roster.ts';
 import { closeQuestion, decodeTriviaState, names, type TriviaState } from './trivia-state.ts';
 
 export const triviaGame: TemporaryGame<TriviaState> = {
@@ -25,10 +25,12 @@ export const triviaGame: TemporaryGame<TriviaState> = {
                 ? null
                 : {
                     groupId: state.roomRef.groupId,
-                    occurrence: state.matchId + '-' + state.position,
+                    occurrence: state.courtOccurrence
+                        ? JSON.stringify([state.courtOccurrence, state.matchId, state.position])
+                        : state.matchId + '-' + state.position,
                     due: state.closes
                 },
-        close: closeQuestion
+        close: (state, snapshot) => matchesTriviaAssignment(snapshot.group, state) ? closeQuestion(state) : null
     },
     decode: decodeTriviaState,
     materialize: (action) => isApiJsonObject(action) && action.kind === 'start' ? crypto.randomUUID() : null,
@@ -39,7 +41,7 @@ export const triviaGame: TemporaryGame<TriviaState> = {
 };
 
 function toTriviaPublication({ state, snapshot, now }: TemporaryGameTurn<TriviaState>) {
-    if (!state || state.result || state.rematch || snapshot.group.eventRoom || now < state.opens) {
+    if (!state || state.result || state.courtOccurrence || snapshot.group.eventRoom || now < state.opens) {
         return null;
     }
     return {
@@ -60,32 +62,19 @@ function toPublicTriviaView(state: TriviaState): PublicTriviaView {
     };
 }
 
-function roster(turn: TemporaryGameTurn<TriviaState>) {
-    const participants = readRallarGameParticipants(turn.snapshot, turn.now);
-    const players = new Map<string, string>();
-    for (const player of participants) {
-        const session = turn.snapshot.activeSessions.find((row) => row.sessionId === player.sessionId);
-        if (session && !players.has(session.principalId)) {
-            players.set(session.principalId, session.sessionId);
-        }
-    }
-    const host = players.get(turn.snapshot.group.ownerPrincipalId);
-    const seats = [...players.values()].sort();
-    return { participants, host, seats };
-}
-
 function computeTurn(
     turn: TemporaryGameTurn<TriviaState>,
     action: JsonWireValue,
     facts: JsonWireValue
 ): Either<string, TriviaState> {
     const { state, sessionId, now } = turn;
-    const { participants, host, seats } = roster(turn);
+    const roster = computeTriviaRoster(turn);
+    const { participants, host, seats, destination } = roster;
     if (!isApiJsonObject(action) || !seats.includes(sessionId)) {
         return Either.ofLeft('Player required.');
     }
     if (action.kind === 'start' && typeof facts === 'string' && hasExactKeys(action, ['kind'])) {
-        return startMatch(turn, facts);
+        return startMatch(turn, roster, facts);
     }
     if (!state || action.matchId !== state.matchId || action.position !== state.position) {
         return Either.ofLeft('This question has ended.');
@@ -100,7 +89,7 @@ function computeTurn(
         return result.fold((error) => Either.ofLeft(error.message), (rematch) => Either.ofRight({ ...state, rematch }));
     }
     if (
-        action.kind === 'advance' && state.closed && !state.result && sessionId === host &&
+        action.kind === 'advance' && state.closed && !state.result && (host || destination) &&
         hasExactKeys(action, ['kind', 'matchId', 'position'])
     ) {
         return Either.ofRight({
@@ -112,6 +101,14 @@ function computeTurn(
             standings: []
         });
     }
+    return answerQuestion(state, turn, action);
+}
+
+function answerQuestion(
+    state: TriviaState,
+    { sessionId, now }: TemporaryGameTurn<TriviaState>,
+    action: ApiJsonObject
+): Either<string, TriviaState> {
     if (action.kind !== 'answer' || !hasExactKeys(action, ['kind', 'matchId', 'position', 'letter'])) {
         return Either.ofLeft('This action is unavailable.');
     }
@@ -127,43 +124,41 @@ function computeTurn(
     return Either.ofRight({ ...state, players });
 }
 
-function canStart(turn: TemporaryGameTurn<TriviaState>) {
-    const { state, sessionId } = turn;
-    const { participants, host, seats } = roster(turn);
-    if (sessionId !== host || seats.length < 2 || seats.length > capacity || state && !state.rematch) {
-        return false;
-    }
-    if (state?.rematch) {
-        const eligible = evaluateRallarGameRematchStart(state.rematch, {
-            completedGameId: state.matchId,
-            settingsKey: pilotPack.version,
-            actorSessionId: sessionId,
-            leaderSessionId: host,
-            participants
-        });
-        if (!eligible.right || seats.some((seat) => !eligible.right?.includes(seat))) {
-            return false;
-        }
-    }
-    return true;
-}
-
-function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Either<string, TriviaState> {
-    if (!canStart(turn)) {
-        return Either.ofLeft('The host needs two to six players and everyone must confirm a rematch.');
+function startMatch(
+    turn: TemporaryGameTurn<TriviaState>,
+    roster: TriviaRoster,
+    matchId: string
+): Either<string, TriviaState> {
+    const { seats, destination } = roster;
+    if (!roster.canStart) {
+        return Either.ofLeft(
+            destination
+                ? 'All six assigned players must join before starting one game.'
+                : 'The host needs two to six players and everyone must confirm a rematch.'
+        );
     }
     const { now } = turn;
-    const { seats } = roster(turn);
     const roomRef = { ...triviaScope, groupId: turn.snapshot.group.groupId };
     return Either.ofRight({
-        matchId,
+        matchId: destination?.matchId ?? matchId,
+        ...(destination && { courtOccurrence: destination.occurrence }),
         roomRef,
         pack: pilotPack.version,
         position: 1,
         started: now,
         opens: now,
         closes: now + 20000,
-        players: seats.map((sessionId, index) => ({ sessionId, alias: names[index], answers: [] })),
+        players: seats.map((sessionId, index) => ({
+            sessionId,
+            alias: names[index],
+            answers: [],
+            ...(destination &&
+                {
+                    principalId: turn.snapshot.activeSessions.find((session) =>
+                        session.sessionId === sessionId
+                    )!.principalId
+                })
+        })),
         closed: false,
         result: null,
         rematch: null,
@@ -173,8 +168,8 @@ function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Eith
 
 function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     const { state, sessionId } = turn;
-    const { host, seats, participants } = roster(turn);
-    const lobby = { host: host === sessionId, roster: seats.map((_, index) => names[index]) };
+    const { host, seats, participants, destination, canStart } = computeTriviaRoster(turn);
+    const lobby = { host, ...(destination && { court: true as const }), roster: seats.map((_, index) => names[index]) };
     if (!state) {
         return { ...lobby, round: null };
     }
@@ -184,7 +179,7 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
         closes: state.closes,
         standings: state.standings
     };
-    if (readActiveGroupSessionRole(turn.snapshot, sessionId, turn.now) === 'spectator') {
+    if (!destination && readActiveGroupSessionRole(turn.snapshot, sessionId, turn.now) === 'spectator') {
         return { host: false, roster: [], round: null, screen };
     }
     const player = state.players.find((row) => row.sessionId === sessionId);
@@ -204,7 +199,7 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
         round: {
             ...screen,
             matchId: state.matchId,
-            canRematch: !!state.rematch && canStart(turn),
+            canRematch: !!state.rematch && canStart,
             alias: player.alias,
             ready,
             answer: player.answers[state.position - 1] ?? null,

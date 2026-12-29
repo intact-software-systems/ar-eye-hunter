@@ -17,7 +17,7 @@ export default defineConfig({
     server: {
         port: 5282,
         strictPort: true,
-        proxy: { '/api': { target: 'http://127.0.0.1:18282', ws: true } },
+        proxy: { '/api': { target: process.env.PARTY_API_TARGET ?? 'http://127.0.0.1:18282', ws: true } },
         fs: {
             allow: [
                 resolve(import.meta.dirname, '../../packages/shared-web'),
