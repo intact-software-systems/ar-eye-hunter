@@ -35,7 +35,8 @@ it('limits each action to the right active seat and phase', () => {
     const shared = game.compute(active, drawing, null).right!;
     expect(game.compute({ ...turn, state: shared, sessionId: 'tv' }, answer, null).left).toBeTruthy();
     expect(game.compute({ ...turn, state: shared, sessionId: 'artist' }, answer, null).left).toBeTruthy();
-    expect(game.compute({ ...turn, state: shared, sessionId: 'guest', now: shared.closes }, answer, null).left).toBeTruthy();
+    expect(game.compute({ ...turn, state: shared, sessionId: 'guest', now: shared.round.closes - 1 }, answer, null).right?.round.outcome).toBe('solved');
+    expect(game.compute({ ...turn, state: shared, sessionId: 'guest', now: shared.round.closes }, answer, null).left).toBeTruthy();
     const changed = { ...snapshot, members: snapshot.members.map((m) => ({ ...m, updated: { ...m.updated, atEpochMs: 10 } })) };
     expect(game.compute({ ...active, snapshot: changed }, drawing, null).left).toBeTruthy();
 });
@@ -46,7 +47,7 @@ it('recovers the board and scores once without ever giving the watcher a word or
     const saved = game.decode(encodeJsonWireValue(shared), room);
     expect(saved).toEqual(shared);
     expect(() => game.decode(encodeJsonWireValue(shared), { ...room, groupId: 'elsewhere' })).toThrow();
-    expect(() => game.decode(encodeJsonWireValue({ ...shared, pixels: 'bad' }), room)).toThrow();
+    expect(() => game.decode(encodeJsonWireValue({ ...shared, round: { ...shared.round, pixels: 'bad' } }), room)).toThrow();
     const guest = { ...turn, state: saved, sessionId: 'guest' };
     const miss = game.compute(guest, { ...answer, word: 'train' }, null).right!;
     const win = game.compute({ ...guest, state: miss }, answer, null).right!;

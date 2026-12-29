@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 import {
@@ -11,11 +11,12 @@ import {
     type SketchRound,
     type SketchView
 } from '../sketch.ts';
-import { DrawingPad } from './drawing-pad.tsx';
+import { DrawingPad, type DraftControls, type SketchDraft } from './drawing-pad.tsx';
 import { useRoundTimer } from './use-round-timer.ts';
 import './sketch.css';
 
 export default function SketchEntry() {
+    const [draft, setDraft] = useState<SketchDraft>();
     if (location.search && !new URLSearchParams(location.search).has('game')) {
         return <main role="alert">Sketch is private. Open a player or watcher invitation.</main>;
     }
@@ -27,14 +28,23 @@ export default function SketchEntry() {
             hostLabel="Host Sketch"
             decodeView={decodeSketchView}
         >
-            {(play) => <SketchGame {...play} />}
+            {(play) => <SketchGame {...play} draft={draft} setDraft={setDraft} />}
         </TemporaryGame>
     );
 }
 
-function SketchGame(play: TemporaryGamePlay<SketchView>) {
+interface GameProps extends TemporaryGamePlay<SketchView>, DraftControls {}
+
+function SketchGame(play: GameProps) {
     const { view, pending, send } = play;
     const { role, ready, round } = view;
+    const { setDraft } = play;
+    const drawing = role === 'artist' && round?.outcome === 'open' && !round.pixels;
+    useEffect(() => {
+        if (!drawing) {
+            setDraft(undefined);
+        }
+    }, [drawing, setDraft]);
     if (role === 'waiting') {
         return <main>This round is reserved for the original players.</main>;
     }
@@ -68,11 +78,11 @@ function SketchGame(play: TemporaryGamePlay<SketchView>) {
     );
 }
 
-interface RoundProps extends TemporaryGamePlay<SketchView> {
+interface RoundProps extends GameProps {
     readonly round: SketchRound;
 }
 
-function Round({ round, view, pending, send }: RoundProps) {
+function Round({ round, view, pending, send, draft, setDraft, roomRef }: RoundProps) {
     const closed = round.outcome !== 'open';
     const timer = useRoundTimer(round, closed);
     const remaining = guesses - round.attempts;
@@ -111,7 +121,16 @@ function Round({ round, view, pending, send }: RoundProps) {
                     </div>
                 )
                 : !closed && (view.role === 'artist'
-                    ? <DrawingPad disabled={disabled} share={(pixels) => send({ kind: 'share', pixels })} />
+                    ? (
+                        <DrawingPad
+                            draft={draft}
+                            setDraft={setDraft}
+                            groupId={roomRef.groupId}
+                            opens={round.opens}
+                            disabled={disabled}
+                            share={(pixels) => send({ kind: 'share', pixels })}
+                        />
+                    )
                     : <p>Waiting for the drawing…</p>)}
             {!closed && round.pixels && (
                 <p aria-live="polite">

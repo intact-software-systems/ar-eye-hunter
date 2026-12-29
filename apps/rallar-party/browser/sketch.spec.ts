@@ -33,6 +33,10 @@ test('two players share a private sketch and a watcher never receives the word',
         await expect(next).toBeFocused();
         await page.keyboard.press('Space');
         await expect(next).toHaveAttribute('aria-pressed', 'true');
+        await page.route('**/api/games/rallar-party-sketch/default/*', (route) => route.abort(), { times: 1 });
+        await expect(page.getByText(/Checking your seat/)).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('prompt')).toHaveCount(0);
+        await expect(next).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
         await page.getByRole('button', { name: 'Share drawing' }).click();
         await expect(guest.getByLabel('Your guess')).toBeVisible({ timeout: 15000 });
         await inspectPrivateView(guest, secret);

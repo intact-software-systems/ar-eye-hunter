@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type Dispatch, type PointerEvent, type SetStateAction } from 'react';
 import { side } from '../sketch.ts';
 
 function step(index: number, key: string) {
@@ -14,14 +14,31 @@ function step(index: number, key: string) {
     }
 }
 
-interface PadProps {
+export interface SketchDraft {
+    readonly groupId: string;
+    readonly opens: number;
+    readonly pixels: string;
+}
+export interface DraftControls {
+    readonly draft: SketchDraft | undefined;
+    readonly setDraft: Dispatch<SetStateAction<SketchDraft | undefined>>;
+}
+interface PadProps extends DraftControls {
+    readonly groupId: string;
+    readonly opens: number;
     readonly disabled: boolean;
     readonly share: (pixels: string) => void;
 }
 
-export function DrawingPad({ disabled, share }: PadProps) {
-    const blank = '0'.repeat(side * side);
-    const [pixels, setPixels] = useState(blank);
+const blank = '0'.repeat(side * side);
+
+function useDrawingPad({ disabled, draft, setDraft, groupId, opens }: PadProps) {
+    const read = (current: SketchDraft | undefined) =>
+        current?.groupId === groupId && current.opens === opens ? current.pixels : blank;
+    const pixels = read(draft);
+    function setPixels(edit: SetStateAction<string>) {
+        setDraft((current) => ({ groupId, opens, pixels: typeof edit === 'string' ? edit : edit(read(current)) }));
+    }
     const [cursor, setCursor] = useState(0);
     const ink = useRef('1');
     function paint(event: PointerEvent<HTMLDivElement>) {
@@ -46,6 +63,12 @@ export function DrawingPad({ disabled, share }: PadProps) {
             setPixels((current) => current.slice(0, index) + value + current.slice(index + 1));
         }
     }
+    return { pixels, setPixels, cursor, setCursor, paint };
+}
+
+export function DrawingPad(props: PadProps) {
+    const { disabled, share } = props;
+    const { pixels, setPixels, cursor, setCursor, paint } = useDrawingPad(props);
     return (
         <>
             <p>Tap or drag, or use the arrow keys and Space. Start on ink to erase. Share once when ready.</p>
