@@ -21,6 +21,10 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import {
+    isALExpiredCopy,
+    toALUnreceiptedLiveStream
+} from '../alm/inbound/none-kept/to-al-unreceipted-live-stream.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import {
     AL_SESSION_NO_APP_HAND_OVERS,
@@ -37,6 +41,7 @@ import {
 import type { GroupSnapshot } from '../api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '../multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RtcReceiptProofSigner } from '../multicast/receipt-proof/rtc-receipt-proof-signer.ts';
+import { isRtcRouteNeed } from '../multicast/route-need/rtc-route-need.ts';
 import type { WebRtcOverlayMulticastManager } from '../multicast/web-rtc-overlay-multicast-manager.ts';
 import { NonRetryableException } from '../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../queuebox/ResourceEntry.ts';
@@ -117,6 +122,11 @@ export namespace WebRtcRxStreamerService {
         readonly heartbeat?: Pick<WebRtcHeartbeatService.InputDto, 'maxMissedPings' | 'pingFrequencyMsecs'>;
         readonly roomAuthorityRefresh?: RoomAuthorityRefresh;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
+        /**
+         * Hears what this receiver's ingress decided about each data message, about a live value that counts as lost only
+         * once its origin's signature holds; absent, nothing follows it.
+         */
+        readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
         /** Absent, no recovery owner is told of a track this receiver can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
         /** Hears each range of a conversation this receiver skips. */
@@ -141,6 +151,7 @@ export namespace WebRtcRxStreamerService {
         };
         readonly roomAuthorityRefresh: RoomAuthorityRefresh | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
+        readonly onDataAdmission: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
         readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         readonly appHandOvers: ALSessionAppHandOvers;
@@ -222,8 +233,10 @@ export class WebRtcRxStreamerService {
                 forwardRetriedCopy: async (copy) => {
                     await this.multicast.forwardRetriedCopy(copy);
                 },
+                readHeldRouteServedPeerIds: (msg) => this.multicast.readHeldRouteServedPeerIds(msg),
                 ...this.multicast.toInboundRoutes(),
                 isRoomPeerPresent: (msg, peerId) => this.multicast.isRoomPeerPresent(msg, peerId),
+                onDataAdmission: (msg, admission) => void this.tellDataAdmission(msg, admission),
                 onResyncRequired: dependencies.onResyncRequired,
                 onOrderingSkip: dependencies.onOrderingSkip,
                 appHandOvers: dependencies.appHandOvers,
@@ -259,7 +272,7 @@ export class WebRtcRxStreamerService {
     }
 
     private async admitPeerMessage(peer: WebRtcConnectionService.Peer, value: unknown): Promise<void> {
-        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value)) {
+        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value) || isRtcRouteNeed(value)) {
             return;
         }
         const decoded = decodeALMessageValue(value);
@@ -280,7 +293,11 @@ export class WebRtcRxStreamerService {
         // A copy that waited is judged also when its connection has ended since, and then waits no more.
         while (!this.disposed) {
             const authorityBefore = refresh?.readRoomAuthority(message);
+            const arrivalContext = this.multicast.readArrivalContext(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            if (acceptance?.kind === 'admitted') {
+                this.multicast.acceptAdmission(message, arrivalContext);
+            }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
                 !await refresh.afterInboundAdmission({
@@ -313,6 +330,18 @@ export class WebRtcRxStreamerService {
         }
         admission.observation?.admissionResult({ pass: admission.pass, admitted });
         return admitted;
+    }
+
+    /**
+     * No plan judges the proof of a copy past its deadline, so one that counts as lost is told of only once its origin's
+     * signature holds. No other copy costs a check.
+     */
+    private async tellDataAdmission(message: ALMessage, admission: ALInboundMessageRuntime.Admission): Promise<void> {
+        const isLost = isALExpiredCopy(admission) &&
+            toALUnreceiptedLiveStream(message, this.sessionId) !== undefined;
+        if (!isLost || await this.multicast.isSignedByItsOrigin(message)) {
+            this.dependencies.onDataAdmission?.(message, admission);
+        }
     }
 
     private recordUndecodedRejection(peerId: PeerId, rejection: ALMessageRejection): void {
@@ -688,6 +717,7 @@ export function createDefaultWebRtcRxStreamerService(input: WebRtcRxStreamerServ
         },
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
+        onDataAdmission: input.onDataAdmission,
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS

@@ -51,6 +51,8 @@ import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-p
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { readRtcGroupSnapshotByRef, readRtcOutboundObservation } from '@shared/multicast/read-rtc-outbound-observation.ts';
 import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
+import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
+import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
@@ -59,10 +61,12 @@ import {
     readablePlannedOverlayCache,
     reconcileAcceptedOverlayIdentity,
     setCurrentAcceptedServerOverlayById,
-    setCurrentPlannedServerOverlayById
+    setCurrentPlannedServerOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
@@ -122,6 +126,8 @@ export interface RtcRelayOverlayFixtureInput {
     readonly groupCacheTtlMs?: number;
     /** What a refused copy waits for before it is admitted again; absent, a refusal is final. */
     readonly roomAuthorityRefresh?: shared.WebRtcRxStreamerService.RoomAuthorityRefresh;
+    /** Hears what became of each copy the relay received; absent, nothing follows it. */
+    readonly onDataAdmission?: ALInboundMessageRuntime.Dependencies['onDataAdmission'];
 }
 
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
@@ -132,6 +138,11 @@ export interface RtcRelayOverlayFixture {
     readSent(peerId: string): Promise<readonly ALMessage[]>;
     /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
     getSent(peerId: string): readonly ALMessage[];
+    /** Compares the session's layout with its open channels, as the browser does after each pass of its group manager. */
+    observeRouteNeeds(): void;
+    /** What the session asked `peerId` for, in send order. */
+    getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[];
+    receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void>;
     /** The ACKs and NACKs this session sent `peerId`, in send order. */
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
@@ -159,15 +170,15 @@ export interface RtcRelayOverlayFixture {
     /** Replaces the layout this relay holds planned (the server's published plan), and records no transition. */
     acceptPlannedOverlay(overlay: OverlayInfo): void;
     /**
-     * Promotes `overlay` as the browser does when a group snapshot names it accepted: the planned layout is held, the
-     * mismatched accepted layout is removed and the planned one promoted (`reconcileAcceptedOverlayIdentity`).
+     * Promotes `overlay` as the browser does when a group snapshot names the layout it already has planned: that one
+     * takes the place of the accepted one at once (`reconcileAcceptedOverlayIdentity`).
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the mismatched
-     * accepted layout is removed, and the named one takes its place when this session received it. When the snapshot
-     * came first, the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
-     * which that layout does not name, keeps the layout it holds.
+     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the named one takes
+     * the accepted slot when this session received it. When the snapshot came first, the session keeps the layout it
+     * holds until `acceptOverlay` delivers the named one. A snapshot that names no layout, a removed one or an older one
+     * empties the slot.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
     /** Forwards `message`, received from `fromPeerId`, as the receive pipeline's relay row does, and waits for the work it queued. */
@@ -229,6 +240,7 @@ namespace RtcRelayOverlaySession {
 class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     private readonly dependencies: RtcRelayOverlaySession.Dependencies;
     private readonly ready: Promise<void[]>;
+    private readonly routeNeeds: RtcRouteNeeds;
     readonly delivered: ALMessage[] = [];
     readonly heard: string[];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -251,6 +263,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
                 this.heard.push(String(message.ordering?.seq));
             }
         });
+        this.routeNeeds = startRouteNeeds(dependencies);
         this.ready = Promise.all(dependencies.neighbourPeerIds.map((peerId) => {
             connection.service.ensurePeerConnectionStarted(peerId, true);
             const peer = connection.service.readPeer(peerId);
@@ -284,7 +297,23 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
-        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+    }
+
+    observeRouteNeeds(): void {
+        this.routeNeeds.observeRooms();
+    }
+
+    getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
+        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(({ type }) => type === RTC_ROUTE_NEED_TYPE);
+    }
+
+    async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(need));
+    }
+
+    private getSentFrames(peerId: string): readonly string[] {
+        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
     }
 
     /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
@@ -374,11 +403,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void {
         this.acceptSnapshot(snapshot);
-        const { overlayIds, overlayRepositories, overlays, selfPeerId } = this.dependencies;
+        const { overlayIds, overlayRepositories, overlays } = this.dependencies;
         for (const overlayId of overlayIds) {
             reconcileGroupSnapshotAcceptedLayout({
                 snapshot,
-                localSessionId: selfPeerId,
                 overlayId,
                 repositories: overlayRepositories
             });
@@ -441,6 +469,33 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 }
 
+function startRouteNeeds(dependencies: RtcRelayOverlaySession.Dependencies): RtcRouteNeeds {
+    const { connection, groups, overlayIds, overlays, overlayRepositories, replacedLayoutOverlapMs, selfPeerId } = dependencies;
+    const layoutTransitions = readableLayoutTransitionsCache(overlayRepositories);
+    const routeNeeds = new RtcRouteNeeds({
+        selfPeerId,
+        readRooms: () => [groups.read('room')!],
+        connections: connection.service,
+        prolongConnections: () => {},
+        acceptedOverlays: overlays,
+        layoutTransitions,
+        setReplacedLayoutNeeded: ({ transition: { replaced }, neededForMs }) => {
+            // The fixture keeps the room's one layout under each of its ids.
+            for (const overlayId of overlayIds) {
+                const transition = layoutTransitions.read(overlayId)!
+                    .find((entry) => entry.replaced.overlayVersion === replaced.overlayVersion)!;
+                setReplacedLayoutNeeded({ overlayId, transition, neededForMs, manager: overlayRepositories });
+            }
+        },
+        replacedLayoutOverlapMs,
+        nowEpochMs: Date.now,
+        timers: createDefaultTimers()
+    });
+    routeNeeds.start();
+    onTestFinished(() => routeNeeds.stop());
+    return routeNeeds;
+}
+
 export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput): RtcRelayOverlayFixture {
     const nativeRuntime = installNativeRtcRuntime();
     onTestFinished(() => nativeRuntime.dispose());
@@ -468,6 +523,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         roomAuthorityRefresh: input.roomAuthorityRefresh,
+        onDataAdmission: input.onDataAdmission,
         inboundDiagnostics: (event) => diagnostics.push(event),
         onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
     });

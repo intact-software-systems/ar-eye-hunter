@@ -1,11 +1,22 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { GroundPoint } from '../../world/fjord-world.ts';
-import { findSpot } from '../../world/release/find-spot.ts';
+import { findSpot, spotSearchOrigin } from '../../world/release/find-spot.ts';
 import type { SwimmerView } from '../swimming/swimmer-view.ts';
 import { canSwim } from '../swimming/swimming-space.ts';
 import type { SimulationState } from './simulation-state.ts';
 import { steeredHome } from './steered-home.ts';
+
+const swimNearRadius = 12;
+
+export function withinSwimReach(from: GroundPoint, target: GroundPoint) {
+    const origin = spotSearchOrigin(target);
+    return Math.hypot(origin.x - from.x, origin.z - from.z) <= swimNearRadius;
+}
+
+export function canSwimNearby(view: SwimmerView | 'Fly' | undefined) {
+    return view !== 'Fly' && view?.mode === 'Become' && !view.ashore;
+}
 
 export function swimNear(
     session: SimulationState,
@@ -22,7 +33,7 @@ export function swimNear(
         return Either.ofLeft(pose);
     }
     const pending = { ...pose, x: target.x, z: target.z, swim: { ...item.swim, homeDepth: .12 } };
-    const spot = findSpot(session.world, { pending, radius: 12 }, 'Water');
+    const spot = findSpot(session.world, { pending, radius: swimNearRadius }, 'Water');
     if (typeof spot === 'string') {
         return Either.ofLeft(spot);
     }

@@ -19,6 +19,7 @@ import type {
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
 import type { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
+import type { BrowserRoomTransportTarget } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 export namespace BrowserRoomRealtimeRuntime {
@@ -27,6 +28,7 @@ export namespace BrowserRoomRealtimeRuntime {
         readDefaultRoom(): string | GroupRef | undefined;
         readCurrentRoomRef(): GroupRef | undefined;
         resolveRoomRef(room: string | GroupRef): GroupRef | undefined;
+        resolveRoomTransportTarget(room: GroupRef): BrowserRoomTransportTarget;
         resolveLaneId(laneId?: string): string;
         readonly rtc: RallarRtcFacade;
         readonly waitingSends: BrowserRealtimeWaitingSends;
@@ -125,9 +127,24 @@ export class BrowserRoomRealtimeRuntime {
             return { ...noRoomResult(laneId), reason: 'Cannot resolve room realtime identity.' };
         }
         await this.input.connect();
-        const { key } = realtimeOptions;
-        const sendToRoom = async () =>
-            await this.sendToRoom(request, { ...realtimeOptions, data }, { roomRef, laneId, defaults, sendOptions });
+        const jsonInput = { ...realtimeOptions, data };
+        const targetInput = { roomRef, laneId, defaults, sendOptions };
+        const [result, replacedResults] = await Promise.all([
+            this.sendToLayout(request, jsonInput, targetInput),
+            this.sendToReplacedNeighbors(request, jsonInput, targetInput)
+        ]);
+        return withReplacedNeighborResults(result, replacedResults);
+    }
+
+    /** Waits for the room's layout as asked; a newer send of the same key takes this one's place while it waits. */
+    private async sendToLayout<T>(
+        request: BrowserRealtimeWaitingSends.Request,
+        input: RallarRealtimeJsonSendInput<T>,
+        targetInput: BrowserRoomRealtimeRuntime.TargetInput<T>
+    ): Promise<RallarRoomRealtimeSendResult> {
+        const { key } = input;
+        const { roomRef, laneId } = targetInput;
+        const sendToRoom = async () => await this.sendToRoom(request, input, targetInput);
         if (!key) {
             return await sendToRoom();
         }
@@ -139,6 +156,20 @@ export class BrowserRoomRealtimeRuntime {
                 rtc.desiredPeerIds.map((peerId) => ({ peerId, laneId, key })),
                 sendToRoom
             );
+    }
+
+    /** The connected neighbours of the replaced layouts still served get the send at once, beside the layout's (D1439). */
+    private async sendToReplacedNeighbors<T>(
+        request: BrowserRealtimeWaitingSends.Request,
+        input: RallarRealtimeJsonSendInput<T>,
+        { roomRef, laneId }: BrowserRoomRealtimeRuntime.TargetInput<T>
+    ): Promise<readonly RallarRealtimeSendResult[]> {
+        const { peerIds: layoutPeerIds, sendPeerIds } = this.input.resolveRoomTransportTarget(roomRef);
+        const openPeerIds = new Set(this.input.rtc.readyPeerIds(laneId));
+        const peerIds = sendPeerIds.filter((peerId) => !layoutPeerIds.includes(peerId) && openPeerIds.has(peerId));
+        return peerIds.length === 0
+            ? []
+            : await this.input.sendRequestedJson<T>(request, { ...input, laneId, roomRef, peerIds });
     }
 
     private async sendToRoom<T>(
@@ -301,6 +332,25 @@ function toRealtimeSendOptions(
         now: options.now ?? defaults.now,
         openTimeoutMs: options.openTimeoutMs ?? defaults.openTimeoutMs
     };
+}
+
+/** They never stand in for the layout's own neighbours: a send that one of those missed is `partial`. */
+function withReplacedNeighborResults(
+    result: RallarRoomRealtimeSendResult,
+    replacedResults: readonly RallarRealtimeSendResult[]
+): RallarRoomRealtimeSendResult {
+    if (!replacedResults.some(isAcceptedRealtimeSendResult)) {
+        return result;
+    }
+    const results = [...result.results, ...replacedResults];
+    const peerIds = uniquePeerIds([...result.peerIds, ...replacedResults.map(({ peerId }) => peerId)]);
+    if (result.status === 'halted') {
+        return { ...result, peerIds, results };
+    }
+    const acceptedPeerIds = new Set(results.filter(isAcceptedRealtimeSendResult).map(({ peerId }) => peerId));
+    const isSent = result.desiredPeerIds.length > 0 &&
+        result.desiredPeerIds.every((peerId) => acceptedPeerIds.has(peerId));
+    return { ...result, status: isSent ? 'sent' : 'partial', reason: undefined, peerIds, results };
 }
 
 function toRoomSendStatus(

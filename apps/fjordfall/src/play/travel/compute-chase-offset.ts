@@ -1,5 +1,5 @@
 import type { Terrain } from '../../terrain/landscapes.ts';
-import { groundLevel } from '../../terrain/voxel-world.ts';
+import { terrainCell } from '../../terrain/voxel-world.ts';
 import { COVE_GROUND, coveWaterDepth } from '../../world/cove.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import { computeDistance, overlapsHeight } from '../physics/collision.ts';
@@ -17,6 +17,20 @@ interface ChasePath {
     readonly terrain: Terrain | undefined;
 }
 
+const lensRadius = .15;
+
+function blocksLens(terrain: Terrain, point: GroundPoint, bottom: number) {
+    const x = Math.floor(point.x), z = Math.floor(point.z);
+    // A canopy or bridge can leave open space below the highest solid cell.
+    for (let y = Math.floor(bottom); y < bottom + 2 * lensRadius; y++) {
+        const material = terrainCell(terrain, { x, y, z });
+        if (material !== 'Air' && material !== 'Water') {
+            return true;
+        }
+    }
+    return false;
+}
+
 export function computeChaseOffset(path: ChasePath) {
     const { origin, yaw, distance, slope, subject, objects, terrain } = path;
     let offset = 0;
@@ -27,14 +41,16 @@ export function computeChaseOffset(path: ChasePath) {
             break;
         }
         const point = { x: origin.x + dx * d, z: origin.z + dz * d };
-        const feet = origin.y + d * slope - .15;
-        if (terrain && groundLevel(terrain, point, true) > feet) {
+        const bottom = origin.y + d * slope - lensRadius;
+        if (terrain && blocksLens(terrain, point, bottom)) {
             break;
         }
         if (
             objects.some((other) =>
-                other !== subject && !other.broken && !other.open && computeDistance(point, other.box) < .15 &&
-                overlapsHeight(other, feet, .3)
+                // As with vertical clearance, a tangent lens may move away from a touching face.
+                other !== subject && !other.broken && !other.open &&
+                computeDistance(point, other.box) < lensRadius - 1e-8 &&
+                overlapsHeight(other, bottom, 2 * lensRadius)
             )
         ) {
             break;
@@ -44,13 +60,13 @@ export function computeChaseOffset(path: ChasePath) {
     return offset;
 }
 
-export function chaseView(path: ChasePath, terrain: Terrain | undefined) {
+export function chaseView(path: ChasePath) {
     const { yaw } = path;
     const offset = computeChaseOffset(path);
     if (path.subject && offset < path.distance / 2) {
-        // A nearby creation can force the lens inside the driver. Keep the heading and move only the lens.
+        // A nearby obstacle can force the lens inside the driver. Keep the heading and move only the lens.
         for (const angle of [Math.PI / 3, -Math.PI / 3, Math.PI * .4, -Math.PI * .4, Math.PI * .6, -Math.PI * .6]) {
-            const side = computeChaseOffset({ ...path, yaw: yaw + angle, terrain });
+            const side = computeChaseOffset({ ...path, yaw: yaw + angle });
             if (side >= path.distance - .1) {
                 return { yaw: yaw + angle, offset: side };
             }

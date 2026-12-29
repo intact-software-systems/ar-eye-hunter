@@ -44,6 +44,11 @@ const NOT_THIS_RECEIVER: ALMessageRejection = {
     message: 'Control is addressed to another local receiver'
 };
 
+const NONE_KEPT_OFF_WS: ALMessageRejection = {
+    code: 'unauthorized',
+    message: 'A none-kept NACK reaches its origin over WS alone, where the server judges it by the room it names'
+};
+
 export function toALInboundReceiver(
     selfPeerId: string,
     readRelayedAckRejection: ALInboundReceiver['readRelayedAckRejection'] | undefined,
@@ -99,7 +104,8 @@ function isALSenderBoundToPeer(msg: ALMessage, source: ALInboundMessageRuntime.P
 /**
  * A receipt and an ordering report are the server's word, so only the trusted server speaks one. A WS session never relays, so
  * its ACK or NACK speaks only for itself, whoever it is addressed to. Any other control is for this receiver,
- * or a session's receiver ACK, NACK or repair a relaying WS server admits for the origin it names.
+ * or a session's receiver ACK, NACK or repair a relaying WS server admits for the origin it names. A WS
+ * session's `none-kept` NACK names no row such a server holds: the server's ingress judges it by its room instead.
  */
 async function readALInboundControlRejection(
     msg: ALMessage,
@@ -123,6 +129,9 @@ async function readALInboundControlRejection(
             code: 'unauthorized',
             message: `AL ${controlName} from a WS session speaks for another recipient than its sender`
         };
+    }
+    if (control.type === 'nack' && control.payload.reason === 'none-kept' && source.kind !== 'trusted-server') {
+        return source.kind === 'rtc-peer' ? NONE_KEPT_OFF_WS : undefined;
     }
     if (toALControlRecipientPeerId(control) === receiver.selfPeerId) {
         return undefined;

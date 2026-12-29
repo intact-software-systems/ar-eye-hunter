@@ -42,8 +42,12 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
             <ProfileActions studio={studio} preview={preview} adjustable={adjustable} />
             <div className="workshop-tools">
                 <strong role="status">
-                    {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
+                    {blocked
+                        ? 'Preview copy · ' + blocked
+                        : 'Body depth · Surface stays ' + (preview.model.surface ?? 'Blocky')}
                 </strong>
+                {!blocked && <small>Preview · Drag to turn your model</small>}
+                <Profiles studio={studio} preview={preview} />
                 <AngleComparison
                     studio={studio}
                     preview={preview}
@@ -227,7 +231,6 @@ function ProfileActions({ studio, preview, adjustable }: OutlineProps & { readon
     return (
         <div className="row">
             <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
-            <Profiles studio={studio} preview={preview} />
             {adjustable && canPolishPreview(preview) && (
                 <button onClick={() => studio.outline('polish')}>Polish 3D</button>
             )}

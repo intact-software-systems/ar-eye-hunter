@@ -133,7 +133,7 @@ test('replaying a placed creation survives graphics recovery and leaves the worl
     await expect(retry).toBeHidden();
     await button(page, 'Camera').click();
     await button(page, 'Replay').click();
-    await button(page, 'Cancel').click();
+    await button(page, 'Discard edits').click();
     await button(page, 'Enter world').click();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects).toEqual(before.world.objects);

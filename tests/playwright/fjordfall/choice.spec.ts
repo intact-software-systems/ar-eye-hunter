@@ -109,6 +109,7 @@ test('temporary choices survive switching worlds when local preference storage i
     await button(page, 'Edit world').click();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
+    await expect(button(page, 'Continue')).toContainText('Fjordfall 2');
     await button(page, 'Open Fjordfall').click();
     await button(page, 'Enter world').click();
     await button(page, 'Play menu').click();

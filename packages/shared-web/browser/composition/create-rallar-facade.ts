@@ -140,6 +140,7 @@ function registerBrowserFacadeLifecycle(
     registerBrowserTransportLifecycle({
         lifecycle: foundation.lifecycle,
         messageSubscriptions: compositions.messaging.messagesController.subscriptions,
+        noneKeptLosses: compositions.messaging.messagesController.noneKeptLosses,
         wsInbox: compositions.stateEvents.wsInbox,
         topicSubscriptions: compositions.messaging.topicSubscriptions,
         wsController: compositions.realtime.wsController,

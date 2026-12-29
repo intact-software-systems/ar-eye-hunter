@@ -2,6 +2,7 @@ import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-con
 import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALAckPayload, ALNackPayload } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
+import { isALRoomAddressedNack } from '../../al-contracts/none-kept/read-al-none-kept-report.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import {
     readALInboundMessageAuthorization,
@@ -191,7 +192,7 @@ export class WsQueueBoxServerInboundAuthority {
         const authorization = toWsQueueBoxServerAddresseeAuthorization({
             message,
             serverPeerId: this.#serverPeerId,
-            sendNack: this.#authorizer?.sendNacks ?? false,
+            sendNack: this.answersRefusal(message),
             authorization: await this.#authorizer?.authorize(message) ?? { authorized: true }
         });
         const current = this.readCurrentConnectionRefusal(
@@ -367,9 +368,14 @@ export class WsQueueBoxServerInboundAuthority {
             message,
             proof,
             nowMs,
-            sendNack: this.#authorizer?.sendNacks ?? false
+            sendNack: this.answersRefusal(message)
         });
         return { authorization, proof, nowMs };
+    }
+
+    /** A refused `none-kept` report is never answered, so its sender learns nothing of the origins it names. */
+    private answersRefusal(message: ALMessage): boolean {
+        return this.#authorizer?.sendNacks === true && !isALRoomAddressedNack(message);
     }
 
     private toSocketFacts(

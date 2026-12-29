@@ -137,7 +137,9 @@ function ShapeMenu({ choices, current, change }: ShapeMenuProps) {
                     }
                 }}
             >
-                {choices.map((c) => <option key={c.name}>{c.name}</option>)}
+                {choices.map((c) => (
+                    <option key={c.name} value={c.name}>{c.name === 'Round' ? 'Round edges' : c.name}</option>
+                ))}
             </select>
         </label>
     );

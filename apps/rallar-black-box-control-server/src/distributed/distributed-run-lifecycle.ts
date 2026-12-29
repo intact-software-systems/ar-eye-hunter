@@ -1,7 +1,12 @@
 import type { ControlDistributedRunCommandPhase } from '@shared-test/rallar-bb-test/control-snapshots.ts';
+import {
+    isDistributedRunTerminalState,
+    type RallarBlackBoxDistributedRunRollup
+} from '@shared-test/rallar-bb-test/distributed/distributed-run-rollup.ts';
 
 import type { ControlDistributedRunState, ControlRunState } from '../control-service-state.ts';
 import { isDistributedAckTimedOut, isDistributedBarrierTimedOut } from './distributed-run-evaluation.ts';
+import { toDistributedTargetFailure } from './distributed-run-targeting.ts';
 
 export interface DistributedRunLifecycleInput {
     readonly distributedRun: ControlDistributedRunState;
@@ -20,6 +25,16 @@ export type QueuedDistributedPhaseFields = Pick<
     | 'cancelledAtEpochMs'
     | 'completedAtEpochMs'
     | 'updatedAtEpochMs'
+>;
+
+export type UnresolvedDistributedTargetFields = Pick<
+    ControlDistributedRunState,
+    'state' | 'completedAtEpochMs' | 'updatedAtEpochMs' | 'error'
+>;
+
+export type EvaluatedDistributedRunFields = Pick<
+    ControlDistributedRunState,
+    'state' | 'completedAtEpochMs' | 'updatedAtEpochMs' | 'rollup'
 >;
 
 export interface DistributedRunAdvance {
@@ -63,6 +78,34 @@ export function toQueuedDistributedPhaseFields(
                 updatedAtEpochMs
             };
     }
+}
+
+/** The fields a distributed run takes when its targets cannot be resolved; undefined when they can. */
+export function toUnresolvedDistributedTargetFields(
+    { distributedRun, run, nowEpochMs }: DistributedRunLifecycleInput
+): UnresolvedDistributedTargetFields | undefined {
+    const error = toDistributedTargetFailure(distributedRun, run);
+    return error && { state: 'failed', updatedAtEpochMs: nowEpochMs, completedAtEpochMs: nowEpochMs, error };
+}
+
+/** The fields a distributed run takes from an evaluation; only a new state moves its times. */
+export function toEvaluatedDistributedRunFields(
+    distributedRun: ControlDistributedRunState,
+    rollup: RallarBlackBoxDistributedRunRollup,
+    nowEpochMs: number
+): EvaluatedDistributedRunFields {
+    const { completedAtEpochMs, updatedAtEpochMs } = distributedRun;
+    if (rollup.state === distributedRun.state) {
+        return { state: rollup.state, completedAtEpochMs, updatedAtEpochMs, rollup };
+    }
+    return {
+        state: rollup.state,
+        completedAtEpochMs: isDistributedRunTerminalState(rollup.state)
+            ? completedAtEpochMs ?? nowEpochMs
+            : completedAtEpochMs,
+        updatedAtEpochMs: nowEpochMs,
+        rollup
+    };
 }
 
 export function resolveDistributedRunAdvance(input: DistributedRunLifecycleInput): DistributedRunAdvance {

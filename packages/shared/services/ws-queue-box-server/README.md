@@ -10,7 +10,8 @@ the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-sock
 which takes each frame from the connection gate through the authority's decision to the inbound runtime
 and records the socket decision for an attached receipt observer; its two capacity
 gates refuse a frame or message past a limit, and the sender is answered with at
-most one `overloaded` NACK ("Capacity gates", below).
+most one `overloaded` NACK ("Capacity gates", below). A receiver's `none-kept`
+NACK leaves this path once the authority has decided it ("A none-kept report", below).
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -396,6 +397,32 @@ one budget of the connection generation its refused message came in. On the dire
 path, which no frame started, the first refusal NACK starts the connection's
 state. A NACK the server writes is not a frame the connection gate judges.
 
+**A none-kept report.** A receiver that keeps none of some senders' unreceipted live values says so with a NACK of its own
+reason, `none-kept`, which names a room, topic and type and up to 256 of its origins, each with how late its newest value came
+(`refusedChannel`), and is addressed to the first of them in that room. The [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts)
+knows it by its envelope, the only NACK addressed in a room, and takes it off the way of every other control:
+
+1. Its connection's report rate is spent first, before anything reads the room: a bucket in the connection gate's state,
+   of the figure one stream's floor has (`sender.streamSendRate`, 2 a second, burst 4).
+2. The [inbound authority](./ws-queue-box-server-inbound-authority.ts) decides it as it decides every frame: the
+   connection's proven peer sends it and speaks for itself, and the room lies in the connection's proven scope.
+3. The installed authorizer says who it may be handed to. In a server with the topic router,
+   [`authorizeRallarServerWsNoneKeptReport`](../../../shared-server/rallar-system/websocket/router/authorize-rallar-server-ws-none-kept-report.ts)
+   names each origin of which a value on that topic in that room would reach the reporter now. Every origin is judged by
+   itself, all on the same reads and one audience: that is one read of the room's current snapshot (one version probe while the room is unchanged), and on a granted topic
+   the topic's subscription rows as well; it writes nothing.
+4. [`WsQueueBoxServerNoneKeptReports`](./ingress/ws-queue-box-server-none-kept-reports.ts) writes each of those origins
+   a report that names it alone with `liveDelivery.sendToResolvedPeer`, or drops it. Each origin's connection has a rate of its own, spent just
+   before the write, of the figure and limiter of the refusal NACKs written to a connection
+   (`connection.refusalNackRate`, 10 a second, burst 10). Each reporting session has a share of it, three at once and one
+   more every two seconds (`NONE_KEPT_REPORTER_SHARE`). It is judged first, and held with the origin's connection until
+   it is refilled, so a new connection of the reporter finds it as it was. The report never reaches the inbound runtime, a store, the
+   outbox or another instance, so it writes no row.
+
+The ingress's own answer says only whether it was handed on (`handled`). Nothing counts it and no one sends the answer to
+the reporter, who therefore cannot learn whether an origin exists or is connected. The rule by which a receiver reports is
+[`ALNoneKeptStreams`](../../alm/inbound/none-kept/al-none-kept-streams.ts).
+
 Where each gate sits, and the state it keeps:
 
 - **The connection gate**
@@ -405,7 +432,7 @@ Where each gate sits, and the state it keeps:
   event's `data`) before it asks the callback's `decode` to parse it. One state
   per connection, keyed by its generation, since a replaced connection keeps its
   id: the frame-rate and frame-bytes buckets, the frames and bytes in flight,
-  the read allowance for refused frames, and the refusal NACK budget. An admitted
+  the read allowance for refused frames, the refusal NACK budget, and the rates of the `none-kept` reports the connection sends and is written. An admitted
   frame is held in flight until its handling has resolved, or until the sender gate refuses its message; Bun fires message events without awaiting, so many frames of
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which

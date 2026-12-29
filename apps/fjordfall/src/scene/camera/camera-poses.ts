@@ -24,6 +24,14 @@ export interface CameraPose {
     readonly distance: number;
 }
 
+// Object poses store pan relative to the creation. Only an automatic, centered
+// Build view should reconsider obstructions when the workspace opens.
+export function shouldRefocus(workspace: BuildCamera.Workspace, pose: CameraPose, leavingCovePlacement: boolean) {
+    return workspace.mode === 'Build' && workspace.purpose !== 'placement' &&
+        pose.framing === 'object' && pose.view === '3D' && pose.x === 0 && pose.y === 0 && pose.z === 0 &&
+        (leavingCovePlacement || (!!workspace.terrain && pose.zoom === 1));
+}
+
 function inRange(n: ApiJsonValue, min: number, max: number) {
     return typeof n === 'number' && n >= min && n <= max;
 }

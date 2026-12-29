@@ -5,6 +5,7 @@ import {
     validateEdgeOrderSend,
     type EdgeOrderSendOptions
 } from '@shared-web/browser/messages/edge-order/validate-edge-order-send.ts';
+import type { BrowserNoneKeptLosses } from '@shared-web/browser/messages/none-kept/browser-none-kept-losses.ts';
 import {
     validateBrowserLiveSend,
     type BrowserLiveSendOptions
@@ -39,6 +40,8 @@ export namespace BrowserTypedMessageChannels {
         readonly topicSubscriptions: Pick<BrowserTopicSubscriptions, 'hold'>;
         /** Where an edge-ordered channel declares its topic and type, so its arrivals are sorted before a listener. */
         readonly edgeOrder: Pick<BrowserRallarMessageSubscriptions, 'declareEdgeOrder'>;
+        /** Where a live channel declares who hears of its lost receivers. */
+        readonly noneKeptLosses: Pick<BrowserNoneKeptLosses, 'declare'>;
     }
 }
 
@@ -69,6 +72,9 @@ export class BrowserTypedMessageChannels {
         }
         if (definition.order === 'edge') {
             this.input.edgeOrder.declareEdgeOrder(route, definition);
+        }
+        if (definition.onNoneKept !== undefined) {
+            this.input.noneKeptLosses.declare(route, definition.onNoneKept);
         }
         const policy: BrowserTypedChannelPolicy = {
             purpose: definition.purpose,
