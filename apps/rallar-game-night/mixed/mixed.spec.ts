@@ -4,8 +4,8 @@ import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/
 import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
-import { trivia } from './require-cards.ts';
 import { playReunion, seatFriends } from './reunion.ts';
+import { triviaEnabled as trivia } from './trivia-enabled.ts';
 
 const cardsOrigin = 'http://127.0.0.1:5381';
 

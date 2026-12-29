@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-import { trivia } from './require-cards.ts';
+import { triviaEnabled as trivia } from './trivia-enabled.ts';
 
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 const baseURL = 'http://127.0.0.1:5481';
@@ -16,7 +16,7 @@ export default defineConfig({
         {
             command: trivia
                 ? 'tsc -p tsconfig.trivia.json && bun run --no-env-file trivia/trivia-api.ts'
-                : 'bun run --no-env-file mixed-api.ts',
+                : 'bun run --no-env-file serve-mixed-api.ts',
             stderr: 'ignore',
             url: target + '/api/config',
             timeout: 120000

@@ -40,7 +40,7 @@ it('lets a registered player redeem only their claim and preserves a single nati
     const groups = f.repository;
     const authSessions = new AuthSessionPersistence(f.runtime);
     const roomAccess = new EventRoomAccessEffects({ groups, sessions: authSessions, ...config });
-    let save: unknown = null;
+    let save: object | null = null;
     const data = new RoomOwnedAppData({
         findEntry: async (key) => ({
             ...key,

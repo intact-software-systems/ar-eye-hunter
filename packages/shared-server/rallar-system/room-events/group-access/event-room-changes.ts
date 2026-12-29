@@ -1,7 +1,7 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { groupStateGroupStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import { appendDestinationChanges } from './append-destination-changes.ts';
 import type { RoomChange } from './compute-event-room-change.ts';
-import { appendDestinationChanges } from './destination-changes.ts';
 import type { EventRoomAccessEffects } from './event-room-access-effects.ts';
 
 export function eventRoomChanges(input: EventRoomAccessEffects.Input) {

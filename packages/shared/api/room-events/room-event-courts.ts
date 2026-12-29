@@ -43,9 +43,6 @@ export function projectPlayerOffers(
 
 /** Queue order is the order of final consent, including when two commands share a clock reading. */
 export function offerCourts(event: RoomEvent, now: number): RoomEvent {
-    if (!event.queue.length) {
-        return event;
-    }
     const queue: RoomEvent.Party[] = [];
     const courts = [...event.courts];
     const sides = opposingSides(event);

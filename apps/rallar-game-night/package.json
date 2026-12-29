@@ -6,7 +6,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "test:mixed": "node mixed/require-cards.ts && tsc -p mixed && playwright test --config mixed/playwright.config.ts",
+    "test:mixed": "node mixed/trivia-enabled.ts && tsc -p mixed && playwright test --config mixed/playwright.config.ts",
     "test:browser": "playwright test --config playwright.config.ts"
   },
   "version": "0.1.0",

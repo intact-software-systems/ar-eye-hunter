@@ -3,12 +3,12 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
+import { createTableScreenPairing } from './create-table-screen-pairing.ts';
 import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
 import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
 import { Room } from './room.ts';
-import { createTableScreenPairing } from './screen-pairing.ts';
 import { socketOpen, type TableSocket } from './table-socket.ts';
 import { verifyPlayer } from './verify-player.ts';
 

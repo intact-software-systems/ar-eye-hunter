@@ -17,7 +17,7 @@ import { deriveRallarMatchStandings } from '@shared/rallar-match/standings.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { checkers, type Position } from '../src/checkers/checkers.ts';
+import { checkers, type CourtView, type Position } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import {
     createMatch,
@@ -119,7 +119,7 @@ function computeTurn(turn: TemporaryGameTurn<CourtSave>, action: JsonWireValue):
     );
 }
 
-function toView(turn: TemporaryGameTurn<CourtSave>) {
+function toView(turn: TemporaryGameTurn<CourtSave>): CourtView {
     const { ready, seat, match } = computeCourt(turn);
     return { ready, seat, position: match.result ? { ...match.position, result: match.result } : match.position };
 }

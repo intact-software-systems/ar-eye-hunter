@@ -7,7 +7,7 @@ import type { EventCourts } from './event-courts.ts';
 import { isPaused } from './tournament/pilot.ts';
 import { readTableEvent } from './verify-round.ts';
 
-export function createTableScreenPairing(target: string, timers: Timers, courts: EventCourts) {
+export function createTableScreenPairing(target: string, timers: Timers, courts: EventCourts): ScreenPairing {
     return new ScreenPairing({
         onOrganizerChange: 'retain',
         timers,

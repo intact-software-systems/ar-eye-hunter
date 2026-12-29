@@ -9,18 +9,11 @@ import {
 import { readTemporaryGameCourt, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import type { Seat } from '../table-match.ts';
 import { scope } from '../table-participants.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { CheckersHelp, colours } from './checkers-game.tsx';
-import type { Position } from './checkers.ts';
+import type { CourtView } from './checkers.ts';
 import { isPosition } from './is-position.ts';
-
-interface CourtView {
-    readonly ready: boolean;
-    readonly seat: Seat | null;
-    readonly position: Position;
-}
 
 export function CheckersCourt() {
     const { entry } = useTemporaryGameNavigation(readEntry);

@@ -88,7 +88,12 @@ export function issueLaunch({ event, policy, input, now }: LaunchInput<Issue>): 
     });
 }
 
-export function readGrant(event: RoomEvent, digest: string) {
+interface IssuedGrant {
+    readonly launch: CourtLaunch;
+    readonly grant: CourtGrant;
+}
+
+export function readGrant(event: RoomEvent, digest: string): IssuedGrant {
     const launch = event.destinations?.find((l) => l.grants.some((g) => g.digest === digest));
     const grant = launch?.grants.find((g) => g.digest === digest);
     if (!launch || !grant) {

@@ -372,7 +372,7 @@ score after recovery. Verify that unrelated application traffic remains isolated
 A standalone Game Night SPA presents invitations, activity choices,
 queue position, organizer controls, standings and return navigation. Room events
 continue to own the queue and organizer authority. Both games retain standalone
-entry. Use the existing [pairing flow](../../apps/rallar-table/server/screen-pairing.ts)
+entry. Use the existing [pairing flow](../../apps/rallar-table/server/create-table-screen-pairing.ts)
 as the behavioral reference. Keep its game-specific views in Table. If both hosts
 require a shared pairing operation, establish a single owner before enabling the
 second host. Do not copy the grant store or rate limiter. TVs have read-only

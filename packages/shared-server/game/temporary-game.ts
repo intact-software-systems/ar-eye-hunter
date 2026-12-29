@@ -1,11 +1,9 @@
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     requireEpoch,
     requireExactKeys,
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
-import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { Either } from '@shared/resilience/Either.ts';
@@ -16,25 +14,23 @@ import {
     writeRoomOwnedAppData
 } from '../app-data/room-owned-app-data.ts';
 import { authorizationDenied } from '../http/request-auth-service.ts';
-import { resolveRoomGuestSeat, type RoomGuestRequest } from '../http/room-guest-request.ts';
+import type { RoomGuestRequest } from '../http/room-guest-request.ts';
 import type { PSqlSql } from '../postgres/p-sql-sql.ts';
 import type { RallarServerAppInbox } from '../rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxMessageContext } from '../rallar-system/app-inbox/app-inbox-contracts.ts';
 import { validateComputedProjection } from '../rallar-system/computed-data-validation.ts';
 import {
-    computeObservedGroupAuthority,
     writeObservedGroupAuthority,
     type ObservedGroupAuthority
 } from '../rallar-system/group-state/persistence/aggregate/observed-group-authority.ts';
-import type { GroupStateRepository } from '../rallar-system/group-state/persistence/group-state-repository.ts';
-import { SESSIONS_NAMESPACE } from '../rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
-import { groupStatePresenceSessionStorageKey } from '../rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../rallar-system/protocol/compute-sha256-canonical-json.ts';
 import {
     decodeJsonWireValue,
     encodeJsonWireValue,
     type JsonWireValue
 } from '../rallar-system/protocol/json-wire-identity.ts';
+
+import { canView, readGame, type GameReadDependencies, type Observation } from './read-game.ts';
 
 export interface TemporaryGameTurn<State> {
     readonly state: State | null;
@@ -57,17 +53,8 @@ export interface TemporaryGame<State> {
     readonly acceptConcurrent?: (action: JsonWireValue) => boolean;
 }
 
-interface Dependencies {
-    readonly data: RoomOwnedAppData;
-    readonly groups: Pick<
-        GroupStateRepository,
-        | 'readSnapshotWithAuthorityGuard'
-        | 'readPresenceEntry'
-        | 'readTemporaryGroupDeadline'
-        | 'readCourtDestinationAccess'
-    >;
+interface Dependencies extends GameReadDependencies {
     readonly appInbox: RallarServerAppInbox;
-    readonly now: () => number;
 }
 
 interface Command {
@@ -84,13 +71,6 @@ interface Receipt {
     readonly requestId: string;
     readonly revision: number;
     readonly error: string | null;
-}
-
-interface Observation<State> {
-    readonly turn: TemporaryGameTurn<State>;
-    readonly save: RoomOwnedAppData.Read;
-    readonly guard: ObservedGroupAuthority;
-    readonly deadline: number;
 }
 
 interface Transition {
@@ -123,7 +103,7 @@ export class TemporaryGameService<State> {
     }
 
     async readView(guest: RoomGuestRequest) {
-        const observation = await this.readGame(guest);
+        const observation = await readGame(this.game, this.dependencies, guest);
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
@@ -156,7 +136,7 @@ export class TemporaryGameService<State> {
     ) {
         const { sessionId, clientId, roomRef } = guest;
         const { traceId, ...input } = request;
-        if (!await this.readGame(guest)) {
+        if (!await readGame(this.game, this.dependencies, guest)) {
             throw authorizationDenied('This game session is unavailable.');
         }
         return this.operation.submit({
@@ -165,77 +145,14 @@ export class TemporaryGameService<State> {
         });
     }
 
-    private async readGame(guest: RoomGuestRequest): Promise<Observation<State> | undefined> {
-        const { groups, data, now } = this.dependencies;
-        const { binding } = this.game;
-        const { roomRef, sessionId } = guest;
-        const saves = await data.read(roomRef);
-        const save = saves.find(({ key }) =>
-            key.namespace === binding.namespace && key.storeName === binding.storeName
-        );
-        if (!save || (save.entry && save.entry.schemaVersion !== 1)) {
-            throw new TypeError('Game store unavailable');
-        }
-        const state = save.entry ? this.game.decode(save.entry.value, roomRef) : null;
-        const group = await groups.readSnapshotWithAuthorityGuard(roomRef);
-        if (!group || !isSameGroupRef(group.snapshot.group, roomRef)) {
-            return undefined;
-        }
-        const access = guest && group.snapshot.group.eventRoom?.destination
-            ? await groups.readCourtDestinationAccess(group.snapshot.group, guest.sessionId, now(), guest.clientId)
-            : undefined;
-        if (!access && (!group.snapshot.group.temporaryPlayerRoom || group.snapshot.group.eventRoom)) {
-            return undefined;
-        }
-        const deadline = access?.deadline ?? await groups.readTemporaryGroupDeadline({
-            group: group.snapshot.group,
-            now: now(),
-            expectedRevision: group.authorityGuard.entry.revision,
-            event: undefined
-        });
-        if (!deadline) {
-            return undefined;
-        }
-        const presence = await Promise.all(group.snapshot.activeSessions.map(async (session) => {
-            const ref = { ...roomRef, sessionId: session.sessionId };
-            const entry = await groups.readPresenceEntry(ref);
-            return {
-                session: entry.value?.value,
-                observation: {
-                    namespace: SESSIONS_NAMESPACE,
-                    key: groupStatePresenceSessionStorageKey(ref),
-                    entry: entry.value?.entry ?? entry.expiredEntry ?? null
-                }
-            };
-        }));
-        const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
-        const snapshot = { ...group.snapshot, activeSessions };
-        const at = now();
-        if (at >= deadline || !canView(guest, snapshot, at)) {
-            return undefined;
-        }
-        const guard = computeObservedGroupAuthority({
-            group,
-            observations: [...(access?.observations ?? []), ...presence.map((row) => row.observation)]
-        });
-        const turn = { state, snapshot, sessionId, revision: save.entry ? save.entry.revision + 1 : 0, now: at };
-        return {
-            turn,
-            save,
-            guard,
-            deadline: Math.min(
-                deadline,
-                ...activeSessions.filter((session) => session.expiresAtEpochMs > at).map((session) =>
-                    session.expiresAtEpochMs
-                )
-            )
-        };
-    }
-
     private async applyTurn(command: Command, context: AppInboxMessageContext<Receipt>) {
         const { applicationId, workspaceId } = this.game.binding;
         const { groupId, clientId, sessionId } = command;
-        const read = await this.readGame({ roomRef: { applicationId, workspaceId, groupId }, clientId, sessionId });
+        const read = await readGame(this.game, this.dependencies, {
+            roomRef: { applicationId, workspaceId, groupId },
+            clientId,
+            sessionId
+        });
         const computed = computeTransition(this.game, command, read);
         const issues = validateComputedProjection(computeTransition(this.game, command, read), computed, 'game');
         if (issues.length) {
@@ -247,15 +164,6 @@ export class TemporaryGameService<State> {
             write: (transaction) => writeTransition(transaction, read?.guard, computed)
         });
     }
-}
-
-function canView(guest: RoomGuestRequest, snapshot: GroupSnapshot, now: number): boolean {
-    return (!guest.seatBinding || guest.seatBinding === 'court' && !!snapshot.group.eventRoom?.destination) &&
-        resolveRoomGuestSeat(guest, snapshot, now) === 'room' &&
-        snapshot.activeSessions.some((session) =>
-            session.sessionId === guest.sessionId && session.principalId === guest.clientId
-        ) &&
-        readActiveGroupSessionRole(snapshot, guest.sessionId, now) !== undefined;
 }
 
 function computeTransition<State>(

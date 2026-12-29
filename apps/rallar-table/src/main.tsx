@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
+import { invitationScreen } from './game-night/invitation-screen.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
@@ -42,17 +43,6 @@ if (enabled && launch && !gameNightNavigation.active) {
 const court = location.pathname === '/checkers-court';
 const CheckersCourt = lazy(async () => ({ default: (await import('./checkers/checkers-court.tsx')).CheckersCourt }));
 const incoming = court ? undefined : gameNightNavigation.takeInvitation();
-
-function invitationScreen(link: string): TableSelection {
-    const fragment = URL.parse(link)?.hash;
-    if (fragment?.startsWith('#rallar-pair?')) {
-        return { mode: 'pair', link };
-    }
-    if (fragment?.startsWith('#rallar-party?')) {
-        return { mode: 'gathering', action: 'link', value: link };
-    }
-    return fragment?.startsWith('#rallar-event') ? { mode: 'night', link } : { mode: 'friend', link };
-}
 
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');

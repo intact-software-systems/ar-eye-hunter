@@ -58,7 +58,7 @@ const result = createRallarServerValidatedMatchResult({
     standings,
     summary: { hands: 2 }
 });
-function data(results: unknown[], state: object = { id: 'match', groupId: room.groupId, results }) {
+function data(results: readonly object[], state: object = { id: 'match', groupId: room.groupId, results }) {
     return new RoomOwnedAppData({
         findEntry: async (key) => ({
             ...key,
