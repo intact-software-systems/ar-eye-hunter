@@ -26,11 +26,22 @@ function visible(creation: CreationMesh, tint: number) {
     const meshes: THREE.Mesh[] = [];
     creation.root.updateMatrixWorld(true);
     creation.root.traverseVisible((node) => {
-        if (node instanceof THREE.Mesh && node.material.color?.getHex() === tint) {
+        if (node instanceof THREE.Mesh && !(node.geometry instanceof THREE.BoxGeometry) && node.material.color?.getHex() === tint) {
             meshes.push(node);
         }
     });
     return meshes;
+}
+
+function visibleStruts(creation: CreationMesh) {
+    const links: THREE.Mesh[] = [];
+    creation.root.updateMatrixWorld(true);
+    creation.travel!.root.traverseVisible((node) => {
+        if (node instanceof THREE.Mesh && node.geometry instanceof THREE.BoxGeometry) {
+            links.push(node);
+        }
+    });
+    return links;
 }
 
 function bounds(mesh: THREE.Mesh) {
@@ -68,13 +79,7 @@ it.each([[0, 2], [1, 4]])('keeps each wing and wheel connected on a reopened tro
     creation.root.rotation.y = item.turns * Math.PI / 2;
     const pose = new SoloPlay(imported.right!).advance(0, idleInput).poses[0];
     function checkContact(expectedWheels: number) {
-        const links: THREE.Mesh[] = [];
-        creation.root.updateMatrixWorld(true);
-        creation.travel!.root.traverseVisible((node) => {
-            if (node instanceof THREE.Mesh && node.geometry instanceof THREE.BoxGeometry) {
-                links.push(node);
-            }
-        });
+        const links = visibleStruts(creation);
         const wings = visible(creation, travelParts.wings.tint);
         const wheels = visible(creation, travelParts.wheels.tint);
         expect(wings).toHaveLength(2);
@@ -491,4 +496,31 @@ it('steers the front axle on a moving kit without a trailer and centres at rest'
     expect(axle(10, .3, .08)).toEqual(rest);
     creation.dispose();
     paint.dispose();
+});
+
+it('carries the wing tint through both visible joins when a trout is switched to Fly', async () => {
+    const wings = { ...travelParts.wings, tint: 0xffa040 };
+    const trout = {
+        ...boot,
+        sketch: createTrout(),
+        forward: 0,
+        travelDesign: { version: 1 as const, wings }
+    };
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(trout, paint);
+    try {
+        creation.build();
+        await creation.travel!.load(models(art), () => {});
+        const feathers = visible(creation, wings.tint);
+        expect(feathers).toHaveLength(2);
+        const joins = visibleStruts(creation);
+        for (const feather of feathers) {
+            const join = joins.find((mesh) => touchesStrut(mesh, feather) && touchesStrut(mesh, creation.pieces[0].surface.mesh));
+            expect(join?.material.color.getHex()).toBe(wings.tint);
+        }
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
+    }
 });
