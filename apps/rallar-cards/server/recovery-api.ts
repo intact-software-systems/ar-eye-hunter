@@ -1,7 +1,8 @@
-import { createTemporaryGameEnvironment, serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.ts';
+import { serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.ts';
 import { ranks, suits } from '../src/hearts/hearts-rules.ts';
 import { heartsGame } from './hearts-game.ts';
 import type { Match } from './hearts-match.ts';
+import { localEnvironment } from './local-environment.ts';
 
 const directory = process.env.RALLAR_PGLITE_DATA_DIR;
 const key = process.env.RALLAR_AUTH_CREDENTIAL_SECRET;
@@ -10,13 +11,7 @@ if (!directory || !key) {
 }
 Object.assign(
     process.env,
-    createTemporaryGameEnvironment({
-        binding: heartsGame.binding,
-        origin: 'http://127.0.0.1:5381',
-        port: 18381,
-        capacity: 4,
-        spectatorCapacity: 1
-    }),
+    localEnvironment,
     { RALLAR_AUTH_CREDENTIAL_SECRET: key, RALLAR_SQL_BACKEND: 'pglite-file' }
 );
 

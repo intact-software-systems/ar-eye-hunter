@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { dealAndCheck, playTrick, selectPass } from './hand.ts';
 import { replaceGuest, revokeWatcher } from './privacy.ts';
 import { Recovery } from './recovery.ts';
 
@@ -32,15 +33,7 @@ test('four guest phones exchange privately and reload the same hand', async ({ b
             await expect(guest.getByText(/players connected/)).toBeVisible({ timeout: 35000 });
         }
         const players = [page, ...guests];
-        await page.getByRole('button', { name: 'Deal cards' }).click();
-        const hands = players.map(handButtons);
-        for (const hand of hands) {
-            await expect(hand).toHaveCount(13, { timeout: 25000 });
-        }
-        const deck = await Promise.all(
-            hands.map((hand) => hand.evaluateAll((cards) => cards.map((card) => card.getAttribute('aria-label'))))
-        );
-        expect(new Set(deck.flat()).size).toBe(52);
+        await dealAndCheck(players);
         await watcher.goto(watchLink);
         await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
         await expect(watcher.getByText(/Watching/)).toBeVisible({ timeout: 20000 });
@@ -77,17 +70,6 @@ test('four guest phones exchange privately and reload the same hand', async ({ b
     }
 });
 
-function handButtons(page: Page) {
-    return page.getByRole('group', { name: 'Your hand' }).getByRole('button');
-}
-
-async function selectPass(page: Page) {
-    const hand = handButtons(page);
-    for (const index of [0, 1, 2]) {
-        await hand.nth(index).click();
-    }
-}
-
 async function checkWatcher(watcher: Page) {
     const response = await watcher.waitForResponse((r) =>
         r.url().includes('/api/games/') && r.request().method() === 'GET' && r.ok()
@@ -102,27 +84,4 @@ async function checkWatcher(watcher: Page) {
         headers: response.request().headers()
     });
     expect(other.status()).toBe(403);
-}
-
-async function playTrick(players: readonly Page[]) {
-    for (let play = 0; play < 4; play++) {
-        const leader = await Promise.any(players.map(async (player) => {
-            await player.getByText('Your turn', { exact: true }).waitFor({ timeout: 20000 });
-            return player;
-        }));
-        const cards = leader.getByRole('group', { name: 'Your hand' });
-        const clubs = cards.getByRole('button', { name: /of clubs/ });
-        if (play === 0) {
-            await cards.getByRole('button', { name: '2 of clubs', exact: true }).click();
-        }
-        else if (await clubs.count()) {
-            await clubs.first().click();
-        }
-        else {
-            const legal = cards.getByRole('button', { name: /diamonds|^(?!Queen).*spades/ });
-            await (await legal.count() ? legal : handButtons(leader)).first().click();
-        }
-        await leader.getByRole('button', { name: 'Play card' }).click();
-        await expect(cards.getByRole('button')).toHaveCount(12);
-    }
 }

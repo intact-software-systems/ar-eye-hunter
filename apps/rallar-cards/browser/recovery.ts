@@ -41,19 +41,22 @@ export class Recovery {
             await stopped;
         }
     }
+    async restartServer() {
+        await this.stop();
+        await this.start();
+    }
+
     async restart(pages: readonly Page[]) {
         const urls = pages.map((page) => page.url());
         await Promise.all(pages.map((page) => page.goto('about:blank')));
-        console.log('Restarting the Cards API');
-        await this.stop();
-        await this.start();
+        await this.restartServer();
         for (const [index, page] of pages.entries()) {
             await page.goto(urls[index]);
             await expect(page.getByText(/players connected/)).toBeVisible({ timeout: 40000 });
         }
     }
 
-    async finish(players: readonly Page[], watcher: Page) {
+    async finish(players: readonly Page[], watcher?: Page) {
         const ordered: Page[] = [];
         for (const seat of ['South', 'West', 'North', 'East']) {
             const player = await Promise.any(players.map(async (page) => {
@@ -72,6 +75,12 @@ export class Recovery {
         }
         const last = ordered[3];
         await chooseFirst(last);
+        if (!watcher) {
+            await last.getByRole('button', { name: 'Play card' }).click();
+            await expect(last.getByText(/South wins/)).toBeVisible();
+            await expect(last.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+            return;
+        }
         const lost = loseConfirmation(last);
         await last.getByRole('button', { name: 'Play card' }).click();
         const request = await lost;

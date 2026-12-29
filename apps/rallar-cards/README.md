@@ -82,3 +82,9 @@ after thirteen tricks and the previous totals in seat order.
   after the host passes, plays all 13 tricks, drops the final acknowledgement,
   restarts again and retries the same request before agreeing to a rematch.
   This test fixture is separate from both playable API entry points.
+- With the Game Night version of Table running on port 5281 and
+  `TABLE_API_TARGET=http://127.0.0.1:18381`, use
+  `CARDS_NIGHT=1 npm --workspace rallar-cards run test:browser`.
+  Leave ports 18381 and 5381 free. This exercise runs two Checkers players
+  alongside four Hearts players, drops Table's confirmation after collection
+  and retries after a restart. It checks that release closes access.

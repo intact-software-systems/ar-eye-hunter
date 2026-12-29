@@ -6,6 +6,7 @@ const baseURL = `http://127.0.0.1:${devPort}`;
 
 export default defineConfig({
     testDir: './browser',
+    ...(process.env.CARDS_NIGHT ? { testMatch: '**/game-night.spec.ts' } : { testIgnore: '**/game-night.spec.ts' }),
     outputDir: '../../tmp/rallar-cards-playwright',
     expect: { timeout: 15000 },
     use: {
@@ -13,7 +14,7 @@ export default defineConfig({
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
     webServer: [
-        ...(process.env.CARDS_RECOVERY
+        ...(process.env.CARDS_RECOVERY || process.env.CARDS_NIGHT
             ? []
             : [{ command: 'npm run dev:api', url: 'http://127.0.0.1:18381/api/config' }]),
         {
