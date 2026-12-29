@@ -22,9 +22,9 @@ interface SpotSearch extends Placement {
     readonly skip?: readonly GroundPoint[];
 }
 
-const reach = 24;
+export const spotSearchRadius = 24;
 
-const nearby = computeOffsets();
+const nearby = computeOffsets(spotSearchRadius);
 
 const snapped = nearby.filter(({ x, z }) => Number.isInteger(x) && Number.isInteger(z));
 
@@ -38,7 +38,7 @@ export function findSpot(
     search: SpotSearch,
     surface: Surface
 ): WorldObject | string {
-    const { pending, companions, gridSnap, exact, radius = reach } = search;
+    const { pending, companions, gridSnap, exact, radius = spotSearchRadius } = search;
     const members = [pending, ...companions ?? []];
     if (!world.terrain && surface === 'Water') {
         const issue = members.map(coveWaterIssue).find(Boolean);
@@ -113,7 +113,7 @@ export function findBuildingSite(
     }
 }
 
-function computeOffsets() {
+function computeOffsets(reach: number) {
     const points: GroundPoint[] = [];
     for (let z = -reach; z <= reach; z += .5) {
         for (let x = -reach; x <= reach; x += .5) {

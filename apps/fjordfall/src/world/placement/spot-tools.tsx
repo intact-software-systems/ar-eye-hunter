@@ -146,7 +146,7 @@ function WaterChoice({ studio, item, apply, keep }: Pick<SpotToolsProps, 'studio
 export function SpotTools(props: SpotToolsProps) {
     const { studio, item, aligned, spots } = props;
     const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
-    const { snap, preferred, current } = spots;
+    const { preferred, current } = spots;
     const saving = studio.savingPlacement;
     const [panel, show] = useState<'Powers' | 'Free'>();
     const [kept, keep] = useState('');
@@ -154,6 +154,9 @@ export function SpotTools(props: SpotToolsProps) {
     const solo = !studio.room && !world.game && !companions?.length;
     const still = solo && currentMovements(item).includes('Stay');
     const offer = still && spots.wet && kept !== item.id;
+    const closer = placement === 'new' && !aligned && current?.visited.length === 1
+        ? current.landmark
+        : undefined;
     function apply(candidate: WorldObject) {
         studio.preview(candidate, { missingSurface: undefined, power: true });
         show(undefined);
@@ -190,9 +193,9 @@ export function SpotTools(props: SpotToolsProps) {
             {!offer && !panel && !!current?.visited.length && (
                 <button
                     disabled={saving}
-                    onClick={() => snap(preferred, current?.visited)}
+                    onClick={() => spots.nextSpot(current.visited, closer)}
                 >
-                    {'Next ' + preferred.toLowerCase() + ' spot'}
+                    {closer ? 'Closer to ' + closer.name : 'Next ' + preferred.toLowerCase() + ' spot'}
                 </button>
             )}
             <small role="status">
@@ -224,7 +227,7 @@ function WaterDepth({ studio, item, spots }: Omit<SpotToolsProps, 'aligned'>) {
                 {height < 0 ? 'Raise to surface' : 'Lower to bottom'}
             </button>
             {height > -submerged && (
-                <button onClick={() => spots.snap('Water', [], -submerged)}>
+                <button onClick={() => spots.snap('Water', -submerged)}>
                     Hide underwater
                 </button>
             )}
