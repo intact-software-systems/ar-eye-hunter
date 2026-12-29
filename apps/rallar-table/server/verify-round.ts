@@ -10,6 +10,7 @@ import {
     type NightGame
 } from '../src/game-night/round.ts';
 import {
+    isCourtGame,
     matchedNight,
     readLayout,
     supportsNightActivity
@@ -122,7 +123,10 @@ async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promis
     const { principalId } = credentials;
     if (
         event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId }) ||
-        !supportsNightActivity(event.matchedActivity)
+        !supportsNightActivity(event.matchedActivity) ||
+        (event.courts.some((court) => court.activity !== undefined) &&
+            (event.courts.length !== 2 ||
+                event.courts.some((court) => court.capacity !== 2 || !isCourtGame(court.activity))))
     ) {
         return 4001;
     }
@@ -150,7 +154,8 @@ async function readRoundAccess(
         if (!snapshot) {
             return 4001;
         }
-        const settings = event.matchedActivity === undefined
+        const activity = event.courts[0]?.activity;
+        const settings = isCourtGame(activity) ? { game: activity, timed: false } : event.matchedActivity === undefined
             ? readNightTitle(snapshot.group.displayName)
             : matchedNight;
         if (!settings) {
@@ -186,6 +191,9 @@ async function readCourtAccess(
     const court = event.courts.find((candidate) => candidate.groupId === groupId);
     if (court?.occurrence !== occurrence || !readLayout(event.courts.map((candidate) => candidate.capacity))) {
         return 4004;
+    }
+    if (court.activity && game !== court.activity) {
+        return 4001;
     }
     const access = {
         kind: 'court' as const,

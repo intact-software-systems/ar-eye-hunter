@@ -5,6 +5,7 @@ import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
 import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
+import { isCourtGame } from '../src/game-night/table-layout.ts';
 import type { TournamentReply } from '../src/tournament/roster.ts';
 import { EveningScores } from './evening-scores.ts';
 import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
@@ -22,6 +23,7 @@ export namespace EventCourts {
     }
     export interface Lobby {
         readonly game: NightGame;
+        readonly selected: boolean;
         readonly closesAt: number;
         readonly courts: Map<string, TableRound>;
         readonly scores: EveningScores;
@@ -67,6 +69,9 @@ export class EventCourts {
                 this.startLobby(access);
             }
         }
+        if (this.lobbies.get(ticket.lobbyId)?.selected) {
+            return reconnect;
+        }
         const event = await readTableEvent(target, ticket);
         const lobby = event && this.getActiveLobby(event, timers.nowMs());
         return event && lobby ? lobby.tournament.respond(event, ticket) : reconnect;
@@ -109,7 +114,11 @@ export class EventCourts {
             return socket.close(4004);
         }
         const lobby = this.lobbies.get(lobbyId);
-        if (lobby && (lobby.closesAt !== closesAt || access.kind !== 'standings' && lobby.game !== access.game)) {
+        if (
+            lobby &&
+            (lobby.closesAt !== closesAt ||
+                !lobby.selected && access.kind !== 'standings' && lobby.game !== access.game)
+        ) {
             return socket.close(4001);
         }
         if (access.kind === 'standings') {
@@ -130,8 +139,11 @@ export class EventCourts {
         }
         if (round.config.occurrence < occurrence) {
             round.end();
-            round = new TableRound({ ...round.config, occurrence, interrupted: false });
+            round = new TableRound({ ...round.config, game: access.game, occurrence, interrupted: false });
             lobby.courts.set(groupId, round);
+        }
+        if (round.config.game !== access.game) {
+            return socket.close(4001);
         }
         round.connect({ socket, ticket, access });
     }
@@ -147,14 +159,14 @@ export class EventCourts {
         const { timers } = this.dependencies;
         const rounds = new Map<string, TableRound>();
         const scores = new EveningScores();
-        for (const { groupId, occurrence, availableSeats, capacity } of courts) {
+        for (const { groupId, occurrence, availableSeats, capacity, activity } of courts) {
             // An occupied court seen before this referee has any state may have lost a position.
             rounds.set(
                 groupId,
                 new TableRound({
                     ...this.dependencies,
                     scores,
-                    game,
+                    game: isCourtGame(activity) ? activity : game,
                     timed,
                     capacity,
                     occurrence,
@@ -165,6 +177,7 @@ export class EventCourts {
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
         const lobby = {
             game,
+            selected: courts.some((court) => !!court.activity),
             closesAt,
             courts: rounds,
             scores,

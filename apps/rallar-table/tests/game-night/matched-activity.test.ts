@@ -35,3 +35,28 @@ it.each([true, false])('verifies the requested game against the matched activity
     expect(await verifyRound(target, { ...ticket, game: 'hex' })).toBe(4001);
     expect(await verifyRound(target, { ...ticket, game: 'checkers' })).toMatchObject({ kind: 'court', game: 'checkers' });
 });
+
+it('pins the selected game through rename, reconnect and rotation even if the ticket requests the other game', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hex';
+    table.event.title = 'Friday friends';
+    expect(await (await table.lobby('organizer')).read()).toMatchObject({ game: 'checkers' });
+    table.event.availableSeats = 0;
+    expect(await (await table.connect('visitor', true)).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-a', false)).read()).toEqual({ closed: 4001 });
+    const player = await table.connect('player-a', false, { game: 'hex' });
+    expect(await player.read()).toMatchObject({ game: 'hex', ready: 1 });
+    table.event.title = 'Battleship · Renamed';
+    expect(await (await table.lobby('visitor')).read()).toMatchObject({ game: 'checkers' });
+    expect(await (await table.connect('visitor', true, { game: 'hex' })).read()).toMatchObject({ game: 'hex' });
+    table.event.occurrence++;
+    table.event.courtActivity = 'checkers';
+    expect(await (await table.connect('visitor', true, { game: 'hex' })).read()).toEqual({ closed: 4001 });
+    expect(await (await table.connect('player-b', false)).read()).toMatchObject({ game: 'checkers' });
+});
+
+it('rejects unsupported court variants even with a recognized title', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'hex-blitz';
+    expect(await (await table.lobby('organizer')).read()).toEqual({ closed: 4001 });
+});
