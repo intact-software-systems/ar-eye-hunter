@@ -3,7 +3,7 @@
 Status: diagnosis delivered; no product code changed. Read on main `b3d37b0426` on 2026-12-18; revised after an
 independent review the same day.
 
-Naming: this document uses the queue numbers of `plans/active/alm-v1-production-readiness.md` section 7. Queue item 18
+Naming: this document uses the queue numbers of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md) section 7. Queue item 18
 is the open part of G2, the relayed gap cells (the slice brief called it item 6). Queue item 24 is the sender's version
 fence (the slice brief called it item 5).
 

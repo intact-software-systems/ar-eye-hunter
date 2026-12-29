@@ -994,7 +994,7 @@ hand-off: only a page that records diagnostics states them. No product code is c
 
 ### A relay that leaves
 
-A relay's leave now drains first (#1011; plan item 22 in `plans/active/alm-v1-production-readiness.md`,
+A relay's leave now drains first (#1011; plan item 22 in [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md),
 rulings of 2026-11-30 and 2026-12-02). A churner whose accepted layout gives it two neighbours that
 are not neighbours of each other asks the server to drain. The room re-plans without it at once, while it still relays over
 the layout it holds. Once its room names a layout planned after the drain, it relays for half the

@@ -24,23 +24,21 @@ Each entry starts with its state in bold, then the limit. Under it:
   durability, audience) and the deployment (one API process, a cluster on PostgreSQL) it holds for.
 - **Removed by**: the work that would remove it, or "nothing planned" when no work is planned.
 - **Source**: where the full statement lives, and the maintainer's ruling by date and words. A
-  bracketed id such as [R1] is the id of the item in the ALM 1.0 plan, which is deleted at 1.0.
+  bracketed id such as [R1] is the id of the item in the ALM 1.0 plan, which was deleted at 1.0 ([its last version](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md)).
 
 The states:
 
-| State                            | Meaning                                                                                                                                           |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stated limit for 1.0             | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                                  |
-| Stated; not ruled                | A README, the API reference or the code states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise. |
-| Change ruled; not started        | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                                    |
-| Open: changed by #N              | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided.       |
-| Open: added by #N                | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                                     |
-| Blocker for 1.0; fix not started | 1.0 is not called while it is open, and no pull request holds the fix yet.                                                                        |
-| Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                       |
-| Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                       |
-| Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                           |
-| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
-| Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
+| State                     | Meaning                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stated limit for 1.0      | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                                  |
+| Stated; not ruled         | A README, the API reference or the code states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise. |
+| Change ruled; not started | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                                    |
+| Open: changed by #N       | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided.       |
+| Open: added by #N         | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                                     |
+| Outside 1.0               | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                       |
+| Decision deferred         | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                           |
+| Closed by #N              | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
+| Preview                   | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
 
 Every entry states `main` as of #1011, except an entry whose source names a later pull request, which states
 `main` as of that pull request. Pull requests that are open are listed in
@@ -770,7 +768,7 @@ test or a documented limit may prove a cell the lane cannot stage.
 - **Stated limit for 1.0.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs while the API server that holds the relay's socket is up. If that server has died too, the relay's neighbours report the dead link, and a room whose layout is a tree gets a new one: 1.5 s after the relay's page closed its links, and for a browser that ended without a word once their own lanes have closed, 15 to 21 s in local runs. In a star the report changes no layout, for every two members are linked. In a mesh it changes one only when the members could no longer all reach each other, as stated below. A guest reports nothing. Where no neighbour can report, nothing tells the room that the relay is gone until a surviving process finds the loss, 126 s by default ([Delivery and repeats](#delivery-and-repeats)).
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: Nothing planned for 1.0.
-  - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+  - Source: [plan item 22](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
 - **Stated limit for 1.0.** When a direct connection between two players who pass live updates on dies, the players behind it miss updates until a page has reported it and the room has a new layout. In local runs with 15 players in a tree the last missed update was sent 1.5 to 5.5 s after a connection that closed at one or both ends, 13 to 20 s after one that went silent, and 15 to 24 s after two neighbours lost power. The reported player stays in the room and passes nothing on for 150 s, and after that until the layout changes again.
   - Not covered: a dead connection between two guests, which is the next entry; a room whose application moves the layout only on command, which waits until the connection or the layout changes for another reason, in the runs up to the whole length of the fault.
   - When several players are cut off at once, someone healthy can stay cut off: simulated with three broken players, in 2 to 12 % of the rooms of 8 after six rounds of reports, in none of 15 or 30.

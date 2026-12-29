@@ -579,8 +579,8 @@ Shared packages are the reusable surface. Apps are consumers.
   `playground/alm/alm-improvement-plan.md`) is delivered; from Release 9 it
   followed the publication QoS and pub/sub addendum,
   `playground/alm/alm-publication-qos-addendum.md`. The product contract is
-  `playground/alm/alm-complete-product-description.md`. What remains before
-  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. An application
+  `playground/alm/alm-complete-product-description.md`. ALM is 1.0 since 2026-12-29
+  ([D1463](./decisions/alm/d1463.md)); what may follow is in `plans/backlog.md`. An application
   developer starts at the [ALM Developer Guide](./rallar-alm-guide.md) and the
   [ALM Limits](./rallar-alm-limits.md); an operator at the
   [ALM Operations Runbook](./rallar-alm-operations-runbook.md) and the

@@ -2,7 +2,7 @@
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
 changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
-[1.0 readiness plan](./alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
+[1.0 readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
 (section 5.8). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement

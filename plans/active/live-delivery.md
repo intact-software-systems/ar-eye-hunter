@@ -32,7 +32,7 @@ both revisions must include `d879dbef0d`.
 **Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. The maintainer on 2026-12-28: "I think we
 should go ahead with the ready PRs once the evidence is clear and the branches are green. We don't have to wait for
 1.0 cleared." So its pull requests merge when they are ready, before 1.0 too. It changes none of the exit
-criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
+criteria in [the readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md). Until a slice here lands, an RTC
 signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
 ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
 to the limits page and the developer guide. For slice 1: the takeover adds its limits and the two-tab paragraph of

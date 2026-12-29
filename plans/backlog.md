@@ -200,6 +200,21 @@ fault that was only read before building its repair.
   conditions, and a second look needs four side effects checked first. [run: D1456]
 - After 1.0 (D1400, D1452). ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
   peer, RTC unicast congestion, server-side WS backpressure and a rotating claim order.
+- After 1.0, from the finished readiness plan (its section 5.8). Each is a design of its own when a consumer asks:
+  - Ordered subscription history: the snapshot and live hand-off, and authorized replay.
+  - Broader QoS: reliable pacing that does not conflate, pacing with `local-checkpoint`, a receiver's last-N history, and
+    requested and effective negotiation for subscribers.
+  - RallarActor integration and native custody of publication keys.
+  - A durable owner hosted in a worker, a persistence barrier for each message, the polyfill out of the bundle, and the
+    fence-snapshot fold.
+  - Lifting a difference between the carriers that the carrier matrix keeps by design.
+  - Fleet faults with no mechanism today: loss of the API's host, and a PostgreSQL restart or failover.
+  - Offline logs, consumer groups, bridges between groups, a processing engine.
+  - A stream-end statement for an `ack: 'none'` stream, ruled a stated limit for 1.0.
+  - A publication lane for each room, to be decided with RallarActor, ruled a stated limit for 1.0.
+  - A subscription generation on the subscription row, reversing D503, if a consumer needs it.
+- Why a sender learned a new layout about 8.8 s after its relay is not known. Four of 27,000 deliveries were lost by it in one
+  hosted run. D1439 has a page keep its route until the new one works. [run: 52173371690]
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
   consumer (only its unit test reads it); give it one, or delete it with a new
   witness for the one assertion that has none. It stays (S9-R3, D611):

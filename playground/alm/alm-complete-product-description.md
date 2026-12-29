@@ -1701,7 +1701,7 @@ by release.
    (`packages/tests/shared/alm/al-indexeddb-operation-counts.test.ts`). The durable send's
    `al-admission` pin is 11 since #869, one above the 10 that D87 recorded; the maintainer
    accepted 11 as the budget on 2026-11-28 ("Accept 11 with a decision row", recorded as A2 of
-   `plans/active/alm-v1-production-readiness.md`). Stated beside it: no store orders RESERVED rows by
+   [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/b9c2c8957c6b18ac26f48b0daba61fcdfa7e091d/plans/active/alm-v1-production-readiness.md)). Stated beside it: no store orders RESERVED rows by
    lease end, so past one page a lapsed lease is advertised late (`plans/backlog.md`); and "do
    not grow with unrelated messages" rests on the bounded reads, with no pin of its own.
 6. Room multicast requires matching server-provided room authority, preserves
