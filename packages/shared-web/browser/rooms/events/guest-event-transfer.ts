@@ -8,7 +8,6 @@ import {
 
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
-import { findStateGroup } from '../../state-read/state-snapshot-http-api.ts';
 import { GuestRoomRequests } from '../entry/guest-room-requests.ts';
 import { redeemRoomGuestInvitation } from '../entry/redeem-guest-invitation.ts';
 import { readGuestEventAccess, saveEventGuestAccess } from './guest-event-access.ts';
@@ -54,28 +53,9 @@ export class GuestEventTransfer {
         expectedParticipation?: RoomGuestRedemption['expectedParticipation']
     ): Promise<RoomGuestAccess> {
         const saved = await this.savedAccess();
-        const access = saved ?? await this.redeemInvitation(invitationSecret, signal, expectedParticipation);
-        if (expectedParticipation) {
-            // Both a saved seat and a replayed admission can retain a different role.
-            const { members } = await findStateGroup(this.lobby.groupId, this.lobby, {
-                authSession: { ...access, guestRoom: this.lobby, username: access.clientId },
-                signal
-            });
-            const member = members.find((candidate) => candidate.principalId === access.clientId);
-            if (
-                member?.status !== 'active' || (member.role === 'spectator') !== (expectedParticipation === 'spectator')
-            ) {
-                throw new Error('The requested role is unavailable.');
-            }
+        if (saved) {
+            return saved;
         }
-        return access;
-    }
-
-    private async redeemInvitation(
-        invitationSecret: string,
-        signal: AbortSignal | undefined,
-        expectedParticipation: RoomGuestRedemption['expectedParticipation']
-    ): Promise<RoomGuestAccess> {
         const guestSecret = await this.guest.proof();
         const requestId = await browserCredentialStore.readOrCreate(this.guest.key + '.invite', crypto.randomUUID());
         const access = await redeemRoomGuestInvitation(this.lobby, {
