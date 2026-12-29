@@ -29,7 +29,7 @@ function perchHint({ studio, source, initial, travelPreview, originalRoute = 'Pl
         return;
     }
     if (travelPreview) {
-        return 'Perch? Back to Fly preview → Keep for later → ' + originalRoute + ' → Free.';
+        return 'Perch? Back to Fly preview → Save design → ' + originalRoute + ' → Free.';
     }
     const movement = currentMovements(source);
     if (movement.includes('Fly')) {

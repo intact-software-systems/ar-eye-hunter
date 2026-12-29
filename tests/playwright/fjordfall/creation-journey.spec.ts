@@ -69,7 +69,7 @@ test('give a flying drawing a swimming copy without deleting its wings', async (
             'Make 3D',
             'Bring to life',
             'Fly',
-            'Keep for later',
+            'Save design',
             'Bring to life',
             'Swim'
         ]

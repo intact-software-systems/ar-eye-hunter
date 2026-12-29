@@ -151,7 +151,7 @@ test('Home leaves room for Enter world beside camera tools on a landscape phone'
 
 test('Home ends a private trial and Continue restores the draft', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Try it']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Test only']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();

@@ -54,7 +54,7 @@ test('Back keeps my changed draft available without announcing another placement
     await expect(name).toHaveValue('Little trout');
 });
 
-for (const step of ['Move again', 'Edit creation', 'Try it', 'Save as new']) {
+for (const step of ['Move again', 'Edit creation', 'Test only', 'Save as new']) {
     test('Cancel after ' + step + ' restores the same resident and the control that opened it', async ({ page }) => {
         const original = (await worldFile(page)).world.objects;
         expect(original).toHaveLength(1);
@@ -73,8 +73,8 @@ for (const step of ['Move again', 'Edit creation', 'Try it', 'Save as new']) {
             const name = page.getByLabel('Object name');
             await name.fill('Trial trout');
             await name.press('Enter');
-            if (step === 'Try it') {
-                await button(page, 'Try it').click();
+            if (step === 'Test only') {
+                await button(page, 'Test only').click();
                 await button(page, 'Back').click();
             }
             else if (step === 'Save as new') {

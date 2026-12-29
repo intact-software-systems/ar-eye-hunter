@@ -12,6 +12,7 @@ import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext, placementLabel } from '../../drawing/guide/challenge-hints.tsx';
 import { heightAboveTreetop } from '../../play/exploration-map.ts';
 import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
+import { cabinPineAt } from '../../terrain/archipelago-shore.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import { canLower } from '../geometry/placement-bounds.ts';
 import type { Studio } from '../studio.ts';
@@ -65,11 +66,13 @@ function TreetopMove({ studio, item }: PlacementProps) {
         return null;
     }
     const height = heightAboveTreetop(world, item);
+    const pine = cabinPineAt(world.terrain, item);
     if (height === undefined || height < 0) {
         return null;
     }
     return (
         <small role="status" className="moving-space">
+            {pine && pine + ' · '}
             {height === 0
                 ? 'On treetop · Move here to perch.'
                 : (Math.ceil(height * 10) / 10) + '\u00a0m above treetop · To perch, use ' +

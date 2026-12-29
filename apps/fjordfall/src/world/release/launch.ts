@@ -132,7 +132,9 @@ export function prepareLaunch(input: LaunchInput): Launch | LaunchSearch | strin
         : active;
 
     const copyToPlace = { destination, kind, item: pending, companion };
-    const result = findLaunchSpot(copyToPlace, 'initial');
+    const result = findLaunchSpot(copyToPlace, {
+        preferredSpacing: ['Vehicle', 'Bird'].includes(kind) ? 5 : undefined
+    });
     if (typeof result === 'string') {
         return destination.terrain ? { ...copyToPlace, issue: result } : result;
     }
@@ -144,15 +146,15 @@ export function launchNear(copy: LaunchCopy, point: GroundPoint): Launch | strin
     if (!destination.terrain || !inside(destination.terrain, point.x, point.z)) {
         return 'Choose a point on the map.';
     }
-    const result = findLaunchSpot({ ...copy, item: { ...item, x: point.x, z: point.z } }, 'map');
+    const result = findLaunchSpot({ ...copy, item: { ...item, x: point.x, z: point.z } }, { radius: launchMapRadius });
     return typeof result === 'string' ? result : trial(result);
 }
 
 function findLaunchSpot(
     { destination, kind, item: pending, companion }: LaunchCopy,
-    mode: 'initial' | 'map'
+    search: { readonly radius?: number; readonly preferredSpacing?: number; }
 ): Omit<Launch, 'world'> | string {
-    const radius = mode === 'map' ? launchMapRadius : undefined;
+    const { radius } = search;
     if (companion === 'Swim') {
         const water = findSwimmingHome(destination, pending, { radius });
         if (typeof water !== 'string') {
@@ -160,11 +162,11 @@ function findLaunchSpot(
         }
     }
     const surface = launches[kind].surface;
-    const item = findSpot(destination, { pending, radius, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
-    if (kind !== 'Vehicle' || (mode === 'initial' && typeof item !== 'string')) {
+    const item = findSpot(destination, { pending, ...search, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
+    if (kind !== 'Vehicle' || (radius === undefined && typeof item !== 'string')) {
         return typeof item === 'string' ? item : { destination, kind, item, surface, companion };
     }
-    const land = findSpot(destination, { pending, radius }, 'Land');
+    const land = findSpot(destination, { pending, ...search }, 'Land');
     const distance = (spot: GroundPoint) => Math.hypot(spot.x - pending.x, spot.z - pending.z);
     if (typeof land !== 'string' && (typeof item === 'string' || distance(land) < distance(item))) {
         return { destination, kind, item: land, surface: 'Land' };

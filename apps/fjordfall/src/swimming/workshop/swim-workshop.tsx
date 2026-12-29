@@ -1,4 +1,4 @@
-import { Waves } from 'lucide-react';
+import { Gamepad2, Waves } from 'lucide-react';
 
 import { TravelWorkshop } from '../../abilities/travel/travel-workshop.tsx';
 import { WorkshopFeedback } from '../../controls/actions/studio-notice.tsx';
@@ -77,7 +77,7 @@ function DraftWorkshop(props: DraftProps) {
                             show();
                         }}
                     >
-                        <Waves />
+                        {parked ? <Waves aria-hidden="true" /> : <Gamepad2 aria-hidden="true" />}
                         <span>
                             {parked ? 'Place in water' : 'Bring to life'}
                             {moves && (

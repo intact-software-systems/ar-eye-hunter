@@ -60,7 +60,7 @@ test('keep a flying trout with wheels as one reversible edit', async ({ page }) 
             'Bring to life',
             'Fly',
             'Wings and wheels',
-            'Keep for later',
+            'Save design',
             'Undo',
             'Bring to life',
             'Fly'
