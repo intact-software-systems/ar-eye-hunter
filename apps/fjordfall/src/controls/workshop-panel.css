@@ -40,6 +40,7 @@
     gap: var(--tool-gap);
 }
 .workshop-panel .workshop-actions > button { padding: var(--tool-gap); font-size: var(--editor-action); }
+.workshop-panel .workshop-actions > button.primary small { color: inherit; }
 .studio.workshop > .workshop-panel:has(.workshop-strip) {
     display: grid;
     grid-template-columns: repeat(2,minmax(0,1fr));
@@ -472,6 +473,7 @@
 }
 @media (orientation: landscape) and (max-height: 440px) and (min-width: 800px) {
     .studio.workshop { --action-width: min(48vw, 390px); }
+    .workshop-panel .workshop-actions:has(.choose-destination) > button:has(small) { flex-grow:1.25; gap:2px; }
     .studio.workshop > header > nav:has(.try-draft) > button,
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         min-height:max(44px, 2.5em);
