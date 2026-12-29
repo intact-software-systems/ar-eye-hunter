@@ -134,13 +134,19 @@ it('has no figure for a run that wrote no window of the workload or none of the 
 
 it.each([
     { messageCount: 0, outcome: 'not-measured' },
-    { messageCount: 79, outcome: 'not-measured' },
-    { messageCount: 80, outcome: 'within' },
+    { messageCount: 70, outcome: 'within' },
     { messageCount: 150, outcome: 'within' },
     { messageCount: 151, outcome: 'not-measured' },
     { messageCount: NaN, outcome: 'not-measured' }
 ])('gives $outcome for a cheap window of $messageCount messages in 10 s', ({ messageCount, outcome }) => {
     expect(computeGuestOutcome({ messageCount, wireBytes: 7_000 })).toBe(outcome);
+});
+
+it.each([
+    { messageCount: 79, outcome: 'not-measured' },
+    { messageCount: 80, outcome: 'exceeded' }
+])('gives $outcome for a dear window of $messageCount messages in 10 s', ({ messageCount, outcome }) => {
+    expect(computeGuestOutcome({ messageCount, wireBytes: 9_000 })).toBe(outcome);
 });
 
 it('does not trust a connection count that misses bytes the frames had, and does not hide lost compression', () => {

@@ -134,8 +134,9 @@ idle room, takes about two and a half minutes, writes `tmp/perf/wire-meter/budge
 - **Exceeded**: at least one run was above the limit. A median would hide it, and the limit already stands above the highest
   run it was set from. Lost compression shows here, with the wire figure near the one before compression.
 - **Not measured**: a run gave no figure to trust, and no run was above the limit. That is never a pass. A run gives none when
-  it failed, when its match frames came slower or faster than the budget states, or when the proxy counted more than 3% less
-  than the recorded frames compress to. The report still gives the figures of its window.
+  it failed, when its match frames came faster than the budget states, when they came slower and the figure is above the limit,
+  or when the proxy counted more than 3% less than the recorded frames compress to. The report still gives the figures of its
+  window. A slow run can only read too high, so within the limit it counts.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames took unchanged traffic down to 480 to 500 B a frame.
 - The figure depends on the pace: a frame alone is 415 to 445 B compressed, and everything else 1,800 to 2,070 B a second

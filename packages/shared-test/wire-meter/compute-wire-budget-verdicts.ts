@@ -76,9 +76,12 @@ function computeRunVerdict(budget: WireBudget, { run, failed, windows }: WireBud
     }
 
     const figures = computeRunFigures(budget, window, member);
-    const refusal = failed ? RUN_FAILED : computeRefusal(budget, member.directions.received, figures);
     const isWithin = figures.wireBytesPerMessage !== undefined &&
         figures.wireBytesPerMessage <= budget.maximumBytesPerMessage;
+    const refusal = failed
+        ? RUN_FAILED
+        : computeCountRefusal(member.directions.received) ??
+            computePaceRefusal(budget, figures.messagesPerSecond, isWithin);
     return {
         run,
         outcome: refusal !== undefined ? 'not-measured' : isWithin ? 'within' : 'exceeded',
@@ -106,17 +109,24 @@ function computeRunFigures(
     };
 }
 
-/** Why the figures cannot be judged. The conditions name what must hold, so that a missing or broken number is refused. */
-function computeRefusal(
+/** The conditions here and below name what must hold, so that a missing or broken number is refused. */
+function computeCountRefusal({ captured, connectionByteLength }: WireDirectionFigures): string | undefined {
+    const isWhole = captured.deflated > 0 && connectionByteLength >= MINIMUM_SHARE_OF_DERIVED_BYTES * captured.deflated;
+    return isWhole
+        ? undefined
+        : `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`;
+}
+
+/** The traffic beside the messages is shared by fewer of them in a slow run: that can explain a high figure, never a low one. */
+function computePaceRefusal(
     { plausibleMessagesPerSecond: { minimum, maximum } }: WireBudget,
-    { captured, connectionByteLength }: WireDirectionFigures,
-    { messagesPerSecond }: WireBudgetRunFigures
+    messagesPerSecond: number,
+    isWithin: boolean
 ): string | undefined {
-    const isCountWhole = captured.deflated > 0 &&
-        connectionByteLength >= MINIMUM_SHARE_OF_DERIVED_BYTES * captured.deflated;
-    if (!isCountWhole) {
-        return `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`;
+    if (!(messagesPerSecond <= maximum)) {
+        return `it received more than ${maximum} a second`;
     }
-    const isPacePlausible = messagesPerSecond >= minimum && messagesPerSecond <= maximum;
-    return isPacePlausible ? undefined : `it received fewer than ${minimum} or more than ${maximum} a second`;
+    return isWithin || messagesPerSecond >= minimum
+        ? undefined
+        : `it received fewer than ${minimum} a second, which can take unchanged traffic over the limit`;
 }
