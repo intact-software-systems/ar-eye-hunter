@@ -80,6 +80,25 @@ test('history traversal and reload cannot reactivate a departed Checkers player'
     await expect(page.getByRole('button', { name: 'Resign' })).toHaveCount(0);
 });
 
+test('a host reopening an unverified link keeps the original invitation and name', async ({ page }) => {
+    await host(page);
+    await page.getByText('Invite players').click();
+    const original = await page.getByLabel('Private link').inputValue();
+    const link = new URL(original);
+    const fields = new URLSearchParams(link.hash.slice(1));
+    const secret = fields.get('join')!;
+    fields.set('join', (secret.startsWith('a') ? 'b' : 'a') + secret.slice(1));
+    link.hash = fields.toString();
+    await page.goto('about:blank');
+    await page.goto(link.href);
+    await page.getByLabel('Display name').fill('Bea');
+    await page.getByRole('button', { name: 'Join Game Night' }).click();
+    await expect(page.getByText('You are hosting.')).toBeVisible();
+    await page.getByText('Invite players').click();
+    expect.soft(await page.getByLabel('Private link').inputValue() === original).toBe(true);
+    await expect(page.getByText('Alex', { exact: true })).toBeVisible();
+});
+
 test('an invitation opened in the running lobby replaces it with the join form', async ({ page }) => {
     await host(page);
     await page.getByText('Invite players').click();
@@ -116,4 +135,20 @@ test('a failed first lobby read reports an error and can reconnect', async ({ pa
     await page.unroute('**/event');
     await page.getByRole('button', { name: 'Reconnect' }).click();
     await expect(page.getByText('You are hosting.')).toBeVisible();
+});
+
+test('a guest can retry when presence fails after invitation redemption', async ({ browser, page }) => {
+    await host(page);
+    await page.getByText('Invite players').click();
+    const guest = await browser.newPage();
+    await guest.goto(await page.getByLabel('Private link').inputValue());
+    await guest.getByLabel('Display name').fill('Bea');
+    const presence = '**/groups/*/sessions/*/requests/*';
+    await guest.route(presence, (route) => route.fulfill({ status: 403 }));
+    await guest.getByRole('button', { name: 'Join Game Night' }).click();
+    await expect(guest.getByRole('alert')).toBeVisible();
+    await guest.unroute(presence);
+    await guest.getByRole('button', { name: 'Join Game Night' }).click();
+    await expect(guest.getByText('You joined as a guest.')).toBeVisible();
+    await guest.close();
 });

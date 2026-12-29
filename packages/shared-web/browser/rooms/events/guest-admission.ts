@@ -24,11 +24,12 @@ interface InvitedGuest extends LobbyGuest {
 }
 
 export async function readGuestAdmission(visit: InvitedGuest, requestId: string, signal: AbortSignal) {
+    const saved = await new GuestEventTransfer(visit.lobby).savedAccess();
+    return saved ?? redeemGuestAdmission(visit, requestId, signal);
+}
+
+export async function redeemGuestAdmission(visit: InvitedGuest, requestId: string, signal: AbortSignal) {
     const { lobby, displayName, invitationSecret } = visit;
-    const saved = await new GuestEventTransfer(lobby).savedAccess();
-    if (saved) {
-        return saved;
-    }
     const guest = new GuestRoomRequests(lobby, 'room');
     const guestSecret = await browserCredentialStore.read(guest.key);
     if (!isGuestInvitationVerifier(guestSecret)) {
