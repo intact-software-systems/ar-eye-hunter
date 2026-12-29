@@ -1,16 +1,16 @@
-import type { Drawing } from '../../layers/drawing-layers.ts';
-import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
-import type { BlockGrid } from '../../layers/projection/block-projections.ts';
-import { movesIndependently } from '../../parts/animation/animation.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import type { Drawing } from '../../../layers/drawing-layers.ts';
+import { lockedDrawingBlocks } from '../../../layers/locked-drawing-blocks.ts';
+import type { BlockGrid } from '../../../layers/projection/block-projections.ts';
+import { movesIndependently } from '../../../parts/animation/animation.ts';
+import type { WorldObject } from '../../../world/fjord-world.ts';
 import {
     AREA,
     computeVolume,
     GRID_SIZE,
     MAX_DEPTH,
     type Volume
-} from '../extrusion.ts';
-import { visibleSurface } from './block-stroke.ts';
+} from '../../extrusion.ts';
+import { visibleSurface } from '../block-stroke.ts';
 
 export interface SpaceDrawing {
     readonly item: WorldObject;

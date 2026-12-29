@@ -15,6 +15,7 @@ export interface CanvasPoint {
 
 export interface DrawingPlane {
     readonly start: number;
+    readonly backRoom: number;
     readonly plane: THREE.Plane;
     readonly surface?: THREE.Plane;
 }
@@ -23,10 +24,10 @@ export function cellCentre(block: number) {
     return new THREE.Vector3(block % GRID_SIZE, -Math.floor(block % AREA / GRID_SIZE), Math.floor(block / AREA));
 }
 
-function cellAt(point: THREE.Vector3) {
+function cellAt(point: THREE.Vector3, backRoom: number) {
     const x = Math.round(point.x);
     const row = Math.round(-point.y);
-    const z = Math.round(point.z);
+    const z = Math.round(point.z) + backRoom;
     if (x < 0 || row < 0 || z < 0 || x >= GRID_SIZE || row >= GRID_SIZE || z >= MAX_DEPTH) {
         return;
     }
@@ -93,43 +94,46 @@ export class SpatialView {
         return this.ray;
     }
 
-    start(point: CanvasPoint, model: VoxelMesh): DrawingPlane | undefined {
+    start(point: CanvasPoint, model: VoxelMesh, depth: number): DrawingPlane | undefined {
         const ray = this.aim(point);
         const hit = ray.intersectObject(model.mesh, false)[0];
         const normal = ray.ray.direction.clone();
+        // When looking at the back, reserve the unused depth behind the model for this stroke.
+        const backRoom = normal.z > 0 ? MAX_DEPTH - depth : 0;
         if (hit?.faceIndex == null) {
             const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, this.centre);
             const position = ray.ray.intersectPlane(plane, new THREE.Vector3());
-            const start = position ? cellAt(position) : undefined;
-            return start === undefined ? undefined : { start, plane };
+            const start = position ? cellAt(position, backRoom) : undefined;
+            return start === undefined ? undefined : { start, plane, backRoom };
         }
 
         const address = model.faces[Math.floor(hit.faceIndex / 2)];
-        const start = Math.floor(address / 6);
+        const block = Math.floor(address / 6);
+        const start = block + backRoom * AREA;
         const face = address % 6;
         const axis = Math.floor(face / 2);
         const outward = new THREE.Vector3().setComponent(axis, [-1, 1, 1, -1, -1, 1][face]);
-        const origin = cellCentre(start).add(outward);
-        if (cellAt(origin) === undefined) {
+        const origin = cellCentre(block).add(outward);
+        if (cellAt(origin, backRoom) === undefined) {
             return;
         }
 
         const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, origin);
         // At a grazing angle, following the face would stretch a small drag into a long line.
         if (normal.dot(outward) > -.5) {
-            return { start, plane };
+            return { start, plane, backRoom };
         }
         const surface = new THREE.Plane().setFromNormalAndCoplanarPoint(outward, origin);
-        return { start, plane, surface };
+        return { start, plane, surface, backRoom };
     }
 
-    project(point: CanvasPoint, { plane, surface }: DrawingPlane) {
+    project(point: CanvasPoint, { plane, surface, backRoom }: DrawingPlane) {
         const ray = this.aim(point).ray;
         const position = ray.intersectPlane(plane, new THREE.Vector3());
         // Keep the screen-facing stroke outside the model when the tilted plane cuts into it.
         if (position && surface && surface.distanceToPoint(position) < 0) {
             ray.intersectPlane(surface, position);
         }
-        return position ? cellAt(position) : undefined;
+        return position ? cellAt(position, backRoom) : undefined;
     }
 }

@@ -74,6 +74,10 @@ export function allowsShape(tool: string, shape: Brush['shape']) {
 export function remapPull(item: WorldObject, sketch: Sketch, stroke: BlockStroke): WorldObject {
     const growth = sketch.depth - item.sketch.depth;
     const shift = AREA * (stroke.mirror === 'Depth' ? growth / 2 : stroke.hits[0].face === 4 ? growth : 0);
+    return shiftAttachments(item, sketch, shift);
+}
+
+export function shiftAttachments(item: WorldObject, sketch: Sketch, shift: number): WorldObject {
     const { parts, camera } = item;
     return {
         ...item,

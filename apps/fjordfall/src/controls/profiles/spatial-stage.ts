@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { AREA, BLOCK_SIZE, computeVolume, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
-import { spatialFootprint, type SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
+import { spatialFootprint, type SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import { createVoxelMesh, SurfaceAtlas, type VoxelMesh } from '../../scene/voxel-mesh.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { cellCentre, SpatialView } from './spatial-view.ts';
@@ -43,7 +43,9 @@ export class SpatialStage {
         return model;
     }
 
-    replace(item: WorldObject) {
+    replace(item: WorldObject, shift: number) {
+        this.view.centre.z += shift;
+        this.view.turn(0, 0);
         this.preview.count = 0;
         this.scene.remove(this.model.mesh);
         this.model.mesh.geometry.dispose();
@@ -52,13 +54,16 @@ export class SpatialStage {
         this.render();
     }
 
-    trace({ points, tool, ink, item }: SpatialStroke) {
+    trace({ points, tool, ink, item, backRoom = 0 }: SpatialStroke) {
         const matrix = new THREE.Matrix4();
         this.preview.material.color.set(item.sketch.palette[ink - 1].colour);
         this.preview.count = 0;
         for (const cell of spatialFootprint(points, tool)) {
-            if (!this.volume.cells[cell]) {
-                this.preview.setMatrixAt(this.preview.count++, matrix.setPosition(cellCentre(cell)));
+            const block = cell - backRoom * AREA;
+            if (!this.volume.cells[block]) {
+                const position = cellCentre(cell);
+                position.z -= backRoom;
+                this.preview.setMatrixAt(this.preview.count++, matrix.setPosition(position));
             }
         }
         this.preview.instanceMatrix.clearUpdateRanges();

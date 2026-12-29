@@ -7,9 +7,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { AREA } from '../../drawing/extrusion.ts';
 import { colourNames, colours } from '../../drawing/palette.ts';
-import { createSpaceDrawing } from '../../drawing/sculpt/space-guide.ts';
-import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
+import { createSpaceDrawing } from '../../drawing/sculpt/space/space-guide.ts';
+import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
@@ -35,18 +36,19 @@ function useDrawing(props: ShapeDialogProps) {
     const [opening] = useState(() => createSpaceDrawing(props.item, source));
     const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
     const [ink, paint] = useState(props.studio.snapshot().ink);
-    const [history, record] = useState([props.item]);
+    const [history, record] = useState([{ item: props.item, offset: 0 }]);
     const [index, select] = useState(0);
     const [drawing, busy] = useState(false);
-    const item = history[index];
+    const { item, offset } = history[index];
 
     function finish(stroke: SpatialStroke) {
-        const result = drawSpatialStroke(stroke, opening.protectedBlock);
+        const result = drawSpatialStroke(stroke, (block) => opening.protectedBlock(block - offset * AREA));
         if (typeof result === 'string') {
             report(result);
             return;
         }
-        record([...history.slice(0, index + 1), result]);
+        const shift = stroke.backRoom ? result.sketch.depth - item.sketch.depth : 0;
+        record([...history.slice(0, index + 1), { item: result, offset: offset + shift }]);
         select(index + 1);
     }
 
@@ -55,7 +57,7 @@ function useDrawing(props: ShapeDialogProps) {
         select(next);
     }
 
-    const session = { mode, item, ink, finish, busy, report };
+    const session = { mode, item, offset, ink, finish, busy, report };
     return { session, drawing, notice, apply, index, history, step, choose, paint };
 }
 

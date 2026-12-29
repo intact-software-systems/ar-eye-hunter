@@ -6,8 +6,8 @@ import {
     computeVolume,
     createSketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space-guide.ts';
-import { computeSpaceStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space-stroke.ts';
+import { computeSpaceStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space/grid-stroke.ts';
+import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space/space-guide.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';

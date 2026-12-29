@@ -21,7 +21,7 @@ function useStage({ level, session, unavailable }: CanvasProps) {
     const current = useRef(session);
     useLayoutEffect(() => {
         if (session.item !== current.current.item) {
-            stage.current?.replace(session.item);
+            stage.current?.replace(session.item, session.offset - current.current.offset);
         }
         current.current = session;
     });

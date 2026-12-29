@@ -1,10 +1,11 @@
-import type { SpatialStroke } from '../../drawing/sculpt/space-stroke.ts';
+import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
 import type { CanvasPoint, DrawingPlane } from './spatial-view.ts';
 
 export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
     readonly item: SpatialStroke['item'];
+    readonly offset: number;
     readonly ink: number;
     readonly busy: (active: boolean) => void;
     readonly report: (message: string) => void;
@@ -34,12 +35,12 @@ export class SpatialInput {
         if (mode === 'Turn') {
             return;
         }
-        const guide = this.stage.view.start(point, this.stage.model);
+        const guide = this.stage.view.start(point, this.stage.model, item.sketch.depth);
         if (!guide) {
             session.report(edge);
             return;
         }
-        this.stroke = { points: [guide.start], item, ink, tool: mode, guide };
+        this.stroke = { points: [guide.start], item, ink, tool: mode, guide, backRoom: guide.backRoom };
         this.extend(point, session);
         if (this.stroke.points.length === 1) {
             this.stage.trace(this.stroke);

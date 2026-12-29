@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createSpaceDrawing } from '../../../../apps/fjordfall/src/drawing/sculpt/space-guide.ts';
-import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/space-stroke.ts';
+import { createSpaceDrawing } from '../../../../apps/fjordfall/src/drawing/sculpt/space/space-guide.ts';
+import { drawSpatialStroke, spatialFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/space/spatial-stroke.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -159,4 +159,28 @@ it('rejects empty and invalid samples or colours before interpolating or changin
     const points = Array<number>(65537).fill(0);
     expect(drawSpatialStroke({ ...pencil, points }, protectedBlock)).toMatch(/shorter/i);
     expect(spatialFootprint(points, 'Brush').size).toBe(0);
+});
+
+it('uses only the needed back space and moves the original front paint and pivot with the model', () => {
+    const part = createPart({ id: 'pin', blocks: [front], name: 'Pin', light: item.light });
+    const painted = {
+        ...item,
+        parts: [part],
+        sketch: { ...item.sketch, faceInks: { [front * 6 + 5]: 6 } }
+    };
+    const points = [centre + 10 * 4096, centre + 8 * 4096];
+    const stroke = { ...pencil, item: painted, backRoom: 10, points };
+    const result = drawSpatialStroke(stroke, createSpaceDrawing(painted, undefined).protectedBlock);
+    if (typeof result === 'string') {
+        throw Error(result);
+    }
+    expect(result.sketch.depth).toBe(8);
+    const moved = front + 2 * 4096;
+    expect(result.parts?.[0]).toMatchObject({ blocks: [moved], pivot: moved });
+    expect(result.sketch.faceInks).toEqual({ [moved * 6 + 5]: 6 });
+    const { cells } = computeVolume(result.sketch);
+    expect([cells[centre], cells[centre + 4096], cells[centre + 8192], cells[moved]]).toEqual([3, 3, 4, 4]);
+    expect(drawSpatialStroke(stroke, (block) => block === centre ? 'Locked' : '')).toBe('Locked');
+    const back = { ...item, sketch: { ...item.sketch, faceInks: { [centre * 6 + 4]: 5 } } };
+    expect(drawSpatialStroke({ ...stroke, item: back }, protectedBlock)).toMatch(/paint/i);
 });

@@ -95,3 +95,36 @@ test('keep the next action visible while changing colour and undoing strokes', a
     expect(ink.length).toBeGreaterThan(0);
     expect(new Set(ink)).toEqual(new Set([2]));
 });
+
+test('turn the model over and draw on the back without losing the front stroke', async ({ page }) => {
+    const dialog = await openDrawing(page);
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    const colour = dialog.getByLabel('Stroke colour');
+    await colour.selectOption({ label: 'Red' });
+    await canvas.click();
+    await expect(dialog.getByRole('status')).toContainText('1 stroke');
+    await button(page, 'Turn').click();
+    const box = (await canvas.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * .06, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * .94, y, { steps: 5 });
+    await page.mouse.up();
+    await button(page, 'Pencil').click();
+    await colour.selectOption({ label: 'Gold' });
+    await canvas.click();
+    await expect(dialog.getByRole('status')).toContainText('2 strokes');
+    await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(dialog.getByRole('status')).toContainText('1 stroke');
+    await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
+    await button(page, 'Apply').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    const { depth, overrides } = world.objects[0].sketch;
+    expect(depth).toBeGreaterThanOrEqual(8);
+    const additions = Object.entries(overrides);
+    expect(additions.some(([key, ink]) => ink === 2 && Number(key) < 4096)).toBe(true);
+    expect(additions.some(([key, ink]) => ink === 4 && Number(key) >= (depth - 1) * 4096)).toBe(true);
+});

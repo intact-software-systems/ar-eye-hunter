@@ -10,8 +10,8 @@ import {
     computeVolume,
     MAX_DEPTH
 } from '../../drawing/extrusion.ts';
-import type { SpaceGuide } from '../../drawing/sculpt/space-guide.ts';
-import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space-stroke.ts';
+import type { SpaceGuide } from '../../drawing/sculpt/space/space-guide.ts';
+import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space/grid-stroke.ts';
 import { ProjectionCanvas } from '../../layers/projection/projection-canvas.tsx';
 import { focusTool } from '../../parts/selection-draft.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
