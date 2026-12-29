@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useState
+} from 'react';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { isolatedAccountRequest, sendApiHttpRequest } from '@shared-web/browser/api/send-api-http-request.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -9,6 +14,7 @@ interface GamePublicationRead<T> {
     readonly session: AuthSession;
     readonly baseUrl: string;
     readonly path: string;
+    readonly onUnauthorized?: (rejected: AuthSession) => void;
     readonly decode: (value: ApiJsonValue) => T;
 }
 
@@ -17,8 +23,16 @@ interface CurrentPublication<T> {
     readonly value: T;
 }
 
-export function useGamePublication<T>({ session, baseUrl, path, decode }: GamePublicationRead<T>): T | undefined {
-    const source = useMemo(() => ({ session, baseUrl, path, decode }), [session, baseUrl, path, decode]);
+export function useGamePublication<T>(
+    { session, baseUrl, path, decode, onUnauthorized }: GamePublicationRead<T>
+): T | undefined {
+    const source = useMemo(() => ({ session, baseUrl, path, decode, onUnauthorized }), [
+        session,
+        baseUrl,
+        path,
+        decode,
+        onUnauthorized
+    ]);
     const [current, publish] = useState<CurrentPublication<T>>();
     useEffect(() => {
         const lifetime = new AbortController();
@@ -79,9 +93,13 @@ async function readPublication<T>(
         signal.throwIfAborted();
         publish({ source, value: source.decode(result) });
     }
-    catch {
-        if (!active.aborted) {
-            publish(undefined);
+    catch (error) {
+        if (active.aborted) {
+            return;
+        }
+        publish(undefined);
+        if (error instanceof ApiHttpError && error.status === 401) {
+            source.onUnauthorized?.(source.session);
         }
     }
 }
