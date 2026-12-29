@@ -11,7 +11,7 @@ To try this pig, choose **Soft** and keep the curl open.
 Leave depth at six so there is space to grow. Choose **Use shape**, then
 **Camera → Front → Done**. In **Shape → Sculpt**, choose
 **Pull**, size seven and strength four. Tap between and below the eyes.
-Paint the tip, then choose **Bring to life → Fly → Aqua**. For this photo
+Paint the tip, then choose **Play in world → Fly → Aqua**. For this photo
 we set **Back** as the travel direction before choosing Fly so the snout
 faces the chase camera. Choose **Front** instead to fly nose first.
 
@@ -26,8 +26,8 @@ can happen when a creation leaves the workshop.
 
 Drag the background to orbit even when a brush is active. Pinch to zoom,
 pan with two fingers or choose a camera angle. **Shape**, **Paint**,
-**Parts** and **Actions** each open their own tray. **Place in world** works
-for a still object. **Bring to life** opens movement choices.
+**Parts** and **Powers** each open their own tray. **Choose spot** works
+for a still object. **Play in world** opens movement choices.
 
 ### 2 · Decide what an outline means
 
@@ -107,7 +107,7 @@ an edge with empty space or reduce depth before starting.
 ## What to look for during play
 
 Start with a blank canvas and ask a player to make a flying pig. Can they
-turn it, change its snout, correct a hole and find Actions without help? Watch
+turn it, change its snout, correct a hole and find **Play in world** without help? Watch
 for the moment they recognise their drawing, where their hand covers the
 preview, and whether they want to make another creature. For Draw in space,
 ask where they expect the tip to appear before they lift their finger.

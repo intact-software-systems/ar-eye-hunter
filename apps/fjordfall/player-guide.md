@@ -65,7 +65,7 @@ Switching projects or reloading ends that run. In **Play → Design**,
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
 to open a canvas. **Continue** reopens the world and task shown on the card.
 **Workshop** reopens your unfinished 3D creation.
-**Place preview** lets you finish placing a new creation. **Move preview**
+**Choose spot** lets you finish placing a new creation. **Move preview**
 lets you finish moving an existing one.
 
 Recent projects open other worlds. A shortcut for your current world appears
@@ -339,7 +339,7 @@ size, then choose **Place**. Your unfinished drawing stays in Draw.
 
 - Choose **Boathouse**. After placing it, try **Edit creation** and
   **Pixel patterns** to paint the walls mint.
-- Draw a sign. Choose **Make 3D** and **Place preview**. Try **50%**
+- Draw a sign. Choose **Make 3D** and **Choose spot**. Try **50%**
   for a small boot on the doors.
   Open **Snap to creation**, pick the boathouse and choose **Front**,
   **Preview snap** and **Attach & place**. You can undo the attachment
@@ -374,38 +374,38 @@ Links stay in your private workspace on this device. They are absent from export
 
 ## Preview motion before placing a creation
 
-In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Fly now** or another available move to play with a copy in the named world. Under **Customise**, choose **Swim**, **Fly**, **Drive**, **Walk** or **Crawl**, or try one of three animations on the whole model.
+In the solo workshop, choose **Play in world** after **Make 3D**. Choose **Fly now** or another available move to play with a copy in the named world. Under **Customise**, choose **Swim**, **Fly**, **Drive**, **Walk** or **Crawl**, or try one of three animations on the whole model.
 
 - **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
-- Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Animate** to refine keyframes, triggers or the pivot, then **Place preview**.
+- Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep Bob**, **Keep Swing** or **Keep Spin** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Powers → Animate** to refine keyframes, triggers or the pivot, then **Choose spot**.
 
-Open **Abilities** and choose an ability to see its settings. Choose **Watch demo** to see the selected ability on your own model. You can pause, replay and close the demo. It runs on a temporary course without your other abilities or advanced rules. It never saves the demonstration.
+Open **Powers → Abilities** and choose an ability to see its settings. Choose **Watch demo** to see the selected ability on your own model. You can pause, replay and close the demo. It runs on a temporary course without your other abilities or advanced rules. It never saves the demonstration.
 
 The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Practice** button returns when you close settings.
 
 ### Give a drawing a face
 
-In a solo workshop, choose **Bring to life → Face**. Watch a flying visitor bring out a **Curious** or **Shy** expression. Choose **Eye**, **Pair** or **Lid**. A lid blinks over a painted eye. With reduced motion the preview holds a still pose.
+In a solo workshop, choose **Play in world → Face**. Watch a flying visitor bring out a **Curious** or **Shy** expression. Choose **Eye**, **Pair** or **Lid**. A lid blinks over a painted eye. With reduced motion the preview holds a still pose.
 
 Use **Pick spot** to turn the drawing and tap a block, or move with the arrow keys and press Enter. Choose a colour, flip the face, then **Keep face**. Undo reverses the edit. Reopen **Face** on a draft. For a placed creation, choose **Edit creation → Parts → Expression** and finish with **Apply changes**. If a reshape removes the supporting block, choose another spot or remove the face. The expression stays with private copies, including local world files. Room and account transfer are unavailable for creations with these eyes.
 
 ### Fly or drive a drawing
 
-1. Draw a boot with a red eye. Choose **Make 3D → Bring to life → Fly**. Try **Berry** and watch the wings. **Remove wings** keeps flight. **Cancel** leaves the original alone.
-2. Choose **Keep for later** and then **Bring to life → Drive**. Pick **Aqua**. Choose **Choose world → Fjordfall → Start driving**. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
+1. Draw a boot with a red eye. Choose **Make 3D → Play in world → Fly**. Try **Berry** and watch the wings. **Remove wings** keeps flight. **Cancel** leaves the original alone.
+2. Choose **Save design** and then **Play in world → Drive**. Pick **Aqua**. Choose **Copy here → Start driving**. If **Copy here** is unavailable, use **Choose world** and pick a destination first. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
 3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**. On touchscreens, **Go**, **Up** and **Down** are the compact labels for Forward, Ascend and Descend. Speed appears on the steering stick. Tap the camera, horn or bulb for Camera, Honk or Lights.
 4. Choose **Edit world** and select the boot. Open **Drive**, choose **Remove wheels** and **Keep ability**. The same boot still drives and flies.
 
-To make the toe lead, choose **Camera → Side → Set as front → Done** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
+To make the toe lead, choose **Camera → Side → Set as front → Done** before opening **Play in world**. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
 
-Under **Customise**, choose **Fly**, **Drive**, **Walk** or **Crawl** to preview colours, gear and **Physics**. **Keep for later** saves one undoable change to the draft. **Choose world** previews a copy. Adjust its position and direction, then use **Place in world** to open Build or the main action to play. The original stays in Create. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
+Under **Customise**, choose **Fly**, **Drive**, **Walk** or **Crawl** to preview colours, gear and **Physics**. **Save design** updates the draft in one undoable step. Use **Copy here** to preview a copy in the current world or **Other worlds** to pick a destination. If only **Choose world** appears, start there. Adjust its position and direction, then use **Place in world** to open Build or the main action to play. The original stays in Create. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
 
 ### Walk or crawl with a drawing
 
-1. Draw a boot or try the trout. Choose **Make 3D → Bring to life**.
-2. Pick **Walk** for two alternating boots or **Crawl** for six short legs. Try **Coral**, **Berry** or **Aqua**. Pause the preview to inspect the feet.
-3. Choose **Keep for later** to save an undoable change. To play immediately with a copy, choose **Choose world**, pick a destination and press **Start walking** or **Start crawling**.
+1. Draw a boot or try the trout. Choose **Make 3D → Play in world**.
+2. Under **Customise**, pick **Walk** for two alternating boots or **Crawl** for six short legs. Try **Coral**, **Berry** or **Aqua**. Pause the preview to inspect the feet.
+3. **Save design** updates the draft. You can undo the change. To play immediately with a copy, choose **Copy here** or pick a destination under **Other worlds** or **Choose world**. Press **Start walking** or **Start crawling**.
 4. Hold **Forward** or **W**, steer with the stick or **A/D** and use **Brake** or **S** to slow down and reverse. Release to stop. Walking tops out at about 14 km/h and crawling at 7 km/h.
 
 In **Build**, select the creation and open **Abilities → Drive** to swap between wheels and legs, recolour them or remove them. **Keep ability** saves your changes. Wings can stay on. Reduced motion keeps the feet still during play. The drawing determines collisions, so leave room for the feet around obstacles.
@@ -521,7 +521,7 @@ After delivery, move clear or exit and re-enter to grip again. Only one parcel t
 
 Turn a big fish into a crane that delivers a small fish to a conveyor in a solo sandbox.
 
-1. Draw a fish or use **Try the trout**. In **Animate**, choose **Crane & gripper** for the whole drawing. Keep the 60-block reach along X and choose **Fit gripper**. Set **Start animation** to **Automatically**. Place it on level ground with space to the right.
+1. Draw a fish or choose **Ideas → Use starter** for the trout. Choose **Make 3D**. In **Powers → Animate**, choose **Crane & gripper** for the whole drawing. Keep the 60-block reach along X and choose **Fit gripper**. Set **Start animation** to **Automatically**. Place it on level ground with space to the right.
 2. Make another full-size trout. Choose **Animate → Conveyor belt**, set **Blocks per second** to 20 and choose **Fit belt**. Set **Start animation** to **Automatically**. Place it six metres to the right of the first trout, facing the same way. Keep both bases solid and still.
 3. Make a half-size trout. Set **Shape → Physics → Invention cargo** to **Lift and carry**. When placing it, use **Snap to creation** and choose the first trout and **Top**.
 4. **Enter world**. The gripper lifts the parcel, moves across, lowers it onto the belt and returns empty. The belt carries the fish until it clears the edge. Re-enter to replay.
@@ -591,10 +591,10 @@ The other drawing stays independent. Its rules, motion, accessories and abilitie
 
 ### Evolving creatures and transformations
 
-Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in solo play.
+Draw a boot, choose **Make 3D** and open **Play in world**. Try either path in solo play.
 
 - **Grow a flower together.** Choose **Make a friend**, pick a world and **Meet companion**. Open **My companion → Personality → Grow together**. A new friend starts with a sprout. Try **Pet** for a bud, then **Greet** and **Play → High five** for a bloom. Any order works. Past interactions count on this device. **Show original** hides the plant and keeps your progress.
-- **Drive into the sky.** Choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Keep for later** to save both parts in one undoable edit, or **Choose world** to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
+- **Drive into the sky.** Under **Customise**, choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Save design** to keep both parts in one undoable edit, or choose a destination to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
 
 ### Compare drawing finishes
 
@@ -617,14 +617,14 @@ Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the sol
 
 1. Open **Paint → Magic paint**. Pick a colour and material, then try **Starlight** for a pulse, **Tide** for ripples or **Embers** for glowing cracks. Change another colour in the same preview. Custom faces keep their own finish. If a hidden or locked part shares a paint, show or unlock it first.
 2. Pause the preview, **Start over**, **Cancel** or **Keep paint**. Reduced motion starts paused. **Undo** reverses the whole mix in one step.
-3. Open **Actions → Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
+3. Open **Powers → Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
 4. **Keep tune** sets the drawing’s **Play sound** ability, replacing its previous sound. **Cancel** keeps the old sound. Place the drawing or apply your edits. Enter the world, move close and tap **Interact** or press **E**. Try alternating between two drawings.
 
 A tune uses three of the five audio voices. Leave a beat between tunes if several sounds are already playing. Worlds with songs need a version of Fjordfall that recognises the new sounds.
 
 ### Wake up a drawing
 
-Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing stir and scatter sparks in its own colours. If you gave it eyes, watch them open. Sound follows the game setting. Choose any action immediately or tap **Skip awakening**. Use **Replay awakening** to watch again. With reduced motion, enjoy a still greeting and choose **See preview** when ready.
+Draw something, tap **Make 3D** and choose **Play in world**. Watch your drawing stir and scatter sparks in its own colours. If you gave it eyes, watch them open. Sound follows the game setting. Choose any action immediately or tap **Skip awakening**. Use **Replay awakening** to watch again. With reduced motion, enjoy a still greeting and choose **See preview** when ready.
 
 ### Get to know a companion
 
@@ -658,7 +658,7 @@ Reduced motion keeps the drawing still and shows each move in words. Tricks stay
 
 ### Motion recipes
 
-Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player in this world only or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
+Use **Play in world → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player in this world only or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
 
 Preview changes privately. **Keep** applies the settings together. Undo reverses them together. Use **Abilities**, **Animate** and **Shape → Autonomous behavior** to refine them. A conflict explains what to change first. Paths and patrol homes follow placements when moved or turned.
 
@@ -666,7 +666,7 @@ Place a **Moving platform** near your starting point and choose **Enter world**.
 
 In **Abilities → Move**, change the path or switch **Allow a rider** on or off. Existing Move paths keep their previous behaviour. In a shared world the host’s driving permissions also control boarding.
 
-In **Bring to life → More recipes → My recipes**, name your settings and choose **Save recipe**.
+In **Play in world → More recipes → My recipes**, name your settings and choose **Save recipe**.
 Reopen **My recipes** after a reload and choose **Use** to preview the settings on another creation.
 Choose **Keep** to apply them or **Cancel** to leave the creation alone.
 You can also export and import recipes from **My library**. Check the preview and choose **Save a copy**.
@@ -676,9 +676,9 @@ Files contain the name and recipe settings only. Pick a new destination when reu
 
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer.
 
-1. In a solo world, draw straight on the paper or choose **Try the trout**. To trace a shape, open **Ideas**, pick a starter and choose **Trace this**. The tracing guide stays off the saved grid.
+1. In a solo world, draw straight on the paper or choose **Ideas → Use starter** for the trout. To trace a shape, open **Ideas**, pick a starter and choose **Trace this**. The tracing guide stays off the saved grid.
 2. Choose **Make 3D**. In **Shape**, adjust **Thickness** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and **Round edges** tapers it gradually. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. When available, **Try round body** previews a rounder shape for the whole drawing. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets.
-   - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
+   - Choose **Play in world → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
    - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Actions**.
    - **Try suggested parts** previews a tail, a dorsal fin and an eye when the drawing has those features. Choose which to keep. The tail and fin have editable animation clips. The eye is a separate part. If no tail is clear, **Shape the copy** keeps whole-body motion.
    - For a shallow eye, draw the body first. Open **Layers → Add layer**, set **Layer depth** to 2 and paint a contrasting pupil on the front. In **Swim**, choose **Try suggested parts** and keep **Eye** checked. After release, open **My library → Edit a copy**. Choose **Back · Drawing side** under **Choose angle**, then **Parts → Eye → Hide**. You should see the body colour underneath. Choose **Show** to bring the eye back. Compare desktop with eye and hidden eye, or phone with eye and hidden eye.
@@ -686,7 +686,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
    - For a fish with a flared tail, try the suggested material weight. The most common finish on exposed faces determines the suggestion. Paint and Timber suggest Wood, Steel suggests Metal and Glass suggests Glass. The choice affects diving on the copy and keeps your colours. Custom materials and physics take priority.
    - When Fjordfall recognises a tail, the fish swims nose first in the direction you drew it. **Flip copy** mirrors the swimmer and keeps your drawing intact. For shapes without a clear tail, flipping changes the appearance and keeps the default swimming direction.
    - **Round edges** trims a fresh extrusion while keeping the original colours and outline. Existing block edits disable rounding. Models with custom parts or a camera keep those settings. **Use whole shape** removes the suggestions.
-3. Choose **Archipelago**, **New Fjordfall**, **Snowlands** or **Sky Islands**. Starting Sky Islands here adds a four-block-deep pond. Starting from Home or opening a saved world leaves its terrain unchanged. If you chose a landscape before drawing, **This world** releases a copy right there. Your sketch and private model stay editable. Finish pending placements or edits first. Select a different saved landscape by name and object count. Game worlds are excluded. A suitable spot needs deep water and a clear bank. **No clear water** means the automatic search found no suitable spot near the centre.
+3. Open **Choose world** and pick **Archipelago**, **New Fjordfall**, **Snowlands** or **Sky Islands**. Starting Sky Islands here adds a four-block-deep pond. Starting from Home or opening a saved world leaves its terrain unchanged. If you chose a landscape before drawing, **This world** releases a copy right there. Your sketch and private model stay editable. Finish pending placements or edits first. Select a different saved landscape by name and object count. Game worlds are excluded. A suitable spot needs deep water and a clear bank. **No clear water** means the automatic search found no suitable spot near the centre.
    - For a lake farther away, open **My worlds** and select **Choose area** beside the landscape. Tap the water or move with the arrow keys. Hold Shift to move ten metres. **Preview here** looks within 16 metres for room to swim and a clear bank to the south. If there’s no match, try another part of the lake or choose **Back**.
    - Use **Choose area** again to change lakes and **Choose spot** for small adjustments. **Undo placement** moves your swimmer and its path back together.
 
@@ -695,7 +695,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 
    In solo Play, your view follows the swimmer from shore for the first three seconds. Move, look around or switch cameras to take over immediately. Choose **Follow fish** to go with it. Reduced motion keeps the shore view still.
 
-   To try the whole journey offline after installation, choose **Start drawing**. Draw a closed outline on the paper and fill it. Choose **Make 3D → Bring to life → Swim**, keep **Free swim**, then choose **Choose world → Archipelago → Release fish**.
+   To try the whole journey offline after installation, choose **Start drawing**. Draw a closed outline on the paper and fill it. Choose **Make 3D → Play in world → Swim**, keep **Free swim**, then tap **Choose world → Archipelago → Release fish**.
 
    To check movement after reopening a save, enter the world and open **Map**. Pick the fish under **Landmark**, note its coordinates, close the map and let it swim. The fish’s coordinates should change while **Spawn** stays fixed.
 
@@ -901,12 +901,12 @@ Where a single pixel can close a gap, try **Preview join** and decide
 whether to **Use joined shape**. If changing the body could lose existing
 edits, you can still turn a preview copy and return to your creation.
 
-In a new solo draft, **Bring to life** opens the motion picker. **Place preview**
+In a new solo draft, **Play in world** opens the motion picker. **Choose spot**
 shows your creation in the named world with its current movement. Both stay visible while you
 scroll through tools. Tap the title to rename your creation. Open a category
 when you want to make a change.
 
-To fly from a particular tree, choose **Powers → Fly** and then **Place preview**. Tap the treetop and check the pine’s position relative to the cabin in Archipelago. Choose **Place here → Steer it**. Flying away leaves home in the tree.
+To fly from a particular tree, tap **Choose spot → Powers → Fly → Free**. Tap the treetop and check the pine’s position relative to the cabin in Archipelago. Choose **Place here → Steer it**. Flying away leaves home in the tree.
 
 To walk your swimmer, choose **Powers → Walk → Switch to Walk**. If it needs a new home, choose **Choose land**, check the preview and select **Move here → Steer it**. Use **Edit → Undo** to restore the swimmer.
 
@@ -998,7 +998,7 @@ slice. **Across** lets you bend sideways. The mint preview shows additions.
 **Apply** keeps them in the anchor colour. A new stroke replaces the
 proposal. **Clear** lets you try again. **Undo** removes an applied stroke.
 
-Choose **Place preview**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **View**. Red marks a placement conflict. **Place here** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
+Tap **Choose spot**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **View**. Red marks a placement conflict. **Place here** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
 **Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.
 
@@ -1008,7 +1008,7 @@ To join two creations, open **Snap to creation** while placing, moving or copyin
 
 **Attach & place** joins both groups under the target's existing anchor, or the target itself. They move, rotate and resize together in Build. Their abilities still act independently in Play. Clear **Attach and move together in Build** for alignment alone. Changing the preview position clears the proposed attachment. **Undo** reverses the placement and grouping together. **Ungroup** separates all members.
 
-In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you in this world only, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. Fly and Drive work together. Remove conflicting movement first.
+In a solo draft, choose **Play in world → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you in this world only, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. Fly and Drive work together. Remove conflicting movement first.
 
 To sail on a particular lake, choose **Boat** and a landscape. If there’s no clear water nearby, the map opens automatically. From any launch preview in a landscape, choose **Choose on map** to try a different area.
 
@@ -1029,7 +1029,7 @@ requests reduced motion.
 
 For example, search for **fox** and choose **Start companion**. Edit the
 drawing, choose **Make 3D → Powers → Abilities → Follow → Keep ability**, then
-**Place preview → Place here**. The challenge counts once the fox with Follow
+**Choose spot → Place here**. The challenge counts once the fox with Follow
 is saved on this device. Enter the world and walk away to see it follow you.
 
 ### Practise in a new world
@@ -1041,7 +1041,7 @@ this device once their changes are saved.
 
 | Search in Help | Try it                                                                                                                |
 | -------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Fish           | Edit the trout, choose **Make 3D → Bring to life → Swim → Choose world**, then **This world** and **Release fish**.   |
+| Fish           | Edit the trout, choose **Make 3D → Play in world → Swim → Choose world**, then **This world** and **Release fish**.   |
 | Island         | Choose **Landscape**, keep **Raise** and **Grass**, enter X 16 and Z 34 and choose **Apply brush**.                   |
 | Racing         | In **Games**, set **Rounds** to 2. Enter the world and pass through both gates to reach the finish.                   |
 | Escape room    | In **Games**, turn on **Ordered quest** and write a clue in **Blue key dialogue**. Enter the world to try the puzzle. |
@@ -1066,7 +1066,7 @@ A local draft stays with its world on this device. Export includes placed creati
 
 ## Try the crossing
 
-Draw a shape or choose **Try the trout**, then **Make 3D → Place preview → Place here → Build tools → Drive → Try Drive → Keep ability**.
+Draw a shape or choose **Ideas → Use starter** for the trout, then **Make 3D → Choose spot → Place here → Build tools → Drive → Try Drive → Keep ability**.
 Use **Draw** beside the object list for each new shape. Place a solid gate at X 0, Z 4
 and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the switch. In **Abilities → Advanced rules**, add a rule for **I touch this creation**, choose **Open**, pick the gate from the map or list, then confirm and save.
 **Enter world**, press E and drive forward. H honks and F lights up. Use WASD and
