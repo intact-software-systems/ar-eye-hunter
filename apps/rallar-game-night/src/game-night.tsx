@@ -10,6 +10,8 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
 import { enterEvening, readEntry, startEvening, type Entry, type Evening } from './evening.ts';
+import { PairTelevision } from './pair-television.tsx';
+import { Television } from './television.tsx';
 
 const activityNames = { checkers: 'Checkers', hearts: 'Hearts' };
 
@@ -40,7 +42,7 @@ interface WelcomeProps {
     readonly signal: AbortSignal;
 }
 
-function Welcome({ entry, signal }: WelcomeProps) {
+function useEvening({ entry, signal }: WelcomeProps) {
     const [evening, show] = useState<Evening>();
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -70,6 +72,12 @@ function Welcome({ entry, signal }: WelcomeProps) {
             void enter('');
         }
     }, [entry]);
+    return { evening, enter, busy, failed };
+}
+
+function Welcome(props: WelcomeProps) {
+    const { entry } = props;
+    const { evening, enter, busy, failed } = useEvening(props);
     if (evening) {
         return <Lobby {...evening} />;
     }
@@ -98,6 +106,11 @@ function Welcome({ entry, signal }: WelcomeProps) {
                         </button>
                     </form>
                 )}
+            {entry.kind === 'host' && (
+                <p>
+                    <a href="/tv">Show on TV</a>
+                </p>
+            )}
         </>
     );
 }
@@ -162,6 +175,7 @@ function Lobby(visit: Evening) {
             {view.isOrganizer && (
                 <OrganizerControls {...actions} visit={visit} event={event} view={view}>
                     <GameInvitation kind="join" roomRef={lobby} secret={invitationSecret} />
+                    <PairTelevision lobbyId={lobby.groupId} />
                 </OrganizerControls>
             )}
         </>
@@ -173,6 +187,11 @@ if (root) {
     const app = createRoot(root);
     let visit = 0;
     function openEntry() {
+        if (location.pathname === '/tv') {
+            history.replaceState(null, '', location.pathname);
+            app.render(<Television />);
+            return;
+        }
         const entry = readEntry();
         visit += 1;
         app.render(<GameNight key={visit} entry={entry} />);

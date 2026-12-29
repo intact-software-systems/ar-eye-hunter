@@ -1,4 +1,4 @@
-import type { PendingDisplay } from '../game-night/display/display-view.ts';
+import type { PendingDisplay } from '@shared/api/room-events/pending-display.ts';
 
 import type { AssignmentView } from './cup.ts';
 

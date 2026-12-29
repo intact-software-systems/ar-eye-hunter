@@ -1,4 +1,6 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { PendingDisplay } from '@shared/api/room-events/pending-display.ts';
+
 import type { TournamentScreen } from '../../tournament/screen.ts';
 import type { NightGame, RoundView } from '../round.ts';
 import type { EveningStandings } from '../standings/standings.ts';
@@ -17,12 +19,6 @@ export interface LiveDisplay {
     readonly tables: readonly DisplayTable[];
     readonly scores: EveningStandings;
     readonly now: number;
-}
-
-export interface PendingDisplay {
-    readonly status: 'pending';
-    readonly code: string;
-    readonly expiresAt: number;
 }
 
 export type DisplayView = PendingDisplay | LiveDisplay | { readonly status: 'revoked'; };

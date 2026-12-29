@@ -88,3 +88,7 @@ li bdi { flex: 1 1 10rem; }
 .night-offer span { display: block; }
 .night-table { justify-content: space-between; font-weight: 700; }
 .night-actions:not(:empty) { margin-top: .8rem; }
+
+main:has(.night-tv) { max-width: 60rem; }
+.night-tv { font-size: clamp(1.2rem, 3vw, 2rem); text-align: center; }
+.night-tv output { font-size: clamp(2rem, 10vw, 5rem); letter-spacing: .12em; font-weight: bold; }

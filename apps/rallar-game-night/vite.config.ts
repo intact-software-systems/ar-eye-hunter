@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
 
+import { attachNightDisplay } from './server/attach-night-display.ts';
+
 const target = process.env.GAME_NIGHT_API_TARGET ?? 'http://127.0.0.1:18481';
 export default defineConfig({
     cacheDir: '../../tmp/game-night-vite',
@@ -12,9 +14,11 @@ export default defineConfig({
         name: 'game-night-settings',
         configureServer(server) {
             proxyPageSettings(server, target);
+            attachNightDisplay(server.httpServer, target);
         },
         configurePreviewServer(server) {
             proxyPageSettings(server, target);
+            attachNightDisplay(server.httpServer, target);
         }
     }],
     resolve: {
