@@ -1,7 +1,13 @@
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '@shared/api/api-json-value.ts';
+import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 
 import { publicDescription } from './public-description.ts';
 
+export const questionCount = 5;
 export const letters = ['A', 'B', 'C', 'D'] as const;
 export type Letter = typeof letters[number];
 
@@ -42,18 +48,31 @@ export interface TriviaRoundView extends TriviaScreen {
     readonly final: boolean;
 }
 
-export interface TriviaScreen {
+export interface PublicTriviaView {
     readonly position: number;
     readonly question: TriviaQuestion;
+    readonly reveal: TriviaReveal | null;
+}
+
+export interface TriviaScreen extends PublicTriviaView {
     readonly opens: number;
     readonly closes: number;
-    readonly reveal: TriviaReveal | null;
     readonly standings: readonly TriviaStanding[];
 }
 
-function validChoices(value: ApiJsonValue) {
-    return isApiJsonObject(value) && letters.every((letter) => typeof value[letter] === 'string');
+export function isPublicTriviaView(value: unknown): value is PublicTriviaView {
+    if (!isApiJsonObject(value) || !hasExactKeys(value, ['position', 'question', 'reveal'])) {
+        return false;
+    }
+    const { question, reveal, position } = value;
+    return typeof position === 'number' && Number.isSafeInteger(position) && position > 0 &&
+        position <= questionCount &&
+        isApiJsonObject(question) && hasExactKeys(question, ['prompt', 'choices']) &&
+        isApiJsonObject(question.choices) && hasExactKeys(question.choices, letters) &&
+        (reveal === null || isApiJsonObject(reveal) && hasExactKeys(reveal, ['correct', 'explanation'])) &&
+        validQuestion(question, reveal);
 }
+
 export function decodeTriviaView(value: ApiJsonValue): TriviaView {
     if (
         !isApiJsonObject(value) || typeof value.host !== 'boolean' || !Array.isArray(value.roster) ||
@@ -90,13 +109,22 @@ export function decodeTriviaView(value: ApiJsonValue): TriviaView {
 }
 
 function validScreen(round: ApiJsonValue): round is ApiJsonObject {
-    return isApiJsonObject(round) && isApiJsonObject(round.question) && typeof round.question.prompt === 'string' &&
-        validChoices(round.question.choices) && Number.isSafeInteger(round.position) &&
+    return isApiJsonObject(round) && validQuestion(round.question, round.reveal) &&
+        Number.isSafeInteger(round.position) &&
         Number.isSafeInteger(round.opens) && Number.isSafeInteger(round.closes) &&
         Array.isArray(round.standings) &&
         round.standings.every((row) =>
             isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
             Number.isSafeInteger(row.points)
-        ) && (round.reveal === null || isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&
-                letters.some((letter) => isApiJsonObject(round.reveal) && letter === round.reveal.correct));
+        );
+}
+
+function validQuestion(question: ApiJsonValue, reveal: ApiJsonValue) {
+    if (!isApiJsonObject(question) || typeof question.prompt !== 'string') {
+        return false;
+    }
+    const { choices } = question;
+    return isApiJsonObject(choices) && letters.every((letter) => typeof choices[letter] === 'string') &&
+        (reveal === null || isApiJsonObject(reveal) && typeof reveal.explanation === 'string' &&
+                letters.some((letter) => letter === reveal.correct));
 }

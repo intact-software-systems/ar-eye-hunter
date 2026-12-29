@@ -1,11 +1,16 @@
 import { useState } from 'react';
 
+import type { TemporaryGameProps } from '@shared-react/temporary-game/temporary-game.tsx';
+
 import {
+    isPublicTriviaView,
     letters,
+    questionCount,
     type Letter,
     type TriviaQuestion,
     type TriviaReveal,
-    type TriviaStanding
+    type TriviaStanding,
+    type TriviaView
 } from '../trivia.ts';
 
 interface TriviaRoundProps {
@@ -24,6 +29,23 @@ interface TriviaRoundProps {
             readonly onConfirm: (letter: Letter) => void;
         };
 }
+
+export const renderPublicTrivia: NonNullable<TemporaryGameProps<TriviaView>['renderPublic']> = (view) => {
+    if (!isPublicTriviaView(view)) {
+        return <p role="alert">This Trivia question is unavailable.</p>;
+    }
+    return (
+        <TriviaRound
+            question={view.question}
+            position={view.position}
+            total={questionCount}
+            phase={view.reveal
+                ? { kind: 'reveal', reveal: view.reveal, standings: [] }
+                : { kind: 'open', timer: 'Live' }}
+            audience={{ kind: 'screen' }}
+        />
+    );
+};
 
 export function TriviaRound({ question, position, total, phase, audience }: TriviaRoundProps) {
     return (
@@ -112,15 +134,19 @@ function RoundResults({ question, audience, phase }: RoundResultsProps) {
                     </strong>
                 )}
             </div>
-            <h2>Standings</h2>
-            <ol aria-label="Standings">
-                {phase.standings.map(({ alias, rank, points }) => (
-                    <li key={alias}>
-                        <b>#{rank}</b> {alias}
-                        <strong>{points} {points === 1 ? 'pt' : 'pts'}</strong>
-                    </li>
-                ))}
-            </ol>
+            {phase.standings.length > 0 && (
+                <>
+                    <h2>Standings</h2>
+                    <ol aria-label="Standings">
+                        {phase.standings.map(({ alias, rank, points }) => (
+                            <li key={alias}>
+                                <b>#{rank}</b> {alias}
+                                <strong>{points} {points === 1 ? 'pt' : 'pts'}</strong>
+                            </li>
+                        ))}
+                    </ol>
+                </>
+            )}
         </>
     );
 }

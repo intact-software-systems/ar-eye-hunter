@@ -6,8 +6,17 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { tryRunInIntervals } from '@shared/resilience/try-with-policy.ts';
 
 import { publicDescription } from '../public-description.ts';
-import { capacity, decodeTriviaView, triviaScope, type Letter, type TriviaScreen, type TriviaView } from '../trivia.ts';
-import { TriviaRound } from './trivia-round.tsx';
+import {
+    capacity,
+    decodeTriviaView,
+    questionCount,
+    triviaScope,
+    type Letter,
+    type TriviaRoundView,
+    type TriviaScreen,
+    type TriviaView
+} from '../trivia.ts';
+import { renderPublicTrivia, TriviaRound } from './trivia-round.tsx';
 import './trivia.css';
 
 function Party() {
@@ -15,8 +24,10 @@ function Party() {
         <TemporaryGame
             scope={triviaScope}
             capacity={capacity}
+            gameTitle={publicDescription.name}
             hostLabel={'Host ' + publicDescription.name}
             decodeView={decodeTriviaView}
+            renderPublic={import.meta.env.VITE_GAME_PUBLICATION === 'true' ? renderPublicTrivia : undefined}
             received={received}
         >
             {(play) => <Game {...play} />}
@@ -56,35 +67,47 @@ function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
                     confirm: (letter) => send({ ...occurrence, kind: 'answer', letter })
                 }}
             />
-            <footer>
-                <span>{round.alias}</span>
-                {round.final && !round.ready && (
+            <RoundActions host={host} round={round} pending={pending} send={send} />
+        </>
+    );
+}
+
+interface RoundActionsProps extends Pick<TemporaryGamePlay<TriviaView>, 'pending' | 'send'> {
+    readonly host: boolean;
+    readonly round: TriviaRoundView;
+}
+
+function RoundActions({ host, round, pending, send }: RoundActionsProps) {
+    const occurrence = { matchId: round.matchId, position: round.position };
+    return (
+        <footer>
+            <span>{round.alias}</span>
+            {round.final && !round.ready && (
+                <button
+                    disabled={pending}
+                    onClick={() => send({ ...occurrence, kind: 'ready' })}
+                >
+                    Play again
+                </button>
+            )}
+            {round.final && round.ready && (host
+                ? (
+                    <button disabled={pending || !round.canRematch} onClick={() => send({ kind: 'start' })}>
+                        Start rematch
+                    </button>
+                )
+                : <span>Ready for rematch</span>)}
+            {round.reveal && !round.final && (host
+                ? (
                     <button
                         disabled={pending}
-                        onClick={() => send({ ...occurrence, kind: 'ready' })}
+                        onClick={() => send({ ...occurrence, kind: 'advance' })}
                     >
-                        Play again
+                        Next question
                     </button>
-                )}
-                {round.final && round.ready && (host
-                    ? (
-                        <button disabled={pending || !round.canRematch} onClick={() => send({ kind: 'start' })}>
-                            Start rematch
-                        </button>
-                    )
-                    : <span>Ready for rematch</span>)}
-                {round.reveal && !round.final && (host
-                    ? (
-                        <button
-                            disabled={pending}
-                            onClick={() => send({ ...occurrence, kind: 'advance' })}
-                        >
-                            Next question
-                        </button>
-                    )
-                    : <span>Waiting for the host</span>)}
-            </footer>
-        </>
+                )
+                : <span>Waiting for the host</span>)}
+        </footer>
     );
 }
 
@@ -112,6 +135,7 @@ function Lobby({ view, pending, send }: Pick<TemporaryGamePlay<TriviaView>, 'vie
         </main>
     );
 }
+
 interface QuestionProps {
     readonly round: TriviaScreen;
     readonly phone?: {
@@ -147,7 +171,7 @@ function Question({ round, phone }: QuestionProps) {
         <TriviaRound
             question={round.question}
             position={round.position}
-            total={5}
+            total={questionCount}
             phase={round.reveal
                 ? { kind: 'reveal', reveal: round.reveal, standings: round.standings }
                 : { kind: 'open', timer: typeof timer === 'number' ? timer + 's' : timer }}

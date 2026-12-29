@@ -7,7 +7,13 @@ import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game
 import { evaluateRallarGameRematchStart, setRallarGameRematchReady } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { capacity, letters, triviaScope, type TriviaView } from '../trivia.ts';
+import {
+    capacity,
+    letters,
+    triviaScope,
+    type PublicTriviaView,
+    type TriviaView
+} from '../trivia.ts';
 import { pilotPack } from './pilot-pack.ts';
 import { closeQuestion, decodeTriviaState, names, type TriviaState } from './trivia-state.ts';
 
@@ -28,8 +34,31 @@ export const triviaGame: TemporaryGame<TriviaState> = {
     materialize: (action) => isApiJsonObject(action) && action.kind === 'start' ? crypto.randomUUID() : null,
     acceptConcurrent: (action) => isApiJsonObject(action) && (action.kind === 'answer' || action.kind === 'ready'),
     compute: computeTurn,
-    view: toTriviaView
+    view: toTriviaView,
+    publication: toTriviaPublication
 };
+
+function toTriviaPublication({ state, snapshot, now }: TemporaryGameTurn<TriviaState>) {
+    if (!state || state.result || state.rematch || snapshot.group.eventRoom || now < state.opens) {
+        return null;
+    }
+    return {
+        matchId: state.matchId,
+        started: state.started,
+        sessionIds: state.players.map((player) => player.sessionId),
+        view: toPublicTriviaView(state)
+    };
+}
+
+function toPublicTriviaView(state: TriviaState): PublicTriviaView {
+    const { question, reveal } = pilotPack.questions[state.position - 1];
+    const { A, B, C, D } = question.choices;
+    return {
+        position: state.position,
+        question: { prompt: question.prompt, choices: { A, B, C, D } },
+        reveal: state.closed ? { correct: reveal.correct, explanation: reveal.explanation } : null
+    };
+}
 
 function roster(turn: TemporaryGameTurn<TriviaState>) {
     const participants = readRallarGameParticipants(turn.snapshot, turn.now);
@@ -149,13 +178,10 @@ function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     if (!state) {
         return { ...lobby, round: null };
     }
-    const { question, reveal } = pilotPack.questions[state.position - 1];
     const screen = {
-        position: state.position,
+        ...toPublicTriviaView(state),
         opens: state.opens,
         closes: state.closes,
-        question,
-        reveal: state.closed ? reveal : null,
         standings: state.standings
     };
     if (readActiveGroupSessionRole(turn.snapshot, sessionId, turn.now) === 'spectator') {

@@ -1,9 +1,11 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
 import { triviaGame } from '../../../apps/rallar-party/server/trivia-game.ts';
 import { closeQuestion, decodeTriviaState } from '../../../apps/rallar-party/server/trivia-state.ts';
+import { renderPublicTrivia } from '../../../apps/rallar-party/src/trivia-round.tsx';
 import { triviaScope } from '../../../apps/rallar-party/trivia.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
@@ -168,4 +170,46 @@ it('projects only public question fields to the invited screen and denies every 
             ).left
         ).toBeDefined();
     }
+});
+
+it('publishes the current question only and releases its solution only on authoritative close', () => {
+    const publicRead = { ...lobby, sessionId: '' };
+    expect(triviaGame.publication!(publicRead)).toBeNull();
+    const game = triviaGame.compute(lobby, { kind: 'start' }, 'private-match').right!;
+    const answer = { kind: 'answer', matchId: game.matchId, position: 1, letter: 'D' };
+    const state = triviaGame.compute({ ...lobby, state: game }, answer, null).right!;
+    const view = {
+        position: 1,
+        question: {
+            prompt: 'Which aquarium resident needs three hearts to keep its blood moving?',
+            choices: { A: 'Seahorse', B: 'Octopus', C: 'Clownfish', D: 'Sea turtle' }
+        },
+        reveal: null
+    };
+    const turn = { ...publicRead, state, now: state.closes };
+    expect(triviaGame.publication!(turn)).toStrictEqual({
+        matchId: 'private-match',
+        started: 100,
+        sessionIds: ['bob', 'c', 'd', 'e', 'f', 'host'],
+        view
+    });
+    expect(triviaGame.publication!({ ...turn, state: closeQuestion(state) })?.view).toStrictEqual({
+        ...view,
+        reveal: {
+            correct: 'B',
+            explanation: 'Two octopus hearts pump blood to the gills. The third sends it around the body.'
+        }
+    });
+    expect(triviaGame.publication!({ ...turn, state: finishMatch(), now: 100100 })).toBeNull();
+});
+
+it('shows the public solution without offering answers or displaying a scoreboard', () => {
+    const view = { position: 2, question: { prompt: 'Pick one', choices: { A: 'One', B: 'Two', C: 'Three', D: 'Four' } }, reveal: null };
+    const open = renderToStaticMarkup(renderPublicTrivia(view));
+    expect(open).toContain('Pick one');
+    expect(open).not.toMatch(/<input|<button|Standings|Correct answer/);
+    const closed = renderToStaticMarkup(renderPublicTrivia({ ...view, reveal: { correct: 'A', explanation: 'Only one' } }));
+    expect(closed).toContain('Correct answer · A One');
+    expect(closed).not.toMatch(/<input|<button|Standings/);
+    expect(renderToStaticMarkup(renderPublicTrivia({ ...view, standings: [] }))).toContain('unavailable');
 });
