@@ -90,3 +90,12 @@ it('only reveals the answer to the original players after the final miss', () =>
     expect(game.view({ ...guest, state, snapshot: renewed })).toMatchObject({ prompt: null, round: null });
     expect(game.clock!.close(state, snapshot)).toBeNull();
 });
+
+it('rejects a drawing rebound to another room or to two seats for the same person', () => {
+    const state = game.compute({ ...turn, state: begin() }, drawing, null).right!;
+    const other = { ...room, groupId: 'unrelated' };
+    const rebound = { ...state, groupId: other.groupId };
+    expect(() => game.decode(encodeJsonWireValue(rebound), other)).toThrow(TypeError);
+    const duplicate = { ...state.guesser, participationKey: state.guesser.participationKey.replace('"guest"', '"artist"') };
+    expect(() => game.decode(encodeJsonWireValue({ ...state, guesser: duplicate }), room)).toThrow(TypeError);
+});

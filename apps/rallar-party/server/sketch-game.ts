@@ -2,7 +2,10 @@ import type { TemporaryGame, TemporaryGameTurn } from '@shared-server/game/tempo
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { hasExactKeys, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import {
+    decodeRallarParticipantPrincipalId,
+    readRallarGameParticipants
+} from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -70,7 +73,7 @@ export const sketchGame: TemporaryGame<SketchState> = {
         if (
             room.applicationId !== sketchScope.applicationId || room.workspaceId !== sketchScope.workspaceId ||
             groupId !== room.groupId || artist.sessionId === guesser.sessionId ||
-            artist.participationKey === guesser.participationKey ||
+            decodeRallarParticipantPrincipalId(artist, room) === decodeRallarParticipantPrincipalId(guesser, room) ||
             typeof prompt !== 'string' || !prompts.includes(prompt)
         ) {
             throw new TypeError('Invalid Sketch save');
