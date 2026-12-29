@@ -140,12 +140,6 @@ describe('Deploy workflow release gate', () => {
         }
     });
 
-    it('passes the withdrawal list only to the Hub build', async () => {
-        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
-        const build = web.steps?.find((step) => step.name === 'Build for production');
-        expect(build?.env?.HUB_WITHDRAWN_APPS).toBe('${{ matrix.app == \'rallar-hub\' && vars.HUB_WITHDRAWN_APPS || \'\' }}');
-    });
-
     it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
         const workflow = await readDeployWorkflow();
         const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
@@ -160,6 +154,12 @@ describe('Deploy workflow release gate', () => {
     });
 
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
+    it('passes the withdrawal list only to the Hub build', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const build = web.steps?.find((step) => step.name === 'Build for production');
+        expect(build?.env?.HUB_WITHDRAWN_APPS).toBe('${{ matrix.app == \'rallar-hub\' && vars.HUB_WITHDRAWN_APPS || \'\' }}');
+    });
+
     it('builds every web app with the checkout\'s build baked in', async (context) => {
         const workflow = await readDeployWorkflow();
         const job = workflow.jobs['cloudflare-web'];
