@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
-import {
-    button,
-    picture,
-    waitForProjectionBitmap
-} from './studio-controls.ts';
+import { waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, picture } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');

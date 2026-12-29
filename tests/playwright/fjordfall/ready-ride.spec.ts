@@ -1,11 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    picture
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture } from './studio-controls.ts';
 
 test('returning players see Rescue before saved worlds and can filter straight to saves', async ({ page }) => {
     await page.goto('/#studio');

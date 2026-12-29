@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import { button, hasDrawingAndWater, picture } from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, picture } from './studio-controls.ts';
 
 test('take a private postcard from play and find the same picture offline', async ({ page, context }) => {
     await page.goto('/');

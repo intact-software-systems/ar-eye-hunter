@@ -6,13 +6,8 @@ import {
 
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import {
-    button,
-    drawBoot,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 import { chooseWorldFile } from './worlds-controls.ts';
 
 test('preview a painted boot and confirm a smaller swimmer without shrinking the original', async ({ page }) => {

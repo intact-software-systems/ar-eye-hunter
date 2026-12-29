@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {

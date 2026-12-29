@@ -4,14 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    hasDrawingAndWater,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater, loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function expectTroutInWater(page: Page) {

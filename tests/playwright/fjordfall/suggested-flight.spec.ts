@@ -1,11 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, worldFile } from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
 test('fly a starter copy from Home in six taps with the destination visible', async ({ page, hasTouch }) => {

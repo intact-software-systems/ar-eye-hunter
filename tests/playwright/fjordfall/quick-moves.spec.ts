@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { button, holdWorldSave, worldFile } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
@@ -9,7 +10,10 @@ test('Powers points to swimming and the trout highlights Swim now in the startin
     }
     const life = button(page, 'Play in world');
     await expect(life).toHaveClass(/primary/);
-    await expect(life.locator('small')).toHaveCSS('color', await life.evaluate((button) => getComputedStyle(button).color));
+    await expect(life.locator('small')).toHaveCSS(
+        'color',
+        await life.evaluate((button) => getComputedStyle(button).color)
+    );
     await expect(button(page, 'Choose spot')).not.toHaveClass(/primary/);
     await expect.soft(life).toContainText(/Swim.*Fly.*Drive/, { timeout: 2000 });
     await expect.soft(life).toHaveAccessibleDescription(/Swim.*Fly.*Drive/, { timeout: 2000 });

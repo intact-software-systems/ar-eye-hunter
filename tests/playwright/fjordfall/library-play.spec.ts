@@ -8,13 +8,8 @@ import { readFile } from 'node:fs/promises';
 
 import { isVersion } from '../../../apps/fjordfall/src/library/library-version.ts';
 import { drawRecipe } from './drawings/draw-recipe.ts';
-import {
-    button,
-    hasDrawingAndWater,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 async function openLibrary(page: Page) {
     await button(page, 'Worlds').click();

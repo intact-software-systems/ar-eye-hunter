@@ -8,13 +8,9 @@ import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjo
 import { validateWorld } from '../../../apps/fjordfall/src/world/world-file.ts';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
+import { holdWorldSave } from './hold-world-save.ts';
 import { meet } from './meet-friends.ts';
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('follow a self-starting belt without repeating its name', async ({ page }) => {
     await page.goto('/#studio');

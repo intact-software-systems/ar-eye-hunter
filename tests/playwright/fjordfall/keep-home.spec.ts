@@ -5,7 +5,8 @@ import {
 } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function turnFish(page: Page) {
     // Away from home can appear on the first steering sample, before a visible turn.

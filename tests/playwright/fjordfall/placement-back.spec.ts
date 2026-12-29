@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function back(page: Page, route: string) {
     if (route === 'Escape') {

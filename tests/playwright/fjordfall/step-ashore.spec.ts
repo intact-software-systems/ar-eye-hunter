@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { findSpot } from '../../../apps/fjordfall/src/world/release/find-spot.ts';
-import {
-    button,
-    drawBoot,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 test('step ashore with a moving boot and keep both drawing tables independent', async ({ page }) => {
     await page.goto('/');

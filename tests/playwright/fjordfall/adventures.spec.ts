@@ -4,11 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture } from './studio-controls.ts';
 
 async function start(page: Page, name: string) {
     await page.goto('/#studio');

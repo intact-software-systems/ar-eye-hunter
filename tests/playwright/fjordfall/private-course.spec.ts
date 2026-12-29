@@ -1,10 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    hasDrawingAndWater,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 for (const power of ['Stay', 'Walk', 'Crawl', 'Swim', 'Fly', 'Drive', 'Float']) {
     test('Test only previews ' + power + ' and returns to the same private drawing', async ({ page }) => {

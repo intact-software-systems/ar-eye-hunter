@@ -1,16 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    drawBoot,
-    drawSquare,
-    hasDrawingAndWater,
-    holdWorldSave,
-    picture,
-    place,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, drawSquare, picture, place, worldFile } from './studio-controls.ts';
 
 test('attach a saved trout to a boot and play with the invention as one creation', async ({ page }) => {
     test.setTimeout(120000);

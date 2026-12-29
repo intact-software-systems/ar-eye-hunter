@@ -5,11 +5,8 @@ import {
 } from '@playwright/test';
 
 import { openPreviousDocument } from './open-previous-document.ts';
-import {
-    button,
-    loseGraphicsContext,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 async function goHome(page: Page) {
     const home = button(page, 'Home screen');

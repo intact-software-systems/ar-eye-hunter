@@ -5,11 +5,8 @@ import {
 } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 async function choose(page: Page, ...names: string[]) {
     for (const name of names) {

@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    drawInQuickWorld,
-    holdWorldSave,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, drawInQuickWorld, worldFile } from './studio-controls.ts';
 
 test('a resident swims, then walks ashore without losing its identity or its neighbour offline', async ({ page, context }) => {
     await page.goto('/');

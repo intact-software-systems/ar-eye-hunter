@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    advanceFrames,
-    button,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { advanceFrames, hasDrawingAndWater } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
 async function readPlayerCoordinates(page: Page) {

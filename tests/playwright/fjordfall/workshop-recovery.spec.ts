@@ -2,14 +2,8 @@ import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    placementPrecision,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, workshopFrame } from './rendering-checks.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');

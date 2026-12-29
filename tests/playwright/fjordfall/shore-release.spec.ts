@@ -6,12 +6,8 @@ import {
 
 import type { GroundPoint } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import {
-    advanceFrames,
-    button,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { advanceFrames } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function releaseTrout(page: Page) {
     const start = new Date('2026-01-01T12:00:00Z');

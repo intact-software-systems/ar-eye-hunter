@@ -1,12 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {

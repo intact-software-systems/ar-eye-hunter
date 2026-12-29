@@ -6,12 +6,8 @@ import {
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function library(page: Page) {
     await page.goto('/#studio');

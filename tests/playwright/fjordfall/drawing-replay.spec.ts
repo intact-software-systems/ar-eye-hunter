@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    loseGraphicsContext,
-    place,
-    waitForProjectionBitmap,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, place, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function startDrawing(page: Page) {

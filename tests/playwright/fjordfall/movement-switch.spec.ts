@@ -5,12 +5,8 @@ import {
 } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });

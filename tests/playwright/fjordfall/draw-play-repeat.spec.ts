@@ -7,13 +7,8 @@ import {
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { drawRecipe } from './drawings/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
     for (const label of labels) {

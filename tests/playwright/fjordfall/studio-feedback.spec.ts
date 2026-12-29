@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, holdWorldSave } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button } from './studio-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 

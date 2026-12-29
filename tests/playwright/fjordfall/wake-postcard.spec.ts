@@ -1,12 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import {
-    button,
-    drawBoot,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 async function bootPixels(image: Locator) {
     return image.evaluate(async (node: HTMLImageElement) => {
