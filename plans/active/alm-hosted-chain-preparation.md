@@ -354,7 +354,7 @@ and outside this preparation: it follows the first rung. Since D1392 (#1449) a m
 manifest 34 is this one. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16 (D1392; the question and the other option are in the plan, after the criteria table). The first try, 52117905643 on
 2026-12-27, failed at sign-in before any room started; the cause and what follows are in the plan too. Of the two
 after it, one passed (52142421096) and one failed (52144329329, 135 of 27,000 copies lost);
-after the repair of that fault a third failed (52173371690, 4 of 27,000 lost), under investigation, and a fourth (52260423092, 43 of 27,000 lost), whose cause D1439 repairs (#1498, on `main` since 2026-12-28). The first run with D1439 passed (52470134560, 2026-12-29: 27,000 deliveries, none lost, 7 overtaken); it did not need the request to keep an old route, so it does not test that part.
+after the repair of that fault a third failed (52173371690, 4 of 27,000 lost), under investigation, and a fourth (52260423092, 43 of 27,000 lost), whose cause D1439 repairs (#1498, on `main` since 2026-12-28). The first run with D1439 passed (52470134560, 2026-12-29: 27,000 deliveries, none lost, 7 overtaken); it did not need the request to keep an old route, so it does not test that part. The repeat on the same build passed too (52474213762, the same day: 27,000 of 27,000, none lost, none overtaken; "Run it once more"). The two cannot be compared by D1397, because connections were relayed.
 
 ### 4.2 The rung's manifests: as found before they were written
 

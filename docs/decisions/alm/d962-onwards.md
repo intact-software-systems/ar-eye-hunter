@@ -17974,6 +17974,11 @@ Card G, a dead tab's message, asked on its own after the six:
   declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
   until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
   manifests materialise byte for byte as before.
+- Result: seven hosted runs. One failed at sign-in (52117905643), one passed (52142421096) and three failed (52144329329,
+  52173371690, 52260423092) on 2026-12-27 and 2026-12-28. The two on one build passed on 2026-12-29 (52470134560,
+  52474213762). Before the last the maintainer was asked "May I run the 50-player test once more now (A), or is one pass
+  enough (B)?" and answered "Run it once more", told that the two cannot be compared by D1397, because pairs were relayed,
+  so a second run can only show a second pass.
 - Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
   `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
   `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
