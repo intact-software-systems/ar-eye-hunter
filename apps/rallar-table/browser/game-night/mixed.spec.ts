@@ -130,7 +130,9 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await play(bea, ['A1']);
     await play(page, ['c3', 'd4']);
     for (const player of [cam, dani]) {
+        await expect(player.getByText('Your turn')).toBeVisible();
         await player.reload();
+        await expect(player.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible({ timeout: 45000 });
         await player.getByRole('button', { name: 'Resume seat' }).click();
         await expect(player.getByText('Your turn')).toBeVisible();
     }

@@ -56,7 +56,7 @@ export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
     return {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
         maximumCourts,
-        ...(courtActivities && { courtActivities: courtActivities.map((id: unknown) => assertValidRallarRouteId(id)) }),
+        ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) }),
         ...(workspaceId === undefined
             ? {}
             : { workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID') })

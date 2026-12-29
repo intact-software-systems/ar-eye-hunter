@@ -19,7 +19,7 @@ import {
     type PlainJsonValue
 } from '../../repository/compare-plain-json.ts';
 import { assertStoredOpposingCourts } from './opposing-courts.ts';
-import { assertCourtCapacity } from './room-event-courts.ts';
+import { assertCourtCapacity, assertStoredCourtActivities, decodeCourtActivity } from './court-setup.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import {
     requireEpoch,
@@ -78,10 +78,6 @@ function ids(value: PlainJsonValue | undefined): string[] {
 export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
     if (!Array.isArray(value)) { throw new TypeError('Expected event courts.'); }
     return value.map(item => courtSetup(decodeEventRecord(item, 'Court settings')));
-}
-
-export function decodeCourtActivity(activity: PlainJsonValue | undefined) {
-    return activity === undefined ? {} : { activity: assertValidRallarRouteId(activity) };
 }
 
 function courtSetup(court: PlainJsonRecord): RoomEvent.CourtSetup {
@@ -211,11 +207,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
             return { principalId: assertValidRallarRouteId(row.principalId), offer: decodeExpiredEventOffer(row.offer) };
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
-    if (event.activities && (!event.activities.length || event.matchedActivity || event.opposingInvitationId) ||
-        [...event.courts, ...event.queue, ...event.proposals].some(({ activity }) =>
-            event.activities ? !activity || !event.activities.includes(activity) : activity !== undefined)) {
-        throw new TypeError('Inconsistent court activities.');
-    }
+    assertStoredCourtActivities(event);
     assertStoredGuestTransfers(event);
     assertStoredOpposingCourts(event);
     assertStoredEventAlerts(event);

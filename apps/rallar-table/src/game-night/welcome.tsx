@@ -11,15 +11,13 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
-import type { GameNightChoices } from './pending-creation.ts';
+import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
-    isNightGame,
     nightGames,
-    nightTitle,
     timedGame,
     turnSeconds
 } from './round.ts';
-import { courtGames, isCourtGame, matchedNight } from './table-layout.ts';
+import { courtGames, isCourtGame } from './table-layout.ts';
 import { tableRollout } from './table-rollout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
@@ -29,35 +27,6 @@ interface AdmissionForm {
     readonly error: string;
     setBusy(value: boolean): void;
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
-}
-
-function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
-    const match = gameNightNavigation.match;
-    const game = match ? matchedNight.game : form.get('game');
-    if (!isNightGame(game)) {
-        return 'Choose an available game.';
-    }
-    const timed = match ? matchedNight.timed : game === timedGame && form.has('timed');
-    const second = String(form.get('secondGame') ?? '');
-    const secondGame = second && second !== game ? second : undefined;
-    if (
-        secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
-            !tableRollout.hostCourtGames || !tableRollout.hostExtraGames || !isCourtGame(game) ||
-            !isCourtGame(secondGame))
-    ) {
-        return 'Choose supported games for two human tables.';
-    }
-    if (!isRoomGuestDisplayName(nightTitle(game, displayName, { timed, secondGame }))) {
-        return 'Please shorten your display name to fit the game title.';
-    }
-    const layout = match
-        ? matchedNight.layout
-        : form.has('computer')
-        ? 'mixed'
-        : form.has('twoTables')
-        ? 'double'
-        : 'single';
-    return { match, game, secondGame, displayName, layout, timed };
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {

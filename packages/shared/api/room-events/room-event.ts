@@ -23,7 +23,6 @@ import {
     visibleEventHandover
 } from './room-event-handover.ts';
 import {
-    assertCourtCapacity,
     changeCourt,
     closeEvent,
     forgetExpiredOffers,
@@ -34,7 +33,7 @@ import {
 } from './room-event-courts.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../../persistence/PersistenceProvider.ts';
 import type { GroupRef } from '../group-types.ts';
-import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { createEventCourts } from './court-setup.ts';
 import { requireEpoch, requirePositiveInteger } from '../exact-object-decoding.ts';
 
 export interface RoomEvent {
@@ -137,18 +136,8 @@ export function createRoomEvent(input: {
     const emptyReturnWindowMs = command.emptyReturnWindowMs ?? 900_000;
     requirePositiveInteger(emptyReturnWindowMs, 'Event return window');
     if (emptyReturnWindowMs > 86_400_000) { throw new TypeError('The event return window cannot exceed 24 hours.'); }
-    const ids = new Set([lobby.groupId]);
-    const courts = command.courts.map(({ groupId, capacity, activity }) => {
-        assertValidRallarRouteId(groupId);
-        assertCourtCapacity(capacity);
-        if (ids.has(groupId)) { throw new TypeError('An event needs distinct lobby and court identities.'); }
-        ids.add(groupId);
-        return { groupId, capacity, occurrence: 1, seats: [], ...(activity !== undefined && { activity: assertValidRallarRouteId(activity) }) };
-    });
-    const activities = [...new Set(courts.flatMap(court => court.activity ? [court.activity] : []))];
-    if (activities.length && courts.some(court => !court.activity)) throw new TypeError('Choose an activity for each court.');
-    return { lobby, organizerId, ...(activities.length && { activities }), ...(input.guestHosted && { guestHosted: input.guestHosted }), ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), policyRevision: 1, loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
-        courts, queue: [], proposals: [], removed: [] };
+    return { lobby, organizerId, ...(input.guestHosted && { guestHosted: input.guestHosted }), ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), policyRevision: 1, loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
+        ...createEventCourts(lobby.groupId, command.courts), queue: [], proposals: [], removed: [] };
 }
 
 export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {

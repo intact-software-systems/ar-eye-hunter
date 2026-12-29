@@ -2,8 +2,8 @@ import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import type { PlainJsonValue } from '../../repository/compare-plain-json.ts';
 import { requireEpoch, requireExactKeys, requireExactOptionalKeys } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtActivity } from './court-setup.ts';
 import {
-    decodeCourtActivity,
     decodeEventOffer,
     decodeEventParty,
     decodeEventProposal,

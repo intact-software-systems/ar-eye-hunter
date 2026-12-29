@@ -4,7 +4,8 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
-import { ReleaseTable, type EventActions } from './seating.tsx';
+import type { EventActions } from './seating.tsx';
+import { courtGames } from './table-layout.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
@@ -55,5 +56,51 @@ export function Court({ view, game, event, index, selection, select, ...actions 
                 </div>
             )}
         </section>
+    );
+}
+
+interface ReleaseProps extends EventActions {
+    readonly court: RoomEvent.View['courts'][number];
+    readonly interrupted: boolean;
+}
+
+function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
+    const [activity, setActivity] = useState(court.activity);
+    const [confirm, ask] = useState(false);
+    if (!confirm) {
+        return <button disabled={disabled} onClick={() => ask(true)}>Release table</button>;
+    }
+    function release() {
+        ask(false);
+        act('releasing the table', {
+            action: 'release',
+            groupId: court.groupId,
+            occurrence: court.occurrence,
+            ...(activity && { activity }),
+            requeue: false
+        });
+    }
+    return (
+        <div>
+            <p>
+                {interrupted
+                    ? 'End this round without a winner and give the table to the next pair?'
+                    : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
+            </p>
+            {activity && (
+                <label>
+                    Next game
+                    <select disabled={disabled} value={activity} onChange={(event) => setActivity(event.target.value)}>
+                        {courtGames.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                    </select>
+                </label>
+            )}
+            <div className="night-actions">
+                <button disabled={disabled} onClick={release}>
+                    {interrupted ? 'End interrupted round' : 'Confirm release'}
+                </button>
+                <button onClick={() => ask(false)}>Cancel</button>
+            </div>
+        </div>
     );
 }
