@@ -151,7 +151,7 @@ echo "==> Restoring ${stanza}${to_time:+ to ${to_time}}"
 # above 125. pgBackRest answers 1 for a WAL file that is not in the storage; anything else is no end but a failure.
 restore_command="pgbackrest --stanza=${stanza} archive-get %f \"%p\" || { [ \$? = 1 ] && exit 1; exit 126; }"
 restore_options=(--stanza="${stanza}" --process-max="$(nproc)" --log-level-console=info
---recovery-option=restore_command="${restore_command}")
+	--recovery-option=restore_command="${restore_command}")
 if [[ -n "${to_time}" ]]; then
 	restore_options+=(--type=time --target="${to_time}" --target-action=promote)
 fi
