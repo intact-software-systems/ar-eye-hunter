@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import {
     mapArea,
     mapPosition,
@@ -22,14 +22,39 @@ const palette: Record<TerrainMaterial, string> = {
     Air: '#182433',
     Rock: '#778290'
 };
-interface Props {
+interface LandmarkChoiceProps {
+    readonly places: readonly Waypoint[];
+    readonly selected: Waypoint | undefined;
+    readonly choose: (point: Waypoint) => void;
+}
+
+export function LandmarkChoice({ places, selected, choose }: LandmarkChoiceProps) {
+    const index = selected
+        ? places.findIndex((place) =>
+            place === selected || (selected.pin && place.pin === selected.pin) ||
+            (!selected.pin && !selected.object && place.name === selected.name && place.x === selected.x &&
+                place.z === selected.z)
+        )
+        : -1;
+    return (
+        <label>
+            Landmark<select value={index} onChange={(event) => choose(places[Number(event.target.value)])}>
+                {index < 0 && <option value="-1" disabled>{selected?.name ?? 'Choose a place'}</option>}
+                {places.map((place, i) => <option value={i} key={i}>{place.name}</option>)}
+            </select>
+        </label>
+    );
+}
+
+interface MapSurfaceProps {
     readonly world: FjordWorld;
     readonly area: MapArea;
     readonly snapshot: MapSnapshot;
     readonly selected?: Waypoint;
+    readonly snapToPlaces: boolean;
     readonly mark: (point: Waypoint) => void;
 }
-function move(event: KeyboardEvent<HTMLCanvasElement>, props: Props) {
+function move(event: KeyboardEvent<HTMLCanvasElement>, props: MapSurfaceProps) {
     const { world, selected, snapshot, mark } = props;
     // The pin can be outside the zoomed view. Only the world edges constrain a nudge.
     const area = mapArea(world, snapshot.here, false);
@@ -43,7 +68,29 @@ function move(event: KeyboardEvent<HTMLCanvasElement>, props: Props) {
     event.preventDefault();
     mark({ ...pointOnMap(area, { u: u + step * dx, v: v + step * dy }), name: 'Map pin' });
 }
-export function MapSurface(props: Props) {
+function pinAt(event: MouseEvent<HTMLCanvasElement>, { area, snapshot, snapToPlaces }: MapSurfaceProps) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const point = pointOnMap(area, {
+        u: (event.clientX - box.left) / box.width,
+        v: (event.clientY - box.top) / box.height
+    });
+    let target: Waypoint = { ...point, name: 'Map pin' };
+    // Picking water beside a landmark must not move a placement pin onto land.
+    if (!snapToPlaces) {
+        return target;
+    }
+    let radius = area.span * 14 / box.width;
+    for (const place of snapshot.places) {
+        const distance = Math.hypot(point.x - place.x, point.z - place.z);
+        if (distance <= radius) {
+            target = place;
+            radius = distance;
+        }
+    }
+    return target;
+}
+
+export function MapSurface(props: MapSurfaceProps) {
     const { area, world, snapshot, selected, mark } = props;
     const canvas = useRef<HTMLCanvasElement>(null);
     const size = Math.min(160, area.span);
@@ -74,23 +121,7 @@ export function MapSurface(props: Props) {
                 aria-label="World map"
                 tabIndex={0}
                 onKeyDown={(e) => move(e, props)}
-                onClick={(e) => {
-                    const box = e.currentTarget.getBoundingClientRect();
-                    const point = pointOnMap(area, {
-                        u: (e.clientX - box.left) / box.width,
-                        v: (e.clientY - box.top) / box.height
-                    });
-                    let radius = area.span * 14 / box.width;
-                    let target: Waypoint = { ...point, name: 'Map pin' };
-                    for (const place of places) {
-                        const d = Math.hypot(point.x - place.x, point.z - place.z);
-                        if (d <= radius) {
-                            target = place;
-                            radius = d;
-                        }
-                    }
-                    mark(target);
-                }}
+                onClick={(event) => mark(pinAt(event, props))}
             />
             {places.map((place, i) => (
                 <i className={place.pin ? 'saved-pin' : undefined} aria-hidden="true" key={i} style={position(place)} />

@@ -31,6 +31,7 @@ import { GroupPresenceRepository } from './presence/group-presence-repository.ts
 import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
 import { readRoomEventLifetime } from '../../room-events/read-room-event-lifetime.ts';
 import { RoomEventRepository } from '../../room-events/room-event-repository.ts';
+import { TournamentResultRepository } from '../../tournaments/tournament-result-repository.ts';
 import { computeEmptyGroupLifetime, readArrivalRetention } from '../retention/compute-empty-group-lifetime.ts';
 
 export function createTransactionBoundGroupStateRepository(
@@ -118,6 +119,12 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
         }
         const { dueAt } = await readRoomEventLifetime(this, event);
         return now < dueAt ? Math.min(limit, dueAt) : null;
+    }
+
+    /** Both competitors of the tournament match being played in the room, or null when it holds none. */
+    async readPlayingCompetitors(ref: GroupRef): Promise<readonly string[] | null> {
+        const match = await new TournamentResultRepository(this.repository).readRoom(ref);
+        return match?.attempt?.status === 'playing' ? match.binding.principalIds : null;
     }
 
     async readLifecyclePolicy(ref: GroupRef): Promise<GroupLifecyclePolicyRead> {

@@ -243,14 +243,27 @@ describe('resolveRtcRoomRoutingEdges over a history of several replaced layouts'
         );
     });
 
-    it('forwards over the most recent replaced layout only', () => {
-        for (const nowMs of [replacedAtEpochMs, replacedAtEpochMs + forwardingHalfMs - 1]) {
-            expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs })).previous).toEqual({
-                neighborPeerIds: ['old-parent', 'both'],
-                nextHopsBySessionId: replaced.nextHopsBySessionId
-            });
-        }
+    it('forwards over every replaced layout for the first half of its own window, as one layout', () => {
+        const readPrevious = (nowMs: number) => resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs })).previous;
+        const newestAlone = { neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId };
+
+        const both = readPrevious(oldestReplacedAtEpochMs + forwardingHalfMs - 1);
+        expect(both?.neighborPeerIds).toEqual(['old-parent', 'both', 'oldest-parent']);
+        expect(both?.nextHopsBySessionId).toMatchObject({ 'oldest-parent': ['self'], 'old-parent': replaced.nextHopsBySessionId!['old-parent'] });
+        expect(readPrevious(oldestReplacedAtEpochMs + forwardingHalfMs)).toEqual(newestAlone);
+        expect(readPrevious(replacedAtEpochMs + forwardingHalfMs - 1)).toEqual(newestAlone);
         expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs: replacedAtEpochMs + forwardingHalfMs })).previous).toBeNull();
+    });
+
+    it('forwards over an older layout that a page needs, though its window and the newer one\'s are over', () => {
+        const nowMs = replacedAtEpochMs + overlapMs;
+        const needed = layoutChanges({ transitions: [transition(), oldestTransition({ neededUntilEpochMs: nowMs + 1 })] });
+
+        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: needed, nowMs }))).toMatchObject({
+            previous: { neighborPeerIds: ['oldest-parent', 'both'], nextHopsBySessionId: oldest.nextHopsBySessionId },
+            admittedEdgePeerIds: ['new-parent', 'stranger', 'both', 'oldest-parent']
+        });
+        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: needed, nowMs: nowMs + 1 })).previous).toBeNull();
     });
 
     it('an entry outside the chain that ends at the accepted layout, and every entry older than it, is not in force', () => {

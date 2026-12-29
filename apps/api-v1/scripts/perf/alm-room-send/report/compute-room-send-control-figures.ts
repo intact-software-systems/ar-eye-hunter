@@ -41,7 +41,8 @@ const NO_NACKS_BY_REASON: RoomSendControlFigures['nacksByReason'] = {
     'no-publish-grant': 0,
     'not-subscribed': 0,
     'before-entry': 0,
-    'identity-conflict': 0
+    'identity-conflict': 0,
+    'none-kept': 0
 };
 
 const NO_REPAIRS_BY_REASON: RoomSendControlFigures['repairsByReason'] = {

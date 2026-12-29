@@ -33,6 +33,7 @@ import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-ackn
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from './control/to-al-control-hand-over-acceptance.ts';
 import { toALInboundRuntimeAdmissionFromControl } from './control/to-al-inbound-runtime-admission-from-control.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
@@ -207,6 +208,11 @@ export namespace ALInboundMessageRuntime {
         readonly forwardMessage?: (input: ForwardMessageInputDto) => Promise<void | 'completed' | 'retry'>;
         /** Absence means a retried copy of an admitted message is never forwarded again. */
         readonly forwardRetriedCopy?: (copy: RetriedCopy) => Promise<void | 'completed' | 'retry'>;
+        /**
+         * Whom the lane passed the message on to over a layout it has replaced since, while it waited for the named one
+         * (D1439); `undefined` for any other message. Absence means the lane waits for no layout.
+         */
+        readonly readHeldRouteServedPeerIds?: (msg: ALMessage) => readonly string[] | undefined;
         /** Absence means the configured transport can forward every message. */
         readonly canForwardMessage?: (msg: ALMessage) => boolean;
         /** Absence means no relay here ever loses its recorded parent, so only the origin re-parents a row. */
@@ -266,6 +272,11 @@ export namespace ALInboundMessageRuntime {
          * work batch returns. Absence means nothing follows a replay's admission.
          */
         readonly onReplayAdmitted?: (admitted: ReplayedAdmission) => Promise<void>;
+        /**
+         * Hears what ingress decided about each data message, once decided. Absence means nothing follows it: a server,
+         * which keeps no receiver's losses.
+         */
+        readonly onDataAdmission?: (msg: ALMessage, admission: Admission) => void;
         /** How this composition authenticates the ACKs and NACKs its counted recipient sends about itself. */
         readonly receiptProofs: ALInboundReceiptProofs;
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
@@ -432,6 +443,9 @@ export class ALInboundMessageRuntime {
             fromPeerId: toALInboundSourcePeerId(source, msg),
             admitted
         });
+        if (admitted.right !== undefined && !isALControlTypeId(msg.payload.typeId)) {
+            this.dependencies.onDataAdmission?.(msg, admitted.right);
+        }
     }
 
     private async admitDecodedMessage(
@@ -520,10 +534,8 @@ export class ALInboundMessageRuntime {
             Readonly<{ kind: 'pending-control' | 'storage-unavailable'; }>
         >
     ): Promise<ALInboundMessageRuntime.UnpersistedControl | undefined> {
-        const acceptance: ALControlAcceptance = admitted.kind === 'committed'
-            ? admitted.acceptance
-            : { handled: false, completedPendingAcks: [] };
-        const handedOver = this.disposed || isALControlIdentityConflict(admitted)
+        const acceptance = toALControlHandOverAcceptance(admitted);
+        const handedOver = this.disposed || acceptance === undefined
             ? undefined
             : await this.dependencies.onControlMessage?.(msg, acceptance) || undefined;
         await sendALInboundIdentityConflictNack(

@@ -63,7 +63,7 @@ export const RALLAR_BLACK_BOX_RECIPE_FIXTURES: readonly RallarBlackBoxRecipeFixt
                     kind: 'ws.open',
                     commandId: 'ws-open-control',
                     connection: 'control',
-                    url: 'wss://control.example.invalid/runs/local-workbench',
+                    url: '{config.wsBaseUrl}/runs/local-workbench',
                     timeoutMs: 2_000
                 },
                 {

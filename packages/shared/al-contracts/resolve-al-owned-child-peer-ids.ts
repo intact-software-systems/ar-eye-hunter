@@ -112,22 +112,24 @@ function toALOverlapAdjacency(
     if (accepted === undefined || replaced === undefined) {
         return undefined;
     }
-    const sessionIds = new Set([
-        ...Object.keys(accepted.nextHopsBySessionId),
-        ...Object.keys(replaced.nextHopsBySessionId)
-    ]);
-    const nextHopsBySessionId = Object.fromEntries(
+    return {
+        selfPeerId: accepted.selfPeerId,
+        nextHopsBySessionId: mergeALNextHops(accepted.nextHopsBySessionId, replaced.nextHopsBySessionId)
+    };
+}
+
+/** Every edge of either layout. */
+export function mergeALNextHops(
+    left: Readonly<Record<string, readonly string[]>>,
+    right: Readonly<Record<string, readonly string[]>>
+): Readonly<Record<string, readonly string[]>> {
+    const sessionIds = new Set([...Object.keys(left), ...Object.keys(right)]);
+    return Object.fromEntries(
         [...sessionIds].map((sessionId) => [
             sessionId,
-            [
-                ...new Set([
-                    ...accepted.nextHopsBySessionId[sessionId] ?? [],
-                    ...replaced.nextHopsBySessionId[sessionId] ?? []
-                ])
-            ]
+            [...new Set([...left[sessionId] ?? [], ...right[sessionId] ?? []])]
         ])
     );
-    return { selfPeerId: accepted.selfPeerId, nextHopsBySessionId };
 }
 
 /**

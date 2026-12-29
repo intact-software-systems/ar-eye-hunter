@@ -1,8 +1,16 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
+import { usePrivateDraft } from '../local/private-turn.ts';
 import type { BoardProps } from '../table-match.ts';
 import type { Action, View } from './battleship.ts';
-import { canPlace, coordinate, createFleet, shipCells, ships, waters } from './fleet.ts';
+import {
+    canPlace,
+    coordinate,
+    createFleet,
+    shipCells,
+    ships,
+    waters
+} from './fleet.ts';
 import './battleship.css';
 
 function shotMarks(shots: View['shots']) {
@@ -10,7 +18,7 @@ function shotMarks(shots: View['shots']) {
 }
 
 export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProps<View, Action, number>) {
-    const [home, setHome] = useState(false);
+    const [{ home = false }, save] = usePrivateDraft();
     const { settingUp, fleet, shots, incoming } = position;
     if (settingUp && !fleet.length && !ended) {
         return <Deployment disabled={disabled} deploy={onTurn} />;
@@ -24,8 +32,8 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
                 ? <p>{ended ? 'Match over' : 'Fleet deployed · Waiting for the other fleet'}</p>
                 : (
                     <div className="naval-switch">
-                        <button aria-pressed={!home} onClick={() => setHome(false)}>Target waters</button>
-                        <button aria-pressed={home} onClick={() => setHome(true)}>Your fleet</button>
+                        <button aria-pressed={!home} onClick={() => save({ home: false })}>Target waters</button>
+                        <button aria-pressed={home} onClick={() => save({ home: true })}>Your fleet</button>
                     </div>
                 )}
             {own
@@ -102,19 +110,28 @@ interface DeploymentProps {
 }
 
 function Deployment({ disabled, deploy }: DeploymentProps) {
-    const [fleet, setFleet] = useState(() => createFleet(Math.random));
-    const [ship, setShip] = useState(0);
-    const [vertical, setVertical] = useState(fleet[0] >= 100);
+    const [draft, save] = usePrivateDraft();
+    const [initial] = useState(() => {
+        if (draft.deployment) {
+            return draft.deployment;
+        }
+        const fleet = createFleet(Math.random);
+        return { fleet, ship: 0, vertical: fleet[0] >= 100 };
+    });
+    const deployment = draft.deployment ?? initial;
+    const { fleet, ship, vertical } = deployment;
+    useLayoutEffect(() => {
+        if (!draft.deployment) {
+            save({ deployment: initial });
+        }
+    }, [draft.deployment, save, initial]);
     const [error, setError] = useState('');
-    function select(index: number, next = fleet) {
-        setShip(index);
-        setFleet(next);
-        setVertical(next[index] >= 100);
+    function edit(next: typeof deployment) {
+        save({ deployment: next });
         setError('');
     }
-    function rotate() {
-        setVertical(!vertical);
-        setError('');
+    function select(index: number, next = fleet) {
+        edit({ ship: index, fleet: next, vertical: next[index] >= 100 });
     }
     function place(cell: number) {
         const bow = vertical ? cell + 100 : cell;
@@ -122,9 +139,27 @@ function Deployment({ disabled, deploy }: DeploymentProps) {
             setError('Choose clear water with room for ' + ships[ship].length + ' squares.');
             return;
         }
-        setFleet(fleet.with(ship, bow));
-        setError('');
+        edit({ ...deployment, fleet: fleet.with(ship, bow) });
     }
+    return (
+        <FleetEditor
+            {...{ disabled, deploy, fleet, ship, vertical, error, select, place }}
+            rotate={() => edit({ ...deployment, vertical: !vertical })}
+        />
+    );
+}
+
+interface FleetEditorProps extends DeploymentProps {
+    readonly fleet: readonly number[];
+    readonly ship: number;
+    readonly vertical: boolean;
+    readonly error: string;
+    select(index: number, next?: readonly number[]): void;
+    place(cell: number): void;
+    rotate(): void;
+}
+
+function FleetEditor({ disabled, deploy, fleet, ship, vertical, error, select, place, rotate }: FleetEditorProps) {
     return (
         <div className="naval">
             <div className="naval-tools">
