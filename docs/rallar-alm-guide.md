@@ -367,7 +367,7 @@ receipt, its retries and its order. A button press in a game needs none of that.
 ```ts
 const jumps = rallar.messages.room<Jump>({
     roomRef,
-    topicId: 'game.jump',
+    topicId: 'app.game.jump',
     typeId: 'game.jump.v1',
     purpose: 'command',
     access: 'members'
@@ -377,13 +377,22 @@ await jumps.send({ height: 2 }, { reliability: 'fast', ttlMs: 1_000 });
 
 The page writes it to its open WebSocket at once, and the server passes it straight on to the members of the room it
 is for. No outbox and no server's inbox keeps it, nobody tries it again, and it may be lost. In local runs with a room
-of 30 the server took 2 to 7 ms to pass one on, against 35 to 63 ms for a stored one
-([D1425](decisions/alm/d1425.md#d1425)).
+of 30 the server took 1 to 8 ms to pass one on in the median, against 35 to 65 ms for a stored one
+([D1426](decisions/alm/d1426.md#d1426)). `best-effort` is no such level: it asks for no receipt, but its message still
+passes the page's outbox and the server's inbox, where a fast one passes neither. Between two pages in Chromium that was 29
+to 36 ms against 4 to 5 ms.
 
 - **The server must allow the topic.** The operator lists it with `allowsFast: true` in `roomScopedWsTopics`, or a Rallar
   Server application declares it so in `ws.defineTopic`. It must be a `members` topic of a room with the fanout `live-only`
   ([Topic Policy](./rallar-api-reference.md#topic-policy)). On any other topic the handle ends `rejected`, `unsupported`,
-  before anything is sent.
+  before anything is sent. For the example the operator sets this; a topic id there starts with `app.` or `room.`:
+
+  ```text
+  RALLAR_ROOM_SCOPED_WS_TOPICS_JSON=[{"topicId":"app.game.jump","fanout":"live-only","allowsFast":true}]
+  ```
+
+- **The recipient checks the payload.** The server runs no `validate` on such a message, so read it as input that may be
+  wrong.
 - **Use it for** what is worth nothing a second later and does no harm when it is missing: a button press, an emote, a
   "is typing" sign. Give it a short `ttlMs`.
 - **Do not use it for** a message that must arrive, a score, a chat line, a claim, or anything the recipient cannot
@@ -394,14 +403,16 @@ of 30 the server took 2 to 7 ms to pass one on, against 35 to 63 ms for a stored
   replacement is refused, never sent with less than it asked for. It goes over WS under `ws`, `rtc-with-ws-fallback` and
   `ws-then-rtc`, and is refused under `rtc`.
 - **The handle says that the page sent it,** not that it arrived: `transport-accepted`. With the socket closed it
-  is `failed` with `no-route`, and with a socket that is behind it is `rejected`, `congested`. Nothing tells the sender of a loss
-  after that.
+  is `failed` with `no-route`, and with a socket that is behind it is `rejected`, `congested`. Nothing tells the sender what
+  happens after that: not a loss, and not a refusal by the room or by the rate limit either, where the sender of a stored
+  message is told of a refusal.
 - **Who can send and get it** is up to 1 second old: somebody just removed from the room still can, and a member who just
   joined can miss a message to the whole room.
 
 The recipient listens with `onWs` as for any message. Its page gives the message to the listeners as it arrives, stores
 nothing and shows a repeated copy once. A listener that is added later does not get it, and a listener that takes long
-does not hold up the next message, so a new one can start while an older one still runs. All limits: [Carriers](./rallar-alm-limits.md#carriers).
+does not hold up the next message, so a new one can start while an older one still runs. A page loaded from a version before
+this level never gets a fast message, until it is loaded again. All limits: [Carriers](./rallar-alm-limits.md#carriers).
 
 ## Ordering
 

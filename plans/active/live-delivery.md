@@ -15,7 +15,8 @@ counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed
 processes are built, and they carry the first traffic: every RTC signal goes straight from its arrival to its
 recipient's socket, here or over the links, and through no inbox. Each API process reads its room from the
 database once a second at most while its signals are between members ("Step 1, as it is built"). The notices that a session has moved go
-over them as well (D1420). Nothing else of the design runs.
+over them as well (D1420). A message an application sends as fast takes the same way in rooms of any size
+("Step 4, as it is built"). Nothing else of the design runs.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
@@ -57,16 +58,17 @@ current members of it ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)).
 for that and remembers it for one second ([D1278](../../docs/decisions/alm/d1278.md#d1278)); the signals that
 arrive meanwhile share the read ([D1279](../../docs/decisions/alm/d1279.md#d1279)). The recipient's page hands it
 to its connection in the socket's turn since step 3 ([D1424](../../docs/decisions/alm/d1424.md#d1424)).
-Everything else live still takes the old path: an application's event goes through the shared inbox, a worker and a PostgreSQL notice.
+A message an application sends as fast takes the same way since step 4 ([D1426](../../docs/decisions/alm/d1426.md#d1426)).
+Everything else live still takes the old path: any other application message goes through the shared inbox, a worker and a PostgreSQL notice.
 
 ```text
-RTC signal, since steps 1, 2 and 3
+RTC signal, since steps 1, 2 and 3; an application's message sent as fast, to one member or the room, since step 4
 Browser's socket in the calling turn → WS ingress → room of the last second, else one read → route decision in memory
-  here      → socket
-  elsewhere → every replica link → route decision in memory → socket
+  here      → socket of each recipient
+  elsewhere → every replica link → route decision in memory → socket of each recipient
 Recipient's socket → its callback in the same turn
 
-Other live unicast, today
+Other live messages, today; a unicast as the example
 Browser outbox → WS ingress → shared inbox → worker → router
   local  → socket
   remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
@@ -191,7 +193,7 @@ promise chain that serializes future events. RTC signals are the exception named
 one sender to one recipient take turns, so that the wait for the room read does not reorder them (D1273).
 It does not extend to application events. A "fast" message (D1425) waits for no other: it shares the remembered room read,
 waits for it less than a second, and those that wait for one read leave together in the order they arrived
-([D1426](../../docs/decisions/alm/d1426.md#d1426)).One more exception, for RTC signals alone: a signal that met a closed socket waits in the page's memory, at most 64 for a
+([D1426](../../docs/decisions/alm/d1426.md#d1426)). One more exception, for RTC signals alone: a signal that met a closed socket waits in the page's memory, at most 64 for a
 connection, and is sent once when the socket opens (D1427). Network I/O still runs through the runtime and OS.
 Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
 actual acceptance semantics. A buffered write already accepted by the runtime must never be
@@ -294,12 +296,13 @@ variables in the current release.
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
 | `RALLAR_LIVE_TRANSPORT=bun-ws` or absent   | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL.              |
-| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. Never for RTC signals; open for other live traffic (below).         |
+| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. Never for RTC signals and fast messages (below).                    |
 
 RTC signals use the direct links only, ruled by the maintainer on 2026-12-25: "Direct links only"
 ([D1271](../../docs/decisions/alm/d1271.md#d1271)). Neither setting exists, and none will choose a
-transport for signals. Whether application events get the PostgreSQL choice is asked at the step that moves
-them (step 4 of "Traffic: one sequence for slices 2 and 3").
+transport for signals. Whether application events get the PostgreSQL choice, which D1271 left
+open for step 4, is answered by [D1425](../../docs/decisions/alm/d1425.md#d1425): the app picks. The stored levels go by
+PostgreSQL, and a message sent as fast goes over the links only.
 
 Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
 inconsistent peer capabilities. Expose the effective choice without secrets. All participants
@@ -1000,8 +1003,8 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
 - **Going back.** The API: run "Deploy Hetzner Controller" with the commit before. The next push to `main`
   that is selected rolls it forward again, so revert the change on `main` as well. The games: set
   `GAMES_SERVER_AUTOMATIC_UPDATE` to `off`, then run "Deploy Hetzner Games" with the commit before. Both
-  stop all and start all, which protocol versions 2 and 3 need in both directions, as they make no link
-  with each other. The settings may stay; the build before takes them too. There is no schema or
+  stop all and start all, which two protocol versions need in both directions, as they make no link
+  with each other: while a process of each runs, signals and fast messages between them are lost both ways. The settings may stay; the build before takes them too. There is no schema or
   stored-data change.
 
 ### Link certificates and the check before the stop
@@ -1251,7 +1254,7 @@ These steps carried no traffic; step 1 of the one sequence below puts the RTC si
   `GET /api/admin/operations/realtime` shows the links and the refused connections under
   `replicaLinks`.
 - **Handshake, protocol version 2, which step 1 of the one sequence raised to 3
-  ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268), D1272).** The
+  and step 4 to 4 ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268), D1272, D1426).** The
   end whose stream id sorts first dials. Its hello names both ends and the protocol version. The
   accepting end answers a known peer with a nonce. The dialing end sends its certificate and a
   signature, by the certificate's key, over the protocol version, both stream ids and the nonce.
@@ -1824,7 +1827,8 @@ Left of step 4: the other unicasts of row 4 in the table above. Those are stored
 the others by a PostgreSQL notice, with the stored copy for large ones.
 
 A step back: a message sent as fast meets no outbox in the sender's page, no inbox, outbox or database write on the server, and no inbox in the recipient's page, in rooms of any size, and what
-ties it to the database is one room read a second. Every other application message keeps the stored path, which is what gives it
+ties it to the database is one room read a second, which it shares with the signals of the room. Signals are read first; a read
+nobody waits for is skipped. Every other application message keeps the stored path, which is what gives it
 its receipts, its retries and its order.
 
 ### Still open
@@ -1889,8 +1893,8 @@ order on the same hosts. Repeat without detailed traces to estimate their overhe
 
 **Mandatory.** Require correct fencing and authorization, bounded work and memory, no delayed
 retry or worker scheduling on immediate delivery, zero per-message ownership reads and zero
-database operations for live traffic over the links, but the room read of RTC signals: one a second at most for
-each room and API process while its signals are between members (D1279). A signal waits for that read in the process and
+database operations for live traffic over the links, but the room read of RTC signals and fast messages: one a second
+at most for each room and API process while they are between members (D1279, D1426). A message waits for that read in the process and
 in no queue engine.
 In healthy qualification require all expected participants, reciprocal connected topology,
 verified directed receipts at both checkpoints, zero expired unclaimed immediate messages and
@@ -1914,8 +1918,8 @@ For 75 agents require 75 connected under the healthy qualification workload.
 
 **Cutover.** Compare separate Git revisions. Replace each superseded path directly once
 proven. Delete dead code, configuration, tests and documentation. Keep independent durable
-contracts. RTC signals have one replica transport, the links (D1271); application events may get PostgreSQL
-notifications as a second one if the maintainer says so at their step. No migration, compatibility shim,
+contracts. RTC signals have one replica transport, the links (D1271); so has an application message sent as
+fast, while the stored levels keep PostgreSQL (D1425). No migration, compatibility shim,
 temporary switch or parallel live implementation. Verify peer compatibility before activation: a
 rollout may restart the API processes one after another (D1261), and a link refuses a peer that
 states another protocol version.

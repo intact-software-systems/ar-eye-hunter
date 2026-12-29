@@ -4731,7 +4731,7 @@ Read routes:
   `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
   many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
   `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
-  a second for a read of its room, or a recipient here when the deadline passed on a link. `link-full` starts at 4 MiB. There is no
+  a second for a read of its room, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
   `pair-full` for them, and no line behind another message: `waiting` is for a read of the room alone.
   `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
   `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
@@ -4943,7 +4943,13 @@ The server application exposes:
   `serverProducerIds` lists, refuses every session publisher with
   `topic-not-granted`, and reaches the live sessions of the room's active
   members, each only on the connection generation its room presence records
-  while that generation is still an active client connection. Defining
+  while that generation is still an active client connection. `allowsFast: true` lets
+  a page send with `reliability: 'fast'` on the topic ([Sending fast](./rallar-alm-guide.md#sending-fast)): the server writes such a message to its
+  recipients first and keeps it nowhere. Declaring it throws on a topic that is not a
+  `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
+  another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
+  declared first. A `ws.on` listener hears a fast message after that write, outside
+  AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
   one `topicId` with two participations, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
   that is not a finite number of bytes at or above 0, throws. Declare
