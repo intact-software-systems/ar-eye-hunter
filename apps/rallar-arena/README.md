@@ -72,3 +72,13 @@ Arena filters the first page of up to 24 published candidates by eligible
 aliases. It receives no roster, join link or game details. Changing the roster
 or leader clears the offer and its aliases. Publishing again starts with
 everyone anonymous. Game invitations and tournament publication are separate.
+
+With Cards, Party and Game Night present in the same checkout, run
+`RALLAR_ARENA_PRIVATE_GAMES=1 RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
+with ports 5381, 18381, 5282 and 18282 also free. This starts the Game Night
+test server with the Cards endgame deal and the local Trivia server.
+The same party members use private invitations in separate game tabs.
+An independent Arena account checks discovery and retries saved game
+addresses without a seat. Invited players finish both games while an
+invited screen observes. Keep traces, videos and screenshots disabled
+because invitations grant access.

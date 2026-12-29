@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+
 import eye from '../ar-eye-hunter-v1/playwright.config.ts';
 import relic from '../relic-hunters-v1/playwright.full-stack.config.ts';
 
@@ -16,8 +17,11 @@ const servers = live && Array.isArray(relic.webServer)
     : [];
 const baseURL = 'http://127.0.0.1:5384';
 const dual = live && process.env.RALLAR_ARENA_FULL_STACK === '1';
+const privateGames = offers && !dual && process.env.RALLAR_ARENA_PRIVATE_GAMES === '1';
+const privateApi = { env: { RALLAR_TEST_PARTY_OFFERS: 'false' }, stderr: 'ignore' as const };
 const eyeApi = dual && Array.isArray(eye.webServer) ? eye.webServer[0] : undefined;
 
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 export default defineConfig({
     testDir: './browser',
     use: {
@@ -35,6 +39,34 @@ export default defineConfig({
     },
     webServer: [
         ...servers,
+        ...(privateGames
+            ? [
+                {
+                    ...privateApi,
+                    cwd: '../rallar-game-night/mixed',
+                    command: 'bun run --no-env-file mixed-api.ts',
+                    url: 'http://127.0.0.1:18381/api/config',
+                    timeout: 120000
+                },
+                {
+                    cwd: '../rallar-cards',
+                    command: 'vite build && vite preview --host 127.0.0.1 --port 5381 --strictPort',
+                    url: 'http://127.0.0.1:5381'
+                },
+                {
+                    cwd: '../rallar-party',
+                    ...privateApi,
+                    command: 'npm run dev:api',
+                    url: 'http://127.0.0.1:18282/api/config',
+                    timeout: 90000
+                },
+                {
+                    cwd: '../rallar-party',
+                    command: 'vite build && vite preview --host 127.0.0.1 --port 5282 --strictPort',
+                    url: 'http://127.0.0.1:5282'
+                }
+            ]
+            : []),
         ...(eyeApi ? [{ ...eyeApi, cwd: '../ar-eye-hunter-v1', env: { ...eyeApi.env, CORS_ORIGINS: baseURL } }] : []),
         {
             command: 'npm run build && vite preview --host 127.0.0.1 --port 5384 --strictPort',
