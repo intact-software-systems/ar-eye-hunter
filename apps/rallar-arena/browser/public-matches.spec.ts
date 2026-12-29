@@ -8,16 +8,9 @@ import {
 
 import { holdNextRead } from './pending-read.ts';
 import { invitePlayers, readCardsFixtures } from './private-games.ts';
-import { register } from './register.ts';
+import { register, signIn } from './register.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', actionTimeout: 45000 });
-
-async function signIn(area: Locator | Page, credentials: Awaited<ReturnType<typeof register>>) {
-    await area.getByLabel('Username', { exact: true }).fill(credentials.username);
-    await area.getByLabel('Password', { exact: true }).fill(credentials.password);
-    await area.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(area.getByRole('button', { name: 'Sign out' })).toBeVisible();
-}
 
 const origins = { Hearts: 'http://127.0.0.1:5381', Trivia: 'http://127.0.0.1:5282' };
 
@@ -101,6 +94,17 @@ for (const game of ['Hearts', 'Trivia'] as const) {
             await exhibition.click();
             const dialog = page.getByRole('dialog', { name: 'Arena TV' });
             const tv = await open(dialog.getByRole('link'), 'View exhibition');
+            await expect(dialog.getByText(/replay/i)).toHaveCount(0);
+            await expect(list.getByText(/replay/i)).toHaveCount(0);
+            const playback = Promise.withResolvers<number>();
+            await tv.viewer.route('**/publications/*/exhibition', async (route) => {
+                const url = new URL(route.request().url());
+                url.pathname = url.pathname.replace(/exhibition$/, 'replay');
+                const response = await route.fetch({ url: url.href, maxRedirects: 0 });
+                playback.resolve(response.status());
+                await route.continue();
+            }, { times: 1 });
+            expect(await playback.promise).toBe(404);
             await page.keyboard.press('Escape');
             await expect(exhibition).toBeFocused();
             const update = host.getByText('Update publication', { exact: true });

@@ -1,19 +1,11 @@
 import {
     expect,
-    test,
-    type Locator
+    test
 } from '@playwright/test';
 
-import { register } from './register.ts';
+import { register, signIn } from './register.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
-
-async function signIn(area: Locator, account: Awaited<ReturnType<typeof register>>) {
-    await area.getByLabel('Username').fill(account.username);
-    await area.getByLabel('Password').fill(account.password);
-    await area.getByRole('button', { name: 'Sign in' }).click();
-    await expect(area.getByRole('button', { name: 'Sign out' })).toBeVisible();
-}
 
 test('each active account and the guest keep their own browser favorites', async ({ page, request }) => {
     test.setTimeout(90000);

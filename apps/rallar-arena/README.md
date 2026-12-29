@@ -153,3 +153,19 @@ Close it when finished. Moving between links does not close other tabs.
 
 The public matches browser suite checks keyboard rotation, revocation,
 the Hearts trick and scores, and Trivia reconnects before and after reveal.
+
+## Replay eligibility
+
+Arena has no replay source yet. Table's private game records and results
+do not grant playback. Relic Hunters and AR Eye Hunter publish tournament
+decisions, which lack the game history needed to reconstruct play. The
+[publication contract](../../packages/shared/api/game-publication.ts)
+for Hearts and Trivia grants live Watch and exhibition access separately.
+Neither grants replay rights. Arena stores no viewer recordings.
+
+The public matches test requests playback with a working exhibition session
+for each game. Both must return 404 and show no replay action. Keep this
+boundary until a game can supply redacted history, reproduce the accepted
+outcome and check separate replay consent on every read. Missing history
+or withdrawal must remove discovery and invalidate saved links. A recording
+feature would first need approved retention, deletion and revocation rules.
