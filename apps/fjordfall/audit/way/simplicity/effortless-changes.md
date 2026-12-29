@@ -54,3 +54,36 @@ On phone and tablet, two players left the machine editor via Back to draft. They
 A phone player selected the intended pine after Air and flew away. The home remained four metres above the tree. The [height cue](../../../../../docs/decisions/fjordfall/fj197.md) explains how to perch before confirmation. The browser check first found the four metres in the Height field without the message. On replay, the distance remained visible through Fly, lowering to zero cleared the warning and the saved flyer kept its perch. The existing Move case also passed. Compact views included 320 × 568 and 568 × 320.
 
 Both the product reviewer and the separate code reviewer cleared the two changes. The combined build is index-DYuzA8xx.js.
+
+The Collector chose Watch on unstriped Pebble #2 on phone. Striped #1 filled the view. Two isolated replays verified that Become fish continued with #2 and Edit fish selected #2's ID and artwork. The camera hid the subject. [Choose a clear shore angle](../../../../../docs/decisions/fjordfall/fj198.md) looks from the opposite side once on arrival when it is clear. The fixed frame had 411 red stripe pixels over the chosen fish before the change and zero after it. The product review could distinguish the fish even though their silhouettes still touched. Both sides blocked or insufficient water on the far side still use the original angle. All three portrait selection checks and 41 swimming and shore tests passed. The combined build with this change is index-TBmwqEhQ.js.
+
+## Independent results
+
+The [100 individual attempts](effortless-attempts.md) include every first run. Each explorer worked from screenshots and received only the task and starting scene. All runs used index-Crpx2lps.js. Later changes, known routes and retries earn no points. First choice and save are separate prediction checks. Silent players did not answer prediction questions.
+
+| Exercise | Layout | Complete | Missed tasks | First choice | Save |
+| --- | --- | --- | --- | --- | --- |
+| Simplicity | Desktop | 10/10 | — | 9/10 | 10/10 |
+| Simplicity | Phone | 9/10 | 9 | 6/10 | 10/10 |
+| Simplicity | Landscape | 10/10 | — | 8/10 | 10/10 |
+| Simplicity | Tablet | 9/10 | 9 | 9/10 | 10/10 |
+| Anything, Anywhere | Desktop | 8/10 | 1, 6 | 10/10 | 10/10 |
+| Anything, Anywhere | Phone | 8/10 | 1, 2 | 9/10 | 9/10 |
+| Anything, Anywhere | Landscape | 9/10 | 1 | 6/10 | 10/10 |
+| Anything, Anywhere | Tablet | 9/10 | 6 | 7/10 | 10/10 |
+| No Instructions | Phone | 7/10 | 4, 5, 8 | — | — |
+| No Instructions | Tablet | 8/10 | 4, 8 | — | — |
+
+## What the scores mean
+
+**Keep the freeze.** Simplicity reached the completion threshold on each layout, including every required task. First-choice predictions fell below nine on phone and landscape. Anything, Anywhere fell below nine on desktop and phone. The required hand-drawn fish near the rock missed on every layout except tablet. The required original shapes, Pebble edits and five-creation runs passed everywhere. These are single attempts per goal and layout. Small differences cannot rank devices.
+
+- **Changing the right creation.** All eight Pebble edits changed the unstriped resident in place, kept the neighbour and private drawing, and accepted the first air position at height 4. That removes the four observed Air corrections in the earlier round. Switch to Fly and Move here remain separate decisions. The former accepts a change of movement and the latter saves a home. Added parts still surprised explorers.
+- **What will this button do?** On both phone orientations, Choose spot was expected to open a map and Powers was expected to begin steering. The first opens a 3D view. The second starts an edit where Drive can be added. These players finished, but their first decisions were guesses. A future copy test could try “Place in 3D” and “Edit powers” at those two entry points. Check available space and existing steering first.
+- **A visit or a home?** The desktop fish visited the rock and intentionally left its home 18.87 m away. The prompt asks to swim nearby while the scoring rule also requires a nearby home. Preserve Keep here as a deliberate choice. On phone no legal position at the chosen size and orientation came closer than 10.07 m. Quietly shrinking the fish or rounding into the target would hide the constraint. The landscape player modified a starter. The hand-drawing requirement still applies.
+- **Reversing a change.** All four explicit bank walks returned to the original swimmer's home and settings. The second prompt omitted the bank. Two explorers chose the private test and undid the change. Their save predictions were right and neither took a live walk. Preserve the private test. The prompt difference matters when judging what the players wanted.
+- **Undo and return.** Undo restored the original houses. All four explorers were still surprised to return to Build. The old placement confirmation would describe a move that had just been reversed. The new notice names the reversal and destination. Check whether people see it before adding another instruction.
+- **Knowing which fish.** Both silent returning artists changed the striped fish and steered it. Their prompt gave no stripe clue and both synthetic fish were made minutes apart in one session. Scoring against the second fish makes both partials. This cannot establish how someone recognises yesterday's real artwork. By contrast, every player told which fish to choose selected correctly. The Collector's separate Watch failure was a camera problem.
+- **Waiting safely.** Both delayed writes held the next drawing back. On tablet a retry started paper after the save. On phone the explorer stopped before seeing completion. Each reopen showed one placement. Avoid accepting a second drawing while the first write is uncertain. In both exploration runs a player also created a return pin before discovering Return home. The old destination guidance remained after returning.
+
+The observer compared the stored records at finish and after an offline reopen across all 100 attempts. Differences were confined to Home views. That tests persistence of what was actually saved. It cannot establish that a player chose the result they intended.
