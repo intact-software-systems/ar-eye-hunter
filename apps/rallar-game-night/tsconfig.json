@@ -33,6 +33,8 @@
   },
   "include": [
     "src",
+    "server/display-worker.ts",
+    "../../scripts/game-worker/cloudflare-workers.d.ts",
     "browser",
     "*.config.ts"
   ]

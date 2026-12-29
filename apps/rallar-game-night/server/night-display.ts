@@ -84,3 +84,35 @@ async function readNightEvent(target: string, ticket: ApiJsonObject) {
         return event;
     }
 }
+
+interface DisplaySocket {
+    readonly readyState: number;
+    once(event: 'close' | 'error', handler: () => void): void;
+    once(event: 'message', handler: (frame: { toString(): string; }) => void): void;
+    send(message: string): void;
+    close(code?: number): void;
+    terminate(): void;
+}
+
+export function connectDisplay(ws: DisplaySocket, display: ScreenPairing) {
+    const timeout = setTimeout(() => ws.terminate(), 6000);
+    ws.once('close', () => clearTimeout(timeout));
+    ws.once('error', () => ws.terminate());
+    ws.once('message', (frame) => reply(ws, display, frame.toString()));
+}
+
+async function reply(ws: DisplaySocket, display: ScreenPairing, frame: string) {
+    try {
+        const response = await display.respond('display', JSON.parse(frame));
+        if (ws.readyState === 1) {
+            if (!response) {
+                return ws.close(1013);
+            }
+            ws.send(JSON.stringify(response));
+            ws.close();
+        }
+    }
+    catch {
+        ws.close(1011);
+    }
+}
