@@ -168,7 +168,7 @@ notified.
 
 This narrows repeats; it does not replace the at-least-once contract. The tab remembers the last
 4,096 messages it notified, per login session and in memory only
-(`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). A message it forgot, a copy in another tab, a copy after
+(`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). RTC signals the page took count among them ([D1424](decisions/alm/d1424.md#d1424)). A message it forgot, a copy in another tab, a copy after
 a reload and a copy after a login as another session run the listeners again. An app that wants a
 retry after its listener failed does it inside the listener.
 

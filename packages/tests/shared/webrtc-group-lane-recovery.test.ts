@@ -65,7 +65,7 @@ async function createConnectedGroup(): Promise<ConnectedGroup> {
             groupCache: new LatestRepository<string, GroupSnapshot>(),
             acceptedOverlayCache
         }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     fixtures.push({ connection, manager });
     manager.startReconcileWakes();

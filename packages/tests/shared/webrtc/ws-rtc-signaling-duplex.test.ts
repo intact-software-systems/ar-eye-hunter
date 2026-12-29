@@ -10,9 +10,7 @@ import {
 import { newALEventRoute, newALUnicastMessage } from '../../../shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '../../../shared/al-contracts/al-message-persistence-validation.ts';
 import {
-    createDefaultIndexedDbALInboundRuntimeStores,
     createDefaultIndexedDbALOutboundRuntimeStores,
-    createDefaultInMemoryALInboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores
 } from '../../../shared/alm/al-runtime-stores.ts';
 import { InMemoryQueueBox } from '../../../shared/queuebox/in-memory-queue-box.ts';
@@ -34,17 +32,9 @@ afterEach(() => {
     TestWebSocket.instances.length = 0;
 });
 
-it.each([
-    { backend: 'memory', duplex: false },
-    { backend: 'indexeddb', duplex: false },
-    { backend: 'memory', duplex: true },
-    { backend: 'indexeddb', duplex: true }
-])('delivers concurrent native ICE frames with $backend admission, duplex=$duplex', async ({ backend, duplex }) => {
+it.each(['memory', 'indexeddb'])('takes 12 ICE frames while it sends as many through its outbound store (%s)', async (backend) => {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const database = { dbName: `signaling-contention-${crypto.randomUUID()}`, namespace: 'browser-ws' };
-    const inboundStores = backend === 'indexeddb'
-        ? createDefaultIndexedDbALInboundRuntimeStores(database)
-        : createDefaultInMemoryALInboundRuntimeStores(database);
     const outboundStores = backend === 'indexeddb'
         ? createDefaultIndexedDbALOutboundRuntimeStores({
             ...database,
@@ -54,7 +44,7 @@ it.each([
             ...database,
             decodePrepared: decodeALOutboundTransportMessage
         });
-    await Promise.all([inboundStores.admissionStore.ready(), outboundStores.admissionStore.ready()]);
+    await outboundStores.admissionStore.ready();
     const client = new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort());
     const connecting = client.connect();
     await Promise.resolve();
@@ -68,7 +58,6 @@ it.each([
         outbox: new InMemoryQueueBox(),
         sessionId: 'self',
         serverPeerId: 'server',
-        inboundStores,
         outboundStores
     }).enableDefaultCallbacks();
     onTestFinished(() => service.close());
@@ -111,7 +100,7 @@ it.each([
                 }
             }
         ));
-    const sends = Array.from({ length: duplex ? 12 : 0 }, (_, index) =>
+    const sends = Array.from({ length: 12 }, (_, index) =>
         transport.send({
             channel: QRtcSignalingChannel.RtcSignal,
             type: QRtcSignalingMsgType.Signal,
@@ -130,10 +119,10 @@ it.each([
     await vi.waitFor(() => {
         expect(delivered).toHaveLength(12);
         const wire = socket.sent.map(decodePersistedALMessage).filter((message) => message.payload.typeId === 'rtc');
-        expect(wire).toHaveLength(duplex ? 12 : 0);
+        expect(wire).toHaveLength(12);
     });
     expect(new Set(delivered)).toEqual(new Set(incoming.map((message) => message.id.msgId)));
     expect(sent.every((result) => result.status === 'fulfilled')).toBe(true);
     const outcomes = received.map((result) => result.status === 'fulfilled' ? result.value.right?.kind : 'failed');
-    expect(outcomes.every((kind) => kind === 'admitted' || kind === 'pending-admission')).toBe(true);
+    expect(outcomes.every((kind) => kind === 'admitted')).toBe(true);
 });

@@ -20,7 +20,6 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
-import { setNextInboundAdmissionParked } from '../alm/inbound-runtime-test-fixture.ts';
 import { installNativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
@@ -32,7 +31,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('settles an answer delayed by admission conflict without applying it to a replacement offer', async () => {
+it('does not apply an answer that comes after its offer was replaced to the new offer', async () => {
     const nativeRuntime = installNativeRtcRuntime();
     vi.stubGlobal('WebSocket', TestWebSocket);
     const queueEngine = new InboxOutboxEngine();
@@ -77,20 +76,10 @@ it('settles an answer delayed by admission conflict without applying it to a rep
             timers: createDefaultTimers(),
             readServerExpiryEpochMs: () => Date.now(),
             firstConnectionGeneration: Date.now(),
-            writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         }
     );
-    const blockerStarted = Promise.withResolvers<void>();
-    const releaseBlocker = Promise.withResolvers<void>();
-    queueBoxClient.onInboxMessageDo('blocker', {
-        onMessage: async () => {
-            blockerStarted.resolve();
-            await releaseBlocker.promise;
-        }
-    });
     onTestFinished(async () => {
-        releaseBlocker.resolve();
         connectionService.removePeerIfPresent('sender');
         const cleanup = await Promise.allSettled([queueBoxClient.close(), queueEngine.stop()]);
         nativeRuntime.dispose();
@@ -111,39 +100,16 @@ it('settles an answer delayed by admission conflict without applying it to a rep
     connectionService.ensurePeerConnectionStarted('sender', true);
     const oldNative = nativeRuntime.createdConnections[0];
     await oldNative.onnegotiationneeded?.call(oldNative, new Event('negotiationneeded'));
-    socket.receive(JSON.stringify(newALUnicastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'sender',
-        route: newALEventRoute('blocker', 'receiver'),
-        toPeerId: 'receiver',
-        typeId: 'blocker',
-        resource: null
-    })));
-    await blockerStarted.promise;
-    // Every attempt's write of the answer is lost, so it is retained until the blocker releases its replay.
-    const restoreWrites = setNextInboundAdmissionParked(inboundStores.admissionStore);
-    socket.receive(toAnswerEnvelope('delayed-answer', 'old-answer', 'offer-1'));
-    await vi.waitFor(() =>
-        expect(diagnostics).toContainEqual(expect.objectContaining({
-            kind: 'admission-outcome',
-            msgId: 'delayed-answer',
-            outcome: 'pending',
-            reason: 'pending-admission'
-        }))
-    );
-    restoreWrites();
-    expect(oldNative.receivedDescriptions).toEqual([]);
     connectionService.removePeerIfPresent('sender', { resetAttemptBudget: false });
     connectionService.ensurePeerConnectionStarted('sender', true);
     const replacement = nativeRuntime.createdConnections[1];
     await replacement.onnegotiationneeded?.call(replacement, new Event('negotiationneeded'));
-    releaseBlocker.resolve();
+    socket.receive(toAnswerEnvelope('delayed-answer', 'old-answer', 'offer-1'));
     await vi.waitFor(() =>
         expect(diagnostics).toContainEqual(expect.objectContaining({
-            kind: 'claim-settled',
+            kind: 'consumer-invocation',
             msgId: 'delayed-answer',
-            payloadKind: 'dispatch-local',
-            outcome: 'completed'
+            outcome: 'returned'
         }))
     );
     expect(replacement.receivedDescriptions).toEqual([]);
