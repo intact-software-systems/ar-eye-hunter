@@ -55,7 +55,10 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
     for (const party of event.queue) {
         const court = sides
             ? resolveOpposingCourt(courts, party, sides)
-            : courts.find((candidate) => candidate.capacity - candidate.seats.length >= party.players.length);
+            : courts.find((candidate) =>
+                candidate.activity === party.activity &&
+                candidate.capacity - candidate.seats.length >= party.players.length
+            );
         if (!court) {
             queue.push(party);
             continue;
@@ -157,7 +160,11 @@ export function changeCourt(
     let next: RoomEvent.Court;
     let queue = event.queue;
     if (command.action === 'release') {
-        next = { ...court, occurrence: court.occurrence + 1, seats: [] };
+        const { activity } = command;
+        if (activity !== undefined && (event.organizerId !== player || !event.activities?.includes(activity))) {
+            throw new TypeError('Only the organizer may select an agreed activity on rotation.');
+        }
+        next = { ...court, ...(activity && { activity }), occurrence: court.occurrence + 1, seats: [] };
         if (command.requeue) {
             queue = [...queue, ...returningParties(court)];
         }
@@ -198,5 +205,8 @@ function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
         party.push(seat.principalId);
         groups.set(seat.partyId, party);
     }
-    return Array.from(groups, ([id, players]) => ({ id, players }));
+    return Array.from(
+        groups,
+        ([id, players]) => ({ id, players, ...(court.activity && { activity: court.activity }) })
+    );
 }

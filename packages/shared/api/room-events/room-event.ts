@@ -58,6 +58,7 @@ export interface RoomEvent {
     /** Private event authority. No source identity or credential is part of a player or organizer view. */
     readonly opposingInvitationId?: string;
     readonly matchedActivity?: string;
+    readonly activities?: readonly string[];
     readonly guestClaims?: readonly RoomEvent.GuestClaim[];
     readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
     readonly transferred?: readonly string[];
@@ -67,9 +68,9 @@ export interface RoomEvent {
 export namespace RoomEvent {
     export interface GuestClaim { readonly claim: string; readonly principalId: string; readonly matchSide?: MatchSide; }
     export interface GuestTransfer { readonly principalId: string; readonly digest: string; readonly expiresAtEpochMs: number; readonly partyId: string; }
-    export interface Party { readonly id: string; readonly players: readonly string[]; }
+    export interface Party { readonly activity?: string; readonly id: string; readonly players: readonly string[]; }
     export interface Proposal extends Party { readonly proposalRevision: number; readonly accepted: readonly string[]; }
-    export interface CourtSetup { readonly groupId: string; readonly capacity: number; }
+    export interface CourtSetup { readonly activity?: string; readonly groupId: string; readonly capacity: number; }
     export interface Court extends CourtSetup { readonly occurrence: number; readonly seats: readonly Seat[]; }
     export interface Seat { readonly principalId: string; readonly partyId: string; readonly offerRevision: number; readonly deadline: number | null; }
     export interface Offer { readonly groupId: string; readonly occurrence: number; readonly partyId: string; readonly offerRevision: number; readonly deadline: number | null; }
@@ -117,11 +118,11 @@ export namespace RoomEvent {
         | { readonly action: 'claim-organizer'; readonly lossId: string }
         | { readonly action: 'offer-handover'; readonly recipientId: string }
         | { readonly action: 'cancel-handover' | 'accept-handover'; readonly offerId: string }
-        | { readonly action: 'propose'; readonly partyId: string; readonly players: readonly string[] }
+        | { readonly action: 'propose'; readonly activity?: string; readonly partyId: string; readonly players: readonly string[] }
         | { readonly action: 'accept'; readonly partyId: string; readonly proposalRevision: number }
         | { readonly action: 'leave-queue' | 'close' | 'settle' }
         | { readonly action: 'claim' | 'decline-offer'; readonly groupId: string; readonly occurrence: number; readonly partyId: string; readonly offerRevision: number }
-        | { readonly action: 'release'; readonly groupId: string; readonly occurrence: number; readonly requeue: boolean }
+        | { readonly action: 'release'; readonly activity?: string; readonly groupId: string; readonly occurrence: number; readonly requeue: boolean }
         | { readonly action: 'remove'; readonly targetId: string; readonly rotateVerifier?: string };
 }
 
@@ -137,22 +138,24 @@ export function createRoomEvent(input: {
     requirePositiveInteger(emptyReturnWindowMs, 'Event return window');
     if (emptyReturnWindowMs > 86_400_000) { throw new TypeError('The event return window cannot exceed 24 hours.'); }
     const ids = new Set([lobby.groupId]);
-    const courts = command.courts.map(({ groupId, capacity }) => {
+    const courts = command.courts.map(({ groupId, capacity, activity }) => {
         assertValidRallarRouteId(groupId);
         assertCourtCapacity(capacity);
         if (ids.has(groupId)) { throw new TypeError('An event needs distinct lobby and court identities.'); }
         ids.add(groupId);
-        return { groupId, capacity, occurrence: 1, seats: [] };
+        return { groupId, capacity, occurrence: 1, seats: [], ...(activity !== undefined && { activity: assertValidRallarRouteId(activity) }) };
     });
-    return { lobby, organizerId, ...(input.guestHosted && { guestHosted: input.guestHosted }), ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), policyRevision: 1, loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
+    const activities = [...new Set(courts.flatMap(court => court.activity ? [court.activity] : []))];
+    if (activities.length && courts.some(court => !court.activity)) throw new TypeError('Choose an activity for each court.');
+    return { lobby, organizerId, ...(activities.length && { activities }), ...(input.guestHosted && { guestHosted: input.guestHosted }), ...(command.organizerRecovery && { organizerWakeAt: nowEpochMs, organizerRecovery: { ...decodeEventRecoveryPolicy(command.organizerRecovery), policyRevision: 1, loss: null } }), createdAt: nowEpochMs, emptyReturnWindowMs, closesAt: command.closesAt, revision: 1, claimWindowMs, closed: false,
         courts, queue: [], proposals: [], removed: [] };
 }
 
 export function projectRoomEvent(event: RoomEvent, principalId: string, nowEpochMs?: number): RoomEvent.View {
     if (event.transferred?.includes(principalId)) { throw new TypeError('Event participation has transferred.'); }
     if (event.removed.includes(principalId)) { throw new TypeError('Event access has ended.'); }
-    const courts = event.courts.map(({ groupId, capacity, occurrence, seats }) =>
-        ({ groupId, capacity, occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
+    const courts = event.courts.map(({ groupId, capacity, activity, occurrence, seats }) =>
+        ({ groupId, capacity, ...(activity && { activity }), occurrence, availableSeats: event.closed ? 0 : capacity - seats.length }));
     const handover = visibleEventHandover(event, principalId, nowEpochMs);
     return { principalId, isOrganizer: !event.closed && principalId === event.organizerId, handover, ...projectPlayerOffers(event, principalId, nowEpochMs), lobby: event.lobby, closesAt: event.closesAt, revision: event.revision, closed: event.closed, courts,
         ...(event.matchedActivity && { matchedActivity: event.matchedActivity }),
