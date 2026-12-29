@@ -12,14 +12,14 @@ The [last complete run](world-play.md) scored 36/40 on Simplicity and 34/40 on A
 
 ## What a successful final save can hide
 
-| Where players hesitated in the last run | What to check on the new build |
-| --- | --- |
-| All four players changing a swimmer to Fly had to fix the suggested position. | Keep the exact location when legal. Offer a valid height above it first. Moving, cancelling, Undo and returning to the previous swim must all work. |
-| Four players missed what would happen to Curious and the wings. | Name the parts and settings that change before the switch. Identify the original and the copy before a save. |
-| One player read Repeat as a machine behaviour. | Keep Repeat for looping motion. Use the same name for making copies at the entry, adjustment and recovery steps. |
-| One player stopped after drawing flat ellipses. Three were surprised by automatic filling. | Give the next action on marked paper, then describe the result where the player chooses its shape. |
-| Two private walks ended with the edit discarded. | Distinguish a test from world play and identify how to keep the changes. |
-| Four house moves were undone successfully, with an unexpected return to Build. | Show what was undone and where the player is. Keep Redo available. |
+| Where players hesitated in the last run                                                    | What to check on the new build                                                                                                                      |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All four players changing a swimmer to Fly had to fix the suggested position.              | Keep the exact location when legal. Offer a valid height above it first. Moving, cancelling, Undo and returning to the previous swim must all work. |
+| Four players missed what would happen to Curious and the wings.                            | Name the parts and settings that change before the switch. Identify the original and the copy before a save.                                        |
+| One player read Repeat as a machine behaviour.                                             | Keep Repeat for looping motion. Use the same name for making copies at the entry, adjustment and recovery steps.                                    |
+| One player stopped after drawing flat ellipses. Three were surprised by automatic filling. | Give the next action on marked paper, then describe the result where the player chooses its shape.                                                  |
+| Two private walks ended with the edit discarded.                                           | Distinguish a test from world play and identify how to keep the changes.                                                                            |
+| Four house moves were undone successfully, with an unexpected return to Build.             | Show what was undone and where the player is. Keep Redo available.                                                                                  |
 
 These observations come from [the earlier run](world-play.md) and [its follow-up](first-choice.md). Keep separate routes where the outcome differs. Trying a movement should leave the original untouched. Applying an edit keeps the same resident. Saving as new starts placement of a second resident. Choosing a spot leaves the player in charge of the destination.
 
