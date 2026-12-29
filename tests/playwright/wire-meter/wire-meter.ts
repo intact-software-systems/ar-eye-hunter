@@ -10,6 +10,12 @@ import type { WireMember } from '../../../packages/shared-test/wire-meter/wire-w
 import { computeEgressGrowth, ServerEgressReader } from './server-egress-reader.ts';
 import { WIRE_FIGURES_DIRECTORY, type WireMeterApi } from './wire-meter-services.ts';
 
+/** When a window was open. */
+export interface WindowSpan {
+    readonly fromMs: number;
+    readonly toMs: number;
+}
+
 export interface WireWindowInput {
     readonly workload: string;
     readonly windowMs: number;
@@ -46,13 +52,13 @@ export class WireMeter {
     }
 
     /** Measures the next `windowMs` and writes the figures. The recorded frames are not kept. */
-    async writeWindow({ workload, windowMs, pacingTopicId }: WireWindowInput): Promise<void> {
+    async writeWindow({ workload, windowMs, pacingTopicId }: WireWindowInput): Promise<WindowSpan> {
         const bytesBefore = await this.#serverEgress.readBytesByTopicId();
         const fromMs = Date.now();
         await new Promise((resolve) => setTimeout(resolve, windowMs));
         const toMs = Date.now();
         const bytesAfter = await this.#serverEgress.readBytesByTopicId();
-        const compression = process.env.RALLAR_WS_COMPRESSION ?? 'dedicated';
+        const compression = process.env.RALLAR_WS_COMPRESSION ?? 'server-default';
         const run = Number(process.env.WIRE_METER_RUN ?? '1');
         const figures = await computeWireFigures({
             workload,
@@ -69,6 +75,7 @@ export class WireMeter {
             path.join(WIRE_FIGURES_DIRECTORY, `${workload}-${compression}-${run}.json`),
             JSON.stringify(figures, null, 2)
         );
+        return { fromMs, toMs };
     }
 
     async close(): Promise<void> {
