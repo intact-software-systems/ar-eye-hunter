@@ -1,6 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import {
+    useEffect,
+    useState,
+    type FormEvent
+} from 'react';
 
-import { rallar } from '@shared-web/browser/rallar.ts';
+import { rallar, type RallarAuthState } from '@shared-web/browser/rallar.ts';
 import { RallarTournamentCatalog } from '@shared-web/browser/tournaments/rallar-tournament-catalog.ts';
 import { toTournamentLink } from '@shared-web/browser/tournaments/tournament-link.ts';
 import type { TournamentCatalogEntry } from '@shared/api/tournaments/tournament-catalog.ts';
@@ -8,6 +12,7 @@ import type { TournamentCatalogEntry } from '@shared/api/tournaments/tournament-
 import { ARENA_TOURNAMENT_SCOPE } from '../../../packages/ar-eye-hunter/arena-tournament-stream.ts';
 import { toRelicRoomGroupRef } from '../../../packages/relic-hunters/src/protocol.ts';
 
+import { FavoriteProfile } from './favorite-scope.ts';
 import { PartyOffers } from './party-offers.tsx';
 
 const { applicationId, workspaceId } = toRelicRoomGroupRef('scope');
@@ -24,6 +29,8 @@ export interface TournamentSource {
 
 interface TournamentView {
     readonly owner: RallarTournamentCatalog;
+    readonly apiBaseUrl: string;
+    readonly scope: typeof relicScope;
     readonly state: RallarTournamentCatalog.State;
     readonly pending: boolean;
     readonly error: string;
@@ -35,10 +42,21 @@ export default function Tournaments(source: TournamentSource) {
     const { title, destination } = source;
     const view = useTournamentView(source);
     const { owner, state, pending, error } = view;
+    const [auth, setAuth] = useState<RallarAuthState>();
+    useEffect(() => rallar.auth.onChange(setAuth), []);
     const ready = !pending && !error && !state.paused && !state.stale && state.status === 'ready' &&
         state.view === 'showcase';
     return (
         <>
+            {auth && (
+                <FavoriteProfile
+                    gameKey={source.gameKey}
+                    title={title}
+                    baseUrl={view.apiBaseUrl}
+                    {...view.scope}
+                    session={auth.session}
+                />
+            )}
             {error && <p role="alert">{error}</p>}
             {(pending || state.status === 'loading') && <p role="status">Opening tournaments…</p>}
             {state.status === 'signed-out' && !pending && <SignIn title={title} view={view} />}
@@ -113,7 +131,7 @@ function useTournamentView(source: TournamentSource): TournamentView {
         };
     }, [owner, scope, apiBaseUrl]);
 
-    return { owner, state, pending, error, setPending, setError };
+    return { owner, state, pending, error, setPending, setError, apiBaseUrl, scope };
 }
 
 interface SignInProps {

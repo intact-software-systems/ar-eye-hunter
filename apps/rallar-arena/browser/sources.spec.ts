@@ -1,4 +1,9 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type APIRequestContext,
+    type Page
+} from '@playwright/test';
 
 import { requireRecord, requireString } from '../../../packages/shared/api/exact-object-decoding.ts';
 
@@ -90,4 +95,46 @@ test('same-ID cups stay with their own accounts, scopes and destinations when on
         name: 'Browse tournaments'
     }).click();
     await expect(first).toBeVisible();
+});
+
+test('signed-in favorites survive reload and stay separate across logout and account switches', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.goto('http://127.0.0.1:5384/');
+    const favorite = page.getByRole('button', { name: 'Favorite Hearts' });
+    const guest = page.getByRole('button', { name: 'Favorite Trivia' });
+    await guest.click();
+    await expect(guest).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('region', { name: 'Relic Hunters tournaments' }).getByRole('button', {
+        name: 'Browse tournaments'
+    }).click();
+    await signIn(page, relic, 'Relic Hunters');
+    const logout = page.getByRole('button', { name: 'Sign out' });
+    await expect(logout).toBeEnabled();
+    await expect(guest).toBeEnabled();
+    await expect(guest).toHaveAttribute('aria-pressed', 'false');
+    await favorite.click();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('region', { name: 'AR Eye Hunter tournaments' }).getByRole('button', {
+        name: 'Browse tournaments'
+    }).click();
+    await signIn(page, eye, 'AR Eye Hunter');
+    await expect(logout).toBeEnabled();
+    await expect(favorite).toBeEnabled();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await expect(guest).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('region', { name: 'Relic Hunters tournaments' }).getByRole('button', {
+        name: 'Browse tournaments'
+    }).click();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    await logout.click();
+    await expect(guest).toHaveAttribute('aria-pressed', 'true');
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await signIn(page, relic, 'Relic Hunters');
+    await expect(logout).toBeEnabled();
+    await expect(favorite).toBeEnabled();
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+    await expect(guest).toHaveAttribute('aria-pressed', 'false');
 });

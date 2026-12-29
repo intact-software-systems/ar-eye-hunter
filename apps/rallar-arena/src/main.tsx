@@ -1,7 +1,6 @@
 import {
     lazy,
     Suspense,
-    useLayoutEffect,
     useRef,
     useState,
     type RefObject
@@ -12,7 +11,14 @@ import { configureAuthSessionStorage } from '@shared/api/auth.ts';
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 
+import {
+    FavoriteSources,
+    toFavoriteScope,
+    type FavoriteSource
+} from './favorite-scope.ts';
+import { Game } from './game.tsx';
 import type { TournamentSource } from './tournaments.tsx';
+import { useFavorites } from './use-favorites.ts';
 import './arena.css';
 
 declare const __LOCAL_MATCHES__: boolean;
@@ -45,11 +51,51 @@ const LiveGames = __LOCAL_MATCHES__ && location.hostname === '127.0.0.1'
     : null;
 
 function Arena() {
-    const search = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState(() => parameters.get('q') ?? '');
     const filter = query.trim().toLowerCase();
     const games = __GAMES__.filter((game) =>
         [game.title, game.app].some((name) => name.toLowerCase().includes(filter))
+    );
+
+    const [profiles, setProfiles] = useState<readonly FavoriteSource[]>([]);
+    const active = profiles.findLast((profile) => profile.username !== undefined);
+    const waiting = selected && !profiles.some((profile) => profile.gameKey === selected.gameKey);
+    const scope = waiting ? undefined : active?.scope ?? toFavoriteScope(undefined);
+
+    return (
+        <main>
+            <header>
+                <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+                    <path fill="currentColor" d="M0 30 15 2h7L7 30zm14 0 10-19 11 19h-8l-3-6-3 6z" />
+                </svg>
+                Rallar Arena
+            </header>
+            <Catalogue key={scope} scope={scope} active={active} games={games} query={query} setQuery={setQuery} />
+            <FavoriteSources value={setProfiles}>
+                {LiveGames && (
+                    <Suspense fallback={<p role="status">Opening match listings…</p>}>
+                        <LiveGames games={__GAMES__} visibleGames={games} />
+                    </Suspense>
+                )}
+                {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
+            </FavoriteSources>
+        </main>
+    );
+}
+
+interface CatalogueProps {
+    readonly scope: string | undefined;
+    readonly active: FavoriteSource | undefined;
+    readonly games: readonly PublicGame[];
+    readonly query: string;
+    readonly setQuery: (query: string) => void;
+}
+
+function Catalogue({ scope, active, games, query, setQuery }: CatalogueProps) {
+    const search = useRef<HTMLInputElement>(null);
+    const favorites = useFavorites(scope);
+    const ordered = games.toSorted((a, b) =>
+        Number(favorites.saved.has(b.gameKey)) - Number(favorites.saved.has(a.gameKey))
     );
 
     function changeSearch(value: string) {
@@ -65,39 +111,32 @@ function Arena() {
     }
 
     return (
-        <main>
-            <header>
-                <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
-                    <path fill="currentColor" d="M0 30 15 2h7L7 30zm14 0 10-19 11 19h-8l-3-6-3 6z" />
-                </svg>
-                Rallar Arena
-            </header>
-            <section aria-labelledby="discover">
-                <Search query={query} changeSearch={changeSearch} search={search} />
-                <div className="games">
-                    {games.map((game) => <Game key={game.gameKey} {...game} />)}
+        <section aria-labelledby="discover">
+            <Search query={query} changeSearch={changeSearch} search={search} />
+            <p role="status" className="favorites">
+                {favorites.error || (active
+                    ? 'Favorites first on this browser · ' + active.title + ' · ' + active.username
+                    : scope
+                    ? 'Guest favorites first on this browser'
+                    : 'Opening favorites…')}
+            </p>
+            <div className="games">
+                {ordered.map((game) => <Game key={game.gameKey} {...game} favorites={favorites} />)}
+            </div>
+            {!games.length && (
+                <div className="empty">
+                    <h2 role="status">No games found</h2>
+                    <button
+                        onClick={() => {
+                            changeSearch('');
+                            search.current?.focus();
+                        }}
+                    >
+                        Clear search
+                    </button>
                 </div>
-                {!games.length && (
-                    <div className="empty">
-                        <h2 role="status">No games found</h2>
-                        <button
-                            onClick={() => {
-                                changeSearch('');
-                                search.current?.focus();
-                            }}
-                        >
-                            Clear search
-                        </button>
-                    </div>
-                )}
-            </section>
-            {LiveGames && (
-                <Suspense fallback={<p role="status">Opening match listings…</p>}>
-                    <LiveGames games={__GAMES__} visibleGames={games} />
-                </Suspense>
             )}
-            {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
-        </main>
+        </section>
     );
 }
 
@@ -158,48 +197,6 @@ function Search({ query, changeSearch, search }: SearchProps) {
                 />
             </label>
         </div>
-    );
-}
-
-function Game({ gameKey, title, app, artwork, description, action, href }: PublicGame) {
-    const link = useRef<HTMLAnchorElement>(null);
-    const [broken, setBroken] = useState(false);
-
-    useLayoutEffect(() => {
-        const saved = history.state;
-        if (saved?.gameKey === gameKey && Number.isFinite(saved.scrollY)) {
-            link.current?.focus({ preventScroll: true });
-            window.scrollTo(0, saved.scrollY);
-        }
-    }, [gameKey]);
-
-    return (
-        <article>
-            <div className="art">
-                {artwork && !broken
-                    ? <img src={artwork} alt="" onError={() => setBroken(true)} />
-                    : <span aria-hidden="true">{title[0]}</span>}
-            </div>
-            <div className="info">
-                <h2>{title}</h2>
-                <p>{description}</p>
-                {app !== title && <p className="parent">{href ? `Choose ${title} in ${app}.` : app}</p>}
-                {href && action
-                    ? (
-                        <a
-                            href={href}
-                            ref={link}
-                            onClick={() => history.replaceState({ gameKey, scrollY: window.scrollY }, '')}
-                        >
-                            {action}
-                            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M4 12h16m-7-7 7 7-7 7" />
-                            </svg>
-                        </a>
-                    )
-                    : action && <strong>Currently unavailable</strong>}
-            </div>
-        </article>
     );
 }
 

@@ -28,6 +28,29 @@ or set `CHROMIUM_EXECUTABLE_PATH` to a local Chromium binary. The tests
 serve independent production builds on ports 5384 and 5484 and intercept
 external navigation at the approved destinations.
 
+## Favorite games
+
+Use a game's star to move it to the top of matching results. Press it again
+to remove the favorite. The label above the cards identifies the active list.
+With no account active, everyone using this browser profile shares the guest
+list. Each signed-in list belongs to one API, application, workspace and
+principal. The latest active sign-in takes precedence when multiple game
+accounts are open. Signing out restores the previous active list, or the
+guest list if none remain. Search never changes the active account.
+
+Rallar Data stores a flag for each favorite catalogue game key in this
+browser's IndexedDB. A reload picks up changes from another tab. Clearing
+site data removes all lists. This separation prevents mixing preferences in
+the UI. Anyone with access to browser storage can still inspect them.
+Discovery works even when storage is unavailable.
+
+Only the current catalogue supplies game descriptions and destinations.
+A favorite saves no match, invitation, player activity or watch link.
+The game verifies access each time a viewer opens an old link. Rallar
+Friends covers mutual friendships and invitations. Court alerts require
+consent for a specific event. Neither grants permission to follow a player.
+Arena requests no notification permission and sends no reminders.
+
 ## Follow tournaments
 
 The default build links to the games. Enable `ARENA_RELIC_TOURNAMENTS=true`

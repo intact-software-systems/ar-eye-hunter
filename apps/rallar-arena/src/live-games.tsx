@@ -13,6 +13,8 @@ import { decodeGamePublications, gamePublicationPath } from '@shared/api/game-pu
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
 
+import { FavoriteProfile } from './favorite-scope.ts';
+
 const localGames = new Map([
     ['rallar-cards/hearts', { applicationId: 'rallar-cards', workspaceId: 'default', origin: 'http://127.0.0.1:5381' }],
     ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
@@ -66,18 +68,28 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
                     workspace to see matches shared by every player. The game checks your access again when you open it.
                 </p>
                 <AccountSignIn baseUrl={baseUrl} scope={scope}>
-                    {(session) =>
-                        visible && (
-                            <MatchList
+                    {(session) => (
+                        <>
+                            <FavoriteProfile
+                                gameKey={gameKey}
                                 title={title}
-                                setExhibitions={setExhibitions}
-                                select={select}
-                                origin={origin}
-                                session={session}
                                 baseUrl={baseUrl}
-                                path={gamePublicationPath(scope) + '/publications'}
+                                {...scope}
+                                session={session}
                             />
-                        )}
+                            {visible && (
+                                <MatchList
+                                    title={title}
+                                    setExhibitions={setExhibitions}
+                                    select={select}
+                                    origin={origin}
+                                    session={session}
+                                    baseUrl={baseUrl}
+                                    path={gamePublicationPath(scope) + '/publications'}
+                                />
+                            )}
+                        </>
+                    )}
                 </AccountSignIn>
             </section>
         );

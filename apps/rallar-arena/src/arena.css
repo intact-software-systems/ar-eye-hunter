@@ -106,3 +106,21 @@ label svg, a svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .tv button { flex: auto; background: #323954; color: white; }
 .tv button:hover:enabled { background: #464e67; }
 .tv button:disabled { color: #acb7ce; cursor: default; }
+
+.favorites { margin-top: -1rem; overflow-wrap: anywhere; }
+.games article { position: relative; }
+.favorite {
+    position: absolute;
+    top: .85rem;
+    right: .85rem;
+    width: 2.85rem;
+    height: 2.85rem;
+    border-radius: 50%;
+    color: white;
+    background: #101322;
+    padding: 0;
+    font-size: 1.65rem;
+}
+.favorite[aria-pressed=true] { color: var(--accent); }
+.favorite:hover { background: #323954; }
+.favorite:disabled { cursor: default; }
