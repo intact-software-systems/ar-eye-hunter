@@ -369,6 +369,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         viewWatches,
         sessionRoutes,
         authSessionRepository: mutation.authSessionRepository,
+        runtimeStateReader: mutation.runtimeStateRepository,
         passwordDerivationAdmission: mutation.passwordDerivationAdmission,
         ...createRuntimeStateQueries(mutation, input.timing),
         groupFormationMetrics: mutation.groupFormationMetrics,

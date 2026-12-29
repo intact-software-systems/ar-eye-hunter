@@ -2250,6 +2250,7 @@ paths:
               properties:
                 invitationSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                expectedParticipation: { type: string, enum: [player, spectator], description: Reject before admission if the invitation grants the other role. }
                 displayName: { type: string, minLength: 1, maxLength: 64 }
       responses:
         '200':
@@ -12716,6 +12717,21 @@ components:
                 properties:
                   occurrence: { type: integer, minimum: 1 }
                   availableSeats: { type: integer, minimum: 0 }
+                  allClaimed: { const: true, description: Every assigned player has claimed a place. }
+                  accepted: { const: true, description: The current court result was collected. }
+        queuePosition:
+          description: One-based position among waiting parties for the chosen activity.
+          type: integer
+          minimum: 1
+        eveningPoints: { type: integer, minimum: 0 }
+        eveningStanding:
+          type: object
+          additionalProperties: false
+          required: [rank, tied, participants]
+          properties:
+            rank: { type: integer, minimum: 1 }
+            tied: { type: boolean }
+            participants: { type: integer, minimum: 1 }
         queue:
           oneOf: [{ $ref: '#/components/schemas/EventParty' }, { type: 'null' }]
         proposals:

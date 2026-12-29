@@ -119,7 +119,8 @@ function computeEventDeadlineSignals({ command, facts, session, current }: Prese
     if (!current.eventRoom) {
         return [];
     }
-    const lobby = { ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId };
+    const lobby = current.eventRoom.destination?.lobby ??
+        { ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId };
     const signalFacts = { createdAtEpochMs: facts.nowEpochMs, traceId: facts.traceId, serviceId: facts.serviceId };
     const signals: ResourceEntry[] = [];
     if (session.disconnectedAtEpochMs !== null) {

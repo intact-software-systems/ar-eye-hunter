@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { renderSVG } from 'uqr';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
@@ -11,7 +10,10 @@ import {
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
-import { readTemporaryGameLink, readTemporaryGameReturn, toTemporaryGameLink } from './temporary-game-link.ts';
+import { GameAudience } from './game-audience.tsx';
+import { GameInvitations, InvitationPreview } from './game-invitations.tsx';
+import { PublicGameViewer } from './public-game-viewer.tsx';
+import { hasPublicGameLink, readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -19,10 +21,12 @@ export interface TemporaryGamePlay<T> {
     readonly view: T;
     readonly send: (action: object) => void;
     readonly pending: boolean;
-    readonly invitation: string | null;
 }
 
 export interface TemporaryGameProps<T> {
+    readonly court?: Extract<TemporaryGameEntry, { kind: 'court'; }>;
+    readonly gameTitle?: string;
+    readonly renderPublic?: (view: object) => ReactNode;
     readonly hostLabel: string;
     readonly capacity: number;
     readonly scope: GroupScope;
@@ -31,16 +35,14 @@ export interface TemporaryGameProps<T> {
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
-export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
-    const [entry, setEntry] = useState<TemporaryGameEntry | undefined>(() => savedRoom(props.scope));
+export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry | undefined) {
+    const [entry, setEntry] = useState(readEntry);
     const [link, setLink] = useState(() => location.hash ? location.href : '');
-    const [error, setError] = useState('');
-    const invitation = readTemporaryGameLink(link, location.href, props.scope);
     useEffect(() => {
         if (location.hash || navigationKind() === 'back_forward') {
             history.replaceState(null, '', location.pathname);
         }
-        // A cached history entry keeps its JS heap and never reruns savedRoom.
+        // A cached history entry keeps its JS heap and never reruns readEntry.
         const leave = (event: PageTransitionEvent) => {
             if (event.persisted) {
                 history.replaceState(null, '', location.pathname);
@@ -51,6 +53,22 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
         window.addEventListener('pagehide', leave);
         return () => window.removeEventListener('pagehide', leave);
     }, []);
+    return { entry, setEntry, link, setLink };
+}
+
+export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
+    if (hasPublicGameLink(location.search)) {
+        return <PublicGameViewer key={location.search} scope={props.scope} renderPublic={props.renderPublic} />;
+    }
+    return <GuestGame {...props} />;
+}
+
+function GuestGame<T>(props: TemporaryGameProps<T>) {
+    const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() =>
+        props.court ?? readSavedRoom(props.scope)
+    );
+    const [error, setError] = useState('');
+    const invitation = readTemporaryGameLink(link, location.href, props.scope);
     if (entry) {
         return <GameSession {...props} entry={entry} />;
     }
@@ -69,11 +87,12 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
                     }}
                 />
             </label>
+            {invitation && <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />}
             <button
                 onClick={() =>
                     invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
             >
-                Join game
+                {invitation?.kind === 'watch' ? 'Watch' : 'Join game'}
             </button>
             {error && <p role="alert">{error}</p>}
         </main>
@@ -85,16 +104,16 @@ function navigationKind() {
     return navigation && 'type' in navigation ? navigation.type : undefined;
 }
 
-function savedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
+export function readSavedRoom(scope: GroupScope): TemporaryGameEntry | undefined {
     const roomRef = readTemporaryGameReturn(location, scope, navigationKind() === 'back_forward');
     return roomRef ? { kind: 'return', roomRef } : undefined;
 }
 
-interface GameSessionProps<T> extends TemporaryGameProps<T> {
+export interface GameSessionProps<T> extends TemporaryGameProps<T> {
     readonly entry: TemporaryGameEntry;
 }
 
-function GameSession<T>(props: GameSessionProps<T>) {
+export function GameSession<T>(props: GameSessionProps<T>) {
     const [seat, setSeat] = useState<TemporaryGameSeat>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -133,7 +152,9 @@ function GameSession<T>(props: GameSessionProps<T>) {
                     </section>
                 )
                 : <p role="status">Connecting…</p>}
-            <a href={location.pathname}>Exit game</a>
+            {seat?.returnUrl
+                ? <a href={seat.returnUrl} referrerPolicy="no-referrer">Return to Game Night</a>
+                : <a href={location.pathname}>Exit game</a>}
         </>
     );
 }
@@ -142,7 +163,7 @@ interface GameViewProps<T> extends TemporaryGameProps<T> {
     readonly seat: TemporaryGameSeat;
 }
 
-function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>) {
+function GameView<T>({ seat, decodeView, children, received, renderPublic, gameTitle }: GameViewProps<T>) {
     const [state, publish] = useState<TemporaryGameObservation<T>>();
     const [feed, setFeed] = useState<TemporaryGameFeed<T>>();
     useEffect(() => {
@@ -151,45 +172,35 @@ function GameView<T>({ seat, decodeView, children, received }: GameViewProps<T>)
         active.start();
         return () => active.stop();
     }, [seat, decodeView, received]);
-    if (!feed || !state?.snapshot) {
-        return (
-            <p role="status">
-                Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
-            </p>
-        );
-    }
-    const invitation = seat.invitationSecret
-        ? toTemporaryGameLink(location.href, seat.roomRef, { kind: 'join', secret: seat.invitationSecret })
-        : null;
     return (
         <>
-            {state.error && <p role="alert">{state.error}</p>}
-            {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
-            {children({
-                ...state.snapshot,
-                roomRef: seat.roomRef,
-                invitation,
-                pending: state.pending || state.retry,
-                send: (action) => feed.send(action)
-            })}
-            {invitation && <GameInvitation invitation={invitation} />}
+            {feed && state?.snapshot
+                ? (
+                    <>
+                        {state.error && <p role="alert">{state.error}</p>}
+                        {state.retry && <button onClick={() => feed.retry()}>Retry action</button>}
+                        {children({
+                            ...state.snapshot,
+                            roomRef: seat.roomRef,
+                            pending: state.pending || state.retry,
+                            send: (action) => feed.send(action)
+                        })}
+                    </>
+                )
+                : (
+                    <p role="status">
+                        Checking your seat… <button onClick={() => location.reload()}>Reconnect</button>
+                    </p>
+                )}
+            {renderPublic && !seat.returnUrl && (
+                <GameAudience
+                    key={seat.sessionId}
+                    seat={seat}
+                    gameTitle={gameTitle ?? seat.roomRef.applicationId}
+                    connected={!!state?.snapshot}
+                />
+            )}
+            {state?.snapshot && seat.invitationSecret && <GameInvitations publication={!!renderPublic} seat={seat} />}
         </>
-    );
-}
-
-function GameInvitation({ invitation }: { readonly invitation: string; }) {
-    return (
-        <details>
-            <summary>Invite players</summary>
-            <img
-                alt="Scan to join the private game"
-                width="220"
-                height="220"
-                src={'data:image/svg+xml,' + encodeURIComponent(renderSVG(invitation))}
-            />
-            <label>
-                Private link <input readOnly value={invitation} onFocus={(event) => event.target.select()} />
-            </label>
-        </details>
     );
 }

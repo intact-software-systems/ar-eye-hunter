@@ -1,9 +1,11 @@
 import { requireExactOptionalKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import { assertGroupRetentionIntent } from '../group-retention.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { decodeCourtDestinations, type CourtDestinationPolicy } from './court-destination-policy.ts';
 import { ROOM_GUEST_LIFETIME_MS } from './invitation.ts';
 
 export interface TemporaryRoomPolicy {
+    readonly spectatorCapacity?: 1;
     readonly defaultCapacity: number;
     readonly maximumCapacity: number;
     readonly lifetimeMs: number;
@@ -15,6 +17,8 @@ export interface TemporaryRoomPolicy {
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
+    readonly courtDestinations?: readonly CourtDestinationPolicy[];
+    readonly courtActivities?: readonly string[];
 }
 
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
@@ -31,9 +35,12 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     requireExactOptionalKeys({
         value: overrides,
         required: [],
-        optional: Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY),
+        optional: [...Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY), 'spectatorCapacity'],
         label: 'Temporary room policy'
     });
+    if (overrides.spectatorCapacity !== undefined && overrides.spectatorCapacity !== 1) {
+        throw new TypeError('Only one invited spectator is supported.');
+    }
     const policy = { ...DEFAULT_TEMPORARY_ROOM_POLICY, ...overrides };
     for (const [field, setting] of Object.entries(policy)) {
         requirePositiveInteger(setting, field);
@@ -50,11 +57,19 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, ...room } = requireRecord(value, 'Guest event policy');
+    const { maximumCourts = 4, courtDestinations, courtActivities, ...room } = requireRecord(
+        value,
+        'Guest event policy'
+    );
+    if (courtActivities !== undefined && (!Array.isArray(courtActivities) || !courtActivities.length)) {
+        throw new TypeError('Expected an activity list for guest courts.');
+    }
     requirePositiveInteger(maximumCourts, 'Maximum event courts');
     return {
         ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
-        maximumCourts
+        maximumCourts,
+        ...(courtDestinations !== undefined && { courtDestinations: decodeCourtDestinations(courtDestinations) }),
+        ...(courtActivities && { courtActivities: courtActivities.map((id) => assertValidRallarRouteId(id)) })
     };
 }
 
