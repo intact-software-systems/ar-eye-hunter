@@ -14,6 +14,20 @@ choice counts, one point for correct and zero for wrong or absent. The host
 advances after each reveal. Once the fifth question closes, each returning
 player confirms **Play again** before the host starts a rematch.
 
+## Private screens
+
+The public app address opens the entry page. A private player invitation
+previews open seats. Players must choose **Join game** to enter. Games
+stay out of discovery.
+
+With one spectator enabled in the temporary-room policy, the host can open
+**Invite one watcher**. Use the separate Watch link or QR code on a TV in
+its own browser profile and choose **Watch**. The TV shows the current
+question and timer, then the explanation and standings. It has no vote.
+Use **Remove watcher** to revoke the admitted viewer. This removes the
+current membership. Keep the invitation private because another browser
+can use it to request that place. Phones continue independently.
+
 ## Ownership
 
 - [Party](src/party.tsx) renders the lobby and phone views. The shared
