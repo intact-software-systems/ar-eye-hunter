@@ -7,7 +7,7 @@ import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/ha
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { countGroupPlayers } from '@shared/api/group-spectating.ts';
+import { countGroupPlayers, readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import {
     hashRoomInvitationSecret,
@@ -134,10 +134,13 @@ async function previewGuestInvitation(context: Context, dependencies: GroupState
         const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
         const snapshot = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
         const group = snapshot?.group;
+        const playerVerifier = group?.temporaryPlayerRoom && readGroupSpectatorCapacity(group.metadata) === 1
+            ? await hashRoomInvitationSecret(verifier)
+            : verifier;
         const now = dependencies.nowEpochMs();
         if (
             !snapshot || !group || group.kind !== 'room' || group.status !== 'active' ||
-            group.guestInvitation?.verifier !== verifier || group.guestInvitation.expiresAtEpochMs <= now ||
+            group.guestInvitation?.verifier !== playerVerifier || group.guestInvitation.expiresAtEpochMs <= now ||
             (group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) ||
             (!await availableGuestSnapshot(snapshot, now, dependencies.isTemporaryGroupAvailable)) ||
             (group.purgeAfterEpochMs !== null && group.purgeAfterEpochMs <= now)
@@ -217,12 +220,16 @@ async function prepareGuestCreation(
             return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', policy.creationWindowMs);
         }
     }
+    const spectatorCapacity = kind === 'temporary-room' ? policy.spectatorCapacity : undefined;
     const creation = {
         roomRef,
         principalId: credential.clientId,
         requestId: request.requestId,
         capacity,
-        invitationVerifier: request.invitationVerifier,
+        ...(spectatorCapacity && { spectatorCapacity }),
+        invitationVerifier: spectatorCapacity
+            ? await hashRoomInvitationSecret(request.invitationVerifier)
+            : request.invitationVerifier,
         ...(request.displayName === undefined ? {} : { displayName: request.displayName }),
         lifetimeMs,
         emptyReturnWindowMs: Math.min(policy.emptyReturnWindowMs, lifetimeMs),

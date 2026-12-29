@@ -4,6 +4,7 @@ import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { ROOM_GUEST_LIFETIME_MS } from './invitation.ts';
 
 export interface TemporaryRoomPolicy {
+    readonly spectatorCapacity?: 1;
     readonly defaultCapacity: number;
     readonly maximumCapacity: number;
     readonly lifetimeMs: number;
@@ -31,9 +32,12 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     requireExactOptionalKeys({
         value: overrides,
         required: [],
-        optional: Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY),
+        optional: [...Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY), 'spectatorCapacity'],
         label: 'Temporary room policy'
     });
+    if (overrides.spectatorCapacity !== undefined && overrides.spectatorCapacity !== 1) {
+        throw new TypeError('Only one invited spectator is supported.');
+    }
     const policy = { ...DEFAULT_TEMPORARY_ROOM_POLICY, ...overrides };
     for (const [field, setting] of Object.entries(policy)) {
         requirePositiveInteger(setting, field);
