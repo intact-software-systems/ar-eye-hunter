@@ -709,10 +709,10 @@ who moved, links that closed and full queues, not from single packets, which the
 | Told undelivered since someone left, 100 pages, one sender and all | 0 and 0 |                          0 and 0 |  0 and 0 |                16 of 90 and 29 of 101 |
 
 - **Today's way with bundling and one step is close to the two ends**: lightest at 15 pages, lighter on the busiest page with one sender, heavier in all from 30 pages on.
-- **The two ends arrive earlier partly by their times** (a resend after 0.5 s, the server after about 1.5 s; today 2 and 8 s), which today's way might take over. A tuning run asks that.
+- **The two ends arrive earlier partly by their times** (a resend after 0.5 s, the server after about 1.5 s; today 2 and 8 s), which today's way can take over. Tuning runs, one round each on the bench at 7 and 15 pages: with a resend at 0.5 and 1 s and the server at 1.5 s, today's way has no pair later than 3 s either, at the same traffic, by settings of the send alone. **So lateness on a good network is no reason for the two ends.** Shorter fixed waits did harm on bad networks in the [earlier check](alm-edge-reliable-rtc-early-handover.md), so the adjustment for today's way would be a wait that follows the round trip, which needs code and is not built.
 - **Asking fast and confirming slowly** is the lightest with one sender, and pays with messages told undelivered because a player left before the slow confirmation. By [D1406](../../docs/decisions/alm/d962-onwards.md#d1406) they are counted apart.
 - **Shipping the two ends** would delete about 1,900 lines, only if `group-leader` and `subtree` leave the relay code too.
-- Stage 2 has its go: 30, 50 and 100 pages at the typical pace in five rounds first, then the other paces, then one round at 200. It decides traffic, the busiest page and truth. Lateness needs browsers.
+- Stage 2 has its go: 30, 50 and 100 pages at the typical pace in five rounds first, then the other paces, then one round at 200. It decides traffic, the busiest page and truth. Lateness needs browsers. Its marks and rounds were committed before the first run (`dfd9da3c`).
 
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
