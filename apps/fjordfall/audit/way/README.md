@@ -1,5 +1,7 @@
 # Find Your Way · Can I get back?
 
+[Drawing in 3D and simulated trials](simplicity/spatial-drawing.md)
+
 [Effortless Play challenge and Atlas additions](effortless.md)
 
 [Results and remaining risks](results.md) · [Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
