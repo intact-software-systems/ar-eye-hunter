@@ -1,7 +1,6 @@
 import type { Point } from './clay.ts';
 import type { Creature, Limb } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
-import './lesson.css';
 
 type Step = 'loop' | 'ear' | 'pull';
 type Projection = Pick<Stage, 'screen' | 'hit' | 'grip'>;

@@ -278,6 +278,9 @@ test('a toolbar action during a drag releases capture and cannot revive an undon
     await page.mouse.move(x + .2 * size, y);
     await page.getByRole('button', { name: 'Undo', exact: true }).evaluate((button) => {
         button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, pointerId: 92 }));
+        if (!(button instanceof HTMLButtonElement)) {
+            throw new Error('Missing Undo button');
+        }
         button.click();
     });
     expect(await page.locator('#paper').evaluate((paper) => paper.hasPointerCapture(1))).toBe(false);
@@ -468,4 +471,19 @@ test('new paper can clear a crossing or a body and undo brings it back', async (
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Fullness' })).toBeVisible();
+});
+
+test('tap the paper to see the whole face without changing the drawing', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await stroke(page, [[.12, .02], [.18, .07], [.23, .01]]);
+    const grip = page.getByRole('button', { name: 'Bend tip' });
+    await expect(grip).toBeVisible();
+    await stroke(page, [[-.39, .11]]);
+    await expect(grip).toBeHidden({ timeout: 2000 });
+    await expect(page.getByRole('button', { name: /Sparkle/ })).toBeHidden();
+    await stroke(page, [[.18, .07]]);
+    await expect(grip).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
 });

@@ -1,4 +1,5 @@
 import './studio.css';
+import './lesson.css';
 import { bindControls } from './controls.ts';
 import { button, element } from './elements.ts';
 import { checkOffline } from './install.ts';

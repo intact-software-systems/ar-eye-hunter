@@ -201,7 +201,14 @@ export class Studio implements CanvasActions {
                     this.turn(point.x - last.x, point.y - last.y, 1);
                     last = point;
                 },
-                end: () => this.refresh()
+                end: (_, moved) => {
+                    if (!moved) {
+                        this.selected = undefined;
+                        this.dot = undefined;
+                        this.gripVisible = false;
+                    }
+                    this.refresh();
+                }
             };
         }
         if (hit.part) {
