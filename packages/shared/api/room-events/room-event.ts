@@ -188,15 +188,31 @@ function applyCommand(input: RoomEvent.ChangeInput): RoomEvent {
             proposals: event.proposals.filter(p => !p.players.includes(player)) };
         case 'claim': case 'decline-offer': case 'release': return changeCourt(event, command, player);
         case 'close': return closeEvent(event);
-        case 'remove': {
-            if (command.targetId === event.organizerId) { throw new TypeError('The organizer cannot be removed.'); }
-            const remaining = event.handover?.recipientId === command.targetId ? clearEventHandover(event) : event;
-            return { ...withoutEventAlerts(forgetExpiredOffers(forgetGuestTransfer(remaining, command.targetId), [command.targetId]), consent => consent.principalId === command.targetId), removed: [...new Set([...event.removed, command.targetId])],
-                queue: withoutPlayers(event.queue, [command.targetId]), proposals: event.proposals.filter(p => !p.players.includes(command.targetId)),
-                courts: event.courts.map(court => removeCourtPlayer(court, command.targetId)) };
-        }
+        case 'remove': return removeEventPlayer(event, command.targetId);
         case 'settle': return event;
     }
+}
+
+function removeEventPlayer(event: RoomEvent, targetId: string): RoomEvent {
+    if (targetId === event.organizerId) {
+        throw new TypeError('The organizer cannot be removed.');
+    }
+    // A redeemed seat belongs to the destination match roster for the entire occurrence.
+    if (event.destinations?.some(({ grants }) =>
+        grants.some((grant) => grant.principalId === targetId && grant.sessionId !== null)
+    )) {
+        throw new TypeError('Release the court before removing a player from its match.');
+    }
+
+    const remaining = event.handover?.recipientId === targetId ? clearEventHandover(event) : event;
+    const withoutOffers = forgetExpiredOffers(forgetGuestTransfer(remaining, targetId), [targetId]);
+    return {
+        ...withoutEventAlerts(withoutOffers, (consent) => consent.principalId === targetId),
+        removed: [...new Set([...event.removed, targetId])],
+        queue: withoutPlayers(event.queue, [targetId]),
+        proposals: event.proposals.filter((party) => !party.players.includes(targetId)),
+        courts: event.courts.map((court) => removeCourtPlayer(court, targetId))
+    };
 }
 
 /** The service fences membership, organizer permission and the court director in the same write. */

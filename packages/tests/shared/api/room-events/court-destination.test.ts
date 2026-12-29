@@ -59,7 +59,7 @@ it('requires explicitly trusted launch and return destinations', async () => {
     }
 });
 
-it('requires explicit abandonment without a native receipt and keeps one award after rotation', async () => {
+it('keeps redeemed players until release by abandonment or accepted result and preserves their awards', async () => {
     const { projectRoomEvent } = await import('@shared/api/room-events/room-event.ts');
     const { decodeRoomEventView } = await import('@shared/api/room-events/decode-room-event-view.ts');
     const base = createRoomEvent({
@@ -73,22 +73,51 @@ it('requires explicit abandonment without a native receipt and keeps one award a
             courts: [{ groupId: 'court', capacity: 4, activity: 'hearts' }, { groupId: 'board', capacity: 2, activity: 'checkers' }]
         }
     });
-    const event = { ...base, destinations: [{ destination, grants: [] }] };
+    const players = ['host', 'p2', 'p3', 'p4'];
+    const seats = players.map((principalId) => ({ principalId, partyId: 'team', offerRevision: 2, deadline: null }));
+    const grants = seats.map(({ principalId, partyId, offerRevision }, index) => ({
+        principalId,
+        partyId,
+        offerRevision,
+        clientId: 'client-' + principalId,
+        issuerSessionId: 'issuer-' + principalId,
+        digest: String(index).repeat(64),
+        expiresAtEpochMs: 4,
+        sessionId: 'session-' + principalId
+    }));
+    const event = decodeRoomEvent({
+        ...base,
+        revision: 10,
+        courts: base.courts.map((court) => court.groupId === 'court' ? { ...court, seats } : court),
+        destinations: [{ destination, grants }]
+    });
+    const removal = { principalId: 'host', nowEpochMs: 5, command: { action: 'remove', targetId: 'p2' } } as const;
+    expect(() => changeRoomEvent({ ...removal, event })).toThrow(/release/i);
+
+    const issued = grants.map((grant) => grant.principalId === 'p2' ? { ...grant, sessionId: null } : grant);
+    const pending = { ...event, destinations: [{ destination, grants: issued }] };
+    const remaining = changeRoomEvent({ ...removal, event: pending });
+    expect(remaining.destinations?.[0]?.grants.map((grant) => grant.principalId).sort()).toEqual(['host', 'p3', 'p4']);
+
     const command = { action: 'release', groupId: 'court', occurrence: 1, requeue: false } as const;
     const input = { event, principalId: 'host', command, nowEpochMs: 5 };
     expect(() => changeRoomEvent(input)).toThrow();
     expect(() => changeRoomEvent({ ...input, command: { ...command, groupId: 'board', activity: 'hearts' } })).toThrow();
+    const abandoned = changeRoomEvent({ ...input, command: { ...command, abandon: true } });
+    expect(changeRoomEvent({ ...removal, event: abandoned }).removed).toEqual(['p2']);
     const receipt = {
         destination,
         finishedAtEpochMs: 4,
         digest: 'a'.repeat(64),
         idempotencyKey: 'native',
-        awards: ['host', 'p2', 'p3', 'p4'].map((principalId, i) => ({ principalId, points: 3 - i }))
+        awards: players.map((principalId, i) => ({ principalId, points: 3 - i }))
     };
     const accepted = decodeRoomEvent({ ...event, receipts: [receipt] });
     expect(() => decodeRoomEvent({ ...event, receipts: [receipt, receipt] })).toThrow();
     expect(decodeRoomEventView(projectRoomEvent(accepted, 'host')).courts[0]?.accepted).toBe(true);
+    expect(() => changeRoomEvent({ ...removal, event: accepted })).toThrow(/release/i);
     const rotated = decodeRoomEvent(changeRoomEvent({ ...input, event: accepted }));
+    expect(changeRoomEvent({ ...removal, event: rotated }).removed).toEqual(['p2']);
     const view = decodeRoomEventView(projectRoomEvent(rotated, 'host'));
     expect(view.eveningPoints).toBe(3);
     expect(view.courts[0]?.accepted).toBeUndefined();
