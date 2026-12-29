@@ -511,7 +511,18 @@ test('keep a right-facing drawing facing right when trying suggested parts', asy
 
 test('painting over the trout pupil hides the Eye suggestion until Undo', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views', 'Face']) {
+    for (
+        const name of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Edit details',
+            'Edit six views',
+            'Face'
+        ]
+    ) {
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });

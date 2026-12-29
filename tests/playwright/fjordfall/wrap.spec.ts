@@ -46,6 +46,7 @@ test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) =>
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await page.getByRole('combobox', { name: 'Shape preset' }).selectOption('Round');
     await button(page, 'Smooth').click();
     await button(page, 'Paint').click();

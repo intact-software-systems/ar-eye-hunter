@@ -60,6 +60,7 @@ test('a marked page points to Make 3D and explains how to keep an opening', asyn
         await picture(page, 'fill-' + width);
         await expect.soft(hint).toBeInViewport({ ratio: .98, timeout: 500 });
     }
+    await button(page, 'More shapes').click();
     await button(page, 'Blocky').click();
     await expect(hint).toHaveCount(0);
 });
@@ -73,6 +74,7 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
     await button(page, 'Start drawing').click();
     await drawRing(page);
     await button(page, 'Make 3D').click();
+    await button(page, 'More shapes').click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'choices');
     const viewport = page.viewportSize()!;
@@ -150,13 +152,14 @@ test('compare two angles, try one opening and return to the unmodified drawing',
     const original = await angles.screenshot();
     const cancel = button(page, 'Cancel preview');
     const row = (await cancel.boundingBox())!;
-    for (const action of [cancel, button(page, 'Polish 3D'), button(page, 'Use shape')]) {
+    for (const action of [cancel, button(page, 'More shapes'), button(page, 'Use shape')]) {
         await expect(action).toBeInViewport({ ratio: 1 });
         const box = (await action.boundingBox())!;
         expect(box.y).toBeCloseTo(row.y, 0);
         expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
-    await button(page, 'Polish 3D').click();
+    await button(page, 'More shapes').click();
+    await button(page, 'Clay or plush').click();
     await button(page, 'Show original').click();
     await expect(button(page, 'Use shape')).toBeDisabled();
     await cancel.click();

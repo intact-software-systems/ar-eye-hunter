@@ -57,6 +57,7 @@ test('turn, shape and paint a draft, undo the paint and return from Play in worl
     await expect(button(page, 'Camera')).toBeFocused();
     await button(page, 'Focus').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const style = page.getByLabel('Shape preset');
     await style.selectOption('Round');
     await expect(style).toHaveValue('Round');
@@ -72,6 +73,7 @@ test('turn, shape and paint a draft, undo the paint and return from Play in worl
     await expect(page.getByRole('dialog', { name: 'Play in world' })).toBeVisible();
     await button(page, 'Cancel').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(style).toHaveValue('Round');
     await button(page, 'Draw').click();
     await button(page, 'More tools').click();

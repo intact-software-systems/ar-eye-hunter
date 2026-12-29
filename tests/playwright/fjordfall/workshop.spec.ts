@@ -213,6 +213,7 @@ test('pulling an outer face grows the workshop and undo returns the original dep
     await button(page, 'Front').click();
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     await button(page, 'Add').click();
     await page.getByLabel('Stroke shape').selectOption({ label: 'Pull whole face' });
@@ -625,6 +626,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const shape = page.getByRole('combobox', { name: 'Shape preset', exact: true });
     await shape.selectOption('Bevel');
     await shape.selectOption('Round');
@@ -635,6 +637,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(shape).toHaveValue('Round');
     await shape.scrollIntoViewIfNeeded();
     const bar = await button(page, 'Hide tools').boundingBox();
@@ -659,6 +662,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const shape = page.getByLabel('Shape preset');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await shape.selectOption('Puffy', { timeout: 2000 });
@@ -668,6 +672,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(shape).toHaveValue('Hollow');
     await depth.press('ArrowLeft');
     await expect(shape).toHaveValue('Hollow');
@@ -695,6 +700,7 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await button(page, 'Front').click();
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     const shape = page.getByLabel('Stroke shape');
     const pull = button(page, 'Pull');
@@ -710,6 +716,7 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await expect(depth).toHaveValue('6');
     await button(page, 'Redo').click();
     await expect(depth).toHaveValue('10');
+    await button(page, 'Edit details').click();
     await button(page, 'Sculpt').click();
     await pull.click();
     await expect(strength).toHaveValue('2');

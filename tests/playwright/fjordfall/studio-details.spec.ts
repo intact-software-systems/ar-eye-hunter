@@ -27,15 +27,15 @@ test('recognise a friend by the place where they live', async ({ page }) => {
     await picture(page, 'friend-home');
 });
 
-for (const surface of ['Draw another view', 'Draw in space']) {
+for (const surface of ['Draw another view', 'Draw on a grid']) {
     test('enlarge and restore the drawing plane in ' + surface, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.goto('/#studio');
-        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', surface]) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit details', surface]) {
             await button(page, name).click();
         }
         const dialog = page.getByRole('dialog', { name: surface });
-        const space = surface === 'Draw in space';
+        const space = surface === 'Draw on a grid';
         if (space) {
             await dialog.getByLabel('Anchor blocks').press('Enter');
         }

@@ -69,6 +69,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
     await stroke([[34, 26], [34, 38]]);
     await picture(game, 'outline');
     await button(game, 'Make 3D').click();
+    await button(game, 'More shapes').click();
     await expect(button(game, 'Soft')).toHaveAttribute('aria-pressed', 'true');
     await picture(game, 'suggestion');
     const canvas = game.getByLabel('Creation workshop', { exact: true });
