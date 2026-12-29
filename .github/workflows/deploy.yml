@@ -8,6 +8,10 @@ on:
       - 'performance-observations/**'
   workflow_dispatch:
     inputs:
+      worker:
+        description: 'Publish only this Worker and leave the games server unchanged. Leave empty for the full rollout.'
+        required: false
+        type: string
       skip_release_gate:
         description: 'Skip release gate validation for this manual deploy'
         required: false
@@ -87,6 +91,7 @@ jobs:
             api_base_url: https://api.rallar.intactss.com
     env:
       CF_SEND_TELEMETRY: 'false'
+      RELEASE_ENABLED: ${{ !matrix.release_variable || vars[matrix.release_variable] == 'true' }}
 
     steps:
       - name: Checkout repo
@@ -96,6 +101,23 @@ jobs:
 
       - name: Set up Node
         uses: ./.github/actions/release-gate-setup
+
+      - name: Check manual Worker selection
+        if: inputs.worker
+        env:
+          REQUESTED_WORKER: ${{ inputs.worker }}
+          CURRENT_WORKER: ${{ matrix.worker }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readWebTargets } from './scripts/public-apps/read-web-targets.ts';
+          const { REQUESTED_WORKER, CURRENT_WORKER, RELEASE_ENABLED } = process.env;
+          if (!readWebTargets().some(({ worker }) => worker === REQUESTED_WORKER)) {
+            throw new Error('Unknown production Worker');
+          }
+          if (CURRENT_WORKER === REQUESTED_WORKER && RELEASE_ENABLED !== 'true') {
+            throw new Error('Enable the selected Worker after verifying its game API');
+          }
+          NODE
 
       # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
@@ -129,7 +151,7 @@ jobs:
         run: node ../../scripts/game-worker/build.ts
 
       - name: Deploy
-        if: "!matrix.release_variable || vars[matrix.release_variable] == 'true'"
+        if: env.RELEASE_ENABLED == 'true' && (!inputs.worker || inputs.worker == matrix.worker)
         working-directory: apps/${{ matrix.app }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -140,7 +162,7 @@ jobs:
   games-server:
     name: Games server
     needs: cloudflare-web
-    if: ${{ !cancelled() && needs.cloudflare-web.result == 'success' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != 'off' }}
+    if: ${{ !inputs.worker && !cancelled() && needs.cloudflare-web.result == 'success' && vars.GAMES_SERVER_AUTOMATIC_UPDATE != 'off' }}
     uses: ./.github/workflows/deploy-hetzner-games.yml
     with:
       commit: ${{ github.sha }}
