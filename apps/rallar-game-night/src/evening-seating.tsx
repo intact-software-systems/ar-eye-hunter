@@ -4,8 +4,7 @@ import { activityNames, isNightCourt } from '../night-activities.ts';
 
 export function EveningSeating({ view, ...actions }: Omit<SeatingProps, 'activityNames' | 'fallback' | 'playing'>) {
     const courts = view.courts.filter(({ activity, capacity }) => isNightCourt(activity, capacity));
-    const standalone = courts.some(({ activity }) => activity === 'hearts') &&
-        !courts.some(({ activity }) => activity === 'trivia');
+    const standalone = !courts.some(({ activity }) => activity === 'trivia');
     return (
         <>
             {standalone && <StandaloneTrivia />}

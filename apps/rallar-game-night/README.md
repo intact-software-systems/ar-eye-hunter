@@ -55,6 +55,7 @@ guest can choose Trivia again. **Open Trivia** becomes available when
 all six have claimed the same round. The paired TV stays in Game Night
 and shows only court occupancy, round and result status.
 
-For an evening with Checkers and Hearts only, set
+For any evening without a six-seat Trivia table, set
 `VITE_GAME_NIGHT_PARTY_URL` to the standalone Party origin to offer
 a separate game without passing any lobby credentials or points.
+Without a configured URL, the lobby suggests opening Party separately.
