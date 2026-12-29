@@ -8,6 +8,7 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 interface AccountSignInProps extends IsolatedAccountDestination {
+    readonly suspended?: boolean;
     readonly sharedScreen?: true;
     readonly children: (session: AuthSession) => ReactNode;
 }
@@ -17,7 +18,7 @@ export function AccountSignIn(props: AccountSignInProps) {
     return <AccountForm key={JSON.stringify([baseUrl, scope.applicationId, scope.workspaceId])} {...props} />;
 }
 
-function AccountForm({ baseUrl, scope, children, sharedScreen }: AccountSignInProps) {
+function AccountForm({ baseUrl, scope, children, sharedScreen, suspended }: AccountSignInProps) {
     const [account, setAccount] = useState<AuthSession>();
 
     useEffect(() => {
@@ -31,6 +32,9 @@ function AccountForm({ baseUrl, scope, children, sharedScreen }: AccountSignInPr
             void signOutIsolatedAccount(baseUrl, account);
         };
     }, [baseUrl, account]);
+    if (suspended) {
+        return null;
+    }
     if (!account) {
         return <AccountCredentials baseUrl={baseUrl} scope={scope} setAccount={setAccount} />;
     }

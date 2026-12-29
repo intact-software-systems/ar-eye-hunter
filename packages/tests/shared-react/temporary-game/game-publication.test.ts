@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { GameAudience } from '@shared-react/temporary-game/game-audience.tsx';
-import { TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
+import { GameSession, TemporaryGame } from '@shared-react/temporary-game/temporary-game.tsx';
 import type { GamePublicationSettings } from '@shared/api/game-publication.ts';
 
 import { createClientSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
@@ -18,7 +18,10 @@ const id = '10000000-0000-4000-8000-000000000000';
 const container = document.createElement('div');
 const requests: string[] = [];
 
-vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { session: () => guest } }));
+vi.mock('@shared-web/game/temporary-game-seat.ts', () => ({ enterTemporaryGame: async () => seat }));
+vi.mock('@shared-web/browser/rallar.ts', () => ({
+    rallar: { session: () => guest, disconnect: async () => {}, auth: { onChange: () => () => {} } }
+}));
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -132,7 +135,7 @@ it('requires distinct player and host decisions, withdraws without an account an
         return Response.json({ error: null });
     });
     try {
-        await act(async () => root.render(createElement(GameAudience, { seat, gameTitle: 'Hearts' })));
+        await act(async () => root.render(createElement(GameAudience, { seat, gameTitle: 'Hearts', connected: true })));
         expect(container.textContent).toMatch(/signed-in.*Hearts.*default/i);
         await signIn();
         expect(writes).toEqual([]);
@@ -192,7 +195,7 @@ it('keeps a private player anonymous until explicit alias consent and clears the
         return Response.json({ error: null });
     });
     try {
-        await act(async () => root.render(createElement(GameAudience, { seat, gameTitle: 'Hearts' })));
+        await act(async () => root.render(createElement(GameAudience, { seat, gameTitle: 'Hearts', connected: true })));
         await signIn();
         await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click());
         expect(writes).toEqual([]);
@@ -211,6 +214,67 @@ it('keeps a private player anonymous until explicit alias consent and clears the
         });
         expect(container.textContent).not.toContain('Badger');
         expect(container.querySelector('input[type="checkbox"]')).toHaveProperty('checked', false);
+    }
+    finally {
+        await act(() => root.unmount());
+    }
+});
+
+it('suspends stale controls during a missed read and keeps sign-in only for the same match', async () => {
+    const root = createRoot(container);
+    let settings: GamePublicationSettings = {
+        version: 'a'.repeat(64),
+        occurrence: 'b'.repeat(64),
+        host: true,
+        consented: true,
+        alias: 'Otter',
+        consents: 4,
+        players: 4,
+        published: true,
+        watch: true,
+        exhibition: false
+    };
+    let missing = '';
+    serve((path) => {
+        if (path.endsWith('/publication')) {
+            return missing === 'offline' ? Response.error() : Response.json({ settings: missing === 'settings' ? null : settings });
+        }
+        return missing === 'feed' ? Response.error() : Response.json({ revision: 1, view: {} });
+    });
+    try {
+        await act(async () =>
+            root.render(createElement(GameSession, {
+                scope,
+                entry: { kind: 'return', roomRef },
+                hostLabel: 'Host Hearts',
+                gameTitle: 'Hearts',
+                capacity: 4,
+                decodeView: () => undefined,
+                renderPublic: () => 'Public trick',
+                children: () => 'Guest'
+            }))
+        );
+        await signIn();
+        expect(container.textContent).toContain('Update publication');
+        for (const interrupted of ['settings', 'offline', 'feed']) {
+            missing = interrupted;
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1500);
+            });
+            expect(container.textContent).not.toMatch(/Update publication|Otter|Signed in as/);
+            missing = '';
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1500);
+            });
+            expect(container.textContent).toContain('Update publication');
+        }
+        settings = { ...settings, occurrence: 'e'.repeat(64), watch: false, consented: false, consents: 0, alias: null, published: false };
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1500);
+        });
+        expect(container.textContent).toContain('Username');
+        expect(container.textContent).not.toContain('Signed in as');
+        expect(requests.some((path) => path.startsWith('/api/auth/logout/'))).toBe(true);
     }
     finally {
         await act(() => root.unmount());

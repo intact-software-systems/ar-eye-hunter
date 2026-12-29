@@ -19,6 +19,7 @@ import { useGamePublication } from '../use-game-publication.ts';
 interface GameAudienceProps {
     readonly seat: TemporaryGameSeat;
     readonly gameTitle: string;
+    readonly connected: boolean;
 }
 
 interface AudienceRead extends GameAudienceProps {
@@ -27,7 +28,7 @@ interface AudienceRead extends GameAudienceProps {
 }
 
 interface AudienceControlsProps extends AudienceRead {
-    readonly settings: GamePublicationSettings;
+    readonly settings: GamePublicationSettings | undefined;
 }
 
 interface PlayerChoicesProps {
@@ -38,7 +39,10 @@ interface PlayerChoicesProps {
 export function GameAudience(props: GameAudienceProps) {
     const { roomRef, sessionId } = props.seat;
     const [guest] = useState(() => rallar.session());
-    if (!guest?.guestRoom || !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId) {
+    if (
+        rallar.session()?.sessionId !== sessionId || !guest?.guestRoom ||
+        !isSameGroupRef(roomRef, guest.guestRoom) || sessionId !== guest.sessionId
+    ) {
         return null;
     }
     const path = gamePublicationPath(roomRef) + '/' + encodeURIComponent(roomRef.groupId) + '/publication';
@@ -52,18 +56,23 @@ function AudienceSettings(props: AudienceRead) {
         path: props.path,
         decode: decodeGamePublicationSettingsResponse
     });
-    if (!response) {
-        return <p>Checking Arena availability…</p>;
+    // Keep only the match identity across transient read failures, never the previous permissions.
+    const [occurrence, setOccurrence] = useState<string>();
+    const current = response?.settings?.occurrence;
+    if (current && current !== occurrence) {
+        setOccurrence(current);
     }
-    const { settings } = response;
-    if (!settings) {
-        return null;
-    }
+    const settings = props.connected ? response?.settings ?? undefined : undefined;
     return (
-        <details key={settings.occurrence}>
-            <summary>Arena audience · {settings.published ? 'Public' : 'Private'}</summary>
-            <AudienceControls {...props} settings={settings} />
-        </details>
+        <>
+            {props.connected && !response && <p>Checking Arena availability…</p>}
+            {occurrence && (
+                <details key={occurrence} hidden={!settings}>
+                    {settings && <summary>Arena audience · {settings.published ? 'Public' : 'Private'}</summary>}
+                    <AudienceControls {...props} settings={settings} />
+                </details>
+            )}
+        </>
     );
 }
 
@@ -96,34 +105,40 @@ function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceCo
             aria-busy={pending}
             style={{ display: 'grid', gap: '.75rem', minWidth: 0, border: 'none', padding: 0 }}
         >
-            <legend>This match only · {settings.consents} of {settings.players} players agreed</legend>
-            <p>
-                Eligible signed-in viewers of {gameTitle} in workspace {seat.roomRef.workspaceId}{' '}
-                can discover a public match.
-            </p>
-            <p>
-                Preview · {gameTitle} in progress · Only chosen aliases appear in player search. No joining or replay.
-            </p>
-            <p>
-                With everyone’s consent, the host can publish and separately allow read-only Watch or Arena TV. Private
-                invitations stay separate.
-            </p>
-            <ConfirmedChoices settings={settings} submit={submit} />
-            <p>
-                Sign in with Rallar to approve this match. Your guest seat stays separate. Signing out won’t withdraw
-                consent.
-            </p>
-            <AccountSignIn baseUrl={location.origin} scope={seat.roomRef}>
-                {(account) => (
-                    <PlayerChoices
-                        key={settings.alias ?? String(settings.consented)}
-                        settings={settings}
-                        submit={submit}
-                        account={account}
-                    />
-                )}
+            {settings && (
+                <>
+                    <legend>This match only · {settings.consents} of {settings.players} players agreed</legend>
+                    <p>
+                        Eligible signed-in viewers of {gameTitle} in workspace {seat.roomRef.workspaceId}{' '}
+                        can discover a public match.
+                    </p>
+                    <p>
+                        Preview · {gameTitle}{' '}
+                        in progress · Only chosen aliases appear in player search. No joining or replay.
+                    </p>
+                    <p>
+                        With everyone’s consent, the host can publish and separately allow read-only Watch or Arena TV.
+                        Private invitations stay separate.
+                    </p>
+                    <ConfirmedChoices settings={settings} submit={submit} />
+                    <p>
+                        Sign in with Rallar to approve this match. Your guest seat stays separate. Signing out won’t
+                        withdraw consent.
+                    </p>
+                </>
+            )}
+            <AccountSignIn suspended={!settings} baseUrl={location.origin} scope={seat.roomRef}>
+                {(account) =>
+                    settings && (
+                        <PlayerChoices
+                            key={settings.alias ?? String(settings.consented)}
+                            settings={settings}
+                            submit={submit}
+                            account={account}
+                        />
+                    )}
             </AccountSignIn>
-            {error && <p role="alert">{error}</p>}
+            {settings && error && <p role="alert">{error}</p>}
         </fieldset>
     );
 }
