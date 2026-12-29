@@ -23,16 +23,17 @@ export const capacity = 6;
 export interface TriviaView {
     readonly host: boolean;
     readonly roster: readonly string[];
+    readonly waiting?: true;
+    readonly invitation?: { readonly matchId: string; readonly position: number; readonly ready: boolean; };
     readonly round: TriviaRoundView | null;
 }
 
 export interface TriviaRoundView {
     readonly matchId: string;
     readonly position: number;
-    readonly playing: boolean;
     readonly ready: boolean;
     readonly canRematch: boolean;
-    readonly alias: string | null;
+    readonly alias: string;
     readonly question: TriviaQuestion;
     readonly opens: number;
     readonly closes: number;

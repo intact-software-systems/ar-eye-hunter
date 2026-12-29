@@ -143,26 +143,36 @@ function startMatch(turn: TemporaryGameTurn<TriviaState>, matchId: string): Eith
 
 function toTriviaView(turn: TemporaryGameTurn<TriviaState>): TriviaView {
     const { state, sessionId } = turn;
-    const { host, seats } = roster(turn);
+    const { host, seats, participants } = roster(turn);
     const lobby = { host: host === sessionId, roster: seats.map((_, index) => names[index]) };
     if (!state) {
         return { ...lobby, round: null };
     }
     const player = state.players.find((row) => row.sessionId === sessionId);
+    const participant = participants.find((row) => row.sessionId === sessionId);
+    const ready =
+        state.rematch?.players.some((row) =>
+            row.sessionId === sessionId && row.ready && row.participationKey === participant?.participationKey
+        ) ?? false;
+    if (!player || !seats.includes(sessionId)) {
+        const waiting = { host: false, roster: [], waiting: true, round: null } as const;
+        return state.rematch && seats.includes(sessionId)
+            ? { ...waiting, invitation: { matchId: state.matchId, position: state.position, ready } }
+            : waiting;
+    }
     const { question, reveal } = pilotPack.questions[state.position - 1];
     return {
         ...lobby,
         round: {
             matchId: state.matchId,
             position: state.position,
-            playing: !!player,
             canRematch: !!state.rematch && canStart(turn),
-            alias: player?.alias ?? null,
-            ready: state.rematch?.players.some((row) => row.sessionId === sessionId && row.ready) ?? false,
+            alias: player.alias,
+            ready,
             opens: state.opens,
             closes: state.closes,
             question,
-            answer: player?.answers[state.position - 1] ?? null,
+            answer: player.answers[state.position - 1] ?? null,
             reveal: state.closed ? reveal : null,
             standings: state.standings,
             final: state.result !== null

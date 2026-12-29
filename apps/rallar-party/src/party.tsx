@@ -26,11 +26,20 @@ function Party() {
 
 function Game({ view, pending, send }: TemporaryGamePlay<TriviaView>) {
     const { round, host } = view;
+    if (view.waiting) {
+        const invitation = view.invitation;
+        if (!invitation || invitation.ready) {
+            return <p>Waiting for the next game</p>;
+        }
+        const { matchId, position } = invitation;
+        return (
+            <button disabled={pending} onClick={() => send({ kind: 'ready', matchId, position })}>
+                Join next game
+            </button>
+        );
+    }
     if (!round) {
         return <Lobby view={view} pending={pending} send={send} />;
-    }
-    if (!round.playing && !round.final) {
-        return <p>Waiting for the next game</p>;
     }
     const occurrence = { matchId: round.matchId, position: round.position };
     return (
@@ -163,6 +172,9 @@ function received(view: TriviaView, action: object) {
     if (!('kind' in action)) {
         return false;
     }
+    if (view.invitation && action.kind === 'ready') {
+        return view.invitation.ready;
+    }
     if (action.kind === 'start') {
         return view.round !== null && !view.round.final;
     }
@@ -187,21 +199,28 @@ function decodeView(value: ApiJsonValue): TriviaView {
     ) {
         throw new TypeError('Invalid Trivia lobby');
     }
-    const round = value.round;
+    const { round, waiting, invitation } = value;
+    if (
+        (waiting !== undefined && (waiting !== true || round !== null)) ||
+        (invitation !== undefined && (!waiting || !isApiJsonObject(invitation) ||
+            typeof invitation.matchId !== 'string' || !Number.isSafeInteger(invitation.position) ||
+            typeof invitation.ready !== 'boolean'))
+    ) {
+        throw new TypeError('Invalid Trivia waiting room');
+    }
     if (
         round !== null &&
         (!isApiJsonObject(round) || !isApiJsonObject(round.question) || typeof round.question.prompt !== 'string' ||
             !validChoices(round.question.choices) || typeof round.matchId !== 'string' ||
             !Number.isSafeInteger(round.position) ||
             !Number.isSafeInteger(round.opens) || !Number.isSafeInteger(round.closes) ||
-            typeof round.playing !== 'boolean' ||
             typeof round.canRematch !== 'boolean' || typeof round.ready !== 'boolean' ||
             typeof round.final !== 'boolean' || !Array.isArray(round.standings) ||
             !round.standings.every((row) =>
                 isApiJsonObject(row) && typeof row.alias === 'string' && Number.isSafeInteger(row.rank) &&
                 Number.isSafeInteger(row.points)
             ) ||
-            !(round.alias === null || typeof round.alias === 'string') ||
+            typeof round.alias !== 'string' ||
             !(round.answer === null || letters.some((letter) => letter === round.answer)) ||
             !(round.reveal === null ||
                 isApiJsonObject(round.reveal) && typeof round.reveal.explanation === 'string' &&

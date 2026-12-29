@@ -30,7 +30,7 @@ it('accepts once in the half-open window and returns only the current player’s
     expect(JSON.stringify(triviaGame.view(recovered))).not.toContain('Mercury');
 });
 
-it('scores committed answers exactly once after recovery and requires every new rematch consent', () => {
+function finishMatch() {
     let state = triviaGame.compute(lobby, { kind: 'start' }, 'match').right!;
     for (const position of [1, 2, 3, 4, 5]) {
         const occurrence = { matchId: 'match', position };
@@ -47,6 +47,37 @@ it('scores committed answers exactly once after recovery and requires every new 
             state = triviaGame.compute({ ...turn, state, now: state.closes }, advance, null).right!;
         }
     }
+    return state;
+}
+
+it('accepts a late seat into the next game only with fresh consent and without exposing the previous game', () => {
+    const state = finishMatch();
+    const activeSessions = snapshot.activeSessions.map((row) => row.sessionId === 'f' ? { ...row, sessionId: 'late' } : row);
+    const turn = { ...lobby, snapshot: { ...snapshot, activeSessions }, state, now: state.closes };
+    const occurrence = { matchId: state.matchId, position: state.position };
+    const invitation = { host: false, roster: [], waiting: true, round: null, invitation: { ...occurrence, ready: false } };
+    const late = { ...turn, sessionId: 'late' };
+    expect(triviaGame.view(late)).toEqual(invitation);
+    for (const { sessionId } of activeSessions.slice(0, 5)) {
+        turn.state = triviaGame.compute({ ...turn, sessionId }, { kind: 'ready', ...occurrence }, null).right!;
+    }
+    expect(triviaGame.compute(turn, { kind: 'start' }, 'next').left).toBeDefined();
+    const ready = triviaGame.compute({ ...turn, sessionId: 'late' }, { kind: 'ready', ...occurrence }, null).right!;
+    turn.state = decodeTriviaState(encodeJsonWireValue(ready), snapshot.group);
+    expect(triviaGame.view({ ...turn, sessionId: 'late' })).toEqual({ ...invitation, invitation: { ...occurrence, ready: true } });
+    const members = snapshot.members.map((row) =>
+        row.principalId === activeSessions[5].principalId ? { ...row, updated: { ...row.updated, atEpochMs: turn.now } } : row
+    );
+    const renewed = { ...turn, snapshot: { ...turn.snapshot, members } };
+    expect(triviaGame.compute(renewed, { kind: 'start' }, 'next').left).toBeDefined();
+    expect(triviaGame.view({ ...renewed, sessionId: 'late' })).toEqual(invitation);
+    const next = triviaGame.compute(turn, { kind: 'start' }, 'next').right!;
+    expect(next.players.map((row) => row.sessionId)).toEqual(['bob', 'c', 'd', 'e', 'host', 'late']);
+    expect(triviaGame.view({ ...late, state: next })).toMatchObject({ round: { matchId: 'next', answer: null } });
+});
+
+it('scores committed answers exactly once after recovery and requires every new rematch consent', () => {
+    let state = finishMatch();
     expect(state.result).toMatchObject({ trust: 'server-validated', finishedAtEpochMs: 100100 });
     expect(state.standings.map((row) => row.points)).toEqual([2, 2, 0, 0, 0, 0]);
     for (const session of snapshot.activeSessions) {
@@ -96,4 +127,19 @@ it('binds answers to admitted seats and host advances to one live occurrence', (
     const next = triviaGame.compute(turn, advance, null).right!;
     expect(next.position).toBe(2);
     expect(triviaGame.compute({ ...turn, state: next }, advance, null).left).toBeDefined();
+});
+
+it('keeps the entire round private from late seats and removed players even during reveal', () => {
+    const early = { ...snapshot, activeSessions: snapshot.activeSessions.slice(0, 2) };
+    const game = triviaGame.compute({ ...lobby, snapshot: early }, { kind: 'start' }, 'early').right!;
+    const late = snapshot.activeSessions[2].sessionId;
+    for (const state of [game, closeQuestion(game)]) {
+        for (
+            const turn of [{ snapshot, sessionId: late }, { snapshot: { ...snapshot, activeSessions: snapshot.activeSessions.slice(1) }, sessionId: 'host' }]
+        ) {
+            const view = triviaGame.view({ ...lobby, ...turn, state });
+            expect(view).toMatchObject({ round: null, waiting: true });
+            expect(JSON.stringify(view)).not.toMatch(/matchId|position|reveal|answer|standings|closes|prompt|choices|correct|explanation/);
+        }
+    }
 });
