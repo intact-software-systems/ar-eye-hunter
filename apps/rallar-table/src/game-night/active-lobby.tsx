@@ -16,6 +16,7 @@ import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
 import type { NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
+import { isCourtGame } from './table-layout.ts';
 import { tableRollout } from './table-rollout.ts';
 import { toParticipantCode } from './to-participant-code.ts';
 import { SendPlace } from './transfer/send-place.tsx';
@@ -56,6 +57,7 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
                 <Court
                     key={court.groupId + ':' + court.occurrence}
                     {...courtProps}
+                    game={isCourtGame(court.activity) ? court.activity : game}
                     index={index}
                     selection={selection}
                     select={courts.select}
@@ -82,7 +84,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
         );
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && isCupGame(game);
+    const canEnterTournament = canWatch && !view.courts[0]?.activity && isCupGame(game);
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight

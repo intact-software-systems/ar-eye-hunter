@@ -184,8 +184,9 @@ function RecoverCreation({ entry, signal, entered }: WelcomeProps<'invalid' | 'p
 function PendingSettings({ choices }: { readonly choices: GameNightChoices; }) {
     return (
         <>
-            A {nightGames[choices.game]} Game Night is pending for <bdi>{choices.displayName}</bdi> with{' '}
-            {tableLayouts[choices.layout].label}
+            A {nightGames[choices.game]}
+            {choices.secondGame && ' + ' + nightGames[choices.secondGame]} Game Night is pending for{' '}
+            <bdi>{choices.displayName}</bdi> with {tableLayouts[choices.layout].label}
             {choices.timed && ' and ' + turnSeconds + ' seconds per turn'}. {choices.match
                 ? 'Retry can invite the matched party. Discarding won’t cancel an invitation already sent.'
                 : 'Retry to recover this private Game Night.'}

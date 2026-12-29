@@ -14,6 +14,7 @@ import { NightDiagnostics } from '../diagnostics/night.ts';
 import { useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames, type NightGame } from './round.ts';
+import { courtGames, isCourtGame } from './table-layout.ts';
 import { useCountdown } from './use-countdown.ts';
 
 export interface EventActions {
@@ -124,28 +125,35 @@ function SeatControls(props: SeatingProps) {
     if (view.queue) {
         return (
             <div className="night-actions">
-                <span role="status">Waiting for a seat</span>
+                <span role="status">
+                    Waiting for a seat{isCourtGame(view.queue.activity) && ' · ' + nightGames[view.queue.activity]}
+                </span>
                 <button disabled={disabled} onClick={() => act('leaving the queue', { action: 'leave-queue' })}>
                     Leave queue
                 </button>
             </div>
         );
     }
+    const activities = [...new Set(view.courts.map((court) => court.activity))];
     return (
         <div className="night-actions">
             {view.lastExpiredOffer && <span role="status">Your offer expired. You can queue again.</span>}
-            <button
-                className="primary"
-                disabled={disabled}
-                onClick={() =>
-                    act('joining the queue', {
-                        action: 'propose',
-                        partyId: crypto.randomUUID(),
-                        players: [view.principalId]
-                    })}
-            >
-                Play next
-            </button>
+            {activities.map((activity) => (
+                <button
+                    key={activity ?? 'next'}
+                    className="primary"
+                    disabled={disabled}
+                    onClick={() =>
+                        act('joining the queue', {
+                            action: 'propose',
+                            ...(activity && { activity }),
+                            partyId: crypto.randomUUID(),
+                            players: [view.principalId]
+                        })}
+                >
+                    {isCourtGame(activity) ? 'Play ' + nightGames[activity] : 'Play next'}
+                </button>
+            ))}
         </div>
     );
 }
@@ -159,11 +167,12 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
     const remaining = useCountdown(deadline, () => void event.refresh());
     const { groupId, occurrence, partyId, offerRevision } = offer;
     const table = view.courts.findIndex((c) => c.groupId === groupId) + 1;
+    const activity = view.courts[table - 1]?.activity;
     const computer = view.courts[table - 1]?.capacity === 1;
     return (
         <div className="night-offer">
             <span role="status">
-                Your seat is ready at Table {table} · {nightGames[game]}
+                Your seat is ready at Table {table} · {nightGames[isCourtGame(activity) ? activity : game]}
                 {computer && ' · Computer'}
             </span>
             <span role="timer">
@@ -201,6 +210,7 @@ interface ReleaseProps extends EventActions {
 }
 
 export function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
+    const [activity, setActivity] = useState(court.activity);
     const [confirm, ask] = useState(false);
     if (!confirm) {
         return <button disabled={disabled} onClick={() => ask(true)}>Release table</button>;
@@ -211,6 +221,7 @@ export function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps
             action: 'release',
             groupId: court.groupId,
             occurrence: court.occurrence,
+            ...(activity && { activity }),
             requeue: false
         });
     }
@@ -221,6 +232,14 @@ export function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps
                     ? 'End this round without a winner and give the table to the next pair?'
                     : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
             </p>
+            {activity && (
+                <label>
+                    Next game
+                    <select disabled={disabled} value={activity} onChange={(event) => setActivity(event.target.value)}>
+                        {courtGames.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                    </select>
+                </label>
+            )}
             <div className="night-actions">
                 <button disabled={disabled} onClick={release}>
                     {interrupted ? 'End interrupted round' : 'Confirm release'}

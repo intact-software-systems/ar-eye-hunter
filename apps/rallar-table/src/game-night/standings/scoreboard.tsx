@@ -6,6 +6,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { requestTable } from '../../party/request-table.ts';
 import { Broadcast } from '../round-table.tsx';
 import { nightGames, type NightGame } from '../round.ts';
+import { isCourtGame } from '../table-layout.ts';
 import type { EveningStandings, Standing } from './standings.ts';
 import './scoreboard.css';
 
@@ -22,18 +23,22 @@ export function TvView({ view, game, event, exit }: TvViewProps) {
     return (
         <section className="television" aria-label="TV view">
             <div className="night-actions">
-                <h1>{nightGames[game]}</h1>
+                <h1>{view.courts[0]?.activity ? 'Game Night' : nightGames[game]}</h1>
                 <button onClick={exit}>Exit TV view</button>
             </div>
             <div className="television-tables">
-                {view.courts.map(({ groupId, occurrence, capacity, availableSeats }, index) => (
+                {view.courts.map(({ groupId, occurrence, capacity, availableSeats, activity }, index) => (
                     <section key={groupId + ':' + occurrence} aria-label={'Table ' + (index + 1)}>
-                        <h2>Table {index + 1}{capacity === 1 && ' · Computer'}</h2>
+                        <h2>
+                            Table {index + 1}
+                            {isCourtGame(activity) && ' · ' + nightGames[activity]}
+                            {capacity === 1 && ' · Computer'}
+                        </h2>
                         {availableSeats === capacity
                             ? <p>Waiting for players</p>
                             : (
                                 <Broadcast
-                                    game={game}
+                                    game={isCourtGame(activity) ? activity : game}
                                     lobbyId={view.lobby.groupId}
                                     groupId={groupId}
                                     occurrence={occurrence}

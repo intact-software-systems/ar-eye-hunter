@@ -260,6 +260,21 @@ Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
 lost, retry on the same device with the same code. After a successful move the old
 device loses the place. Choose notifications again on the receiving device.
 
+## Checkers and Hex together
+
+Update every API server and Table referee before enabling new mixed evenings.
+Add `"courtActivities":["checkers","hex"]` to Table's guest event policy,
+then build Table with `VITE_TABLE_COURT_GAMES=true` and extra games enabled.
+Leave this setting off during a rolling update. Earlier readers reject the new
+rooms. Existing single-game invitations and saved requests keep their format.
+
+Choose Checkers or Hex, then **Two tables** and a different **Game at Table 2**.
+Each player selects **Play Checkers** or **Play Hex**. Only a matching table
+can offer the player a seat. The host may select **Next game** on release.
+If both tables now play the same game, waiting players keep their original
+choice until it returns or they leave the queue. Use **Same as Table 1** when
+hosting to keep the ordinary queue, computer and tournament options.
+
 ## A computer at the second table
 
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers

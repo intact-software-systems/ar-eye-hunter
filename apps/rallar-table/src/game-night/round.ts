@@ -5,6 +5,7 @@ import { checkersGame, hexGame } from '../games.ts';
 import type * as Hex from '../hex/hex.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type { Match, Seat } from '../table-match.ts';
+import { courtGames } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly checkers: Checkers.Position;
@@ -30,17 +31,28 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 export const timedGame = 'four-in-a-row';
 
-export function nightTitle(game: NightGame, host: string, timed = false) {
+export function nightTitle(game: NightGame, host: string, timed = false, secondGame?: NightGame) {
+    if (secondGame) {
+        return nightGames[game] + ' + ' + nightGames[secondGame] + ' · ' + host;
+    }
     return nightGames[game] + (timed && game === timedGame ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
     readonly game: NightGame;
     readonly host: string;
+    readonly secondGame?: NightGame;
     readonly timed: boolean;
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
+    for (const game of courtGames) {
+        const secondGame = courtGames.find((other) => other !== game);
+        const prefix = nightTitle(game, '', false, secondGame);
+        if (value.startsWith(prefix) && value.length > prefix.length) {
+            return { game, secondGame, host: value.slice(prefix.length), timed: false };
+        }
+    }
     const timedPrefix = nightTitle(timedGame, '', true);
     if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
         return { game: timedGame, host: value.slice(timedPrefix.length), timed: true };

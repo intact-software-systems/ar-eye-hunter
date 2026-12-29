@@ -6,6 +6,7 @@ export const tableRollout = {
     enrollAlerts: import.meta.env.VITE_TABLE_ALERTS !== 'false',
     issueTransferCodes: import.meta.env.VITE_TABLE_TRANSFER !== 'false',
     hostExtraGames: import.meta.env.VITE_TABLE_EXTRA_GAMES !== 'false',
+    hostCourtGames: import.meta.env.VITE_TABLE_COURT_GAMES === 'true',
     hostMixedTables: import.meta.env.VITE_TABLE_MIXED !== 'false',
     showStandings: import.meta.env.VITE_TABLE_STANDINGS !== 'false',
     hostTimedGames: import.meta.env.VITE_TABLE_CLOCK !== 'false'

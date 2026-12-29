@@ -4,6 +4,7 @@ import type { NightGame, RoundView } from '../round.ts';
 import type { EveningStandings } from '../standings/standings.ts';
 
 export interface DisplayTable {
+    readonly activity?: NightGame;
     readonly computer: boolean;
     readonly view: RoundView | null;
 }

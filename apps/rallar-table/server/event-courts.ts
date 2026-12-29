@@ -83,11 +83,15 @@ export class EventCourts {
         if (!lobby) {
             return;
         }
-        const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats }) => {
+        const tables = event.courts.map(({ groupId, occurrence, capacity, availableSeats, activity }) => {
             // Release rotates the court in Rallar before the next players connect to this referee.
             const round = lobby.courts.get(groupId);
             const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
-            return { computer: capacity === 1, view: occupied ? round.publicView() : null };
+            return {
+                ...(isCourtGame(activity) && { activity }),
+                computer: capacity === 1,
+                view: occupied ? round.publicView() : null
+            };
         });
         return {
             status: 'live',

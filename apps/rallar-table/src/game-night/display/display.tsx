@@ -125,12 +125,12 @@ function DisplayContent({ view, station, storageKey }: DisplayProps) {
 function LiveTables({ view }: { readonly view: LiveDisplay; }) {
     return (
         <section className="television" aria-label="TV view">
-            <h1>{nightGames[view.game]}</h1>
+            <h1>{view.tables[0]?.activity ? 'Game Night' : nightGames[view.game]}</h1>
             <div className="television-tables">
-                {view.tables.map(({ computer, view: round }, index) => (
+                {view.tables.map(({ computer, view: round, activity }, index) => (
                     <section key={index} aria-label={'Table ' + (index + 1)}>
-                        <h2>Table {index + 1}{computer && ' · Computer'}</h2>
-                        <div className="night-round" data-game={view.game}>
+                        <h2>Table {index + 1}{activity && ' · ' + nightGames[activity]}{computer && ' · Computer'}</h2>
+                        <div className="night-round" data-game={activity ?? view.game}>
                             <strong>{round ? turnLabel(round) : 'Waiting for players'}</strong>
                             {round?.turnDeadline !== undefined && (
                                 <span className="turn-clock">
