@@ -67,7 +67,8 @@ function registerPlayerPublication(app: Hono, dependencies: PublicationRoutes, p
             return gameFailure(context, toError(error));
         }
     });
-    app.post(path + '/requests/:requestId', bodyLimit({ maxSize: 2048 }), async (context) => {
+    app.use(path + '/requests/*', bodyLimit({ maxSize: 2048 }));
+    app.post(path + '/requests/:requestId', async (context) => {
         try {
             const guest = await requireGuest(context, dependencies.scope);
             const requestId = context.req.param('requestId');
