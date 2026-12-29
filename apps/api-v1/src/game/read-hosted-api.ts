@@ -43,6 +43,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     }
     const installed = await installedGames();
     const games = selectGames(installed, selection);
+    const bindings = [...defaults.group.roomOwnedAppDataBindings, ...installed.map((game) => game.binding)];
     const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication };
     const events = { ...defaults.group.guestEventPoliciesByApplication };
     for (const game of games) {
@@ -56,7 +57,7 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     const configuration = await readApiV1Configuration({
         ...input,
         environment: {
-            RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(installed.map((game) => game.binding)),
+            RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify(bindings),
             RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(rooms),
             RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify(events),
             ...environment
