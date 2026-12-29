@@ -68,6 +68,12 @@ jobs:
             worker: relic-hunters-v1
             api_variable: API_BASE_URL
             api_base_url: https://relic.rallar.intactss.com
+          - app: rallar-cards
+            worker: rallar-cards
+            prebuilt: true
+            release_variable: RALLAR_CARDS_DEPLOY
+            api_variable: CARDS_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: grumpy-town
             worker: grumpy-town
             api_variable: VITE_RALLAR_API_BASE_URL

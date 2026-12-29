@@ -128,3 +128,10 @@ Neither broadcast uses the private spectator seat. Viewers receive only
 the public trick and hand and match scores. Hands, passes and seat
 identities stay private. Withdraw consent to end publication while play
 continues. Signing out leaves consent unchanged. A rematch starts private.
+
+## Production Worker
+
+Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
+Allow `https://rallar-cards.intact-software-systems.workers.dev` on the game API.
+Use `CARDS_API_TARGET` for an alternate HTTPS API origin and
+`RALLAR_CARDS_DEPLOY=true` to publish this Worker after validation.
