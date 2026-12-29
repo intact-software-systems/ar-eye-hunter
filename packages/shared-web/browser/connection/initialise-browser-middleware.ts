@@ -81,7 +81,6 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
-import { isRallarGroupDirectorForSession, readRallarGroupDirectorFromSnapshot } from '@shared/api/group-director.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
@@ -132,6 +131,7 @@ import {
     type BrowserServerClockSession
 } from './server-clock/browser-server-clock-session.ts';
 import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
+import { isSessionDirectingRoom } from './server-clock/is-session-directing-room.ts';
 import { startDefaultBrowserServerClockSession } from './server-clock/start-default-browser-server-clock-session.ts';
 import { toBrowserHeartbeatOptions } from './to-browser-heartbeat-options.ts';
 
@@ -359,10 +359,7 @@ export async function initialiseMiddleware(
         serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
-        directsRoom: () =>
-            groupStateSnapshotsRepository.getAllGroupStateSnapshots().some((snapshot) =>
-                isRallarGroupDirectorForSession(readRallarGroupDirectorFromSnapshot(snapshot), session)
-            ),
+        directsRoom: () => isSessionDirectingRoom(groupStateSnapshotsRepository.getAllGroupStateSnapshots(), session),
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
         serverBuildSink: options.serverBuildSink
