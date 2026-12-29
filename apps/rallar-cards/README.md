@@ -88,3 +88,18 @@ after thirteen tricks and the previous totals in seat order.
   Leave ports 18381 and 5381 free. This exercise runs two Checkers players
   alongside four Hearts players, drops Table's confirmation after collection
   and retries after a restart. It checks that release closes access.
+
+## Local public Hearts pilot
+
+Set `RALLAR_GAME_PUBLICATION=true` for the standalone API and
+`VITE_GAME_PUBLICATION=true` for the web app. Leave both unset for
+anonymous private play. Game Night courts remain private.
+
+After dealing, all four players must separately sign in under
+**Arena audience** with distinct accounts registered on this server
+and agree to publish this match. Each can opt into alias search.
+The host can then publish and choose Watch and Arena TV independently.
+Neither broadcast uses the private spectator seat. Viewers receive only
+the public trick and hand and match scores. Hands, passes and seat
+identities stay private. Withdraw consent to end publication while play
+continues. Signing out leaves consent unchanged. A rematch starts private.
