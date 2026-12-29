@@ -61,18 +61,18 @@ The Collector chose Watch on unstriped Pebble #2 on phone. Striped #1 filled the
 
 The [100 individual attempts](effortless-attempts.md) include every first run. Each explorer worked from screenshots and received only the task and starting scene. All runs used index-Crpx2lps.js. Later changes, known routes and retries earn no points. First choice and save are separate prediction checks. Silent players did not answer prediction questions.
 
-| Exercise | Layout | Complete | Missed tasks | First choice | Save |
-| --- | --- | --- | --- | --- | --- |
-| Simplicity | Desktop | 10/10 | — | 9/10 | 10/10 |
-| Simplicity | Phone | 9/10 | 9 | 6/10 | 10/10 |
-| Simplicity | Landscape | 10/10 | — | 8/10 | 10/10 |
-| Simplicity | Tablet | 9/10 | 9 | 9/10 | 10/10 |
-| Anything, Anywhere | Desktop | 8/10 | 1, 6 | 10/10 | 10/10 |
-| Anything, Anywhere | Phone | 8/10 | 1, 2 | 9/10 | 9/10 |
-| Anything, Anywhere | Landscape | 9/10 | 1 | 6/10 | 10/10 |
-| Anything, Anywhere | Tablet | 9/10 | 6 | 7/10 | 10/10 |
-| No Instructions | Phone | 7/10 | 4, 5, 8 | — | — |
-| No Instructions | Tablet | 8/10 | 4, 8 | — | — |
+| Exercise           | Layout    | Complete | Missed tasks | First choice | Save  |
+| ------------------ | --------- | -------- | ------------ | ------------ | ----- |
+| Simplicity         | Desktop   | 10/10    | —            | 9/10         | 10/10 |
+| Simplicity         | Phone     | 9/10     | 9            | 6/10         | 10/10 |
+| Simplicity         | Landscape | 10/10    | —            | 8/10         | 10/10 |
+| Simplicity         | Tablet    | 9/10     | 9            | 9/10         | 10/10 |
+| Anything, Anywhere | Desktop   | 8/10     | 1, 6         | 10/10        | 10/10 |
+| Anything, Anywhere | Phone     | 8/10     | 1, 2         | 9/10         | 9/10  |
+| Anything, Anywhere | Landscape | 9/10     | 1            | 6/10         | 10/10 |
+| Anything, Anywhere | Tablet    | 9/10     | 6            | 7/10         | 10/10 |
+| No Instructions    | Phone     | 7/10     | 4, 5, 8      | —            | —     |
+| No Instructions    | Tablet    | 8/10     | 4, 8         | —            | —     |
 
 ## What the scores mean
 
