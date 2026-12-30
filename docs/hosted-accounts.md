@@ -65,8 +65,9 @@ shared computer.
 All of it works from a phone.
 
 1. Make an account with the code, in one of the games.
-2. Open the browser console with the browser provider, sign in with that account and open **Advanced**. **Id of the
-   signed-in account** shows its id, which looks like `user-…`. Choose **Copy account id**.
+2. Open the browser console at `https://<console>/?provider=browser-rallar&experience=recipe-console&view=advanced` and
+   sign in with that account. **Id of the signed-in account**, below the two panels, shows its id, which looks like
+   `user-…`. Choose **Copy account id**.
 3. Save the id as the GitHub secret `RALLAR_API_ADMIN_CLIENT_IDS`, in the environment `production`. Several ids have
    commas between them and no spaces.
 

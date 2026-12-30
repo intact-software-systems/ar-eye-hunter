@@ -221,7 +221,7 @@ test.describe('operator room inspection through visible controls', () => {
     test('shows the signed-in account its own id and copies it on a phone', async ({ page, context }, testInfo) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-        await signInOperator(page, 'alice', 'alice');
+        await signInOperator(page, 'test', 'test');
         const { clientId } = await readBrowserAuthSession(page);
         const account = page.getByRole('region', { name: 'Signed-in account', exact: true });
         await expect(account.getByText(clientId, { exact: true })).toBeVisible();
