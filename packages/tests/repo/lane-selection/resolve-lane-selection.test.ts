@@ -4,7 +4,12 @@ import {
     it
 } from 'vitest';
 
-import { ALWAYS_RUN_LANES, FJORDFALL_LANES, GAME_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import {
+    ALWAYS_RUN_LANES,
+    FJORDFALL_LANES,
+    GAME_LANES,
+    LANES
+} from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { resolveLaneSelection } from '../../../../scripts/lane-selection/resolve-lane-selection.ts';
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'];
@@ -37,6 +42,24 @@ describe('lane selection by changed path', () => {
 
     it('runs every lane when nothing changed', () => {
         expect(resolveLaneSelection([])).toEqual({ lanes: LANES, decidingPaths: [] });
+    });
+
+    it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
+        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
+            'unit',
+            'e2e-app',
+            'alm-smoke',
+            'alm-full',
+            'black-box',
+            'e2e-live-recipes',
+            'postgres-proofs',
+            'checks-games',
+            'fjordfall-multiplayer',
+            'e2e-rallar-table',
+            'dropworks',
+            'grumpy-town'
+        ]);
+        expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
     });
 
     it('runs what one game app can change', () => {
