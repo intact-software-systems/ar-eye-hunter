@@ -383,13 +383,17 @@ export class BrowserRallarMessageDispatch {
 
     /**
      * The refusal that hands a live value's or a notification's RTC leg to WS while a peer link stands still (D1448). A
-     * leg WS could not take now stays on RTC: the server does not answer, refuses the publication, or had its share.
+     * leg stays on RTC when the server does not answer, refuses the publication or had its share, and when it is
+     * ordered: its track goes to WS as a whole, with the commands on it.
      */
     private readServerPath(
         delivery: BrowserRallarMessageDispatch.Delivery
     ): CapturedMessageAdmission | undefined {
         const { purpose, context } = delivery;
-        if (delivery.carrier !== 'rtc' || !delivery.canFallback || purpose === undefined || purpose === 'command') {
+        if (
+            delivery.carrier !== 'rtc' || !delivery.canFallback || purpose === undefined || purpose === 'command' ||
+            toALSequenceTrackKey(delivery.message) !== undefined
+        ) {
             return undefined;
         }
         const { webRtcConnectionService, webSocketQueueBox } = context.middleware;

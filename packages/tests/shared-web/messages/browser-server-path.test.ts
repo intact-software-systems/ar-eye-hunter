@@ -44,9 +44,11 @@ type Purpose = 'live' | 'notification' | 'command';
 /** Origin `a` with its real dispatch and both real carriers: open links to `b` and `c`, and a test socket. */
 interface ServerPathFixture {
     readonly socket: TestWebSocket;
-    send(purpose: Purpose, strategy?: Strategy): Promise<RallarMessageHandle>;
+    send(purpose: Purpose, strategy?: Strategy, orderingKey?: string): Promise<RallarMessageHandle>;
     /** What was handed to the link has been unsent for so long. */
     letWait(peerId: 'b' | 'c', waitMs: number): void;
+    /** The link to this peer is replaced by a new one, on which nothing waits. */
+    replaceLink(peerId: 'b' | 'c'): void;
     /** The page has open links to these peers only. */
     linkTo(...peerIds: readonly ('b' | 'c')[]): void;
     /** The server answers every clock request from now on, or none. */
@@ -90,7 +92,7 @@ const LIVE_CHANNEL = {
     order: undefined
 } as const;
 
-function createMessage(sequence: number, purpose: Purpose): ALMessage {
+function createMessage(sequence: number, purpose: Purpose, orderingKey: string | undefined): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -102,7 +104,8 @@ function createMessage(sequence: number, purpose: Purpose): ALMessage {
             reliability: purpose === 'live' ? 'best-effort' : 'at-least-once',
             ack: 'none',
             ttlMs: 30_000,
-            traceId: `trace-${sequence}`
+            traceId: `trace-${sequence}`,
+            orderingKey
         }
     });
 }
@@ -121,6 +124,7 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
     });
     const { ws, native } = await openSocket();
     let linkedPeerIds: readonly string[] = ['b', 'c'];
+    const links = new Map(['b', 'c'].map((peerId) => [peerId, rtc.channels[peerId]!.channel]));
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
@@ -129,7 +133,7 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
             },
             webRtcConnectionService: {
                 readyPeerIdsForLane: () => linkedPeerIds,
-                readPeerChannel: (peerId) => rtc.channels[peerId]!.channel
+                readPeerChannel: (peerId) => links.get(peerId)
             },
             webSocketQueueBox: {
                 socket: ws.socket,
@@ -169,9 +173,9 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
     let sequence = 0;
     const fixture: ServerPathFixture = {
         socket: native,
-        send: async (purpose, strategy = 'rtc-with-ws-fallback') => {
+        send: async (purpose, strategy = 'rtc-with-ws-fallback', orderingKey = undefined) => {
             const { message, publication } = toBrowserPublicationDelivery(
-                createMessage(++sequence, purpose),
+                createMessage(++sequence, purpose, orderingKey),
                 purpose === 'live' ? LIVE_CHANNEL : undefined
             );
             const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
@@ -200,7 +204,10 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
             return overServer;
         },
         letWait: (peerId, waitMs) => {
-            vi.spyOn(rtc.channels[peerId]!.channel, 'readUnsentWaitMs').mockReturnValue(waitMs);
+            vi.spyOn(links.get(peerId)!, 'readUnsentWaitMs').mockReturnValue(waitMs);
+        },
+        replaceLink: (peerId) => {
+            links.set(peerId, Object.create(links.get(peerId)!, { readUnsentWaitMs: { value: () => 0 } }));
         },
         linkTo: (...peerIds) => {
             linkedPeerIds = peerIds;
@@ -268,6 +275,14 @@ describe('live values and notifications go over the server while a peer link sta
         expect(fixture.readCarried(await fixture.send('notification', 'rtc'))).toEqual(OVER_LINKS);
     });
 
+    it('leaves an ordered notification on its track, which commands may share', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+
+        expect(fixture.readCarried(await fixture.send('notification', undefined, 'track'))).toEqual(OVER_LINKS);
+        expect(fixture.readCarried(await fixture.send('notification'))).toEqual(OVER_SERVER);
+    });
+
     it('moves 15 messages a second at most, and what is over goes over the links', async () => {
         const fixture = await openServerPathFixture();
         fixture.letWait('b', STANDING_MS);
@@ -306,6 +321,15 @@ describe('live values and notifications go over the server while a peer link sta
         expect(fixture.readCarried(await fixture.send('live')).ws).toBe(0);
     });
 
+    it('returns to the links when a new link to the same player took the place of the one that stood still', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('live');
+        fixture.replaceLink('b');
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+    });
+
     it('stays on the server when that link is gone and another one stands still', async () => {
         const fixture = await openServerPathFixture();
         fixture.letWait('b', STANDING_MS);
@@ -330,6 +354,20 @@ describe('live values and notifications go over the server while a peer link sta
 
         fixture.socket.receive('anything');
         expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+    });
+
+    it('moves notifications for four seconds at most once the server fell silent', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('notification');
+        fixture.answerClock(false);
+
+        const paths: number[] = [];
+        for (let second = 1; second <= 5; second++) {
+            await vi.advanceTimersByTimeAsync(1_000);
+            paths.push(fixture.readCarried(await fixture.send('notification')).ws);
+        }
+        expect(paths).toEqual([1, 1, 1, 0, 0]);
     });
 
     it('asks the server again only when it has been silent for two seconds', async () => {

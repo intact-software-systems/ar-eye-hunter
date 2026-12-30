@@ -1,3 +1,4 @@
+import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import type { ALQosPolicyRequest } from '@shared-web/browser/rallar-messages.ts';
 import { newALMulticastMessage, newALRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -248,6 +249,24 @@ describe('Rallar message send', () => {
             { mode: 'multicast', minSnapshotVersion: 7, rosterVersion: 4 },
             { mode: 'multicast', minSnapshotVersion: 7, rosterVersion: 4 }
         ]);
+    });
+
+    it.each(['live', 'notification', 'command'] as const)('tells the dispatch that a send is a %s one', async (purpose) => {
+        const dispatched = vi.spyOn(BrowserRallarMessageDispatch.prototype, 'send');
+        const channel = createRallarTestFacade().messages.room({
+            topicId: 'room.chat',
+            typeId: 'chat.message.v1',
+            roomRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
+            access: 'members',
+            ...(purpose === 'live'
+                ? { purpose, publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } } }
+                : { purpose })
+        });
+
+        await channel.send({ text: 'hello' }, { resourceId: 'resource-1' });
+
+        expect(dispatched).toHaveBeenCalledWith(expect.objectContaining({ purpose }));
+        dispatched.mockRestore();
     });
 
     it('stamps neither version on RTC or WS room sends when no room snapshot is cached', async () => {

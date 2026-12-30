@@ -28,7 +28,8 @@ export class RtcUnsentWait {
 
     #look(unsentBytes: number, nowMs: number): void {
         if (this.#markedBytes !== undefined && this.#handedOverBytes - unsentBytes < this.#markedBytes) {
-            this.#waitedMs += Math.min(nowMs - this.#lookedAtMs, LOOK_GAP_LIMIT_MS);
+            // The device's clock can be set back.
+            this.#waitedMs += Math.min(Math.max(nowMs - this.#lookedAtMs, 0), LOOK_GAP_LIMIT_MS);
         }
         else {
             this.#waitedMs = 0;

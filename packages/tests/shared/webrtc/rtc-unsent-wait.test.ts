@@ -74,6 +74,16 @@ describe('how long a data channel\'s unsent bytes have waited', () => {
         expect(channel.readUnsentWaitMs()).toBe(0);
     });
 
+    it('does not count backwards when the clock is set back', async () => {
+        const link = await openChannel();
+        link.handOver(5_000);
+        lookFor(300);
+        vi.setSystemTime(Date.now() - 10_000);
+        expect(channel.readUnsentWaitMs()).toBe(300);
+        lookFor(200);
+        expect(channel.readUnsentWaitMs()).toBe(500);
+    });
+
     it('takes each hand-over as a look, so a busy sender needs no other', async () => {
         const link = await openChannel();
         for (let sent = 0; sent < 5; sent++) {

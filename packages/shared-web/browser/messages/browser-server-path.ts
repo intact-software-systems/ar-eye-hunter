@@ -30,6 +30,8 @@ export namespace BrowserServerPath {
 
 interface StandingLink {
     readonly peerId: string;
+    /** A new link to the same player is another channel. */
+    readonly channel: ReturnType<BrowserServerPath.Connections['readPeerChannel']>;
     readonly untilMs: number;
 }
 
@@ -55,10 +57,16 @@ export class BrowserServerPath {
         const nowMs = readNowMs();
         const readyPeerIds = connections.readyPeerIdsForLane();
         const isOver = this.#standing === undefined || nowMs >= this.#standing.untilMs ||
-            !readyPeerIds.includes(this.#standing.peerId);
+            !readyPeerIds.includes(this.#standing.peerId) ||
+            connections.readPeerChannel(this.#standing.peerId) !== this.#standing.channel;
         if (isOver) {
-            const peerId = readyPeerIds.find((ready) => isStandingStill(connections, ready));
-            this.#standing = peerId === undefined ? undefined : { peerId, untilMs: nowMs + SERVER_PATH_MS };
+            this.#standing = readyPeerIds
+                .map((peerId) => ({
+                    peerId,
+                    channel: connections.readPeerChannel(peerId),
+                    untilMs: nowMs + SERVER_PATH_MS
+                }))
+                .find(({ channel }) => (channel?.readUnsentWaitMs() ?? 0) >= STANDING_LINK_WAIT_MS);
         }
         return this.#standing !== undefined && this.#serverAnswers.isAnswering(socket, readNowMs);
     }
@@ -73,8 +81,4 @@ export class BrowserServerPath {
         this.#moved = [...this.#moved, { purpose, atMs: nowMs }];
         return true;
     }
-}
-
-function isStandingStill(connections: BrowserServerPath.Connections, peerId: string): boolean {
-    return (connections.readPeerChannel(peerId)?.readUnsentWaitMs() ?? 0) >= STANDING_LINK_WAIT_MS;
 }
