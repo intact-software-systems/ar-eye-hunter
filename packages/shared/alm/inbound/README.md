@@ -1587,7 +1587,9 @@ live session or no active member at its admission and its dispatch-time re-autho
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the
 message as a pending admission ([`retainPending`](./al-inbound-message-admission.ts)) instead of
 refusing it, answers the advisory NACK only once that pending admission is saved, and its replay
-re-authorizes the message every 50 ms until the floor is met or the deadline passes. The NACK ends the sending WS
+re-authorizes the message until the floor is met or the deadline passes, each time after a fiftieth of the time it has
+waited, at least 50 ms. A sender session has at most 4 messages waiting so on a server; a further one is refused `overloaded`, and a message
+holds its place until its deadline. The NACK ends the sending WS
 client's first-hop wait and nothing else, so the client writes the send no more. A park whose write fails is answered
 nothing, so a client whose send is receipted keeps retrying it and a later retry parks it (an unreceipted send has no
 first-hop wait, so its lost park loses it); `retainPending` counts each failed park

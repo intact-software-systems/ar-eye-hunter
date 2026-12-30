@@ -8374,7 +8374,7 @@ components:
         liveMessages:
           type: integer
           minimum: 0
-          description: Data messages past the live messages one sender may hold.
+          description: Data messages past the live messages one sender may hold, or past the 4 that may wait for their room.
         liveBytes:
           type: integer
           minimum: 0

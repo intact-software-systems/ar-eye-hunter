@@ -3688,8 +3688,10 @@ A receiver judges a room send against the room snapshot it holds:
   in a page, shared fairly between neighbours. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
-  re-authorizes it every 50 ms
-  until its room meets the floor or the message's deadline passes. Over WS
+  re-authorizes it after ever longer waits (a fiftieth of the time it has waited, at least 50 ms)
+  until its room meets the floor or the message's deadline passes. A sender session has at most 4 sends
+  waiting this way on a server; a further one is refused `overloaded`, and each holds its place until its
+  deadline. Over WS
   that NACK ends the sender's wait for its server to answer, so the sender
   writes the send no more and states nothing. A send the server retains this
   way starts its receipt when its room catches up and the server admits it, so

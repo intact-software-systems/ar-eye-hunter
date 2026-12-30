@@ -231,11 +231,15 @@ export class WsQueueBoxServerSocketIngress {
             };
         }
         if (decision.kind === 'retain') {
-            const refusal = this.admitSenderCapacity({
-                message: decision.message,
-                senderPeerId: decision.source.peerId,
-                connection: decision.connection
-            }, frame);
+            const refusal = this.admitSenderCapacity(
+                {
+                    message: decision.message,
+                    senderPeerId: decision.source.peerId,
+                    connection: decision.connection
+                },
+                frame,
+                true
+            );
             if (refusal !== undefined) {
                 return toCapacityDecision(refusal, decision.socketFacts);
             }
@@ -286,11 +290,15 @@ export class WsQueueBoxServerSocketIngress {
         if (current.kind !== 'authorized') {
             return await this.toUnadmittedDecision(current);
         }
-        const refusal = this.admitSenderCapacity({
-            message: current.value.message,
-            senderPeerId: current.value.fromPeerId,
-            connection: candidate.origin.connection
-        }, frame);
+        const refusal = this.admitSenderCapacity(
+            {
+                message: current.value.message,
+                senderPeerId: current.value.fromPeerId,
+                connection: candidate.origin.connection
+            },
+            frame,
+            false
+        );
         if (refusal !== undefined) {
             return toCapacityDecision(refusal, current.value.socketFacts);
         }
@@ -374,7 +382,8 @@ export class WsQueueBoxServerSocketIngress {
      */
     private admitSenderCapacity(
         send: WsQueueBoxServerCapacityNack.SenderMessage,
-        frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined
+        frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined,
+        waitsForRoom: boolean
     ): WsQueueBoxServerCapacityRefusal | undefined {
         const { message, senderPeerId } = send;
         if (isALControlTypeId(message.payload.typeId)) {
@@ -385,7 +394,8 @@ export class WsQueueBoxServerSocketIngress {
             connectionPeerId: senderPeerId,
             effective: this.#receipts.resolveClientPolicy(message, senderPeerId),
             nowEpochMs: this.#clock.nowMs(),
-            durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message)
+            durableEffectTtlMs: this.#inboundRuntime.resolveDurableEffectTtlMs(message),
+            waitsForRoom
         }).left;
         if (refusal !== undefined) {
             frame?.hold.settle();
