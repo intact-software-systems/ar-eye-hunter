@@ -11,6 +11,12 @@ Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Sign
 Harbor Tiles, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert.
 Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
 
+**Black Hole** is a two-player game on a triangle of 21 cells. Red circles start.
+Take turns placing your next number, from 1 through 10, in any empty cell.
+The last empty cell becomes the black hole. Add up only your highlighted
+neighbours. The lower total wins and equal totals draw. For example, Red’s
+3 and 8 beat Blue’s 6 and 7 by 11 to 13.
+
 **Stigespill Classic** and **Stigespill Tactical** each support two to four players.
 Roll once, starting from 0. Follow the numbers and take one ladder up or slide down
 when you land on its start. Pawns may share any square. Land exactly on 100 to finish.
@@ -165,9 +171,10 @@ invitation there. An installed app may have separate storage from the browser.
 If you already joined elsewhere, return there to avoid taking a second place.
 
 Serve the production build at the origin root with the manifest and icons.
-Serve `/table-worker.js` as JavaScript. The worker handles failed home page
-navigations with **Retry**. You need a connection to launch the app. Close all
-Table windows after play to let a waiting worker update take effect.
+Serve `/table-worker.js` as JavaScript. Once the worker has cached the library,
+you can launch it offline for local games. If the cache is missing, reconnect
+and choose **Retry**. Friend and event play need a connection. Close all Table
+windows after play to let a waiting worker update take effect.
 
 ## Table-ready alerts
 
@@ -276,8 +283,10 @@ To pause new searches, rebuild with `VITE_TABLE_MATCHMAKING=false` and omit
 `eventFormats` on the API. Keep guest events and invitations enabled for existing
 visits and private invitations.
 
-Both hosts pick the same **Match game** for two untimed human tables. Checkers is
-selected initially. **Cancel search** lets you start over. Both hosts choose **Find another party**.
+Both hosts pick the same **Match game** for two untimed human tables. Choose
+Checkers (the default), Black Hole, Stigespill Classic, Stigespill Tactical,
+Sugoroku, Harbor Tiles, Signal Runs or Mist Patrol. Both hosts choose **Find another party**.
+The game stays fixed during search and retry. Use **Cancel search** to start over.
 The earlier host selects **Host matched Game Night**
 and **Create**. The second host can decline or accept. Each guest chooses whether to play.
 Select **Play next** to face a player from the other party. To move an offer, open the
@@ -335,7 +344,10 @@ the API controls guest creation. Use trusted HTTPS on a shared network for camer
 
 ## Add a game
 
-Define a stable ID and rules version in `src/games.ts` for a host-run game or `src/party/games.ts` for a server-run game. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
+Define a stable ID and rules version in `src/games.ts` for a host-run game.
+For a server-run game, see `src/party/games.ts` or the game's own metadata
+such as `src/harbor-tiles/harbor-tiles-metadata.ts`. Register lazy setup, rules
+and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
 rules, board, colours and worker factory to ComputerMatch. Use runComputer in the worker and useBoardScene for WebGL lifecycle. GameTable renders the common
@@ -547,11 +559,12 @@ Stigespill Tactical. These are planning assumptions. Players can wait for a stat
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
 
-In Signal Runs the shared station receives only the active rack. Hand the device
-to that player before **Ready for turn**. Leaving the page or submitting a
-move covers it again. The referee stores the initial deal with the active
-assignment to replay draws and builds after a restart. A shared station is
-a trusted device. Use separate phones when players need stronger privacy.
+Once both seats confirm, a trusted shared station receives the current player's
+view, including that player's Signal Runs rack or Mist Patrol formation.
+**Ready for turn** uncovers it locally. Hiding the page or submitting a move
+covers it again. Use separate phones when players need stronger privacy.
+The referee stores the initial deal or deployment orders with the active
+assignment so it can check the position on restart.
 
 For a physical board, each phone user reports their own result. Ask each player without
 a phone for their answer and record it separately. Correct any disagreement before

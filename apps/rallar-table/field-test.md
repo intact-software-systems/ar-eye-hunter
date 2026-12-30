@@ -27,8 +27,10 @@ Leave rollout disabled if the test requires a shared event secret or a fresh par
 ## Match two parties on separate networks
 
 With nearby discovery off and [matching enabled](README.md#find-an-opponent), gather three
-players on one network and two on another. Keep party links inside each home. Cancel a search,
-start again and accept a match without exchanging links between hosts. Let one guest stay home
+players on one network and two on another. Keep party links inside each home.
+Select the same **Match game** at both homes. Try Black Hole first. Cancel a search,
+start again and reload during search. Verify the chosen game stays fixed through
+retry and appears on both invitations. Accept without exchanging links between hosts. Let one guest stay home
 and join later. Queue two people from the same party first. Verify separate tables and move
 one offer to a fresh phone using the transfer link and code. Confirm each gets an opponent
 from the other house. Play, reload, resume, release and change opponents. Return to both
@@ -46,8 +48,10 @@ one phone and close both apps. Launch again from the icons and choose
 **Resume Game Night**, then **Resume seat**. Check the original position and
 verify with the host that each player appears once in the same seat.
 
-Close the apps and disconnect one phone from all networks. Reopen it, reconnect
-and tap **Retry**. Verify the same place is available. Restore the original
+Close the apps and disconnect one phone from all networks. Reopen it and start
+a local game from the cached library. Leave that game and reconnect. If the
+library was evicted, reconnect and tap **Retry** instead. Verify the same
+place is available through **Resume Game Night**. Restore the original
 network settings, close the evening and check that a fresh launch no longer
 offers it after the device observes closure.
 
@@ -90,8 +94,9 @@ simulated worker event cannot prove delivery.
 3. During a separate round interrupt the connection briefly. Restore the network
    and reconnect. Compare lobby and round status, occurrence and last revision
    with the other player. Check that an old sample is marked stale.
-4. As a Battleship watcher, inspect the preview. Stop if you see a name, code,
-   link, identifier, board position or private fleet. If safe, choose
+4. As a watcher in Battleship, Signal Runs or Mist Patrol, inspect the preview.
+   Stop if you see a name, code, link, identifier, board position, fleet, rack
+   or formation. If safe, choose
    **Copy diagnostics** and compare the pasted text with the preview at copy
    time. Delete the copy and clear the clipboard after the check.
 
@@ -216,6 +221,20 @@ loans and zero duplicate advances. Check an opted-in notification on a real phon
 Tournament Night open. Record whether a tap opens the correct board with readiness still
 unconfirmed. Browser automation cannot assess room-distance readability or OS delivery.
 
+## Score a Black Hole finish
+
+Use two phones and a paired TV. Start an untimed Black Hole night. Have Red
+start and alternate placements from left to right in this list.
+
+`A1 B1 B2 C1 E1 C2 C3 D1 D2 D3 D4 F3 E3 E2 F1 E4 E5 F4 F5 F6`
+
+After C1, reconnect one phone and check four moves appear once each. At the
+finish only F2 should be empty. Check the four highlighted neighbours on all
+three screens. Red has 3 and 8, Blue has 6 and 7. Red wins 11 to 13.
+Check the standings before release. Repeat on a shared tournament station.
+Confirm both seats first. The TV should show the finish, then return to the
+draw in Auto when idle. Call another match and check the station clears.
+
 ## Check a Stigespill race
 
 Use two phones to start **Stigespill Tactical** with a Friend invitation. Check the
@@ -228,6 +247,11 @@ Try both variants with four named players on Same Screen. Switch off networking.
 Zoom and pan the board. Compare the move list with any climb, slide or shared square.
 Check that a roll and a pawn choice use a single handover in Pass and play, and that
 the last player starts the rematch.
+
+In a timed Tactical night, roll and wait before choosing. Check the same die
+on TV and both phones. A choice must use the time left after rolling.
+Repeat on tournament phones and restart the referee while choosing. Finish
+the saved roll. In Classic, compare the automatic move on a station and TV.
 
 ## Same Screen on a shared device
 
@@ -253,7 +277,8 @@ private hands and invitation links out of recordings.
 4. Install the app while online and open each game to load its assets. Close
    it, disconnect and launch again. Start a fresh round in each cached game.
    Check that no previous round or player names return.
-5. For Battleship and Dominoes in each layout, check the screen and screen
+5. For Battleship, Dominoes, Signal Runs and Mist Patrol in each layout,
+   check the screen and screen
    reader before Ready, at handover, after switching apps and after cancelling
    an exit. Require Ready again before revealing any private position.
    Check that results and rematches reveal neither player's previous secrets.
@@ -265,13 +290,11 @@ on mobile operating systems or readability from opposite seats.
 
 ### Automated checks before device testing
 
-Chromium passed the 320 px touch-start matrix for 18 games, 23 legal game and
-player-count combinations and three layouts. These checks prove the opening
-control is reachable. Separate gameplay tests cover moves, handovers and
-results. At 390 px the four Chinese Checkers counts and three Go sizes passed
-the multi-hop and disputed-scoring checks.
+Run the [320 px touch checks](browser/local/catalogue.spec.ts) for every game,
+player count and layout. These check that the opening control is reachable.
+Use the separate gameplay tests for moves, handovers and results. Check the
+[offline installation](browser/install/offline.spec.ts) after a failed update.
 
-The production build opened all 18 games offline after a failed update.
 A separate desktop Chromium run enabled the back-forward cache, revealed a
 Dominoes hand, navigated to another origin and went Back. The restored page
 reported `pageshow.persisted`, displayed Ready and contained no hand or tiles
@@ -355,7 +378,9 @@ above when devices are available.
   Easy. Compare separate standings.
 - On Tournament Night, play on phones and repeat at a station. Confirm both
   seats, deploy, reload and require Ready before showing the active patrol.
-  Restart the referee and check positions and public history. Leave Blue
+  Restart the referee during the phone game and check positions and public
+  history. If the referee restarts during a station game, pair the station again
+  and replay the call. Leave Blue
   moving B5 to B4 and back as Red walks A1 to A3 and C1 to C3. Verify the
   win waits for Blue’s reply. Inspect the TV for the public finish, with
   no undisclosed identities. Use a trusted station and avoid recording
