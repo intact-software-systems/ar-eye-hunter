@@ -218,6 +218,8 @@ The good network, 200 bytes a message, 90 s of sending and 32 s after it. In eve
 
 Dropped first if it takes too long: C for EQ, then LOW at 30.
 
+**The order was changed after 75 runs had been started (2026-12-30), and nothing else.** First 100 pages with one sender for all five ways, round by round, then 100 pages with all sending, then what is left at 50 and 30, then B and C. The limit and O against EB are judged at 100 pages. One round gives one run, whenever it is run, so the order changes no result.
+
 **A round is void** when a run of it ends with an error or its room does not form. It is then void for every way and replaced once by the next number after the cell's last one (40005 and so on). A run that the machine ended for memory, or that was stopped from outside, says nothing about the way: it is run again on the same round, since one seed gives one run.
 A page that fails to join voids nothing and is counted. In part C a way that does not fit in the memory is reported as that.
 
