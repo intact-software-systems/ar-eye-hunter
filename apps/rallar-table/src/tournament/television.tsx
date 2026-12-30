@@ -1,7 +1,11 @@
+import { useEffect, useState } from 'react';
+
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+
 import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
 import { InvitationQr } from '../table-invitation.tsx';
-import { equipmentLabel, reportLabel, type AssignmentView } from './cup.ts';
+import { equipmentLabel, reportLabel, type AssignmentView, type CupView } from './cup.ts';
 import { screenLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentScreen } from './screen.ts';
@@ -11,7 +15,7 @@ import './television.css';
 export function Television({ screen }: { readonly screen: TournamentScreen; }) {
     const { view, mode, invitation } = screen;
     const { cup } = view;
-    const assignments = cup ? [...cup.assignments, ...cup.finishes].sort((a, b) => a.table - b.table) : [];
+    const assignments = useTableBoards(cup, mode);
     const final = cup?.assignments.find((entry) =>
         cup.draw.matches.find((match) => match.slot === entry.slot)?.round === 'Final'
     );
@@ -100,4 +104,25 @@ function Broadcast({ view, game, final }: BroadcastProps) {
             )}
         </section>
     );
+}
+
+function useTableBoards(cup: CupView | null, mode: TournamentScreen['mode']) {
+    const [shown, setShown] = useState('');
+    // Each TV poll replaces the view. Match IDs stay stable through polls and change on a replay.
+    const idleFinish = cup && !cup.assignments.length
+        ? cup.finishes.map((finish) => finish.view.match?.id).join(',')
+        : '';
+    useEffect(() => {
+        if (idleFinish && idleFinish !== shown) {
+            return createDefaultTimers().schedule(() => setShown(idleFinish), 12000);
+        }
+    }, [idleFinish, shown]);
+
+    if (!cup) {
+        return [];
+    }
+    if (mode === 'auto' && idleFinish && idleFinish === shown) {
+        return [];
+    }
+    return [...cup.assignments, ...cup.finishes].sort((a, b) => a.table - b.table);
 }

@@ -1,9 +1,13 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { computeDraw, createDraw } from '../../server/tournament/draw.ts';
 import type { AssignmentView } from '../../src/tournament/cup.ts';
 import type { Draw } from '../../src/tournament/draw.ts';
+import type { TournamentScreen } from '../../src/tournament/screen.ts';
 import { Television } from '../../src/tournament/television.tsx';
 
 function render(draw: Draw, mixedGames = false, assignments: readonly AssignmentView[] = []) {
@@ -99,4 +103,72 @@ test('a completed draw counts toward progress and the next mixed round announces
     expect(display).toContain('1 of 3 matches');
     expect(display).toContain('Draw #1');
     expect(display).toContain('Next · Player 3 vs Player 1 · Checkers');
+});
+
+test('Auto shows the last tied Black Hole board once, then returns to joint champions across TV polls', async () => {
+    const draw = createDraw([1, 2], 'round-robin').right!;
+    const completed = computeDraw(draw, { slot: 1, attempt: 1, outcome: 'draw' }).right!;
+    const result = { winner: 'draw', reason: 'A1 · Red 1 · Blue 1. Equal sums.' } as const;
+    const board = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10];
+    const position = { board, side: 1, last: 20, next: 10, result } as const;
+    const finish: AssignmentView = {
+        table: 1,
+        slot: 1,
+        attempt: 1,
+        players: [1, 2],
+        physical: null,
+        station: 1,
+        allowed: [],
+        ready: [0, 1],
+        view: {
+            game: 'black-hole',
+            ready: 2,
+            seat: null,
+            paused: false,
+            interrupted: false,
+            match: { id: '6/1/1', position, revision: 20, result, history: [] }
+        }
+    };
+    const screen: TournamentScreen = {
+        mode: 'auto',
+        invitation: null,
+        view: {
+            title: 'Cup',
+            format: 'round-robin',
+            mixedGames: false,
+            revision: 29,
+            mode: 'auto',
+            showingInvitation: false,
+            stations: [1],
+            entrants: [],
+            preview: null,
+            cup: { game: 'black-hole', mixedGames: false, tableCount: 1, draw: completed, assignments: [], finishes: [finish] }
+        }
+    };
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        await act(async () => root.render(<Television screen={screen} />));
+        expect(container.textContent).toContain('Around A1');
+        for (let second = 1; second <= 16; second++) {
+            await act(async () => {
+                vi.advanceTimersByTime(1000);
+                root.render(<Television screen={structuredClone(screen)} />);
+            });
+        }
+        expect(container.textContent).toContain('Joint champions · Player 1, Player 2');
+        expect(container.textContent).toContain('Championship points');
+        expect(container.textContent).not.toContain('Around A1');
+        await act(async () => root.render(<Television screen={{ ...screen, mode: 1 }} />));
+        expect(container.textContent).toContain('Around A1');
+        await act(async () => root.render(<Television screen={screen} />));
+        expect(container.textContent).toContain('Joint champions');
+    }
+    finally {
+        await act(async () => root.unmount());
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    }
 });

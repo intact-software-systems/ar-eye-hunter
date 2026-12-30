@@ -26,7 +26,7 @@ test('a Black Hole league alternates with Checkers and estimates both games', as
     await tablet.close();
 });
 
-test('the station, host and TV show the released Black Hole board until the next call', async ({ page, browser }) => {
+test('the station, host and TV show the released Black Hole board and Auto returns to the draw', async ({ page, browser }) => {
     test.setTimeout(300000);
     await createGameNight(page, 1, 'black-hole');
     await expect(page.getByRole('button', { name: 'Pair TV' })).toBeVisible({ timeout: 60000 });
@@ -61,6 +61,8 @@ test('the station, host and TV show the released Black Hole board until the next
     }
     await expect(tv.getByText(/Ari|Bo\b|Cal\b/)).toHaveCount(0);
     await expect(tv.getByText(/Around F2/)).toBeInViewport({ ratio: 1 });
+    await expect(tv.getByText('Winner stays · 1 of 2 matches')).toBeVisible({ timeout: 20000 });
+    await expect(tablet.getByText(/Around F2/)).toBeVisible();
     await page.getByRole('button', { name: 'Call match 2 · Station 1' }).click();
     await expect(tablet.getByRole('button', { name: 'Ready · Seat 1' })).toBeVisible();
     for (const screen of [tablet, page, tv]) {
