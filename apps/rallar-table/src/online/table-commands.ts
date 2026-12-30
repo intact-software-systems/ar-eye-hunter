@@ -1,9 +1,9 @@
 import type { RallarGameSendResult } from '@shared-web/game/mod.ts';
 
 import type { TurnState } from '../table-match.ts';
-import type { TableIntent, TableSnapshot } from './table-protocol.ts';
+import { seatOf, type TableIntent, type TableSnapshot } from './table-protocol.ts';
 
-export type TableAction<A> = { readonly kind: 'ready' | 'resign' | 'rematch'; } | {
+export type PlayerAction<A> = { readonly kind: 'resign' | 'rematch'; } | {
     readonly kind: 'turn';
     readonly action: A;
 };
@@ -31,7 +31,6 @@ export class TableCommands<P extends TurnState, A> {
     private readiness: PendingIntent<A> | undefined;
     private failed = false;
     private message = '';
-    private missedTurn: Pick<TableIntent<A>, 'matchId' | 'revision'> | undefined;
 
     constructor(dependencies: TableCommands.Dependencies<A>) {
         this.dependencies = dependencies;
@@ -45,16 +44,6 @@ export class TableCommands<P extends TurnState, A> {
         return this.message;
     }
 
-    get moveError(): string | undefined {
-        return this.missedTurn ? 'Move not sent. Try again when both players are connected.' : undefined;
-    }
-
-    reportMissedTurn(snapshot: TableSnapshot<P> | undefined): void {
-        if (snapshot?.phase === 'active' && !this.waiting && !this.dependencies.signal.aborted) {
-            this.missedTurn = { matchId: snapshot.match.id, revision: snapshot.match.revision };
-        }
-    }
-
     needsReconciliation(): boolean {
         const now = this.dependencies.now();
         const timeoutMs = this.dependencies.timeoutMs;
@@ -62,29 +51,22 @@ export class TableCommands<P extends TurnState, A> {
             (this.readiness?.sentAt !== undefined && now - this.readiness.sentAt >= timeoutMs);
     }
 
-    submit(snapshot: TableSnapshot<P>, action: TableAction<A>): void {
-        this.message = '';
-        if (action.kind === 'turn') {
-            this.missedTurn = undefined;
+    /** The page can offer an action until it shows that a player is gone. Such an action waits for that player. */
+    act(snapshot: TableSnapshot<P>, action: PlayerAction<A>, connected: boolean): void {
+        if (this.waiting || !isOpenTo(snapshot, this.dependencies.principal, action.kind)) {
+            return;
         }
-        const intent: TableIntent<A> = {
-            ...action,
-            id: this.dependencies.newId(),
-            matchId: snapshot.match.id,
-            revision: snapshot.match.revision,
-            game: snapshot.game,
-            version: snapshot.version
-        };
-        this.send(intent);
+        this.message = '';
+        const intent: TableIntent<A> = { ...action, ...this.identify(snapshot) };
+        if (connected) {
+            this.send(intent);
+        }
+        else {
+            this.pending = { intent, sentAt: undefined };
+        }
     }
 
     confirm(snapshot: TableSnapshot<P>, recovering: boolean): string | undefined {
-        if (
-            this.missedTurn &&
-            (this.missedTurn.matchId !== snapshot.match.id || this.missedTurn.revision !== snapshot.match.revision)
-        ) {
-            this.missedTurn = undefined;
-        }
         if (recovering) {
             this.failed = false;
         }
@@ -118,15 +100,17 @@ export class TableCommands<P extends TurnState, A> {
 
     confirmReadiness(snapshot: TableSnapshot<P>): void {
         if (!this.readiness) {
-            this.submit(snapshot, { kind: 'ready' });
+            this.message = '';
+            this.send({ kind: 'ready', ...this.identify(snapshot) });
         }
         else if (this.readiness.sentAt === undefined) {
             this.send(this.readiness.intent);
         }
     }
 
-    retryAfterSync(): void {
-        const pending = this.readiness ?? this.pending;
+    /** Only readiness can be confirmed while the other player is away. */
+    sendWaiting(seatsReady: boolean): void {
+        const pending = this.readiness ?? (seatsReady ? this.pending : undefined);
         if (pending && pending.sentAt === undefined) {
             this.send(pending.intent);
         }
@@ -136,6 +120,18 @@ export class TableCommands<P extends TurnState, A> {
         this.pending = undefined;
         this.readiness = undefined;
         this.failed = false;
+    }
+
+    private identify(
+        snapshot: TableSnapshot<P>
+    ): Pick<TableIntent<A>, 'id' | 'matchId' | 'revision' | 'game' | 'version'> {
+        return {
+            id: this.dependencies.newId(),
+            matchId: snapshot.match.id,
+            revision: snapshot.match.revision,
+            game: snapshot.game,
+            version: snapshot.version
+        };
     }
 
     private send(intent: TableIntent<A>): void {
@@ -158,4 +154,15 @@ export class TableCommands<P extends TurnState, A> {
             this.failed = true;
         }
     }
+}
+
+function isOpenTo(snapshot: TableSnapshot<TurnState>, principal: string, kind: PlayerAction<never>['kind']): boolean {
+    const seat = seatOf(snapshot, principal);
+    if (seat === undefined) {
+        return false;
+    }
+    if (kind === 'rematch') {
+        return snapshot.phase === 'finished' && !snapshot.votes.includes(principal);
+    }
+    return snapshot.phase === 'active' && (kind === 'resign' || snapshot.match.position.side === seat);
 }

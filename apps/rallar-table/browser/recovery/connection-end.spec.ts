@@ -12,7 +12,7 @@ async function sleepDevice(page: Page) {
     await ended;
 }
 
-/** A move made while the other player is still coming back is refused with "Move not sent", so the player makes it again. */
+/** The board can drop a chosen piece when the page goes offline between the two presses, so the player chooses it again. */
 async function playAfterReturn(page: Page, path: string[], moves: number) {
     await expect(async () => {
         if (await page.getByRole('listitem').count() < moves) {

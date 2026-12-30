@@ -102,7 +102,6 @@ function ConnectionControls({ view, offline, failed, reconnect }: ConnectionCont
     return (
         <>
             {failed && <p role="alert">{reconnectFailed}</p>}
-            {view?.moveError && <p role="alert">{view.moveError}</p>}
             {(offline || !view?.connected) && <button onClick={reconnect}>Reconnect</button>}
         </>
     );
