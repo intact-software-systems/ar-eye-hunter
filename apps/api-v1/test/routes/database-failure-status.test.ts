@@ -196,6 +196,7 @@ describe('a route whose database fails', () => {
             headers: {
                 'content-type': 'application/json',
                 upgrade: 'websocket',
+                origin: 'http://localhost',
                 ...(caller && { authorization: `Bearer ${caller.accessToken}`, 'x-client-id': caller.clientId })
             },
             ...(method === 'GET' ? {} : { body: JSON.stringify(body) })

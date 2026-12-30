@@ -113,6 +113,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
           description: Party offers disabled.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/parties/apps/{applicationId}/workspaces/{workspaceId}/offer-settings:
@@ -145,6 +147,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
           description: Party offers disabled.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/parties/apps/{applicationId}/workspaces/{workspaceId}/requests/{requestId}:
@@ -1558,6 +1562,104 @@ paths:
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/launch/{action}:
+    post:
+      tags: [Group State]
+      summary: Issue a court launch, redeem its code or collect a match result
+      description: >-
+        Issue and collect require a lobby session and the configured return origin.
+        Redeem uses the code and secret instead of a session. Its body origin must match
+        the Origin header and the configured launch origin.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [issue, redeem, collect] }
+        - name: Origin
+          in: header
+          required: true
+          schema: { type: string, format: uri }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - title: Issue
+                  type: object
+                  additionalProperties: false
+                  required: [code, offer]
+                  properties:
+                    code: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    offer:
+                      allOf:
+                        - { $ref: '#/components/schemas/EventCourtOffer' }
+                        - type: object
+                          properties:
+                            deadline: { type: 'null' }
+                      unevaluatedProperties: false
+                - title: Redeem
+                  type: object
+                  additionalProperties: false
+                  required: [code, secret, origin]
+                  properties:
+                    code: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    secret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                    origin: { type: string, format: uri }
+                - title: Collect
+                  type: object
+                  additionalProperties: false
+                  required: [groupId, occurrence]
+                  properties:
+                    groupId: { type: string, minLength: 1 }
+                    occurrence: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Launch URL, scoped court admission or event revision for the requested action.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - title: Issue
+                    type: object
+                    additionalProperties: false
+                    required: [launchUrl]
+                    properties:
+                      launchUrl: { type: string, format: uri }
+                  - title: Redeem
+                    type: object
+                    additionalProperties: false
+                    required: [room, matchId, returnUrl, origin, access]
+                    properties:
+                      room: { $ref: '#/components/schemas/GroupRef' }
+                      matchId: { type: string }
+                      returnUrl: { type: string, format: uri }
+                      origin: { type: string, format: uri }
+                      access: { $ref: '#/components/schemas/RoomGuestAccess' }
+                  - title: Collect
+                    type: object
+                    additionalProperties: false
+                    required: [revision]
+                    properties:
+                      revision: { type: integer, minimum: 1 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '500': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
     post:
       tags: [Group State]

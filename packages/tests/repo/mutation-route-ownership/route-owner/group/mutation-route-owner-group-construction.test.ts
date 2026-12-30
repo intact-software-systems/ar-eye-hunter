@@ -17,10 +17,28 @@ const ROOT_PRESENCE_CALL = '  registerGroupPresenceRoutes(app, dependencies, aut
 const PRIVATE_PRESENCE_CALL = '  registerConnectGroupPresenceRoute(app, dependencies, authorization);';
 
 describe('group HTTP mutation route construction', () => {
+    it('rejects guest invitation preview registered by the temporary room creation family', () => {
+        const filePath = 'apps/api-v1/src/group-state/guests/register-temporary-room-routes.ts';
+        const scope = '/api/state/apps/:applicationId/workspaces/:workspaceId';
+        const misplacedPreview = `
+            export function registerTemporaryRoomRoutes(app, dependencies) {
+                app.post("${scope}/temporary-rooms/requests/:requestId", () => new Response(null));
+                app.post("${scope}/guest-events/requests/:requestId", () => new Response(null));
+                app.post("${scope}/groups/:groupId/guests/preview", () => new Response(null));
+            }
+        `;
+        const issues = validateMutationRouteInventory(MUTATION_ROUTE_INVENTORY, {
+            sourceOverrides: new Map([[filePath, misplacedPreview]])
+        });
+        expect(issues).toContainEqual(expect.stringContaining('registration is absent from ' + filePath));
+    });
+
     it('traces the scheduled guest route to its guest AppInbox and rejects a disconnected handoff', () => {
-        const entry = MUTATION_ROUTE_INVENTORY.find(candidate => candidate.entrypoint.endsWith('/session/guest/requests/:requestId'));
+        const entry = MUTATION_ROUTE_INVENTORY.find((candidate) => candidate.entrypoint.endsWith('/session/guest/requests/:requestId'));
         expect(entry?.type).toBe('GROUP_GUEST_ADMIT');
-        if (!entry) throw new Error('Missing guest booking mutation route.');
+        if (!entry) {
+            throw new Error('Missing guest booking mutation route.');
+        }
         const source = readFileSync(entry.sourcePath, 'utf8');
         const disconnected = source.replace('dependencies.writeGuestBooking(', 'dependencies.unrelatedOperation(');
         expect(disconnected).not.toBe(source);

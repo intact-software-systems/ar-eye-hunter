@@ -546,3 +546,17 @@ test('the published event view accepts private queue and evening progress only i
     assert.ok(!accepts({ ...progress, eveningStanding: { rank: 1, participants: 3 } }));
     assert.ok(!accepts({ ...progress, eveningStanding: { ...progress.eveningStanding, players: [] } }));
 });
+
+test('the court launch request accepts only a claimed offer with its exact fields', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const { paths, components } = await response.json() as OpenApiDocument;
+    const launch = paths[`${GROUP_ID_PATH}/event/launch/{action}`].post;
+    const schema = launch.requestBody?.content?.['application/json']?.schema;
+    assert.ok(schema);
+    const accepts = new Ajv2020({ strict: false, validateFormats: false }).compile({ components, ...schema });
+    const code = 'a'.repeat(64);
+    const offer = { groupId: 'court', occurrence: 1, partyId: 'party', offerRevision: 1, deadline: null };
+    assert.ok(accepts({ code, offer }), JSON.stringify(accepts.errors));
+    const invalid = [{ ...offer, deadline: 1000 }, { ...offer, returnUrl: 'https://example.com' }];
+    assert.deepEqual(invalid.filter((offer) => accepts({ code, offer })), []);
+});
