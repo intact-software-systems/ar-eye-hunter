@@ -2,11 +2,9 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
-import { signIn, type AccountEntry } from '../account/sign-in.ts';
 import type { Invitation } from './host-permissions.ts';
-import { RoomAdmissionError } from './publication/world-packet.ts';
 
-export interface Login extends AccountEntry {
+export interface RoomEntry {
     readonly capacity?: number;
     readonly invitation?: Invitation;
     readonly roomId: string;
@@ -17,11 +15,8 @@ export interface RoomIdentity {
     readonly director: string;
     readonly epoch: number;
 }
-export async function connectRoom(login: Login): Promise<RoomIdentity> {
-    const { roomId } = login;
-    await signIn(login).catch((error) => {
-        throw new RoomAdmissionError(error.message, { cause: error });
-    });
+/** Opens the room as the account that is signed in. */
+export async function connectRoom({ roomId, capacity }: RoomEntry): Promise<RoomIdentity> {
     await rallar.start({ connect: true, refreshRooms: true, refreshPeople: false });
     const own = rallar.session()?.sessionId;
     if (!own) {
@@ -33,7 +28,7 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
             displayName: 'Fjordfall',
             joinMode: 'open',
             directoryListing: 'unlisted',
-            maxMembers: login.capacity ?? 4,
+            maxMembers: capacity ?? 4,
             maxSessionsPerMember: 1
         });
     const roomRef = toCanonicalGroupRef(snapshot.group);

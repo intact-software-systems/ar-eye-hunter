@@ -49,21 +49,22 @@ export async function startAccount(signal: AbortSignal) {
     return rallar.session()?.username;
 }
 
-/** Left says in words for the player why the server refused the account. */
+/** Left is a sign-in failure, in words for the player. */
 export async function authenticate(
     form: FormData,
     register: boolean,
     signal: AbortSignal
-): Promise<Either<string, string>> {
+): Promise<Either<Error, string>> {
     const username = String(form.get('username')).trim();
     const password = String(form.get('password'));
+    const invitationCode = String(form.get('invitationCode') ?? '').trim();
     try {
         await (register
-            ? rallar.auth.registerAndLogin({ username, password, displayName: username }, { signal })
+            ? rallar.auth.registerAndLogin({ username, password, displayName: username, invitationCode }, { signal })
             : rallar.auth.login({ username, password }, { signal }));
     }
     catch (error) {
-        return Either.ofLeft(toSignInFailure(toError(error)).message);
+        return Either.ofLeft(toSignInFailure(toError(error)));
     }
     const result = await rallar.start({ ...start, signal });
     if (!result.connected || !result.session) {

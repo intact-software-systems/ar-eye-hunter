@@ -8,7 +8,9 @@ import {
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { InvitationCodeField } from '../account/invitation-code-field.tsx';
 import { signIn } from '../account/sign-in.ts';
+import { useSignInFailure } from '../account/use-sign-in-failure.ts';
 import { AccountCopies } from './account-copies.tsx';
 import { CloudLibrary } from './cloud-library.ts';
 import type { LibraryActions } from './collection/library-panel.tsx';
@@ -27,7 +29,7 @@ interface Account {
 }
 
 export function LibraryAccount(props: AccountProps) {
-    const { open, setOpen, busy, account, login, logout } = useAccountSession(props);
+    const { open, setOpen, busy, account, failure, login, logout } = useAccountSession(props);
     if (!open) {
         return (
             <button disabled={busy || props.actions.studio.snapshot().busy} onClick={() => setOpen(true)}>
@@ -36,7 +38,7 @@ export function LibraryAccount(props: AccountProps) {
         );
     }
     if (!account) {
-        return <SignInForm busy={busy || props.actions.studio.snapshot().busy} login={login} />;
+        return <SignInForm busy={busy || props.actions.studio.snapshot().busy} {...{ failure, login }} />;
     }
     return (
         <section>
@@ -51,6 +53,7 @@ export function LibraryAccount(props: AccountProps) {
 function useAccountSession(props: AccountProps) {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
+    const failure = useSignInFailure();
     const [account, setLogin] = useState<Account>();
     const active = useAccountLifetime(account, props.actions);
     async function login(event: FormEvent<HTMLFormElement>) {
@@ -59,11 +62,12 @@ function useAccountSession(props: AccountProps) {
         setBusy(true);
         props.setAccount(true);
         props.actions.message('');
+        failure.clear();
         try {
             const session = await openSession(form);
             if (!session || !active.current) {
-                await logout();
-                props.actions.message('Sign-in failed. Check your connection.');
+                await leave();
+                failure.show(new Error('Sign-in failed. Check your connection.'));
                 return;
             }
             setLogin({
@@ -73,8 +77,8 @@ function useAccountSession(props: AccountProps) {
             });
         }
         catch (error) {
-            await logout();
-            props.actions.message(toError(error).message);
+            await leave();
+            failure.show(toError(error));
         }
         finally {
             setBusy(false);
@@ -84,6 +88,9 @@ function useAccountSession(props: AccountProps) {
         account?.cloud.close();
         setOpen(false);
         setLogin(undefined);
+        await leave();
+    }
+    async function leave() {
         setBusy(true);
         try {
             await disconnect();
@@ -97,7 +104,7 @@ function useAccountSession(props: AccountProps) {
         }
     }
 
-    return { open, setOpen, busy, account, login, logout };
+    return { open, setOpen, busy, account, failure, login, logout };
 }
 function useAccountLifetime(account: Account | undefined, actions: LibraryActions) {
     const active = useRef(true);
@@ -114,7 +121,13 @@ function useAccountLifetime(account: Account | undefined, actions: LibraryAction
     }, [account]);
     return active;
 }
-function SignInForm({ busy, login }: { busy: boolean; login: (event: FormEvent<HTMLFormElement>) => void; }) {
+interface SignInFormProps {
+    readonly busy: boolean;
+    readonly failure: ReturnType<typeof useSignInFailure>;
+    readonly login: (event: FormEvent<HTMLFormElement>) => void;
+}
+function SignInForm({ busy, failure, login }: SignInFormProps) {
+    const [create, register] = useState(false);
     return (
         <form onSubmit={login}>
             <label>
@@ -124,8 +137,15 @@ function SignInForm({ busy, login }: { busy: boolean; login: (event: FormEvent<H
                 Account password<input required name="password" type="password" autoComplete="current-password" />
             </label>
             <label>
-                New account<input type="checkbox" name="register" />
+                New account<input
+                    type="checkbox"
+                    name="register"
+                    checked={create}
+                    onChange={(event) => register(event.target.checked)}
+                />
             </label>
+            {create && <InvitationCodeField asked={failure.asksInvitationCode} />}
+            {failure.message && <p role="alert">{failure.message}</p>}
             <button disabled={busy}>Sign in</button>
         </form>
     );
@@ -134,7 +154,8 @@ async function openSession(form: FormData) {
     await signIn({
         username: String(form.get('username')).trim(),
         password: String(form.get('password')),
-        register: form.has('register')
+        register: form.has('register'),
+        invitationCode: String(form.get('invitationCode') ?? '').trim()
     });
     const started = await rallar.start({ connect: true, refreshRooms: false, refreshPeople: false });
     return started.connected ? started.session : undefined;

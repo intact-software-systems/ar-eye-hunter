@@ -43,9 +43,13 @@ export async function authenticateRallarBlackBox(
 }
 
 /** The server takes no new account from this page; it may know the user all the same. */
-function isRefusedRegistration(error: Error): boolean {
+function isRefusedRegistration(error: Error): error is ApiHttpError {
     return error instanceof ApiHttpError && error.path.startsWith('/api/auth/register') &&
         (error.mutationFailure?.status === 401 || error.mutationFailure?.status === 403);
+}
+
+function needsInvitationCode(error: ApiHttpError): boolean {
+    return error.mutationFailure?.code === 'invitation-code-required';
 }
 
 function isUnknownCredentialError(error: Error): boolean {
@@ -95,7 +99,10 @@ export function authErrorMessage(error: Error): string {
         return 'Rallar Server is unreachable or blocked by CORS.';
     }
     if (isRefusedRegistration(error)) {
-        return 'No account has this name and password, and new accounts are not made on this page.';
+        return needsInvitationCode(error)
+            ? 'No account has this name and password. New accounts are not made on this page: make one with the ' +
+                'invitation code in a game that uses this server.'
+            : 'No account has this name and password, and new accounts are not made on this page.';
     }
     if (isUnknownCredentialError(error)) {
         return 'Invalid username or password.';

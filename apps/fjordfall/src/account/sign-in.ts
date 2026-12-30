@@ -6,13 +6,16 @@ export interface AccountEntry {
     readonly username: string;
     readonly password: string;
     readonly register: boolean;
+    /** Read for a new account only. */
+    readonly invitationCode: string;
 }
 
 /** Rejects with a message for the player when the server refuses the account. */
-export async function signIn({ username, password, register }: AccountEntry): Promise<void> {
+export async function signIn(entry: AccountEntry, signal?: AbortSignal): Promise<void> {
+    const { username, password, register, invitationCode } = entry;
     const signedIn = register
-        ? rallar.auth.registerAndLogin({ username, password, displayName: username })
-        : rallar.auth.login({ username, password });
+        ? rallar.auth.registerAndLogin({ username, password, displayName: username, invitationCode }, { signal })
+        : rallar.auth.login({ username, password }, { signal });
     await signedIn.catch((error) => {
         throw toSignInFailure(toError(error));
     });

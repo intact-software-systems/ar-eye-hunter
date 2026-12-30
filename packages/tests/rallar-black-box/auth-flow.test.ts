@@ -145,17 +145,25 @@ describe('rallar-black-box auth flow', () => {
         )).resolves.toBe(loginSession);
     });
 
-    it('says that this page makes no account when the server refuses the registration and knows no such user', async () => {
+    it.each([
+        {
+            code: 'authorization-denied',
+            told: 'No account has this name and password, and new accounts are not made on this page.'
+        },
+        {
+            code: 'invitation-code-required',
+            told: 'No account has this name and password. New accounts are not made on this page: make one with the ' +
+                'invitation code in a game that uses this server.'
+        }
+    ])('says where an account is made when the server answers $code and knows no such user', async ({ code, told }) => {
         const failure = await authenticateRallarBlackBox(
-            createRefusingFacade(apiMutationError(REGISTRATION_PATH, 403, 'authorization-denied', 'Forbidden'), async () => {
+            createRefusingFacade(apiMutationError(REGISTRATION_PATH, 403, code, 'Forbidden'), async () => {
                 throw apiMutationError(LOGIN_PATH, 401, 'authentication-required', 'Invalid username or password');
             }),
             REGISTERING_INPUT
         ).catch((error) => error);
 
-        expect(authErrorMessage(failure)).toBe(
-            'No account has this name and password, and new accounts are not made on this page.'
-        );
+        expect(authErrorMessage(failure)).toBe(told);
     });
 
     it('creates a restore-session bootstrap patch after login', () => {
