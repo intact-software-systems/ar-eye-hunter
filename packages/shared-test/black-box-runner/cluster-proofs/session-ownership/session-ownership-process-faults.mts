@@ -201,6 +201,12 @@ export class SessionOwnershipProcessFaults {
         }
     }
 
+    /** How many direct messages of its clients the process dropped, counted once for each link that was down. */
+    async readDroppedOnLinksDown(apiProcess: SessionOwnershipProofSocket.Process): Promise<number> {
+        const { rtcSignals, fastMessages } = await this.#input.realtime.read(this.#toPlan(apiProcess));
+        return rtcSignals.counts.dropped['link-down'] + fastMessages.counts.dropped['link-down'];
+    }
+
     /** The log the process writes now: its own since a fault of this scenario started it, else the run's. */
     getLogPath(apiProcess: SessionOwnershipProofSocket.Process): string {
         return this.#logPaths.get(apiProcess) ?? this.#toPlan(apiProcess).logPath;

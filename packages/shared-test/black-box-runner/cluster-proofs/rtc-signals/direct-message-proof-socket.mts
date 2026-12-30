@@ -1,5 +1,4 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -8,15 +7,21 @@ import {
     ClusterProofSocket,
     writeClusterProofSocketTarget
 } from '../cluster-proof-socket.mts';
-import { createProofRtcSignal } from './create-proof-rtc-signal.mts';
+import {
+    createProofDirectMessage,
+    isProofDirectMessage,
+    type ProofDirectMessageKind
+} from './create-proof-direct-message.mts';
 
-export namespace RtcSignalProofSocket {
+export namespace DirectMessageProofSocket {
     export interface OpenInput extends Omit<ClusterProofSocket.TicketInput, 'scope'> {
-        /** The room this socket's signals name, whose scope it connects in. */
+        /** The room this socket's messages name, whose scope it connects in. */
         readonly room: GroupRef;
     }
 
     export interface Batch {
+        readonly kind: ProofDirectMessageKind;
+        /** Whom the batch is addressed to; a `fast-to-room` message goes to every other member of the room. */
         readonly recipientSessionId: string;
         readonly count: number;
         /** Absent, the whole batch is handed to the socket in one turn. */
@@ -24,7 +29,7 @@ export namespace RtcSignalProofSocket {
         readonly descriptionCharacters?: number;
     }
 
-    export interface SentSignal {
+    export interface SentMessage {
         readonly msgId: string;
         readonly sentAtMs: number;
     }
@@ -33,9 +38,9 @@ export namespace RtcSignalProofSocket {
     export interface Delivery {
         readonly sent: number;
         readonly arrived: number;
-        /** Frames beyond the first of a signal. */
+        /** Frames beyond the first of a message. */
         readonly repeated: number;
-        /** Signals that arrived after one that was sent later. */
+        /** Messages that arrived after one that was sent later. */
         readonly outOfOrder: number;
         readonly longestMs: number;
     }
@@ -46,19 +51,19 @@ interface Arrival {
     readonly atMs: number;
 }
 
-/** One session's socket on one API process, which sends batches of RTC signals and keeps the order it receives them in. */
-export class RtcSignalProofSocket extends ClusterProofSocket {
+/** One session's socket on one API process, which sends batches of direct messages and keeps the order it receives them in. */
+export class DirectMessageProofSocket extends ClusterProofSocket {
     readonly sessionId: string;
     readonly #room: GroupRef;
     readonly #arrivals: Arrival[] = [];
 
     private constructor(
         target: Awaited<ReturnType<typeof writeClusterProofSocketTarget>>,
-        { session, room }: RtcSignalProofSocket.OpenInput
+        { session, room }: DirectMessageProofSocket.OpenInput
     ) {
         super(target, {
-            label: `rtc-signals ${session.label}`,
-            closeReason: 'rtc-signal-proof-complete',
+            label: `direct-messages ${session.label}`,
+            closeReason: 'direct-message-proof-complete',
             timeoutMs: CLUSTER_PROOF_TIMEOUT_MS,
             now: () => Date.now()
         });
@@ -66,16 +71,18 @@ export class RtcSignalProofSocket extends ClusterProofSocket {
         this.#room = room;
     }
 
-    static async open(input: RtcSignalProofSocket.OpenInput): Promise<RtcSignalProofSocket> {
-        return await new RtcSignalProofSocket(
+    static async open(input: DirectMessageProofSocket.OpenInput): Promise<DirectMessageProofSocket> {
+        return await new DirectMessageProofSocket(
             await writeClusterProofSocketTarget({ ...input, scope: input.room }),
             input
         ).start();
     }
 
     /** Sends at an even pace; a pace the machine falls behind is caught up with, so the count is always the batch's. */
-    async sendSignals(batch: RtcSignalProofSocket.Batch): Promise<readonly RtcSignalProofSocket.SentSignal[]> {
-        const sent: RtcSignalProofSocket.SentSignal[] = [];
+    async sendMessages(
+        batch: DirectMessageProofSocket.Batch
+    ): Promise<readonly DirectMessageProofSocket.SentMessage[]> {
+        const sent: DirectMessageProofSocket.SentMessage[] = [];
         const startedAtMs = performance.now();
         for (let index = 0; index < batch.count; index += 1) {
             const dueInMs = batch.perSecond === undefined
@@ -84,7 +91,7 @@ export class RtcSignalProofSocket extends ClusterProofSocket {
             if (dueInMs > 0) {
                 await Bun.sleep(dueInMs);
             }
-            const signal = createProofRtcSignal({
+            const message = createProofDirectMessage(batch.kind, {
                 senderSessionId: this.sessionId,
                 recipientSessionId: batch.recipientSessionId,
                 room: this.#room,
@@ -92,23 +99,23 @@ export class RtcSignalProofSocket extends ClusterProofSocket {
                 createdAtEpochMs: Date.now(),
                 descriptionCharacters: batch.descriptionCharacters
             });
-            this.send(signal);
-            sent.push({ msgId: signal.id.msgId, sentAtMs: performance.now() });
+            this.send(message);
+            sent.push({ msgId: message.id.msgId, sentAtMs: performance.now() });
         }
         return sent;
     }
 
-    hasTaken({ msgId }: RtcSignalProofSocket.SentSignal): boolean {
+    hasTaken({ msgId }: DirectMessageProofSocket.SentMessage): boolean {
         return this.#arrivals.some((arrival) => arrival.msgId === msgId);
     }
 
-    readDelivery(sent: readonly RtcSignalProofSocket.SentSignal[]): RtcSignalProofSocket.Delivery {
-        const sentById = new Map(sent.map((signal, position) => [signal.msgId, { ...signal, position }]));
+    readDelivery(sent: readonly DirectMessageProofSocket.SentMessage[]): DirectMessageProofSocket.Delivery {
+        const sentById = new Map(sent.map((message, position) => [message.msgId, { ...message, position }]));
         const seen = new Set<string>();
         let [repeated, outOfOrder, longestMs, latestPosition] = [0, 0, 0, -1];
         for (const { msgId, atMs } of this.#arrivals) {
-            const signal = sentById.get(msgId);
-            if (signal === undefined) {
+            const message = sentById.get(msgId);
+            if (message === undefined) {
                 continue;
             }
             if (seen.has(msgId)) {
@@ -116,15 +123,15 @@ export class RtcSignalProofSocket extends ClusterProofSocket {
                 continue;
             }
             seen.add(msgId);
-            outOfOrder += signal.position < latestPosition ? 1 : 0;
-            latestPosition = Math.max(latestPosition, signal.position);
-            longestMs = Math.max(longestMs, Math.round(atMs - signal.sentAtMs));
+            outOfOrder += message.position < latestPosition ? 1 : 0;
+            latestPosition = Math.max(latestPosition, message.position);
+            longestMs = Math.max(longestMs, Math.round(atMs - message.sentAtMs));
         }
         return { sent: sent.length, arrived: seen.size, repeated, outOfOrder, longestMs };
     }
 
     protected override setFrame(frame: ALMessage): Either<Error, true> {
-        if (frame.route.topicId === AppTopics.rtcSignaling) {
+        if (isProofDirectMessage(frame)) {
             this.#arrivals.push({ msgId: frame.id.msgId, atMs: performance.now() });
         }
         return Either.ofRight(true);

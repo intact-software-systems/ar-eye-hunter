@@ -1,0 +1,50 @@
+import type { ProofDirectMessageKind } from './create-proof-direct-message.mts';
+import type { DirectMessageProofSocket } from './direct-message-proof-socket.mts';
+
+/**
+ * A sender may send 20 fast messages a second and 40 at once, as any message to a server, and 200 signals a second. So a
+ * batch of 200 signals a second, and one of 100 at once to each of three recipients, has as many fast ones as may be.
+ */
+const SIGNALS_FOR_EACH_FAST_MESSAGE = 10;
+
+export namespace DirectMessageSenders {
+    /** `count` and `perSecond` are those of the signals. */
+    export type Batch = Omit<DirectMessageProofSocket.Batch, 'kind'>;
+
+    /** What was sent of each kind. */
+    export type Sent = Readonly<Record<ProofDirectMessageKind, readonly DirectMessageProofSocket.SentMessage[]>>;
+}
+
+/** Sends every kind of direct message in the same time, each from the socket given for it. */
+export class DirectMessageSenders {
+    readonly sockets: Readonly<Record<ProofDirectMessageKind, DirectMessageProofSocket>>;
+
+    constructor(sockets: DirectMessageSenders['sockets']) {
+        this.sockets = sockets;
+    }
+
+    async sendEachKind(batch: DirectMessageSenders.Batch): Promise<DirectMessageSenders.Sent> {
+        const { count, perSecond } = batch;
+        const fast = {
+            ...batch,
+            count: count / SIGNALS_FOR_EACH_FAST_MESSAGE,
+            perSecond: perSecond === undefined ? undefined : perSecond / SIGNALS_FOR_EACH_FAST_MESSAGE
+        };
+        const [signal, toMember, toRoom] = await Promise.all([
+            this.sockets.signal.sendMessages({ ...batch, kind: 'signal' }),
+            this.sockets['fast-to-member'].sendMessages({ ...fast, kind: 'fast-to-member' }),
+            this.sockets['fast-to-room'].sendMessages({ ...fast, kind: 'fast-to-room' })
+        ]);
+        return { signal, 'fast-to-member': toMember, 'fast-to-room': toRoom };
+    }
+}
+
+export function mapEachKind<Value>(
+    read: (kind: ProofDirectMessageKind) => Value
+): Readonly<Record<ProofDirectMessageKind, Value>> {
+    return {
+        signal: read('signal'),
+        'fast-to-member': read('fast-to-member'),
+        'fast-to-room': read('fast-to-room')
+    };
+}

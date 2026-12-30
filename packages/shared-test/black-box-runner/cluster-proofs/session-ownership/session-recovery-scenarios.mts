@@ -9,6 +9,7 @@ import { readOwnClientStateSends, type OwnClientStateSend } from './read-own-cli
 import {
     computeFrameCountsByTopic,
     resolveClientStateFramesNaming,
+    SESSION_OWNERSHIP_PROCESSES,
     type SessionOwnershipProofSocket
 } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
@@ -195,11 +196,13 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
         handoverAtEpochMs,
         boundMs: ROUTE_RECOVERY_BOUND_MS
     });
+    const unlinkedViolations = await sendWithoutLinks(trial, local, recipients);
     await trial.faults.restoreLinks();
     const recoveredFromUnheardProcess = await trial.sendUntilWhole(local, recipients);
     return [
         ...staleViolations,
         ...routeViolations,
+        ...unlinkedViolations,
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: UNTOLD_RETIREMENT_BOUND_MS,
@@ -226,6 +229,32 @@ async function waitForRenameWindow(readyAtEpochMs: number): Promise<number> {
     return waitMs;
 }
 
+/**
+ * A batch from B to the session on C while the links of B are down: B counts each message as dropped on
+ * its link to either other process, and on one to a process that ran before, while it still lists that.
+ * That none arrives is judged with the other batches at the end of the scenario, when the links have been up again.
+ */
+async function sendWithoutLinks(
+    trial: SessionOwnershipTrial,
+    local: SessionOwnershipTrial.Parties,
+    { survivors, retired }: SessionOwnershipTrial.Recipients
+): Promise<readonly string[]> {
+    const droppedBefore = await trial.faults.readDroppedOnLinksDown('B');
+    const { messagesSent } = await trial.sendBatch(local, {
+        phase: 'unlinked',
+        recipientSockets: [...retired, ...survivors],
+        isSettled: () => true,
+        timeoutMs: 0,
+        senderRefusal: 'fails-setup'
+    });
+    const droppedOnLinksDown = await trial.faults.readDroppedOnLinksDown('B') - droppedBefore;
+    const owed = messagesSent * (SESSION_OWNERSHIP_PROCESSES.length - 1);
+    trial.setReadings({ droppedOnLinksDown });
+    return droppedOnLinksDown >= owed
+        ? []
+        : [`B counted ${droppedOnLinksDown} drops of ${messagesSent} messages on its links; expected at least ${owed}`];
+}
+
 interface SendWhileUnheardInput {
     /** The recipient with the sender connected to the process that has not heard. */
     readonly local: SessionOwnershipTrial.Parties;
@@ -235,12 +264,12 @@ interface SendWhileUnheardInput {
 
 /**
  * Batches from the sender on B, one after another, until B closed the session's old socket or the bound passed.
- * Where each signal arrived is a reading; the first batch finding the socket already closed exercises nothing.
+ * Where each message arrived is a reading; the first batch finding the socket already closed exercises nothing.
  */
 async function sendWhileUnheard(trial: SessionOwnershipTrial, input: SendWhileUnheardInput): Promise<void> {
     const { local, successor, deadlineEpochMs } = input;
     const { predecessor } = local;
-    const totals = { unheardSignalsSent: 0, unheardSignalsOnPredecessor: 0, unheardSignalsOnSuccessor: 0 };
+    const totals = { unheardMessagesSent: 0, unheardMessagesOnPredecessor: 0, unheardMessagesOnSuccessor: 0 };
     while (!predecessor.closedByServer && Date.now() < deadlineEpochMs) {
         const batch = await trial.sendBatch(local, {
             phase: 'handover',
@@ -249,14 +278,14 @@ async function sendWhileUnheard(trial: SessionOwnershipTrial, input: SendWhileUn
             timeoutMs: UNHEARD_BATCH_INTERVAL_MS,
             senderRefusal: 'fails-setup'
         });
-        totals.unheardSignalsSent += batch.signalsSent;
-        totals.unheardSignalsOnPredecessor += batch.deliveries[0]?.distinctSignals ?? 0;
-        totals.unheardSignalsOnSuccessor += batch.deliveries[1]?.distinctSignals ?? 0;
+        totals.unheardMessagesSent += batch.messagesSent;
+        totals.unheardMessagesOnPredecessor += batch.deliveries[0]?.distinctMessages ?? 0;
+        totals.unheardMessagesOnSuccessor += batch.deliveries[1]?.distinctMessages ?? 0;
     }
     trial.setReadings(totals);
-    if (totals.unheardSignalsOnPredecessor === 0) {
+    if (totals.unheardMessagesOnPredecessor === 0) {
         trial.addNotExercised(
-            'a sender on the process that has not heard: B closed the old socket before a signal reached it'
+            'a sender on the process that has not heard: B closed the old socket before a message reached it'
         );
     }
 }

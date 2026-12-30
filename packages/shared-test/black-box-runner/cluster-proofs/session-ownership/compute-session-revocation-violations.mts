@@ -11,10 +11,10 @@ export interface RevokedSocketObservation {
     readonly closeDueFromEpochMs: number;
     /** The socket's first close; `null` while it is open. */
     readonly close: SessionOwnershipProofSocket.Close | null;
-    /** Signals sent after the logout's 200 that the socket received ahead of its logout frame, or without one. */
-    readonly signalFramesBeforeLogoutFrame: number;
+    /** Messages sent after the logout's 200 that the socket received ahead of its logout frame, or without one. */
+    readonly messageFramesBeforeLogoutFrame: number;
     /** Those it received behind its logout frame, by the order of its frames and not by their arrival times. */
-    readonly signalFramesAfterLogoutFrame: number;
+    readonly messageFramesAfterLogoutFrame: number;
 }
 
 export interface SessionRevocationObservations {
@@ -23,7 +23,7 @@ export interface SessionRevocationObservations {
     /** How long the server has to close a socket, from its `closeDueFromEpochMs`. */
     readonly closeBoundMs: number;
     /**
-     * Frames the other session took of signals a logged-out socket sent after its logout frame; `null` when no
+     * Frames the other session took of messages a logged-out socket sent after its logout frame; `null` when no
      * such socket was open to send.
      */
     readonly relayedFromLoggedOutSocket: number | null;
@@ -36,13 +36,13 @@ const LOGOUT_CLOSE = { code: 1000, reason: 'auth-logout' } as const;
  * one named violation per part:
  * - `close`: the server closes each socket of the session, code 1000 and reason `auth-logout`, within the bound:
  *   after the logout's 200 on the process that served it, after the socket's logout frame on another;
- * - `serving-process receipt`: on the process that served the logout, no signal sent after its 200 reaches a
+ * - `serving-process receipt`: on the process that served the logout, no message sent after its 200 reaches a
  *   socket of the session;
- * - `peer receipt`: on another process, no signal reaches a socket of the session after that socket's logout frame;
- * - `relay after logout`: a signal is not relayed that a socket of the session sends after the 200 on the
+ * - `peer receipt`: on another process, no message reaches a socket of the session after that socket's logout frame;
+ * - `relay after logout`: a message is not relayed that a socket of the session sends after the 200 on the
  *   process that served the logout, or after its logout frame on another.
  *
- * A signal that a peer's socket takes or sends between the 200 and its logout frame is the ruling's stated limit,
+ * A message that a peer's socket takes or sends between the 200 and its logout frame is the ruling's stated limit,
  * not a violation.
  */
 export function computeSessionRevocationViolations(observed: SessionRevocationObservations): readonly string[] {
@@ -52,7 +52,7 @@ export function computeSessionRevocationViolations(observed: SessionRevocationOb
         ...observed.sockets.flatMap(computeReceiptViolations),
         ...(relayed === 0
             ? []
-            : [`relay after logout: ${relayed} frames of signals a logged-out socket sent were relayed; expected none`])
+            : [`relay after logout: ${relayed} frames of messages a logged-out socket sent were relayed; expected none`])
     ];
 }
 
@@ -82,18 +82,18 @@ function computeLogoutCloseViolations(socket: RevokedSocketObservation, closeBou
 
 function computeReceiptViolations(socket: RevokedSocketObservation): readonly string[] {
     const received = socket.onServingProcess
-        ? socket.signalFramesBeforeLogoutFrame + socket.signalFramesAfterLogoutFrame
-        : socket.signalFramesAfterLogoutFrame;
+        ? socket.messageFramesBeforeLogoutFrame + socket.messageFramesAfterLogoutFrame
+        : socket.messageFramesAfterLogoutFrame;
     if (received === 0) {
         return [];
     }
     return socket.onServingProcess
         ? [
-            `serving-process receipt: the socket on ${socket.process} received ${received} signal frames after ` +
+            `serving-process receipt: the socket on ${socket.process} received ${received} message frames after ` +
             `the logout's 200; expected none`
         ]
         : [
-            `peer receipt: the socket on ${socket.process} received ${received} signal frames after its logout ` +
+            `peer receipt: the socket on ${socket.process} received ${received} message frames after its logout ` +
             `frame; expected none`
         ];
 }
