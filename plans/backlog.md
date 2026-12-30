@@ -382,6 +382,14 @@ fault that was only read before building its repair.
   joins of a running match on a fast connection had a late drop or a gap, and the match was shown each time (local
   runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API). Slow networks, and whether the
   periodic snapshot restores the state after a drop, were not tried. [run: a unit test, only when forced]
+- AR Eye Hunter tells a player whose own connection is slow that it plays alone. When no pose of the others has come for
+  10 to 12 s, the page removes them (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/start-arena-session-subscriptions.ts:109-117`)
+  and says "<name> lost signal" for each. The chip counts only the players it has poses of
+  (`apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-lifecycle.ts:57`), so with none left it says "Solo arena", "No squadmates
+  linked yet." (`apps/ar-eye-hunter-v1/src/game/squad-link.ts:119-126`), in the tone of a good connection, although the room still lists the
+  others. A slice of its own, a failing test first: while the room lists others whose poses do not come, the page says that
+  its connection is behind. Poses go over the direct links first, so it takes a page that gets little over both ways.
+  [read in code, not run]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
