@@ -155,6 +155,17 @@ Dropworks, two players, 18 counted runs on 2026-12-28, the builds in turn. From 
 - **Two pages host for about 30 s on `main` as well,** at 2.5 s. That is not new, and no form here repairs it.
 - **The old host does not come back while it stays this slow,** neither on `main` nor under K2: a new connection needs an answer within 0.875 s. So for a slow host K2 changes nothing.
 
+**The times depend on when the slowness begins.** Two more runs of the final K2 on 2026-12-29 gave 60.9 and 65.2 s, and the second had two hosts for 2.0 s and closed 15 s later, one clock interval. The 18 runs above had all begun at one moment of that interval. So eight more runs at 1.5 s, the beginning moved by 0, 4, 8 and 12 s, both builds in turn:
+
+| Beginning moved by | The guest hosts after, `main` | K2   | Two pages host for, `main` | K2  |
+| ------------------ | ----------------------------- | ---- | -------------------------- | --- |
+| 0 s                | 60.8                          | 65.2 | 0                          | 1.5 |
+| 4 s                | 62.7                          | 62.8 | 0.5                        | 0   |
+| 8 s                | 67.8                          | 67.8 | 0                          | 0   |
+| 12 s               | 53.6                          | 53.6 | 2.0                        | 1.5 |
+
+K2 stays as `main` here: 53.6 to 67.8 s on both. K1 was not run again; its 48 s of two hosts are far outside.
+
 K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 **Added to the instrument before the judged runs:** a path that drops everything without closing, a check each second that the page's time is true to within 5 ms, and loads for 5 and 8 players that fill the weak download as with 3 (`live` every 250 and 437 ms). In rooms of 5 and 8 its upload is therefore less full.
@@ -240,6 +251,11 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 - **D1199 names this case:** "A slow AR Eye guest would have stayed in its match without it, three of three." K2 brings that back. What a slow guest does to an AR Eye match was not run.
 - **At 2.5 s the guest's page says "Waiting for the host to reconnect…"** for as long as its connection lasts, up to about 8 minutes. On `main` it says the same after its connection has ended.
 
-**The builds measured** are `main` 664c41f6f and that commit with K2. Afterwards the question whether the page directs a room moved into a file of its own, and today's `main` was taken in; neither was run again in the browser.
+**The builds measured** are `main` 664c41f6f and that commit with K2. Afterwards two things changed in K2:
+
+- The question whether the page directs a room moved into a file of its own.
+- **A gap was found by a test of the wiring, not by a browser run.** A room lapses from the page's cache 60 s after its last renewal. A host whose renewals fail as well as its clock requests then no longer counted as host, and its connection would have stayed. K2 now asks the room as last held.
+
+The final K2, on the `main` of 2026-12-29, was run twice over `ws` in the judged condition: in the room 100 %, no connection lost, weak `command`s 63.3 and 65.0 % in time, against 64 to 66 % before. Its slow-host runs stand in that section. The later `main` was not run in the browser.
 
 **What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.

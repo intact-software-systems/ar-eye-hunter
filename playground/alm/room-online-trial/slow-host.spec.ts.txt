@@ -45,7 +45,7 @@ workshopTest('slow host', async ({ player }) => {
     const board = (await host.locator('#drawing').boundingBox())!;
     await host.locator('#drawing').click({ position: { x: board.width * .2, y: board.height * .3 } });
     await expect(guest.locator('#count')).toHaveText('1 shape');
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    await new Promise((resolve) => setTimeout(resolve, 10_000 + Number(process.env.SHIFT_S ?? 0) * 1000));
     link.delayMs = SLOW_MS;
     const from = Date.now();
     const seconds: [number, string, string][] = [];
