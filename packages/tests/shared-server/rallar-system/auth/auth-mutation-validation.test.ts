@@ -250,6 +250,7 @@ function registrationAndSessionCases(): readonly AuthMutationCase[] {
             },
             read: {
                 kind: 'issue-session',
+                sessionFence: null,
                 userByUsername: null,
                 userByClientId: null,
                 ...emptySessionEntries
@@ -301,6 +302,7 @@ function agentTicketCases(): readonly AuthMutationCase[] {
             },
             read: {
                 kind: 'issue-agent-tickets',
+                sessionFence: null,
                 authority: matchingSessionEntries(session),
                 sessions: [emptySessionEntries],
                 tickets: [null],

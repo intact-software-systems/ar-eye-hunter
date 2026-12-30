@@ -49,6 +49,7 @@ describe('auth inbox mutation phase order', () => {
         const intent = createIssueSessionIntent();
         const read: AuthMutationRead = {
             kind: 'issue-session',
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             byToken: null,
@@ -118,6 +119,7 @@ describe('auth inbox mutation phase order', () => {
         const actions: string[] = [];
         const read: AuthMutationRead = {
             kind: 'issue-session',
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             byToken: null,

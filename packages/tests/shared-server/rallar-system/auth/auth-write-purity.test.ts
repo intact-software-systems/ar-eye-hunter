@@ -29,6 +29,7 @@ describe('auth mutation write purity', () => {
         };
         const read = {
             kind: 'issue-session' as const,
+            sessionFence: null,
             userByUsername: null,
             userByClientId: null,
             byToken: null,
