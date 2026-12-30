@@ -11,7 +11,6 @@ interface Stride {
     readonly from: Spot;
     readonly to: Spot;
     readonly distance: number;
-    readonly gap: number;
 }
 
 const walkingRadius = 4.25;
@@ -28,17 +27,29 @@ export class Walk {
         this.destination = { x: to.x * scale, z: to.z * scale };
     }
 
+    get together(): boolean {
+        const target = this.besideExplorer();
+        return Math.hypot(this.friend.x - target.x, this.friend.z - target.z) < .01;
+    }
+
+    private besideExplorer(): Spot {
+        const { x, z } = this.explorer;
+        const standRight = x < -2.25 || (x <= 2.25 && this.friend.x >= x);
+        const side = x + (standRight ? 2 : -2);
+        const limit = Math.sqrt(walkingRadius ** 2 - side ** 2);
+        return { x: side, z: Math.max(-limit, Math.min(limit, z)) };
+    }
+
     step(seconds: number, gait: Gait | undefined): void {
         if (seconds <= 0) {
             return;
         }
-        this.explorer = computeStep({ from: this.explorer, to: this.destination, distance: 2.6 * seconds, gap: 0 });
+        this.explorer = computeStep({ from: this.explorer, to: this.destination, distance: 2.6 * seconds });
         if (gait !== undefined) {
             this.friend = computeStep({
                 from: this.friend,
-                to: this.explorer,
-                distance: friendSpeed[gait] * seconds,
-                gap: 1
+                to: this.besideExplorer(),
+                distance: friendSpeed[gait] * seconds
             });
         }
     }
@@ -61,17 +72,14 @@ export function gaitFor(body: Creature): Gait {
     return legs <= 2 ? 'waddle' : 'scurry';
 }
 
-function computeStep({ from, to, distance, gap }: Stride): Spot {
+function computeStep({ from, to, distance }: Stride): Spot {
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const separation = Math.hypot(dx, dz);
-    if (separation <= gap) {
-        return from;
-    }
-    if (gap === 0 && separation <= distance) {
+    if (separation <= distance) {
         return to;
     }
 
-    const fraction = Math.min(distance, separation - gap) / separation;
+    const fraction = distance / separation;
     return { x: from.x + dx * fraction, z: from.z + dz * fraction };
 }

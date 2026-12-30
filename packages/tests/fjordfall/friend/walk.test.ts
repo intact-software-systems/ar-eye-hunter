@@ -26,7 +26,7 @@ it('stops at the edge in the requested direction even after a long frame', () =>
     expect(Math.hypot(walk.friend.x, walk.friend.z)).toBeLessThan(4.25);
 });
 
-it('lets the awakened friend catch up and settle one unit short', () => {
+it('lets the awakened friend catch up and settle alongside the explorer', () => {
     const walk = new Walk();
     walk.go({ x: -4, z: 0 });
     walk.step(2, undefined);
@@ -35,10 +35,10 @@ it('lets the awakened friend catch up and settle one unit short', () => {
     expect(walk.friend.x).toBeGreaterThan(0);
 
     walk.step(5, 'scurry');
-    expect(walk.friend.x).toBeCloseTo(-3);
+    expect(walk.friend.x).toBeCloseTo(-2);
     expect(walk.friend.z).toBeCloseTo(0);
     walk.step(1, 'waddle');
-    expect(walk.friend.x).toBeCloseTo(-3);
+    expect(walk.friend.x).toBeCloseTo(-2);
 });
 
 it('changes gait as legs are drawn, without counting eyes or upright ears', () => {
@@ -56,4 +56,16 @@ it('changes gait as legs are drawn, without counting eyes or upright ears', () =
     expect(gaitFor({ ...body, parts: [eye, ear, legs[0]] })).toBe('waddle');
     expect(gaitFor({ ...body, parts: legs.slice(0, 2) })).toBe('waddle');
     expect(gaitFor({ ...body, parts: legs })).toBe('scurry');
+});
+
+it('keeps both faces visible after a vertical walk or when walking onto the friend', () => {
+    const walk = new Walk();
+    for (const destination of [walk.friend, { x: 0, z: 4.25 }, { x: 3.8, z: -1 }, { x: -3.8, z: 1 }]) {
+        walk.go(destination);
+        for (let i = 0; i < 200; i++) {
+            walk.step(.03, 'bounce');
+        }
+        expect(Math.abs(walk.friend.x - walk.explorer.x)).toBeCloseTo(2);
+        expect(Math.hypot(walk.friend.x, walk.friend.z)).toBeLessThanOrEqual(4.25);
+    }
 });
