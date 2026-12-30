@@ -217,6 +217,48 @@ test.describe('operator room inspection through visible controls', () => {
         await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         await expect(page.getByText('No rooms on this page.', { exact: true })).toHaveCount(0);
     });
+
+    test('blocks an account and closes a room from a phone', async ({ page, request }, testInfo) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const username = `blocked-${uniqueSuffix()}`;
+        const credentials = { username, password: 'a-password-for-this-test' };
+        const registered = await request.post(
+            `${config.apiBaseUrl}/api/auth/register/requests/${crypto.randomUUID()}`,
+            {
+                data: credentials
+            }
+        );
+        expect(registered.status(), await registered.text()).toBe(201);
+        const login = async () =>
+            (await request.post(`${config.apiBaseUrl}/api/auth/login/requests/${crypto.randomUUID()}`, {
+                data: credentials
+            })).status();
+        expect(await login()).toBe(200);
+        await signInOperator(page, 'admin', 'admin');
+
+        await page.getByText('Block or unblock an account', { exact: true }).click();
+        await page.getByLabel('Account username', { exact: true }).fill(username);
+        await expect(page.getByRole('button', { name: 'Block account', exact: true })).toBeDisabled();
+        await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
+        await page.getByRole('button', { name: 'Block account', exact: true }).click();
+        await expect(page.getByText(`${username} is blocked. Sessions ended: 1.`)).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath('blocked-account.png'), fullPage: true });
+        expect(await login()).toBe(401);
+        await page.getByRole('button', { name: 'Unblock account', exact: true }).click();
+        await expect(page.getByText(`${username} can sign in again.`)).toBeVisible();
+        expect(await login()).toBe(200);
+
+        const applicationId = 'rallar-server';
+        const workspaceId = `closing-${uniqueSuffix()}`;
+        const session = await readBrowserAuthSession(page);
+        await createPrivateRoom({ request, session, applicationId, workspaceId });
+        await selectPrivateRoom(page, applicationId, workspaceId);
+        await page.getByLabel('Everyone leaves this room, and it cannot be opened again.').check();
+        await page.getByRole('button', { name: 'Close room', exact: true }).click();
+        await expect(page.getByText('Room closed: private-room. Nobody can join it again.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Close room', exact: true })).toHaveCount(0);
+        await page.screenshot({ path: testInfo.outputPath('closed-room.png'), fullPage: true });
+    });
 });
 
 async function signInOperator(page: Page, username: string, password: string): Promise<void> {

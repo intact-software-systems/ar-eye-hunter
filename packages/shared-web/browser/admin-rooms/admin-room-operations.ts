@@ -1,3 +1,4 @@
+import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close.ts';
 import type { AdminPruneExpiredCategory } from '@shared/api/admin-operations-types.ts';
 import type { AdminRoomDirectoryResponse } from '@shared/api/admin-rooms/admin-room-directory.ts';
 import type { AdminRoomTopologyWorkResponse } from '@shared/api/admin-rooms/admin-room-topology-work.ts';
@@ -8,6 +9,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { AuthenticatedResource } from '../api/authenticated-resource.ts';
 import {
+    closeAdminRoom,
     pruneAdminExpiredRecords,
     readAdminRoomDirectory,
     readAdminRoomExplanation,
@@ -18,6 +20,7 @@ import {
 export namespace AdminRoomOperations {
     export type Action =
         | { readonly kind: 'recompute'; }
+        | { readonly kind: 'close-room'; }
         | {
             readonly kind: 'preview-maintenance';
             readonly categories: readonly Exclude<AdminPruneExpiredCategory, 'app-data'>[];
@@ -36,6 +39,7 @@ export namespace AdminRoomOperations {
         readonly directory: AdminRoomDirectoryResponse;
         readonly explanation: AdminSupportNarrativeResponse | null;
         readonly topology: TopologyOutcome | null;
+        readonly closure: AdminRoomCloseResponse | null;
         readonly maintenance: MaintenanceOutcome | null;
     }
     export interface Config {
@@ -55,6 +59,7 @@ export namespace AdminRoomOperations {
 export class AdminRoomOperations extends AuthenticatedResource<AdminRoomOperations.View, AdminRoomOperations.Action> {
     private readonly roomConfig: AdminRoomOperations.Config;
     private topology: AdminRoomOperations.Accepted<TopologyReconfigureInboxResult> | null = null;
+    private closure: AdminRoomOperations.Accepted<AdminRoomCloseResponse> | null = null;
     private maintenance: AdminRoomOperations.Accepted<AdminRoomOperations.MaintenanceOutcome> | null = null;
 
     constructor(dependencies: AuthenticatedResource.Dependencies, config: AdminRoomOperations.Config) {
@@ -89,13 +94,16 @@ export class AdminRoomOperations extends AuthenticatedResource<AdminRoomOperatio
             })
         ]);
         const maintenance = this.maintenance?.signal === input.signal ? this.maintenance.result : null;
-        return { directory, explanation, topology, maintenance };
+        const closure = this.closure?.signal === input.signal ? this.closure.result : null;
+        return { directory, explanation, topology, closure, maintenance };
     }
 
     private async change(input: AuthenticatedResource.ChangeInput<AdminRoomOperations.Action>): Promise<string | null> {
         switch (input.request.kind) {
             case 'recompute':
                 return this.recompute(input);
+            case 'close-room':
+                return this.closeRoom(input);
             case 'preview-maintenance':
                 return this.prune(input, input.request.categories, true);
             case 'execute-maintenance': {
@@ -132,6 +140,24 @@ export class AdminRoomOperations extends AuthenticatedResource<AdminRoomOperatio
         });
         if (this.current(input)) {
             this.topology = { signal: input.signal, result };
+        }
+        return null;
+    }
+
+    private async closeRoom(
+        input: AuthenticatedResource.ChangeInput<AdminRoomOperations.Action>
+    ): Promise<string | null> {
+        const groupId = this.roomConfig.selectedGroupId;
+        if (groupId === null) {
+            return 'Select a valid room before closing it.';
+        }
+        const result = await closeAdminRoom({
+            ...input,
+            apiBaseUrl: this.roomConfig.apiBaseUrl,
+            roomRef: { ...input.scope, groupId }
+        });
+        if (this.current(input)) {
+            this.closure = { signal: input.signal, result };
         }
         return null;
     }

@@ -94,6 +94,19 @@ shared computer.
 An administrator can make accounts without a code, also while new accounts are closed. The bundled demo names are
 refused as administrators.
 
+## Block an account or close a room
+
+An administrator can do both from a phone, in the browser console:
+
+1. Open the console with the browser provider and sign in with the administrator's account.
+2. Open **Advanced**.
+3. To block an account, open **Block or unblock an account**, type its username, confirm and choose **Block account**.
+   The account is signed out everywhere and cannot sign in until **Unblock account**.
+4. To close a room, open **Room operations and recovery**, enter its application and workspace, choose **Find rooms**
+   and the room, confirm and choose **Close room**. Everyone leaves it, and it cannot be opened again.
+
+An administrator's own account cannot be blocked. A guest has no account to block; close the room instead.
+
 ## Replace the code
 
 Change the GitHub secret and start **Deploy Hetzner Controller** with the action `rollout`. The old code stops working

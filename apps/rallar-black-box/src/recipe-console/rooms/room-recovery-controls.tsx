@@ -39,8 +39,38 @@ export function RoomRecoveryControls({ owner, state, selectedGroupId }: RoomReco
             )}
             {!canRecompute && <p>Select a valid active room to recompute its topology.</p>}
             {state.view?.topology && <TopologyOutcome outcome={state.view.topology} />}
+            {canRecompute && <CloseRoom key={selectedGroupId} owner={owner} disabled={disabled} />}
+            {state.view?.closure && (
+                <p role="status">
+                    {state.view.closure.alreadyClosed ? 'This room had already closed: ' : 'Room closed: '}
+                    {state.view.closure.groupRef.groupId}. Nobody can join it again.
+                </p>
+            )}
             <GlobalMaintenance owner={owner} disabled={disabled} outcome={state.view?.maintenance ?? null} />
         </section>
+    );
+}
+
+function CloseRoom({ owner, disabled }: Pick<GlobalMaintenanceProps, 'owner' | 'disabled'>) {
+    const [confirmed, setConfirmed] = useState(false);
+    return (
+        <div className={styles.stack}>
+            <label className={styles.check}>
+                <input
+                    type="checkbox"
+                    disabled={disabled}
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                />Everyone leaves this room, and it cannot be opened again.
+            </label>
+            <button
+                type="button"
+                disabled={disabled || !confirmed}
+                onClick={() => void owner.act({ kind: 'close-room' })}
+            >
+                Close room
+            </button>
+        </div>
     );
 }
 

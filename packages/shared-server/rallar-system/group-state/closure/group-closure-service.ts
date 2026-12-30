@@ -124,16 +124,6 @@ export function decodeGroupClosureCommand(value: unknown): GroupClosureService.C
     };
 }
 
-export function decodeAdminRoomCloseResponse(value: unknown): AdminRoomCloseResponse {
-    const label = 'Room close result';
-    const result = requireRecord(value, label);
-    requireExactKeys(result, ['groupRef', 'alreadyClosed'], label);
-    if (typeof result.alreadyClosed !== 'boolean') {
-        throw new TypeError(`${label} alreadyClosed must be a boolean`);
-    }
-    return { groupRef: decodeExactGroupRef(result.groupRef, label), alreadyClosed: result.alreadyClosed };
-}
-
 function computeGroupClosure(read: GroupClosureService.Read): GroupClosureService.Computed {
     const { room, command } = read;
     const group = room.authority.group?.value;

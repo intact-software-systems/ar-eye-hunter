@@ -1,4 +1,7 @@
-import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close.ts';
+import {
+    decodeAdminRoomCloseResponse,
+    type AdminRoomCloseResponse
+} from '@shared/api/admin-moderation/admin-room-close.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -24,7 +27,6 @@ import type { IssuedAuthSession } from '../../auth/persistence/auth-session-type
 import { groupStateGroupStorageKey } from '../persistence/aggregate/group-aggregate-storage-keys.ts';
 import { decodeGroupRetentionIngress } from '../retention/group-retention-service.ts';
 import {
-    decodeAdminRoomCloseResponse,
     decodeGroupClosureCommand,
     type GroupClosureService
 } from './group-closure-service.ts';
