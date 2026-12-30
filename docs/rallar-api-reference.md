@@ -441,6 +441,12 @@ later snapshot may be the first to show it. A refused or failed drain leaves at 
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
 layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
+At the default overlap the leave of a session that relays takes about 8 s, any other about 0.2 s.
+
+A message sent just before the leave can still be on its way when the room learns of the leave, and a page that gets it
+after that refuses it. To be sure the last messages arrive, send them with a receipt, wait with
+`handle.wait({ until: ['acknowledged'] })`, check that they read `acknowledged`, and then call `rooms.leave`. The
+[limits page](rallar-alm-limits.md) states two rare exceptions.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
 leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
@@ -3773,8 +3779,10 @@ A receiver judges a room send against the room snapshot it holds:
   before it but submitted after it ends `failed` with `attempt-failed`
   `no-targets`, a send frozen before it but signed after it is refused
   `unsupported` (`key-not-registered`), a receipted send already sent stays
-  `transport-accepted` until it expires, and a send the fallback strategy
-  handed to WS before it is carried by WS, whose server fences it. An exclusive send,
+  `transport-accepted` until its receipt runs out (`failed` after about 8 s
+  under `rtc`, `expired` at its deadline under `rtc-with-ws-fallback`), and a
+  send the fallback strategy handed to WS before it is carried by WS, whose
+  server fences it. An exclusive send,
   a `local-checkpoint` send that asks for a sequence and a send on a granted
   topic are refused `unsupported` first, which hands them to WS under the
   fallback strategy. A fenced NACK carries no ordering hints, asks for no
