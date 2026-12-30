@@ -2,7 +2,7 @@ import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import {
-    decodeReplicaLinkFrameWithin,
+    decodeReplicaLinkFrame,
     encodeReplicaLinkFrame,
     isReplicaLinkMessage,
     readReplicaLinkHelloSender,
@@ -26,6 +26,7 @@ import type {
 } from './replica-link-socket-port.ts';
 import {
     isSameReplicaLinkCondition,
+    resolveReplicaLinkCloseReason,
     type ReplicaLinkDownReason,
     type ReplicaLinkState,
     type ReplicaLinkTiming
@@ -245,7 +246,7 @@ export class ReplicaLink {
             return;
         }
         const maxFrameBytes = this.phase === 'up' ? REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES : REPLICA_LINK_MAX_FRAME_BYTES;
-        const frame = decodeReplicaLinkFrameWithin(text, maxFrameBytes);
+        const frame = text.length > maxFrameBytes ? undefined : decodeReplicaLinkFrame(text);
         if (this.phase === 'awaiting-answer' && frame !== undefined) {
             this.readAnswer(connection, frame);
         }
@@ -376,10 +377,7 @@ export class ReplicaLink {
     }
 
     private toCloseReason(code: number): ReplicaLinkDownReason {
-        if (this.phase === 'connecting') {
-            return 'connect-failed';
-        }
-        return code === REPLICA_LINK_CLOSE.refused ? 'refused-by-peer' : 'closed-by-peer';
+        return this.phase === 'connecting' ? 'connect-failed' : resolveReplicaLinkCloseReason(code);
     }
 
     private toHello(): ReplicaLinkControlFrame {
