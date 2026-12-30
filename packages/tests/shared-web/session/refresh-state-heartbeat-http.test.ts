@@ -72,42 +72,6 @@ describe('state heartbeat HTTP workflow', () => {
         expect(result.client).toEqual(client);
     });
 
-    it('renews a guest\'s room without waiting for the read of the guest\'s own snapshot', async () => {
-        const guestRoom = groupSnapshot('group-1').group;
-        const paths: string[] = [];
-        const read = Promise.withResolvers<Response>();
-        vi.stubGlobal('fetch', async (input: string | URL) => {
-            const { pathname } = new URL(String(input), 'http://test');
-            paths.push(pathname);
-            return pathname.includes('/groups/') ? jsonResponse(groupSnapshot('group-1')) : await read.promise;
-        });
-        const refreshed = refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
-            authSession: {
-                guestRoom,
-                clientId: clientData.clientId,
-                sessionId: clientData.sessionId,
-                accessToken: 'guest',
-                username: 'Pickle',
-                expiresAtEpochMs: 999
-            },
-            heartbeatAtEpochMs: 100,
-            isClientRenewalDue: true,
-            publicationKey: null,
-            generationId: 'generation-1',
-            clientSnapshot: undefined,
-            wsConnectionGenerationId: 'ws'
-        });
-
-        await vi.waitFor(() => expect(paths).toHaveLength(2));
-        read.resolve(Response.json(clientSnapshot(clientData.clientId), {
-            headers: { 'cache-control': 'no-store', 'rallar-state-source': 'durable', 'rallar-state-revision': '1' }
-        }));
-
-        const { client, groups } = await refreshed;
-        expect(client?.principal.principalId).toBe(clientData.clientId);
-        expect(groups.map((row) => row.group.groupId)).toEqual(['group-1']);
-    });
-
     it('heartbeats the client, then each joined room under the generation its snapshot holds', async () => {
         const calls: FetchCall[] = [];
         stubFetch(calls, ({ url }) =>

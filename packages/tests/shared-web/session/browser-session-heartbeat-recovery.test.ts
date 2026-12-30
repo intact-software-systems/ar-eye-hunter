@@ -647,6 +647,37 @@ describe('heartbeat group recovery', () => {
         expect(server.groupHeartbeats).toHaveLength(renewals);
     });
 
+    it.each([
+        ['answers', undefined],
+        ['fails', new Response('Not read.', { status: 500 })]
+    ])('renews a guest\'s room within a round too short for two slow answers, when the read beside it %s', async (_case, readFailure) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('private-room', 15_000)];
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+            await new Promise((resolve, reject) => {
+                setTimeout(resolve, 1_500);
+                init?.signal?.addEventListener('abort', reject, { once: true });
+            });
+            return readFailure && String(input).endsWith('/clients/alice')
+                ? readFailure.clone()
+                : await respond(input, init);
+        });
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, {
+            ...serverTime,
+            publicationKey: null,
+            authSession: { ...session, guestRoom: server.groups[0]!.group },
+            scope,
+            groupPresence: { leaseMs: 15_000, renewalIntervalMs: 2_500, requestTimeoutMs: 2_500, retryMs: 300 }
+        });
+        await vi.advanceTimersByTimeAsync(12_000);
+
+        expect(server.groupHeartbeats.length).toBeGreaterThan(0);
+    });
+
     it.each(['group-policy-denied', 'member-removed', 'member-banned', 'group-deleted'])(
         'forgets a room at once when its renewal is refused %s, and renews the room beside it',
         async (code) => {

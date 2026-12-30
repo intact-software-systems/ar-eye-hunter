@@ -30,50 +30,45 @@ index 5fc36b125..fcf07e650 100644
      if (client) {
          validateAuthoritativeClientSnapshot(client, scope);
      }
-diff --git a/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts b/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
-index 3e06e9fed..b0954e243 100644
---- a/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
-+++ b/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
-@@ -72,6 +72,42 @@ describe('state heartbeat HTTP workflow', () => {
-         expect(result.client).toEqual(client);
+diff --git a/packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts b/packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts
+index d5b412733..fac53c930 100644
+--- a/packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts
++++ b/packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts
+@@ -647,6 +647,37 @@ describe('heartbeat group recovery', () => {
+         expect(server.groupHeartbeats).toHaveLength(renewals);
      });
  
-+    it('renews a guest\'s room without waiting for the read of the guest\'s own snapshot', async () => {
-+        const guestRoom = groupSnapshot('group-1').group;
-+        const paths: string[] = [];
-+        const read = Promise.withResolvers<Response>();
-+        vi.stubGlobal('fetch', async (input: string | URL) => {
-+            const { pathname } = new URL(String(input), 'http://test');
-+            paths.push(pathname);
-+            return pathname.includes('/groups/') ? jsonResponse(groupSnapshot('group-1')) : await read.promise;
++    it.each([
++        ['answers', undefined],
++        ['fails', new Response('Not read.', { status: 500 })]
++    ])('renews a guest\'s room within a round too short for two slow answers, when the read beside it %s', async (_case, readFailure) => {
++        vi.spyOn(console, 'warn').mockImplementation(() => {});
++        const server = new HeartbeatServer();
++        server.groups = [createJoinedRoomFixture('private-room', 15_000)];
++        server.install();
++        const respond = globalThis.fetch;
++        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
++            await new Promise((resolve, reject) => {
++                setTimeout(resolve, 1_500);
++                init?.signal?.addEventListener('abort', reject, { once: true });
++            });
++            return readFailure && String(input).endsWith('/clients/alice')
++                ? readFailure.clone()
++                : await respond(input, init);
 +        });
-+        const refreshed = refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
-+            authSession: {
-+                guestRoom,
-+                clientId: clientData.clientId,
-+                sessionId: clientData.sessionId,
-+                accessToken: 'guest',
-+                username: 'Pickle',
-+                expiresAtEpochMs: 999
-+            },
-+            heartbeatAtEpochMs: 100,
-+            isClientRenewalDue: true,
++        groupSnapshots.setGroupStateSnapshots(server.groups);
++        await initHeartbeat(client, {
++            ...serverTime,
 +            publicationKey: null,
-+            generationId: 'generation-1',
-+            clientSnapshot: undefined,
-+            wsConnectionGenerationId: 'ws'
++            authSession: { ...session, guestRoom: server.groups[0]!.group },
++            scope,
++            groupPresence: { leaseMs: 15_000, renewalIntervalMs: 2_500, requestTimeoutMs: 2_500, retryMs: 300 }
 +        });
++        await vi.advanceTimersByTimeAsync(12_000);
 +
-+        await vi.waitFor(() => expect(paths).toHaveLength(2));
-+        read.resolve(Response.json(clientSnapshot(clientData.clientId), {
-+            headers: { 'cache-control': 'no-store', 'rallar-state-source': 'durable', 'rallar-state-revision': '1' }
-+        }));
-+
-+        const { client, groups } = await refreshed;
-+        expect(client?.principal.principalId).toBe(clientData.clientId);
-+        expect(groups.map((row) => row.group.groupId)).toEqual(['group-1']);
++        expect(server.groupHeartbeats.length).toBeGreaterThan(0);
 +    });
 +
-     it('heartbeats the client, then each joined room under the generation its snapshot holds', async () => {
-         const calls: FetchCall[] = [];
-         stubFetch(calls, ({ url }) =>
+     it.each(['group-policy-denied', 'member-removed', 'member-banned', 'group-deleted'])(
+         'forgets a room at once when its renewal is refused %s, and renews the room beside it',
+         async (code) => {
