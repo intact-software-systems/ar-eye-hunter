@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { element } from '../elements.ts';
-import { type Motion, pose } from './pose.ts';
+import { pose, type Motion } from './pose.ts';
 
 export class Puppet {
     readonly group = new THREE.Group();
