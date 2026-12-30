@@ -1096,16 +1096,16 @@ it('shows and sends pointers again after a return', async () => {
     pulse(1, 2, false);
     const guest = await joining;
     try {
-        const redraw = vi.fn();
-        guest.pointers.subscribe(redraw);
+        let redraws = 0;
+        guest.pointers.subscribe(() => redraws++);
         dropConnection();
         restoreConnection();
         pulse(2, 2, false);
         expect(guest.offline).toBe(false);
-        redraw.mockClear();
+        const earlier = redraws;
         guest.signal('host', { kind: 'cursor', object: fish.id, cell: 7 });
         expect(guest.pointers.visible(fish.id)).toHaveLength(1);
-        expect(redraw).toHaveBeenCalled();
+        expect(redraws).toBeGreaterThan(earlier);
         room.send.mockClear();
         guest.pointers.point(fish.id, 8);
         expect(room.send).toHaveBeenCalledWith(expect.objectContaining({ data: { kind: 'cursor', object: fish.id, cell: 8 } }), expect.anything());

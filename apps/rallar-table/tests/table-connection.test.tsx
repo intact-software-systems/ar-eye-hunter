@@ -65,14 +65,15 @@ async function openTablePage() {
         count: 3,
         creator: true
     } as TableRoom;
-    const ended = vi.fn();
+    const ends: string[] = [];
+    const ended = () => ends.push('ended');
     function Page() {
         return <ReconnectControls connection={useTableConnection({ table, onEnd: ended, leave: () => {} })} />;
     }
     const container = document.createElement('div');
     const root = createRoot(container);
     await act(async () => root.render(<Page />));
-    return { container, ended, close: () => act(async () => root.unmount()) };
+    return { container, ends, close: () => act(async () => root.unmount()) };
 }
 
 it('keeps one table connection when the way back starts before the first one has opened', async () => {
@@ -84,7 +85,7 @@ it('keeps one table connection when the way back starts before the first one has
         expect(first.readyState).toBe(3);
         await act(async () => TableSocket.opened[1].answer());
         await act(async () => first.end(4003));
-        expect(page.ended).not.toHaveBeenCalled();
+        expect(page.ends).toEqual([]);
     }
     finally {
         await page.close();

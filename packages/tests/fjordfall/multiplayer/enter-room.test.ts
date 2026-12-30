@@ -16,21 +16,24 @@ function openEntrance() {
         library: new WorldLibrary({ nextId, now: () => 1, exclusive: (operation) => operation(), open }),
         nextId
     });
-    const join = vi.spyOn(studio, 'join').mockResolvedValue();
+    const entered: string[] = [];
+    vi.spyOn(studio, 'join').mockImplementation(async () => {
+        entered.push('bay');
+    });
     const account = { username: 'ada', password: 'secret', register: false, invitationCode: '' };
-    return { join, entrance: { studio, account, room: { roomId: 'bay' }, world, signal: new AbortController().signal } };
+    return { entered, entrance: { studio, account, room: { roomId: 'bay' }, world, signal: new AbortController().signal } };
 }
 
 it('enters the room without a refusal', async () => {
     ports.login.mockResolvedValueOnce(undefined);
-    const { join, entrance } = openEntrance();
+    const { entered, entrance } = openEntrance();
     await expect(enterRoom(entrance)).resolves.toBeUndefined();
-    expect(join).toHaveBeenCalledOnce();
+    expect(entered).toEqual(['bay']);
 });
 
 it('refuses with the reason when the sign-in fails', async () => {
     ports.login.mockRejectedValueOnce(new Error('No such account'));
-    const { join, entrance } = openEntrance();
+    const { entered, entrance } = openEntrance();
     expect((await enterRoom(entrance))?.message).toBe('No such account');
-    expect(join).not.toHaveBeenCalled();
+    expect(entered).toEqual([]);
 });
