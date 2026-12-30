@@ -93,6 +93,10 @@ ended, use `local-outbox` and wait until its handle reads `admittedDurable: true
 lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
 [limits page](rallar-alm-limits.md#delivery-and-repeats)).
 
+A stored message can still be given up before its `ttlMs` ends: when the connection is dead and the page has not noticed,
+a send with a receipt over WS ends about 8 s after it was sent, and after a reload no handle tells the application so
+([limits page](rallar-alm-limits.md#receipts); [API reference](rallar-api-reference.md#replies)).
+
 ### What the page already drops
 
 Every admitted message writes one dedup row keyed by its message id. A copy that meets it reads
