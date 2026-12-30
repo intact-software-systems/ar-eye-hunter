@@ -715,6 +715,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             adminClientIds: configuration.authentication.adminClientIds,
             agentSessionTicketTtlMs: configuration.authentication.agentSessionTicketTtlMs,
             rateLimits: configuration.authentication.rateLimits,
+            registrationInvitationCode: configuration.authentication.registrationInvitationCode,
             registrationMode: configuration.authentication.registrationMode,
             sessionTtlMs: configuration.authentication.sessionTtlMs,
             staticClients: configuration.authentication.staticClients,

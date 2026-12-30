@@ -1,0 +1,66 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerWithACodeThisServerDoesNotNeed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-register-invited-001-{runId}",
+        "body": {
+          "username": "api-v1-invited-{runId}",
+          "password": "api-v1-invited-password-{runId}",
+          "invitationCode": "a-code-this-server-does-not-need"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string",
+          "username": "api-v1-invited-{runId}",
+          "registeredAtEpochMs": "integer"
+        }
+      }
+    },
+    {
+      "name": "refuseACodeThatIsNoText",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-register-invited-002-{runId}",
+        "body": {
+          "username": "api-v1-invited-other-{runId}",
+          "password": "api-v1-invited-password-{runId}",
+          "invitationCode": 7
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "code": "api-mutation-request-invalid"
+        }
+      }
+    }
+  ]
+}

@@ -20,7 +20,7 @@ defaults-config.json
 
 The selector is `RALLAR_API_CONFIGURATION_PROFILE`. Absence selects `dev`; the only accepted values
 are the exact, case-sensitive strings `dev`, `prod`, `prod-hardened`, and `prod-in-memory`. `prod`
-uses production infrastructure, and only an administrator makes accounts; the bundled demo logins are off (D1468).
+uses production infrastructure; a new account needs the invitation code or an administrator, and the bundled demo logins are off (D1469).
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 

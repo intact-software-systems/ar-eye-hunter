@@ -15,7 +15,7 @@
     "pubSub": "postgres"
   },
   "authentication": {
-    "registrationMode": "admin",
+    "registrationMode": "invitation",
     "staticClientsMode": "disabled",
     "adminClientIds": []
   },

@@ -56,6 +56,8 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+/** Only characters that a link's fragment carries unchanged. */
+const INVITATION_CODE_PATTERN = /^[A-Za-z0-9._-]{12,128}$/;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const REPLICA_LINK_SETTING_PATHS = [
     'replicaLink.listenHostname',
@@ -402,8 +404,9 @@ function decodeAuthentication(
     return {
         registrationMode: input.values.enumeration(
             'authentication.registrationMode',
-            ['public', 'admin'] as const
+            ['public', 'invitation', 'admin'] as const
         ),
+        registrationInvitationCode: decodeRegistrationInvitationCode(input.values, input.secrets),
         staticClientsMode,
         staticClients: staticClientsMode === 'demo' ? input.bundledClients : [],
         refusedClientIds: staticClientsMode === 'demo' ? [] : input.bundledClients.map((client) => client.clientId),
@@ -428,6 +431,24 @@ function decodeAuthentication(
             webSocketTicket: input.values.replicaLimitShare('authentication.rateLimits.webSocketTicket', 1)
         }
     };
+}
+
+function decodeRegistrationInvitationCode(
+    values: ApiV1ConfigurationValueDecoder,
+    { registrationInvitationCode }: ApiV1ConfigurationSecrets
+): string | null {
+    if (registrationInvitationCode === undefined) {
+        return null;
+    }
+    if (!INVITATION_CODE_PATTERN.test(registrationInvitationCode)) {
+        values.secretIssue(
+            'registrationInvitationCode',
+            'invalid-invitation-code',
+            'The invitation code must have 12 to 128 letters, digits, dots, dashes or underscores.'
+        );
+        return null;
+    }
+    return registrationInvitationCode;
 }
 
 function decodeClientSessions(
