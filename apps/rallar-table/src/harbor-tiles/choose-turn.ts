@@ -42,8 +42,15 @@ function computeValue(position: Position, move: Placement, level: Exclude<Diffic
             return bonus;
         case 'Expert': {
             const next = placeTile(position, move);
-            const reply = (position.side + 1) % position.scores.length;
-            return 2 * bonus + computeProspects(next, position.side) - computeProspects(next, reply);
+            const value = 2 * bonus + (computeProspects(next, position.side) ?? 0);
+            const count = position.scores.length;
+            for (let step = 1; step < count; step++) {
+                const reply = computeProspects(next, (position.side + step) % count);
+                if (reply !== undefined) {
+                    return value - reply;
+                }
+            }
+            return value;
         }
     }
 }
@@ -57,5 +64,5 @@ function computeProspects(position: Position, seat: number) {
             best = Math.max(best, move.points - move.cells.length);
         }
     }
-    return best + Math.log2(1 + options);
+    return options === 0 ? undefined : best + Math.log2(1 + options);
 }

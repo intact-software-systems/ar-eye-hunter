@@ -88,6 +88,34 @@ it('gives every worker level a legal move until the harbour closes at all seat c
     }
 });
 
+it('defends against Blue when Red must pass after Green’s move', () => {
+    const rules = harborTiles.rules(3);
+    let position = rules.initial();
+    for (
+        const action of [
+            'Pier flip-90° A4',
+            'Raft 0° E7',
+            'Pier 180° F1',
+            'Raft flip-270° A5',
+            'Pier 180° E6',
+            'Hook 270° B3',
+            'Hook 180° D7',
+            'Hook 270° C5',
+            'Raft 0° E2',
+            'Wake 270° F6'
+        ]
+    ) {
+        position = rules.apply(position, action).right!;
+    }
+    expect(position.side).toBe(2);
+    const exposed = rules.apply(position, 'Bend 90° E3').right!;
+    expect(exposed).toMatchObject({ side: 1, passed: [0] });
+    expect(rules.apply(exposed, 'Bend 270° F4').right?.result?.winner).toBe(1);
+
+    const action = chooseTurn(position, 'Expert', 0.5);
+    expect(rules.apply(position, action!).right?.result?.winner).toBe(2);
+});
+
 it('claims the centre beacon from either dock and qualifies levels in seeded seat swaps', () => {
     const rules = harborTiles.rules(2);
     const red = rules.apply(rules.initial(), 'Pier 0° B1').right!;
