@@ -80,6 +80,9 @@ export class Stage {
         this.model.position.copy(this.center).sub(this.center.clone().applyQuaternion(this.model.quaternion));
         this.draw();
     }
+    frameForPlay() {
+        this.arrange = true;
+    }
     front() {
         this.arrange = true;
         this.model.rotation.set(0, 0, 0);

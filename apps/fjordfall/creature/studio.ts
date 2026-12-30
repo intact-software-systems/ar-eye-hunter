@@ -75,6 +75,7 @@ export class Studio implements CanvasActions {
     }
 
     private hop() {
+        this.stage.frameForPlay();
         this.gripVisible = false;
         this.dot = undefined;
         this.selected = undefined;
