@@ -276,3 +276,16 @@ How much of E's earlier arrival could today's design take over by its times alon
 - **The last matters on a bad network, where this says nothing.** A fixed 2 s in place of 4 s, and 8 s in place of 15, did harm there in the [earlier check](alm-edge-reliable-rtc-cache-network-check.md), so 0.5 s for everybody is not proposed. The adjustment to look at is today's design with a wait that follows the round trip, which needs code.
 - The wait of a send also reaches its relays and the server's leg, so it is not only the sender that repeats sooner. One round for each cell; nothing missed, given twice or wrongly told.
 - Part A runs T and O as they are, as set above.
+
+### Why E needs twice the confirmation frames in some rounds
+
+Found while part A ran, and traced afterwards on one of its rounds. **The code was not changed**, so the judged figures hold it.
+
+At 100 pages with one sender E sends from 342 to 929 confirmation frames a message, and in round 40202 its busiest page needs 113 kB a second, past the limit of 94. Round 40110 (50 pages, all sending) shows the same: 295 frames, where the other rounds have 144 to 156. It was run again with a note at each confirmation frame, and gave the same 295.
+
+- **120 of its 4,033 confirmations, 3 %, make 44 % of the frames**: about 93 each, up to 157, where the others take 3.6.
+- **All of them ran while a page held two layouts**, as each does for 15 s after a change of the layout, and all but one within 6 s.
+- **The one-path rule gives up there.** A copy that got between the two layouts goes from page to page, mostly 7 to 20 of them, until no open way is left that avoids those it visited. The rule then answers "no path", and the send falls back to every neighbour, at every page that gets it.
+- **It belongs to the way a confirmation travels, not to the ledger of the two ends.** EB and EQ use the same rule and can meet it too.
+- **An adjustment for the plan, not built:** where a confirmation finds no way that avoids the pages it visited, drop it and let the sender's resend ask again. If the 120 had taken as many frames as the others, the round would have had about 170 frames a message; that is calculated. Whether dropping them brings more resends was not measured.
+- Round 40202 itself was not traced. That it has the same cause is likely and not shown.
