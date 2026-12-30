@@ -1,7 +1,14 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
+import { checkersGame, hexGame } from '../games.ts';
+
+export const courtGames = [checkersGame.id, hexGame.id] as const;
+export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
+    return courtGames.some((game) => game === value);
+}
+
 export const gameNightCapacity = 6;
-export const matchedNight = { game: 'checkers', layout: 'double', timed: false } as const;
+export const matchedNight = { game: checkersGame.id, layout: 'double', timed: false } as const;
 
 export function supportsNightActivity(matchedActivity: string | undefined) {
     return matchedActivity === undefined || matchedActivity === matchedNight.game;

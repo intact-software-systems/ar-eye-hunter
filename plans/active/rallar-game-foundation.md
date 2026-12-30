@@ -31,8 +31,8 @@ its integration. Remove consumers before reverting shared interfaces.
 ## Phase 3 — Integrate independent consumers
 
 Review app changes in parallel against this foundation. Squash into main in
-the following order once approved. After the first merge, retarget all four
-app drafts to main and refresh their comparisons before deleting the shared
+the following order once approved. Before the first squash, retarget all four
+app drafts to main. Refresh comparisons after GitHub deletes the shared
 branch. Never merge an app into the foundation branch.
 
 1. Shared foundation supplies common UI, middleware and deployment support.
