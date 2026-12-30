@@ -36,6 +36,7 @@ const lobby = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 
 
 class GuestEvent {
     readonly admitted = new Set(['organizer', 'visitor', 'player-a', 'player-b']);
+    organizerId = 'organizer';
     closesAt = Date.now() + 60000;
     occurrence = 1;
     availableSeats = 2;
@@ -80,7 +81,7 @@ class GuestEvent {
         return {
             principalId,
             ...(this.matchedActivity && { matchedActivity: this.matchedActivity }),
-            isOrganizer: principalId === 'organizer',
+            isOrganizer: principalId === this.organizerId,
             lobby: { ...lobby, workspaceId: this.workspaceId },
             revision: 10 * occurrence,
             closesAt,
