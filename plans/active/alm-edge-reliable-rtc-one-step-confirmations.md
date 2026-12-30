@@ -11,7 +11,7 @@ It goes on from [several confirmations in one frame](alm-edge-reliable-rtc-bundl
 - **What it costs:** 403 lines added and 230 taken away in 16 code files of `packages/shared`, and diagnostics that no longer name each confirmation of a frame.
 - **Not shown:** a dropout in which repeats pile up as in the recorded ones, browsers above 15 pages, rooms above 50, phones.
 
-**For the maintainer to decide**, nothing chosen here: keep it as a result, or make bundling with one step a candidate in the plan's search.
+**The maintainer chose on 2026-12-30:** "Make it a candidate". Today's way with bundling and one step is a candidate of its own in [the plan's search](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed), measured beside the others. That approves no pull request and nothing for `main`.
 
 ## Step 1: what one confirmation costs today, with bundling
 
