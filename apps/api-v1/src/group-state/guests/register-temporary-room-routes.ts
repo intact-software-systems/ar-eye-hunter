@@ -171,15 +171,8 @@ async function prepareGuestCreation(
         })
         : null;
     const existing = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
-    if (!existing) {
-        const limiter = readRateLimiter(
-            kind + '-creation',
-            scope.applicationId,
-            new RateLimiterPolicy(policy.creationWindowMs, policy.creationLimit)
-        );
-        if (!limiter.allow()) {
-            return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', policy.creationWindowMs);
-        }
+    if (!existing && !allowGuestCreation(scope, grant)) {
+        return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', policy.creationWindowMs);
     }
     const spectatorCapacity = kind === 'temporary-room' ? policy.spectatorCapacity : undefined;
     const creation = {
@@ -200,6 +193,14 @@ async function prepareGuestCreation(
         }
     };
     return { creation, credential, courts, match };
+}
+
+function allowGuestCreation(scope: StateScope, { kind, policy }: GuestCreationPolicy): boolean {
+    return readRateLimiter(
+        kind + '-creation',
+        scope.applicationId,
+        new RateLimiterPolicy(policy.creationWindowMs, policy.creationLimit)
+    ).allow();
 }
 
 function resolveGuestLifetime(policy: GuestCreationPolicy['policy'], lifetimeMs = policy.lifetimeMs): number {

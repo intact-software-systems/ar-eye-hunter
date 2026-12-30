@@ -39,11 +39,15 @@ export interface Observation<State> {
     readonly observations: readonly RuntimeStateObservation[];
 }
 
+interface GameReadInput<State> {
+    readonly game: TemporaryGame<State>;
+    readonly dependencies: GameReadDependencies;
+    readonly roomRef: GroupRef;
+    readonly requester: GameRequester;
+}
+
 export async function readGame<State>(
-    game: TemporaryGame<State>,
-    dependencies: GameReadDependencies,
-    roomRef: GroupRef,
-    requester: GameRequester
+    { game, dependencies, roomRef, requester }: GameReadInput<State>
 ): Promise<Observation<State> | undefined> {
     const { groups, data, now } = dependencies;
     const { binding } = game;
@@ -61,11 +65,7 @@ export async function readGame<State>(
     if (!access) {
         return undefined;
     }
-    const saves = await data.read(roomRef);
-    const save = saves.find(({ key }) => key.namespace === binding.namespace && key.storeName === binding.storeName);
-    if (!save || (save.entry && save.entry.schemaVersion !== 1)) {
-        throw new TypeError('Game store unavailable');
-    }
+    const save = await readGameSave(data, roomRef, binding);
     const state = save.entry ? game.decode(save.entry.value, roomRef) : null;
     const presence = await readPresence(dependencies, roomRef, group.snapshot);
     const activeSessions = presence.flatMap((row) => row.session ? [row.session] : []);
@@ -99,6 +99,15 @@ export async function readGame<State>(
             ...activeSessions.filter((row) => row.expiresAtEpochMs > at).map((row) => row.expiresAtEpochMs)
         )
     };
+}
+
+async function readGameSave(data: RoomOwnedAppData, roomRef: GroupRef, binding: RoomOwnedAppData.Binding) {
+    const saves = await data.read(roomRef);
+    const save = saves.find(({ key }) => key.namespace === binding.namespace && key.storeName === binding.storeName);
+    if (!save || (save.entry && save.entry.schemaVersion !== 1)) {
+        throw new TypeError('Game store unavailable');
+    }
+    return save;
 }
 
 interface GameAccessRequest {

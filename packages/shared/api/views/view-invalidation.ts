@@ -67,6 +67,17 @@ export type ViewInvalidation =
     | ViewInvalidation.Account
     | ViewInvalidation.PublicCatalog;
 
+const scopedAccountResources = [
+    'party',
+    'matchmaking',
+    'room-lobby',
+    'friends',
+    'sessions',
+    'tournament-catalog',
+    'tournament',
+    'room-move'
+] as const;
+
 /** A hint to read authority again, never a replacement snapshot or permission to access a resource. */
 export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     const record = requireRecord(value, 'View invalidation');
@@ -86,12 +97,12 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     requireString(record.changeId, 'View change identity');
     if (record.principalId === null) {
-        if (record.resource !== 'tournament-catalog' && record.resource !== 'party-offers') {
+        if (resource !== 'tournament-catalog' && resource !== 'party-offers') {
             throw new TypeError('Only public catalogs permit scope-wide invalidations');
         }
         return {
             version: 1,
-            resource: record.resource,
+            resource,
             scope: decodeStateScope(record.scope),
             principalId: null,
             changeId: record.changeId
@@ -99,16 +110,10 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     requireString(record.principalId, 'View principal');
     if (record.scope === null) {
-        if (record.resource !== 'friends') {
+        if (resource !== 'friends') {
             throw new TypeError('Only friends list invalidations can be account-wide');
         }
-        return {
-            version: 1,
-            resource: 'friends',
-            scope: null,
-            principalId: record.principalId,
-            changeId: record.changeId
-        };
+        return { version: 1, resource, scope: null, principalId: record.principalId, changeId: record.changeId };
     }
     const account = {
         version: 1 as const,
@@ -126,16 +131,7 @@ export function decodeViewInvalidation(value: unknown): ViewInvalidation {
     }
     return {
         ...account,
-        resource: requireOneOf(record.resource, [
-            'party',
-            'matchmaking',
-            'room-lobby',
-            'friends',
-            'sessions',
-            'tournament-catalog',
-            'tournament',
-            'room-move'
-        ], 'View resource')
+        resource: requireOneOf(record.resource, scopedAccountResources, 'View resource')
     };
 }
 

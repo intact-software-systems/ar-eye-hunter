@@ -135,11 +135,13 @@ export class TemporaryGameService<State> {
 
     private async closeDeadline(deadline: TemporaryGameDeadline, context: AppInboxMessageContext<boolean>) {
         const { applicationId, workspaceId } = this.game.binding;
-        const read = await readGame(this.game, this.dependencies, {
-            applicationId,
-            workspaceId,
-            groupId: deadline.groupId
-        }, 'deadline');
+        const roomRef = { applicationId, workspaceId, groupId: deadline.groupId };
+        const read = await readGame({
+            game: this.game,
+            dependencies: this.dependencies,
+            roomRef,
+            requester: 'deadline'
+        });
         const computed = computeClosure(this.game, deadline, read);
         const issues = validateComputedProjection(computeClosure(this.game, deadline, read), computed, 'closure');
         if (issues.length) {
@@ -153,7 +155,12 @@ export class TemporaryGameService<State> {
     }
 
     async readView(guest: RoomGuestRequest) {
-        const observation = await readGame(this.game, this.dependencies, guest.roomRef, guest);
+        const observation = await readGame({
+            game: this.game,
+            dependencies: this.dependencies,
+            roomRef: guest.roomRef,
+            requester: guest
+        });
         if (!observation) {
             throw authorizationDenied('This game session is unavailable.');
         }
@@ -185,7 +192,14 @@ export class TemporaryGameService<State> {
     ) {
         const { sessionId, clientId, roomRef } = guest;
         const { traceId, ...input } = request;
-        if (!await readGame(this.game, this.dependencies, guest.roomRef, guest)) {
+        if (
+            !await readGame({
+                game: this.game,
+                dependencies: this.dependencies,
+                roomRef: guest.roomRef,
+                requester: guest
+            })
+        ) {
             throw authorizationDenied('This game session is unavailable.');
         }
         return this.operation.submit({
@@ -201,7 +215,12 @@ export class TemporaryGameService<State> {
         ) {
             return null;
         }
-        const read = await readGame(this.game, this.dependencies, roomRef, 'publication');
+        const read = await readGame({
+            game: this.game,
+            dependencies: this.dependencies,
+            roomRef,
+            requester: 'publication'
+        });
         if (!read || read.turn.snapshot.group.eventRoom) {
             return null;
         }
@@ -217,13 +236,15 @@ export class TemporaryGameService<State> {
         const { applicationId, workspaceId } = this.game.binding;
         const { groupId, clientId, sessionId } = command;
         const roomRef = { applicationId, workspaceId, groupId };
-        const read = await readGame(this.game, this.dependencies, roomRef, { roomRef, clientId, sessionId });
-        const computed = computeTransition(this.game, command, read, context.message.id.traceId);
-        const issues = validateComputedProjection(
-            computeTransition(this.game, command, read, context.message.id.traceId),
-            computed,
-            'game'
-        );
+        const read = await readGame({
+            game: this.game,
+            dependencies: this.dependencies,
+            roomRef,
+            requester: { roomRef, clientId, sessionId }
+        });
+        const input = { game: this.game, command, read, traceId: context.message.id.traceId };
+        const computed = computeTransition(input);
+        const issues = validateComputedProjection(computeTransition(input), computed, 'game');
         if (issues.length) {
             throw issues[0].cause;
         }
@@ -235,12 +256,14 @@ export class TemporaryGameService<State> {
     }
 }
 
-function computeTransition<State>(
-    game: TemporaryGame<State>,
-    command: Command,
-    read: Observation<State> | undefined,
-    traceId: string
-): Transition {
+interface TransitionInput<State> {
+    readonly game: TemporaryGame<State>;
+    readonly command: Command;
+    readonly read: Observation<State> | undefined;
+    readonly traceId: string;
+}
+
+function computeTransition<State>({ game, command, read, traceId }: TransitionInput<State>): Transition {
     const { requestId, revision, action, facts } = command;
     if (
         !read ||
