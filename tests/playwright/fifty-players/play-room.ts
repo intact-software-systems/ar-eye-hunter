@@ -74,7 +74,7 @@ export async function gatherRoom(
     }
     catch (error) {
         await pictureLostRoom(room, browsers);
-        return { room, browsers, watches, game: null, failure: `while gathering, ${toPublicReason(error)}` };
+        return { room, browsers, watches, game: null, failure: `while gathering, ${toPublicReason(error as Error)}` };
     }
 }
 
@@ -99,7 +99,7 @@ export async function playRoom(
         }
         catch (error) {
             await pictureLostRoom(room, browsers);
-            lostBecause = `while playing, after ${actions.length} actions, ${toPublicReason(error)}`;
+            lostBecause = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
         }
         watches.forEach((watch) => watch.stopPlay());
     }

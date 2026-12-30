@@ -19,8 +19,4 @@ describe('toPublicReason', () => {
         error.stack = undefined;
         expect(toPublicReason(error)).toBe('No room <identifier> in locator.waitForFunction');
     });
-
-    it('quotes nothing of a value that is no error', () => {
-        expect(toPublicReason('secret')).toBe('an error without a message');
-    });
 });

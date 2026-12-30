@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, type Request } from '@playwright/test'
 
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 import { play } from '../players.ts';
-import { wonCheckersGame } from '../won-checkers-game.ts';
+import { wonCheckersGame } from './won-checkers-game.ts';
 
 export async function createGameNight(page: Page, tables?: 1 | 2 | 'mixed', game?: NightGame) {
     await page.goto('/');

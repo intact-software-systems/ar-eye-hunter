@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import { wonCheckersGame } from '../../../../apps/rallar-table/browser/game-night/won-checkers-game.ts';
 import {
     checkersTitle,
     clickSquare,
@@ -7,7 +8,6 @@ import {
     play,
     register
 } from '../../../../apps/rallar-table/browser/players.ts';
-import { wonCheckersGame } from '../../../../apps/rallar-table/browser/won-checkers-game.ts';
 import { toAccountAddress, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
 
 /** Two friends play the same game of checkers to its end, and again with the sides changed. */

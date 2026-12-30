@@ -8,10 +8,7 @@ const LONGEST_REASON = 200;
  * An error's first line and the line of this folder it came from, without addresses, invitations or room codes: the
  * later lines of a Playwright error quote what the page held.
  */
-export function toPublicReason(error: unknown): string {
-    if (!(error instanceof Error)) {
-        return 'an error without a message';
-    }
+export function toPublicReason(error: Error): string {
     const [firstLine] = stripVTControlCharacters(error.message).split('\n');
     const message = firstLine.replace(ADDRESS, '<address>')
         .replace(LONG_IDENTIFIER, (word) => /\d/u.test(word) ? '<identifier>' : word)
