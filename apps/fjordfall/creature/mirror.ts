@@ -10,8 +10,8 @@ export function mirror(body: Creature, part: Limb, shell: ClayBody): Limb | stri
     }
 
     const root = part.points[0];
-    const depth = shell.surface(root.x, root.y);
-    if (depth === undefined || Math.abs(depth - Math.abs(root.z)) > part.radius) {
+    const depth = shell.surface(root.x, root.y, root.z < 0);
+    if (depth === undefined || Math.abs(depth - root.z) > part.radius) {
         return 'Choose a line that starts on the body';
     }
     const xs = body.outline.map((p) => p.x);
@@ -43,9 +43,9 @@ function computeMatchingRoot(centre: number, part: Limb, shell: ClayBody): Point
     // A hand-drawn edge may fall just short of the reflection. Stay within one brush radius.
     for (let step = 0; step <= 4; step++) {
         const x = reflected + direction * step * part.radius / 4;
-        const depth = shell.surface(x, root.y);
+        const depth = shell.surface(x, root.y, root.z < 0);
         if (depth !== undefined) {
-            return { x, y: root.y, z: root.z < 0 ? -depth : depth };
+            return { x, y: root.y, z: depth };
         }
     }
 }

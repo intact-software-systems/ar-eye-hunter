@@ -162,3 +162,11 @@ it('pulls the original outline without splitting the closing point or erasing th
 it('keeps the line when a continuation misses both ends', () => {
     expect(startPath(elbow, { x: 0, y: 0 }, .2)).toBeUndefined();
 });
+
+it('finds independent front and rear surfaces on a sculpted body', () => {
+    const from = { x: 1, y: -.5, z: 0 };
+    const stroke = { from, to: { ...from, z: 1.4 }, radius: .25, cut: false };
+    const solid = new ClayBody(elbow, 1, [stroke]);
+    expect(solid.surface(1, -.5)).toBeGreaterThan(1.5);
+    expect(solid.surface(1, -.5, true)).toBeCloseTo(-new ClayBody(elbow, 1).surface(1, -.5)!, 1);
+});

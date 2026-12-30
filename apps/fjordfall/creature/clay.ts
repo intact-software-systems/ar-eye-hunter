@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { computeClayShell, hasConnectedInterior } from './clay-shell.ts';
+import { sculptVolume, type Stroke } from './volume/field.ts';
 
 export interface Point {
     readonly x: number;
@@ -81,28 +82,32 @@ function side(a: Point, b: Point, p: Point) {
 export class ClayBody {
     readonly geometry: THREE.BufferGeometry;
 
-    constructor(outline: readonly Point[], fullness: number) {
+    constructor(outline: readonly Point[], fullness: number, strokes?: readonly Stroke[]) {
         const shell = computeClayShell(outline, fullness);
-        this.geometry = createGeometry(shell.positions, shell.faces);
+        const seed = createGeometry(shell.positions, shell.faces);
+        this.geometry = strokes?.length ? sculptVolume(seed, strokes) : seed;
     }
 
-    surface(x: number, y: number): number | undefined {
+    surface(x: number, y: number, rear = false): number | undefined {
         const positions = this.geometry.getAttribute('position');
         const index = this.geometry.index!;
-        const ray = new THREE.Ray(new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, 1));
+        const sign = rear ? -1 : 1;
+        const ray = new THREE.Ray(new THREE.Vector3(x, y, sign * 2048), new THREE.Vector3(0, 0, -sign));
         const a = new THREE.Vector3();
         const b = new THREE.Vector3();
         const c = new THREE.Vector3();
         const hit = new THREE.Vector3();
-        // The shell emits each front triangle immediately before its reflected back.
-        for (let i = 0; i < index.count; i += 6) {
+        let depth: number | undefined;
+        // Overhangs and tunnels can put several layers beneath a feature.
+        for (let i = 0; i < index.count; i += 3) {
             a.fromBufferAttribute(positions, index.getX(i));
             b.fromBufferAttribute(positions, index.getX(i + 1));
             c.fromBufferAttribute(positions, index.getX(i + 2));
-            if (ray.intersectTriangle(a, b, c, false, hit)) {
-                return hit.z;
+            if (ray.intersectTriangle(a, b, c, false, hit) && (depth === undefined || sign * hit.z > sign * depth)) {
+                depth = hit.z;
             }
         }
+        return depth;
     }
 }
 

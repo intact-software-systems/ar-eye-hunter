@@ -149,3 +149,22 @@ it('restores local limb thickness and rejects incomplete or unbounded samples', 
         expect(() => Sketchbook.fromRecord(broken.toRecord())).toThrow();
     }
 });
+
+it('preserves solid edits in the finish only and rejects invalid sculpting data', () => {
+    const book = new Sketchbook();
+    const from = { x: .25, y: .25, z: .3 };
+    const stroke = { from, to: { ...from, z: .6 }, radius: .1, cut: false };
+    const solid = { ...body, strokes: [stroke] };
+    book.commit(solid);
+    book.restoreOriginal();
+    expect(book.current.strokes).toBeUndefined();
+    const reopened = Sketchbook.fromRecord(book.toRecord());
+    reopened.restoreFinish();
+    expect(reopened.current).toEqual(solid);
+    for (const bad of [{ radius: -1 }, { to: { ...from, z: Infinity } }, { cut: 'yes' }]) {
+        const record = book.toRecord();
+        const page = record.pages[1];
+        const invalid = { ...page, drawing: { ...body, strokes: [{ ...stroke, ...bad }] } };
+        expect(() => Sketchbook.fromRecord({ ...record, pages: [invalid], cursor: 0 })).toThrow();
+    }
+});

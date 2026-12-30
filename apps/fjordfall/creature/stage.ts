@@ -5,6 +5,7 @@ import { catchRim } from './play/catch-rim.ts';
 import { isEye } from './play/eyes.ts';
 import { releaseTree } from './play/face.ts';
 import { Puppet } from './play/puppet.ts';
+import { solidEdit, type SculptMotion } from './play/solid-edit.ts';
 import type { Creature, Limb } from './sketchbook.ts';
 
 export interface TouchPoint {
@@ -32,6 +33,7 @@ export class Stage {
     private arrange = false;
     private frame = 0;
     private drawing?: Creature;
+    private prepared?: ReturnType<typeof solidEdit>;
     constructor(canvas: HTMLCanvasElement) {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -112,12 +114,20 @@ export class Stage {
         this.camera.updateMatrixWorld();
     }
 
+    shape(body: Creature, edit: SculptMotion) {
+        this.prepared = solidEdit(body, edit);
+        return this.prepared?.drawing ?? body;
+    }
+    depth(distance: number) {
+        return new THREE.Vector3(0, 0, distance).applyQuaternion(this.model.quaternion.clone().invert());
+    }
     show(creature: Creature, ghost?: Limb) {
         this.puppet.reset();
         this.puppet.group.updateMatrixWorld();
         const shaping = this.drawing?.raw === creature.raw && !!this.outline?.length && !!creature.outline.length;
+        const changed = this.outline !== creature.outline || this.drawing?.strokes !== creature.strokes;
         this.drawing = creature;
-        if (this.outline !== creature.outline) {
+        if (changed) {
             this.outline = creature.outline;
             if (this.skin) {
                 releaseTree(this.skin);
@@ -128,7 +138,9 @@ export class Stage {
                 this.center.set(0, 0, 0);
             }
             if (creature.outline.length) {
-                this.body = new ClayBody(creature.outline, 1);
+                this.body = this.prepared?.drawing === creature
+                    ? this.prepared.shell
+                    : new ClayBody(creature.outline, 1, creature.strokes);
                 const geometry = this.body.geometry;
                 geometry.computeBoundingBox();
                 if (!shaping) {
@@ -144,6 +156,7 @@ export class Stage {
                 this.front();
             }
         }
+        this.prepared = undefined;
         if (this.skin) {
             this.skin.scale.z = creature.fullness;
         }

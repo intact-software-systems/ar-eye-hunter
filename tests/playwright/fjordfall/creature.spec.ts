@@ -679,7 +679,7 @@ test('hold the belly to pull clay with its markings and undo in one step', async
     await stroke(page, [[-.13, 0], [-.36, .04]]);
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     const before = await draft(page);
-    await holdClay(page, .07, 'Pull or push the body');
+    await holdClay(page, .07, '↑ Pull out · ↓ Push in');
     const pulled = await draft(page);
     expect(pulled.raw).toEqual(before.raw);
     expect(pulled.parts).toHaveLength(1);
@@ -737,7 +737,7 @@ test('cancelling a held clay pull leaves no mark or history entry', async ({ pag
         await page.mouse.move(x, y);
         await page.mouse.down();
     }
-    await expect(page.getByText('Pull or push the body')).toBeVisible();
+    await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeVisible();
     if (session) {
         await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 45, y }] });
         await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
@@ -748,7 +748,7 @@ test('cancelling a held clay pull leaves no mark or history entry', async ({ pag
         await page.keyboard.press('Escape');
         await page.mouse.up();
     }
-    await expect(page.getByText('Pull or push the body')).toBeHidden();
+    await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeHidden();
     expect(await draft(page)).toEqual(original);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
@@ -786,7 +786,7 @@ test('Shift Enter shapes clay with the keyboard while ordinary Enter still draws
     await canvas.press('ArrowRight');
     await canvas.press('ArrowRight');
     await canvas.press('Shift+Enter');
-    await expect(page.getByText('Pull or push the body')).toBeVisible({ timeout: 3000 });
+    await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeVisible({ timeout: 3000 });
     await canvas.press('ArrowRight');
     await canvas.press('Enter');
     await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
@@ -811,10 +811,47 @@ test('returning a held rim pull to the finger origin leaves the clay unchanged',
     const y = box.y + box.height / 2 - edge.y * unit;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await expect(page.getByText('Pull or push the body')).toBeVisible();
+    await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeVisible();
     await page.mouse.move(x + 32, y);
     await page.mouse.move(x, y);
     await page.mouse.up();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await draft(page)).outline).toEqual(before.outline);
+});
+
+test('pull a snout in depth, dent it offline and wake the saved sculpture', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await stroke(page, pear);
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing drawing area');
+    }
+    const size = Math.min(box.width, box.height);
+    const x = box.x + box.width / 2 + .065 * size;
+    const y = box.y + box.height / 2 + .055 * size;
+    async function pressAndSlide(delta: number) {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeVisible({ timeout: 3000 });
+        await page.mouse.move(x, y + size * delta, { steps: 4 });
+        await expect(page.getByLabel('Side view')).toBeVisible({ timeout: 3000 });
+        await page.mouse.up();
+        await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+        return draft(page);
+    }
+    const raised = await pressAndSlide(-.15);
+    const snout = raised.strokes![0];
+    expect(snout.to.z).toBeGreaterThan(snout.from.z + .3);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+    const dented = await pressAndSlide(.1);
+    expect(dented.strokes![1].cut).toBe(true);
+    expect(dented.strokes![1].from.z).toBeGreaterThan(snout.from.z + .3);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(await draft(page)).toEqual(raised);
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    await expect(page.getByRole('button', { name: 'Hop!' })).toBeVisible();
 });

@@ -156,9 +156,7 @@ export class Studio implements CanvasActions {
     refresh() {
         clearTimeout(this.cheer);
         element('cheer').hidden = true;
-        if (this.rendering) {
-            cancelAnimationFrame(this.rendering);
-        }
+        cancelAnimationFrame(this.rendering);
         this.rendering = 0;
         element('profile').hidden = true;
         const current = this.book.current;
@@ -249,7 +247,7 @@ export class Studio implements CanvasActions {
                 }
             };
         }
-        if (hit.part && isEye(hit.part)) {
+        if (isEye(hit.part)) {
             return {
                 move: () => {},
                 end: (_, moved) => {
@@ -270,12 +268,15 @@ export class Studio implements CanvasActions {
         this.dot = dot;
         this.refresh();
     }
-    preview(body: Creature | (() => Creature)) {
+    preview(body: Creature | (() => Creature), profile = false) {
         cancelAnimationFrame(this.rendering);
         this.rendering = requestAnimationFrame(() => {
             this.rendering = 0;
             const next = typeof body === 'function' ? body() : body;
             this.stage.show(next);
+            if (profile) {
+                showProfile(this.stage, next.fullness, next.colour);
+            }
             if (!button('grip').hidden) {
                 this.positionGrip(next);
             }

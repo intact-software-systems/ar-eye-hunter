@@ -37,6 +37,7 @@ export class Attachments {
     readonly parts = new Map<string, PartMesh>();
     private readonly model: THREE.Group;
     private smile?: THREE.Mesh;
+    private shell?: ClayBody;
     private eyes: Limb[] = [];
 
     constructor(model: THREE.Group) {
@@ -73,7 +74,8 @@ export class Attachments {
     }
     private expression(creature: Creature, body?: ClayBody) {
         const eyes = creature.parts.filter(isEye);
-        if (this.eyes.length !== eyes.length || eyes.some((p, i) => p !== this.eyes[i])) {
+        if (this.shell !== body || this.eyes.length !== eyes.length || eyes.some((p, i) => p !== this.eyes[i])) {
+            this.shell = body;
             this.eyes = eyes;
             if (this.smile) {
                 releaseTree(this.smile);

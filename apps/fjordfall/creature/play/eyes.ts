@@ -44,8 +44,8 @@ export function wake(body: Creature, shell: ClayBody): Creature | string {
     return { ...body, parts };
 }
 
-export function isEye(part: Limb): boolean {
-    return part.points.length === 1 && /^eye-(left|right)-[a-f0-9-]{36}$/.test(part.id);
+export function isEye(part: Limb | undefined): boolean {
+    return part?.points.length === 1 && /^eye-(left|right)-[a-f0-9-]{36}$/.test(part.id);
 }
 
 export function awake(body: Creature): boolean {

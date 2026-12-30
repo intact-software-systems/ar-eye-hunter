@@ -1,6 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { validWidths } from './play/widths.ts';
+import type { Stroke } from './volume/field.ts';
+import { validSolidPoint, validSolidStrokes } from './volume/record.ts';
 
 import type { Point, Point3 } from './clay.ts';
 
@@ -17,6 +19,7 @@ export interface Creature {
     readonly outline: readonly Point[];
     readonly colour: string;
     readonly fullness: number;
+    readonly strokes?: readonly Stroke[];
     readonly parts: readonly Limb[];
 }
 
@@ -37,7 +40,7 @@ interface SketchbookRecord {
     readonly cursor: number;
 }
 
-export const drawingLimits = { raw: 2048, parts: 48, points: 1024, coordinate: 1024 } as const;
+export const drawingLimits = { raw: 2048, strokes: 96, parts: 48, points: 1024, coordinate: 1024 } as const;
 
 const pageLimit = 40;
 
@@ -91,7 +94,7 @@ export class Sketchbook {
 
     restoreOriginal() {
         if (this.current.outline.length) {
-            const drawing = { ...this.current, outline: [], parts: [], fullness: 1 };
+            const drawing = { ...blankPaper(), raw: this.current.raw, colour: this.current.colour };
             this.append({ editingOutline: true, drawing, finish: this.pages[this.cursor].finish ?? this.current });
         }
     }
@@ -157,6 +160,11 @@ function isCreature(value: unknown): value is Creature {
     if (!Array.isArray(value.parts) || value.parts.length > drawingLimits.parts) {
         return false;
     }
+    if (
+        !validSolidStrokes(value.strokes, drawingLimits, value.outline.length)
+    ) {
+        return false;
+    }
     if (!value.outline.length) {
         return value.parts.length === 0;
     }
@@ -185,9 +193,7 @@ function isLimb(value: unknown): value is Limb {
     }
     const points = value.points;
     return Array.isArray(points) && points.length > 0 && points.length <= drawingLimits.points &&
-        Array.from(points).every((point) =>
-            isApiJsonObject(point) && isCoordinate(point.x) && isCoordinate(point.y) && isCoordinate(point.z)
-        );
+        Array.from(points).every((point) => validSolidPoint(point, drawingLimits.coordinate));
 }
 
 function isStroke(value: unknown): value is readonly Point[] {

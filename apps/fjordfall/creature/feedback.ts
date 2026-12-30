@@ -1,3 +1,4 @@
+import { Box2, Vector2, Vector3 } from 'three';
 import type { Point, Point3 } from './clay.ts';
 import { near } from './drawing.ts';
 import { button, element } from './elements.ts';
@@ -23,40 +24,6 @@ export function positionGrip({ stage, selected, visible }: Grip) {
     grip.textContent = selected ? '✥' : '↕';
 }
 
-export function showProfile(stage: Stage, fullness: number, colour: string) {
-    const shell = stage.shell;
-    if (!shell) {
-        return;
-    }
-    const { geometry } = shell;
-    const box = geometry.boundingBox!;
-    const positions = geometry.getAttribute('position');
-    const height = box.max.y - box.min.y;
-    const scale = Math.max(height / 2, box.max.z * 2.2);
-    if (!scale || !height) {
-        return;
-    }
-    const rows = new Float32Array(65);
-    for (let i = 0; i < positions.count; i++) {
-        const row = Math.round((positions.getY(i) - box.min.y) * 64 / height);
-        rows[row] = Math.max(rows[row], positions.getZ(i));
-    }
-    const side: string[] = [];
-    const back: string[] = [];
-    rows.forEach((z, i) => {
-        if (!z) {
-            return;
-        }
-        const y = (.5 - i / 64) * height / scale;
-        const x = z * fullness / scale;
-        side.push(x + ',' + y);
-        back.push(-x + ',' + y);
-    });
-    const profile = element('silhouette');
-    profile.setAttribute('points', side.concat(back.reverse()).join(' '));
-    profile.setAttribute('fill', colour);
-    element('profile').hidden = false;
-}
 export function trace(stage: Stage, points: readonly Point[], colour: string) {
     const path = points.map((point) => stage.screen({ ...point, z: 0 }));
     const trace = element('trace');
@@ -153,4 +120,51 @@ function hint(view: Display) {
         return 'Tap the body to add another dot';
     }
     return view.selected ? 'Drag to bend · Hold to change width' : 'Drag out an ear · Hold to reshape';
+}
+export function showProfile(stage: Stage, fullness: number, colour: string) {
+    const shell = stage.shell;
+    if (!shell) {
+        return;
+    }
+    const positions = shell.geometry.getAttribute('position');
+    const up = stage.offset(0, -stage.unit);
+    const toward = stage.depth(1);
+    const point = new Vector3();
+    const bounds = new Box2();
+    const side = new Vector2();
+    const sample = (i: number) => {
+        point.fromBufferAttribute(positions, i);
+        point.z *= fullness;
+        return side.set(point.dot(toward), point.dot(up));
+    };
+    for (let i = 0; i < positions.count; i++) {
+        bounds.expandByPoint(sample(i));
+    }
+    const size = bounds.getSize(new Vector2());
+    const centre = bounds.getCenter(new Vector2());
+    const scale = Math.max(size.x, size.y) * .55;
+    if (!size.y) {
+        return;
+    }
+    const near = new Float32Array(65).fill(-Infinity);
+    const far = new Float32Array(65).fill(Infinity);
+    for (let i = 0; i < positions.count; i++) {
+        const { x, y } = sample(i);
+        const row = Math.round((y - bounds.min.y) * 64 / size.y);
+        near[row] = Math.max(near[row], x);
+        far[row] = Math.min(far[row], x);
+    }
+    const front: string[] = [];
+    const back: string[] = [];
+    near.forEach((x, i) => {
+        if (Number.isFinite(x)) {
+            const y = (.5 - i / 64) * size.y / scale;
+            front.push((x - centre.x) / scale + ',' + y);
+            back.push((far[i] - centre.x) / scale + ',' + y);
+        }
+    });
+    const profile = element('silhouette');
+    profile.setAttribute('points', front.concat(back.reverse()).join(' '));
+    profile.setAttribute('fill', colour);
+    element('profile').hidden = false;
 }
