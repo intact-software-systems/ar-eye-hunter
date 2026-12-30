@@ -48,6 +48,21 @@ workshopTest('slow host', async ({ player }) => {
     await new Promise((resolve) => setTimeout(resolve, 10_000 + Number(process.env.SHIFT_S ?? 0) * 1000));
     link.delayMs = SLOW_MS;
     const from = Date.now();
+    /** What the slow page warned of, and how each of its presence renewals ended. */
+    const notes: [number, string][] = [];
+    const note = (text: string) => notes.push([Math.round((Date.now() - from) / 100) / 10, text.slice(0, 300)]);
+    const slowPage = SLOW_GUEST ? guest : host;
+    slowPage.on('console', (message) => ['warning', 'error'].includes(message.type()) && note(message.text()));
+    const nameOf = (url: string) => new URL(url).pathname.split('/').slice(-3).join('/');
+    slowPage.on('requestfinished', (request) => request.url().includes('/api/') && note(`${request.method()} ${nameOf(request.url())} answered`));
+    slowPage.on('requestfailed', (request) => request.url().includes('/api/') && note(`${request.method()} ${nameOf(request.url())} ${request.failure()?.errorText}`));
+    const pictures = (process.env.PICTURES_AT_S ?? '').split(',').filter(Boolean).map(Number);
+    for (const at of pictures) {
+        setTimeout(() => {
+            void host.screenshot({ path: `${process.env.OUT}.${process.env.ARM}-host-${at}.png` }).catch(() => undefined);
+            void guest.screenshot({ path: `${process.env.OUT}.${process.env.ARM}-guest-${at}.png` }).catch(() => undefined);
+        }, at * 1000);
+    }
     const seconds: [number, string, string][] = [];
     /** With READY_AT_S both players then ask for the drop: when each page took it, and when each showed the result. */
     const ready: Record<string, number | string> = {};
@@ -73,6 +88,7 @@ workshopTest('slow host', async ({ player }) => {
     }
     const guestHostsAt = seconds.find(([, , ofGuest]) => ofGuest.includes('You host'))?.[0] ?? null;
     appendFileSync(process.env.OUT!, `${JSON.stringify({
-        arm: process.env.ARM, slow: SLOW_GUEST ? 'guest' : 'host', slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, ready, seconds
+        arm: process.env.ARM, slow: SLOW_GUEST ? 'guest' : 'host', slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, ready, notes,
+        seconds
     })}\n`);
 });

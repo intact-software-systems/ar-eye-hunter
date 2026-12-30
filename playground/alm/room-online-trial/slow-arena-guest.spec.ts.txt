@@ -1,0 +1,105 @@
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { appendFileSync } from 'node:fs';
+
+import { COMPACT_GAME_WINDOW, setGameWindow } from '../game-window.ts';
+import { roomBrowserTest } from '../room-browser-fixture.ts';
+import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
+import { startArenaPlayCapture, type ArenaPlayObservation } from './arena-play-capture.ts';
+
+/**
+ * D1199's slow AR Eye guest, for the room-online trial. Copy to `tests/playwright/ar-eye-hunter/zz-slow-arena-guest.spec.ts`.
+ * Ten seconds after every lane is open, each answer of the server takes SLOW_MS longer for the guest alone, on its
+ * WebSocket and over HTTP; the direct links stay fast. Written down: the poses of both players, every room socket of
+ * both pages, and what each page shows, second by second.
+ */
+const SLOW_MS = Number(process.env.SLOW_MS ?? 1500);
+const MATCH_MS = 180_000;
+const GAME_LANES = 6;
+
+roomBrowserTest('slow arena guest', async ({ page: host, guest }) => {
+    roomBrowserTest.setTimeout(420_000);
+    const link = { delayMs: 0 };
+    await slowDown(guest, link);
+    const observed = { host: await startArenaPlayCapture(host), guest: await startArenaPlayCapture(guest) };
+    await signInRoomPlayer(host, 'alice', 'arena');
+    await host.getByRole('button', { name: 'New Arena', exact: true }).click();
+    await expect(host.locator('.room-row.active')).toHaveCount(1);
+    await signInRoomPlayer(guest, 'bob', 'arena');
+    await guest.getByRole('button', { name: 'Quick Join', exact: true }).click();
+    await expect(guest.locator('.room-row.active')).toHaveCount(1);
+    await appointArenaDirector(host);
+    await host.getByRole('button', { name: '3m', exact: true }).click();
+    const canvas = (page: Page) => page.getByLabel('AR Eye Hunter gameplay canvas');
+    await expect(canvas(guest)).toHaveAttribute('data-arena-match-id', /^match:/);
+    const matchSeenAt = Date.now();
+    await setGameWindow([host, guest], COMPACT_GAME_WINDOW);
+    await expect.poll(() => [countLanes(observed.host), countLanes(observed.guest)], { timeout: 45_000 })
+        .toEqual([GAME_LANES, GAME_LANES]);
+    await host.waitForTimeout(10_000);
+
+    link.delayMs = SLOW_MS;
+    const from = Date.now();
+    const seconds: [number, string, string][] = [];
+    while (Date.now() - matchSeenAt < MATCH_MS + 20_000) {
+        const [ofHost, ofGuest] = await Promise.all([readShown(host), readShown(guest)]);
+        const last = seconds.at(-1);
+        if (last?.[1] !== ofHost || last[2] !== ofGuest) {
+            seconds.push([(Date.now() - from) / 1000, ofHost, ofGuest]);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    await Promise.all([['host', host], ['guest', guest]].map(([name, page]) =>
+        (page as Page).screenshot({ path: `${process.env.OUT}.${process.env.ARM}-${SLOW_MS}-${name}.png`, timeout: 20_000 })
+            .catch(() => undefined)
+    ));
+    const sinceSlow = (entries: readonly ArenaPlayObservation[]) =>
+        entries.filter((entry) => entry.atEpochMs >= from)
+            .map((entry) => ({ ...entry, atEpochMs: entry.atEpochMs - from }));
+    appendFileSync(process.env.OUT!, `${JSON.stringify({
+        arm: process.env.ARM,
+        slowMs: SLOW_MS,
+        matchSeenAtS: (matchSeenAt - from) / 1000,
+        watchedS: (Date.now() - from) / 1000,
+        seconds,
+        host: sinceSlow(observed.host),
+        guest: sinceSlow(observed.guest)
+    })}\n`);
+});
+
+async function slowDown(page: Page, link: { readonly delayMs: number; }): Promise<void> {
+    const later = (run: () => void) => link.delayMs === 0 ? run() : void setTimeout(run, link.delayMs / 2);
+    await page.routeWebSocket(/\/api\/ws\//, (socket: WebSocketRoute) => {
+        const server = socket.connectToServer();
+        socket.onMessage((data) => later(() => server.send(data)));
+        server.onMessage((data) => later(() => socket.send(data)));
+    });
+    await page.route('**/api/**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, link.delayMs));
+        await route.continue().catch(() => undefined);
+    });
+}
+
+function countLanes(observed: readonly ArenaPlayObservation[]): number {
+    return new Set(observed.flatMap((entry) => entry.kind === 'lane-open' ? [entry.lane] : [])
+        .filter((lane) => lane.startsWith('rtc-game-') || lane === 'rtc-realtime')).size;
+}
+
+/** The match the page draws, whether it plays, and its texts without their changing figures. */
+async function readShown(page: Page): Promise<string> {
+    return await Promise.race([
+        page.evaluate(() => {
+            const canvas = document.querySelector('canvas.arena-canvas');
+            const root = document.querySelector('main.app-root');
+            const texts = [...document.querySelectorAll('.match-panel, [role=status], [role=alert], [role=alertdialog], [role=dialog], .squad-link-chip')]
+                .map((element) => (element as HTMLElement).innerText.replaceAll(/\d+/g, '#').replaceAll(/\s+/g, ' ').trim());
+            return [
+                canvas?.getAttribute('data-arena-match-id') ?? 'no match',
+                root?.getAttribute('data-arena-participation'),
+                `ws ${root?.getAttribute('data-arena-ws-state')}`,
+                `peers ${root?.getAttribute('data-arena-rtc-ready-peers')}`,
+                ...new Set(texts.filter(Boolean))
+            ].join(' | ').slice(0, 700);
+        }).catch(() => 'page gone'),
+        new Promise<string>((resolve) => setTimeout(() => resolve('no answer in 5 s'), 5000))
+    ]);
+}
