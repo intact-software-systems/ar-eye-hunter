@@ -118,7 +118,10 @@ export class RelicExpeditionParticipation {
         }
     }
 
-    /** Called while the room/session participation lock is held, before room membership may be removed. */
+    /**
+     * Called while the room/session participation lock is held, before room membership may be removed. A tournament
+     * match has no hunter of a session, so it is left without a withdrawal (TN5).
+     */
     async withdraw(
         { roomId, session }: RelicExpeditionParticipation.Withdrawal,
         isCurrent: () => boolean
@@ -128,12 +131,6 @@ export class RelicExpeditionParticipation {
             return undefined;
         }
         const latest = await this.dependencies.fetchSnapshot(roomId);
-        if (latest?.tournament && isCurrent()) {
-            if (hasUnfinishedRelicParticipation(latest, session.clientId)) {
-                throw new Error('Withdraw from the tournament bracket or finish this match before leaving.');
-            }
-            return latest;
-        }
         if (
             !isCurrent() ||
             !(hasUnfinishedRelicParticipation(latest, session.sessionId) ||
