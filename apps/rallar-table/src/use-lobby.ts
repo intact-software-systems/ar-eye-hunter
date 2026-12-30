@@ -1,16 +1,14 @@
 import { useState } from 'react';
 
-import { rallar } from '@shared-web/browser/rallar.ts';
-import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
-import { gameNightNavigation } from './game-night/game-night-navigation.ts';
-import type { OpenTable } from './opponents/direct-invitation.ts';
-import { openPrivateTable } from './private/private-table.ts';
-import { useLobbySession } from './use-lobby-session.ts';
-
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { needsInvitationCode } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import type { OpenTable } from './opponents/direct-invitation.ts';
+import { openPrivateTable } from './private/open-private-table.ts';
 import {
     authenticate,
     createTable,
@@ -18,6 +16,7 @@ import {
     logout,
     type TableRoom
 } from './table-room.ts';
+import { useLobbySession } from './use-lobby-session.ts';
 
 export function useLobby() {
     const [user, setUser] = useState<string>();

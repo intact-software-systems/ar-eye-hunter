@@ -16,7 +16,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { catalogue, playerCounts } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
-import { openPrivateTable } from './private/private-table.ts';
+import { openPrivateTable } from './private/open-private-table.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
