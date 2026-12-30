@@ -54,6 +54,7 @@ import {
 } from './persistence/subscription/read-group-topic-subscriptions.ts';
 import { readGroupSessionCleanupCandidates } from './presence/group-session-cleanup.ts';
 import { GroupQuickJoinService } from './quick-join/group-quick-join-service.ts';
+import { GroupClosureService } from './closure/group-closure-service.ts';
 import { GroupRetentionService } from './retention/group-retention-service.ts';
 import { verifyPausedGroupAdmission } from './retention/verify-paused-group-admission.ts';
 import { isGroupSessionViewAudienceCommand } from './schedule/compute-group-session-view-publication.ts';
@@ -102,6 +103,11 @@ export function createGroupStateRuntime(
         finishedRetentionMs: dependencies.finishedRetentionMs,
         now
     };
+    const retention = new GroupRetentionService({
+        runtime,
+        repository,
+        groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] }
+    }, mutationConfig);
     const service: GroupStateService = {
         sessionDirectory: new GroupSessionDirectory({ repository, now }),
         move: new GroupMoveService({
@@ -122,11 +128,12 @@ export function createGroupStateRuntime(
                 capacity: dependencies.capacity ?? { defaultMaxMembers: null }
             }
         ),
-        retention: new GroupRetentionService({
-            runtime,
-            repository,
-            groupOwnedAppData: dependencies.groupOwnedAppData ?? { read: async () => [] }
-        }, mutationConfig),
+        retention,
+        closure: new GroupClosureService({
+            retention,
+            authSessions,
+            adminClientIds: dependencies.adminClientIds ?? []
+        }),
         ...ingressOperations,
         ...createQueryOperations(owners),
         ...mutationOperations

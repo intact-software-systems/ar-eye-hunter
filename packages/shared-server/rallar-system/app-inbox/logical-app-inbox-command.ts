@@ -2,6 +2,7 @@ import { toAuthAppInboxType } from '../auth/inbox/auth-app-inbox-routing.ts';
 import type { AuthMutationIntent } from '../auth/mutation/auth-mutation-contracts.ts';
 import { decodeAuthMutationIntent } from '../auth/mutation/decode-auth-mutation-intent.ts';
 import { decodeCrdtMutationCommand } from '../crdt/mutation/crdt-mutation-command-codec.ts';
+import { decodeGroupClosureCommand } from '../group-state/closure/group-closure-service.ts';
 import { toDescriptorCommand } from '../group-state/group-mutation-authority.ts';
 import type { GroupMutationDescriptor } from '../group-state/group-state-service-contracts.ts';
 import { decodeGroupMutationDescriptor } from '../group-state/inbox/decode-group-state-inbox-authority.ts';
@@ -70,6 +71,14 @@ export function toLogicalAppInboxCommand(
             type: enqueue.type,
             authority: null,
             data: encodeJsonWireValue({ ...command, actorSessionId: null }, 'Logical Quick Join command')
+        });
+    }
+    if (enqueue.type === AppInboxType.GROUP_CLOSE) {
+        // A repeat after a new sign-in is the same request.
+        return encodeLogicalCommand({
+            type: enqueue.type,
+            authority: null,
+            data: encodeJsonWireValue({ ...decodeGroupClosureCommand(enqueue.data), administratorSessionId: null })
         });
     }
     if (enqueue.type === AppInboxType.GROUP_RETENTION_RECONCILE) {

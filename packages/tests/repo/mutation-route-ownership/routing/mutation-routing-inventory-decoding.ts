@@ -35,6 +35,7 @@ const PATHS = {
     webSocketRoutes: 'apps/api-v1/src/routes/ws-routes.ts',
     adminMutations: 'apps/api-v1/src/admin-operations/register-admin-operation-mutation-routes.ts',
     adminAccounts: 'apps/api-v1/src/admin-operations/register-admin-account-routes.ts',
+    adminRoomClose: 'apps/api-v1/src/admin-operations/register-admin-room-close-route.ts',
     crdtAdminRoutes: 'apps/api-v1/src/crdt/register-crdt-admin-routes.ts',
     crdtAdminMutations: 'apps/api-v1/src/crdt/create-crdt-admin-mutations.ts',
     adminTopology: 'apps/api-v1/src/admin-operations/recompute-api-admin-topology.ts',

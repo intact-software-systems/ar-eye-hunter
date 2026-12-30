@@ -5593,6 +5593,45 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/close/requests/{requestId}:
+    post:
+      tags: [Admin Operations]
+      summary: Close one room
+      description: >-
+        Archives a temporary or a lasting room: every presence in it ends and nobody can join it again.
+        Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+        - in: path
+          name: groupId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' }
+      responses:
+        '200':
+          description: The room is closed. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoomCloseResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/maintenance/prune-expired/requests/{requestId}:
     post:
       parameters:
@@ -8962,6 +9001,16 @@ components:
           type: integer
           minimum: 0
           description: How many sessions this request ended.
+    AdminRoomCloseResponse:
+      type: object
+      additionalProperties: false
+      required: [groupRef, alreadyClosed]
+      properties:
+        groupRef:
+          $ref: '#/components/schemas/GroupRef'
+        alreadyClosed:
+          type: boolean
+          description: Whether the room had closed before this request, which then changed nothing.
     AdminPruneExpiredRequest:
       type: object
       properties:

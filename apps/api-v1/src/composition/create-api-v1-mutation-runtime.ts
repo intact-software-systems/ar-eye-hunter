@@ -299,6 +299,7 @@ function createMutationGroupStateService(
             capacity: input.groupCapacity,
             groupStateEventStore: resources.groupStateEventStore,
             serviceId: input.serviceId,
+            adminClientIds: input.adminClientIds,
             finishedRetentionMs: input.appInboxFinishedRetentionMs,
             timing: input.timing,
             readPlannedLayoutRow: async (ref) => {

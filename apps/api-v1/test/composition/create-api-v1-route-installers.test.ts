@@ -477,7 +477,8 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
             writeTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
             writeGuestAdmissionUntilCompletion: rejectUnusedOperation,
             writeQuickJoinUntilCompletion: rejectUnusedOperation,
-            writeGroupMoveUntilCompletion: rejectUnusedOperation
+            writeGroupMoveUntilCompletion: rejectUnusedOperation,
+            closeRoomUntilCompletion: rejectUnusedOperation
         },
         topologyInboxService: {
             writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation,

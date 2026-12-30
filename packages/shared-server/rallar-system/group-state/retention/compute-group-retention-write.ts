@@ -37,6 +37,9 @@ import {
 import type { GroupPresenceSummaryStoredRead } from '../persistence/group-state-repository-reads.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
 
+/** Why the service ends a room: nobody came back to it, or an administrator closed it. */
+export type GroupRetirementReason = 'temporary-room-retention' | 'administrator-close';
+
 interface RetentionReceiptInput {
     readonly group: Group;
     readonly outcome: 'applied' | 'no-op';
@@ -46,13 +49,14 @@ interface RetentionReceiptInput {
 /** Materializes every conditional row and final outbox insert before AppInbox opens the transaction. */
 export function computeGroupRetentionWrite(
     read: GroupRetentionService.Read,
-    group: Group
+    group: Group,
+    reason: GroupRetirementReason
 ): GroupRetentionService.ComputedWrite {
     const stored = read.authority.group;
     if (stored === undefined) {
         throw new TypeError('Retention write requires its observed group');
     }
-    const event = toRetentionEvent(read, group);
+    const event = toRetentionEvent(read, group, reason);
     const publication = computeRetentionViewPublication(read, group);
     const access = group.status !== 'active' && group.status !== stored.value.status
         ? computeViewInvalidationPublication({
@@ -145,7 +149,11 @@ export function toGroupRetentionReceipt(
     };
 }
 
-function toRetentionEvent(read: GroupRetentionService.Read, group: Group): GroupEvent {
+function toRetentionEvent(
+    read: GroupRetentionService.Read,
+    group: Group,
+    reason: GroupRetirementReason
+): GroupEvent {
     return {
         ...read.ingress.command.groupRef,
         eventId: read.ingress.eventId,
@@ -161,7 +169,7 @@ function toRetentionEvent(read: GroupRetentionService.Read, group: Group): Group
         },
         occurredAtEpochMs: read.ingress.capturedAtEpochMs,
         actor: { kind: 'service', serviceId: read.ingress.serviceId },
-        reason: 'temporary-room-retention',
+        reason,
         traceId: read.traceId,
         requestId: read.ingress.command.requestId,
         payload: {}

@@ -79,6 +79,7 @@ const TERMINAL_POLICY_BY_CODE = new Map<string, TerminalAppInboxErrorPolicy>([
     ['room-checkpoint-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['room-clock-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['room-deadline-revision-conflict', { status: 409, queueFailure: 'command-rejected' }],
+    ['group-not-found', { status: 404, queueFailure: 'command-rejected' }],
     ['group-retired', { status: 410, queueFailure: 'command-rejected' }],
     ['group-mutation-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['group-mutation-rejected', { status: 400, queueFailure: 'command-rejected' }],

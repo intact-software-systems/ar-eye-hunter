@@ -1,5 +1,4 @@
 import { test } from 'bun:test';
-import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
@@ -7,6 +6,7 @@ import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 import { Either } from '@shared/resilience/Either.ts';
 
 import { registerAdminAccountRoutes } from '../../../src/admin-operations/register-admin-account-routes.ts';
+import { createTracedApiTestApp } from '../../services/create-traced-api-test-app.ts';
 
 type SetAccountAccessInput = Parameters<AppAuthInboxService['setAccountAccess']>[0];
 
@@ -21,7 +21,7 @@ const session: IssuedAuthSession = {
 
 function createApp(clientId: string) {
     const received: SetAccountAccessInput[] = [];
-    const app = new Hono();
+    const app = createTracedApiTestApp();
     registerAdminAccountRoutes(app, {
         adminClientIds: ['admin'],
         requireApiAuthSession: () => Promise.resolve({ ...session, clientId }),

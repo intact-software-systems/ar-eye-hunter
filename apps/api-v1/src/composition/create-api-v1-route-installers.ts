@@ -38,6 +38,10 @@ import {
     type AdminAccountRouteDependencies
 } from '../admin-operations/register-admin-account-routes.ts';
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
+import {
+    registerAdminRoomCloseRoute,
+    type AdminRoomCloseRouteDependencies
+} from '../admin-operations/register-admin-room-close-route.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
 import type {
     ApiV1GroupAdmissionConfiguration,
@@ -92,6 +96,9 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly appAuthInboxService:
         & configRoutes.ConfigRouteDependencies['appAuthInbox']
         & AdminAccountRouteDependencies['accounts'];
+    readonly groupStateInboxService:
+        & ApiV1StateSnapshotRouteRuntime['groupStateInboxService']
+        & AdminRoomCloseRouteDependencies['rooms'];
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly appClientInboxService: Pick<
         ApiV1Runtime['appClientInboxService'],
@@ -506,6 +513,11 @@ function registerApiV1AdministrationRoutes<
     });
     registerAdminAccountRoutes(app, {
         accounts: input.runtime.appAuthInboxService,
+        adminClientIds: input.topology.adminClientIds,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminRoomCloseRoute(app, {
+        rooms: input.runtime.groupStateInboxService,
         adminClientIds: input.topology.adminClientIds,
         requireApiAuthSession: requireSession
     });
