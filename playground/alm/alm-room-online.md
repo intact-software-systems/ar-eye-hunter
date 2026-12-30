@@ -74,6 +74,24 @@ The review recomputed every figure of the comparison and found none that differs
 - **A weak player who hosts** ("bad for 2 min" over `ws`, the owner is weak and directs the room): three pairs, read as a range.
 - **The server's own list of the room:** three pairs of "bad for 2 min" over `ws`. The list was asked for at a wrong address in every run before, so no earlier run holds it.
 
+### Added on 2026-12-30, before the runs they name
+
+The orchestrating session asked for these. Both builds stand on `main` c3fb4ca0c. No mark above moves.
+
+**A slow guest in AR Eye Hunter,** the case D1199 names. Two players, the host directs a 3-minute match, small windows. When every direct lane is open and 10 s have passed, every answer of the server to the guest takes 1.5 s longer, in a second case 2.5 s, over its WebSocket and over HTTP. The direct links stay fast. Watched until 20 s after the match should end. Three runs of each build and delay, in turn. K2 passes only if in every run, against the runs of `main` with the same delay:
+
+- **a. The host is not disturbed:** its own connection is lost in no run in which `main` lost none, and it shows one and the same match to the end.
+- **b. The match ends for the host** at most 2 s later than A's latest, counted from its start.
+- **c. The host's own play:** the longest gap between two pose frames it publishes is at most 2 s longer than A's longest.
+- **d. The guest's play:** the share of the seconds in which the host publishes a new pose of the guest is not smaller than A's smallest.
+- **e. No match without the player:** if the guest's page shows the running match, the host accepts its poses in at least half of the seconds, or the page says that something is wrong.
+
+A run counts if both pages had every lane open before the slowness. A run in which the instrument fails is made again and named.
+
+**A slow guest at 2.5 s in Dropworks for 10 minutes,** one run of each build, with pictures of what both players see. Nothing is judged; it replaces what was only read from the code.
+
+**Why the host drops the slow guest at 1.5 s:** one run of K2 with the page's own warnings and its presence renewals written down.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
