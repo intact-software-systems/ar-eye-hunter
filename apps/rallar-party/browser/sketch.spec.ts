@@ -11,6 +11,8 @@ test('two players share a private sketch and a watcher never receives the word',
         return;
     }
     await page.getByRole('link', { name: 'Sketch' }).click({ timeout: 15000 });
+    await expect(page.getByText(/Host with a temporary account/)).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Host Sketch' }).click();
     await page.getByText('Invite players').click({ timeout: 30000 });
     const invite = await page.getByLabel('Private link').inputValue();

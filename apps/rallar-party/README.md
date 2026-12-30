@@ -1,5 +1,7 @@
 # Rallar Party
 
+Trivia and Sketch use temporary accounts for private games. No registration is required. Reload in the same browser to recover an active seat. Arena publication requires separate consent.
+
 Start a private Trivia game from the repository root with Node 26 and Bun. Run
 `npm --workspace rallar-party run dev:api` and `npm --workspace rallar-party run dev`
 in separate terminals. Open http://127.0.0.1:5282 in an isolated browser context
