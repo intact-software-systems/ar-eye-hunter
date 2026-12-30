@@ -289,3 +289,44 @@ At 100 pages with one sender E sends from 342 to 929 confirmation frames a messa
 - **It belongs to the way a confirmation travels, not to the ledger of the two ends.** EB and EQ use the same rule and can meet it too.
 - **An adjustment for the plan, not built:** where a confirmation finds no way that avoids the pages it visited, drop it and let the sender's resend ask again. If the 120 had taken as many frames as the others, the round would have had about 170 frames a message; that is calculated. Whether dropping them brings more resends was not measured.
 - Round 40202 itself was not traced. That it has the same cause is likely and not shown.
+
+## Stage 2: results
+
+### 100 pages, one sender, a mean stay of 10 minutes
+
+All five rounds, 40200 to 40204, for all five ways: 25 runs, 450 messages and 43,687 pairs a way, 70 joins and 75 leaves. No round was void.
+
+| Busiest page, kB a second | 40200 | 40201 | 40202 | 40203 | 40204 | Mean | Of T, mean by round | Limit of 94               |
+| ------------------------- | ----: | ----: | ----: | ----: | ----: | ---: | ------------------: | ------------------------- |
+| T                         |   129 |   107 |   151 |   170 |   138 |  139 |                   1 | past it in all five       |
+| O                         |    58 |    46 |    58 |    62 |    56 |   56 |                0.41 | under it in all five      |
+| E                         |    76 |    68 |   113 |    88 |    68 |   83 |                0.60 | on both sides (one round) |
+| EB                        |    54 |    49 |    64 |    56 |    51 |   55 |                0.40 | under it in all five      |
+| EQ                        |    46 |    41 |    58 |    45 |    42 |   46 |                0.34 | under it in all five      |
+
+| Mean of the five rounds                         |     T |     O |     E |    EB |    EQ |
+| ----------------------------------------------- | ----: | ----: | ----: | ----: | ----: |
+| Missed, given twice, wrongly `acknowledged`     |     0 |     0 |     0 |     0 |     0 |
+| Told undelivered since one on the list had left |     0 |     0 |     0 |     0 |    93 |
+| Told undelivered though all stayed              |     0 |     0 |     0 |     0 |     0 |
+| RTC kB a message, all pages                     | 3,855 | 2,527 | 2,606 | 2,416 | 2,021 |
+| Confirmation frames a message                   | 1,802 |   499 |   566 |   276 |   249 |
+| ms to `acknowledged`, median                    |    86 |   195 |    93 |   161 | 2,043 |
+| Pairs later than 3 s (stated, not judged)       |    53 |    51 |     0 |     0 |     0 |
+
+The truth rows and the last row are sums over the five rounds.
+
+**By the marks, in this cell:**
+
+- **Today's `main` is past the limit in every round.** All four others are lighter than T in all five rounds.
+- **O and EB are close.** EB / O by round is 0.93, 1.07, 1.11, 0.89, 0.91: neither is lighter in all five.
+- **E is heavier than O in all five rounds** (1.23 to 1.94 times), and EB is lighter than E in all five (0.57 to 0.74). So without the joining, E loses to O here.
+- **EQ is lighter than EB in all five** (0.81 to 0.90) and than O in all five, but in round 40202 only by 0.2 %. **It holds the truth mark in the first reading only:** 93 of its 450 messages, about one in five, were told undelivered because a player left, where T has none.
+
+**What speaks against each:**
+
+- **O:** 51 pairs came later than 3 s, as in T. With E's times today's design had none [on the tuning rounds](#fairness-on-tuning-rounds-and-before-part-a), and that was not run at this size.
+- **E:** it went past the limit in round 40202, [probably for the reason traced on another round](#why-e-needs-twice-the-confirmation-frames-in-some-rounds).
+- **EB:** its joining exists only in the harness, and it uses the same one-path rule as E.
+- **EQ:** the 93 wrong ends, and `acknowledged` after 2 s.
+- **All:** no figure at this size was compared with a browser, and this is one load at one pace.
