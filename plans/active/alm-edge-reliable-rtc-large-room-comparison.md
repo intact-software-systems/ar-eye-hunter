@@ -115,7 +115,7 @@ The maintainer was asked "Shall I also test the edge design with bundled confirm
 - **O's frame could not be used:** it names one message and its receipts between two neighbours. E's confirmation is a signed room message that may answer several senders. Taken over from O are the marks, what waits, and the limits of a frame.
 - **An earlier calculation here was wrong.** It took 0.33 kB for each further confirmation, as in O, and promised 35 kB in place of 69 for the busiest page at 100 pages with one sender. On real frames it is about 1.0 kB, somewhat less with one sender. The number of frames falls as calculated, the bytes much less.
 
-**Tuning, one round a cell, the same rounds as the other ways.** It judges nothing. Nothing was missed, given twice or wrongly `acknowledged` in the seven runs of EB.
+**Tuning, one round a cell, the same rounds as the other ways.** It judges nothing. Nothing was missed, given twice or wrongly `acknowledged` in the seven runs of EB. [The raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv) have a row for each, with the resends and how many of them went only to players who had the message.
 
 | Pages, who sends, round | Busiest page kB: T / O / E / EB | Confirmation frames: T / O / E / EB | ms to `acknowledged`: T / O / E / EB |
 | ----------------------- | ------------------------------- | ----------------------------------- | ------------------------------------ |
