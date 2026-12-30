@@ -58,7 +58,10 @@
       "expect": {
         "status": 400,
         "body": {
-          "code": "api-mutation-request-invalid"
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "api-mutation-request-invalid",
+          "status": 400
         }
       }
     }
