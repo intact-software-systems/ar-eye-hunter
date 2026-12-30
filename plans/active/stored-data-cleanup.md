@@ -185,6 +185,12 @@ Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
   Any other page is judged by the 90 days, so a page of all types does not say that renewals between 2 and 90 days old are gone.
 - A new event type does not compile until it is named as history.
 
+### What is left of slice 1
+
+- The medium-scale gate failed once on a busy machine: 2,775 steps passed and the last one, that all rooms' connection layouts have settled, did not.
+  The cause is not known and `main` was not run beside it. It must pass before this is marked ready.
+- `npm run test:api-v1:black-box:postgres:state-event-retention` proves the removal on three processes. No CI lane runs it yet.
+
 ### Building the index on a live table
 
 The migration builds both indexes with a plain `create index`. Reads go on, and writes to that table wait until it is done.
