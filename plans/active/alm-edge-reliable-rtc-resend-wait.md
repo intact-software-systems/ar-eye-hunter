@@ -11,6 +11,7 @@ An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md
 3. **What is late on a good network waits for the server, not for a resend.** Sooner needs an earlier hand-over, so there are two variants.
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
+6. **It and the second variant have a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before either is built. And with a silent server they may lose what today repairs. A cell of its own decides that.
 
 ## The rule
 
@@ -115,17 +116,18 @@ An app's figures travel in the message, so relays and the server read them too. 
 
 ## How it can go wrong
 
-| Danger                                     | What the rule does, and what is left                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Needless resends                           | At least 2 s and a kept doubling. Left: one for each message under way when a long stall begins                                                               |
-| **Late repairs: W's price**                | After a slow phase a copy that is really lost is repaired after 4 s, or by the server at 8 s, until the next sample. The replay has too few losses to show it |
-| A burst after a stall                      | All open messages run out together, as today. Each is sent again once, and later ones wait longer                                                             |
-| Very different networks in one room        | A message waits for its slowest player. In a room with one slow player a joiner is repaired later than today, and WH hands over at 8 s for all                |
-| Never learning                             | Above 8 s no sample can come, as RTC has ended. The wait stays at 8 s: no resends, the server at 8 s as today                                                 |
-| A relay's own wait                         | Stays 2 s with three tries. It fits only because RTC ends at 8 s                                                                                              |
-| **An earlier hand-over feeds an overload** | For WH and the rival. Collapses were seen, within chance of today's. WH goes back to 8 s when confirmations slow down; whether that is enough is not shown    |
-| A player leaves before confirming          | Their miss goes with them. Their message is still sent again, as today                                                                                        |
-| A short-lived message                      | `L` is at most half its life, so the doubling alone never keeps it from being sent again. With less than 8 s to live it may end before a hand-over, as today  |
+| Danger                                     | What the rule does, and what is left                                                                                                                                                                                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Needless resends                           | At least 2 s and a kept doubling. Left: one for each message under way when a long stall begins                                                                                                                                                                      |
+| **Late repairs: W's price**                | After a slow phase a copy that is really lost is repaired after 4 s, or by the server at 8 s, until the next sample. The replay has too few losses to show it                                                                                                        |
+| **A silent server**                        | Today three resends over RTC repair a lost copy without a server. F has none, WH can end RTC before its second, and **W has none left either once the wait is 8 s**. Whatever they hand over then goes to a server that does not answer. Judged by a cell of its own |
+| A burst after a stall                      | All open messages run out together, as today. Each is sent again once, and later ones wait longer                                                                                                                                                                    |
+| Very different networks in one room        | A message waits for its slowest player. In a room with one slow player a joiner is repaired later than today, and WH hands over at 8 s for all                                                                                                                       |
+| Never learning                             | Above 8 s no sample can come, as RTC has ended. The wait stays at 8 s: no resends, the server at 8 s as today                                                                                                                                                        |
+| A relay's own wait                         | Stays 2 s with three tries. It fits only because RTC ends at 8 s                                                                                                                                                                                                     |
+| **An earlier hand-over feeds an overload** | For WH and the rival. Collapses were seen, within chance of today's. WH goes back to 8 s when confirmations slow down; whether that is enough is not shown                                                                                                           |
+| A player leaves before confirming          | Their miss goes with them. Their message is still sent again, as today                                                                                                                                                                                               |
+| A short-lived message                      | `L` is at most half its life, so the doubling alone never keeps it from being sent again. With less than 8 s to live it may end before a hand-over, as today                                                                                                         |
 
 ## The work of Adaptive ALM
 
@@ -138,15 +140,23 @@ An app's figures travel in the message, so relays and the server read them too. 
 
 **Related trials:** #1567 tests 10 s in place of 2 s on the server's WebSocket copies to a full connection, the same question on another path. No figures yet.
 
-**Rulings of [that plan](alm-adaptiveness.md) that bind this one:** adaptive behaviour ships after ALM 1.0 (ruling 4); an app's figure is a target within bounds (ruling 1); only the sending page adapts (section 5.5); the figures are fixed at admission and recorded with the message (principle 4). D262 found no gain in an adaptive retry, one more reason for a fixed rival. Its open question 10, what moves a wait up when a slow path gives no samples, is answered by the kept doubling.
+**Rulings**
+
+- **D828, "Keep 2 s, state the limit (Recommended)", does not cover this 2 s.** It asked "does the 2 s floor stay?" after a run of room sends through the server, and stands under "The live-path resend's plan". The limit it states is the server's: "When ACK counting on the server runs more than one ACK timeout behind, the resend sends copies again" (`docs/rallar-alm-limits.md:412`). It rules the server's resend, which stays here. It is no ruling on the origin's wait over RTC.
+- **When it may land.** The [plan's](alm-adaptiveness.md) ruling 4 put adaptive behaviour after ALM 1.0. D1449 lets it land earlier: "I think we should go ahead with the adaptive behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." Quoted on the branch of #1514, which does not name ruling 4; the decision's own entry was not found on any branch read.
+- **Still binding:** an app's figure is a target within bounds (ruling 1); only the sending page adapts (section 5.5); the figures are fixed at admission and recorded with the message (principle 4).
+- D262 found no gain in an adaptive retry, one more reason for a fixed rival. The plan's open question 10, what moves a wait up when a slow path gives no samples, is answered by the kept doubling.
 
 ## The comparison
 
 ### First, before anything is built
 
-Two browser rounds each of today's code at 7 and 15 pages on the good and at 7 on the two bad networks, over `rtc-with-ws-fallback`. **To record for each send:** when each copy left, over which link, which try and why; when each confirmation came; when each player got the message. The replay then has joins, leaves and relays in it.
+Two browser rounds each of today's code at 7 and 15 pages on the good and at 7 on the two bad networks, and one at 7 with full uplinks of 500 kbit/s, all over `rtc-with-ws-fallback`.
+
+**To record for each copy:** the message, its sender and the next page; the time it was handed to the link and the time it left; the bytes then unsent on that link; the try, and **why it was written**: first copy, resend after a receipt wait, repair that a refusal asked for, new layout, or passed on for another page. The product's attempt ids already tell the first two apart (`resolveALOutboundAttemptDispatchKind`), but a queued message claimed again reads as a first copy, so a second such id for one message counts as a resend. **For each message:** when each confirmation came, when each player got it, when the server took over. The replay then has joins, leaves and relays in it.
 
 - **W and WH are dropped** if W's resends there are above two thirds of today's on mobile-like, or above one third on poor. Whether F alone is still worth comparing is asked again then.
+- **The full uplink becomes a judged cell** if at least half of the further copies of a page's own messages there are resends after a receipt wait. Below that the wait is not their cause.
 - **WH is dropped** if fewer than two thirds of the sends at 15 pages would end RTC before 3 s, so `L` under 0.75 s. It could not hold mark 4 then. All that is known is that `acknowledged` takes 0.37 s at the median there, and 1.7 s at 30 pages (measured).
 
 ### The ways
@@ -161,50 +171,67 @@ The other fixed waits are not run again. 0.5 s with the server at 1.5 s gave no 
 
 ### The runs
 
-| Where    | Network, pages                        | Rounds | Judges                                 |
-| -------- | ------------------------------------- | -----: | -------------------------------------- |
-| Browsers | Good, 7                               |     10 | Lateness                               |
-| Browsers | Good, 15                              |      8 | Lateness, and collapses                |
-| Browsers | Good, 30                              |      4 | A hint only                            |
-| Browsers | Mobile-like, 7                        |      8 | Needless resends, lateness             |
-| Browsers | Poor, 7                               |      8 | The same                               |
-| Bench    | Good, 7 and 15                        | 40, 20 | Truth, traffic, and why pairs are late |
-| Bench    | Good, 30, 50, 100, one sender and all |      5 | Truth, traffic, the busiest page       |
+| Where                       | Network, pages                                 | Rounds | Judges                                 |
+| --------------------------- | ---------------------------------------------- | -----: | -------------------------------------- |
+| Browsers                    | Good, 7                                        |     10 | Lateness                               |
+| Browsers                    | Good, 15                                       |     20 | Lateness, and collapses                |
+| Browsers                    | Good, 30                                       |      4 | A hint only                            |
+| Browsers                    | Mobile-like, 7                                 |      8 | Needless copies, lateness              |
+| Browsers                    | Poor, 7                                        |      8 | The same                               |
+| Browsers                    | **Silent server:** mobile-like, 7, and poor, 7 |  6, 20 | **Truth. It decides**                  |
+| Browsers, API on PostgreSQL | Good, 15, and poor, 7                          |   5, 5 | The server's cost                      |
+| Browsers                    | Full uplinks, 7, if the first look says so     |      8 | Needless copies, lateness              |
+| Bench                       | Good, 7 and 15                                 | 40, 20 | Truth, traffic, and why pairs are late |
+| Bench                       | Good, 30, 50, 100, one sender and all          |      5 | Truth, traffic, the busiest page, rows |
 
+- **The silent server:** from 30 to 60 s after the first message the relay before the server passes nothing on in either direction, for all pages, and the connections stay open. Nobody joins or leaves from 8 s before it until 30 s after it. Two networks, since mobile-like sends four times as many messages and on poor W's wait has grown. Poor needs 20 rounds: with 6, two equal ways would come out undecided one time in three, with 20 about 3 in 100 (simulated with independent misses, so rather more often). The need for this cell is measured: with one player's server connection silent for 30 s, an earlier form that leaned on the server missed 106 of 900 `command` copies, today 24 (`playground/alm/alm-server-path-hold-comparison.md`, D1378). The Adaptive ALM session also names 165 missed against 68 today; that figure was not found on a page.
 - **The bench flatters WH and F from 15 pages on.** Its pages take no time, so confirmations stay fast. It judges neither bad networks nor busy pages.
-- 38 browser rounds of four ways are 152 runs of 122 s, 5.2 hours without forming the rooms (calculated).
+- 86 browser rounds of four ways are 344 runs of 122 s, 11.7 hours without forming the rooms (calculated). The full uplink would add 32 runs.
 - The ways of a round share a new seed, and their order turns. Joins, leaves, size and pace are those of the [early hand-over](alm-edge-reliable-rtc-early-handover.md#the-settings-set-before-the-runs), half of the leavers closing the tab. The network changes at the first message, so learning is part of what is measured.
 - **Void**, with all ways of its round: a machine more than 90 % busy, a rate refusal, traffic beside the relays, or on the good network a refusal for a full channel. Replaced once by the next seed. Reported by the way that was too busy, since hand-overs may be the cause.
-- The two rounds above also set the final number of rounds and count for nothing else. Somebody who does not know the ways recomputes the figures.
-- **A possible further cell: full uplinks**, 500 kbit/s and 7 players. The session of #1514 counted 377 receipted `rtc` messages of the page with most links: 1,702 first and 1,125 further copies, 7.5 a message (measured, five runs, not recounted). "First" is itself taken from the number of links. Three further copies a message would fit three resends, but the files hold neither a copy's time nor its cause. Before it becomes a cell, one run must show what share of them are resends after a receipt wait. It would run with fallback.
+- The first look also sets the final number of rounds and counts for nothing else. Somebody who does not know the ways recomputes the figures.
+- **Why the full uplink:** the session of #1514 counted 377 receipted `rtc` messages of the page with most links, at 500 kbit/s and 7 players: 1,702 first and 1,125 further copies, 7.5 a message (measured, five runs, not recounted). "First" is itself taken from the number of links. Three further copies a message would fit three resends, but its files hold neither a copy's time nor its cause.
 
 **A needless copy** is a resend over RTC, or a copy from the server after a hand-over, for a recipient who already had the message. The two are also shown apart, since F has only the second kind. **What decides:** on the bad networks needless copies for each message, on the good one pairs later than 3 s.
 
 ### Marks, set before any run
 
-Against T. A gain counts when chance would show it in at most one case of twenty: p at most 0.05, one-sided, by flipping the signs of the differences between rounds. "Worse" means the same the other way.
+Against T, by round. **A gain** counts when chance would show it in at most one case of twenty: p at most 0.05, one-sided, by flipping the signs of the differences between rounds. **"Not worse"** needs more than a missing p value, since too few runs would let anything pass: the whole range that holds 95 % of 4,000 redraws of the rounds has to lie inside the margin. If it lies wholly outside, the mark is missed. Else it is undecided.
 
-1. **Truth:** misses no pair where T misses none, gives nothing twice, tells no wrong `acknowledged`, and tells not worse often that a message was undelivered though everybody had it.
-2. **Fewer needless copies:** on mobile-like at most two thirds of T's, on poor at most one third.
-3. **Not later anywhere:** the 99th percentile, the slowest, and the share later than 3 s on good, 5 s on mobile-like and 15 s on poor are not worse.
-4. **Sooner on good:** pairs later than 3 s at most one third of T's, at 7 and at 15 pages.
-5. **Traffic:** the busiest page, all RTC bytes and the server's copies at most a quarter above T's. Where T has under two server copies a message, half a copy more is allowed.
-6. **Collapses at 15 pages**, more than 1,000 pairs later than 3 s, void rounds included: with two more than T a way fails, with one more it is undecided.
-7. **A single lost copy on a good network waits no longer than today** for its first repair, if nobody the message names had a miss since their last sample, or passed one on to a newcomer. How often a longer wait delayed a repair is reported, and mark 3 judges it. **No `command` reaches its deadline without a second try because its wait had doubled.** Both also as tests.
+| No. | Mark                                                                                                                                                                                                                                                                      | Margin or limit                                                                          |
+| --: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+|   1 | **Truth, server answering:** misses no pair where T misses none, gives nothing twice, tells no wrong `acknowledged`                                                                                                                                                       | None: one case fails                                                                     |
+|     | Told undelivered though everybody had it                                                                                                                                                                                                                                  | 1 point of the messages                                                                  |
+|   2 | **Fewer needless copies** on mobile-like and on poor; on full uplinks if judged                                                                                                                                                                                           | At most two thirds of T's on mobile-like and full uplinks, one third on poor, and a gain |
+|   3 | **Not later anywhere:** share later than 3 s on good, 5 s on mobile-like and full uplinks, 15 s on poor                                                                                                                                                                   | 0.1 point on good, 1 point elsewhere                                                     |
+|     | 99th percentile                                                                                                                                                                                                                                                           | A quarter above T's                                                                      |
+|   4 | **Sooner on good:** pairs later than 3 s, at 7 and at 15 pages                                                                                                                                                                                                            | At most one third of T's, and a gain                                                     |
+|   5 | **Traffic:** the busiest page, all RTC bytes, the server's copies                                                                                                                                                                                                         | A quarter above T's. Where T has under two server copies a message, half a copy more     |
+|   6 | **The server's cost:** processor time of the API and of the database, and rows inserted, each for a message                                                                                                                                                               | A quarter above T's. Where T inserts under five rows a message, two and a half more      |
+|   7 | **Collapses at 15 pages,** more than 1,000 pairs later than 3 s, void rounds included                                                                                                                                                                                     | 20 points of the rounds                                                                  |
+|   8 | **Silent server:** pairs missed, of those sent from 8 s before the silence to its end; no wrong `acknowledged`, nothing twice                                                                                                                                             | 1 point; none                                                                            |
+|   9 | **A lone lost copy on a good network** gets its first repair no later than today, if nobody the message names had a miss since their last sample, or passed one on to a newcomer. **No `command` reaches its deadline without a second try because its wait had doubled** | Tests, not runs                                                                          |
+
+- The slowest pair is reported and has no mark, since one value has no range. So is how often a longer wait delayed a repair.
+- **Collapses:** 20 points is wide, and with 20 rounds a way equal to today still comes out undecided about one time in four. A real harm of 20 points would almost never show as missed, only as undecided (calculated for one collapse in 14 today). The result says so.
+- **A round in which any way collapsed** is left out of marks 3 and 4 for all ways, judged by mark 7 and reported. One collapse holds more late pairs than all other rounds together.
+- If the first look shows that a margin cannot be reached with these rounds, rounds are added before the first counted one, or the mark is said to stay undecided.
 
 **First each way alone:** it **fails** if it clearly misses a mark, truth first; else it is **undecided** if a mark cannot be judged; else it **holds**.
 
 **Then the first line that fits:**
 
-| No. | Result                                           | Verdict                                                                                     |
-| --: | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-|   1 | F, W or WH hold all seven                        | The simplest of them: F, then W, then WH. A later one only if it is better                  |
-|   2 | F holds all, but for mark 5 at 30 pages and more | A way for rooms up to 15, reported with its limit; W and WH are then judged for larger ones |
-|   3 | W or WH hold all but mark 4                      | Lighter on bad networks and no sooner on good ones. W before WH                             |
-|   4 | Else                                             | None, or undecided. Today stays                                                             |
+| No. | Result                                                 | Verdict                                                                                     |
+| --: | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+|   1 | F, W or WH hold all nine                               | The simplest of them: F, then W, then WH. A later one only if it is better                  |
+|   2 | F holds all, but for marks 5 or 6 at 30 pages and more | A way for rooms up to 15, reported with its limit; W and WH are then judged for larger ones |
+|   3 | W or WH hold all but mark 4                            | Lighter on bad networks and no sooner on good ones. W before WH                             |
+|   4 | Else                                                   | None, or undecided. Today stays                                                             |
 
 - **Better** is a gain in what decides on at least one network, and worse on none.
 - F wins for all sizes only if the 30-page browser rounds do not speak against it, as the earlier ones did. The bench alone cannot clear it there.
+- **Mark 8 comes before all others.** A way that misses it is out, whatever it gains.
+- F and WH need an answer on [their writes](#more-writes-at-the-server-for-wh-and-f) besides. Where W is close to them, that speaks for W.
 - If a simpler way is undecided, that is said beside the winner.
 
 ## What it costs
@@ -216,9 +243,37 @@ Against T. A gain counts when chance would show it in at most one case of twenty
 | Timers, wire | None new                                                                                                                 | None new                                            |
 | Stored rows  | Same shape, if the next wait follows from the first one, the number of tries and the fixed 8 s. To be shown in the build | The check of a saved row's shape changes            |
 
-**Files:** a small one for the learned waits in `packages/shared/alm/outbound/link-estimate/`, using `packages/shared/measurement/smoothed-estimate.ts`; `browser-outbound-link-estimates-sink.ts`, which already sees each send and confirmation; `al-policy.ts` and `normalize-al-qos-policy.ts`, whose live step is where figures are meant to adapt and be noted; `to-al-outbound-tracking-plans.ts`, `transition-al-outbound-pending-ack.ts` and `al-outbound-repair-admission.ts`; for WH `al-runtime-state-snapshots.ts` and `al-outbound-admission-validation.ts`. Nothing at a relay, at the server or on the wire. **Database writes outside AppInbox: none.**
+**Files:** a small one for the learned waits in `packages/shared/alm/outbound/link-estimate/`, using `packages/shared/measurement/smoothed-estimate.ts`; `browser-outbound-link-estimates-sink.ts`, which already sees each send and confirmation; `al-policy.ts` and `normalize-al-qos-policy.ts`, whose live step is where figures are meant to adapt and be noted; `to-al-outbound-tracking-plans.ts`, `transition-al-outbound-pending-ack.ts` and `al-outbound-repair-admission.ts`; for WH `al-runtime-state-snapshots.ts` and `al-outbound-admission-validation.ts`. Nothing at a relay, at the server or on the wire. No new kind of write at the server; for how often, see the next part.
 
 **What the large-room trial teaches.** Its way E has such a wait in `tests/playwright/alm/edge-reliable-rtc/ledger/edge-round-trips.ts` (69 lines; not in `packages/shared-test`). Taken over: the longest wait of those named, at least twice the time waited after a miss, the doubling kept, forgetting who left. Its readers named no fault in that file; one found that resends had been noted for the wrong recipients, so that needs a test here. E waits at least 0.5 s, for newcomers too.
+
+### More writes at the server for WH and F
+
+**This writes outside AppInbox.** WH and F add no write place, row family or caller, but they hand over sooner and, by the replay, needlessly more often. So writes on an incoming path happen more often, which this repository treats as widening them. The rule departed from: "AppInbox is mandatory for incoming database mutations". **W apart:** it keeps the 8 s, and in the replay it hands over exactly as often as today. If the runs show more, the same applies to W.
+
+|                                  |                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path                             | The page's WebSocket data frame after a hand-over, admitted by the WS server, and the players' confirmations that come back over it                                                                                                                                                                                                                           |
+| `alm-inbound-admission`          | The message's admission rows in `runtime_state_store` and its work row in `resource_inbox`; the parked work row of a frame that cannot be judged yet                                                                                                                                                                                                          |
+| `alm-receipt-record`             | One head with its deadline work row, one confirmation row for each player who confirms, and the end of the head with its work row                                                                                                                                                                                                                             |
+| `alm-outbound-admission`         | The rows of the receipts that the server sends back to the origin, those of a refusal or repair request that comes in, and on a topic with an outbox fan-out those of the message                                                                                                                                                                             |
+| Transaction, first guard         | The stores' own transaction, not AppInbox's; first the conditional write of the message's fences, for a head its insert if absent. The parked row is written outside it, by the queue's insert if absent                                                                                                                                                      |
+| How many                         | Measured in D1378's trial: a `command` with receipts through the server inserts **15 rows at 3 players and 19 at 7**; one without a receipt 5. For a hand-over to the missing players only: not measured, counted in the runs                                                                                                                                 |
+| How often                        | Browser rounds, server at 2 s against today, whole-room hand-over: 749 of 814 messages against 649 of 839 on poor at 7 pages, 224 of 2,575 against 147 of 2,578 on good at 15, **126 of 229 against 19 of 229 on good at 30** (measured)                                                                                                                      |
+| Of these needless                | There 19 % of all messages against 15 % on poor, 2 messages against none at 15 pages, 58 against none at 30 (measured). The replay is harsher, since each of its messages waits for one player over `rtc` alone: F 83 % on poor and 92 % on narrow, against 51 and 0.3 % for today and W; WH 51 and 0.3 %, and 1.7 % on mobile-like against none (calculated) |
+| What AppInbox would cost instead | Not measured                                                                                                                                                                                                                                                                                                                                                  |
+
+The [registry](../../docs/app-inbox-direct-write-registry.md) lists every row of the three stores and holds them as `approved` for these paths. That is no approval of more. **The maintainer has not been asked. No code of WH or F before their own answer**, the switch on a trial branch included. A proposal for the question, to be put with the first look's figures:
+
+> This writes outside AppInbox. The rule is "AppInbox is mandatory for incoming database mutations". If a player does not confirm a message in time, your server takes it over after 8 s today. Two ways on trial do that sooner: F always after 2 s, WH only where the network was fast. No new kind of row is written, but the server's message stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often, partly for messages that would have arrived anyway. A message through the server inserts about 19 rows at 7 players. Today x % of the messages go there, with F y %, with WH z % (from the first look). What AppInbox would cost instead: not measured. What may be built, on a trial branch and for measurement only? Nothing ships without another answer.
+>
+> 1. "Only the wait": W, which leaves the time of the hand-over as it is.
+> 2. "The wait and the fixed 2 s": W and F.
+> 3. "All three": W, WH and F.
+> 4. "Behind AppInbox": a hand-over that goes through AppInbox. Needs a design of its own; cost not measured.
+> 5. "None".
+
+The recommended option is set from the first look, which may drop W or WH. The answer is also the yes to build that this page still needs.
 
 ## If the large-room comparison is decided first
 
@@ -228,8 +283,8 @@ Against T. A gain counts when chance would show it in at most one case of twenty
 
 ## Open questions
 
-1. **W and WH, or W alone?** Both, until the first look says whether WH can reach its mark. It is W plus one number.
-2. **Is F to be in it, though it is not a measured wait?** Yes. If one fixed line does as well, the rule is not worth its state.
+1. **W and WH, or W alone?** Both, until the first look says whether WH can reach its mark, and if the maintainer allows its writes. It is W plus one number.
+2. **Is F to be in it, though it is not a measured wait?** Yes. If one fixed line does as well, the rule is not worth its state. The session that owns the plan agrees (2026-12-30). It needs the maintainer's answer on its writes first.
 3. **An app that set its own wait: as today, or a target the rule may move?** As today in the trial. Ruling 1 of Adaptive ALM says "target within bounds", so it is asked again before anything ships.
 4. **Should relays wait longer, so that a resend after 8 s can work?** No. That is a decision of its own, and the server covers the case.
 5. **Ordered sends and `rtc` alone later?** Only if a variant wins, and then each with its own limit: 2 s for ordered sends while receivers wait 3 s, and a wait of 4 s at most for `rtc` alone, so that one resend always fits.
@@ -241,4 +296,4 @@ Against T. A gain counts when chance would show it in at most one case of twenty
 - That the browser hands an app's own `qos` on unchanged on every way of sending was read, not tested.
 - `leader`, `hop` and `subtree` receipts.
 
-**Two agents that did not write this page checked it, one after the other.** The first went through it against the code and the raw files. It rebuilt the replay with code of its own and got the same figures. It found that the rule as first written was not the rule that was replayed, that `rtc` alone and ordered sends would be harmed, that F had been the wrong rival, and marks that chance would have broken. A second one read the corrected page and found a mark that W could not have passed by its own rule, and a verdict that could never have chosen W over F. All are corrected above.
+**Two agents that did not write this page checked it, one after the other.** The first went through it against the code and the raw files. It rebuilt the replay with code of its own and got the same figures. It found that the rule as first written was not the rule that was replayed, that `rtc` alone and ordered sends would be harmed, that F had been the wrong rival, and marks that chance would have broken. A second one read the corrected page and found a mark that W could not have passed by its own rule, and a verdict that could never have chosen W over F. All are corrected above. The parts on the silent server, margins, cost, writes and rulings came later; a third agent read them once, and its corrections are in.
