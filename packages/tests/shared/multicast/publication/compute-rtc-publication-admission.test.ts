@@ -58,6 +58,19 @@ const BEHIND_UNGRANTED = createPublicationRoomSnapshot({ ...ROOM, snapshotVersio
 const REVOKED = createPublicationRoomSnapshot({ ...ROOM, grants: { b: PUBLISH_AND_SUBSCRIBE } });
 
 describe('computeRtcPublicationAdmission', () => {
+    it('delivers an admitted room send whose sender left since, and refuses one on a granted topic', () => {
+        const senderLeft = {
+            snapshot: createPublicationRoomSnapshot({ ...ROOM, sessionIds: ['b', 'r'] }),
+            signatureValid: false,
+            senderLeftSinceAdmission: true
+        };
+
+        expect(computeRtcPublicationAdmission({ ...toAdmissionInput(), ...ORDINARY_ROOM_SEND, ...senderLeft }))
+            .toEqual(Either.ofRight({ delivery: 'deliver' }));
+        expect(computeRtcPublicationAdmission({ ...toAdmissionInput(), ...senderLeft }))
+            .toEqual(Either.ofLeft({ code: 'no-publish-grant' }));
+    });
+
     it.each<[string, Partial<RtcPublicationAdmissionInput>, RtcPublicationRefusalCode]>([
         ['no readable snapshot', { snapshot: null }, 'no-authority'],
         ['an expired group', { snapshot: toGroup(createPublicationRoomSnapshot(ROOM), { expiresAtEpochMs: NOW_EPOCH_MS }) }, 'no-authority'],
@@ -323,6 +336,7 @@ function toAdmissionInput(): RtcPublicationAdmissionInput {
         signatureValid: true,
         ownSubscriptionActive: true,
         frozenRecipient: true,
+        senderLeftSinceAdmission: false,
         nowEpochMs: NOW_EPOCH_MS
     };
 }

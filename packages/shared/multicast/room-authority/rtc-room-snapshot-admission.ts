@@ -20,6 +20,7 @@ import type {
 } from '../publication/compute-rtc-publication-admission.ts';
 import { resolveRtcRoomEdgeDenial } from './resolve-rtc-room-edge-denial.ts';
 import {
+    hasRtcRoomSessionLeft,
     resolveRtcRoomPeerDenial,
     resolveRtcRoomRosterPosition,
     resolveRtcRoomSenderDenial,
@@ -45,6 +46,7 @@ export interface RtcRoomSnapshotAdmissionInput {
     /**
      * `already-judged`: the copy was admitted by this session, so the hop it arrived over from `fromPeerId`, that peer's
      * session and its layout edge, is not judged again; `fromPeerId` still places the sender's roster and the floors.
+     * Nor is a sender that has since left the room itself (`hasRtcRoomSessionLeft`): it was a member at the admission.
      */
     readonly ingressHopVerdict: 'judged' | 'already-judged';
     readonly nowMs: number;
@@ -68,6 +70,8 @@ export type RtcRoomSnapshotAdmission =
         readonly leaderSessionId: string | undefined;
         /** Only a session of the frozen audience delivers locally and counts as a logical recipient. */
         readonly deliversLocally: boolean;
+        /** The sender left the room after this session admitted the copy, so `snapshot` attests its key no more. */
+        readonly senderLeftSinceAdmission: boolean;
     }
     | RtcRoomAuthorityDenial;
 
@@ -76,6 +80,7 @@ interface RtcRoomAdmissionAuthority extends RtcRoomSessionObservation {
     readonly authorizedPeerIds: readonly string[];
     readonly routingEdges: RtcRoomRoutingEdges;
     readonly isNamedLayoutAwaited: boolean;
+    readonly senderLeftSinceAdmission: boolean;
 }
 
 const NO_RTC_ROOM_ROUTING_EDGES: RtcRoomRoutingEdges = {
@@ -138,7 +143,9 @@ function toRtcRoomAdmissionAuthority(
         authorizedSessions,
         authorizedPeerIds,
         routingEdges,
-        isNamedLayoutAwaited: isHeldUntilNamedLayoutArrives(input.overlay, snapshot.group)
+        isNamedLayoutAwaited: isHeldUntilNamedLayoutArrives(input.overlay, snapshot.group),
+        senderLeftSinceAdmission: input.ingressHopVerdict === 'already-judged' &&
+            hasRtcRoomSessionLeft(observation, input.message.id.senderId)
     };
 }
 
@@ -255,7 +262,7 @@ function toRtcRoomRefusal(denial: RtcRoomAuthorityDenial): RtcRoomRefusal {
 /**
  * An unauthorized denial outranks a pending one, so a fenced sender is refused even while another peer is awaited. A
  * copy at ingress has a sender roster position, and its sender is judged on that roster; the origin's sender is a peer.
- * The arrival peer is judged only while its hop is (`ingressHopVerdict`).
+ * The arrival peer is judged only while its hop is (`ingressHopVerdict`), and a sender that left since is not.
  */
 function resolveRoomAuthorityDenial(
     input: RtcRoomSnapshotAdmissionInput,
@@ -270,7 +277,9 @@ function resolveRoomAuthorityDenial(
         )
     );
     const denials = [
-        senderRoster === undefined
+        authority.senderLeftSinceAdmission
+            ? undefined
+            : senderRoster === undefined
             ? resolveRtcRoomPeerDenial(authority, senderId)
             : resolveRtcRoomSenderDenial(authority, senderId, senderRoster),
         ...Array.from(otherPeerIds, (peerId) => resolveRtcRoomPeerDenial(authority, peerId)),
@@ -323,7 +332,8 @@ function toAuthorizedRoomAdmission(
         previousForwarding: routingEdges.previous,
         snapshotVersion: snapshot.group.snapshotVersion,
         leaderSessionId: resolveRallarGroupLeaderSessionId(snapshot),
-        deliversLocally: resolveALAdmittedRoomAudience(input.message, authorizedPeerIds).includes(input.selfPeerId)
+        deliversLocally: resolveALAdmittedRoomAudience(input.message, authorizedPeerIds).includes(input.selfPeerId),
+        senderLeftSinceAdmission: authority.senderLeftSinceAdmission
     };
 }
 
