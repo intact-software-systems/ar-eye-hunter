@@ -2,21 +2,20 @@ import { useState } from 'react';
 
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
-import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import { catalogue, playerCounts } from './catalogue.ts';
+import { catalogue } from './catalogue.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
-import { PlayerCount } from './party/player-count.tsx';
+import { PrivateEntry } from './private/private-entry.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
-import { privateTableName, scope } from './table-participants.ts';
+import { scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
@@ -42,10 +41,14 @@ export function FriendLobby(props: LobbyProps) {
 }
 
 function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const { user, busy, error, asksInvitationCode, table, enter, enterPrivate, login, signOut, clearError } =
-        useLobby();
+    const lobby = useLobby();
+    const { user, busy, error, table, enter, clearError } = lobby;
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();
+    function editLink(value: string) {
+        clearError();
+        setEditedLink(value);
+    }
     const link = editedLink ?? props.link;
     const [count, setCount] = useState(2);
     const privateLink = link ? readPrivateTableLink(link) : undefined;
@@ -64,103 +67,30 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             {!table && !error && link && !invitation && !privateLink && (
                 <p role="alert">Invalid invitation. Paste the original table link.</p>
             )}
-            <p>
-                {selected && 'counts' in selected
-                    ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
-                    : (
-                        <>
-                            Play with someone you trust. The host can cheat by modifying the game in their browser. The
-                            match ends if the host closes the tab.
-                        </>
-                    )}
-            </p>
+            <TableNotice selected={selected} />
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
                 {!table && !invitation && (
-                    <>
-                        {props.friends && (
-                            <label>
-                                Private game
-                                <select
-                                    value={choice.id}
-                                    onChange={(event) => {
-                                        const next = catalogue.find((item) => item.id === event.target.value);
-                                        if (next) {
-                                            choose(next);
-                                            setCount(2);
-                                        }
-                                    }}
-                                >
-                                    {catalogue.map((item) => (
-                                        <option key={item.id} value={item.id}>{item.name}</option>
-                                    ))}
-                                </select>
-                            </label>
-                        )}
-                        {game && !link && (
-                            <>
-                                <PlayerCount counts={playerCounts(game)} count={count} select={setCount} />
-                                <button
-                                    className="primary"
-                                    onClick={() =>
-                                        enterPrivate({
-                                            kind: 'host',
-                                            capacity: count,
-                                            displayName: privateTableName(game)
-                                        })}
-                                >
-                                    Host private table
-                                </button>
-                                <p>{privateHostingNotice}</p>
-                            </>
-                        )}
-                        {!game && !user && !privateLink && (
-                            <label>
-                                Private invitation<input
-                                    type="url"
-                                    autoComplete="off"
-                                    value={link}
-                                    onChange={(event) => {
-                                        clearError();
-                                        setEditedLink(event.target.value.trim());
-                                    }}
-                                />
-                            </label>
-                        )}
-                        {privateLink && (
-                            <>
-                                <InvitationPreview invitation={privateLink} />
-                                <button className="primary" onClick={() => enterPrivate(privateLink)}>
-                                    Join private table
-                                </button>
-                            </>
-                        )}
-                    </>
+                    <PrivateEntry
+                        privateLink={privateLink}
+                        friends={props.friends}
+                        game={game}
+                        choose={choose}
+                        count={count}
+                        setCount={setCount}
+                        link={link}
+                        editLink={editLink}
+                        lobby={lobby}
+                    />
                 )}
-                {!user && !table && !privateLink && (game && !invitation
-                    ? (
-                        <details open={!!takeAccountInvitationCode()}>
-                            <summary>Use a Rallar account</summary>
-                            <Account login={login} asksInvitationCode={asksInvitationCode} />
-                        </details>
-                    )
-                    : <Account login={login} asksInvitationCode={asksInvitationCode} />)}
-                {user && !privateLink && !table?.temporary && (
-                    <div className="account">
-                        Signed in as {user}
-                        {!table && <button className="link" onClick={signOut}>Sign out</button>}
-                    </div>
-                )}
+                {!privateLink && <AccountAccess lobby={lobby} optional={!!game && !invitation} />}
                 {table && <Waiting table={table} ready={() => setReady(true)} />}
                 {user && !table && !props.friends && !privateLink && (
                     <ChooseTable
                         count={count}
                         game={props.game}
                         link={editedLink ?? (invitation ? props.link : '')}
-                        editLink={(value) => {
-                            clearError();
-                            setEditedLink(value);
-                        }}
+                        editLink={editLink}
                         enter={enter}
                     />
                 )}
@@ -168,6 +98,45 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
+    );
+}
+
+function TableNotice({ selected }: { readonly selected?: TableRoom['game']; }) {
+    return (
+        <p>
+            {selected && 'counts' in selected
+                ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
+                : (
+                    <>
+                        Play with someone you trust. The host can cheat by modifying the game in their browser. The
+                        match ends if the host closes the tab.
+                    </>
+                )}
+        </p>
+    );
+}
+
+function AccountAccess(
+    { lobby, optional }: { readonly lobby: ReturnType<typeof useLobby>; readonly optional: boolean; }
+) {
+    const { user, table, login, asksInvitationCode, signOut } = lobby;
+    return (
+        <>
+            {!user && !table && (optional
+                ? (
+                    <details open={!!takeAccountInvitationCode()}>
+                        <summary>Use a Rallar account</summary>
+                        <Account login={login} asksInvitationCode={asksInvitationCode} />
+                    </details>
+                )
+                : <Account login={login} asksInvitationCode={asksInvitationCode} />)}
+            {user && !table?.temporary && (
+                <div className="account">
+                    Signed in as {user}
+                    {!table && <button className="link" onClick={signOut}>Sign out</button>}
+                </div>
+            )}
+        </>
     );
 }
 
