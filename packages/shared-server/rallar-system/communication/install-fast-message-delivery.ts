@@ -5,7 +5,7 @@ import { DirectMessageDelivery } from './direct-message-delivery.ts';
 import { resolveFastMessageRecipients } from './resolve-fast-message-recipients.ts';
 
 /**
- * A fast message is delivered at once or lost: it waits only while a read of its room can still answer for it, which is
+ * A fast message is delivered at once or lost: it waits only while a read of its room may answer for it, which is
  * one second (D1278), and never in a line that builds up behind a slow database (D1426).
  */
 const FAST_MESSAGE_MAX_WAIT_MS = 1_000;
