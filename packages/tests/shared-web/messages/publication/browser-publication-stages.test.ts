@@ -76,7 +76,8 @@ function stageDelivery(
 /** Opens the connect's epoch on the fixture's feed, closing the previous connect's. */
 function createConnect(
     fixture: StagesFixture,
-    publicationStageLimits: Partial<ALPublicationStageLimits> = {}
+    publicationStageLimits: Partial<ALPublicationStageLimits> = {},
+    webRtcConnectionService: Partial<ApiMiddleware['middleware']['webRtcConnectionService']> = {}
 ): ConnectFixture {
     const engine = new InboxOutboxEngine({
         nowEpochMs: () => fixture.clock.atMs,
@@ -89,7 +90,7 @@ function createConnect(
     return {
         context: createDefaultApiMiddlewareTestDouble({
             serverTime: createDefaultBrowserServerClockFixture(() => fixture.clock.atMs),
-            middleware: { qboxEngine: engine, publicationStageLimits }
+            middleware: { qboxEngine: engine, publicationStageLimits, webRtcConnectionService }
         }),
         engine,
         epoch: fixture.feed.open({ ws: record, rtc: record, holds: () => true }, { relaySettlement: () => {} })
@@ -375,5 +376,32 @@ describe('BrowserPublicationStages', () => {
 
         expect(fixture.stages.cancel(stopped.message.id.msgId)).toBe(false);
         expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['staged', 'admission']);
+    });
+
+    it('passes the turn of a channel with a slowest cadence while every open link holds unsent bytes', async () => {
+        const fixture = createStagesFixture();
+        const link = { bufferedAmount: 0 };
+        const connect = createConnect(fixture, {}, {
+            readyPeerIdsForLane: () => ['peer-1'],
+            readPeerChannel: () => ({ readHealth: () => link }) as never
+        });
+        const policy = { ...LIVE_POLICY, slowestCadenceMs: 1_500 };
+        const publish = async (atMs: number) => {
+            fixture.clock.atMs = START_MS + atMs;
+            const delivery = toLiveDelivery(connect, 'entity-1', policy);
+            stageDelivery(fixture, delivery, connect.epoch);
+            await connect.engine.runOnce();
+            await connect.engine.stop();
+            return delivery.message.id.msgId;
+        };
+
+        const first = await publish(0);
+        link.bufferedAmount = 4_000;
+        await publish(500);
+        expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first]);
+
+        link.bufferedAmount = 0;
+        const newest = await publish(1_000);
+        expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first, newest]);
     });
 });

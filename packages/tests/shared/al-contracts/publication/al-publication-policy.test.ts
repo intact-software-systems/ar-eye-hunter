@@ -46,6 +46,19 @@ describe('validateALPublicationPolicy (D466)', () => {
         });
     });
 
+    it('accepts a slowest cadence from the cadence up to the limit, and none', () => {
+        expect(toDecodedPaths({ ...VALID, slowestCadenceMs: 100 })).toBeUndefined();
+        expect(toDecodedPaths({ ...VALID, slowestCadenceMs: AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs })).toBeUndefined();
+    });
+
+    it.each([99, AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs + 1, 0.5, '800', null])(
+        'refuses the slowest cadence %j beside a cadence of 100 ms',
+        (slowestCadenceMs) => {
+            expect(decodeALPublicationPolicy({ ...VALID, slowestCadenceMs }).left?.map(({ path, code }) => [path, code]))
+                .toEqual([['$.publication.slowestCadenceMs', 'invalid-slowest-cadence-ms']]);
+        }
+    );
+
     it('returns every range issue with its field code', () => {
         const issues = validateALPublicationPolicy({ cadenceMs: 0, retainNewest: 65, drain: { messages: 0, bytes: 0.5 } });
 
@@ -66,6 +79,13 @@ describe('decodeALPublicationPolicy (D466)', () => {
         expect(decoded.right).toEqual(VALID);
         expect(Object.keys(decoded.right ?? {})).toEqual(['cadenceMs', 'retainNewest', 'drain']);
         expect(Object.keys(decoded.right?.drain ?? {})).toEqual(['messages', 'bytes']);
+    });
+
+    it('keeps a stated slowest cadence', () => {
+        expect(decodeALPublicationPolicy({ ...VALID, slowestCadenceMs: 800 }).right).toEqual({
+            ...VALID,
+            slowestCadenceMs: 800
+        });
     });
 
     it.each([null, undefined, 'policy', 7, []])('refuses %j as a non-object at $.publication', (value) => {

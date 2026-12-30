@@ -33,6 +33,7 @@ import {
 } from './al-outbound-publication-ledger.ts';
 import { ALOutboundPublicationTurns } from './al-outbound-publication-turns.ts';
 import type { ALOutboundStagedPublication } from './al-outbound-staged-publication.ts';
+import { computeALPublicationPassedTurnAtMs } from './compute-al-publication-passed-turn.ts';
 import {
     computeALPublicationReconfiguration,
     isSameALPublicationPolicy,
@@ -108,6 +109,8 @@ export namespace ALOutboundPublicationStage {
         readonly submit: (
             selected: readonly ALOutboundStagedPublication<TContext>[]
         ) => Promise<readonly ALOutboundStagedPublication<TContext>[]>;
+        /** Whether the way out is still busy with what went before; asked only for a lane that accepts a slower cadence. */
+        readonly isPathFull: (carrier: ALDeliveryCarrier) => boolean;
         readonly settle: ALDeliverySettlementSink;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink;
         /** What the stage holds at once across its lanes (D477). */
@@ -419,6 +422,16 @@ export class ALOutboundPublicationStage<TContext> {
         }
         const dueAtMs = lane.nextOpportunityAtMs;
         const atMs = this.input.clock.nowMs();
+        const passedTurnAtMs = computeALPublicationPassedTurnAtMs({
+            policy: lane.policy,
+            lastOpportunityAtMs: lane.lastOpportunityAtMs,
+            pathIsFull: this.isPathFull(lane),
+            nowMs: atMs
+        });
+        if (passedTurnAtMs !== undefined) {
+            lane.nextOpportunityAtMs = passedTurnAtMs;
+            return;
+        }
         const streams = lane.turns.getStreams();
         const selection = computeALPublicationSelection({
             streams: streams.map(({ values }) => values),
@@ -447,6 +460,17 @@ export class ALOutboundPublicationStage<TContext> {
             expired: selection.expired.length,
             bytes: computeBytes(selection.selected)
         });
+    }
+
+    /** One free carrier among those of the held values is enough to go on. */
+    private isPathFull(lane: ALOutboundPublicationLane<TContext>): boolean {
+        if (lane.policy.slowestCadenceMs === undefined) {
+            return false;
+        }
+        const carriers = new Set(
+            lane.turns.getHoldingStreams().flatMap(({ values }) => values.map((value) => value.carrier))
+        );
+        return [...carriers].every((carrier) => this.input.isPathFull(carrier));
     }
 
     private recordSelection(

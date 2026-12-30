@@ -210,6 +210,7 @@ export class AlmReloadPublicationLane {
                 this.input.submit(selected.map(({ context }) => context));
                 return [];
             },
+            isPathFull: () => false,
             settle: this.input.settle,
             diagnostics: this.input.diagnostics,
             limits: this.limits

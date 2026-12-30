@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import {
     AL_PUBLICATION_STAGE_LIMITS,
@@ -53,6 +54,7 @@ type StagingDiagnostic = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'pub
 interface StageFixtureOptions {
     readonly submit?: (selected: readonly ALOutboundStagedPublication<string>[]) => Promise<void>;
     readonly limits?: Partial<ALPublicationStageLimits>;
+    readonly isPathFull?: (carrier: ALDeliveryCarrier) => boolean;
 }
 
 function createStageFixture(options?: StageFixtureOptions): StageFixture {
@@ -82,6 +84,7 @@ function createStageFixture(options?: StageFixtureOptions): StageFixture {
             await options?.submit?.(selected);
             return [];
         },
+        isPathFull: options?.isPathFull ?? (() => false),
         settle: (settlement) => {
             settlements.push(settlement);
             settlementListeners.forEach((listener) => listener(settlement));

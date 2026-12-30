@@ -20,6 +20,8 @@ import type { ALOutboundStagedPublication } from '@shared/alm/outbound/publicati
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { BrowserLivePath } from './browser-live-path.ts';
+
 /** How a live channel's value is paced: its channel's policy, and the lane and stream it is paced on. */
 export interface BrowserPublicationPacing {
     readonly policy: ALPublicationPolicy;
@@ -121,11 +123,21 @@ export class BrowserPublicationStages {
     private startStage(staged: BrowserPublicationStages.StagedDelivery): void {
         this.stopStage();
         const { delivery: { context }, epoch } = staged;
+        const { webRtcConnectionService: connections, webSocketQueueBox } = context.middleware;
+        const path = new BrowserLivePath({
+            readUnsentBytesOfLinks: () =>
+                connections.readyPeerIdsForLane().map((peerId) =>
+                    connections.readPeerChannel(peerId)?.readHealth().bufferedAmount ?? 0
+                ),
+            readSocket: () => webSocketQueueBox.socket.ws,
+            nowMs: () => context.serverTime.readWorkEpochMs()
+        });
         const stage = new ALOutboundPublicationStage<BrowserPublicationStages.StagedDelivery>({
             taskId: PUBLICATION_STAGE_TASK_ID,
             queueEngine: context.middleware.qboxEngine,
             clock: { nowMs: () => context.serverTime.readWorkEpochMs() },
             submit: async (selected) => await this.submit(selected),
+            isPathFull: (carrier) => path.isFull(carrier),
             settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
             diagnostics: context.middleware.outboundDiagnostics,
             limits: context.middleware.publicationStageLimits
