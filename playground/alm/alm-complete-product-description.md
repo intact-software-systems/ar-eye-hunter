@@ -531,14 +531,16 @@ that carrier resumes nothing for it (D752).
 
 **CURRENT — #566, RTC authority gaps and redial:** a gap in the room authority an RTC send needs (no room
 snapshot, a room that is not `flowing`, no accepted layout or a `bootstrap` one, presence that moved while
-there is no overlay, an overlay other than the accepted layout) means RTC cannot carry the send now, never
+there is no overlay, an overlay that is neither the accepted layout nor the one the page holds until that one arrives,
+D1439) means RTC cannot carry the send now, never
 that the send is unauthorized. The send's strategy decides what the gap does: `rtc-with-ws-fallback` hands
 it to WS at admission (`no-route`) or, for a copy already prepared, after three `not-ready` attempts; `rtc`,
-and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout just replaced, D1352): it reads
+and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout the page holds, D1439): it reads
 `accepted`, states one `not-ready` attempt per claim, has no receipt row until copies are planned, and ends
 `expired` at its deadline unless the accepted overlay returns first. A peer unicast keeps its ordinary
-admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward only over the exact accepted
-overlay and, for the first half of the overlap the server states at connect, over the layout the accepted one replaced. The send-time
+admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward over the accepted
+overlay, or the one held until it arrives, and over each layout it replaced, for the first half of the overlap the server states
+at connect and longer while a page needs that layout (D1439). The send-time
 check of a prepared copy held `not-ready` and of a targeted repair reads the accepted layout and every replaced layout of the chain whose
 own overlap is open, so either can go to a replaced-layout neighbour in the second half. A re-plan that states no ACK tracking keeps the receiver set captured at admission. Only an overlay
 that is explicitly foreign or inactive for the message's room, or the room authority's own refusal (an
@@ -1651,12 +1653,10 @@ by release.
 1. The same scenario suite runs over RTC and WS and produces equivalent logical
    admission, ordering, reliability, ACK, repair, expiry, and terminal outcomes.
 
-   **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
+   **Met.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
-   the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
+   and `full` scopes are required over every carrier (D702, D794, D1236). The 3 proofs of the carrier matrix that were `unproven` on 2026-11-27, each for a sender that left before it sent, are closed since #1173; none is left (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.
@@ -1701,7 +1701,7 @@ by release.
    (`packages/tests/shared/alm/al-indexeddb-operation-counts.test.ts`). The durable send's
    `al-admission` pin is 11 since #869, one above the 10 that D87 recorded; the maintainer
    accepted 11 as the budget on 2026-11-28 ("Accept 11 with a decision row", recorded as A2 of
-   `plans/active/alm-v1-production-readiness.md`). Stated beside it: no store orders RESERVED rows by
+   [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)). Stated beside it: no store orders RESERVED rows by
    lease end, so past one page a lapsed lease is advertised late (`plans/backlog.md`); and "do
    not grow with unrelated messages" rests on the bounded reads, with no pin of its own.
 6. Room multicast requires matching server-provided room authority, preserves

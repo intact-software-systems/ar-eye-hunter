@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALRoomAddressedNack } from '../../al-contracts/none-kept/read-al-none-kept-report.ts';
 import type { WsServerInboundAuthorization } from './ws-queue-box-server-contracts.ts';
 
 export interface ToWsQueueBoxServerAddresseeAuthorizationInput {
@@ -12,7 +13,8 @@ export interface ToWsQueueBoxServerAddresseeAuthorizationInput {
 /**
  * A room unicast to a session outside the audience its room admitted is refused before admission, with a NACK the
  * origin states (Q5, C3): admitted, its receipt would expect nobody and complete at once. A unicast to the server,
- * and a message the authorizer resolved no room audience for, keep their authorization.
+ * and a message the authorizer resolved no room audience for, keep their authorization. So does a `none-kept` report: it
+ * can name more origins than its addressee, and is handed to each of them that the audience holds.
  */
 export function toWsQueueBoxServerAddresseeAuthorization(
     input: ToWsQueueBoxServerAddresseeAuthorizationInput
@@ -21,7 +23,7 @@ export function toWsQueueBoxServerAddresseeAuthorization(
     const targets = message.targets;
     if (
         !authorization.authorized || authorization.roomAudience === undefined ||
-        targets?.mode !== 'unicast'
+        targets?.mode !== 'unicast' || isALRoomAddressedNack(message)
     ) {
         return authorization;
     }

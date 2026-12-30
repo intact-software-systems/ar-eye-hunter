@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawBoot, fillSquare, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawBoot,
+    fillSquare,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('a resting friend identifies its home beside a namesake paper draft after a delivery', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -10,7 +16,7 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     for (
         const step of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Fly',
             'Here · Fjordfall',
@@ -27,7 +33,7 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     }
     await button(page, 'Colour #ab74ce').click();
     await fillSquare(page);
-    for (const step of ['Make 3D', 'Bring to life', 'Drive', 'Berry', 'Wings and wheels', 'Choose world']) {
+    for (const step of ['Make 3D', 'Play in world', 'Drive', 'Berry', 'Wings and wheels', 'Other worlds']) {
         await button(page, step).click();
     }
     const destination = page.getByRole('button', { name: /Fjordfall · 1 object$/ }).first();
@@ -40,14 +46,27 @@ test('a resting friend identifies its home beside a namesake paper draft after a
     const { world } = await worldFile(page);
     expect(world.objects.map((item) => item.name)).toEqual(['Creation 1', 'Creation 2']);
     const worlds = page.getByRole('dialog', { name: 'Local worlds' });
-    await expect(worlds.getByRole('button', { name: /^Current world/ })).toContainText('Friend’s home');
+    const current = worlds.getByRole('button', { name: /^Current world/ });
+    await expect(current).toContainText('Friend’s home');
+    await expect(current.locator('svg path').first()).toHaveAttribute('d', portrait!);
     await worlds.getByRole('button', { name: 'Home' }).click();
     const recent = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
     const paper = recent.filter({ hasText: 'On paper' });
     await expect(paper).toBeVisible();
     await expect(paper.locator('svg path').first()).not.toHaveAttribute('d', portrait!);
-    for (const card of [button(page, 'Continue'), recent.filter({ hasText: 'Friend’s home' })]) {
-        await expect(card).toContainText('Friend’s home');
-        await expect(card.locator('svg path').first()).toHaveAttribute('d', portrait!);
-    }
+    const resume = button(page, 'Continue');
+    await expect.soft(resume).toContainText('Friend’s home', { timeout: 2000 });
+    await expect(resume).toContainText('Creation 2');
+    await expect(resume.locator('path[fill="#ab74ce"]')).toBeVisible();
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    await expect(resume.getByText('Build', { exact: true })).toBeVisible();
+    await picture(page, 'selected-delivery');
+    await expect(recent).toHaveCount(1);
+    await resume.click();
+    await expect(button(page, 'Edit creation')).toBeVisible();
+    await expect(page.getByText('Creation 2', { exact: true }).first()).toBeVisible();
+    await button(page, 'Deselect').click();
+    await button(page, 'Home screen').click();
+    await expect(resume).toContainText('Friend’s home');
+    await expect(resume.locator('svg path').first()).toHaveAttribute('d', portrait!);
 });

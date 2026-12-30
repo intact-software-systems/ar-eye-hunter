@@ -13,10 +13,10 @@ export function isALInboundCopyFromFirstAdmissionPeer(read: ALInboundMessageRead
 }
 
 /**
- * Under a `receiver` or `leader` receipt the origin resends a message while a recipient stays unconfirmed (D1126). A
- * layout accepted since this relay first admitted it can name next hops for the resend that the relay row never waited
- * on: the parent's resend widens the row to them, so the retried copy reaches them and the row admits their answers. A
- * resend that also makes its sender the row's parent widens it the same way (D1161).
+ * Under a `receiver` or `leader` receipt the origin resends a message while a recipient stays unconfirmed (D1126), and a
+ * relay judges it again when the layout it awaited arrives (D1439). That layout can name next hops that the relay row
+ * never waited on: such a copy of the parent widens the row to them, so the retried copy reaches them and the row admits
+ * their answers. A resend that also makes its sender the row's parent widens it the same way (D1161).
  * Undefined when the resend names no such hop.
  */
 export function toALInboundWidenedHopsRow(

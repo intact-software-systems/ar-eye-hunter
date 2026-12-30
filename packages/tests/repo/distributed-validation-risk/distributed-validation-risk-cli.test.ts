@@ -95,80 +95,81 @@ describe('distributed validation risk command', () => {
 
     it.each([
         {
-            selected: 'false',
-            selection: 'success',
-            preflight: 'skipped',
-            prepare: 'skipped',
-            run: 'skipped',
-            status: 0
+            name: 'a push that needs neither',
+            decided: { selected: 'false', compare: 'success', rollout: 'false' },
+            results: ['skipped', 'skipped', 'skipped'],
+            sentence: 'Nothing ran on the servers: no manifest was selected and the API was not rolled out. No code the API servers run changed.'
         },
         {
-            selected: 'true',
-            selection: 'success',
-            preflight: 'success',
-            prepare: 'success',
-            run: 'success',
-            status: 0
+            name: 'a push while the automatic update is off',
+            decided: { selected: 'false', compare: 'skipped', rollout: '' },
+            results: ['skipped', 'skipped', 'skipped'],
+            sentence: 'Nothing ran on the servers: no manifest was selected, and the automatic update of the API is switched off.'
         },
         {
-            selected: 'false',
-            selection: 'failure',
-            preflight: 'skipped',
-            prepare: 'skipped',
-            run: 'skipped',
-            status: 1
+            name: 'a rollout alone',
+            decided: { selected: 'false', compare: 'success', rollout: 'true' },
+            results: ['success', 'success', 'skipped'],
+            sentence: 'The API was rolled out at this commit and states it. No manifest ran against it.'
         },
         {
-            selected: '',
-            selection: 'success',
-            preflight: 'skipped',
-            prepare: 'skipped',
-            run: 'skipped',
-            status: 1
-        },
-        {
-            selected: 'invalid',
-            selection: 'success',
-            preflight: 'skipped',
-            prepare: 'skipped',
-            run: 'skipped',
-            status: 1
-        },
-        {
-            selected: 'true',
-            selection: 'success',
-            preflight: 'success',
-            prepare: 'failure',
-            run: 'skipped',
-            status: 1
-        },
-        {
-            selected: 'false',
-            selection: 'success',
-            preflight: 'success',
-            prepare: 'skipped',
-            run: 'skipped',
-            status: 1
+            name: 'a run with the manifests',
+            decided: { selected: 'true', compare: 'skipped', rollout: '' },
+            results: ['success', 'success', 'success'],
+            sentence: 'The API was rolled out at this commit and the supported manifests passed against it.'
         }
-    ])('concludes required workflow truth for %#', (scenario) => {
-        const result = spawnSync(process.execPath, [
-            commandPath,
-            'conclude',
-            '--selected',
-            scenario.selected,
-            '--selection-result',
-            scenario.selection,
-            '--preflight-result',
-            scenario.preflight,
-            '--prepare-result',
-            scenario.prepare,
-            '--run-result',
-            scenario.run
-        ]);
+    ])('says in one sentence what $name did', ({ decided, results, sentence }) => {
+        expect(conclude({ ...decided, results })).toMatchObject({ status: 0, stdout: `${sentence}\n` });
+    });
 
-        expect(result.status).toBe(scenario.status);
+    it.each([
+        { selected: 'false', compare: 'success', rollout: 'false', selection: 'failure', results: ['skipped', 'skipped', 'skipped'] },
+        { selected: '', compare: 'success', rollout: 'false', results: ['skipped', 'skipped', 'skipped'] },
+        { selected: 'invalid', compare: 'success', rollout: 'false', results: ['skipped', 'skipped', 'skipped'] },
+        // The comparison ran, but its answer did not arrive: a wrong step or output name.
+        { selected: 'false', compare: 'success', rollout: '', results: ['skipped', 'skipped', 'skipped'] },
+        { selected: 'false', compare: '', rollout: '', results: ['skipped', 'skipped', 'skipped'] },
+        { selected: 'false', compare: 'skipped', rollout: 'false', results: ['skipped', 'skipped', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'false', results: ['success', 'skipped', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'false', results: ['skipped', 'success', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'false', results: ['skipped', 'skipped', 'success'] },
+        { selected: 'true', compare: 'skipped', rollout: '', results: ['failure', 'success', 'success'] },
+        { selected: 'true', compare: 'skipped', rollout: '', results: ['success', 'failure', 'success'] },
+        { selected: 'true', compare: 'skipped', rollout: '', results: ['success', 'success', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'true', results: ['success', 'failure', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'true', results: ['success', 'cancelled', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'true', results: ['failure', 'success', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'true', results: ['success', 'skipped', 'skipped'] },
+        { selected: 'false', compare: 'success', rollout: 'true', results: ['success', 'success', 'success'] }
+    ])('fails a run whose jobs did not do what was decided: %o', (scenario) => {
+        expect(conclude(scenario)).toMatchObject({ status: 1, stdout: '' });
     });
 });
+
+function conclude(input: {
+    readonly selected: string;
+    readonly compare: string;
+    readonly rollout: string;
+    readonly selection?: string;
+    readonly results: readonly string[];
+}): { readonly status: number | null; readonly stdout: string; } {
+    const [preflight, prepare, run] = input.results;
+    const options = {
+        selected: input.selected,
+        'compare-outcome': input.compare,
+        'rollout-only': input.rollout,
+        'rollout-reason': input.compare === 'success' ? 'No code the API servers run changed.' : '',
+        'selection-result': input.selection ?? 'success',
+        'preflight-result': preflight,
+        'prepare-result': prepare,
+        'run-result': run
+    };
+    return spawnSync(
+        process.execPath,
+        [commandPath, 'conclude', ...Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])],
+        { encoding: 'utf8' }
+    );
+}
 
 function createGitFixture(): {
     readonly root: string;

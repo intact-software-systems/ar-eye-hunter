@@ -47,7 +47,7 @@ test('give a butterfly independent wings and antennae', async ({ page, hasTouch 
     await page.goto('/#studio');
     await drawButterfly(page);
     await picture(page, 'source');
-    for (const name of ['Make 3D', 'Shape', 'Preview shape', 'Round depth']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Edit outline', 'Round depth']) {
         await button(page, name).click();
     }
     await expect(page.getByRole('complementary', { name: 'Shape preview' })).not.toContainText(/close the outline/i);
@@ -204,7 +204,7 @@ test('a drawing needs at least one stroke to keep in 3D', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await page.getByLabel('Drawing canvas').click();
-    for (const name of ['Make 3D', 'Shape', 'Preview shape', 'Shape a region']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Edit outline', 'Shape a region']) {
         await button(page, name).click({ timeout: 4000 });
     }
     await page.getByLabel('Region blocks').click();

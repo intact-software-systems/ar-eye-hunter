@@ -1,4 +1,4 @@
-import { Waves } from 'lucide-react';
+import { Gamepad2, Waves } from 'lucide-react';
 
 import { TravelWorkshop } from '../../abilities/travel/travel-workshop.tsx';
 import { WorkshopFeedback } from '../../controls/actions/studio-notice.tsx';
@@ -31,6 +31,7 @@ import {
 import './swim-workshop.css';
 
 export interface WorkshopProps {
+    readonly playFirst?: boolean;
     readonly audio: SoundBank;
     readonly studio: Studio;
     readonly item: WorldObject;
@@ -48,7 +49,7 @@ export interface SessionProps extends WorkshopProps {
     readonly change: (recipe: SwimRecipe) => void;
 }
 
-const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
+const steps = ['Play in world', 'Swim', 'Choose world', 'Release fish'] as const;
 
 export function SwimWorkshop(props: WorkshopProps) {
     const draftKey = JSON.stringify([props.studio.snapshot().world.id, props.item.id]);
@@ -60,37 +61,39 @@ export interface DraftProps extends WorkshopProps {
 
 function DraftWorkshop(props: DraftProps) {
     const { session, dialog, show, editing, loading, parked, reset, closeWorkshop } = useWorkshopDialog(props);
-    const moves = parked ? undefined : 'Swim · Fly · Drive';
+    const moves = 'Swim · Fly · Drive';
     return (
         <>
             {editing
                 ? <FinButton item={props.item} open={show} disabled={false} />
                 : (
                     <button
-                        className={parked ? 'primary' : undefined}
+                        className={props.playFirst ? 'primary' : undefined}
                         disabled={loading}
                         aria-busy={loading}
-                        aria-label={parked ? 'Place in water' : 'Bring to life'}
-                        aria-description={moves}
+                        aria-label={parked ? 'Place in water' : 'Play in world'}
+                        aria-description={parked ? undefined : 'Preview moves including ' + moves}
                         onClick={(event) => {
                             event.currentTarget.focus();
                             show();
                         }}
                     >
-                        <Waves />
+                        {parked ? <Waves aria-hidden="true" /> : <Gamepad2 aria-hidden="true" />}
                         <span>
-                            {parked ? 'Place in water' : 'Bring to life'}
-                            {moves && (
+                            {parked ? 'Place in water' : 'Play in world'}
+                            {!parked && (
                                 <>
                                     <br />
-                                    <small>{moves}</small>
+                                    <small>
+                                        Preview moves<span className="move-examples">{moves}</span>
+                                    </small>
                                 </>
                             )}
                         </span>
                     </button>
                 )}
             <dialog
-                aria-label={editing ? 'Swim direction and fin' : 'Bring to life'}
+                aria-label={editing ? 'Swim direction and fin' : 'Play in world'}
                 className="swim-workshop"
                 ref={dialog}
                 onCancel={(event) => cancel(event, props.studio, closeWorkshop)}
@@ -116,6 +119,7 @@ function WorkshopSession(props: SessionProps) {
     if (workshop.travel) {
         return (
             <TravelWorkshop
+                originalRoute={workshop.originalRoute}
                 studio={studio}
                 source={source}
                 name={workshop.travel}
@@ -128,6 +132,7 @@ function WorkshopSession(props: SessionProps) {
         return (
             <WorkshopFeedback studio={studio} localAlert={false}>
                 <LaunchStudio
+                    originalRoute={workshop.originalRoute}
                     studio={studio}
                     source={source}
                     travel={launching === 'Companion'

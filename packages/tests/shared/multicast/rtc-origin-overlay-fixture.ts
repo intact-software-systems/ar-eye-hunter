@@ -46,7 +46,8 @@ import {
     didOverlayAdoptionChange,
     readableLayoutTransitionsCache,
     readablePlannedOverlayCache,
-    setCurrentAcceptedServerOverlayById
+    setCurrentAcceptedServerOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker, type CircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter, type RateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -73,6 +74,7 @@ import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { signTestALReceiptControl, toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
@@ -92,6 +94,8 @@ export interface RtcOriginOverlayFixture {
     readonly layoutTransitions: ReadableKeyedValues<string, readonly OverlayLayoutTransition[]>;
     /** Accepts a layout as the overlay repository does, which records the transition it replaces. */
     acceptOverlay(overlay: OverlayInfo): void;
+    /** A page of the room needs the layout replaced last for that long. */
+    keepReplacedLayout(neededForMs: number): void;
     readonly channels: Readonly<Record<string, CapturedChannel>>;
     readonly ready: { peerIds: readonly string[]; };
     readonly settlements: readonly ALDeliverySettlement[];
@@ -229,6 +233,11 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         overlays,
         layoutTransitions,
         acceptOverlay,
+        keepReplacedLayout: (neededForMs) => {
+            layoutTransitions.read('room')?.slice(0, 1).forEach((transition) =>
+                setReplacedLayoutNeeded({ overlayId: 'room', transition, neededForMs, manager: repositories })
+            );
+        },
         channels,
         ready,
         settlements,
@@ -377,7 +386,7 @@ export async function acknowledgeAtOrigin(
 export function toOriginTrackFrames(message: ALMessage): readonly [ALMessage, ALMessage] {
     const toFrame = (seq: number): ALMessage => ({
         ...message,
-        id: { ...message.id, msgId: `${message.id.msgId}-${seq}` },
+        id: { ...message.id, msgId: newALMessageId(message.id.senderId) },
         ordering: { orderingKey: 'feed', epoch: 1, seq }
     });
     return [toFrame(1), toFrame(2)];
@@ -556,7 +565,6 @@ function createConnectionService(
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
     vi.spyOn(connection, 'readyPeerIdsForLane').mockImplementation(() => ready.peerIds);

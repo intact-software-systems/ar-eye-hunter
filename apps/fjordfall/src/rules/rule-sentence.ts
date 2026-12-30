@@ -20,7 +20,7 @@ export function targetLabel(target: string, item: WorldObject, objects: readonly
         return 'Missing';
     }
     return index >= 0 && objects.some((other) => other.id !== object.id && other.name === object.name)
-        ? object.name + ' · ' + (index + 1)
+        ? object.name + ' #' + (index + 1)
         : object.name;
 }
 

@@ -38,9 +38,9 @@ afterEach(() => {
 });
 
 describe('inbound control whose outbound store cannot persist it', () => {
-    // Recorded gap: the first attempt already committed the inbound admission, so the retry completes without handing
-    // the control to the outbound owner again; the receipt timeout and the peer's re-ACK heal it.
-    it('retries the admit-control replay claim once and completes it without a second hand-over', async () => {
+    // The first attempt already committed the inbound admission, so the retry is refused there; the outbound owner still
+    // needs the control, which settles its own copy.
+    it('retries the admit-control replay claim and hands the control over again until its outbound owner has it', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         await seedPendingAcknowledgement(stores);
@@ -51,7 +51,7 @@ describe('inbound control whose outbound store cannot persist it', () => {
         const handedOver: string[] = [];
         const { runtime } = createRuntime(stores, async (msg) => {
             handedOver.push(msg.id.msgId);
-            return UNPERSISTED;
+            return handedOver.length === 1 ? UNPERSISTED : undefined;
         });
 
         const pending = await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
@@ -59,7 +59,86 @@ describe('inbound control whose outbound store cannot persist it', () => {
         expect(pending.right).toEqual({ kind: 'pending-admission' });
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
         expect(handedOver).toEqual(['control-ack']);
-        vi.setSystemTime(Date.now() + 600_000);
+        vi.setSystemTime(Date.now() + 60_000);
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(handedOver).toEqual(['control-ack', 'control-ack']);
+    });
+
+    it('leaves the hand-over of a replay that its runtime closed on to the next runtime of the store', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        const handedOver: string[] = [];
+        const recordHandOver = async (msg: ALMessage) => {
+            handedOver.push(msg.id.msgId);
+        };
+        const { runtime } = createRuntime(stores, recordHandOver);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementationOnce(async (bundle) => {
+                const committed = await commitBundle(bundle);
+                void runtime.dispose();
+                return committed;
+            })
+            .mockImplementation(commitBundle);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
+        expect(handedOver).toEqual([]);
+        vi.setSystemTime(Date.now() + 60_000);
+        await createRuntime(stores, recordHandOver).runtime.ready();
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(handedOver).toEqual(['control-ack']);
+    });
+
+    // An outbound owner that closed with the page answers nothing for a control it never took.
+    it('hands a control over again when its runtime closed during the hand-over', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
+        const offered = Promise.withResolvers<void>();
+        const closed = Promise.withResolvers<void>();
+        const { runtime } = createRuntime(stores, async () => {
+            offered.resolve();
+            await closed.promise;
+        });
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+        await offered.promise;
+        void runtime.dispose();
+        closed.resolve();
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
+        vi.setSystemTime(Date.now() + 60_000);
+        const handedOver: string[] = [];
+        const next = createRuntime(stores, async (msg) => {
+            handedOver.push(msg.id.msgId);
+        });
+        await next.runtime.ready();
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(handedOver).toEqual(['control-ack']);
+    });
+
+    it('hands a parked control over when the relay row it answers is gone by its replay', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const readSurface = vi.spyOn(stores.admissionStore, 'readControlDecisionSurface');
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementationOnce(async () => {
+            readSurface.mockResolvedValue(undefined);
+            return 'conflict';
+        });
+        const handedOver: string[] = [];
+        const { runtime } = createRuntime(stores, async (msg) => {
+            handedOver.push(msg.id.msgId);
+        });
+
+        const pending = await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        expect(pending.right).toEqual({ kind: 'pending-admission' });
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
         expect(handedOver).toEqual(['control-ack']);
     });

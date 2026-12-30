@@ -14,7 +14,7 @@ Part of the ALM decision record. Their titles are listed in [`docs/decisions/alm
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 4, lines 6300 to 6313 and 6339 to 6346; #1027.
 
 Record, verbatim from the source:
@@ -55,7 +55,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 5, lines 6300 to 6313 and 6347 to 6350; #1027.
 
 Record, verbatim from the source:
@@ -93,7 +93,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 6, lines 6300 to 6313 and 6351 to 6354; #1027.
 
 Record, verbatim from the source:
@@ -130,7 +130,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 7, lines 6300 to 6313 and 6355 to 6357; #1027.
 
 Record, verbatim from the source:
@@ -166,7 +166,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 8, lines 6300 to 6313 and 6358 to 6361; #1027.
 
 Record, verbatim from the source:
@@ -203,7 +203,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 9, lines 6300 to 6313 and 6362 to 6364; #1027.
 
 Record, verbatim from the source:
@@ -240,7 +240,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 10, lines 6300 to 6313 and 6365 to 6367; #1027.
 
 Record, verbatim from the source:
@@ -277,7 +277,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 11, lines 6300 to 6313 and 6368 to 6377; #1027.
 
 ### D970
@@ -292,7 +292,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 2, lines 6300 to 6313 and 6394 to 6409; #1027.
 
 Record, verbatim from the source:
@@ -348,7 +348,7 @@ Record, verbatim from the source:
   refused recipient.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10", question A, lines 6414 to 6459; #1035.
 
 Record, verbatim from the source:
@@ -411,7 +411,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, lines 6441 to 6446; #1035.
 
 Record, verbatim from the source:
@@ -436,7 +436,7 @@ Record, verbatim from the source:
   settlements instead of misreading them; no migration code.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, the cross-tab channel, lines 6460
   to 6475; #1035.
 
@@ -474,7 +474,7 @@ Record, verbatim from the source:
   (C2) was not built.
 - Code and tests: `docs/rallar-alm-upgrade-rule.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, the schema id, lines 6475 to
   6496; #1035.
 
@@ -515,7 +515,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/rallar-alm-limits.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10", question B, lines 6504 to 6522.
 
 ### D976
@@ -796,7 +796,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/rallar-alm-limits.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", #1035's points 2, 3 and 4, lines 6559 to 6597; #1053.
 
 Record, verbatim from the source:
@@ -854,7 +854,7 @@ Record, verbatim from the source:
   held the director stale.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1037", the director's pose feed, lines 4154 to 4171; #1037, #1078.
 
 Record, verbatim from the source:
@@ -891,7 +891,7 @@ Record, verbatim from the source:
   much.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1037", a bucket for the heartbeat, lines 4172 to 4182.
 
 Record, verbatim from the source:
@@ -920,7 +920,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1078", preamble, lines 4198 to 4202; #1078.
 
 Record, verbatim from the source:
@@ -943,7 +943,7 @@ Record, verbatim from the source:
   older.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1078", the cadence, lines 4204 to 4214; #1078.
 
 Record, verbatim from the source:
@@ -973,7 +973,7 @@ Record, verbatim from the source:
   forever.
 - Code and tests: `packages/tests/ar-eye-hunter-v1/arena-live-frame-bytes.test.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1078", the frame's shape, lines 4215 to 4226; #1078.
 
 Record, verbatim from the source:
@@ -1005,7 +1005,7 @@ Record, verbatim from the source:
   owns.
 - Code and tests: `packages/shared-web/game/README.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1078", the channel, lines 4227 to 4241; #1078.
 
 Record, verbatim from the source:
@@ -1038,7 +1038,7 @@ Record, verbatim from the source:
   never refreshes a pose the motion lane already delivered.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by #1078", a frame older than a held pose, lines 4242 to 4252; #1078.
 
 Record, verbatim from the source:
@@ -1064,9 +1064,12 @@ Record, verbatim from the source:
 - Decision: "Either with typed Left (Recommended)". The eleven mutation methods return
   `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`.
 - Reason not recorded.
+- Ruled the same day on the same work (#1044), and taken from the finished 1.0 plan on 2026-12-29: where the helper that unwraps
+  a mutation's answer lives. "Move the CRDT files in now (Recommended)": the black-box runtime's other four CRDT files move
+  into its `crdt/` folder. Not picked: a folder with one file; a higher cap for the runtime folder.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6165 to 6173 and 6209 to 6212; #1044.
 
 Record, verbatim from the source:
@@ -1101,7 +1104,7 @@ Record, verbatim from the source:
   later edit from that page at every peer, since a sync response answers from the pending set only.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6174 to 6212; #1044.
 
 Record, verbatim from the source:
@@ -1156,7 +1159,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6188 to 6192 and 6209 to 6212; #1044.
 
 Record, verbatim from the source:
@@ -1185,7 +1188,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6193 to 6197 and 6209 to 6212; #1044.
 
 Record, verbatim from the source:
@@ -1216,7 +1219,7 @@ Record, verbatim from the source:
   forks the page from the stored history.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6214 to 6222; #1044.
 
 Record, verbatim from the source:
@@ -1242,7 +1245,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6229 to 6240; #1084.
 
 Record, verbatim from the source:
@@ -1271,7 +1274,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6229 to 6240; #1084.
 
 Record, verbatim from the source:
@@ -1304,7 +1307,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6271 to 6287; #1044.
 
 Record, verbatim from the source:
@@ -1341,7 +1344,7 @@ Record, verbatim from the source:
   or wire change.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R10, 2026-12-02", point 1, the design, lines 6619 to 6650; #1067, #1070.
 
 Record, verbatim from the source:
@@ -1390,7 +1393,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6242 to 6247; #1084.
 
 Record, verbatim from the source:
@@ -1414,7 +1417,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6247 to 6256; #1084.
 
 Record, verbatim from the source:
@@ -1441,7 +1444,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/environment-variables.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6256 to 6262; #1084.
 
 Record, verbatim from the source:
@@ -1466,7 +1469,7 @@ Record, verbatim from the source:
   change, at the cost that a sender picks both strings.
 - Code and tests: `packages/shared/services/ws-queue-box-server/README.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 1, lines 4267 to 4272; #1126.
 
 Record, verbatim from the source:
@@ -1491,7 +1494,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 2, lines 4273 to 4279; #1126.
 
 Record, verbatim from the source:
@@ -1515,7 +1518,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 3, lines 4280 to 4285; #1126.
 
 Record, verbatim from the source:
@@ -1538,7 +1541,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 4, lines 4286 to 4289; #1126.
 
 Record, verbatim from the source:
@@ -1559,7 +1562,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 5, lines 4290 to 4293.
 
 Record, verbatim from the source:
@@ -1581,7 +1584,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", question 1, lines 4410 to 4452; #1132.
 
 ### D1008
@@ -1595,7 +1598,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", question 2, lines 4453 to 4457; #1132.
 
 Record, verbatim from the source:
@@ -1618,7 +1621,7 @@ Record, verbatim from the source:
   sent before it.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", question 3, lines 4458 to 4463; #1125.
 
 Record, verbatim from the source:
@@ -1641,7 +1644,7 @@ Record, verbatim from the source:
   port to return it.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", question 4, lines 4464 to 4466; #1132.
 
 Record, verbatim from the source:
@@ -1662,7 +1665,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/rallar-alm-limits.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", question 5, lines 4467 to 4470; #1125.
 
 Record, verbatim from the source:
@@ -1684,7 +1687,7 @@ Record, verbatim from the source:
   the application already held back to be dispatched again.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 17's design", after slice B's review, lines 4471 to 4479; #1125.
 
 Record, verbatim from the source:
@@ -1702,7 +1705,7 @@ Record, verbatim from the source:
 ### D1013
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; its second half, the narrowed WS leg, is not built for 1.0 (D1295)
 - Question: Should ALM gain a per-recipient carrier fallback for `live` channels?
 - Options: in the record below.
 - Decision: "Build Option C in ALM (Recommended)". A live channel send option narrows the WS leg to
@@ -1737,7 +1740,7 @@ Record, verbatim from the source:
 ### D1014
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; the modifier is not built for 1.0 (D1295)
 - Question: How is per-recipient fallback spelled?
 - Options: in the record below.
 - Decision: "fallback: 'per-recipient' (Recommended)". A `fallback: 'per-recipient'` modifier beside
@@ -1767,7 +1770,7 @@ Record, verbatim from the source:
 ### D1015
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; built (#1115). The slice that would act on it is not built for 1.0 (D1295)
 - Question: Which per-peer acceptance does the RTC leg surface?
 - Options: in the record below.
 - Decision: "Hop-level at admission (Recommended)". Accepted is the planned next hops whose lane is
@@ -1816,7 +1819,7 @@ Record, verbatim from the source:
   first would have kept it (2-7 of 12 heartbeats, gaps up to 25.5 s under load).
 - Code and tests: `packages/tests/shared/services/ws-queue-box-server-capacity/send-admission.test.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Put by item 38's design", question 8 (sixth asking; the five earlier
   askings carry the same answer), lines 4316 to 4326 and 4385 to 4402; #1126.
 
@@ -1864,7 +1867,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
 
 Record, verbatim from the source:
@@ -1894,7 +1897,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
 
 Record, verbatim from the source:
@@ -1926,7 +1929,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
 
 Record, verbatim from the source:
@@ -1957,7 +1960,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
 
 Record, verbatim from the source:
@@ -1989,7 +1992,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-sender-capacity.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1406 to 1410; #964, #1008, #1029.
 
@@ -2016,7 +2019,7 @@ Record, verbatim from the source:
   `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-connection-capacity.ts`,
   `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-sender-capacity.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1411 to 1412; #964, #1008, #1029.
 
@@ -2041,7 +2044,7 @@ Record, verbatim from the source:
   `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts`,
   `apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1413 to 1416; #964, #1008, #1029.
 
@@ -2064,7 +2067,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-capacity-nack.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1417 to 1418; #964, #1008, #1029.
 
@@ -2083,7 +2086,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1417 to 1418; #964, #1008, #1029.
 
@@ -2105,7 +2108,7 @@ Record, verbatim from the source:
   `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts`,
   `apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1419 to 1419; #964, #1008, #1029.
 
@@ -2125,7 +2128,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/capacity/resolve-ws-queue-box-server-message-deadline.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1420 to 1420; #964, #1008, #1029.
 
@@ -2144,7 +2147,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1421 to 1422; #964, #1008, #1029.
 
@@ -2164,7 +2167,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1423 to 1423; #964, #1008, #1029.
 
@@ -2183,7 +2186,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/capacity/compute-ws-queue-box-server-frame-admission.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1424 to 1424; #964, #1008, #1029.
 
@@ -2204,7 +2207,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/capacity/validate-ws-queue-box-server-message-keys.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
   recommended", lines 1425 to 1426; #964, #1008, #1029.
 
@@ -2227,7 +2230,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.6, criterion 5, lines 2096 to 2101; #869.
 
 Record, verbatim from the source:
@@ -2250,7 +2253,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.6 (A10), the exceptions as they stand on `main`, lines 2225 to 2232; #971.
 
 ### D1034
@@ -2264,7 +2267,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.6 (A10), the exceptions as they stand on `main`, lines 2233 to 2238; #971, #988.
 
 ### D1035
@@ -2280,7 +2283,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The torn read's remaining case (R15), 2026-11-28"; also section 5.1,
   R15, lines 1159 to 1166 and 4977 to 4980; #955, #963.
 
@@ -2316,7 +2319,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 4, "#1003, R1b's two gaps and the version-fence question", lines 689 to
   696; #1003.
 
@@ -2332,7 +2335,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 5.6 (A10), "Ruled on 2026-11-29", question 10, lines 2277 to 2283; #993.
 
 ### D1038
@@ -2348,7 +2351,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2375,7 +2378,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2402,7 +2405,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2429,7 +2432,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2454,7 +2457,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/rallar-alm-limits.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2481,7 +2484,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2509,7 +2512,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Exit criterion 2 (R1), 2026-11-30", lines 4561 to 4571; #1002.
 
 Record, verbatim from the source:
@@ -2540,7 +2543,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 4, "#1007" (the answer is undated; #1007 merged on 2026-12-02), lines 625
   to 631; #1007.
 
@@ -2564,7 +2567,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/tests/rallar-black-box/drain-live-rtc-layout-switch-receivers.test.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2591,7 +2594,7 @@ Record, verbatim from the source:
   `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
 
 Record, verbatim from the source:
@@ -2651,7 +2654,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/rallar-alm-limits.md`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 26 (c), lines 3582 to 3588.
 
 Record, verbatim from the source:
@@ -2676,7 +2679,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
 
 Record, verbatim from the source:
@@ -2699,7 +2702,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
 
 Record, verbatim from the source:
@@ -2724,7 +2727,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "12", lines
   3901 to 3906; #1070.
 
@@ -2748,7 +2751,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "13", lines
   3907 to 3911; #1070.
 
@@ -2772,7 +2775,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "15", lines
   3919 to 3924; #1070.
 
@@ -2799,7 +2802,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "17", lines
   3927 to 3932; #1070.
 
@@ -2825,7 +2828,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "18", lines
   3933 to 3938; #1070.
 
@@ -2851,7 +2854,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "19", lines
   3939 to 3943; #1070.
 
@@ -2889,7 +2892,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 26 (j), lines 3619 to 3633.
 
 Record, verbatim from the source:
@@ -3251,7 +3254,7 @@ Question 8 of 8 and its options, word for word as put to the maintainer on 2026-
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5442 to 5444; #995.
 
 Record, verbatim from the source:
@@ -3270,7 +3273,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5445 to 5446; #995.
 
 Record, verbatim from the source:
@@ -3288,7 +3291,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5450 to 5451; #995.
 
 Record, verbatim from the source:
@@ -3307,7 +3310,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5452 to 5453; #995.
 
 Record, verbatim from the source:
@@ -3327,7 +3330,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5454 to 5456; #995.
 
 Record, verbatim from the source:
@@ -3348,7 +3351,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5457 to 5459; #995.
 
 Record, verbatim from the source:
@@ -3368,7 +3371,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5460 to 5462; #995.
 
 Record, verbatim from the source:
@@ -3388,7 +3391,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5470 to 5471.
 
 Record, verbatim from the source:
@@ -3407,7 +3410,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5472 to 5473.
 
 Record, verbatim from the source:
@@ -3425,7 +3428,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5477 to 5478.
 
 Record, verbatim from the source:
@@ -3444,7 +3447,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5481 to 5482.
 
 Record, verbatim from the source:
@@ -3463,7 +3466,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5486 to 5488.
 
 Record, verbatim from the source:
@@ -3482,7 +3485,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5489 to 5490.
 
 Record, verbatim from the source:
@@ -3504,7 +3507,7 @@ Record, verbatim from the source:
   burst of 2.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/ordering-resync.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "R1's build, rulings 6 to 8", ruling 7, lines 4679 to 4691; #1002.
 
 Record, verbatim from the source:
@@ -3534,7 +3537,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4507 to 4509; #1031.
 
@@ -3556,7 +3559,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4510 to 4512; #1031.
 
@@ -3579,7 +3582,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4513 to 4517; #1031.
 
@@ -3604,7 +3607,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4518 to 4523; #1031.
 
@@ -3629,7 +3632,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4524 to 4531; #1031.
 
@@ -3655,7 +3658,7 @@ Record, verbatim from the source:
   principal.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4532 to 4534; #1031.
 
@@ -3677,7 +3680,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4535 to 4538; #1031.
 
@@ -3701,7 +3704,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4539 to 4542; #1031.
 
@@ -3725,7 +3728,7 @@ Record, verbatim from the source:
 - Code and tests:
   `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-grant-commands.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4543 to 4546; #1031.
 
@@ -3748,7 +3751,7 @@ Record, verbatim from the source:
 - Reason, as the question or the chosen option gives it: Only a hosted run can prove the step.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
   confirmed on 2026-12-03", lines 4547 to 4549; #1031.
 
@@ -3770,7 +3773,7 @@ Record, verbatim from the source:
   timing; counts are process-local and the cluster profile may read another process.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D12, lines 5405 to 5410; #1029.
 
 Record, verbatim from the source:
@@ -3793,7 +3796,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D13, lines 5411 to 5414; #1029.
 
 Record, verbatim from the source:
@@ -3817,7 +3820,7 @@ Record, verbatim from the source:
   figure changes.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D16, lines 5427 to 5435; #1029.
 
 Record, verbatim from the source:
@@ -3843,7 +3846,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/deadline-expiry.ts`
 - Source:
-  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)
   at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
 
 Record, verbatim from the source:
@@ -4544,8 +4547,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1338
 
 - Date: 2026-12-25
-- Status: In force. Not the maintainer's own answers: decided by the orchestrating session under delegation, and open to
-  being overturned by the maintainer.
+- Status: In force; amended by D1465. Not the maintainer's own answers: decided by the orchestrating session under delegation, and
+  open to being overturned by the maintainer.
 - Other entries: D1327 (an owner who enters another arena; its sentences stay)
 - Fault: in AR Eye Hunter a click on an arena that the server refuses, or does not answer, showed the player nothing and
   threw an unhandled error, in 18 of 18 refusals and 3 of 3 clicks without an answer. A player reaches it with visible
@@ -6112,7 +6115,7 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-19
 - Status: In force
-- Other entries: decision 5 of `plans/active/alm-v1-production-readiness.md` (2026-11-27); C1-Q1 (2026-12-09, #1144).
+- Other entries: decision 5 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) (2026-11-27); C1-Q1 (2026-12-09, #1144).
 - Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
   put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked
   fresh as Q1 to Q3.
@@ -6320,7 +6323,8 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
-- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+- Inside Q8, provisional from 2026-12-20, confirmed on 2026-12-24 by the coordinating session under the maintainer's
+  delegation (not the maintainer's own answer; the maintainer can change it): which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
   it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
@@ -6435,7 +6439,7 @@ The question and its options, word for word as put to the maintainer:
     `arena-rematch-feedback.test.ts` (a failed hand-over, a replaced director, a player leaving the result mid
     hand-over), `page-reload-at-safe-point.test.ts`,
     `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
-  - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+  - The rehearsal (Q5) is not built in #1205; its follow-up is [`plans/active/alm-tab-signal-upgrade.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-tab-signal-upgrade.md).
   - Q5's local script, the follow-up pull request's calls (2026-12-21; builder's calls, not maintainer rulings): the
     previous build is `main` `595cec6b41`; the new build is that commit with `AL_ADMISSION_SCHEMA_ID` changed, made for
     the rehearsal and never merged. The SPA is served as the deploy builds it (`vite build`, `vite preview`); the ALM in
@@ -6449,7 +6453,7 @@ The question and its options, word for word as put to the maintainer:
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 
 The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
-`plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
+[`plans/active/alm-tab-signal-upgrade.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-tab-signal-upgrade.md). The maintainer was shown a shortened plain version of each explanation; the
 option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
 
 ### D1166
@@ -9235,7 +9239,7 @@ Record, the question as it was put and the answer, word for word:
   runtime case covered a repeated gap request that is forged, unsigned or no longer authorized, or
   showed that it writes nothing. It passes on `main` unchanged.
 - Code and tests: `docs/rallar-alm-limits.md`, `plans/active/alm-ordered-delivery.md`,
-  `plans/active/alm-v1-production-readiness.md`, `plans/active/alm-gap-cells-evidence.md`,
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), `plans/active/alm-gap-cells-evidence.md`,
   `plans/backlog.md`,
   `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`,
   `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md`,
@@ -9309,7 +9313,7 @@ Record, the question as it was put and the answer, word for word:
     over a real link or on the shipped WS path; no lane was run.
 
 - Code and tests: none. `plans/active/alm-one-report-design.md` (the kept design),
-  `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
+  `plans/active/alm-ordered-delivery.md`, [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md).
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
 - Record, verbatim from the source:
@@ -10447,7 +10451,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1133
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; fulfilled: the hosted row was recorded on 2026-12-24 (run 51541869422)
 - Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
   D733 (the two windows it named).
 - Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit
@@ -10466,7 +10470,7 @@ Record, the question as it was put and the answer, word for word:
 - Reason, as the question gives it: no build that carries #1205's reload signal can come before
   those two windows.
 - Code and tests: none. `docs/rallar-alm-upgrade-rule.md`, `docs/rallar-alm-limits.md`,
-  `plans/active/alm-tab-signal-upgrade.md`, `plans/active/alm-v1-production-readiness.md`.
+  [`plans/active/alm-tab-signal-upgrade.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-tab-signal-upgrade.md), [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md).
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
@@ -10733,7 +10737,7 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: none in this entry. The characterisation is
   `packages/tests/shared-web/al-runtime/browser-al-pre-1195-buffered-slot.test.ts` (#1223).
   `docs/rallar-alm-limits.md`, `docs/rallar-alm-upgrade-rule.md`,
-  `plans/active/alm-tab-signal-upgrade.md`.
+  [`plans/active/alm-tab-signal-upgrade.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-tab-signal-upgrade.md).
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1223.
 
@@ -11259,7 +11263,7 @@ Record, the question as it was put and the answer, word for word:
 - Reason, as the question or the chosen option gives it: the texts above. For 2, the coordinating session gave the
   production restarts as its reason for recommending the first option.
 - Code and tests: `playground/alm/alm-first-hosted-campaign-targets.md` (section 2.5, the total of 16);
-  `plans/active/alm-hosted-chain-preparation.md` (the record of what was found, and of what each built part
+  [`plans/active/alm-hosted-chain-preparation.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md) (the record of what was found, and of what each built part
   proves); `apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts` and manifests 26 to 31 in
   `apps/rallar-black-box/manifests/hetzner/` (rulings 3, 6 and 8);
   `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/topology/` (ruling 6);
@@ -11296,7 +11300,7 @@ Record, the question as it was put and the answer, word for word:
 - Evidence: 15 Chromium agents on one host, 1,260 deliveries a run. Of the 23 deliveries lost in the runs with the fix
   of #1249, 15 were refused as superseded by the agent that missed them; 6 got no copy, in runs where another agent had
   refused the frame, and were not traced to that agent; 2 are the unexplained loss. The table is in section 11.8 of
-  `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
+  [`plans/active/alm-hosted-chain-preparation.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md). No hosted run was made.
 - Source: #1233.
 
 ### D1307
@@ -11430,12 +11434,13 @@ Record, the question as it was put and the answer, word for word:
   tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
-  section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
+  section 11.9 of [`plans/active/alm-hosted-chain-preparation.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md); #1282.
 
 ### D1352
 
 - Date: 2026-12-25
-- Status: In force; amended by D1369
+- Status: In force; amended by D1369 and D1439 (a page keeps the layout it holds until the named one works, for its own
+  live updates and for other pages' alike, without the end after 7.5 s)
 - Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
   than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
   accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
@@ -11480,11 +11485,11 @@ Record, the question as it was put and the answer, word for word:
   - 1,500 random histories against the code before: no step with less than before, 3,642 with more.
 - Cost: 333 bytes in the browser (brotli). Memory of the four kept layouts, measured with four links a player: 22 KiB in a
   room of 15, 126 KiB in a room of 100.
-- Not built: the second half of D1230's fix, forwarding over every replaced layout still in its window. A page still
-  forwards over the accepted layout and the one replaced last, not over the open connections of the layout before. That
-  code stays on branch `claude/rtc-replaced-layout-overlap`.
+- Not built here, and built since by D1439: the second half of D1230's fix, forwarding over every replaced layout still in
+  its window. That code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
-  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
+  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbade.
+  D1439 has built it since: every session keeps its layout until the named one works.
 - What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
   repaired for a relay by D1353 and for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
@@ -11495,7 +11500,7 @@ Record, the question as it was put and the answer, word for word:
   was not run with this one. That a member who left receives nothing is shown by the random histories, not on pages.
   With more than four layouts between two room states the oldest is dropped.
 - Code and tests: `overlays-repository.ts` and `compute-accepted-layout-transitions.ts` in `packages/shared/repository/`;
-  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` in
+  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` (deleted by D1439) in
   `packages/shared/multicast/`; `overlays-repository-layout-transitions.test.ts`, two of whose tests expected the old
   behaviour, `rtc-own-send-over-replaced-layout.test.ts` and `rtc-frame-between-layouts.test.ts`.
 - Database writes outside AppInbox: none.
@@ -13082,7 +13087,7 @@ Record, the question as it was put and the answer, word for word:
     slowest."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Printed counts, except
   losses (Recommended)". No criterion's wording changes. The sort is in section 1 of
-  `plans/active/alm-v1-production-readiness.md`: of the 30, two were already ruled with A7, one is
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md): of the 30, two were already ruled with A7, one is
   stated in the API reference and loses nothing, two are outside 1.0, three lose, repeat or hold
   nothing, and 22 need a ruling.
 - Reason, as the chosen option gives it: the option's own text above.
@@ -13866,7 +13871,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1228
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; widened by [D1456](d1456.md) to the player who loses the connection
 - Other entries: D1157, which asks a ruling for such an entry; item 22's ruling 5 of 2026-11-30, which accepts the same gap for a relay whose page unloads or crashes.
 - Question: as the coordinating session relayed it from its question card: "A player who passes updates on to others loses only the connection to the server. Should the short gap this causes be a stated limit for 1.0? What happens: in rooms of five or more, players pass live updates on to each other. When one loses the server connection, the server takes them out and plans new connections. Until then, the players behind them miss live updates and are not told. In AR Eye Hunter, other players would seem to stand still for a moment. The next update after the gap carries the newest positions. Measured on yesterday's code, 8 runs, where 5 of 15 players lost their connection at once: 6 runs had missed updates, 109 in all, sent between about 1 and 3 seconds after the drop. Who can meet it: only AR Eye Hunter, which allows 16 players. The other three games allow 4, where nobody passes updates on. Not measured: just one player dropping, the game itself, or the code since this morning, where a player reconnects faster. You already accepted the same gap for a player whose page crashes, at 0.8 to 1.6 seconds."
 - Options, in the order shown:
@@ -13916,11 +13921,15 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1241
 
 - Date: 2026-12-23
-- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
-- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
-- Options: none were listed.
-- Decision: the API reference, the guide and the limits page warn of it. No code changes.
-- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Status: In force. Documents only: ordered first by the coordinating session, then ruled by the maintainer the same day.
+- Question at first, not put to the maintainer: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Question put to the maintainer, 2026-12-23, as the coordinating session showed it: "An app can number its own messages instead of letting Rallar do it. If the server refuses one because the app sends too fast, and the app goes on with the next number, the later messages don't arrive while it keeps sending. Without a receipt, neither side is told. What should ALM 1.0 do? In 4 of 4 test runs, 40 messages were sent at 5 a second, 17 or 18 were accepted and only 2 arrived. We searched the code and found no game or Rallar feature that does this. Relic Hunters numbers its messages too, but on its own server."
+- Options, in the order shown:
+  - "State it as a limit (Recommended)": Nothing is built. The documentation already warns about it and names two ways around it: send the refused message again with the same number, or let the page do the numbering.
+  - "Tell the receiver": The receiving app would be told that a number is missing, and could go on with the later messages. Not designed, and its size isn't known. I would first have it sized and then ask you again.
+- Decision: the maintainer, 2026-12-23, typed and relayed by the coordinating session: "State it as a limit but include test findings somewhere. Where? An issue?" The API reference, the guide and the limits page warn of it. No code changes.
+- Where the findings are, the coordinating session's answer: issue #1298, item A2, which holds the figures, the cause and the commands. From now on, findings about ordered messages go to #1298, with a link from the limits entry.
+- Reason: as the chosen option gives it. It was found while the evidence of #1298 was collected; it needs no outage and no loss.
 - Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
@@ -13943,7 +13952,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-22
 - Status: In force
 - Other entries: answers the leftover of R7 put on "Measure first" the same day (section 1 of
-  `plans/active/alm-v1-production-readiness.md`); D795; D1129 (no production page opens such a stream).
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)); D795; D1129 (no production page opens such a stream).
 - Question: as the coordinating session relayed it from its question card: "On an ordered
   peer-to-peer (RTC) stream where newer values replace older ones, a player can wait 7 to 10 seconds
   for a message that was never sent to them. What should ALM 1.0 do? Measured in real Chrome with
@@ -14208,7 +14217,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1197
 
 - Date: 2026-12-23
-- Status: In force; decided under delegation, so the maintainer can change it
+- Status: In force; decided under delegation, confirmed by the maintainer on 2026-12-26
 - Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
   reach a page).
 - Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
@@ -14221,8 +14230,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
     criterion 8."
 - Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
-  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
-  this question.
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer had not seen this question then; the answer of 2026-12-26 is below.
 - Reason, as the coordinating session gave it: the second is "a product change made for a test", the
   third "an exception that A does not need".
 - Evidence put with the question, local runs in headless Chromium:
@@ -14249,13 +14257,14 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
   answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
   runs above are not in the repository.
+- Confirmed by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "Is it enough that a game proves ordered sending, while our automated delivery tests prove that a missing message is fetched again?" The options were "Yes, that is enough (Recommended)", "No, a game must show it" and "Yes, but as an exception". Answer: "Yes, that is enough (Recommended)".
 - Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
 
 ### D1180
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: answers R18 of `plans/active/alm-v1-production-readiness.md`, whose probe question 3 of that
+- Other entries: answers R18 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), whose probe question 3 of that
   plan's table asked to repeat; D1157, which asks a ruling for such an entry; D1173, whose design holds the figures.
 - Question: as the coordinating session relayed it from its question card: "Is this overload limit acceptable for ALM 1.0? The limits page says that under load, some messages to an ordered stream stop being retried and are never delivered. It has never been ruled on. It has now been measured again. At the load written on the page (five senders, 2 messages a second each, slow database), it no longer happens: in 9 of 9 runs since fix #885, no message was left behind. Before that fix it happened in 3 of 5 runs. It can still happen in heavy overload with the server's own rate limit switched off: at 10 messages a second on one stream, 107 of 180 and 133 of 184 delayed messages were never delivered. With the rate limit on, as it is by default, 3 messages were delayed and all 3 arrived. The messages expired before the server had caught up. In the earlier runs where this happened, none of the senders got a receipt for a lost message."
 - Options, word for word, in the order shown:
@@ -14514,7 +14523,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-23
 - Status: In force
 - Other entries: reopens the choice taken under the overnight instruction of 2026-12-02 for G2 (#1028), "bounds
-  unchanged", which `plans/active/alm-v1-production-readiness.md` lists as to be confirmed. Adds to D1186 and D1166.
+  unchanged", which [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) lists as to be confirmed. Adds to D1186 and D1166.
   Leaves D1168 unchanged.
 - Question: a page refused a server time reading whose round trip was over 500 ms, let the last good one expire after
   30 s, and then ended its own connection. A server that answered slowly, a page busy drawing and a network cut each cut a
@@ -14866,6 +14875,7 @@ Card G, a dead tab's message, asked on its own after the six:
     outages must be measured first, and it does not help while the other player has an older page open."
 - Decision: "State it as a limit (Recommended)".
 - Reason: not recorded beyond the option's text.
+- Measured after the ruling, by #1295's session: "On main, a return 11 seconds after a crash was slow, at about 17.6 seconds, in 5 of 33 runs, and in 8 of 20 later runs on 2026-12-23 (main at f8f60d4e, Chromium, in-memory API), so in 13 of 53 together."
 - Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
   for a later repair is in
   [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
@@ -15514,8 +15524,11 @@ Card G, a dead tab's message, asked on its own after the six:
   this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
-  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
-  shrinks was not run in browsers.
+  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that shrinks was run
+  once in browsers, on ab583ac14, from 7 players to 6 with an update every 0.2 s: the star was back 0.63 s after the
+  leave, and all six pages used it within 0.96 s. `rtc-with-ws-fallback` and `ws` lost no update (475 of 475 at each of
+  five receivers). Plain `rtc` lost 4 of 450 at each, sent 0.24 to 0.80 s after the leave; the leaver was the sender's
+  only neighbour. Whether this change adds to that loss is not proven: before it, the same case had no layout at all.
 - Code and tests: `resolveConfiguredTopologyKind` in
   `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
   `packages/shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts`;
@@ -15975,7 +15988,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1326
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by [D1476](d1476.md#d1476) (the version a room is read at, who gives way at a bound)
 - Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
   second: not covered, and seen in one of these runs); D1354 (below)
 - Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
@@ -16017,7 +16030,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1369
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (every replaced layout is served now, so the loss under "Not repaired" no longer
+  occurs that way)
 - Other entries: amends D645 and D1352 (which layout counts as the one replaced last).
 - Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
   does that end the use of the layout really replaced before it?
@@ -16059,7 +16073,7 @@ Card G, a dead tab's message, asked on its own after the six:
   itself with the room's size, sometimes later than the join, but in 15,600 plans of 400 random rooms the neighbours then
   stayed the same only in rooms of two, where one direct link is all there is. Rooms with reported dead links and rooms
   with their own size settings were not among them. While the room state names a stamp whose layout has not arrived, the
-  slot is empty as in D1352.
+  slot was empty as in D1352; since D1439 it keeps the layout held before.
 - Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
   `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
 - Database writes outside AppInbox: none.
@@ -16096,6 +16110,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
   `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
 - Database writes outside AppInbox: none.
+- What it leaves, ruled by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "On a slow device, a busy room can make a player's page fall many seconds behind. Should that stay a stated limit for 1.0?" The card gave the figures of the limits page, 14 to 17 s behind after 6 s at a quarter of a desktop's speed, and said that no real phone and no real match was checked. The options were "Yes, state it as a limit (Recommended)", "Measure on real devices first" and "Repair it before 1.0". Answer: "Yes, state it as a limit (Recommended)". D1373 repaired part of it later that day; the limits page gives its figures, and the ruling covers what is left.
 - Source: decided by the orchestrating session under the maintainer's delegation; #1385.
 
 ### D1316
@@ -16150,7 +16165,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1354
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (a page now holds no layout only before its first one or once the room withdrew it;
+  otherwise it passes the frame on at once over the one it holds)
 - Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
   frames are judged), D1353 (a relay's copy for a child whose link is still opening)
 - Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page
@@ -16721,7 +16737,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays)
+- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays), D1436 (shots are not checked against the drawn figure)
 - Question: "Should AR Eye check a guest's shot against where the target was on the guest's screen: A or B?"
 - Options: "A: Build it (my recommendation). The host checks a guest's shot against where the target was on the guest's
   screen, at most 150 ms back. It only uses positions it stored itself." / "B: Leave it as it is. Guests stay at a
@@ -16783,8 +16799,7 @@ Card G, a dead tab's message, asked on its own after the six:
   counted shots, so they are rough. With 100 ms both ways many positions are older than the 150 ms, so those shots still
   miss. A shot of the host's can miss when the target's newer position arrives between its page's check and the verdict,
   before this rule as well.
-- Limit: a page draws other players about 75 ms behind the newest position it has, and checks a shot against that newest
-  position. So the figure on the screen stands behind the place that counts, on the guest's page and on the host's.
+- Limit: a page draws other players about 75 ms behind the position it checks shots against. Ruled in D1436: it stays.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
   `arena-predicted-hit.test.ts`.
@@ -17027,7 +17042,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1346
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; confirmed by [D1458](d1458.md)
 - Other entries: amends D903, whose limit it keeps
 - Question to the maintainer: "should the limit you accepted on 2 December still stand for ALM 1.0?" It was put with these
   facts: the question of D903 said "No message is lost", which turned out to be wrong; 11 and 7 of 236 copies never
@@ -17503,7 +17518,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1381
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; the two cases it leaves are stated limits ([D1459](d1459.md))
 - Other entries: amends D477 and D478.
 - Question, from slice 2b of `plans/active/alm-adaptiveness.md`, which the maintainer started with "Add and start the
   slice": two valid settings give some recipients or streams nothing for good. How are they repaired?
@@ -17836,7 +17851,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1387
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by [D1476](d1476.md#d1476) (who gives way at a bound)
 - Question to the maintainer, by the orchestrating session: "Should these six gaps stay as stated limits for 1.0?" The
   six, as put:
   1. unconfirmed updates do not reach every player while people keep joining and leaving, about 3 in 100;
@@ -17962,6 +17977,11 @@ Card G, a dead tab's message, asked on its own after the six:
   declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
   until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
   manifests materialise byte for byte as before.
+- Result: seven hosted runs. One failed at sign-in (52117905643), one passed (52142421096) and three failed (52144329329,
+  52173371690, 52260423092) on 2026-12-27 and 2026-12-28. The two on one build passed on 2026-12-29 (52470134560,
+  52474213762). Before the last the maintainer was asked "May I run the 50-player test once more now (A), or is one pass
+  enough (B)?" and answered "Run it once more", told that the two cannot be compared by D1397, because pairs were relayed,
+  so a second run can only show a second pass.
 - Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
   `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
   `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
@@ -17986,8 +18006,8 @@ Card G, a dead tab's message, asked on its own after the six:
   MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
   that is outside again the maintainer decides. Each run still passes its own judge.
 - Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
-  artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
-  comparable is not ruled: both runs are reported.
+  artifacts do not record is reported beside the outcome and does not change it. Both runs of a pair that is not
+  comparable are reported; for the campaign's six such pairs D1403 rules that they count.
 - Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
   the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
   brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
@@ -18019,6 +18039,9 @@ Card G, a dead tab's message, asked on its own after the six:
   Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
   path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
   be wrong; its delivery verdict does not read them.
+- Result, 2026-12-27: run 52114577386 on `0abd40831` passed, 8,400 of 8,400 deliveries, median 277.5 ms, 95th percentile
+  596 ms, 9 of 20 pairs relayed (told by the session that ran it; the verdict read in the run's log). One run is no
+  comparison of browsers. Not tested: Firefox with loss, with a stopped API process, or in one room with Chromium.
 - Code and tests: none.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
@@ -18026,7 +18049,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1401
 
 - Date: 2026-12-27
-- Status: In force. The maintainer's answer.
+- Status: In force; amended by D1439 (a page whose room state names a layout it has not received goes on over the layout it
+  holds). The maintainer's answer.
 - Question: "Should I have this bug repaired before the remaining runs?"
 - Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
   change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
@@ -18052,13 +18076,13 @@ Card G, a dead tab's message, asked on its own after the six:
   from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
   replaced layout for 7.5 s (D645).
 - Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
-  the page has the new one; a page whose room state names a layout it has not received passes nothing on
-  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  the page has the new one (every replaced one since D1439); a page whose room state names a layout it has not received
+  passed nothing on until it had it, which D1439 has ended; a page accepts what it reads when its room state names that layout or none; a read that states no
   accepted layout removes the held one. The limit of D1228 stays.
 - Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
   this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
   dialled only then.
-- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+- Not repaired here, stated as a limit (D1450) and repaired since by D1439: the room state can name a layout before the page has it. The page then waited for the push of
   that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
   server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
   pushes 0.25 s late, none in 367.

@@ -94,6 +94,7 @@ function toCountingControlService(
 ): SnapshotPersistenceFixtureInput['controlService'] {
     return {
         applyCompletedRunRetention: (maxRuns) => service.applyCompletedRunRetention(maxRuns),
+        removeUnendedRuns: () => service.removeUnendedRuns(),
         restoreSnapshot: (snapshot) => service.restoreSnapshot(snapshot),
         snapshotLifecycleRevision: () => service.snapshotLifecycleRevision(),
         snapshotRevision: () => service.snapshotRevision(),
@@ -258,6 +259,7 @@ test('a run that the automatic retention removes leaves the snapshot at once', a
                     removes = timers.nowMs() > 10_000;
                     return [];
                 },
+                removeUnendedRuns: () => [],
                 restoreSnapshot: () => undefined,
                 snapshotLifecycleRevision: lifecycle,
                 snapshotRevision: () => ({ content: lifecycle(), lifecycle: lifecycle() }),
@@ -575,6 +577,7 @@ test('a barrier arrival during a slow snapshot flush is resolved on its socket b
             flushIntervalMs: 2_000,
             controlService: {
                 applyCompletedRunRetention: () => [],
+                removeUnendedRuns: () => [],
                 restoreSnapshot: () => undefined,
                 snapshotLifecycleRevision: () => '',
                 snapshotRevision: () => ({ content: 'slow', lifecycle: '' }),

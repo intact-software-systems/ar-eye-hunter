@@ -59,7 +59,9 @@ async function captureDistinctFinish(page: Page, name: string, frames: Map<strin
 }
 
 async function openTroutPaint(page: Page) {
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Smooth', 'Paint', 'Magic paint']) {
+    for (
+        const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Smooth', 'Paint', 'Magic paint']
+    ) {
         await button(page, name).click();
     }
 }

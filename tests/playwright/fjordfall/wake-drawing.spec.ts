@@ -9,16 +9,17 @@ import {
 
 test('wake my boot from paper, cancel, then keep just one moving copy offline', async ({ page }) => {
     await page.goto('/#studio');
-    const wake = button(page, 'Wake up');
+    const wake = button(page, 'Pose');
     await expect(wake).toBeHidden();
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await picture(page, 'boot-paper');
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
+    await button(page, 'More tools').click();
     await expect(wake).toBeInViewport({ ratio: .99, timeout: 3000 });
     await wake.click();
-    const dialog = page.getByRole('dialog', { name: 'Wake up' });
+    const dialog = page.getByRole('dialog', { name: 'Pose and motion' });
     await expect(dialog.getByLabel('Bob preview')).toBeVisible();
     await button(page, 'Pause preview').click();
     await picture(page, 'boot-pose');
@@ -87,7 +88,7 @@ for (const mark of ['dot', 'open line', 'filled oval']) {
         }
         await button(page, 'Close').click();
         await picture(page, 'paper');
-        const wake = button(page, 'Wake up');
+        const wake = button(page, 'Pose');
         await expect(wake).toBeInViewport({ ratio: .99 });
         await wake.click();
         const preview = page.getByLabel('Bob preview');
@@ -114,7 +115,8 @@ test('compare a dot with its block extrusion and keep the round depth for the wh
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await page.getByLabel('Drawing canvas').click();
-    await button(page, 'Wake up').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     const round = button(page, 'Round body');
     await expect(round).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
     await picture(page, 'one-block-dot');
@@ -136,7 +138,7 @@ test('compare a dot with its block extrusion and keep the round depth for the wh
     expect(copy.parts?.[0].pivot).toBe(source.grid.findIndex(Boolean));
 });
 
-test('the first curved body stays round through Make 3D and reload until I choose block depth in Wake up', async ({ page }) => {
+test('the first curved body stays round through Make 3D and reload until I choose block depth in Pose', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
@@ -156,16 +158,18 @@ test('the first curved body stays round through Make 3D and reload until I choos
     const paper = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
     const round = button(page, 'Round body');
-    await button(page, 'Wake up').click();
+    await button(page, 'Pose').click();
     await expect(round).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Back to drawing').click();
     await button(page, 'Make 3D').click();
     await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
     await page.reload();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await expect(page.getByLabel('Shape preset')).toHaveValue('Round');
     await button(page, 'Draw').click();
-    await button(page, 'Wake up').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await expect(round).toHaveAttribute('aria-pressed', 'true');
     await round.click();
     await button(page, 'Keep movement').click();
@@ -181,7 +185,8 @@ test('invite a reply from either side of the drawing by touch or keyboard', asyn
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    await button(page, 'Wake up').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     const preview = page.getByLabel('Bob preview');
     const left = button(page, 'Turn left');
     const right = button(page, 'Turn right');
@@ -234,12 +239,13 @@ test('paper accepts a turn before the first 3D frame and can be cancelled', asyn
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    const wake = button(page, 'Wake up');
+    await button(page, 'More tools').click();
+    const wake = button(page, 'Pose');
     const initial = await wake.evaluate((button: HTMLButtonElement) =>
         new Promise((resolve) => {
             button.addEventListener('click', () => {
                 requestAnimationFrame(() => {
-                    const dialog = document.querySelector('dialog[open][aria-label="Wake up"]');
+                    const dialog = document.querySelector('dialog[open][aria-label="Pose and motion"]');
                     const turn = dialog?.querySelector<HTMLButtonElement>('button[aria-label="Turn right"]');
                     turn?.click();
                     resolve({

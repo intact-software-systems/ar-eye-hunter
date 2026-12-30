@@ -20,6 +20,8 @@ interface DeployWorkflowStep {
 interface CloudflareWebTarget {
     readonly app: string;
     readonly worker: string;
+    readonly prebuilt?: boolean;
+    readonly release_variable?: string;
     readonly api_variable?: string;
     readonly api_base_url?: string;
 }
@@ -28,6 +30,7 @@ interface CloudflareWebTarget {
 interface CloudflareConfig {
     readonly worker: {
         readonly name: string;
+        readonly entrypoint?: string;
         readonly assets?: { readonly notFoundHandling: string; };
     };
 }
@@ -114,6 +117,18 @@ describe('Deploy workflow release gate', () => {
         });
     });
 
+    it('packages each Worker with server code and gates new game releases independently', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        for (const target of web.strategy?.matrix.include ?? []) {
+            const config = await readCloudflareConfig(target.app);
+            expect(!!target.prebuilt).toBe(!!config?.worker.entrypoint);
+            if (target.prebuilt && target.app !== 'rallar-table') {
+                expect(target.release_variable).toBe(target.app.toUpperCase().replaceAll('-', '_') + '_DEPLOY');
+                expect(target.api_base_url).toBe('https://api.rallar.intactss.com');
+            }
+        }
+    });
+
     it('deploys every app that carries a Cloudflare configuration to its configured Worker', async () => {
         const workflow = await readDeployWorkflow();
         const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
@@ -162,7 +177,7 @@ describe('Deploy workflow release gate', () => {
         for (const target of job.strategy?.matrix.include ?? []) {
             const script = (build?.run ?? '').replace(
                 /\$\{\{ matrix\.([a-z_]+) \}\}/gu,
-                (_match, key: keyof CloudflareWebTarget) => target[key] ?? ''
+                (_match, key: keyof CloudflareWebTarget) => String(target[key] ?? '')
             );
             const { stdout } = await runOwnedTestProcess(context, {
                 executable: 'bash',
@@ -179,7 +194,7 @@ describe('Deploy workflow release gate', () => {
         const names = steps.map((step) => step.name);
         const keep = steps[names.indexOf('Keep the files of older builds')];
 
-        expect(names.slice(-4)).toEqual(['Build for production', 'Keep the files of older builds', 'Package Table assets and referee', 'Deploy']);
+        expect(names.slice(-4)).toEqual(['Build for production', 'Keep the files of older builds', 'Package game Worker', 'Deploy']);
         expect(keep['continue-on-error']).toBe(true);
         // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
@@ -226,8 +241,8 @@ describe('Deploy workflow release gate', () => {
             CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
             CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}'
         });
-        expect(credentialedSteps[0].run).toContain('matrix.app == \'rallar-table\' && \'--prebuilt\' || \'./dist\'');
-        expect(steps.find((step) => step.name === 'Package Table assets and referee')?.run).toBe('node edge/build.ts');
+        expect(credentialedSteps[0].run).toContain('matrix.prebuilt && \'--prebuilt\' || \'./dist\'');
+        expect(steps.find((step) => step.name === 'Package game Worker')?.run).toBe('node ../../scripts/game-worker/build.ts');
     });
 
     it('defaults manual release-gate skipping off while keeping push-to-main deploys gated', async () => {

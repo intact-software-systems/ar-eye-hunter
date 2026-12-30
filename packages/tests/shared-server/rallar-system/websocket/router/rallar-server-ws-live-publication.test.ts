@@ -16,6 +16,7 @@ import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { toTestALIdOfSender } from '../../../../shared/to-test-al-id-of-sender.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshot } from '../../group-state/snapshot/group-state-snapshot-test-fixtures.ts';
@@ -784,7 +785,7 @@ describe('Rallar server WS live cluster publication', () => {
                 return send(frame);
             };
             const base = createServerUnicast('in-scope', 'hello');
-            const message = { ...base, id: { ...base.id, senderId: 'sender' } };
+            const message = { ...base, id: toTestALIdOfSender(base.id, 'sender') };
 
             await fixture.router.route(message, { kind: 'ws-client', peerId: 'sender', authenticatedScope: SCOPE });
 
@@ -815,7 +816,7 @@ describe('Rallar server WS live cluster publication', () => {
                 return send(frame);
             };
             const base = createServerUnicast('in-scope', 'hello');
-            const message = { ...base, id: { ...base.id, senderId: 'sender' } };
+            const message = { ...base, id: toTestALIdOfSender(base.id, 'sender') };
 
             await fixture.router.route(message, { kind: 'ws-client', peerId: 'sender', authenticatedScope: SCOPE });
 

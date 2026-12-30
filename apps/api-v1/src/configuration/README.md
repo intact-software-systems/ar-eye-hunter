@@ -87,11 +87,12 @@ peer ID. Route both transports to the named node when using this setting.
 ## Replaced-layout overlap
 
 `publicApi.rtcReplacedLayoutOverlapMs` (default 15 000, range 0 to 15 000) is how long an RTC browser
-keeps admitting copies over the layout a promotion replaced. It forwards over that layout only for the
+at least keeps admitting copies over the layout a promotion replaced. It forwards over that layout for the
 first half of the bound, rounded down to a whole millisecond (so `1` forwards never), and two browsers
-that applied the promotion up to that half apart refuse no copy of each other's. It is one value per
+that applied the promotion up to that half apart refuse no copy of each other's. Both last longer while a
+page of the room says that no newer layout works there yet (D1439). It is one value per
 server, not per group, and it has no environment override: set it in a profile source. The ceiling is
-the browser's 15 s connection grace, because the overlap ends when the old connection closes. `0` keeps
+the browser's 15 s connection grace, because the overlap ends when the old connection closes; a page that needs the old layout prolongs both. `0` keeps
 routing on the accepted layout alone.
 
 ## Environment allowlist
@@ -144,6 +145,10 @@ maps server secrets. The notes below explain selected settings. See the
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
+- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
+  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
+  unchanged. Explicit room, event and binding tables still replace their defaults.
+  Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
 - Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
   the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
@@ -152,8 +157,10 @@ maps server secrets. The notes below explain selected settings. See the
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
-  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
   Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  Both policy tables support an optional `workspaceId` per application. When set,
+  the API accepts creation requests only in that workspace. Event matching
+  requires a workspace allowed by both policies.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
@@ -272,7 +279,8 @@ peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observe
 Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
 address is uncertain.
 
-The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
+also match the previous hour's key, so a host stays visible until its next renewal.
 A shared network address only helps find a gathering. Joining still requires admission.
 
 ## Configuration ownership

@@ -18,6 +18,7 @@ source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-headless-worker-env.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
+source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
 apply_rallar_controller_role
 
 # The api role is the default, and installing it removes the control server's unit. An API host that still has that unit
@@ -102,6 +103,7 @@ fi
 case "${RALLAR_CONTROLLER_ROLE}" in
 api)
 	install_rallar_api_postgres_server
+	prepare_rallar_database_backup
 
 	rallar_api_service_load_state="$(systemctl show -p LoadState --value rallar-api-v1.service)"
 
@@ -149,6 +151,7 @@ api)
 	)"
 
 	RALLAR_API_WS_COMPRESSION_ASSIGNMENT="$(read_rallar_ws_compression_assignment /etc/rallar/api-v1.env)"
+	RALLAR_HOSTED_GAMES="$(read_rallar_hosted_games /etc/rallar/api-v1.env)"
 
 	CO_LOCATED_AUTH_IP_RATE_LIMIT=200
 	RALLAR_API_TIMING_LOGS=0
@@ -162,6 +165,7 @@ api)
 
 	cat >/etc/rallar/api-v1.env <<EOF
 RALLAR_API_CONFIGURATION_PROFILE=prod
+RALLAR_HOSTED_GAMES=${RALLAR_HOSTED_GAMES}
 RALLAR_ICE_MODE=local
 DATABASE_URL=${RALLAR_API_DATABASE_URL}
 CORS_ORIGINS=${RALLAR_API_CORS_ORIGINS}
@@ -198,6 +202,7 @@ EOF
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		stop_controller_service_for_store_change "${api_replica_service}" "$(systemctl show -p LoadState --value "${api_replica_service}")"
 	done
+	apply_rallar_database_backup
 	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
 	if [[ "${RALLAR_API_EXISTING_STORE}" == "1" ]]; then
 		migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "${RALLAR_API_DATABASE_URL}"
@@ -252,8 +257,6 @@ RALLAR_BLACK_BOX_ADMIN_TOKEN=${RALLAR_CONTROL_ADMIN_TOKEN}
 RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET=${RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET}
 RALLAR_BLACK_BOX_REQUIRE_TLS=1
 RALLAR_BLACK_BOX_ALLOWED_ORIGINS=${RALLAR_BLACK_BOX_ALLOWED_ORIGINS}
-RALLAR_BLACK_BOX_HTTP_ALLOWED_HOSTS=${RALLAR_API_HOST}
-RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS=${RALLAR_API_HOST},${RALLAR_CONTROL_HOST}
 RALLAR_BLACK_BOX_STORAGE_DIR=${RALLAR_CONTROL_STORAGE_DIR}
 RALLAR_BLACK_BOX_RETENTION_MAX_RUNS=${RALLAR_RETENTION_MAX_RUNS}
 RALLAR_BLACK_BOX_RUNTIME_RETAIN_COMMANDS=1000
@@ -289,6 +292,7 @@ EOF
 	;;
 games)
 	install_rallar_api_postgres_server
+	prepare_rallar_database_backup
 
 	relic_store_existing=0
 	ar_eye_store_existing=0
@@ -322,6 +326,7 @@ games)
 	ar_eye_load_state="$(systemctl show -p LoadState --value "${RALLAR_AR_EYE_SERVICE}")"
 	stop_controller_service_for_store_change "${RALLAR_RELIC_SERVICE}" "${relic_load_state}"
 	stop_controller_service_for_store_change "${RALLAR_AR_EYE_SERVICE}" "${ar_eye_load_state}"
+	apply_rallar_database_backup
 
 	install_rallar_role_units "${RALLAR_RELIC_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_RELIC_DATABASE_ROLE}" "${RALLAR_RELIC_DATABASE_NAME}" "${RALLAR_RELIC_STORE_FAILURE_FILE}"

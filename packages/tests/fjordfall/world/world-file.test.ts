@@ -27,7 +27,7 @@ it('checks rotated bounds, overlap and the spawn pad', () => {
     expect(validateWorld({ ...document, objects: [tower, other] })).toContain('Place entirely on the banks or bridge.');
     expect(validateWorld({ ...document, objects: [tower, { ...other, turns: 1 }] })).toEqual([]);
     expect(validateWorld({ ...document, objects: [tower, { ...other, z: 0 }] })).toContain('Objects cannot overlap.');
-    expect(validateWorld({ ...document, objects: [{ ...other, z: 10 }] })).toContain('Keep the spawn pad clear.');
+    expect(validateWorld({ ...document, objects: [{ ...other, z: 10 }] })).toContain('Players start here. Choose another spot.');
 });
 it('accepts one self-anchored group and rejects orphaned or cyclic anchors', async () => {
     const anchor = { ...tower, group: tower.id };

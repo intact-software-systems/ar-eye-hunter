@@ -83,6 +83,19 @@ request's own regression is fixed, not re-run.
 - `DONE` permits no post-merge governance work. Do not archive a plan, write a receipt, refresh
   evidence, or create a closure commit. Do not return after merge to delete the plan file.
 
+## Sharing the runners and `main`
+
+Several sessions work in this repository at once and share its runners.
+
+- At most six broad gates run at a time. If six ready pull requests have a gate queued or running,
+  stay in draft until one ends.
+- Before a merge, test-merge the head with each ready pull request whose gate is running. If one
+  would get a conflict, wait, or agree on the order with its session.
+- Merge one pull request at a time, or a group of at most three green ones that were tested
+  together. Check `main` before the next merge.
+- Re-run the failed jobs of a red gate at most once, and only after the cause is written in the pull
+  request's description.
+
 ## Follow-up issue handoff
 
 Search for or create an issue only after evidence identifies material independent work or a human

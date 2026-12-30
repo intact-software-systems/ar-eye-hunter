@@ -280,7 +280,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. `joinMode` is one of `open`,
+`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -438,7 +439,7 @@ of the replaced-layout overlap, and only then writes its departure, so `rooms.le
 after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
 later snapshot may be the first to show it. A refused or failed drain leaves at once, and so does an answer without the
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
-layout, in which the session relays nothing. A mark or promotion not seen within 5 s of the drain's answer
+layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
@@ -1478,6 +1479,8 @@ own.
 `sendRtc`, `sendWs`, `onRtc` and `onWs`. A `RallarMessageHandle` exposes
 `msgId`, `typeId`, `traceId`, `corrId`, `replyToMsgId`, `lifecycle()`,
 `onEvent(listener)`, `wait(options?)`, `awaitReply(options)` and `cancel()`.
+A `msgId` is a random part and the sender it belongs to, `<uuid>.<senderId>`; compare it whole
+([D1475](decisions/alm/d1475.md#d1475)).
 
 Selectors can be a `typeId` string or `{ topicId, typeId }`.
 
@@ -1852,6 +1855,92 @@ admission or on receipt under backpressure: the drain budget bounds the work
 per opportunity, it does not promise delivered history. When the connect
 closes or the session ends, each staged value ends `failed` with
 `failure: { kind: 'skipped', reason: 'disposed' }`.
+
+**Choosing `ttlMs` for `live` values, and hearing that nobody keeps them.**
+Set `ttlMs`, on each send, to the greatest age at which a value is still worth
+showing. A receiver refuses an older one, so a lifetime shorter than the way to
+a player leaves that player with nothing: with 350 ms between players, 250 ms
+delivered no value over `ws` and the default of 1,000 ms delivered all. Leave the
+default unless an older value is worse than none.
+
+A live value asks for no receipt, so its handle reads `transport-accepted` also
+when a far player refused every copy. An app that sets a short lifetime declares
+`onNoneKept`, which ALM 1.0 supports, to hear of that:
+
+```ts
+interface Pose {
+    readonly x: number;
+    readonly y: number;
+}
+
+const FIRST_TTL_MS = 250;
+/** Nothing older is worth showing in this app. */
+const MOST_TTL_MS = 1_000;
+const MARGIN_MS = 50;
+
+let ttlMs = FIRST_TTL_MS;
+let ttlBeforeChangeMs = FIRST_TTL_MS;
+let changedAtMs = 0;
+
+const poses = rallar.messages.room<Pose>({
+    topicId: 'room.live',
+    typeId: 'pose',
+    purpose: 'live',
+    access: 'members',
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    onNoneKept: ({ lateByMs }) => {
+        // Reports that follow a change within a second still speak of the lifetime before it: they must not add up.
+        if (Date.now() - changedAtMs > 1_000) {
+            ttlBeforeChangeMs = ttlMs;
+        }
+        const neededMs = Math.min(ttlBeforeChangeMs + lateByMs + MARGIN_MS, MOST_TTL_MS);
+        if (neededMs > ttlMs) {
+            ttlMs = neededMs;
+            changedAtMs = Date.now();
+        }
+    }
+});
+
+poses.onWs((pose, message) => showPlayer(message.senderId, pose));
+poses.onRtc((pose, message) => showPlayer(message.senderId, pose));
+setInterval(() => void poses.send(readOwnPose(), { resourceId: 'avatar', ttlMs }), 100);
+```
+
+The page of a player that kept nothing of the channel for 3 s, and refused at
+least three values as expired, tells the sender. `peerId` is that player and
+`lateByMs` is how far past its deadline the newest refused value came. While the
+loss lasts the player tells again after 30 to 60 s. A kept value ends the loss, so
+a player that keeps one now and then can tell again after 3 s.
+
+- **Over `rtc`, and on the RTC leg of `rtc-with-ws-fallback`, silence says
+  nothing.** A player behind a relay that drops the expired copy sees nothing and
+  reports nothing: 60 of 100 lost pairs at 350 ms with a lifetime of 250 ms. A
+  longer lifetime may not help there either.
+- **There is no word of a recovery,** on any carrier, and a report can be lost or
+  dropped by a limit. So do not mark a player as too far and wait for the mark to
+  clear.
+- **Keep a limit of your own.** One far player, or one that states a false
+  figure about its own copies, makes older values visible to everybody. The
+  example never shortens the lifetime again.
+- **If `lateByMs` is large or grows, send less.** The values then wait in a
+  queue, and a longer lifetime only shows older ones. Reports that need more than
+  a second to come back can also lengthen the example's lifetime further than
+  needed, up to its limit.
+- **A player reports once a second at most,** one channel at a time, with up to
+  256 senders. A second channel is told about a second later. A sender is told of
+  ten players at once and of ten a second after that; the others report again
+  after 30 to 60 s.
+- The report goes over `ws`, only between two sessions of the values' room that
+  the topic lets read them, and only to a sender connected to the same API
+  process. Values sent without a room are not reported.
+- The latest callback declared for a topic and type stands, for every room, and
+  is not told which room a loss is about. A declaration without one changes
+  nothing, and what the callback throws is logged. `onNoneKept` on another purpose
+  is refused as `$.onNoneKept` `unsupported`, and one that is no function as
+  `invalid-none-kept-handler`. Rallar Game's live channel (`livePublication`)
+  cannot declare it today.
+
+The other holes are on the [limits page](./rallar-alm-limits.md#carriers).
 
 The session holds at most 64 streams, 1 000 staged values and 4 MiB of staged
 envelopes across its live channels (`AL_PUBLICATION_STAGE_LIMITS`), counted
@@ -2957,12 +3046,16 @@ connection names the server's peer id. That send has taken a position, but it
 leaves no gap anyone waits for.
 
 **Both ends declare the channel.** A page that did not declare it gets the
-wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in
-arrival order. A page that did drops a message of that topic and type that
+wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in no
+promised order. A page that did drops a message of that topic and type that
 carries no stamp. Declare an edge-ordered channel only when every page that
 sends or receives on it has the declaration.
 
-**Edge order, hop order or neither.** Hop order is `orderingKey` (see
+**Edge order, hop order or neither.** An unordered message has no promised
+place: messages that wait while a handler runs, or that are sent at the same
+moment, can reach the app in another order than they arrived or were sent
+([limits page](./rallar-alm-limits.md), D1253). An app that needs an order asks
+for one with `order: 'edge'` or `orderingKey`. Hop order is `orderingKey` (see
 Ordering, Repair And Resynchronization below). The sender numbers the track
 and keeps its head in IndexedDB, the authority that fixes a copy's audience
 (the RTC origin, the WS server) records what it sent each recipient, and each
@@ -2972,7 +3065,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
+| Order the app sees      | none promised           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
@@ -3568,7 +3661,7 @@ A receiver judges a room send against the room snapshot it holds:
   holds both, until the message expires, and the sender retries. A message that
   states no expiry does not wait, and neither does a copy past the bounds: 64
   copies and 1 MiB from one neighbour, 128 and 2 MiB in one room, 256 and 4 MiB
-  in a page. The WS server retains the send as a
+  in a page, shared fairly between neighbours. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
   re-authorizes it every 50 ms
@@ -4852,7 +4945,9 @@ The server application exposes:
   its own `/api/config` states it there.
 - `ws.removeTopic(selector)`
 - `ws.on(selector, handler)`
-- `ws.proxy(rule)`
+- `ws.proxy(rule)`; a message a rule or a publish sends on under another sender is built as a new message, since the id
+  it came with, kept beside another sender, is refused as `malformed`; an id the application states itself must not be
+  a UUID, a dot and something other than its sender ([D1475](decisions/alm/d1475.md#d1475))
 - `ws.publish({ message, scope?, fanout?, producerId? })`; on a granted or server topic a room publish whose `producerId` the topic does not list returns `status: 'refused'` with `refusal: 'topic-not-granted'` when the router has a `readServerPublishAudience` (API-v1 wires it; a `none` fanout sends nothing anyway), one that names no room `refusal: 'unsupported'`, and a refused publish writes nothing; `scope` is only for a unicast that names no group, and a message that names a group takes its scope from `targets.groupRef`; a message whose `ordering` states `orderingKey` (and `epoch`) without `seq` is sequenced by the server at `outbox` admission and refused at `live-only` and `none` (see "Ordering, Repair And Resynchronization"); an `outbox` publish result's message is the admitted one and carries the minted `seq`, while a `live-only` or `none` publish returns the caller's message
 - `ws.status()`
 - `appData.define/open/lookup/close(...)`

@@ -1,7 +1,11 @@
 import {
+    createNesting,
     findMatchingBrace,
+    isTopLevel,
     lineFromOffset,
     lineOffsets,
+    maskSource,
+    nestingAfter,
     skipWhitespaceAndComments,
     splitTopLevelItems
 } from './source-text.mjs';
@@ -38,193 +42,53 @@ function extractFunctionBody(raw, closeParenthesisIndex) {
 
     if (raw[cursor] === ':') {
         const returnTypeStart = cursor + 1;
-        cursor = returnTypeStart;
-
-        let parenthesisDepth = 0;
-        let braceDepth = 0;
-        let bracketDepth = 0;
-        let angleDepth = 0;
-        let inSingleQuote = false;
-        let inDoubleQuote = false;
-        let inTemplateQuote = false;
-        let inLineComment = false;
-        let inBlockComment = false;
-
-        for (; cursor < raw.length; cursor += 1) {
-            const character = raw[cursor];
-            const nextCharacter = raw[cursor + 1];
-
-            if (inLineComment) {
-                if (character === '\n') {
-                    inLineComment = false;
-                }
-                continue;
-            }
-
-            if (inBlockComment) {
-                if (character === '*' && nextCharacter === '/') {
-                    inBlockComment = false;
-                    cursor += 1;
-                }
-                continue;
-            }
-
-            if (inSingleQuote) {
-                if (character === '\\') {
-                    cursor += 1;
-                }
-                else if (character === '\'') {
-                    inSingleQuote = false;
-                }
-                continue;
-            }
-
-            if (inDoubleQuote) {
-                if (character === '\\') {
-                    cursor += 1;
-                }
-                else if (character === '"') {
-                    inDoubleQuote = false;
-                }
-                continue;
-            }
-
-            if (inTemplateQuote) {
-                if (character === '\\') {
-                    cursor += 1;
-                }
-                else if (character === '`') {
-                    inTemplateQuote = false;
-                }
-                continue;
-            }
-
-            if (character === '/' && nextCharacter === '/') {
-                inLineComment = true;
-                cursor += 1;
-                continue;
-            }
-
-            if (character === '/' && nextCharacter === '*') {
-                inBlockComment = true;
-                cursor += 1;
-                continue;
-            }
-
-            if (character === '\'') {
-                inSingleQuote = true;
-                continue;
-            }
-
-            if (character === '"') {
-                inDoubleQuote = true;
-                continue;
-            }
-
-            if (character === '`') {
-                inTemplateQuote = true;
-                continue;
-            }
-
-            if (character === '(') {
-                parenthesisDepth += 1;
-                continue;
-            }
-
-            if (character === ')') {
-                parenthesisDepth -= 1;
-                continue;
-            }
-
-            if (character === '{') {
-                if (parenthesisDepth === 0 && angleDepth === 0 && bracketDepth === 0) {
-                    const typeBraceEnd = findMatchingBrace(raw, cursor);
-                    const afterTypeBrace = typeBraceEnd === -1 ? -1 : skipWhitespaceAndComments(raw, typeBraceEnd + 1);
-                    if (afterTypeBrace !== -1 && ['{', '|', '&'].includes(raw[afterTypeBrace])) {
-                        cursor = typeBraceEnd;
-                        continue;
-                    }
-
-                    break;
-                }
-                braceDepth += 1;
-                continue;
-            }
-
-            if (character === '}') {
-                braceDepth -= 1;
-                continue;
-            }
-
-            if (character === '[') {
-                bracketDepth += 1;
-                continue;
-            }
-
-            if (character === ']') {
-                bracketDepth -= 1;
-                continue;
-            }
-
-            if (character === '<') {
-                angleDepth += 1;
-                continue;
-            }
-
-            if (character === '>') {
-                angleDepth -= 1;
-                continue;
-            }
-
-            if (
-                parenthesisDepth === 0 &&
-                braceDepth === 0 &&
-                bracketDepth === 0 &&
-                angleDepth === 0 &&
-                character === ';'
-            ) {
-                return {
-                    returnType: raw.slice(returnTypeStart, cursor).trim(),
-                    bodyStart: -1,
-                    bodyEnd: -1
-                };
-            }
-
-            if (
-                parenthesisDepth === 0 &&
-                braceDepth === 0 &&
-                bracketDepth === 0 &&
-                angleDepth === 0 &&
-                character === '=' &&
-                nextCharacter === '>'
-            ) {
-                break;
-            }
-        }
-
-        returnType = raw.slice(returnTypeStart, cursor).trim();
-        cursor = skipWhitespaceAndComments(raw, cursor);
+        const returnTypeEnd = findReturnTypeEnd(raw, returnTypeStart);
+        returnType = raw.slice(returnTypeStart, returnTypeEnd).trim();
+        cursor = skipWhitespaceAndComments(raw, returnTypeEnd);
     }
 
     if (raw.slice(cursor, cursor + 2) === '=>') {
-        cursor += 2;
-        cursor = skipWhitespaceAndComments(raw, cursor);
+        cursor = skipWhitespaceAndComments(raw, cursor + 2);
     }
 
     if (raw[cursor] !== '{') {
-        return {
-            returnType,
-            bodyStart: -1,
-            bodyEnd: -1
-        };
+        return { returnType, bodyStart: -1, bodyEnd: -1 };
     }
+    return { returnType, bodyStart: cursor, bodyEnd: findMatchingBrace(raw, cursor) };
+}
 
-    const bodyStart = cursor;
-    return {
-        returnType,
-        bodyStart,
-        bodyEnd: findMatchingBrace(raw, bodyStart)
-    };
+/** A return type ends at the body, at the arrow, or at the `;` of a signature without a body. */
+function findReturnTypeEnd(raw, returnTypeStart) {
+    const masked = maskSource(raw);
+    // A signature written inside a string, as in a test fixture, is blank in the mask.
+    const code = masked[returnTypeStart - 1] === ':' ? masked : raw;
+    let nesting = createNesting();
+    for (let cursor = returnTypeStart; cursor < code.length; cursor += 1) {
+        const character = code[cursor];
+        if (character === '{' && isTopLevel({ ...nesting, brace: 0 })) {
+            const objectTypeEnd = findObjectTypeEnd(raw, cursor);
+            if (objectTypeEnd === -1) {
+                return cursor;
+            }
+            cursor = objectTypeEnd;
+            continue;
+        }
+        if (isTopLevel(nesting) && (character === ';' || code.startsWith('=>', cursor))) {
+            return cursor;
+        }
+        nesting = nestingAfter(nesting, character);
+    }
+    return code.length;
+}
+
+/** The brace opens an object type, not the body, when the body or the rest of the type follows its end. */
+function findObjectTypeEnd(raw, openBraceIndex) {
+    const closeBraceIndex = findMatchingBrace(raw, openBraceIndex);
+    if (closeBraceIndex === -1) {
+        return -1;
+    }
+    const following = raw[skipWhitespaceAndComments(raw, closeBraceIndex + 1)];
+    return ['{', '|', '&'].includes(following) ? closeBraceIndex : -1;
 }
 
 export function extractFunctionSignatures(raw) {

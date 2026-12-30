@@ -25,11 +25,15 @@ const tips = [
     ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
     [
         'Create 3D',
-        'Choose Shape → Polish 3D to round a drawing. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
+        'For a new drawing, choose Shape → Change shape → Round to soften the edges. Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'
     ],
     [
         'Build',
-        'Choose Bring into my world. Drag to a spot, then choose Place here. Use Move here to change its home. Wait for Saved. In shared worlds use Place.'
+        'Select Choose spot. Drag your creation, then select Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
+    ],
+    [
+        'Draw in 3D',
+        'In solo Shape → Draw in 3D, drag from the model. Pencil draws a thin line. Brush adds a thick one. Turn to see another side. Apply keeps all strokes. For precise bends, use Shape → Edit details → Draw on a grid.'
     ],
     [
         'Context menu',
@@ -37,11 +41,14 @@ const tips = [
     ],
     [
         'Abilities',
-        'In Create, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
+        'In Create 3D, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
-    ['Play', 'Tap Play to explore. Use WASD to walk or drag the stick. Drag to look around.'],
+    [
+        'Play',
+        'Explore world leaves your draft in the editor. To move a new creation, choose Make 3D → Play in world. Walk with WASD or the stick. Drag to look around.'
+    ],
     ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
-    ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
+    ['Friends', 'Choose Play in world → Make a friend. Use the paw in Play for tricks and Decorate house.'],
     ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']
 ];
 
@@ -269,7 +276,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Bring into my world
+                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Choose spot · Place here
                         </p>
                         <button
                             disabled={locked}

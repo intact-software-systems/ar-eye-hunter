@@ -321,7 +321,7 @@ describe('publication workload overtaken deliveries', () => {
                     admissionLoggers: withoutC
                 });
             expect(replacedAt(-1_000)).toEqual({ a: 'a' });
-            expect(replacedAt(-7_501)).toEqual({ a: 'a', b: 'a' });
+            expect(replacedAt(-50_000)).toEqual({ a: 'a' });
         });
 
         it('explains the subscriber where that agent has an edge to others alone', () => {
@@ -394,10 +394,10 @@ describe('publication workload overtaken deliveries', () => {
             })).toEqual({ b: 'b' });
         });
 
-        it('takes a holder to forward over the layout it replaced for 7.5 s, and no longer', () => {
-            const replacedAt = (afterSendMs: number) => overtaken({ layoutsOf: { e: [{ afterSendMs: -60_000, edges: MOVED }, { afterSendMs, edges: TREE }] } });
-            expect(replacedAt(-7_459)).toEqual({ b: 'b' });
-            expect(replacedAt(-7_460)).toEqual({ b: 'b', c: 'b' });
+        it.each([7_459, 7_460, 50_000])('takes a holder to forward still over a layout it replaced %i ms before', (beforeSendMs) => {
+            expect(overtaken({
+                layoutsOf: { e: [{ afterSendMs: -60_000, edges: MOVED }, { afterSendMs: -beforeSendMs, edges: TREE }] }
+            })).toEqual({ b: 'b' });
         });
 
         it.each([
@@ -418,7 +418,7 @@ describe('publication workload overtaken deliveries', () => {
             })).toEqual({ b: 'b', c: 'b' });
         });
 
-        it('takes a holder to forward over no layout older than the one it replaced', () => {
+        it('takes a holder to forward still over a layout older than the one it replaced', () => {
             const withEdge = toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-e', 'a-c');
             const toHolderLayouts = (replacedEdges: PublicationWorkloadLayoutEdges) => ({
                 a: [
@@ -427,7 +427,7 @@ describe('publication workload overtaken deliveries', () => {
                     { afterSendMs: -1_000, edges: TREE }
                 ]
             });
-            expect(overtaken({ layoutsOf: toHolderLayouts(TREE) })).toEqual({ b: 'b', c: 'b' });
+            expect(overtaken({ layoutsOf: toHolderLayouts(TREE) })).toEqual({ b: 'b' });
             expect(overtaken({ layoutsOf: toHolderLayouts(withEdge) })).toEqual({ b: 'b' });
         });
 
@@ -567,12 +567,12 @@ describe('publication workload overtaken deliveries', () => {
                 expect(dropped({ ...beside, arrivedAfterMs: { a: 20 }, missing: ['b', 'c', 'd'] })).toEqual({ b: 'b', c: 'b', d: 'd' });
             });
 
-            it('explains the one below where that page showed the frame once it no longer forwarded over its edge to it', () => {
+            it('explains only that page where the other page had its edge to the one below in a replaced layout alone', () => {
                 const layouts = [
                     { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-c') },
-                    { afterSendMs: -7_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d') }
+                    { afterSendMs: -30_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d') }
                 ];
-                expect(dropped({ ...beside, layouts, arrivedAfterMs: { a: 20, d: 652 } })).toEqual({ b: 'b', c: 'b' });
+                expect(dropped({ ...beside, layouts, arrivedAfterMs: { a: 20, d: 652 } })).toEqual({ b: 'b' });
             });
         });
 

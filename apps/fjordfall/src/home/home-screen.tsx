@@ -17,6 +17,7 @@ import {
 
 import { useHomePanelBack } from '../controls/actions/dialog-back.ts';
 import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
+import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { LibraryPanel } from '../library/collection/library-panel.tsx';
@@ -35,7 +36,8 @@ import { useHomeViews } from './home-view.tsx';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
 import lagoon from './lagoon.avif';
-import { Continue, RecentProjects } from './project-cards.tsx';
+import { Continue } from './project-cards.tsx';
+import { RecentProjects } from './recent-projects.tsx';
 import { WorldChooser } from './world-chooser.tsx';
 import './home-screen.css';
 
@@ -47,7 +49,7 @@ interface PanelSession {
 }
 
 interface HomeProps {
-    readonly resumeCue?: string;
+    readonly resumeCue?: ReturnToPlay.ResumeCue;
     readonly resume: () => void;
     readonly studio: Studio;
     readonly audio: SoundBank;
@@ -86,7 +88,7 @@ export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProp
             />
             <HomeMenu
                 resume={resume}
-                resumeCue={studio.savingWorld ? 'Saving…' : resumeCue}
+                resumeCue={resumeCue}
                 openPanel={openPanel}
                 studio={studio}
                 returning={returning}
@@ -96,9 +98,15 @@ export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProp
                 enter={enter}
                 explore={explore}
             />
-            {returning && <RecentProjects home={home} studio={studio} locked={locked} open={open} />}
+            {returning && (
+                <RecentProjects home={home} studio={studio} locked={locked} open={open} suspended={!!resumeCue} />
+            )}
             {view.notice && (
-                <button className="notice" role="alert" onClick={() => studio.message('')}>
+                <button
+                    className="notice"
+                    role="alert"
+                    onClick={() => studio.message('')}
+                >
                     {view.notice}
                     <X />
                 </button>
@@ -232,7 +240,7 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
 }
 
 interface HomeMenuProps {
-    readonly resumeCue?: string;
+    readonly resumeCue?: ReturnToPlay.ResumeCue;
     readonly resume: () => void;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;

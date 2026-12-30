@@ -16,7 +16,7 @@ import './context-actions.css';
 export interface CreationContext {
     readonly item: WorldObject;
     readonly worldId: string;
-    readonly parked: boolean;
+    readonly editLabel: string;
     readonly play?: 'nearby' | { readonly label: string; readonly start: () => void; };
     readonly powers?: () => void;
     readonly place?: (kind: 'move' | 'copy') => void;
@@ -116,7 +116,7 @@ interface CreationActionsProps extends CreationContext {
     readonly title: string;
     readonly close: (action: string) => void;
 }
-function CreationActions({ item, prompt, title, shape, play, powers, place, parked, close }: CreationActionsProps) {
+function CreationActions({ item, prompt, title, shape, play, powers, place, editLabel, close }: CreationActionsProps) {
     return (
         <>
             <strong>
@@ -130,7 +130,7 @@ function CreationActions({ item, prompt, title, shape, play, powers, place, park
                 ? <span>You’re nearby</span>
                 : play && <button className="primary" onClick={() => close('play')}>{play.label}</button>}
             {powers && <button onClick={() => close('powers')}>Powers</button>}
-            <button onClick={() => close('edit')}>{parked ? 'Back to placement' : 'Edit creation'}</button>
+            <button onClick={() => close('edit')}>{editLabel}</button>
             {place && <button onClick={() => close('move')}>Move</button>}
             <button onClick={() => close('guide')}>Guide to creation</button>
             {place && <button onClick={() => close('copy')}>Make another</button>}

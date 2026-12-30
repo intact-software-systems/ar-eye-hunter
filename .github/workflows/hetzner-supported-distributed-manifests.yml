@@ -19,6 +19,37 @@ concurrency:
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
   GIT_HTTP_LOW_SPEED_TIME: '60'
+  # What the API servers run or are rolled out with. A test checks it against the files they load.
+  API_SERVER_PATHS: |
+    apps/api-v1
+    apps/rallar-table/server/checkers-court.ts
+    apps/rallar-table/server/checkers-event-policy.ts
+    apps/rallar-table/src/checkers/checkers.ts
+    apps/rallar-table/src/checkers/is-position.ts
+    apps/rallar-table/src/checkers/movement.ts
+    apps/rallar-table/src/games.ts
+    apps/rallar-table/src/table-match.ts
+    apps/rallar-table/src/table-participants.ts
+    apps/rallar-cards/server
+    apps/rallar-cards/src/card-deck.ts
+    apps/rallar-cards/src/card-seats.ts
+    apps/rallar-cards/src/hearts/hearts-hand.ts
+    apps/rallar-cards/src/hearts/hearts-rules.ts
+    apps/rallar-cards/src/hearts/hearts-scores.ts
+    apps/rallar-cards/src/hearts/hearts-view.ts
+    apps/rallar-cards/public-description.ts
+    apps/rallar-party/server
+    apps/rallar-party/trivia.ts
+    apps/rallar-party/public-description.ts
+    scripts/public-apps/public-root.ts
+    package-lock.json
+    packages/shared
+    packages/shared-graph
+    packages/shared-server
+    scripts/hosted-rallar/controller
+    :(exclude)*.md
+    :(exclude)*.test.ts
+    :(exclude,glob)apps/*/test/**
 
 jobs:
   selection:
@@ -28,6 +59,10 @@ jobs:
       selected: ${{ steps.selection.outputs.selected }}
       reason_code: ${{ steps.selection.outputs.reason_code }}
       reason: ${{ steps.selection.outputs.reason }}
+      compare_outcome: ${{ steps.rollout.outcome }}
+      rollout_only: ${{ steps.rollout.outputs.run_rollout }}
+      rollout_reason: ${{ steps.rollout.outputs.reason }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Check out the exact commit
         uses: actions/checkout@v7
@@ -56,10 +91,23 @@ jobs:
           printf '### Distributed validation selection\n\n%s\n\nReason code: `%s`\n' \
             "$REASON" "$REASON_CODE" >> "$GITHUB_STEP_SUMMARY"
 
+      # A selected test rolls the API out at its own commit. Without one, the API still gets the code it runs. Compared with
+      # what it runs, not with the push before: that one's rollout may have failed or been left to this one.
+      - name: Compare the API with this commit
+        id: rollout
+        if: github.event_name == 'push' && steps.selection.outputs.selected == 'false' && vars.API_SERVER_AUTOMATIC_UPDATE != 'off'
+        uses: ./.github/actions/compare-running-build
+        with:
+          servers: the API servers
+          build-urls: https://api.rallar.intactss.com/api/time
+          server-paths: ${{ env.API_SERVER_PATHS }}
+          commit: ${{ github.sha }}
+          leave-to-newer-commit: true
+
   preflight:
     name: Validate shared preparation cohort
     needs: selection
-    if: needs.selection.outputs.selected == 'true'
+    if: needs.selection.outputs.selected == 'true' || needs.selection.outputs.rollout_only == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the exact commit
@@ -77,7 +125,9 @@ jobs:
   prepare:
     name: Prepare Hetzner controller
     needs: [selection, preflight]
-    if: needs.selection.outputs.selected == 'true' && needs.preflight.result == 'success'
+    # "Re-run failed jobs" keeps the decision of the first attempt, but the API can run a newer commit since then. So a
+    # rollout alone needs a decision of the same attempt.
+    if: (needs.selection.outputs.selected == 'true' || (needs.selection.outputs.rollout_only == 'true' && needs.selection.outputs.attempt == github.run_attempt)) && needs.preflight.result == 'success'
     uses: ./.github/workflows/hetzner-distributed-recipe-runner.yml
     with:
       ref: ${{ github.sha }}
@@ -144,17 +194,40 @@ jobs:
       - name: Check out the exact commit
         uses: actions/checkout@v7
 
+      - name: Confirm the API runs this commit
+        if: needs.selection.outputs.rollout_only == 'true' && needs.prepare.result == 'success'
+        uses: ./.github/actions/confirm-running-build
+        with:
+          build-urls: https://api.rallar.intactss.com/api/time
+          commit: ${{ github.sha }}
+
+      # The sentence stands on the run's page, because a green run can also be one in which nothing ran.
       - name: Conclude distributed validation
         env:
           SELECTED: ${{ needs.selection.outputs.selected }}
+          COMPARE_OUTCOME: ${{ needs.selection.outputs.compare_outcome }}
+          ROLLOUT_ONLY: ${{ needs.selection.outputs.rollout_only }}
+          ROLLOUT_REASON: ${{ needs.selection.outputs.rollout_reason }}
           SELECTION_RESULT: ${{ needs.selection.result }}
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
           PREPARE_RESULT: ${{ needs.prepare.result }}
           RUN_RESULT: ${{ needs.run.result }}
         run: |
-          node scripts/hosted-rallar/distributed-validation-risk.mjs conclude \
+          outcome="$(node scripts/hosted-rallar/distributed-validation-risk.mjs conclude \
             --selected "$SELECTED" \
+            --compare-outcome "$COMPARE_OUTCOME" \
+            --rollout-only "$ROLLOUT_ONLY" \
+            --rollout-reason "$ROLLOUT_REASON" \
             --selection-result "$SELECTION_RESULT" \
             --preflight-result "$PREFLIGHT_RESULT" \
             --prepare-result "$PREPARE_RESULT" \
-            --run-result "$RUN_RESULT"
+            --run-result "$RUN_RESULT")"
+          echo "::notice title=What this run did::${outcome}"
+          printf '### What this run did\n\n%s\n' "${outcome}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn that the automatic update is off
+        if: always() && vars.API_SERVER_AUTOMATIC_UPDATE == 'off'
+        run: |
+          text='Merges that select no manifest do not reach the API. Delete the repository variable API_SERVER_AUTOMATIC_UPDATE to switch the update on again.'
+          echo "::warning title=The automatic update of the API is OFF::${text}"
+          printf '### The automatic update of the API is OFF\n\n%s\n' "${text}" >> "$GITHUB_STEP_SUMMARY"

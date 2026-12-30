@@ -20,9 +20,10 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall'
         ]

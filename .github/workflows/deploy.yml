@@ -78,6 +78,7 @@ jobs:
             api_base_url: https://api.rallar.intactss.com
           - app: rallar-table
             worker: rallar-table
+            prebuilt: true
             api_variable: TABLE_API_TARGET
             api_base_url: https://api.rallar.intactss.com
           - app: fjordfall
@@ -149,12 +150,12 @@ jobs:
           https://${{ matrix.worker }}.intact-software-systems.workers.dev
           ${{ inputs.drop_older_files == true && '--drop-older-files' || '' }}
 
-      - name: Package Table assets and referee
+      - name: Package game Worker
+        if: matrix.prebuilt
         env:
-          TABLE_API_TARGET: ${{ matrix.api_base_url }}
-        if: matrix.app == 'rallar-table'
-        working-directory: apps/rallar-table
-        run: node edge/build.ts
+          GAME_API_TARGET: ${{ vars[matrix.api_variable] || matrix.api_base_url }}
+        working-directory: apps/${{ matrix.app }}
+        run: node ../../scripts/game-worker/build.ts
 
       - name: Deploy
         if: env.RELEASE_ENABLED == 'true' && (!inputs.worker || inputs.worker == matrix.worker)
@@ -162,7 +163,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --yes cf@1.0.0 deploy ${{ matrix.app == 'rallar-table' && '--prebuilt' || './dist' }} --message "${GITHUB_SHA}"
+        run: npx --yes cf@1.0.0 deploy ${{ matrix.prebuilt && '--prebuilt' || './dist' }} --message "${GITHUB_SHA}"
 
   # Page first, then its server (D1319), so a page that did not go live leaves the server as it is.
   games-server:

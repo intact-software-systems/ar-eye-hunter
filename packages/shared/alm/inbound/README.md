@@ -173,6 +173,9 @@ arrival, whatever its replay decides. The platform's own state sync admitted on 
 inbound plan never reads `overloaded` (R-S3c-ii-8), nor `backpressured` (D184): at its bound a session still delivers a best-effort arrival at
 once, still forwards it to the children it owns and still sends its ACKs and NACKs.
 
+A message id names its sender, `<uuid>.<senderId>`: the decoder refuses a message whose id names another sender than the
+message does as `malformed`, and over RTC a page takes a data message only under an id of the form pages make (D1475).
+
 A message handed from RTC to WS (D66) reaches a receiver twice when its RTC copy was delivered but not
 receipted: the WS copy meets the first admission in the shared session store, is refused
 `not-handled`/`duplicate`, and, since the message-owner row records the RTC admission, the receiver sends
@@ -541,6 +544,16 @@ is counted as a no-op, not refused (outbound README, "Server receipts on WS"). T
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.
 
+**A `none-kept` NACK** is no control this runtime admits. A receiver sends it over WS alone about the unreceipted live
+values it keeps none of; the WS server hands each origin's socket its part at its ingress, and the WS client gives it to its
+listener (`onNoneKeptDo`) before admission, so neither side stores anything of it. A copy that arrives over RTC is
+refused `unauthorized`. Each carrier's runtime tells what it decided about a data message to `onDataAdmission`; in a
+browser both tell the WS client's one [`ALNoneKeptReporter`](./none-kept/al-none-kept-reporter.ts), whose rule is
+[`ALNoneKeptStreams`](./none-kept/al-none-kept-streams.ts). An expired copy (`not-admitted` with the reason
+`expired`) counts as refused, a second copy of a kept value too, and each kept value ends the count. An expired RTC copy
+that could count, a live value without a receipt that names this page, counts only once the RTC receiver has checked its
+origin's signature.
+
 **A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
 `toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,
 compared without the per-copy transport fields a relay or outbox rewrites (`toALMessageWithoutTransport`), waits on it
@@ -633,7 +646,7 @@ hop-end and refuses the later NACK: the origin records the recipient outside in 
 reaches it only when the NACK comes first. A row stored before `outsideAudiencePeerIds` existed reads none. The row
 stays until it expires, so a child ACK that arrives after completion is still relayed, and a retried copy of the
 message is answered from it
-([`computeALInboundDuplicateChanges`](./admission/compute-al-inbound-duplicate-changes.ts)):
+([`computeALInboundCopyChanges`](./retried-copy/compute-al-inbound-copy-changes.ts)):
 
 - from the relay's recorded parent, the relay forwards again each child
   control it already forwarded (per recipient the first of each distinct
@@ -653,7 +666,9 @@ message is answered from it
   current layout names for the copy that the row never waited on, and indexes
   their controls under the message's sender, so the copy goes on to a session
   a newer layout placed below it and its answers reach the row (D1126,
-  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts));
+  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). Under a `hop` or `subtree` receipt no row
+  waits for such a hop. The copy goes there once without one when the relay had passed the message on over a layout it
+  still held (D1439), and the relay answers as before;
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
@@ -829,9 +844,13 @@ keeps every child too, so one
 disagreement floods that whole subtree at the cost of the flood before the
 adjacency was kept, still at least once. A receiver admits a replaced layout's
 authorized neighbours for the session's whole overlap after a layout promotion,
-but a sender forwards over that layout only for the first half of it, rounded
+but a sender forwards over each such layout only for the first half of it, rounded
 down to a whole millisecond, so an overlap of 1 ms forwards never
 ([`resolveRtcRoomRoutingEdges`](../../multicast/room-authority/resolve-rtc-room-routing-edges.ts)).
+Both last longer while no later layout works at some page of the room: a layout or a connection that is missing there
+for 4 s makes that page ask its neighbours in the newest layout that works there to keep that one, every 2 s or so, and
+each of them passes that on ([`RtcRouteNeeds`](../../multicast/route-need/rtc-route-needs.ts), D1439). The forwarding then ends
+within 5 s of the last such message.
 A copy is then not refused when two browsers applied the promotion up to that
 half apart. In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
@@ -852,11 +871,15 @@ expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
 
-A group snapshot can name the new layout before it arrives: the session then
-drops the layout it holds and records it as replaced from that instant. The
-record stays, from the same instant, when a newer layout of the room arrives in
-the named one's place; an older or incomparable layout, another room's, a removal
-and a tombstone clear it
+A group snapshot can name the new layout before it arrives. The session then keeps
+the layout it holds and goes on admitting, forwarding and sending its live updates
+over it until the new one is there (D1439,
+[`isHeldUntilNamedLayoutArrives`](../../repository/is-accepted-room-layout-overlay.ts)):
+the news of a layout carries no route. It gives its layout up without a new one only
+when it leaves the room or is removed from it, or when the room names no layout, a
+removed one or an older one. The layout that arrives records the held one as replaced
+from that instant; an older layout, another room's, a removal and a tombstone clear
+the record
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
 A layout that arrives with the number and the adjacency of the one it takes over
 from is that layout stated again, not a replacement: the layout replaced before
@@ -1577,14 +1600,17 @@ judges it again in full after a change of its room, however the change arrives
 ([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
 layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
 in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
-lets no copy in, and that layout does when it is accepted.
+judges them over the layout it still holds, where that one has the copy's relay, and that layout lets the rest in when it
+is accepted.
 
 The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
-that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
-the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
-begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
-read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
-it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+that read succeeds, whatever the read left missing. It runs one read of a room at a time, at the lowest version its
+waiting copies ask for (D1476). A read that succeeds serves every copy that asks for no more than the version it
+brought, also one refused while it ran; when copies are left that no read served or was begun for, one more read
+follows, at the lowest version among them. After a read that failed the room is not read again for 250 ms, and then
+only for copies that came after that read began. A copy that no longer waits causes no read. A read can bring the
+layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes it. Only a copy
+whose relay a planned layout names causes no read; the promotion is on its way.
 
 A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
 no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
@@ -1599,14 +1625,18 @@ waits; once the room's copies are being let in, a further one is dropped unanswe
 acknowledged once. Another neighbour's copy waits beside it. An ordered lane delivers its messages in the order of their
 sequence, those that waited before those that came after the layout.
 
-A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
-delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
-judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
-for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
-its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
-own presence drains still routes over the layout it holds and keeps nothing.
-Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
-only acknowledged again and never passed on.
+While a page holds one layout and its room names another that has not arrived, the page delivers a copy and passes it on
+over the layout it holds, and keeps the copy as well. Once the named layout is accepted the copy is judged again: the app
+gets it once, and it goes only to the neighbours that layout adds and the page has not served
+([`RtcHeldRouteForwards`](../../multicast/dispatch-plan/rtc-held-route-forwards.ts), D1439), also to one whose channel opens
+late. A copy from a relay that only the named layout gives the page waits for that layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that holds none at all delivers it at
+once, keeps it, and gives it its first forward when a layout is accepted. The copy waits again while the room names yet
+another layout, and it stays when its author's connection ends, to be judged once more. When its author has left the room
+it is not passed on. A page whose own presence drains never receives the layout planned without it, so it keeps nothing.
+Under a `hop` or `subtree` receipt that copy waits undelivered instead, as a relayed one does: admitted without a layout
+it would only be acknowledged again and never passed on.
 
 The copies are let in in the order they were first refused, at most eight in each browser task, so the page draws and
 takes input between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before
@@ -1636,11 +1666,14 @@ publishers at two frames a second of up to 12 KiB each make 48 copies and 576 Ki
 page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
 longer than that loses the copies past it.
 
-A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
-ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
-that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
-is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
-dropped.
+Places are shared fairly between neighbours (D1476). When a copy arrives past a bound, the neighbour that holds the
+most of what ran out, copies or bytes, gives way. First goes its oldest copy that the app has already, which waits
+only for the neighbours a coming layout adds: such a neighbour then gets the newest (D1439). If it has none, the one
+that came last goes, so an ordered lane keeps the unbroken run it already holds. If the arriving copy's own neighbour
+holds the most, only a copy the app has makes room for it; otherwise the arriving copy is dropped and causes no read.
+A copy that is judged again gives up its share of the bounds, though not its place in the order, and takes a share
+anew if it is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is
+then the one dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin
@@ -1885,12 +1918,12 @@ failed transaction wrote nothing, so the sender's receipt retries it. A control 
 or the outbound owner it is handed to, cannot persist answers its carrier as an unhandled control, and
 its `admission-outcome` reads `not-handled` with reason `storage-unavailable: <cause>`; inside an
 `admit-control` replay claim the outbound failure retries the claim instead. That retry finds the
-inbound admission already committed and completes without handing the control over again; the receipt
-timeout and the peer's re-ACK heal it. The
-failure is recorded on the pair's health, as is a work batch that fails for its storage; every
-admission that wrote work and every flushed batch is a recovery point. `ready()` answers a pair that
-cannot open as a value, and the next call opens again; until then the lane starts no work and its
-idle readiness probe answers no work without touching storage.
+inbound admission already committed and hands the control over again, as an arrival does with one it
+refuses; a replay that its lane's end cut off is left for that retry too. The failure is recorded on
+the pair's health, as is a work batch that fails for its storage; every admission that wrote work
+and every flushed batch is a recovery point. `ready()` answers a pair that cannot open as a value,
+and the next call opens again; until then the lane starts no work and its idle readiness probe
+answers no work without touching storage.
 
 The worker holds one 16-entry observation page. It reads through QueueBox's
 `readWorkPage` port and
@@ -2064,8 +2097,7 @@ The outbound canonical storage cutover does not establish the roadmap's
 zero-IndexedDB volatile path for inbound work.
 
 Semantic evidence starts with
-[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts),
-[`ws-rtc-signaling-admission-recovery.test.ts`](../../../tests/shared/webrtc/ws-rtc-signaling-admission-recovery.test.ts),
+[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts)
 and [`ws-queue-box-server-ingress.test.ts`](../../../tests/shared/services/ws-queue-box-server-ingress.test.ts).
 These entry and persistence tests complement the real browser workflow; passing
 them does not by itself prove native RTC connection readiness.

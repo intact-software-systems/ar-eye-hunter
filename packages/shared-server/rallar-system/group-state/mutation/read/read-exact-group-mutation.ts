@@ -126,6 +126,7 @@ function assembleExactGroupMutationRead(
             : null,
         activeMembers,
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         plannedLayoutRow: null,

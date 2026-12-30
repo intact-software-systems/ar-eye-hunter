@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function back(page: Page, route: string) {
     if (route === 'Escape') {
@@ -16,7 +17,7 @@ async function back(page: Page, route: string) {
 for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
     test(route + ' waits for the copy and skips the finished draft after Place here', async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Bring into my world']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot']) {
             await button(page, name).click();
         }
         await expect(button(page, 'Preview')).toBeVisible();
@@ -35,7 +36,7 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
     for (const resume of ['reload', 'Continue']) {
         test(route + ' reaches the drawing from a placement after ' + resume, async ({ page }) => {
             await page.goto('/#studio');
-            for (const name of ['Try the trout', 'Make 3D', 'Bring into my world']) {
+            for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot']) {
                 await button(page, name).click();
             }
             await expect(button(page, 'Preview')).toBeVisible();
@@ -48,7 +49,7 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
             }
             await expect(button(page, 'Place here')).toBeVisible();
             await back(page, route);
-            await expect(button(page, 'Bring into my world')).toBeVisible();
+            await expect(button(page, 'Choose spot')).toBeVisible();
             await back(page, route);
             await expect(button(page, 'Make 3D')).toBeVisible({ timeout: 2000 });
             await button(page, 'Build').click();
@@ -60,7 +61,7 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
 
     test(route + ' closes Advanced, then tools, then placement', async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Bring into my world', 'More tools']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'More tools']) {
             await button(page, name).click();
         }
         const advanced = page.getByText('Advanced', { exact: true });
@@ -74,13 +75,13 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
         await expect(button(page, 'More tools')).toBeFocused();
         await expect(button(page, 'Place here')).toBeVisible();
         await back(page, route);
-        await expect(button(page, 'Bring into my world')).toBeVisible();
+        await expect(button(page, 'Choose spot')).toBeVisible();
     });
 }
 
 test('Home protects Place here until the creation is saved', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Preview')).toBeVisible();
@@ -115,7 +116,7 @@ test('Home protects Place here until the creation is saved', async ({ page }) =>
 
 test('More tools keeps placement tabs locked until Place here finishes', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'More tools']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'More tools']) {
         await button(page, action).click();
     }
     await page.evaluate(holdWorldSave, false);
@@ -137,7 +138,18 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
         route + ' leaves the switch then Powers without moving the swimmer or replaying the save',
         async ({ page }) => {
             await page.goto('/#studio');
-            for (const action of ['Try the trout', 'Make 3D', 'Powers', 'Swim', 'Place in world', 'Powers', 'Walk']) {
+            for (
+                const action of [
+                    'Ideas',
+                    'Use starter',
+                    'Make 3D',
+                    'Powers',
+                    'Swim',
+                    'Place in world',
+                    'Powers',
+                    'Walk'
+                ]
+            ) {
                 await button(page, action).click();
             }
             await expect(button(page, 'Switch to Walk')).toBeVisible();

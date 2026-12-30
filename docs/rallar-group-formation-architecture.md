@@ -102,11 +102,17 @@ legal from the current state, and a `start` on a spent series is denied
 file — one initiator policy governs every application-facing group-authority command, so the
 transport valve asks the same two and adds no third.
 
-| `initiator`   | Who may command                                                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `any-member`  | Any active member.                                                                                                                                  |
-| `manager`     | A resolved lifecycle manager. No manager resolves → `lifecycle-manager-unavailable`; a non-manager → `forbidden-role`.                              |
-| `server-auto` | No principal, ever (`forbidden-role`), owner included. Among the presets only `drop-in-social` uses it, and its `immediate` formation never phases. |
+| `initiator`   | Who may command                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `any-member`  | An active owner or admin; any other active member → `forbidden-role`. The value's name is wider than its rule (see note below and [D1466](decisions/alm/d1466.md)). |
+| `manager`     | A resolved lifecycle manager. No manager resolves → `lifecycle-manager-unavailable`; a non-manager → `forbidden-role`.                                              |
+| `server-auto` | No principal, ever (`forbidden-role`), owner included. Among the presets only `drop-in-social` uses it, and its `immediate` formation never phases.                 |
+
+Under `any-member` only an active owner or admin may issue a group-authority command; server-driven
+formation and activation never pass through this gate (they carry an internal authority that bypasses
+it), so automatic formation is unaffected. The enum value keeps the name `any-member` though its rule
+is now owner/admin-only, and a group row stored before this change still carries that value and reads
+under the same rule ([D1466](decisions/alm/d1466.md)).
 
 `validateGroupLifecyclePolicy` rejects the `server-auto` combinations that could never advance:
 `server-auto-requires-automatic-trigger` when a `phased` group's plan or connect trigger is
@@ -240,7 +246,8 @@ hold of a group whose replanning policy is `commanded` (the `match` preset); the
 automatic work. The planner, its RTT pairs and its input fingerprint leave a draining session out
 (`toTopologyPlanningGroup`), while authorization still counts it a member. A layout is delivered to
 the sessions it names, so the draining session sees the layout without it only as the group's
-`acceptedLayoutIdentity`; it keeps the layout it holds and routes over it until it leaves
+`acceptedLayoutIdentity`; like every page whose named layout has not arrived (D1439), it keeps the layout it
+holds and routes over it, here until it leaves
 (`reconcileGroupSnapshotAcceptedLayout`, `isRoutedRoomLayoutOverlay`). RTT refreshes are the machinery's own work and are queued directly as
 new rows, outside this window. A separate, longer age governs them: the RTT re-plan minimum layout
 age `topology.planning.rttReplanMinimumLayoutAgeMs` (15 000 ms by default, the browser overlay

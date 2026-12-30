@@ -1,5 +1,6 @@
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
 import type { Group, GroupRef } from '@shared/api/group-types.ts';
+import type { CourtDestination } from '@shared/api/room-events/court-destination.ts';
 import type { RoomEventBinding } from '@shared/api/room-events/room-event-binding.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toRoomGuestInvitation } from '@shared/api/room-guests/invitation.ts';
@@ -19,7 +20,7 @@ import { transferEventRoom } from './transfer-event-room.ts';
 
 export type RoomChange =
     | { readonly kind: 'handover'; readonly priorOrganizer: string; }
-    | { readonly kind: 'open'; readonly capacity: number; }
+    | { readonly kind: 'open'; readonly destination?: CourtDestination; readonly capacity: number; }
     | { readonly kind: 'attach' | 'close'; }
     | { readonly kind: 'rotate'; readonly verifier: string; }
     | { readonly kind: 'admit' | 'release' | 'remove'; readonly principal: string; };
@@ -38,7 +39,8 @@ export function computeEventRoomChange(
 ): GroupMutationComputed | null {
     const { command, read, facts } = data;
     const binding: RoomEventBinding = {
-        ...(input.after.guestHosted && { guestHosted: true }),
+        ...(change.kind === 'open' && change.destination && { destination: change.destination }),
+        ...((input.after.guestHosted || change.kind === 'open' && change.destination) && { guestHosted: true }),
         ...(input.after.opposingInvitationId && { opposing: true }),
         ...(input.after.organizerRecovery && { recoverOrganizer: true }),
         lobbyGroupId: input.lobbyRef.groupId,
@@ -56,7 +58,7 @@ export function computeEventRoomChange(
         throw new TypeError('Event room is unavailable.');
     }
     if (change.kind === 'attach') {
-        return publishEventGroup(data, attachLobby(stored, binding, input.after));
+        return publishEventGroup(data, attachLobby(read, binding, input.after));
     }
     if (!stored.eventRoom || stored.eventRoom.lobbyGroupId !== binding.lobbyGroupId) {
         throw new TypeError('Room belongs to another event.');
@@ -85,9 +87,11 @@ export function computeEventRoomChange(
     return computeEventParticipantChange(input, change, data);
 }
 
-function attachLobby(stored: Group, binding: RoomEventBinding, event: RoomEvent): Group {
+function attachLobby(read: GroupMutationRead, binding: RoomEventBinding, event: RoomEvent): Group {
+    const stored = read.group?.value;
     if (
-        stored.eventRoom || stored.kind !== 'room' || stored.status !== 'active' || stored.temporaryPlayerRoom ||
+        !stored || stored.eventRoom || read.tournamentCompetitors !== null || stored.kind !== 'room' ||
+        stored.status !== 'active' || stored.temporaryPlayerRoom ||
         stored.ownerPrincipalId !== event.organizerId ||
         (stored.expiresAtEpochMs !== null && stored.expiresAtEpochMs < event.closesAt)
     ) {

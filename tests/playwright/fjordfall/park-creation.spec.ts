@@ -59,7 +59,7 @@ test('sink stationary treasure, reposition and cancel without changing its saved
 test('retry a blocked road after a turn and cycle available spots without committing', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const label of ['Try the trout', 'Make 3D', 'Place in world', 'Air', 'Road', 'Rotate']) {
+    for (const label of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Air', 'Road', 'Rotate']) {
         await button(page, label).click();
     }
     await expect(button(page, 'Place')).toBeDisabled();
@@ -79,7 +79,7 @@ test('retry a blocked road after a turn and cycle available spots without commit
 test('offers a single undo for the arrival, then retires it when the object moves', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const label of ['Try the trout', 'Make 3D', 'Place in world', 'Air', 'Place']) {
+    for (const label of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Air', 'Place']) {
         await button(page, label).click();
     }
     const undo = button(page, 'Undo placement');

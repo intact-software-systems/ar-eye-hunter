@@ -56,7 +56,9 @@ test('Broken Bridge keeps the gripped parcel across repeated visits to Home', as
     await returnFromHome(page);
     await expect(button(page, 'Deliver Parcel')).toBeVisible();
     await button(page, 'Home screen').click();
-    await button(page, 'Open The Broken Bridge').click();
+    await expect(button(page, 'Continue')).toContainText('The Broken Bridge');
+    await expect(button(page, 'Open The Broken Bridge')).toHaveCount(0);
+    await button(page, 'Continue').click();
     await expect(button(page, 'Deliver Parcel')).toBeVisible();
 });
 

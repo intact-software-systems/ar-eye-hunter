@@ -1,13 +1,11 @@
-import { buildSync } from 'esbuild';
 import { load } from 'js-yaml';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 
-import { runOwnedTestProcess } from './owned-test-process.ts';
-import { runWorkflowSteps } from './run-workflow-steps.ts';
+import { createMainHistory, runAgainstMain, type MainHistory, type MainRun } from './create-main-history.ts';
+import { readUncountedServerSources } from './read-uncounted-server-sources.ts';
 
 interface GamesWorkflow {
     readonly on: {
@@ -18,15 +16,9 @@ interface GamesWorkflow {
     readonly jobs: { readonly deploy: { readonly needs: string; readonly if: string; }; };
 }
 
-interface MainHistory {
-    readonly directory: string;
-    /** Merges a file to `main` on GitHub and returns the commit. */
-    readonly commit: (file: string) => Promise<string>;
-    /** Leaves the clone as `actions/checkout` does: `origin/main` is the run's own commit, also when `main` went on. */
-    readonly checkOut: (commit: string) => Promise<void>;
-}
-
-interface RunningBuilds {
+interface DecisionInput {
+    readonly history: MainHistory;
+    readonly deployed: string;
     readonly relic: string;
     readonly arEye: string;
 }
@@ -35,76 +27,18 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const serverFile = 'packages/shared/resilience/either.ts';
 const pageFile = 'apps/relic-hunters-v1/src/app.tsx';
 
-async function createMainHistory(context: TestContext): Promise<MainHistory> {
-    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-games-changes-'));
-    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-    const source = path.join(directory, 'source');
-    await mkdir(source);
-    await mkdir(path.join(directory, 'bin'));
-    await writeFile(
-        path.join(directory, 'bin/curl'),
-        `#!/usr/bin/env bash
-case "\${!#}" in
-https://relic.rallar.intactss.com/api/time) build="$RELIC_BUILD" ;;
-https://ar-eye.rallar.intactss.com/api/time) build="$AR_EYE_BUILD" ;;
-esac
-[[ "$build" != unreachable ]] || exit 22
-[[ "$build" == unstated ]] && echo '{"build":null}' || printf '{"build":{"id":"%s"}}' "$build"
-`,
-        { mode: 0o755 }
-    );
-    const git = async (...args: readonly string[]) => {
-        const result = await runOwnedTestProcess(context, {
-            executable: 'git',
-            args: ['-c', 'user.name=Test User', '-c', 'user.email=test@example.com', ...args],
-            options: { cwd: source, env: { PATH: process.env.PATH } }
-        });
-        return result.stdout.trim();
-    };
-    await git('init', '--quiet', '--bare', path.join(directory, 'github'));
-    await git('init', '--quiet', '--initial-branch=main');
-    await git('remote', 'add', 'origin', path.join(directory, 'github'));
-    let revision = 0;
-    const commit = async (file: string) => {
-        revision += 1;
-        await mkdir(path.dirname(path.join(source, file)), { recursive: true });
-        await writeFile(path.join(source, file), String(revision));
-        await git('add', '.');
-        await git('commit', '--quiet', '-m', file);
-        await git('push', '--quiet', 'origin', 'main');
-        return await git('rev-parse', 'HEAD');
-    };
-    const checkOut = async (deployed: string) => {
-        await git('update-ref', 'refs/remotes/origin/main', deployed);
-    };
-    return { directory, commit, checkOut };
-}
-
 /** Runs the workflow's own decision and returns whether it asks for a rollout, with the summary it wrote. */
-async function readDecision(
-    context: TestContext,
-    history: MainHistory,
-    deployed: string,
-    running: RunningBuilds
-): Promise<{ readonly outputs: string; readonly summary: string; }> {
-    const at = (name: string) => path.join(history.directory, name);
-    await history.checkOut(deployed);
-    await writeFile(at('outputs'), '');
-    await writeFile(at('summary'), '');
-    await runWorkflowSteps(context, {
+async function readDecision(context: TestContext, input: DecisionInput): Promise<MainRun> {
+    return await runAgainstMain(context, input.history, {
         workflow: 'deploy-hetzner-games.yml',
         job: 'changes',
-        expressions: { 'inputs.commit': deployed },
-        cwd: at('source'),
-        environment: {
-            PATH: `${at('bin')}:${process.env.PATH}`,
-            GITHUB_OUTPUT: at('outputs'),
-            GITHUB_STEP_SUMMARY: at('summary'),
-            RELIC_BUILD: running.relic,
-            AR_EYE_BUILD: running.arEye
+        expressions: { 'inputs.commit': input.deployed },
+        deployed: input.deployed,
+        running: {
+            'https://relic.rallar.intactss.com/api/time': [input.relic],
+            'https://ar-eye.rallar.intactss.com/api/time': [input.arEye]
         }
     });
-    return { outputs: await readFile(at('outputs'), 'utf8'), summary: await readFile(at('summary'), 'utf8') };
 }
 
 async function readGamesWorkflow(): Promise<GamesWorkflow> {
@@ -124,8 +58,8 @@ describe('the automatic update of the games server', () => {
         // The change may come from an earlier merge whose own deployment was replaced or failed.
         const deployed = await history.commit(pageFile);
 
-        const decision = await readDecision(context, history, deployed, { relic: running, arEye: running });
-        expect(decision.outputs).toBe('run_rollout=true\n');
+        const decision = await readDecision(context, { history, deployed, relic: running, arEye: running });
+        expect(decision.jobOutputs.run_rollout).toBe('true');
         expect(decision.summary).toContain(running);
     });
 
@@ -136,8 +70,8 @@ describe('the automatic update of the games server', () => {
             const running = await history.commit(serverFile);
             const deployed = await history.commit(file);
 
-            const decision = await readDecision(context, history, deployed, { relic: running, arEye: running });
-            expect(decision.outputs).toBe('run_rollout=false\n');
+            const decision = await readDecision(context, { history, deployed, relic: running, arEye: running });
+            expect(decision.jobOutputs.run_rollout).toBe('false');
             expect(decision.summary).toContain('No code the game servers run changed');
         }
     );
@@ -147,16 +81,16 @@ describe('the automatic update of the games server', () => {
         const old = await history.commit(serverFile);
         const deployed = await history.commit(serverFile);
 
-        const decision = await readDecision(context, history, deployed, { relic: deployed, arEye: deployed, [behind]: old });
-        expect(decision.outputs).toBe('run_rollout=true\n');
+        const decision = await readDecision(context, { history, deployed, relic: deployed, arEye: deployed, [behind]: old });
+        expect(decision.jobOutputs.run_rollout).toBe('true');
     });
 
     it.for(['unreachable', 'unstated', 'f'.repeat(40)])('rolls out when a server answers %s', async (arEye, context) => {
         const history = await createMainHistory(context);
         const deployed = await history.commit(serverFile);
 
-        const decision = await readDecision(context, history, deployed, { relic: deployed, arEye });
-        expect(decision.outputs).toBe('run_rollout=true\n');
+        const decision = await readDecision(context, { history, deployed, relic: deployed, arEye });
+        expect(decision.jobOutputs.run_rollout).toBe('true');
     });
 
     it.for(['newer', 'unreachable'])('never takes a server back to an older commit, with the other one %s', async (other, context) => {
@@ -164,9 +98,19 @@ describe('the automatic update of the games server', () => {
         const deployed = await history.commit(serverFile);
         const newer = await history.commit(serverFile);
 
-        const decision = await readDecision(context, history, deployed, { relic: newer, arEye: other === 'newer' ? newer : other });
-        expect(decision.outputs).toBe('run_rollout=false\n');
+        const decision = await readDecision(context, { history, deployed, relic: newer, arEye: other === 'newer' ? newer : other });
+        expect(decision.jobOutputs.run_rollout).toBe('false');
         expect(decision.summary).toContain('newer');
+    });
+
+    it('does not leave an older build to a newer commit on main, whose own deployment can stop at a red gate', async (context) => {
+        const history = await createMainHistory(context);
+        const running = await history.commit(pageFile);
+        const deployed = await history.commit(serverFile);
+        await history.commit(serverFile);
+
+        const decision = await readDecision(context, { history, deployed, relic: running, arEye: running });
+        expect(decision.jobOutputs.run_rollout).toBe('true');
     });
 
     it('decides only for an automatic update; a run started by hand always rolls out and is never dropped from the queue', async () => {
@@ -181,29 +125,13 @@ describe('the automatic update of the games server', () => {
     });
 
     it('counts every source file the two game servers load as their code', async (context) => {
-        const paths = (await readGamesWorkflow()).env.GAMES_SERVER_PATHS.trim().split('\n');
-        const { stdout } = await runOwnedTestProcess(context, {
-            executable: 'git',
-            args: ['ls-files', '--', ...paths],
-            options: { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 }
-        });
-        const counted = new Set(stdout.trim().split('\n'));
-        const { metafile } = buildSync({
-            absWorkingDir: repoRoot,
-            entryPoints: ['apps/relic-hunter-server-v1/src/main.ts', 'apps/ar-eye-hunter-server-v1/src/main.ts'],
-            outdir: 'unwritten',
-            bundle: true,
-            platform: 'node',
-            format: 'esm',
-            external: ['bun', 'bun:*'],
-            loader: { '.wasm': 'empty', '.data': 'empty' },
-            treeShaking: false,
-            write: false,
-            metafile: true
-        });
-        const loaded = Object.keys(metafile.inputs).filter((file) => !file.includes('node_modules/'));
+        const { loaded, uncounted } = await readUncountedServerSources(
+            context,
+            ['apps/relic-hunter-server-v1/src/main.ts', 'apps/ar-eye-hunter-server-v1/src/main.ts'],
+            (await readGamesWorkflow()).env.GAMES_SERVER_PATHS
+        );
 
         expect(loaded.length).toBeGreaterThan(1_000);
-        expect(loaded.filter((file) => !counted.has(file))).toEqual([]);
+        expect(uncounted).toEqual([]);
     }, 30_000);
 });

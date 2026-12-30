@@ -90,7 +90,10 @@ export function useTravelEditor(props: TravelWorkshopProps) {
     };
 }
 
-function useTravelLaunch({ studio, cancel }: TravelWorkshopProps, { model, view }: ReturnType<typeof useTravelDraft>) {
+function useTravelLaunch(
+    { studio, cancel, name, originalRoute }: TravelWorkshopProps,
+    { model, view }: ReturnType<typeof useTravelDraft>
+) {
     const [launching, launch] = useState<'here' | 'choose'>();
     const { button, remember } = useLaunchReturn(!!launching, 'dialog');
     function testCart() {
@@ -110,6 +113,9 @@ function useTravelLaunch({ studio, cancel }: TravelWorkshopProps, { model, view 
         launch,
         button,
         testCart,
+        perchRoute: name === 'Fly' && view.world.terrain && !view.world.game && !view.editing && !studio.room
+            ? originalRoute
+            : undefined,
         previewHere: view.world.game ? undefined : () => {
             remember();
             launch('here');
