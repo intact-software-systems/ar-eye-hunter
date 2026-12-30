@@ -5,6 +5,9 @@ import { button } from './studio-controls.ts';
 const missing = 'A new account needs an invitation code. Ask the person who invited you.';
 const refused = 'This invitation code does not work. Check it, or ask for the current one.';
 
+// In WebKit the offline worker's requests pass by the answers of this file.
+test.use({ serviceWorkers: 'block' });
+
 /** Answers as a server that makes accounts by invitation, and returns the codes it received. */
 async function refuseNewAccounts(page: Page) {
     const sent: string[] = [];
