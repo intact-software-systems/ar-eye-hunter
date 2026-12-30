@@ -25,6 +25,10 @@ export interface FriendsConfig {
     readonly invitationLifetimeMs: number;
 }
 
+export interface FriendsMutationConfig extends FriendsConfig {
+    readonly partyOffersEnabled: boolean;
+}
+
 export interface FriendsProfileRead {
     readonly entry: RuntimeStateEntry | null;
     readonly profile: FriendsProfile;
@@ -42,7 +46,7 @@ export interface FriendsMutationRead {
     readonly targetAvailable: boolean;
     readonly destination: GroupStateAuthoritativeSnapshot | null;
     readonly nowEpochMs: number;
-    readonly config: FriendsConfig;
+    readonly config: FriendsMutationConfig;
 }
 
 export interface FriendsMutationComputed {

@@ -37,7 +37,7 @@ async function delivery(fixture: RetentionDatabaseFixture) {
         groups: repository,
         timing: undefined,
         nowEpochMs
-    }, { maxContacts: 10, maxInvitations: 1, invitationLifetimeMs: 5000, serviceId: 'test', finishedRetentionMs: 60_000 });
+    }, { partyOffersEnabled: false, maxContacts: 10, maxInvitations: 1, invitationLifetimeMs: 5000, serviceId: 'test', finishedRetentionMs: 60_000 });
     async function consent(principalId: string, other: string, status: 'friend' | 'blocked') {
         await runtime.upsert({
             key: friendsProfileKey(principalId),

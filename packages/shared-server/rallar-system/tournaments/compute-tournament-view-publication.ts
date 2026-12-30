@@ -47,10 +47,13 @@ export function computeTournamentViewPublication(
     if (bracketChanged) {
         publications.push(computeTournamentViewNotice(read, 'tournament', [...principals, ...read.watchers]));
     }
-    const beforePublic = before !== null && beforeListing === 'listed' &&
-        ['registration', 'active'].includes(before.status);
-    const afterPublic = listing === 'listed' && ['registration', 'active'].includes(after.status);
-    if ((beforePublic || afterPublic) && (catalogChanged || beforePublic !== afterPublic)) {
+    const wasListed = beforeListing === 'listed';
+    const listed = listing === 'listed';
+    const showcaseChanged = (wasListed || listed) && (before === null || !jsonEquals(
+        toTournamentCatalogEntry(before, 'showcase'),
+        toTournamentCatalogEntry(after, 'showcase')
+    ));
+    if ((wasListed || listed) && (catalogChanged || wasListed !== listed || showcaseChanged)) {
         publications.push(computeTournamentViewNotice(read, 'tournament-catalog', null));
     }
     const effects = [...storage.batch.effects];

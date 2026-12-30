@@ -1,7 +1,8 @@
 import { lazy } from 'react';
+
+import { publicDescription as checkers } from '../public-description.ts';
 import {
     backgammonGame,
-    checkersGame,
     chessGame,
     fourInARowGame,
     hexGame,
@@ -25,12 +26,9 @@ import {
 
 export const catalogue = [
     {
-        ...checkersGame,
-        name: 'Checkers',
-        image: '/checkers.webp',
+        ...checkers,
         category: 'Strategy',
         duration: '15–30 min',
-        objective: 'Jump your rival’s pieces and crown your kings.',
         help: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersHelp })),
         load: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersGame })),
         friend: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))

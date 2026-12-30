@@ -15,6 +15,7 @@ import {
     partyRecordKey
 } from './party-account.ts';
 import type { PartyAccount } from './party-account.ts';
+import { decodePartyOfferEntry, PARTY_OFFERS_NAMESPACE, type PartyOfferRead } from './party-offer-record.ts';
 import type { PartyRecord } from './party-record.ts';
 
 export namespace PartyRepository {
@@ -34,6 +35,7 @@ export namespace PartyRepository {
         readonly entry: RuntimeStateEntry | null;
         readonly record: PartyRecord | null;
         readonly accounts: readonly AccountRead[];
+        readonly offer: PartyOfferRead | null;
     }
 }
 
@@ -64,6 +66,7 @@ export class PartyRepository {
         ].sort();
         const selectors: RuntimeStateReadBatchSelector[] = [
             { selectorId: 'party', kind: 'key', namespace: PARTY_RECORDS_NAMESPACE, key: partyRecordKey(ref) },
+            { selectorId: 'offer', kind: 'key', namespace: PARTY_OFFERS_NAMESPACE, key: partyRecordKey(ref) },
             ...principals.map((principalId, index): RuntimeStateReadBatchSelector => ({
                 selectorId: `account:${index}`,
                 kind: 'key',
@@ -80,11 +83,12 @@ export class PartyRepository {
             throw new RuntimeStateWriteConflictError();
         }
         const accounts = principals.map((principalId, index) =>
-            decodePartyAccountEntry(selections[index + 1].entries[0], ref, principalId)
+            decodePartyAccountEntry(selections[index + 2].entries[0], ref, principalId)
         );
         const observedAtEpochMs = this.nowEpochMs();
         assertPartyAccountLinks(current.record, accounts, observedAtEpochMs);
-        return { ref, ...current, accounts, observedAtEpochMs };
+        const offer = decodePartyOfferEntry(selections[1].entries[0], current.record);
+        return { ref, ...current, accounts, observedAtEpochMs, offer };
     }
 
     async readCurrent(scope: StateScope, principalId: string): Promise<PartyRepository.Current> {
@@ -153,7 +157,7 @@ export class PartyRepository {
     }
 }
 
-function decodeStoredParty(entry: RuntimeStateEntry | undefined, ref: PartyRef) {
+export function decodeStoredParty(entry: RuntimeStateEntry | undefined, ref: PartyRef) {
     if (entry === undefined) {
         return { entry: null, record: null };
     }

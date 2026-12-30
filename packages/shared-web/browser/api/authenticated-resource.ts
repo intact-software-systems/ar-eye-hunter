@@ -55,6 +55,8 @@ export namespace AuthenticatedResource {
         readonly scope: StateScope;
         /** `read` re-reads the view after a committed change; `stream` receives it on the subscribed refresh. */
         readonly changeResult: 'read' | 'stream';
+        /** Read-only consent views must remove stale entries before recovery and whenever activity pauses. */
+        readonly discardOnRefresh?: true;
         subscribeRefresh(listener: () => Promise<void>): () => void;
     }
 }
@@ -114,19 +116,19 @@ export class AuthenticatedResource<View, Request> {
             this.subscriptions.add(
                 this.dependencies.auth.onChange((state) => this.authenticationChanged(state), { emitCurrent: false })
             );
-            this.subscriptions.add(this.dependencies.activity.onChange(() => {
-                if (this.dependencies.activity.isActive()) {
-                    void this.readLatest();
-                }
-            }));
-            this.subscriptions.add(
-                this.config.subscribeRefresh(() =>
-                    this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve()
-                )
-            );
+            const refresh = () => this.refreshIfActive();
+            this.subscriptions.add(this.dependencies.activity.onChange(refresh));
+            this.subscriptions.add(this.config.subscribeRefresh(refresh));
             if (this.sessionEndNotice !== null) {
                 this.publishEmpty();
             }
+        }
+        return this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve();
+    }
+
+    private refreshIfActive(): Promise<void> {
+        if (this.config.discardOnRefresh && !this.api.change) {
+            this.invalidate();
         }
         return this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve();
     }
@@ -144,6 +146,9 @@ export class AuthenticatedResource<View, Request> {
 
     /** A requested refresh also dismisses an idle operation's error; background reads keep it. */
     refresh(): Promise<void> {
+        if (this.config.discardOnRefresh && !this.api.change) {
+            return this.refreshIfActive();
+        }
         if (!this.state.busy && !this.errorFromRead && this.state.error !== null) {
             this.publish({ ...this.state, error: null });
         }
