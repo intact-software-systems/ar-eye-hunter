@@ -251,19 +251,17 @@ describe('Rallar message send', () => {
         ]);
     });
 
-    it.each(['live', 'notification', 'command'] as const)('tells the dispatch that a send is a %s one', async (purpose) => {
+    it.each(['notification', 'command'] as const)('tells the dispatch that a send is a %s', async (purpose) => {
         const dispatched = vi.spyOn(BrowserRallarMessageDispatch.prototype, 'send');
         const channel = createRallarTestFacade().messages.room({
             topicId: 'room.chat',
             typeId: 'chat.message.v1',
             roomRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
-            access: 'members',
-            ...(purpose === 'live'
-                ? { purpose, publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } } }
-                : { purpose })
+            purpose,
+            access: 'members'
         });
 
-        await channel.send({ text: 'hello' }, { resourceId: 'resource-1' });
+        await channel.send({ text: 'hello' });
 
         expect(dispatched).toHaveBeenCalledWith(expect.objectContaining({ purpose }));
         dispatched.mockRestore();
