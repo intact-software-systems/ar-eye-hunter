@@ -76,6 +76,31 @@ export function unsilencePath(namespace: string, way: 'both' | 'up'): void {
     run('iptables', '-t', 'raw', '-D', 'PREROUTING', '-i', `${namespace}h`, '-j', 'DROP');
 }
 
+/** Each packet is lost with this chance where it arrives, in both directions. */
+export function losePackets(namespace: string, lossRatio: number): void {
+    const rule = ['-m', 'statistic', '--mode', 'random', '--probability', String(lossRatio), '-j', 'DROP'];
+    inside(namespace, 'iptables', '-t', 'raw', '-A', 'PREROUTING', '-i', 'path', ...rule);
+    run('iptables', '-t', 'raw', '-A', 'PREROUTING', '-i', `${namespace}h`, ...rule);
+}
+
+export function stopLosingPackets(namespace: string): void {
+    inside(namespace, 'iptables', '-t', 'raw', '-F', 'PREROUTING');
+    // The rule goes by its text; the host's table holds those of other lanes too.
+    for (const line of run('iptables', '-t', 'raw', '-S', 'PREROUTING').split('\n')) {
+        if (line.includes(`${namespace}h`)) {
+            run('iptables', '-t', 'raw', ...line.replace('-A', '-D').split(' '));
+        }
+    }
+}
+
+/** While it is on, each TCP packet between the player and the port is answered with a reset, to either end. */
+export function resetConnections(namespace: string, port: number, isOn: boolean): void {
+    const change = isOn ? '-I' : '-D';
+    const answer = ['-j', 'REJECT', '--reject-with', 'tcp-reset'];
+    run('iptables', change, 'INPUT', '-i', `${namespace}h`, '-p', 'tcp', '--dport', String(port), ...answer);
+    inside(namespace, 'iptables', change, 'INPUT', '-i', 'path', '-p', 'tcp', '--sport', String(port), ...answer);
+}
+
 export function restorePath(namespace: string): void {
     inside(namespace, 'tc', 'qdisc', 'del', 'dev', 'path', 'root');
     run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');

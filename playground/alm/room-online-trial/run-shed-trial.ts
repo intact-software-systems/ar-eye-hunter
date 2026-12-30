@@ -10,10 +10,13 @@ import type { Carrier, Stream } from './page.ts';
 import {
     closePlayerNetworks,
     HOST_ADDRESS,
+    losePackets,
     openPlayerNetworks,
     readPathBytes,
+    resetConnections,
     restorePath,
     silencePath,
+    stopLosingPackets,
     toNamespace,
     unsilencePath,
     weakenPath
@@ -32,6 +35,12 @@ interface TrialRun {
     readonly queueMs: number;
     /** The weak paths lose everything instead, or only what the players send. */
     readonly dead?: 'both' | 'up';
+    /** The share of packets the weak paths lose each way; absent, none. */
+    readonly lossRatio?: number;
+    /** When the weak players' connections to the server are reset, counted from the start of the bad phase. */
+    readonly breaksAtMs?: readonly number[];
+    /** How often the server's list is read; absent, once a second. */
+    readonly rosterEveryMs?: number;
     readonly carrier: Carrier;
     /** The player who directs the room once all are in it; absent, nobody does. */
     readonly director?: number;
@@ -113,14 +122,28 @@ try {
     run.weak.forEach((player) =>
         run.dead ? silencePath(toNamespace(lane, player), run.dead) : weakenPath(toNamespace(lane, player), weakPath)
     );
+    if (run.lossRatio) {
+        run.weak.forEach((player) => losePackets(toNamespace(lane, player), run.lossRatio!));
+    }
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
+    const breaks: number[] = [];
+    for (const atMs of run.breaksAtMs ?? []) {
+        await sleepUntil(badAt + atMs);
+        breaks.push(Date.now());
+        run.weak.forEach((player) => resetConnections(toNamespace(lane, player), apiPort, true));
+        await sleep(300);
+        run.weak.forEach((player) => resetConnections(toNamespace(lane, player), apiPort, false));
+    }
     await sleepUntil(goodAt);
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
     run.weak.forEach((player) =>
         run.dead ? unsilencePath(toNamespace(lane, player), run.dead) : restorePath(toNamespace(lane, player))
     );
+    if (run.lossRatio) {
+        run.weak.forEach((player) => stopLosingPackets(toNamespace(lane, player)));
+    }
     // The last commands get their time to end.
     await sleepUntil(endAt + 5000);
     const processorAfter = readProcessor();
@@ -132,6 +155,7 @@ try {
             commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY, encoding: 'utf8' }).trim(),
             startAt,
             badStartedAt,
+            breaks,
             badEndedAt,
             endAt,
             readyPeers,
@@ -251,7 +275,7 @@ function startRosterReadings(groupId: string, session: { clientId: string; acces
             )
             .catch(() => null);
         readings.push([at, listed?.activeSessions.map(({ sessionId }) => sessionId) ?? null]);
-    }, 1000);
+    }, run.rosterEveryMs ?? 1000);
     return {
         stop: () => {
             clearInterval(timer);
