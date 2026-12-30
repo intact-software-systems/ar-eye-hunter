@@ -114,7 +114,7 @@ export function readMeasures(file: string): Measures {
 }
 
 /** The player whose path, processor or socket the condition spoils; none on a good network and at a refusing server. */
-function toNamedPlayers(run: TrialRun): readonly number[] {
+export function toNamedPlayers(run: TrialRun): readonly number[] {
     const spoiled = run.slowPage?.player ?? run.cutSocket?.player;
     return run.weak.length > 0 ? run.weak : spoiled === undefined ? [] : [spoiled];
 }
