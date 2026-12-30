@@ -7,6 +7,9 @@ import type { ApiV1Configuration, ApiV1WebSocketCompression } from '../configura
  */
 const MAX_SOCKET_MESSAGE_BYTES = 1_048_576;
 
+/** Bun answers a longer body with a bare 413. The payload of a command the AppInbox can run holds 64 KiB at most. */
+const MAX_REQUEST_BODY_BYTES = 1_048_576;
+
 export interface ApiBunServeHandlers<TFetch, TWebSocket extends object> {
     readonly fetch: TFetch;
     readonly websocket: TWebSocket;
@@ -22,6 +25,7 @@ export interface ApiBunServeOptions<TFetch, TWebSocket extends object> {
     readonly hostname: string;
     readonly port: number;
     readonly idleTimeout: number;
+    readonly maxRequestBodySize: number;
     readonly fetch: TFetch;
     readonly websocket: TWebSocket & {
         readonly closeOnBackpressureLimit: true;
@@ -43,6 +47,7 @@ export function toApiBunServeOptions<TFetch, TWebSocket extends object>(
         hostname: configuration.http.hostname,
         port: configuration.http.port,
         idleTimeout: computeHttpIdleTimeoutSeconds(configuration.appInbox.completionWait.maxElapsedMs),
+        maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
         fetch: handlers.fetch,
         websocket: {
             ...handlers.websocket,
