@@ -74,9 +74,22 @@ Do these in order. Working in `tmux` keeps a command running when your connectio
    - When that location is lost or the address is gone: point the DNS records of the server at the new address **now**. The deploy asks
      for certificates, and gets them only when the names lead to this server. Players follow as their DNS answer expires,
      so keep the lifetime of the records at 5 minutes.
-3. **Prepare it.** Copy the scripts to it as in the
-   [controller README](../scripts/hosted-rallar/controller/README.md#copy-scripts-to-the-vm), set
-   `RALLAR_CONTROLLER_ROLE`, and run `./01-install-runtime.sh`. Put the kept files of **this** server back: those in
+3. **Prepare it.** Copy the scripts to this one server, from the root of the repository on your own computer. Do not use the loop in the
+   controller README: it replaces the scripts on every live server.
+
+   ```sh
+   server=<address of the new server>
+   ssh root@"${server}" 'mkdir -p ~/rallar-controller'
+   scp -r scripts/hosted-rallar/controller/. root@"${server}":~/rallar-controller/
+   ssh root@"${server}"
+   ```
+
+   After the address moved, your SSH refuses the server with `REMOTE HOST IDENTIFICATION HAS CHANGED`, because a new server has a
+   new host key. Remove the old key with `ssh-keygen -R "${server}"`, also for the server's name, and connect again. Compare
+   the fingerprint it shows with the one that `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints in the server's console at Hetzner.
+
+   On the server, in `~/rallar-controller`, run `chmod +x *.sh`, set `RALLAR_CONTROLLER_ROLE`, and run `./01-install-runtime.sh`.
+   Put the kept files of **this** server back: those in
    `/etc/rallar` owned by root with mode `0600`, and the workflow's line in `/root/.ssh/authorized_keys`.
 4. **Restore the database:**
 
@@ -115,32 +128,31 @@ If you deployed before you restored, the backups are safe, because pgBackRest re
 ### When the restore fails
 
 It says what is wrong and puts back what was here before, also after Ctrl-C or a lost connection. On a server that had
-its servers, `./05-start-controller.sh` starts them again.
+its servers, `./05-start-controller.sh` starts them again. Once PostgreSQL has read all changes the restore can only go on, and
+Ctrl-C does nothing any more: the restored database has then begun a new history in the backups.
+
+What it says before `==> Reading the WAL files` is about the settings or a backup, and what it says after that is about the
+files with the changes since:
 
 - `cannot be read with`: a wrong key, bucket or address in `database-backup.env`, or the storage does not answer.
-- A checksum, decompression or missing-file error: that backup is damaged. Take an older one from `pgbackrest info`:
-  `--backup <label>`. It also ends at the newest change, only later.
-- `The stored WAL file … is damaged`: what comes after that file cannot be read. Restore to just before it, with
-  `--to-time` and the time in the line above.
-- `PostgreSQL stopped while it read the WAL files` for another reason: the storage went away, so run the same command again.
-- `recovery ended before configured recovery target was reached`: nothing was saved after the time you gave. Give an
-  earlier one.
+- An error before that line, about a checksum, decompression or a missing file: that backup is damaged. Take an older one from
+  `pgbackrest info`: `--backup <label>`. It also ends at the newest change, only later.
 - `[058]`: the newest backup is not part of the history to restore. Take an older one with `--backup`; see also
   [Two servers copy](#two-servers-copy).
+- `The stored WAL file … is damaged` and `could not restore file … from archive`: an older backup stops at the same file. Restore to just before it:
+  add `--to-time` with the time after `It had read the changes up to (UTC)`. If that says `the backup itself`, nothing was
+  saved between the backup and the file: take the backup before it with `--backup`, and it names a time.
+- `could not restore file … from archive` without `is damaged`: the storage went away, so run the same command again.
+- `recovery ended before configured recovery target was reached`: nothing was saved after the time you gave, or a WAL file
+  before it is missing, which the lines above it then say. Give an earlier time.
 
-When the script itself was killed or the machine restarted during the restore, nothing was put back. What was here before
-is still in a folder beside the half restored one:
+A restore can also end well and say `The WAL file … is not in the storage, but later ones are`. It then has everything up to
+that file, and nothing after it. When there is a backup from after the gap, restore that one: without `--backup` and `--to-time`.
 
-```sh
-ls -d /var/lib/postgresql/16/main*
-systemctl stop postgresql@16-main
-rm -r /var/lib/postgresql/16/main
-mv /var/lib/postgresql/16/main.before-restore-<time> /var/lib/postgresql/16/main
-systemctl start postgresql@16-main rallar-database-backup.timer rallar-database-backup-status.timer
-./05-start-controller.sh
-```
-
-On a new server there is nothing to go back to: run the restore again with `--replace-existing-database`.
+When the script itself was killed or the machine restarted during the restore, nothing was put back. **Run the same restore
+again**, with `--replace-existing-database`, and with `--old-server-is-off` when it asks for that. Do not move the folder
+`main.before-restore-<time>` back by hand: the half restored database may have begun a new history in the backups already, and
+the next restore would follow that one. To have the database of before again, see "Back to the database with the mistake" below.
 
 ## Undo a mistake
 
@@ -156,9 +168,8 @@ The time must be within the last 14 days and before the newest copied change. Th
 commands, so look at the database first if you are not sure of the moment.
 
 - **Another moment**, earlier or later: run it again with the other time. It finds the history that was in use then.
-- **Back to the database with the mistake**: the script names the folder it kept it in.
-  `./23-restore-database.sh --go-back-to <folder>`, then roll out. What was saved since the restore is kept in a folder
-  as well.
+- **Back to the database with the mistake**: the restore prints the command for it at its start and at its end. It follows the history of
+  before to its end: `--replace-existing-database --timeline <number> --backup <label>`. Then roll out.
 - Remove the kept folders later, because they take disk space.
 
 ## Is it working
@@ -166,17 +177,17 @@ commands, so look at the database first if you are not sure of the moment.
 `./07-status-controller.sh` prints `/var/lib/rallar-database-backup/status.json`, which is written each minute and holds no
 secret. `state` is `healthy`, `failing` or `not-configured`; `problems` says why it fails:
 
-| Problem               | It means                                                                | Do                                                                                                     |
-| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `storage-unreadable`  | the storage does not answer, or a key is wrong                          | check the provider and the settings file; what waits is copied by itself afterwards                    |
-| `wal-stalled`         | the newest copied change is more than 5 minutes old                     | the reason is in `/var/log/postgresql/postgresql-16-main.log`                                          |
-| `other-server-copies` | another server copies, or copied, into these backups                    | at once: [Two servers copy](#two-servers-copy)                                                         |
-| `wal-lost`            | the storage was away so long that changes were dropped to save the disk | nothing: a new full backup follows within a quarter of an hour. A moment in the gap cannot be restored |
-| `wal-damaged`         | a stored file of changes since the newest backup is damaged             | the same                                                                                               |
-| `no-backup`           | there is no backup yet                                                  | `journalctl -u rallar-database-backup`                                                                 |
-| `backup-overdue`      | the newest backup is more than 26 hours old                             | the same                                                                                               |
-| `verification-failed` | a stored backup is damaged                                              | the same log names it. Remove it as below; a new one is taken within half an hour                      |
-| `database-unreadable` | PostgreSQL does not answer on this server                               | `systemctl status 'postgresql@*'`                                                                      |
+| Problem               | It means                                                                | Do                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `storage-unreadable`  | the storage does not answer, or a key is wrong                          | check the provider and the settings file; what waits is copied by itself afterwards                                       |
+| `wal-stalled`         | the newest copied change is more than 5 minutes old                     | the reason is in `/var/log/postgresql/postgresql-16-main.log`                                                             |
+| `other-server-copies` | another server copies, or copied, into these backups                    | at once: [Two servers copy](#two-servers-copy)                                                                            |
+| `wal-lost`            | the storage was away so long that changes were dropped to save the disk | nothing: a new full backup follows within a quarter of an hour. No moment between the gap and that backup can be restored |
+| `wal-damaged`         | a stored file of changes since the newest backup is damaged             | the same                                                                                                                  |
+| `no-backup`           | there is no backup yet                                                  | `journalctl -u rallar-database-backup`                                                                                    |
+| `backup-overdue`      | the newest backup is more than 26 hours old                             | the same                                                                                                                  |
+| `verification-failed` | a stored backup is damaged                                              | the same log names it. Remove it as below; a new one is taken within half an hour                                         |
+| `database-unreadable` | PostgreSQL does not answer on this server                               | `systemctl status 'postgresql@*'`                                                                                         |
 
 A `checkedAt` that is more than 5 minutes old means that the minute job itself has stopped. The rest is then no longer
 true; `07-status-controller.sh` says `OUT OF DATE`.
@@ -245,7 +256,8 @@ Twice a year, and after a change of PostgreSQL or pgBackRest. The real server st
 its address, the DNS and the GitHub secrets alone. Note the time after each step; the goal is 4 hours for all of them.
 
 1. Create a server for an hour, as large as the real one, with an address of its own.
-2. Prepare it as in step 3 of [A server is lost](#a-server-is-lost), without `api-v1.secrets.env` and the workflow's line.
+2. Prepare it as in step 3 of [A server is lost](#a-server-is-lost), with the address of this new server, and
+   without `api-v1.secrets.env` and the workflow's line.
 3. Restore. `--drill` keeps this server from ever copying into the real backups:
 
    ```sh

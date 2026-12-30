@@ -18,7 +18,7 @@ record_status() {
 # A damaged WAL file ends every restore at its moment, so each file is read back once, soon after it was stored. Only an
 # answer about the content counts as damage; any other failure is tried again at the next run.
 check_new_wal() {
-	local first last checked_up_to='' damaged='[]' archive_id files name checksum answer copy="${STATE_DIR}/wal-check.copy"
+	local first last checked_up_to='' damaged='[]' archive_id files name checksum status copy="${STATE_DIR}/wal-check.copy"
 	first="$(jq -r '.newestBackup.startedAtWal // empty' "${STATE_DIR}/status.json")"
 	last="$(jq -r '.newestArchivedWal.name // empty' "${STATE_DIR}/status.json")"
 	[[ -n "${first}" && "${first:0:8}" == "${last:0:8}" ]] || return 0
@@ -31,16 +31,16 @@ check_new_wal() {
 	files="$(read_archived_wal "${archive_id}" "${first}" "${last}")" || return 0
 	while read -r name _ checksum; do
 		[[ "${name}" != "${checked_up_to}" ]] || continue
-		if answer="$(pgbackrest --stanza="${STANZA}" --no-archive-async archive-get "${name}" "${copy}" 2>&1)"; then
-			[[ "$(sha1sum <"${copy}")" != "${checksum}"* ]] || checksum=''
-		elif ! grep -qE '\[(Checksum|Crypto|Format)Error\]' <<<"${answer}"; then
-			printf 'Could not read the WAL file %s back:\n%s\n' "${name}" "${answer}"
+		status=0
+		fetch_wal_file "${name}" "${copy}" "${checksum}" --no-archive-async || status=$?
+		case "${status}" in
+		0) ;;
+		2) damaged="$(jq -c --arg name "${name}" '. + [$name] | unique' <<<"${damaged}")" ;;
+		*)
+			echo "Could not read the WAL file ${name} back."
 			break
-		fi
-		if [[ -n "${checksum}" ]]; then
-			echo "The stored WAL file ${name} is damaged."
-			damaged="$(jq -c --arg name "${name}" '. + [$name] | unique' <<<"${damaged}")"
-		fi
+			;;
+		esac
 		checked_up_to="${name}"
 	done <<<"${files}"
 	rm -f -- "${copy}"

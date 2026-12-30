@@ -66,7 +66,11 @@ with pgBackRest's error 058. So:
 - a restore refuses while another server wrote to the storage in the last 5 minutes, and names the option for a server that is off;
 - the status counts only its own server's timeline, and reports a newer one, or an older one that is still written;
 - a restore to a moment follows the timeline that was in use then. Tried: a second try at a later moment gave the state of
-  the first try, or failed. The moment a timeline began is the time its history file was stored.
+  the first try, or failed. The moment a timeline began is the time its history file was stored;
+- a restore only goes forward once PostgreSQL has left recovery. Tried: Ctrl-C in that second put the old database back, while
+  the new timeline was already in the storage. The status then stayed on `other-server-copies`, and the next restore refused or failed.
+  A machine that restarted there and got its old folder back by hand ended the same way, so the runbook says to restore again;
+- going back to the database before a restore is a restore to the end of its timeline, not a second way.
 
 ### A restore that stops early is a failure
 
@@ -75,11 +79,18 @@ the storage went away during a restore, and 18,000 of 1,500,000 rows came back w
 ends with a status above 125 unless pgBackRest says that the file is not in the storage. PostgreSQL then stops, and the
 restore puts back what was there.
 
+A WAL file that is not in the storage does end the restore, because only the newest state has no next file. When later files
+are there, the restore says so. Tried: without that line it ended with 300 of 577 rows and exit status 0.
+
 A damaged WAL file has the same effect, because PostgreSQL also takes a damaged record for the end of the WAL. Tried: with some
 damaged bytes pgBackRest 2.60.2 handed the file over without a complaint, and the restore ended with exit status 0 before
 the damage. So the restore compares each file with the SHA-1 checksum in its stored name. The backup job reads each new file
 back the same way within a quarter of an hour, and takes a new full backup when one is damaged; the daily verification
 alone would have found it a day later.
+
+The way out is a restore to just before the damaged file, so the restore names the last change it could read, from the WAL files
+themselves: PostgreSQL's own answer came too late for a short restore. Tried: a restore to that moment still failed, because PostgreSQL 16
+reads ahead of the changes it makes (`recovery_prefetch`). A restore to a moment turns that off.
 
 Tried as well: when PostgreSQL stopped on such a file before systemd had read its process id, `systemctl start` waited without
 end, and so did the restore. The restore therefore asks systemd itself whether PostgreSQL is still there.
@@ -117,6 +128,6 @@ Alerts on the status are other work.
 ## Acceptance
 
 - `packages/tests/hetzner/database-backup-restore.test.ts` passes: latest state, a moment, a later moment after it, back to the
-  kept database, unreachable storage, wrong keys, another role, a lost connection, damaged and missing backups, a damaged WAL
-  file, a lost WAL range, another server that copies, a drill, and an unconfigured server.
+  database of before, unreachable storage, wrong keys, another role, a lost connection, Ctrl-C after the end of recovery, damaged and
+  missing backups, a damaged WAL file and the restore to just before it, a missing WAL file, a lost WAL range, another server that copies, a drill, and an unconfigured server.
 - The measured loss is at most two minutes, and the measured restore leaves the 4 hours to the machine itself.

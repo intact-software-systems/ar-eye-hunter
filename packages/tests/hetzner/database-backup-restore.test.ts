@@ -143,15 +143,13 @@ describe.concurrent('database backups when a server is lost', () => {
         expect(undone.exitCode, undone.output).toBe(0);
         expect(await readSaved(machine)).toMatchObject({ count: found.count + 2, lastId: 1_000_002 });
 
-        // Back to the database with the mistake, which goes on as the newest history.
-        const kept = /What this server had before is in (\S+);/.exec(tooEarly.output)![1];
-        const back = await machine.restore(`--go-back-to ${kept}`);
+        // Back to the database with the mistake, with the options the first try printed.
+        const back = await machine.restore(/To go back to it: \S+ (.+)/.exec(tooEarly.output)![1]);
         expect(back.exitCode, back.output).toBe(0);
         expect(await machine.query('SELECT count(*) FROM saved')).toBe('0');
         await machine.query('INSERT INTO saved (id) VALUES (3)');
         await copyNow(machine);
-        const newest = await machine.restore('--replace-existing-database');
-        expect(newest.exitCode, newest.output).toBe(0);
+        await expectRestoreGoesOnAfterRecovery(machine);
         expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
     }, TEST_MS);
 
@@ -214,20 +212,36 @@ describe.concurrent('database backups when a server is lost', () => {
         await expectFailedRestore(machine, `--backup ${newest}`);
 
         // PostgreSQL takes a WAL file it cannot get for the end of the WAL, unless the restore tells the two apart.
-        const newestWal = await site.storage.run(`ls ${archive}/*/*.zst | tail -n 1`);
-        await site.storage.run(`cp ${newestWal} /tmp/kept-wal && ${damage(newestWal, 100)}`);
+        const [lostWal, , newestWal] = (await site.storage.run(`ls ${archive}/*/*.zst | tail -n 3`)).split('\n');
+        // At its beginning pgBackRest sees the damage itself.
+        await site.storage.run(`cp ${newestWal} /tmp/kept-wal && ${damage(newestWal, 5)}`);
         // PostgreSQL is gone here before systemd looks for it, and systemd waits for it as long as a process is left.
         await machine.expectRun([
             'mkdir -p /run/systemd/system/postgresql@.service.d',
             'printf \'[Service]\\nExecStart=\\nExecStart=-/bin/sh -c "pg_ctlcluster --skip-systemctl-redirect %%i start; sleep 3; sleep 1200 & exit 0"\\n\' >/run/systemd/system/postgresql@.service.d/late.conf',
             'systemctl daemon-reload'
         ].join(' && '));
-        expect(await expectFailedRestore(machine, `--backup ${older}`)).toContain('It had read the changes up to');
+        const damagedEnd = await expectFailedRestore(machine, `--backup ${older}`);
+        expect(damagedEnd).toMatch(/The stored WAL file [0-9A-F]{24} is damaged/);
         await machine.expectRun('rm -r /run/systemd/system/postgresql@.service.d && systemctl daemon-reload');
+        const readable = /It had read the changes up to \(UTC\): ([0-9: -]+)/.exec(damagedEnd)![1];
+        const beforeDamage = await machine.restore(`--old-server-is-off --backup ${older} --to-time '${readable}'`);
+        expect(beforeDamage.exitCode, beforeDamage.output).toBe(0);
+        const readableRows = await readSaved(machine);
+        expect(readableRows.count).toBe(readableRows.lastId);
+        expect(readableRows.lastAt).toBeGreaterThan(Date.parse(`${readable}Z`) / 1000 - 2);
         await site.storage.run(`mv /tmp/kept-wal ${newestWal}`);
 
-        const restored = await machine.restore(`--old-server-is-off --backup ${older}`);
+        const fromOlder = `--old-server-is-off --replace-existing-database --timeline 1 --backup ${older}`;
+        await site.storage.run(`mv ${lostWal} /tmp/kept-wal`);
+        const beforeLost = await machine.restore(fromOlder);
+        expect(beforeLost.exitCode, beforeLost.output).toBe(0);
+        expect(beforeLost.output).toMatch(/The WAL file [0-9A-F]{24} is not in the storage, but later ones are/);
+        await site.storage.run(`mv /tmp/kept-wal ${lostWal}`);
+
+        const restored = await machine.restore(fromOlder);
         expect(restored.exitCode, restored.output).toBe(0);
+        expect(restored.output).not.toContain('is not in the storage');
         const found = await readSaved(machine);
         expect(found.count).toBe(found.lastId);
         expect(found.lastId).toBeGreaterThanOrEqual(saved.lastId);
@@ -388,6 +402,20 @@ async function expectInterruptedRestore(machine: ServerMachine): Promise<void> {
     expect(interrupted.exitCode, interrupted.output).toBe(1);
     expect(interrupted.output).toContain('The database is as it was');
     await expectUntouched(machine);
+}
+
+/** Ctrl-C from the moment PostgreSQL leaves recovery: the storage then holds the new timeline, so only going on is safe. */
+async function expectRestoreGoesOnAfterRecovery(machine: ServerMachine): Promise<void> {
+    const interrupted = await machine.run(
+        `env --default-signal=INT setsid /controller/23-restore-database.sh --replace-existing-database >/restore.log 2>&1 & restore=$!
+        recovery=/var/lib/postgresql/16/main/recovery.signal
+        until [[ -e $recovery ]]; do sleep 0.02; done; while [[ -e $recovery ]]; do sleep 0.02; done
+        while kill -INT -- "-$restore" 2>/dev/null; do sleep 0.2; done
+        status=0; wait "$restore" || status=$?; cat /restore.log; exit "$status"`
+    );
+    expect(interrupted.exitCode, interrupted.output).toBe(0);
+    expect(await machine.expectRun('systemctl is-active rallar-database-backup.timer rallar-database-backup-status.timer')).toBe('active\nactive');
+    await copyNow(machine);
 }
 
 /** A shell command that overwrites a few bytes in a stored file. */

@@ -72,3 +72,19 @@ read_stored_wal_checksums() {
 	pgbackrest repo-ls --recurse "archive/${STANZA}/$1" --stanza="${STANZA}" --output=json |
 		jq -r 'keys[] | split("/")[-1] | select(test("^[0-9A-F]{24}-")) | "\(.[0:24]) \(.[25:65])"'
 }
+
+# Fetches one WAL file and compares it with the SHA-1 checksum in its stored name, unless that is empty: pgBackRest 2.60.2
+# does not. Prints what is wrong with it. Status 1: it is not in the storage. 2: it is damaged. 3: there was no answer.
+fetch_wal_file() {
+	local wal_file="$1" target="$2" checksum="$3" answer status=0
+	answer="$(pgbackrest --stanza="${STANZA}" "${@:4}" archive-get "${wal_file}" "${target}" 2>&1)" || status=$?
+	[[ -z "${answer}" ]] || printf '%s\n' "${answer}"
+	((status != 1)) || return 1
+	if ((status != 0)); then
+		grep -qE '\[(Checksum|Crypto|Format)Error\]' <<<"${answer}" || return 3
+	elif [[ -z "${checksum}" || "$(sha1sum <"${target}")" == "${checksum}"* ]]; then
+		return 0
+	fi
+	echo "The stored WAL file ${wal_file} is damaged."
+	return 2
+}
