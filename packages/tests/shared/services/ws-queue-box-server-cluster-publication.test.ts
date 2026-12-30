@@ -105,6 +105,7 @@ describe('WS server cluster publication', () => {
                 sentPositions: null,
                 signal: new AbortController().signal,
                 expiresAtMs: receipt.constraints?.expiresAtMs,
+                plannedAtMs: Date.now(),
                 getLeaseUntilMs: () => Infinity
             },
             localDelivery

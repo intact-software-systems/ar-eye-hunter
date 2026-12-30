@@ -300,8 +300,10 @@ variables in the current release.
 RTC signals use the direct links only, ruled by the maintainer on 2026-12-25: "Direct links only"
 ([D1271](../../docs/decisions/alm/d1271.md#d1271)). Neither setting exists, and none will choose a
 transport for signals. Whether application events get the PostgreSQL choice, which D1271 left
-open for step 4, is answered by [D1425](../../docs/decisions/alm/d1425.md#d1425): the app picks. The stored levels go by
-PostgreSQL, and a message sent as fast goes over the links only.
+open for step 4: read by the session from [D1425](../../docs/decisions/alm/d1425.md#d1425) (the app picks), the stored levels
+go by PostgreSQL and a message sent as fast goes over the links only. That was not put to the maintainer as a question of its
+own, who can overrule it. After steps 1 to 4 nothing built is left for `RALLAR_LIVE_TRANSPORT` to choose. The maintainer is
+asked at step 7 whether it is dropped, because D1123 asks for a transport that is easy to configure.
 
 Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
 inconsistent peer capabilities. Expose the effective choice without secrets. All participants
@@ -715,10 +717,10 @@ leaves out what API-v1 adds: its three room authorization probes and the notice'
 What still queues or awaits, with what the baselines record. Each baseline names, in its file, the
 step that deletes it:
 
-| Hop               | What queues or awaits                                                              | Recorded today                                                                                              | Deleted by step |
-| ----------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------- |
-| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s  | 4, 6            |
-| Recipient browser | An application event: inbound admission and work loop                              | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler | 4               |
+| Hop               | What queues or awaits                                                              | Recorded today                                                                                              | Deleted by step                                        |
+| ----------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s  | stays for stored messages (D1428); a fast one skips it |
+| Recipient browser | An application event: inbound admission and work loop                              | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler | stays for stored messages; a fast one skips it (4)     |
 
 The steps in the last column are those of the one sequence under "Traffic: one sequence for slices 2
 and 3" (D1269), which are not this slice's own numbers. Step 1 is built
@@ -765,7 +767,8 @@ Facts the build must respect:
   A message that names no room returns without it. The room list a process holds in memory answers
   without a read and is what room fan-out resolves its receivers from, but it can lack a session
   that joined and can name one that left until a lease ends (D1235, D1243). Whether an immediate
-  room event may be authorized from it is a question for the maintainer, not yet asked.
+  room event may be authorized from it is answered: the list in memory is ruled out, and a room read answers for one
+  second (D1425).
 - A candidate that overtakes its offer is kept when its peer is admitted: it creates the
   connection, waits in it and is applied to the offer. From a peer the creation policy holds for now, the
   page that answers keeps every signal in memory itself, because an immediate hand-over has no queue (D1424;
@@ -793,7 +796,8 @@ Steps, each its own pull request, a test red first:
    chain. A closed socket reads `failed`, `no-route`, in the calling turn. All three kinds, as on the
    server ([D1270](../../docs/decisions/alm/d1270.md#d1270)); ruled by the maintainer on 2026-12-28.
    Built ([D1427](../../docs/decisions/alm/d1427.md#d1427)); see "Step 2, as it is built" below.
-   Merged on 2026-12-30 (`3186fe442`).
+   Merged (`3186fe442`) and live: on the servers since 2026-12-30 16:35 UTC, on the pages of all six applications
+   since 17:47 UTC.
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
    is held is kept until the peer is admitted or the candidate ends.
@@ -802,6 +806,7 @@ Steps, each its own pull request, a test red first:
 4. The application event, once its questions below are answered: on an immediate topic the
    router writes first and runs the handler without awaiting it (D1251). The direct path keeps no receipt, no order and
    no stored copy, so it must refuse a message that asks for a receipt, an order or durability.
+   Built (D1425, D1426); see "Step 4, as it is built" below.
 5. The composed proof and the measurement. This step owns what "Done when" and Scope ask for in
    the same change: the new lane cell, the public API snapshot, the browser bundle check, the
    carrier matrix row, and the entries of the limits page and the developer guide. Steps 2 to 4 run
@@ -1579,7 +1584,7 @@ candidates.
   `isInstanceLocalRtcSignal` and `keepsVolatileMessageInMemory`. The sender gate's exemption, which
   reads the first of the two, then covers signals of every size; today a signal over 6,976 bytes
   spends the sender's 20 messages a second. It keeps the inbound-key notice and
-  the stored copy, which application messages still use, until step 4.
+  the stored copy, which stored application messages use and keep (D1428).
 - It does not touch: application messages, AppInbox, the browser, the ingress gates and authority,
   the lease, the registration.
 - What the lane gave a signal and is given up: the retry of a failed publication (up to 20 attempts
@@ -1865,20 +1870,25 @@ its receipts, its retries and its order.
 
 Slice 3's link came first (D1257): authenticated links between the API processes. After it, slice 2 and slice 3's traffic are one
 sequence (D1269; "Traffic: one sequence for slices 2 and 3"). Its first step, which sends every RTC signal
-straight from its arrival, locally and over the links, is built, measured and live (#1460).
+straight from its arrival, locally and over the links, is built, measured and live (#1460). Steps 2 and 3, the sender's
+and the recipient's page, are live too (D1427, D1424).
 
 ### After step 7
 
-Nothing here waits for ALM 1.0 any more (D1463). Each step starts with a measurement, and is dropped when the
-measurement does not support it.
+Nothing here waits for ALM 1.0 any more (D1463). Each step starts with a measurement. Where it does not support a
+step that carries out a ruling (1 and 5: D1121, D1123), the maintainer is asked before it is dropped.
 
 1. **Live values over the server take the fast path.** Today a `live` value sent over WebSocket is paced in the page and
    then stored like any other message. After pacing it takes the path of step 4: no second pacing, no second path.
-   Measured on 2026-12-30 on a busy machine with PostgreSQL: one value costs about 31 database statements for one
-   recipient and about 59 for a room of four, and with four players many expire or are replaced before they leave the
-   server.
-   - To settle: whether each live channel does this where its topic allows `fast`, or the application picks; the
-     "newest value wins" mark; the `onNoneKept` report; channels with an order.
+   Measured on 2026-12-30 on a busy machine with PostgreSQL: one value cost about 31 database statements with one
+   recipient and about 59 with three. Counted with one sender, one API process and 40 values at 2 a second, as all
+   statements less those of the idle system, at a load of 14 to 16 on 4 cores. Stored messages were measured at 38 to 45,
+   to one member and to a room of 30 alike (D1426); the difference is not explained. In Fjordfall with four players for
+   60 s on PostgreSQL, the host's page sent 753 room snapshots and 214 of them reached a player. Where the others were
+   lost is not traced.
+   - To settle, with the maintainer: D1425 lets the app pick and did not choose that a listed topic decides alone, and
+     D1426 lets a `live` channel refuse `fast`. So who picks it for a live channel needs an answer, and D1426 changes.
+   - To settle too: the "newest value wins" mark; the `onNoneKept` report; channels with an order.
    - Done when a live value over WebSocket stores nothing and arrives sooner than before.
 2. **An application without RTC uses it.** Fjordfall sends its live values over WebSocket only. Its topic must allow
    `fast` in the API's configuration. The shared top-up helper of Grumpy Town and Dropworks follows.

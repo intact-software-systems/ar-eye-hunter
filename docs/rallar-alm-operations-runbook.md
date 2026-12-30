@@ -27,6 +27,9 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
 - `almInbound.losses.droppedIdentityConflictNacks`: `identity-conflict` NACKs dropped because the refused control's
   socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
   identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
+- `almInbound.losses.droppedUnreachableListNacks`: refusals of a receipted send whose list names nobody in the room
+  (D1433), dropped because the sender's socket was not on the instance. They are sent live only and no row is written.
+  Such a send reads `rejected` if the sender retries it, else `expired` at its deadline.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit refused, and what became of each refusal's
   `overloaded` NACK ([Capacity counters](#capacity-counters)).
@@ -596,7 +599,8 @@ On the server:
   signal to a session connected nowhere shows only there.
 - **Fast messages.** What applications sent with `reliability: 'fast'` is counted in `fastMessages.counts`, beside `rtcSignals`
   and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
-  `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second.
+  `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
+  within the messages' own shorter `ttlMs`.
   `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic without
   `allowsFast` is refused and counted in none of these.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three

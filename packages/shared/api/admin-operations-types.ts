@@ -177,6 +177,8 @@ export interface AdminOperationsAlmInboundLosses {
     readonly lostParks: number;
     /** `identity-conflict` NACKs dropped because the refused control's socket was not on this instance. */
     readonly droppedIdentityConflictNacks: number;
+    /** NACKs of a list that names nobody in its room (D1433), dropped because its sender's socket was not on this instance. */
+    readonly droppedUnreachableListNacks: number;
 }
 
 /** Entries this process's in-memory caches hold, counted when read. */
