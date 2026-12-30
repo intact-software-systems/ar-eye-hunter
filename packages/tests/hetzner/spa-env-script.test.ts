@@ -315,6 +315,24 @@ ar-eye.example.test {
         await writeInvitationCode('winter-party-2028');
     });
 
+    it.for(['winter-party-2028\n', 'winter-party-2028\nPORT=1', 'winter party 2028', 'winter\\144party2028'])(
+        'names the GitHub secret when its invitation code is not one plain value: %j',
+        async (code, context) => {
+            const fixture = await createEnvironmentFixture(context);
+            const envFile = path.join(fixture, 'api-v1.env');
+            await writeFile(envFile, 'PORT=8080\n');
+
+            const refusal = runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+                RALLAR_API_SECRET_FILE: path.join(fixture, 'api-v1.secrets.env'),
+                RALLAR_BLACK_BOX_INVITATION_CODE: code
+            });
+            await expect(refusal).rejects.toMatchObject({
+                stderr: 'The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again.\n'
+            });
+            expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\n');
+        }
+    );
+
     it('refuses a rollout whose invitation code the secret file would override, without showing either code', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');

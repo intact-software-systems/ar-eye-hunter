@@ -50,7 +50,7 @@ read_rallar_api_effective_env_value() {
 	return 3
 }
 
-# An operator sets these by hand on one server, so a deploy that writes the whole environment file carries them over.
+# These are set on one server, by hand or by a rollout, so a deploy that writes the whole environment file carries them over.
 # Prints one line for each that the file has, and nothing when the file is absent.
 read_rallar_hand_set_assignments() {
 	local env_file="$1"

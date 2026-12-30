@@ -88,6 +88,10 @@ cat >/fixture/bin/record-command <<'EOF'
 set -Eeuo pipefail
 name="$(basename "$0")"
 printf '%s %s\n' "${name}" "$*" >>/fixture/commands.log
+if [[ -n "${RALLAR_BLACK_BOX_INVITATION_CODE:-}" ]]; then
+	echo "The rollout gave ${name} the invitation code." >&2
+	exit 1
+fi
 case "${name}" in
 	systemctl)
 		if [[ "$1" == show ]]; then
@@ -266,6 +270,7 @@ esac
 units_before="$(ls /etc/systemd/system)"
 
 case "${TEST_SCENARIO}" in
+rollout-invitation-code-refused) export RALLAR_BLACK_BOX_INVITATION_CODE=$'winter-party-2028\nPORT=1' ;;
 deploy-control-success) export RALLAR_CONTROLLER_ROLE=control ;;
 deploy-games-success) export RALLAR_CONTROLLER_ROLE=games ;;
 esac
@@ -328,7 +333,7 @@ rollout-success)
 	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
 	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
-	if grep -Fq winter-party-2028 /fixture/output.log; then
+	if grep -Fq winter-party-2028 /fixture/output.log /fixture/commands.log; then
 		echo 'The rollout printed the invitation code.' >&2
 		exit 1
 	fi
@@ -503,7 +508,7 @@ rollout-public-*)
 	grep -Fq 'public settings' /fixture/output.log
 	[[ ! -e /fixture/readiness.json ]]
 	;;
-deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-install-fail)
+deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-invitation-code-refused | rollout-install-fail)
 	if [[ "${TEST_SCENARIO}" == rollout-* ]]; then
 		grep -Fqx 'WorkingDirectory=/fixture/checkout/apps/api-v1' /etc/systemd/system/rallar-api-v1.service
 	fi

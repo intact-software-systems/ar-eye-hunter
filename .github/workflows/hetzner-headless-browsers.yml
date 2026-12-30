@@ -79,9 +79,9 @@ on:
         required: false
         default: ''
       register_before_login:
-        description: Register disposable test users before login; useful after memory-backed API redeploys
+        description: Make a user for each agent before login; off signs every agent in as the given or stored username
         type: boolean
-        default: false
+        default: true
       browser_log_level:
         description: Browser console log verbosity for action=start
         type: choice

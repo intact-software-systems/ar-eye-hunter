@@ -35,14 +35,15 @@ No test needs an account made by hand.
 
 - **Hosted test runs from GitHub** make a user for each agent, with the code from the secret, before a page opens. This
   covers the runs that a merge starts and those that a person or an AI agent starts, for example with
-  `scripts/hosted-rallar/dispatch-distributed-recipe.sh`. The secret `RALLAR_BLACK_BOX_USERNAME` names the account of a
-  run only when the run is started with `register_before_login` off.
+  `scripts/hosted-rallar/dispatch-distributed-recipe.sh`. The secret `RALLAR_BLACK_BOX_USERNAME` must have a value, but
+  names an account only for a run that somebody starts with `register_before_login` off.
 - **A script or an AI agent that calls the API itself** makes its own user. It needs the code once, in the environment
   variable `RALLAR_BLACK_BOX_INVITATION_CODE` of the place where it runs, and sends it as `invitationCode` when it
   registers:
 
   ```sh
-  read -rp 'API address: ' api
+  api='https://<API address>'
+  : "${RALLAR_BLACK_BOX_INVITATION_CODE:?holds no code}"
   name="agent-$(openssl rand -hex 6)" password="$(openssl rand -hex 16)"
   NAME="$name" PASSWORD="$password" jq -nc '{username: env.NAME, password: env.PASSWORD,
     invitationCode: env.RALLAR_BLACK_BOX_INVITATION_CODE}' |
@@ -101,5 +102,9 @@ code. Accounts made with the old code stay valid, and nobody has to sign in agai
 
 ## When the code spreads
 
-Replace it. That stops new accounts with the old code only: accounts that strangers already made keep working. Attempts are limited for each address and name (`RALLAR_REGISTRATION_IP_RATE_LIMIT` and
-`RALLAR_REGISTRATION_USER_RATE_LIMIT`).
+Replace it, which is enough in most cases. To close new accounts altogether, delete the GitHub secret, remove the
+`AUTH_REGISTRATION_INVITATION_CODE` line from `/etc/rallar/api-v1.env` on the API host, and restart as described under
+[Name the administrator](#name-the-administrator). Hosted test runs cannot make users then.
+
+Both stop new accounts only: accounts that strangers already made keep working. Attempts are limited for each address
+and name (`RALLAR_REGISTRATION_IP_RATE_LIMIT` and `RALLAR_REGISTRATION_USER_RATE_LIMIT`).

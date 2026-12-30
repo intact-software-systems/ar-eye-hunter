@@ -16,6 +16,9 @@ RALLAR_ROLLOUT_CONTROL_STATE_DIR="${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/r
 RALLAR_ROLLOUT_TMP_DIR="${RALLAR_ROLLOUT_TMP_DIR:-/tmp}"
 RALLAR_API_ENV_FILE="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
 RALLAR_API_SERVER_TIMING="${RALLAR_API_SERVER_TIMING:-0}"
+# Only this script writes the code; npm's install scripts and the page builds do not get it.
+RALLAR_BLACK_BOX_INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE:-}"
+export -n RALLAR_BLACK_BOX_INVITATION_CODE
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
@@ -289,8 +292,12 @@ update_api_rtc_topology_env() {
 # Hosted test runs register their users with the code in the GitHub secret, so a rollout from GitHub gives the server the
 # same one. Without that secret the server keeps the code it has.
 write_api_invitation_code() {
-	local code="${RALLAR_BLACK_BOX_INVITATION_CODE:-}" effective_code
+	local code="${RALLAR_BLACK_BOX_INVITATION_CODE}" effective_code
 	[[ -n "${code}" ]] || return 0
+	if [[ "${code}" == *[\'\"\\]* || "${code}" =~ [[:space:]] ]]; then
+		echo "The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again." >&2
+		return 1
+	fi
 	update_env_value "${RALLAR_API_ENV_FILE}" "AUTH_REGISTRATION_INVITATION_CODE" "${code}"
 	effective_code="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" AUTH_REGISTRATION_INVITATION_CODE)" || return $?
 	if [[ "${effective_code}" != "${code}" ]]; then
