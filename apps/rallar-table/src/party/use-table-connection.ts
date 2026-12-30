@@ -185,9 +185,7 @@ function useFriendSocket({ table, socket, end, disconnected, returning, failed, 
                 admitted: admitted.current || !!table.resuming,
                 end,
                 lost: disconnect,
-                connect(ws) {
-                    socket.current = ws;
-                },
+                connect: (ws) => replaceSocket(socket, ws),
                 update(view: GroupUpdate) {
                     if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
                         end();
@@ -204,8 +202,6 @@ function useFriendSocket({ table, socket, end, disconnected, returning, failed, 
             rejoin: async (signal) => {
                 await reconnectTable(table.room, signal);
                 if (socket.current?.readyState !== WebSocket.OPEN) {
-                    // The server ends the older of two connections, and that would end the table here.
-                    closeSocket(socket.current);
                     await connect(signal);
                 }
             },
@@ -245,6 +241,12 @@ function closeSocket(ws: WebSocket | null) {
         ws.onmessage = ws.onclose = null;
         ws.close();
     }
+}
+
+/** The server ends the older of two connections of a page, and that end would close the table here. */
+function replaceSocket(socket: React.RefObject<WebSocket | null>, ws: WebSocket) {
+    closeSocket(socket.current);
+    socket.current = ws;
 }
 
 interface TableConnection {
