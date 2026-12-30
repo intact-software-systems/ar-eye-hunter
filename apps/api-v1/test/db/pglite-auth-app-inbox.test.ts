@@ -144,6 +144,7 @@ test('PGlite AppAuth atomically commits auth state, results, completion, and the
             requestId: 'pglite-logout-request-identity-0123456789abcdef',
             traceId: 'trace-pglite-logout-replay',
             clientId: session.clientId,
+            sessionId: session.sessionId,
             accessToken: session.accessToken
         });
         assert.deepEqual(logoutReplay?.right, { loggedOut: true });

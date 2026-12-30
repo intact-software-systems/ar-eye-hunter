@@ -47,14 +47,17 @@ async function logoutResponse(
     dependencies: ConfigRouteDependencies
 ): Promise<Response> {
     try {
-        const { requestId, traceId } = await readAuthMutationRequest(context);
+        const { requestId, traceId, body } = await readAuthMutationRequest(context);
         let authSession: IssuedAuthSession;
         try {
             authSession = await dependencies.requireApiAuthSession(context.req);
         }
         catch (authError) {
-            const replayed = authError instanceof RequestAuthFailure && authError.kind === 'authentication'
-                ? await readReplayedLogout(context, dependencies, { requestId, traceId })
+            const sessionId = readLogoutSessionId(body);
+            const replayed = authError instanceof RequestAuthFailure &&
+                    authError.kind === 'authentication' &&
+                    sessionId !== undefined
+                ? await readReplayedLogout(context, dependencies, { requestId, traceId, sessionId })
                 : null;
             if (replayed === null) {
                 throw authError;
@@ -79,15 +82,21 @@ async function logoutResponse(
 async function readReplayedLogout(
     context: Context,
     dependencies: ConfigRouteDependencies,
-    request: AppAuthInboxService.RequestIdentity
+    identity: AppAuthInboxService.RequestIdentity & Readonly<{ sessionId: string; }>
 ): Promise<LogoutResponse | null> {
     const proof = readApiAuthCredentialProof(context.req);
     if (!proof) {
         return null;
     }
     const replay = await dependencies.appAuthInbox
-        .replayLogoutSessionWithCredentialProof({ ...request, ...proof });
+        .replayLogoutSessionWithCredentialProof({ ...identity, ...proof });
     return replay === null ? null : requireAuthMutationResult(replay);
+}
+
+/** The session the logout named, which the repeat path needs to read the recorded logout by its whole key. */
+function readLogoutSessionId(body: ApiMutationFailureJsonObject): string | undefined {
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+    return sessionId.length > 0 ? sessionId : undefined;
 }
 
 function registerWebSocketTicketRoute(

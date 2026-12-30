@@ -1,6 +1,7 @@
 import type {
     LoginRequest,
     LoginResponse,
+    LogoutRequest,
     LogoutResponse,
     RegisterRequest,
     RegisterResponse
@@ -8,7 +9,11 @@ import type {
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 
 import { readApiBaseUrl } from '../api-client-config.ts';
-import { sendApiHttpRequest, type ApiMutationRequestOptions } from '../api/send-api-http-request.ts';
+import {
+    readApiRequestSession,
+    sendApiHttpRequest,
+    type ApiMutationRequestOptions
+} from '../api/send-api-http-request.ts';
 
 export async function loginToApi(
     request: LoginRequest,
@@ -39,11 +44,11 @@ export async function registerWithApi(
 export async function logoutFromApi(
     options: ApiMutationRequestOptions
 ): Promise<LogoutResponse> {
-    return await sendApiHttpRequest<Record<string, never>, LogoutResponse>({
+    return await sendApiHttpRequest<LogoutRequest, LogoutResponse>({
         baseUrl: readApiBaseUrl(),
         path: toApiMutationRequestPath('/api/auth/logout', options.requestId),
         method: 'POST',
-        body: {},
+        body: { sessionId: readApiRequestSession(options)?.sessionId },
         options
     });
 }

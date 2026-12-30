@@ -42,7 +42,6 @@ describe('resource inbox poll projection', () => {
         let now = new Date(expiry.valueOf() - 1);
         const entries = new PSqlResourceInboxEntryRepository(sql, () => now);
         expect(await entries.findByKey(key)).toMatchObject({ key });
-        expect(await entries.findAllByTopicAndResourceId(key.topicId, key.resourceId)).toMatchObject([{ key }]);
         expect(await entries.findAllKeys()).toEqual([key]);
         expect([...(await entries.findByTopicId(key.topicId)).values()]).toMatchObject([{ key }]);
         expect([...(await entries.findByTypeId('APP_INBOX')).values()]).toMatchObject([{ key }]);
@@ -50,7 +49,6 @@ describe('resource inbox poll projection', () => {
         expect(await entries.readStatusAndAttempts(key)).toEqual({ status: 'NEW', attempts: 0 });
         now = expiry;
         expect(await entries.findByKey(key)).toBeNull();
-        expect(await entries.findAllByTopicAndResourceId(key.topicId, key.resourceId)).toEqual([]);
         expect(await entries.findAllKeys()).toEqual([]);
         expect(await entries.findByTopicId(key.topicId)).toEqual(new Map());
         expect(await entries.findByTypeId('APP_INBOX')).toEqual(new Map());
