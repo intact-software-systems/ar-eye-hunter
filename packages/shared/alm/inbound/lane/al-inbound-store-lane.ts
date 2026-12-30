@@ -569,7 +569,10 @@ export class ALInboundStoreLane {
     ): Promise<ALWorkClaimResult<ALInboundOrderedDelivery.Position>> {
         const payload = effect.payload;
         if (payload.kind === 'admit-message') {
-            const replayed = await this.admission.replay(payload);
+            const replayed = await this.admission.replay(
+                payload,
+                effect.entry.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds
+            );
             this.recordReplayedAdmission(payload, replayed.admission);
             if (replayed.wroteWork) {
                 this.commitWork();
