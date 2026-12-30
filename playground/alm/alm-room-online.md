@@ -96,7 +96,7 @@ A run counts if both pages had every lane open before the slowness. A run in whi
 
 **Again, because K2 changed:** the cause run led to a repair of the presence renewal of a guest account (6a2a4e2c8). The host in the slow-host runs has such an account too, so its renewals may now succeed and it could stay host longer. The slow host is therefore run again on the repaired build and on `main`, three pairs at 1.5 s and three at 2.5 s, in turn. Rules 2 and 2b judge it unchanged: at most 5 s longer than A's largest of these runs. The slow guest at 2.5 s is run three times on the repaired build, judged by 2c against `main`'s 14.7 to 15.2 s. Written while the first of these runs was going and before any result was read.
 
-**Ten minutes, minute by minute.** Asked for by the orchestrating session. Written on 2026-12-30, after one of three new pairs was read and before the others.
+**Ten minutes, minute by minute.** Asked for by the orchestrating session. Written on 2026-12-30, after two of the three new pairs were read and before the third.
 
 - Three more pairs of "bad for 10 min" over `ws`, on `main` 3f783e11e and the final build, and one pair each with fallback and over `rtc` alone. Shown for each minute: what the weak player receives in time, and what it sends that arrives in time. Read, not judged.
 - **Why the download stays late:** one run of each build for 5.5 minutes with the age of every frame that comes down the WebSocket. If the queue of the server is the cause, the age grows past 30 s within the second minute, stays there, and falls to about nothing only when the socket is new.
