@@ -30,6 +30,7 @@ import {
 const network = 'a'.repeat(64);
 const otherNetwork = 'b'.repeat(64);
 const handle = 'c'.repeat(64);
+const on = (key: string) => ({ current: key, previous: key });
 const advertise = { action: 'advertise', label: 'Friends' } as const;
 
 interface Replica {
@@ -90,10 +91,10 @@ function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRo
 async function expectPublicationRejectedOnRedelivery(host: Replica, admitted: RallarServerAppInbox.Admission<NearbyRoomResult>) {
     const resilience = createAppInboxTestResilience(0);
     await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
-    expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+    expect(await host.service.list(RETENTION_REF, on(network))).toEqual([]);
     await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
     expect((await admitted.wait()).right).toEqual({ status: 'unavailable' });
-    expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+    expect(await host.service.list(RETENTION_REF, on(network))).toEqual([]);
 }
 
 it.each(['advertise', 'renew'] as const)('does not revive a withdrawal when %s redelivers at the same instant', async (action) => {
@@ -183,7 +184,7 @@ it('requires fresh consent after the host reconnects with the same guest credent
         await connectGuest(fixture, RETENTION_REF, { player: 'a', generation: 'a-returned', issuedAt });
         await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
         expect((await admitted.right.wait()).right).toEqual({ status: 'unavailable' });
-        expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+        expect(await host.service.list(RETENTION_REF, on(network))).toEqual([]);
         expect(await host.submit('stale', { action: 'renew', handle })).toEqual({ status: 'unavailable' });
         expect(await host.submit('reopen', advertise)).toMatchObject({ status: 'active' });
     }
@@ -202,11 +203,11 @@ it('rejects network rows or advertised leases stored under the wrong scope', asy
         const wrongRoom = { ...RETENTION_REF, applicationId: 'another-app' };
         const value = JSON.stringify({ ...JSON.parse(lease.value), roomRef: wrongRoom });
         await fixture.runtime.upsert({ namespace: 'nearby:leases', key: lease.key, value, expireAtTimestamp: lease.expireAtTimestamp });
-        await expect(service.list(RETENTION_REF, network)).rejects.toThrow('Nearby lease scope');
+        await expect(service.list(RETENTION_REF, on(network))).rejects.toThrow('Nearby lease scope');
         const [index] = await fixture.runtime.findAllEntries('nearby:networks');
         const key = index.key.replace(network, otherNetwork);
         await fixture.runtime.upsert({ namespace: 'nearby:networks', key, value: index.value, expireAtTimestamp: index.expireAtTimestamp });
-        await expect(service.list(RETENTION_REF, otherNetwork)).rejects.toThrow('Nearby network scope');
+        await expect(service.list(RETENTION_REF, on(otherNetwork))).rejects.toThrow('Nearby network scope');
     }
     finally {
         await fixture.storage.close();
@@ -222,17 +223,17 @@ it.each(['room', 'event'] as const)('advertises a private %s only to its scoped 
         const expiresAtEpochMs = fixture.nowEpochMs + 60_000;
         const result = await host.submit('publish', advertise);
         expect(result).toEqual({ status: 'active', handle, expiresAtEpochMs });
-        expect(await visitor.service.list(RETENTION_REF, network)).toEqual([{ handle, label: 'Friends', available: true, expiresAtEpochMs }]);
-        expect(await visitor.service.list(RETENTION_REF, otherNetwork)).toEqual([]);
-        expect(await visitor.service.list({ ...RETENTION_REF, workspaceId: 'other' }, network)).toEqual([]);
+        expect(await visitor.service.list(RETENTION_REF, on(network))).toEqual([{ handle, label: 'Friends', available: true, expiresAtEpochMs }]);
+        expect(await visitor.service.list(RETENTION_REF, on(otherNetwork))).toEqual([]);
+        expect(await visitor.service.list({ ...RETENTION_REF, workspaceId: 'other' }, on(network))).toEqual([]);
         const other = await joinNearbyRoom(fixture, RETENTION_REF);
         expect(await createReplica(fixture, dependencies, other).submit('not-host', advertise)).toEqual({ status: 'unavailable' });
-        expect(await visitor.service.list(RETENTION_REF, network)).toEqual([{ handle, label: 'Friends', available: false, expiresAtEpochMs }]);
+        expect(await visitor.service.list(RETENTION_REF, on(network))).toEqual([{ handle, label: 'Friends', available: false, expiresAtEpochMs }]);
         const reconnected = createReplica(fixture, dependencies, issuer);
         expect(await reconnected.submit('stop', { action: 'stop', handle })).toEqual({ status: 'stopped' });
         expect(await host.submit('publish', advertise)).toEqual(result);
         expect(await host.submit('late', { action: 'renew', handle })).toEqual({ status: 'unavailable' });
-        expect(await visitor.service.list(RETENTION_REF, network)).toEqual([]);
+        expect(await visitor.service.list(RETENTION_REF, on(network))).toEqual([]);
     }
     finally {
         await fixture.storage.close();
@@ -248,18 +249,18 @@ it('moves a renewed advertisement to only the freshly observed network, preservi
         fixture.nowEpochMs += 1_000;
         const retry = createReplica(fixture, dependencies, issuer);
         expect(await retry.submit('publish', advertise, otherNetwork)).toEqual(original);
-        expect(await service.list(RETENTION_REF, network)).toHaveLength(1);
-        expect(await service.list(RETENTION_REF, otherNetwork)).toEqual([]);
+        expect(await service.list(RETENTION_REF, on(network))).toHaveLength(1);
+        expect(await service.list(RETENTION_REF, on(otherNetwork))).toEqual([]);
         await expect(submit('publish', { ...advertise, label: 'changed' })).rejects.toThrow('app-inbox-idempotency-conflict');
         expect(await submit('renew', { action: 'renew', handle }, otherNetwork)).toEqual({
             status: 'active',
             handle,
             expiresAtEpochMs: fixture.nowEpochMs + 60_000
         });
-        expect(await service.list(RETENTION_REF, network)).toEqual([]);
-        expect(await service.list(RETENTION_REF, otherNetwork)).toHaveLength(1);
+        expect(await service.list(RETENTION_REF, on(network))).toEqual([]);
+        expect(await service.list(RETENTION_REF, on(otherNetwork))).toHaveLength(1);
         fixture.nowEpochMs += 60_000;
-        expect(await service.list(RETENTION_REF, otherNetwork)).toEqual([]);
+        expect(await service.list(RETENTION_REF, on(otherNetwork))).toEqual([]);
         expect(await submit('late', { action: 'renew', handle }, otherNetwork)).toEqual({ status: 'unavailable' });
         const room = await fixture.repository.readPresenceSummaryEntries(RETENTION_REF);
         expect(room.members.map((member) => member.value.principalId)).toEqual([issuer.principalId]);
@@ -285,11 +286,49 @@ it('bounds one network at twenty simultaneous listings and releases withdrawn sl
                 handles.push(result.handle);
             }
         }
-        const listing = await hosts[0].service.list(RETENTION_REF, network);
+        const listing = await hosts[0].service.list(RETENTION_REF, on(network));
         expect(listing.map((item) => item.handle).sort()).toEqual(handles.toSorted());
         await hosts[0].submit('stop', { action: 'stop', handle: handles[0] });
         expect((await hosts[20].submit('try-again', advertise)).status).toBe('active');
-        expect(await hosts[0].service.list(RETENTION_REF, network)).toHaveLength(20);
+        expect(await hosts[0].service.list(RETENTION_REF, on(network))).toHaveLength(20);
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('keeps a room listed once and selectable while the network key rotates', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        const { issuer, dependencies } = await createNearbyRoom(fixture);
+        const { service, submit } = createReplica(fixture, dependencies, issuer);
+        await submit('publish', advertise);
+        const rotated = { current: otherNetwork, previous: network };
+        const selected = { roomRef: RETENTION_REF, kind: 'room' };
+        expect(await service.list(RETENTION_REF, rotated)).toMatchObject([{ handle }]);
+        expect(await service.resolve(RETENTION_REF, rotated, handle)).toEqual(selected);
+        fixture.nowEpochMs += 20_000;
+        await submit('renew', { action: 'renew', handle }, otherNetwork);
+        expect(await service.list(RETENTION_REF, rotated)).toMatchObject([{ handle }]);
+        expect(await service.resolve(RETENTION_REF, rotated, handle)).toEqual(selected);
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('returns no more than one full list when both network keys hold rooms', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        let service: NearbyService | undefined;
+        for (let index = 0; index < 21; index++) {
+            const { issuer, dependencies } = await createNearbyRoom(fixture, { ...RETENTION_REF, groupId: 'room-' + index });
+            const replica = createReplica(fixture, dependencies, issuer);
+            service = replica.service;
+            const result = await replica.submit('start-' + index, advertise, index < 20 ? network : otherNetwork);
+            expect(result.status).toBe('active');
+        }
+        expect(await service?.list(RETENTION_REF, { current: otherNetwork, previous: network })).toHaveLength(20);
     }
     finally {
         await fixture.storage.close();

@@ -1,4 +1,4 @@
-import type { NearbyRoom, NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
+import { NEARBY_ROOM_LIMIT, type NearbyRoom, type NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
@@ -18,6 +18,7 @@ import {
     decodeNearbyCommand,
     decodeNearbyResult,
     type NearbyCommand,
+    type NearbyNetworks,
     type NearbySubmission
 } from './nearby-command.ts';
 import {
@@ -94,31 +95,33 @@ export class NearbyService {
         return { enqueue: () => this.mutate.enqueue({ command: { ...command, precondition }, traceId }) };
     }
 
-    async list(scope: StateScope, network: string): Promise<readonly NearbyRoom[]> {
-        return (await this.findRooms(scope, network, null)).map(({ room }) => room);
+    async list(scope: StateScope, networks: NearbyNetworks): Promise<readonly NearbyRoom[]> {
+        const found = await this.findRooms(scope, networks, null);
+        // Each key can hold a full list just after a rotation, but clients accept one.
+        return found.slice(0, NEARBY_ROOM_LIMIT).map(({ room }) => room);
     }
 
-    async resolve(scope: StateScope, network: string, handle: string) {
-        const selected = await this.findRooms(scope, network, handle);
+    async resolve(scope: StateScope, networks: NearbyNetworks, handle: string) {
+        const selected = await this.findRooms(scope, networks, handle);
         const match = selected.length === 1 ? selected[0] : null;
         return match ? { roomRef: match.roomRef, kind: match.kind } : { roomRef: null, kind: null };
     }
 
-    private async findRooms(scope: StateScope, network: string, handle: string | null) {
+    private async findRooms(scope: StateScope, networks: NearbyNetworks, handle: string | null) {
         const { runtime, nowEpochMs } = this.dependencies;
-        const index = await readNearbyIndex(runtime, scope, network);
+        const keys = new Set([networks.current, networks.previous]);
+        const indexes = await Promise.all(Array.from(keys, (network) => readNearbyIndex(runtime, scope, network)));
         const now = nowEpochMs();
+        const liveSlots = indexes.flatMap((index) => index.value).filter((slot) => slot.expiresAtEpochMs > now);
+        // A renewal across a rotation leaves the room in both indexes. Its one lease names the network that counts.
+        const groupIds = new Set(liveSlots.map((slot) => slot.groupId));
         const rooms = await Promise.all(
-            index.value.filter((slot) => slot.expiresAtEpochMs > now).map(async (slot) => {
-                const roomRef = {
-                    applicationId: scope.applicationId,
-                    workspaceId: scope.workspaceId,
-                    groupId: slot.groupId
-                };
+            Array.from(groupIds, async (groupId) => {
+                const roomRef = { applicationId: scope.applicationId, workspaceId: scope.workspaceId, groupId };
                 const { value: lease } = await readNearbyLease(runtime, roomRef);
                 // Moving networks immediately invalidates the old index slot, which ages out within the original lease.
                 if (
-                    !lease || (handle !== null && lease.handle !== handle) || lease.network !== network ||
+                    !lease || (handle !== null && lease.handle !== handle) || !keys.has(lease.network) ||
                     lease.expiresAtEpochMs <= now
                 ) {
                     return null;
