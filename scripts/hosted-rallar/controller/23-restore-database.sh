@@ -187,17 +187,19 @@ read_own_copied_timeline() {
 # Two servers that copy into the same backups spoil them: a restore follows the newest timeline, and that is the one
 # this restore begins.
 refuse_while_another_server_copies() {
-	local wrote_at age
+	local wrote_at age own_copies=''
 	wrote_at="$(compute_other_server_wrote_at "$1" "${timelines}")"
 	[[ -n "${wrote_at}" ]] || return 0
 	age=$(($(date +%s) - wrote_at))
 	((age < OTHER_SERVER_RECENT_SECONDS)) || return 0
+	query_postgres 'SELECT 1' >/dev/null 2>&1 ||
+		own_copies=$'\n\nPostgreSQL here does not answer, so they may be the copies of this server itself. When you are sure that no other server\nhas this role, add --old-server-is-off.'
 	cat >&2 <<EOF_REFUSAL
 Another server copied into these backups ${age} s ago. If it still runs, a restore here would spoil its backups. Nothing was changed.
 
   To practise:                add --drill.
   To replace a lost server:   look at the old server in the Hetzner console. Its power must be off, or the server deleted.
-                              Then add --old-server-is-off.
+                              Then add --old-server-is-off.${own_copies}
 EOF_REFUSAL
 	return 1
 }

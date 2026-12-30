@@ -35,6 +35,8 @@ export interface AlertsHost {
     /** Starts the alerts with a fault over after this many seconds. */
     readonly startAlerts: (overSeconds: number) => Promise<void>;
     readonly stopAlerts: () => Promise<void>;
+    /** Records the state of the backups, as their minute job does. */
+    readonly recordBackupStatus: (problems: readonly string[]) => Promise<void>;
     /** Runs a statement in the API's database as its superuser. */
     readonly runStatement: (statement: string) => Promise<void>;
     readonly databaseUrl: string;
@@ -76,6 +78,7 @@ export async function createAlertsHost(receiver: AlertReceiver): Promise<AlertsH
             ),
         stopApi: (port) => processes.stop(`api-${port}`),
         setApiHanging: (port, isHanging) => processes.signal(`api-${port}`, isHanging ? 'SIGSTOP' : 'SIGCONT'),
+        recordBackupStatus: (problems) => writeBackupStatus(directory, problems),
         startPostgres: async () => {
             await runAsPostgres('pg_ctl', ['-D', at('postgres'), '-l', at('postgres/server.log'), '-w', 'start']);
             isPostgresRunning = true;
@@ -87,6 +90,7 @@ export async function createAlertsHost(receiver: AlertReceiver): Promise<AlertsH
         },
         stopCaddy: () => processes.stop('caddy'),
         startAlerts: async (overSeconds) => {
+            await writeBackupStatus(directory, []);
             await writeAlerts(directory, receiver.port, overSeconds);
             await run(at('alerts/rallar-alert-message.sh'), ['start']);
             await processes.start('monit', ['monit', '-I', '-c', at('alerts/monitrc')], {});
@@ -233,6 +237,19 @@ ${lines}`
     });
 }
 
+/** One state for the whole run, so its time lies ahead and does not get old. */
+async function writeBackupStatus(directory: string, problems: readonly string[]): Promise<void> {
+    await writeFile(
+        path.join(directory, 'backup-status.json'),
+        JSON.stringify({
+            state: problems.length === 0 ? 'healthy' : 'failing',
+            problems,
+            checkedAt: '2099-01-01T00:00:00Z',
+            newestArchivedWal: null
+        })
+    );
+}
+
 /** Writes the alerts of the API role with the controller's own function. */
 async function writeAlerts(directory: string, receiverPort: number, overSeconds: number): Promise<void> {
     const at = (name: string) => path.join(directory, name);
@@ -249,6 +266,7 @@ async function writeAlerts(directory: string, receiverPort: number, overSeconds:
         RALLAR_ALERTS_STATE_DIR: at('disk/alerts-state'),
         RALLAR_ALERTS_RUNTIME_DIR: directory,
         RALLAR_ALERTS_DISK_PATH: at('disk'),
+        RALLAR_ALERTS_BACKUP_STATUS_FILE: at('backup-status.json'),
         RALLAR_ALERTS_HTTPS_PORT: String(HTTPS_PORT),
         RALLAR_ALERTS_POSTGRES_SOCKET_DIR: at('postgres'),
         RALLAR_ALERTS_POSTGRES_PORT: String(POSTGRES_PORT)

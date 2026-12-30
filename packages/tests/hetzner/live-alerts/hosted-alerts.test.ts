@@ -9,6 +9,8 @@ import { API_PORTS, createAlertsHost, migrateApiDatabase, type AlertsHost } from
 
 // The slowest message these limits allow: 60 s of failing, a round to start, one to read the result, one to deliver.
 const LONGEST_ALERT_MS = 120_000;
+// The backups may fail for 3 minutes before that.
+const LONGEST_BACKUP_ALERT_MS = LONGEST_ALERT_MS + 120_000;
 // On the hosted machines a fault is over after 5 minutes. The last tests wait for that too; the others save an hour.
 const HOSTED_OVER_SECONDS = 300;
 const SHORT_OVER_SECONDS = 45;
@@ -86,6 +88,16 @@ it('tells of PostgreSQL alone when it stops, not of what fails because of it', a
 
     await readMessagesAfter('PostgreSQL started', () => host.startPostgres(), 1);
     await expectNoFurtherMessage(60_000);
+});
+
+it('tells once that the backups fail for minutes, and once that they work again', async () => {
+    const [problem] = await readMessagesAfter('Backups fail', () => host.recordBackupStatus(['wal-stalled']), 1, LONGEST_BACKUP_ALERT_MS);
+    expect(problem!.title).toBe('[api] PROBLEM: The database is not backed up');
+    expect(problem!.body).toContain('wal-stalled. Newest copied change: none');
+    await expectNoFurtherMessage(60_000);
+
+    const [recovery] = await readMessagesAfter('Backups work', () => host.recordBackupStatus([]), 1);
+    expect(recovery!.title).toBe('[api] OVER: The database is not backed up');
 });
 
 it('tells that Caddy stopped, and of a certificate that ends within 10 days', async () => {

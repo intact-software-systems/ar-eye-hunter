@@ -75,12 +75,12 @@ is_verification_due() {
 # pgBackRest 2.60.2 ends with status 0 also when a stored backup is damaged, so its words decide. It calls the whole
 # storage an error for a WAL file alone as well, also for an old one that no restore to the newest state needs.
 verify_backups() {
-	local answer backups damaged result=failed
-	answer="$(pgbackrest --stanza="${STANZA}" --output=text --verbose --log-level-console=info verify)"
+	local answer backups damaged is_complete=1 result=failed
+	answer="$(pgbackrest --stanza="${STANZA}" --output=text --verbose --log-level-console=info verify)" || is_complete=0
 	printf '%s\n' "${answer}"
 	backups="$(sed -n 's/^  backup: \([^,]*\), status: \([^,]*\).*/\1 \2/p' <<<"${answer}")"
 	damaged="$(awk '$2 != "valid" { print $1 }' <<<"${backups}" | jq -cnR '[inputs]')"
-	if [[ -n "${backups}" && "${damaged}" == '[]' ]]; then
+	if [[ "${is_complete}" == 1 && -n "${backups}" && "${damaged}" == '[]' ]]; then
 		result=passed
 	fi
 	jq -n --arg completedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg result "${result}" --argjson damagedBackups "${damaged}" \

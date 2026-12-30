@@ -51,10 +51,11 @@ players notice nothing.
    `systemctl status rallar-alerts`.
 2. If it does not answer, open the machine in the hosting console. If it is off, start it. If it is on and you
    cannot sign in, use the console's own screen, then restart it.
-3. If the machine is lost, build a new one with `scripts/hosted-rallar/controller/README.md`, from "Copy
-   Scripts To The VM", in this order: `01-install-runtime.sh`, the files you keep outside the
-   machine back into `/etc/rallar`, the [database from its backup](./database-backup-runbook.md#a-server-is-lost) (`api` and `games`), then
-   `02-deploy-controller.sh`. A deploy before the restore makes an empty database.
+3. If the machine is lost, and it is `api` or `games`, follow
+   [A server is lost](./database-backup-runbook.md#a-server-is-lost) from its first step: a wrong order can spoil the backups.
+   `control` has no database: make a new machine with `scripts/hosted-rallar/controller/README.md`, from "Copy Scripts To The VM",
+   **with this one host alone in the loop**, then `01-install-runtime.sh`, the files you keep outside the machine back
+   into `/etc/rallar`, and `02-deploy-controller.sh`.
 4. Set the alerts up on the new machine with `24-configure-alerts.sh`, see [Set up](#set-up). No deploy does that, and
    until then nothing watches it. The outside check can stay the same.
 
@@ -92,7 +93,7 @@ PostgreSQL does not answer. **Players:** nobody can sign in, join a room or save
 2. Is the disk full? `df -h /`. See [Disk](#disk) and free space first; PostgreSQL does not start without it.
 3. `systemctl restart postgresql`. Wait for `runuser -u postgres -- psql -c 'select 1'`.
 4. The API servers start again by themselves. If one does not within a minute: `./06-restart-controller.sh`.
-5. If the log speaks of damaged data, stop and do not try repairs. Copy the data folder and [restore a backup](./database-backup-runbook.md#undo-a-mistake).
+5. If the log speaks of damaged data, stop and do not try repairs. Restore the newest copy: [The database is damaged](./database-backup-runbook.md#the-database-is-damaged). It keeps the damaged one.
 
 ## Caddy
 

@@ -4,7 +4,7 @@ One page for the API server and the games server. The database is copied to S3-c
 [pgBackRest](https://pgbackrest.org): every change within about a minute, a full backup each day, 14 days back, encrypted
 before it leaves the server. A server without `/etc/rallar/database-backup.env` copies nothing and says so.
 
-In a hurry? [A server is lost](#a-server-is-lost), or [Undo a mistake](#undo-a-mistake).
+In a hurry? [A server is lost](#a-server-is-lost), [The database is damaged](#the-database-is-damaged), or [Undo a mistake](#undo-a-mistake).
 
 Run every command as root in `~/rallar-controller` on the server, and say which server it is first:
 
@@ -17,14 +17,14 @@ export RALLAR_CONTROLLER_ROLE=api      # or games
 A new server needs more than the database. Keep these **off the server**, in a password manager, one entry per server,
 and renew the copy when you change one. The first cannot be made again: without its encryption key every backup is lost.
 
-| Keep                                                 | API server                                 | Games server                                                   | If it is lost                                                                         |
-| ---------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Backup settings and encryption key, in `/etc/rallar` | `database-backup.env`                      | `database-backup.env`, another one                             | no restore at all                                                                     |
-| Server settings, in `/etc/rallar`                    | `api-v1.env`                               | `relic-hunter-server-v1.env` and `ar-eye-hunter-server-v1.env` | the deploy refuses; see [Without the environment file](#without-the-environment-file) |
-| Addresses of the alerts, in `/etc/rallar`            | `alerts.secrets.env`, when it exists       | the same                                                       | set the alerts up again with `24-configure-alerts.sh`                                 |
-| TURN credentials, in `/etc/rallar`                   | `api-v1.secrets.env`, when it exists       | -                                                              | set them again with `13-configure-metered-turn.sh`                                    |
-| `/root/.ssh/authorized_keys`                         | with the public key of the deploy workflow | with its own                                                   | GitHub cannot roll out; make a new key pair and renew the secret                      |
-| Access                                               | the Hetzner project, the domain's DNS      | the same                                                       | no new server, or nobody reaches it                                                   |
+| Keep                                                                    | API server                                 | Games server                                                   | If it is lost                                                                         |
+| ----------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Backup settings and encryption key, in `/etc/rallar`                    | `database-backup.env`                      | `database-backup.env`, another one                             | no restore at all                                                                     |
+| Server settings, in `/etc/rallar`                                       | `api-v1.env`                               | `relic-hunter-server-v1.env` and `ar-eye-hunter-server-v1.env` | the deploy refuses; see [Without the environment file](#without-the-environment-file) |
+| Addresses of the alerts, in `/etc/rallar`                               | `alerts.secrets.env`, when it exists       | the same                                                       | set the alerts up again with `24-configure-alerts.sh`                                 |
+| Further secret settings, such as the TURN credentials, in `/etc/rallar` | `api-v1.secrets.env`, when it exists       | -                                                              | set each one again; the TURN credentials with `13-configure-metered-turn.sh`          |
+| `/root/.ssh/authorized_keys`                                            | with the public key of the deploy workflow | with its own                                                   | GitHub cannot roll out; make a new key pair and renew the secret                      |
+| Access                                                                  | the Hetzner project, the domain's DNS      | the same                                                       | no new server, or nobody reaches it                                                   |
 
 Also **keep the server's address**. In the Hetzner console, under **IPs**, **Primary IPs**, turn off the deletion of each
 server's IPv4 address together with its server. A new server in the same location can then take the address over, and
@@ -157,6 +157,20 @@ again**, with `--replace-existing-database`, and with `--old-server-is-off` when
 `main.before-restore-<time>` back by hand: the half restored database may have begun a new history in the backups already, and
 the next restore would follow that one. To have the database of before again, see "Back to the database with the mistake" below.
 
+## The database is damaged
+
+The server works, but PostgreSQL does not start and its log speaks of damaged data. Look in the Hetzner console that no
+second server with this role runs. Then, on this server:
+
+```sh
+export RALLAR_CONTROLLER_ROLE=api      # or games
+./23-restore-database.sh --replace-existing-database --old-server-is-off
+./08-rollout-controller.sh
+```
+
+This restores the newest copied change. The damaged database is kept in `main.before-restore-<time>`. `--old-server-is-off` is
+needed because a database that does not answer cannot say that the newest copies are its own.
+
 ## Undo a mistake
 
 This puts the whole database back to a moment, and loses everything saved after it. On the running server:
@@ -180,17 +194,17 @@ commands, so look at the database first if you are not sure of the moment.
 `./07-status-controller.sh` prints `/var/lib/rallar-database-backup/status.json`, which is written each minute and holds no
 secret. `state` is `healthy`, `failing` or `not-configured`; `problems` says why it fails:
 
-| Problem               | It means                                                                | Do                                                                                                                        |
-| --------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `storage-unreadable`  | the storage does not answer, or a key is wrong                          | check the provider and the settings file; what waits is copied by itself afterwards                                       |
-| `wal-stalled`         | the newest copied change is more than 5 minutes old                     | the reason is in `/var/log/postgresql/postgresql-16-main.log`                                                             |
-| `other-server-copies` | another server copies, or copied, into these backups                    | at once: [Two servers copy](#two-servers-copy)                                                                            |
-| `wal-lost`            | the storage was away so long that changes were dropped to save the disk | nothing: a new full backup follows within a quarter of an hour. No moment between the gap and that backup can be restored |
-| `wal-damaged`         | a stored file of changes since the newest backup is damaged             | the same                                                                                                                  |
-| `no-backup`           | there is no backup yet                                                  | `journalctl -u rallar-database-backup`                                                                                    |
-| `backup-overdue`      | the newest backup is more than 26 hours old                             | the same                                                                                                                  |
-| `verification-failed` | a stored backup is damaged                                              | the same log names it. Remove it as below; a new one is taken within half an hour                                         |
-| `database-unreadable` | PostgreSQL does not answer on this server                               | `systemctl status 'postgresql@*'`                                                                                         |
+| Problem               | It means                                                                | Do                                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage-unreadable`  | the storage does not answer, or a key is wrong                          | check the provider and the settings file; what waits is copied by itself afterwards                                                             |
+| `wal-stalled`         | the newest copied change is more than 5 minutes old                     | the reason is in `/var/log/postgresql/postgresql-16-main.log`                                                                                   |
+| `other-server-copies` | another server copies, or copied, into these backups                    | at once: [Two servers copy](#two-servers-copy)                                                                                                  |
+| `wal-lost`            | the storage was away so long that changes were dropped to save the disk | nothing: a new full backup follows within a quarter of an hour. No moment between the gap and that backup can be restored                       |
+| `wal-damaged`         | a stored file of changes since the newest backup is damaged             | the same                                                                                                                                        |
+| `no-backup`           | there is no backup yet                                                  | `journalctl -u rallar-database-backup`                                                                                                          |
+| `backup-overdue`      | the newest backup is more than 26 hours old                             | the same                                                                                                                                        |
+| `verification-failed` | a stored backup is damaged, or the backups could not be read back       | the same log says which. Remove a damaged one as below; a new one is taken within half an hour. The rest is tried again each quarter of an hour |
+| `database-unreadable` | PostgreSQL does not answer on this server                               | `systemctl status 'postgresql@*'`                                                                                                               |
 
 A `checkedAt` that is more than 5 minutes old means that the minute job itself has stopped. The rest is then no longer
 true; `07-status-controller.sh` says `OUT OF DATE`.

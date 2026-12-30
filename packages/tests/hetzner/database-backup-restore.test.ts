@@ -151,6 +151,16 @@ describe.concurrent('database backups when a server is lost', () => {
         await copyNow(machine);
         await expectRestoreGoesOnAfterRecovery(machine);
         expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
+
+        // A damaged database cannot say which copies are its own, so the restore names this server too.
+        await copyNow(machine);
+        await machine.expectRun('systemctl stop postgresql@16-main && truncate -s 0 /var/lib/postgresql/16/main/global/pg_control');
+        const damaged = await machine.restore('--replace-existing-database');
+        expect(damaged.exitCode, damaged.output).toBe(1);
+        expect(damaged.output).toContain('PostgreSQL here does not answer, so they may be the copies of this server itself.');
+        const repaired = await machine.restore('--replace-existing-database --old-server-is-off');
+        expect(repaired.exitCode, repaired.output).toBe(0);
+        expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
     }, TEST_MS);
 
     it('finds a damaged backup, and restores nothing but a whole older one when a file is damaged, missing or behind a wrong key', async (context) => {
@@ -170,6 +180,19 @@ describe.concurrent('database backups when a server is lost', () => {
         const newest = healed.newestBackup!.label;
         expect(newest).not.toBe(older);
         await site.storage.run(`mv /tmp/kept-wal ${damagedWal}`);
+
+        // Backups that cannot be read back are told at once, and read again at the next run.
+        await lost.expectRun([
+            'rm /var/lib/rallar-database-backup/verification.json',
+            'mv /usr/bin/pgbackrest /usr/bin/pgbackrest.kept',
+            'printf \'#!/bin/bash\\n[[ " $* " != *" verify "* ]] || exit 55\\nexec /usr/bin/pgbackrest.kept "$@"\\n\' >/usr/bin/pgbackrest',
+            'chmod 0755 /usr/bin/pgbackrest'
+        ].join(' && '));
+        await lost.runBackupJob();
+        expect(await lost.readStatus()).toMatchObject({ state: 'failing', problems: ['verification-failed'] });
+        await lost.expectRun('mv /usr/bin/pgbackrest.kept /usr/bin/pgbackrest');
+        await lost.runBackupJob();
+        expect(await lost.readStatus()).toMatchObject({ state: 'healthy', newestVerification: { result: 'passed' } });
 
         const bundle = `/tmp/backups/rallar-games/backup/rallar-games/${newest}/bundle/1`;
         await site.storage.run(damage(bundle, 100_000));
