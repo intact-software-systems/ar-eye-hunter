@@ -179,7 +179,11 @@ The share of the director's frames that went out over the server instead of the 
 
 - **"Over the peer links" includes the frames that one player was never sent,** see [the second round](alm-ar-eye-busy-device.md#frames-that-were-sent-to-one-player-only).
 - **A clogged peer link is the worst place for a frame.** It waits there in order behind older ones. Over the server a frame goes up once for all players and compressed to about a twelfth of its size, and it does not wait in the page's own send queue.
-- **Today's surplus pushes the links so far over the limit that most frames take the server path.** Who sends somewhat less stays just below that limit, on the clogged links. So there is a valley: a little less is worse, and only much less, below what the upload carries, is better.
+- **Today's way takes the server path for 10 to 12 s at a time, also while no link is full.** Measured at 0.75 Mbit/s: 57 % of the due frames went over the server while neither link was over its limit, under R and F, with a frame every 200 ms, 3 %. They come in unbroken stretches of 10 to 12 s: 19 in the five runs of today's way, one in the five of R.
+  It is not that the links are full less often under R: both were at 29 % of the looks, against 23 % today.
+- **The circuit breaker of `rtc` is presumed to cause these stretches; its state was not recorded.** By the code it opens for 10 s after more than ten refusals in 10 s without a success between them. Ten frames a second reach that sooner than five.
+  So today's figure at 0.75 Mbit/s is a side effect of a protection. A change of the breaker or of the hand-over to the server could take it away.
+- **Who sends somewhat less stays on the clogged links more often.** So there is a valley: a little less is worse, and only much less, below what the upload carries, is better.
   F passes the valley at 1.25 Mbit/s and lands in it at 0.75. The figures support this for the frames at 1.0 Mbit/s (about 24 of the 30 points between A and D). It is observed, nobody forced a frame onto a path, and at 1.25 Mbit/s A and D have equal frames in time in spite of different shares.
 - **The position sent twice is not waste.** This round began with the assumption that it is, and that is refuted. With the full uploads 67 to 88 % of the new positions of the director that the others saw under A came first by that second way. It needs no order and no heartbeat, so it gets through where the frame waits.
 
