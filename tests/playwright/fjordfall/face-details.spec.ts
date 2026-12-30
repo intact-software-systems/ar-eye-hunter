@@ -25,7 +25,7 @@ test('give a purple pebble a smile and take off just the nose after reopening', 
     await button(page, 'Fill').click();
     await canvas.click();
 
-    for (const name of ['Make 3D', 'Bring to life', 'Face', 'Pair']) {
+    for (const name of ['Make 3D', 'Play in world', 'Face', 'Pair']) {
         await button(page, name).click();
     }
     const details = button(page, 'Details');

@@ -31,7 +31,7 @@ test('keep the layered eye and animated tail when adding a fin after reload', as
     await button(page, 'Done').click();
     await button(page, 'Colour #fff0d6').click();
     await paintPupil();
-    for (const name of ['Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Make 3D', 'Play in world', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Eye', { exact: true })).toBeChecked();
@@ -70,7 +70,7 @@ test('keep the layered eye and animated tail when adding a fin after reload', as
 
     // Add a decoration to the already animated tail on this second pass.
     await button(page, 'Show').click();
-    for (const name of ['Bring to life', 'Swim', 'Add fin']) {
+    for (const name of ['Play in world', 'Swim', 'Add fin']) {
         await button(page, name).click();
     }
     const picker = page.getByLabel('Fin position blocks');

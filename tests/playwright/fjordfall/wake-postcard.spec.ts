@@ -1,12 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import {
-    button,
-    drawBoot,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 async function bootPixels(image: Locator) {
     return image.evaluate(async (node: HTMLImageElement) => {
@@ -33,7 +28,8 @@ test('wake postcards survive replay, a changed drawing and an offline return', a
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Turn left').click();
     await picture(page, 'paper-postcard');
     const save = button(page, 'Save to album');
@@ -66,7 +62,8 @@ test('wake postcards survive replay, a changed drawing and an offline return', a
     });
     await context.setOffline(true);
     await page.reload();
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await album.click();
     await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
     await button(page, 'Next postcard').click();
@@ -82,7 +79,8 @@ test('only a working Wake preview can save a frame and album keys edit the capti
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     const save = button(page, 'Save to album');
     await expect(save).toBeVisible();
     await page.getByLabel('Bob preview').evaluate(loseGraphicsContext);
@@ -107,7 +105,8 @@ test('postcard controls leave the spinning dot and its turn buttons clear', asyn
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await page.getByLabel('Drawing canvas').click();
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Spin').click();
     await button(page, 'My Fjordfall Album').hover();
     await picture(page, 'spin');
@@ -128,7 +127,8 @@ test('reach story and exit after a new postcard joins a phone album with a story
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Save to album').click();
     await button(page, 'Add to story').click();
     await page.getByLabel('Page caption').fill('My first postcard');

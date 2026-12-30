@@ -212,7 +212,7 @@ test('returning from the model editor keeps the default build layout closed', as
     await button(page, 'Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await button(page, 'Build').click();
     await expect(button(page, 'Games')).toBeVisible({ timeout: 1500 });
     await expect(button(page, 'Create game')).toHaveCount(0);
@@ -286,7 +286,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
                 'Shortcut 2 Carve',
                 'Shortcut 3 Smooth',
                 'Place in world',
-                'Bring to life'
+                'Play in world'
             ];
             for (const name of names) {
                 const reachable = await button(page, name).evaluate((node) => {

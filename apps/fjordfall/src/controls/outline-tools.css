@@ -13,11 +13,13 @@
     line-height: 1.15;
 }
 .outline-tools strong { color: var(--mint); font-size: 14px; }
-.outline-angles {
+.outline-summary, .outline-angles {
     display: flex;
     align-items: center;
     gap: 4px;
 }
+.outline-summary > div { flex: 1; display: grid; gap: 2px; }
+.outline-summary button { min-height: 44px; padding: 4px; font-size: 14px; }
 .outline-angles > div {
     flex: 1.55;
     text-align: center;

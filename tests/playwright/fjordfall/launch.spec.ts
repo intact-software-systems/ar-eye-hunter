@@ -18,7 +18,7 @@ for (
 ) {
     test('launch as ' + kind + ' from a drawing', async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…', kind]) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Launch as…', kind]) {
             await button(page, name).click();
         }
         const destination = kind === 'Boat' ? 'Archipelago' : 'Fjordfall · 0 objects';
@@ -86,7 +86,7 @@ for (
 
 test('launch chooser rejects dry ground for boats, cancels cleanly and places once in Build', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Launch as…']) {
         await button(page, name).click();
     }
     await picture(page, 'launch-types');
@@ -112,8 +112,8 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     await button(page, 'Back').click();
     await expect(button(page, 'Fly')).toBeFocused();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Bring to life')).toBeFocused();
-    for (const name of ['Bring to life', 'Launch as…', 'Building', 'Fjordfall · 0 objects']) {
+    await expect(button(page, 'Play in world')).toBeFocused();
+    for (const name of ['Play in world', 'Launch as…', 'Building', 'Fjordfall · 0 objects']) {
         await button(page, name).click();
     }
     await button(page, 'Move left').click();
@@ -123,7 +123,7 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     await button(page, 'Undo').click();
     await expect(page.getByRole('heading', { name: 'Objects · 0', exact: true })).toBeVisible();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('continue the same drawing after cancelling a flight', async ({ page }) => {
@@ -136,14 +136,14 @@ test('continue the same drawing after cancelling a flight', async ({ page }) => 
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
 
-    for (const name of ['Bring to life', 'Fly', 'Other worlds', 'Sky Islands', 'Cancel']) {
+    for (const name of ['Play in world', 'Fly', 'Other worlds', 'Sky Islands', 'Cancel']) {
         await button(page, name).click();
     }
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await page.reload();
     await button(page, 'Continue').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     expect((await worldFile(page)).world).toEqual(original);
 });
 
@@ -160,7 +160,7 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
 
-    for (const action of ['Bring to life', 'Fly', 'Other worlds', 'Sky Islands', 'Take flight']) {
+    for (const action of ['Play in world', 'Fly', 'Other worlds', 'Sky Islands', 'Take flight']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Exit Luna')).toBeVisible();
@@ -187,7 +187,7 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
 test('Companion keeps the chosen home in reach and restores each step in short landscape', async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Make a friend']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Make a friend']) {
         await button(page, name).click();
     }
 
@@ -238,7 +238,7 @@ test('Companion keeps the chosen home in reach and restores each step in short l
     await expect(button(page, 'Make a friend')).toBeFocused();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
-    await expect(button(page, 'Bring to life')).toBeFocused();
+    await expect(button(page, 'Play in world')).toBeFocused();
     expect(await backgroundTaps.jsonValue()).toEqual([]);
     expect((await worldFile(page)).world.objects).toEqual([]);
 });

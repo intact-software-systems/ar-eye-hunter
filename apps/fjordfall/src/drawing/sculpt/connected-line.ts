@@ -1,23 +1,32 @@
-import { GRID_SIZE } from '../extrusion.ts';
+import { AREA, GRID_SIZE } from '../extrusion.ts';
 
-// Cross one grid boundary at a time. Diagonal contacts alone leave a split between blocks.
+// Cross the nearest cell face first. A flat line has no depth crossings.
 export function* connectedLine(from: number, to: number) {
-    let pixel = from;
     const dx = to % GRID_SIZE - from % GRID_SIZE;
-    const dy = Math.floor(to / GRID_SIZE) - Math.floor(from / GRID_SIZE);
-    const width = Math.abs(dx), height = Math.abs(dy);
-    let x = 0, y = 0;
-    yield pixel;
-    while (x < width || y < height) {
-        if ((2 * x + 1) * height < (2 * y + 1) * width) {
-            pixel += Math.sign(dx);
+    const dy = Math.floor(to % AREA / GRID_SIZE) - Math.floor(from % AREA / GRID_SIZE);
+    const dz = Math.floor(to / AREA) - Math.floor(from / AREA);
+    const width = Math.abs(dx), height = Math.abs(dy), depth = Math.abs(dz);
+    let block = from;
+    let x = 0, y = 0, z = 0;
+    yield block;
+    while (x < width || y < height || z < depth) {
+        // Each segment starts at the cell centre. An unchanged axis has infinite distance.
+        const nextX = (x + .5) / width;
+        const nextY = (y + .5) / height;
+        const nextZ = (z + .5) / depth;
+        if (nextZ < nextX && nextZ < nextY) {
+            block += Math.sign(dz) * AREA;
+            z++;
+        }
+        else if (nextX < nextY) {
+            block += Math.sign(dx);
             x++;
         }
         else {
-            pixel += Math.sign(dy) * GRID_SIZE;
+            block += Math.sign(dy) * GRID_SIZE;
             y++;
         }
-        yield pixel;
+        yield block;
     }
 }
 

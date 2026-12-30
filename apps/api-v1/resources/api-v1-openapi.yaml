@@ -1019,7 +1019,7 @@ paths:
 
         A websocket this connect replaces is not closed, and its later close
         does not end the new connection. The new connection stays active until
-        a disconnect names it or it expires, by default 24 hours after its last
+        a disconnect names it or it expires, by default 5 minutes after its last
         heartbeat when the request gives no expiry.
       security:
         - bearerAuth: []
@@ -11401,7 +11401,9 @@ components:
           enum: [manager, any-member, server-auto]
           description: >-
             Who may issue the application-facing group-authority commands. One
-            policy governs all of them; server-auto denies every principal.
+            policy governs all of them. any-member admits only an active owner
+            or admin (its name is wider than its rule); manager admits a
+            resolved lifecycle manager; server-auto denies every principal.
         manager:
           type: object
           properties:
@@ -12568,8 +12570,8 @@ components:
           format: int64
           description: |
             When the session stops being present without another heartbeat, at
-            most 24 hours after the server's own time; a later value is
-            shortened to that. Omitted, the lease is those 24 hours.
+            most 5 minutes after the server's own time; a later value is
+            shortened to that. Omitted, the lease is those 5 minutes.
         reason:
           type: string
     HeartbeatGroupPresenceSessionRequest:
@@ -12590,7 +12592,7 @@ components:
           format: int64
           description: |
             When the session stops being present without another heartbeat, at
-            most 24 hours after the server's own time; a later value is
+            most 5 minutes after the server's own time; a later value is
             shortened to that. Omitted, the stored value stays, within the
             same limit.
         reason:

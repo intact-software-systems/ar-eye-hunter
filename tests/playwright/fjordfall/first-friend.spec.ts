@@ -10,9 +10,10 @@ for (const choice of ['Come with me', 'Stay here']) {
                 'Start drawing',
                 'Ideas',
                 'Use starter',
-                'Move & play',
+                'More tools',
+                'Pose',
                 'Keep movement',
-                'Bring to life',
+                'Play in world',
                 'Step ashore in new Archipelago'
             ]
         ) {

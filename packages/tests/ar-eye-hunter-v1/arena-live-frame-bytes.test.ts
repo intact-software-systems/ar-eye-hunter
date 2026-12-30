@@ -516,8 +516,8 @@ describe('AR Eye Hunter live frame bytes', () => {
 
         expect(frame.poses).toHaveLength(6);
         expect(computeRoomEnvelopeSize(sent)).toEqual(FIGURES.directorPoseFrame);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes).toBe(9_726);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(10_350);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes).toBe(9_763);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(10_387);
     });
 
     it('sends a shot with no fresh director to every peer on the combat lane', () => {
@@ -545,18 +545,18 @@ describe('AR Eye Hunter live frame bytes', () => {
         }
 
         expect(sizes).toEqual({
-            '2 empty': [6_710, 6_939, 8_793],
-            '2 full': [17_347, 17_576, 20_576],
-            '4 empty': [7_558, 7_787, 9_733],
-            '4 full': [18_516, 18_745, 21_871],
-            '8 empty': [9_252, 9_481, 11_611],
+            '2 empty': [6_710, 6_939, 8_830],
+            '2 full': [17_347, 17_576, 20_613],
+            '4 empty': [7_558, 7_787, 9_770],
+            '4 full': [18_516, 18_745, 21_908],
+            '8 empty': [9_252, 9_481, 11_648],
             '8 full': [
                 FIGURES.laneSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.envelopeBytes
             ],
-            '16 empty': [12_627, 12_856, 15_354],
-            '16 full': [25_579, 25_808, 29_702]
+            '16 empty': [12_627, 12_856, 15_391],
+            '16 full': [25_579, 25_808, 29_739]
         });
     });
 

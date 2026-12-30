@@ -93,6 +93,8 @@
 .inspector:has(.placement-tools) .row button { flex:1; }
 .spot-tools, .spot-options { display:grid; gap:var(--tool-gap); }
 .spot-options { grid-template-columns:repeat(5,minmax(44px,1fr)); }
+.spot-options button { flex-direction:column; gap:1px; padding-block:0; }
+.spot-options button svg { width:16px; height:16px; }
 .spot-options [aria-pressed=true] { color:var(--mint); background:var(--ui-selected); border-color:var(--mint); }
 .spot-tools small { color:var(--soft); }
 .spot-tools small:empty { display:none; }
@@ -138,6 +140,15 @@
     .collapsed .placement-recovery { margin-bottom:0; }
     .collapsed .placement-recovery button { font-size: var(--editor-detail); }
 }
+@media (orientation:landscape) and (max-width:999px), (min-width:701px) and (max-width:999px) and (orientation:portrait), (orientation:landscape) and (max-height:599px) {
+    .studio.build .inspector.collapsed:has(.placement-tools) { align-content:safe end; }
+    .collapsed .placement-actions .row {
+        order:1;
+        position:sticky;
+        bottom:0;
+        background:var(--panel);
+    }
+}
 .studio.build > header:has(.placement-world) { align-items:flex-start; }
 .studio-bar:has(.placement-world) .brand .world-name { display:none; }
 .placement-world { align-self:center; margin-left:var(--tool-gap); }
@@ -153,13 +164,11 @@
     .collapsed .spot-options[data-solo=true] { gap:2px; }
     .collapsed .spot-options[data-solo=true] button { grid-area:auto; font-size: var(--editor-detail); }
 }
-.spot-tools:has(.power-change) .placement-back { display:none; }
 @media (orientation:landscape) and (max-height:480px) {
     .build .inspector:has(.placement-tools):not(.collapsed) { gap:2px; padding-block:2px; }
     .inspector:not(.collapsed) .placement-tools { gap:2px; padding-block:0; margin-block:0; }
     .inspector:not(.collapsed) .spot-options { gap:2px; }
     .studio.build .inspector.collapsed:has(.placement-tools) { overflow-y:auto; }
-    .collapsed .placement-actions .row { order:-3; }
     .collapsed .placement-recovery { order:-2; }
     .collapsed .spot-tools { gap:var(--tool-gap); }
 }

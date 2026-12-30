@@ -50,7 +50,7 @@ export function startSession(session: SessionDependencies) {
         session.selectSubject(startAtEntry(playback, entry, stopWatching));
     }
     else {
-        session.selectSubject(resumed.swimmer?.id ?? resumed.subject);
+        session.selectSubject(resumed.subject);
         if (resumed.swimmer) {
             session.watch(resumed.swimmer);
         }

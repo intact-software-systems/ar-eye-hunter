@@ -66,6 +66,12 @@ export class StudioSession {
         }
         return this.view.world.objects.find((item) => item.id === this.view.selected);
     }
+    get arrival() {
+        const { arrival, mode, world, testing } = this.view;
+        return arrival && arrival === this.selection && mode === 'Build' && !this.room && !world.game && !testing
+            ? arrival
+            : undefined;
+    }
     get sketch() {
         return this.selection?.sketch ?? this.view.world.sketch;
     }

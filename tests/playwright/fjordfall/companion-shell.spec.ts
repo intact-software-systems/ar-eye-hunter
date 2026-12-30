@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 import { starterTerrain } from '../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import { advanceFrames, button, drawBoot, picture } from './studio-controls.ts';
+import { advanceFrames } from './rendering-checks.ts';
+import { button, drawBoot, picture } from './studio-controls.ts';
 
 test('a walk with my drawing earns one shell for its home and keeps its tricks offline', async ({ page, context }) => {
     const start = new Date('2026-01-01T12:00:00Z');
@@ -16,7 +17,7 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',

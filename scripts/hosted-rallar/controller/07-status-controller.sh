@@ -485,11 +485,24 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 fi
 
 # Not there when the script is streamed over SSH stdin without its sibling scripts.
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" && -r "${SCRIPT_DIR}/database-backup/configure-database-backup.sh" ]]; then
+	source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
+	echo
+	echo "==> Database backups"
+	print_rallar_database_backup_status
+fi
 if [[ "${RALLAR_CONTROLLER_ROLE}" != control && -r "${SCRIPT_DIR}/rallar-replica-link.sh" ]]; then
 	source "${SCRIPT_DIR}/rallar-replica-link.sh"
 	echo
 	echo "==> Replica link certificate"
 	print_rallar_replica_link_certificate_status
+fi
+
+if [[ -r "${SCRIPT_DIR}/rallar-alerts.sh" ]]; then
+	source "${SCRIPT_DIR}/rallar-alerts.sh"
+	echo
+	echo "==> Alerts"
+	print_rallar_alerts_status
 fi
 
 echo

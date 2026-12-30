@@ -31,6 +31,7 @@ import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.
 import type { PlayObject } from '../play-object.ts';
 import type { Camera, SoloPlay } from '../solo-play.ts';
 import { FishMeal } from '../swimming/fish-meal.ts';
+import type { ShoreView } from '../swimming/swimmer-view.ts';
 import { swimShore } from '../swimming/swimming-space.ts';
 import { ResidentInvitation } from '../village/resident-guest.ts';
 import { createPlayObjects } from './create-play-objects.ts';
@@ -179,7 +180,7 @@ export class SimulationState {
         return { x, z };
     }
     releasedSwimmer?: PlayObject;
-    shoreSubject?: PlayObject;
+    shoreView?: ShoreView;
     meetingPoint(id: string): GroundPoint | undefined {
         const player = this.players.get(id);
         if (!player) {

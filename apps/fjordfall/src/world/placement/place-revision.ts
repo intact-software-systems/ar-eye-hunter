@@ -1,4 +1,5 @@
 import type { FjordWorld, WorldObject } from '../fjord-world.ts';
+import { fliesOverWater } from '../geometry/placement-bounds.ts';
 import { withPlacement } from '../history/build-workspace.ts';
 import { findSpot } from '../release/find-spot.ts';
 import { fitsRevisionPreview } from '../storage/workspace-size.ts';
@@ -7,6 +8,12 @@ import type { StudioSession } from '../studio/studio-session.ts';
 import { place } from './confirm-placement.ts';
 import { requiredResidentSurface } from './resident-surface.ts';
 
+interface RevisionAction {
+    readonly destination: 'Air' | 'Water' | 'Land' | undefined;
+    readonly label: string;
+    readonly requiresUngroup: boolean;
+}
+
 interface RevisionSite {
     readonly world: FjordWorld;
     readonly editing: WorldObject;
@@ -14,8 +21,26 @@ interface RevisionSite {
     readonly home?: ReturnType<typeof computePlacementPreview>;
 }
 
-export function revisionSurface({ world, editing, pending, home }: RevisionSite) {
-    const surface = requiredResidentSurface(editing, pending);
+export function revisionAction(
+    world: FjordWorld,
+    editing: WorldObject | undefined,
+    draft: WorldObject
+): RevisionAction {
+    const surface = editing && !world.game
+        ? revisionSurface({ world, editing, pending: withPlacement(draft, editing) })
+        : undefined;
+    const requiresUngroup = !!surface && !!draft.group;
+    const destination = requiresUngroup ? undefined : surface;
+    return {
+        destination,
+        label: destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes',
+        requiresUngroup
+    };
+}
+
+function revisionSurface({ world, editing, pending, home }: RevisionSite) {
+    const takingFlight = !world.game && fliesOverWater(pending) && !fliesOverWater(editing);
+    const surface = takingFlight ? 'Air' : requiredResidentSurface(editing, pending);
     if (!surface) {
         return;
     }
@@ -23,14 +48,19 @@ export function revisionSurface({ world, editing, pending, home }: RevisionSite)
     return preview.invalid ? surface : undefined;
 }
 
-function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Water') {
+function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Water' | 'Air') {
     const pending = { ...item, height: 0 };
+    if (surface === 'Air') {
+        const above = findSpot(world, { pending, exact: true }, surface);
+        return typeof above === 'string' ? findSpot(world, { pending }, surface) : above;
+    }
     if (surface === 'Water') {
         return findSpot(world, { pending }, surface);
     }
-    for (const clearAhead of [6, 0]) {
+    // Prefer a clear camera view behind the walker, then just a runway, then any legal bank.
+    for (const [clearAhead, clearBehind] of [[6, 1.5], [6, 0], [0, 0]]) {
         for (const ground of ['Land', 'Road'] as const) {
-            const spot = findSpot(world, { pending, clearAhead }, ground);
+            const spot = findSpot(world, { pending, clearAhead, clearBehind }, ground);
             if (typeof spot !== 'string') {
                 return spot;
             }

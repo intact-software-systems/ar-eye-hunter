@@ -81,7 +81,7 @@
 .studio.draw:has(.tools[data-folded=true]) > header > nav > .paper-shortcut,
 .drawing .tools[data-folded=true] button[data-shape=true]:not([aria-pressed=true]),
 .drawing .tools[data-folded=true]:has([data-shape=true][aria-pressed=true]) button[data-tool=Brush],
-.drawing:has(.tools[data-folded=true]) .drawing-actions > button:not(.primary,.wake,.hide-guide),
+.drawing:has(.tools[data-folded=true]) .drawing-actions > button:not(.primary,.hide-guide),
 .drawing .drawing-actions > span {
     display: none;
 }
@@ -114,7 +114,7 @@
 }
 
 .studio .drawing {
-    grid-template-columns: repeat(7, minmax(44px, 124px));
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
     grid-template-rows: minmax(0,1fr) auto auto auto;
     justify-content: center;
     row-gap: 4px;
@@ -152,6 +152,12 @@
 .drawing .tools .fold-tools { color: var(--mint); }
 .drawing .drawing-actions > button.wake { grid-column: 6; }
 .drawing .drawing-actions > button.primary { grid-column: 7; }
+.drawing .drawing-actions > button.primary:has(small) {
+    flex-direction: column;
+    line-height: 1;
+    font-size: clamp(11px, 1.8vw, 16px);
+}
+.drawing-actions .primary small { color: inherit; font-size: 11px; font-weight: 600; }
 .drawing .drawing-actions > .wake:disabled { visibility: hidden; }
 .drawing .drawing-actions .try-ideas span { display: none; }
 .drawing .drawing-actions > button.hide-guide { width: auto; }
@@ -178,33 +184,20 @@
     .drawing .drawing-actions > button.wake { width: 44px; }
     .drawing > .swatches { padding-block: 0; }
     .drawing .drawing-actions > .drawing-options { letter-spacing: -.4px; }
-    .studio .drawing:has(.tools[data-folded=true]) {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-    }
     .drawing .tools[data-folded=true] {
         display: flex;
         flex-wrap: wrap;
         gap: 0;
-        grid-column: 1;
+        grid-column: 1 / 6;
         grid-row: 4;
     }
     .drawing .tools[data-folded=true] button { flex: 1 0 max(44px, 3.8em); }
     .drawing .tools[data-folded=true] .fold-tools { flex-grow: 0; }
-    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.wake {
-        grid-column: 2;
-        width: max(44px, 3.4em);
-        margin-right: 4px;
-    }
-    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.primary {
-        grid-column: 3;
-        width: max(44px, 3.4em);
-        margin-right: 4px;
-    }
 }
 @media (max-height: 560px) and (orientation: landscape) {
     .studio .drawing {
         grid-template-columns: minmax(0,1fr) repeat(4,48px);
-        grid-template-rows: 1fr auto auto minmax(44px,auto) auto auto 1fr;
+        grid-template-rows: 1fr auto auto minmax(44px,auto) auto auto 0;
         gap: 0;
         padding: 0;
     }

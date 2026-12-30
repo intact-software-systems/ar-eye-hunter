@@ -89,14 +89,16 @@ interface ArrivalProps {
 function Arrival({ studio, item, edit, audio }: ArrivalProps) {
     const { status, pending, editing, arrivalFocus } = studio.snapshot();
     const saveStatus = resolveSaveStatus(studio);
+    const play = studio.resolveResidentPlay(item);
+    const suggestMotion = !editing && !pending && play.actor === 'Explorer' && play.separateView;
     return (
         <aside className="placement-arrival" aria-label="Placed creation">
             <small role={saveStatus === 'Saved' || saveStatus === 'Saving' ? 'status' : 'alert'}>
                 {arrivalMessage(saveStatus, item.name)}
             </small>
-            <EnterWorld studio={studio} audio={audio} entry="Play" />
+            <EnterWorld studio={studio} audio={audio} entry="Play" secondary={suggestMotion} />
             {!editing && !pending && (
-                <PowersButton item={item} disabled={status !== 'Saved'} open={() => void studio.editPowers()} />
+                <PowersButton suggestMotion={suggestMotion} item={item} disabled={status !== 'Saved'} open={() => void studio.editPowers()} />
             )}
             <button
                 autoFocus={arrivalFocus === 'edit'}

@@ -5,6 +5,7 @@ import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/ha
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import type { NearbyApplication } from '@shared-server/rallar-system/nearby/nearby-application.ts';
+import type { NearbyNetworks } from '@shared-server/rallar-system/nearby/nearby-command.ts';
 import type { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -61,7 +62,7 @@ async function serve(
         }
         const search = await readNearbySearch(context, routes);
         if (action === 'mutate') {
-            return await submitAdmission(context, routes, search?.network ?? null);
+            return await submitAdmission(context, routes, search?.networks ?? null);
         }
         if (!search) {
             return action === 'resolve' ? context.json({ roomRef: null, kind: null }) : context.json([]);
@@ -82,14 +83,14 @@ async function readAdmissionListing(
     routes: NearbyAdmissionRoutes,
     search: AdmissionListing
 ): Promise<Response> {
-    if (!readRateLimiter('nearby-' + search.action, search.network, readLimit).allow()) {
+    if (!readRateLimiter('nearby-' + search.action, search.networks.current, readLimit).allow()) {
         return toApiMutationRateLimitResponse(context, 'Nearby limit reached', readLimit.timebasedFilterMs);
     }
     if (search.action === 'resolve') {
         const body = requireRecord(await context.req.json(), 'Selected advertisement');
         requireExactKeys(body, ['handle'], 'Selected advertisement');
         return context.json(
-            await routes.service.resolve(search.scope, search.network, decodeNearbyHandle(body.handle))
+            await routes.service.resolve(search.scope, search.networks, decodeNearbyHandle(body.handle))
         );
     }
     const roomRef = roomFromPath(context);
@@ -102,8 +103,9 @@ async function readAdmissionListing(
 async function submitAdmission(
     context: Context,
     routes: NearbyAdmissionRoutes,
-    network: string | null
+    networks: NearbyNetworks | null
 ): Promise<Response> {
+    const network = networks?.current ?? null;
     // A visitor can generate arbitrary proofs. Without a trusted network, share a bounded recovery budget.
     const limitKey = network ?? 'unattributed';
     let command: NearbyApplication | null;
@@ -125,7 +127,11 @@ async function submitAdmission(
     if (!readRateLimiter('nearby-admission-verify-' + budget, limitKey, readLimit).allow()) {
         return toApiMutationRateLimitResponse(context, 'Nearby limit reached', readLimit.timebasedFilterMs);
     }
-    const prepared = await routes.admissions.prepare(command, readApiRequestTraceId(context));
+    const prepared = await routes.admissions.prepare(
+        command,
+        networks?.previous ?? null,
+        readApiRequestTraceId(context)
+    );
     return await submitNearbyMutation(context, {
         prepared,
         network: limitKey,

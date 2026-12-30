@@ -10,10 +10,15 @@ interface SculptResult {
     readonly after: number;
 }
 
-export function applySculpt({ sketch, volume, edits, symmetric, before, after }: SculptResult): Sketch | string {
-    if (!edits.size) {
-        return sketch;
-    }
+export function applySculpt(input: SculptResult): Sketch | string {
+    return input.edits.size ? reshape(input) : input.sketch;
+}
+
+export function padBack(sketch: Sketch, volume: Volume, before: number) {
+    return reshape({ sketch, volume, before, after: 0, symmetric: false, edits: new Map() });
+}
+
+function reshape({ sketch, volume, edits, symmetric, before, after }: SculptResult): Sketch | string {
     if (symmetric) {
         before = after = Math.max(before, after);
     }

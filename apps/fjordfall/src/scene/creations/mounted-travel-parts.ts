@@ -160,7 +160,8 @@ export class MountedTravelParts {
             orientation: this.root.quaternion
         });
         for (const { base, point, width, owner, frame } of anchors) {
-            const link = new THREE.Mesh(this.strut, this.metal);
+            const wing = this.wings.find((mount) => mount.base === base);
+            const link = new THREE.Mesh(this.strut, wing?.marker.material ?? this.metal);
             link.scale.set(width, width, 1);
             this.supports.push({ base, center: point, owner, link });
             frame.add(link);

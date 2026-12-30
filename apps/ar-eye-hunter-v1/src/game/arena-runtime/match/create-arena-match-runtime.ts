@@ -107,13 +107,7 @@ export function createArenaMatchRuntime(
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
-        onSnapshot: directorArena.acceptSnapshot,
-        onSyncRequest: async () => {
-            const snapshot = input.arenaSnapshotRef.current;
-            if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
-                await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: true });
-            }
-        }
+        onSnapshot: directorArena.acceptSnapshot
     });
     const match = createArenaMatchHandle(rallarMatch, {
         timers: input.timers,
