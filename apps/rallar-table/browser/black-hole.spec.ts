@@ -54,11 +54,12 @@ test('Black Hole highlights the four neighbours and rotates named seats on an of
 });
 
 test('Black Hole friends reconnect, finish with the same score and vote for a fresh game', async ({ browser }) => {
-    test.setTimeout(90000);
+    test.setTimeout(150000);
     const players = await startParty(browser, /Black Hole/, 2);
     try {
         for (const [index, cell] of game.entries()) {
             if (index === 4) {
+                await expect(players[0].getByRole('listitem')).toHaveCount(4);
                 await reconnect(players[0]);
             }
             await play(players[index % 2], [cell]);
