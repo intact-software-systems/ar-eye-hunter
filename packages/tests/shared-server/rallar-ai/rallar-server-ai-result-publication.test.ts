@@ -14,6 +14,7 @@ import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { attachTestWebSocket } from '../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createRallarServerAiTestResult, RALLAR_SERVER_AI_TEST_ROOM_REF } from './rallar-server-ai-test-fixtures.ts';
@@ -167,7 +168,7 @@ function createScopedRouterFixture(): ScopedRouterFixture {
         })
     });
     onTestFinished(() => service.dispose());
-    return { router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() }), sockets };
+    return { router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES }), sockets };
 }
 
 interface PublicationCapture {

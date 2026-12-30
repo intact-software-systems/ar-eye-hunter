@@ -14,7 +14,7 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
         title: 'Rallar Black Box Control Server',
         version: '0.1.0',
         description:
-            'Local orchestration API for browser-based Rallar black-box test agents. The server queues commands, dispatches them to SPA agents over WebSocket, stores results, events, stats, reports, and heartbeats, and exports redacted run artifacts.'
+            'Local orchestration API for browser-based Rallar black-box test agents. The server queues commands, dispatches them to SPA agents over WebSocket, stores results, events, stats, reports, and heartbeats, and exports redacted run artifacts. An answer shows a text under a secret name, such as password, as <redacted>.'
     },
     servers: [
         {

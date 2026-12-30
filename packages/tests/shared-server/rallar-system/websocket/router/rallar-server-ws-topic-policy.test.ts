@@ -19,6 +19,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
@@ -422,7 +423,7 @@ function createPolicyFixture(
     });
     onTestFinished(() => service.dispose());
     const grantedTopics = new WsGrantedTopicSet();
-    const router = new RallarServerWsRouter(service, { ...options, grantedTopics }).install();
+    const router = new RallarServerWsRouter(service, { ...options, grantedTopics, fastMessages: NO_FAST_MESSAGES }).install();
     return { service, router, origin: sockets.origin, grantedTopics };
 }
 
