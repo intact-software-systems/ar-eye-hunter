@@ -43,6 +43,8 @@ test('open each app and return to the directory with scripts and APIs unavailabl
     });
 
     await page.goto('/apps/');
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    await expect(page.getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(published.length);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 

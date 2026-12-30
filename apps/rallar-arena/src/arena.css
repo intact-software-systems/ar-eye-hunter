@@ -134,7 +134,7 @@ header nav a[aria-current], header nav a:hover { background: #263348; color: var
 .applications h1 { margin-top: clamp(2rem, 5vw, 3.75rem); }
 .applications .games { margin-top: 2rem; }
 .applications [hidden] { display: none; }
-#filters { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin-top: 1.6rem; }
+#filters:not([hidden]) { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin-top: 1.6rem; }
 #filters input, #filters select, .share input {
     min-width: 0; max-width: 100%; padding: 0 .85rem; height: 3rem;
     background: #1a1f32; border: 1px solid #566784; border-radius: .75rem; font: inherit; color: inherit;
