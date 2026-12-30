@@ -874,8 +874,10 @@ test('the first wake lights up once and leaves the clay editable', async ({ page
     await page.getByRole('button', { name: 'Hop!' }).click();
     await page.clock.runFor(350);
     await expect(sparks).toHaveCount(0);
+    await page.clock.runFor(850);
+    // Start on the bare belly, clear of the eye that replays the hop.
+    await stroke(page, [[.04, .15], [.2, .28], [.31, .26]]);
     await page.clock.resume();
-    await stroke(page, tail);
     await expect(page.getByText('3 parts', { exact: true })).toBeVisible();
 });
 
