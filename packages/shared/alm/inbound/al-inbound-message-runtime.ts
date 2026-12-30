@@ -190,7 +190,12 @@ export namespace ALInboundMessageRuntime {
          */
         readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
         /** Rechecks asynchronous ingress authority before pending data enters conditional admission. */
-        readonly readPendingAdmissionAuthority?: (msg: ALMessage, source: Source) => Promise<PendingAuthority>;
+        readonly readPendingAdmissionAuthority?: (
+            msg: ALMessage,
+            source: Source,
+            /** How long ago the message was kept, which is not the age of the message. */
+            waitedMs: number
+        ) => Promise<PendingAuthority>;
         readonly dispatchInboxEntry: (
             entry: ResourceEntry,
             plan: ALMessageHandlingPlan,

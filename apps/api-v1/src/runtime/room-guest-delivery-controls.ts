@@ -49,7 +49,7 @@ export class RoomGuestDeliveryControls {
     remember(direction: 'inbound' | 'outbound', frame: ALMessage): void {
         if (
             isALControlTypeId(frame.payload.typeId) || !frame.delivery ||
-            (frame.delivery.reliability === 'best-effort' && frame.delivery.ack === 'none')
+            (frame.delivery.reliability !== 'at-least-once' && frame.delivery.ack === 'none')
         ) {
             return;
         }

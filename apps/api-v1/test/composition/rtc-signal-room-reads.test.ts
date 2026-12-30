@@ -105,7 +105,7 @@ test('the composed API counts the second of a room from the sending of its read,
     void sender.receive(JSON.stringify(createRtcSignalingMessage('after-the-leave')));
     await waitUntil('the second signal to end', () => {
         const { accepted, waiting } = runtime.readRtcSignalCounts();
-        return accepted === 2 && waiting.signals === 0;
+        return accepted === 2 && waiting.messages === 0;
     });
 
     expect(receiver.sent).toHaveLength(1);
@@ -126,7 +126,7 @@ test('the composed API reads one room less at once than the pool it is configure
     for (const room of rooms) {
         void sender.receive(JSON.stringify(createRtcSignalingMessage(room.groupId, { room, toId: `member-of-${room.groupId}` })));
     }
-    await waitUntil('every signal to wait', () => runtime.readRtcSignalCounts().waiting.signals === rooms.length);
+    await waitUntil('every signal to wait', () => runtime.readRtcSignalCounts().waiting.messages === rooms.length);
     await Bun.sleep(50);
     expect(started).toBe(2);
 
@@ -176,7 +176,7 @@ test('the composed API that stops while signals wait for their rooms reports no 
     // The database is the last background task to stop, so its reads end once every other has.
     await runtime.backgroundTasks.stop();
     isClosed.reject(new Error('the database is closed'));
-    await waitUntil('no signal to wait', () => runtime.readRtcSignalCounts().waiting.signals === 0);
+    await waitUntil('no signal to wait', () => runtime.readRtcSignalCounts().waiting.messages === 0);
 
     expect(started).toBe(2);
     expect(reported.mock.calls).toEqual([]);

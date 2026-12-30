@@ -394,17 +394,26 @@ export class ALInboundMessageAdmission {
      * deadline, the stored scope and the message's authorization again. A shutdown an attempt sees once it has read
      * the store ends the attempts and answers `retry` with no verdict; a replay whose every write lost is retained still.
      */
-    async replay(pending: ALInboundPendingAdmission): Promise<ALInboundMessageAdmission.ReplayResult> {
+    async replay(
+        pending: ALInboundPendingAdmission,
+        retainedAtMs: number
+    ): Promise<ALInboundMessageAdmission.ReplayResult> {
         const replayed = await retryALInboundLostWrite<ALInboundReplayAttempt>({
-            attempt: () => this.replayOnce(pending),
+            attempt: () => this.replayOnce(pending, retainedAtMs),
             isLostWrite: (answer) => answer === 'conflict'
         });
         return replayed === 'conflict' ? REPLAY_LOST_EVERY_WRITE : replayed;
     }
 
-    private async replayOnce(pending: ALInboundPendingAdmission): Promise<ALInboundReplayAttempt> {
-        const authority = await this.dependencies.readPendingAdmissionAuthority?.(pending.msg, pending.source) ??
-            { kind: 'authorized', source: pending.source };
+    private async replayOnce(
+        pending: ALInboundPendingAdmission,
+        retainedAtMs: number
+    ): Promise<ALInboundReplayAttempt> {
+        const authority = await this.dependencies.readPendingAdmissionAuthority?.(
+            pending.msg,
+            pending.source,
+            this.dependencies.clock.nowMs() - retainedAtMs
+        ) ?? { kind: 'authorized', source: pending.source };
         if (pending.msg.constraints.expiresAtMs <= this.dependencies.clock.nowMs()) {
             return REPLAY_EXPIRED;
         }

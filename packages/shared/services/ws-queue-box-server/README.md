@@ -747,7 +747,11 @@ A data frame its room authority cannot judge yet (`not-yet-in-sync`) is parked:
 the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts) has the
 inbound runtime write one pending-admission work row through
 `ALInboundMessageAdmission.retainPending`, and its replay asks the authority
-again. The ingress sends the advisory NACK only when the park answers
+again. The replay asks after a fiftieth of the time since the park, at least 50 ms.
+A sender has at most 4 messages waiting for their room at once, each holding its
+place until its deadline; a further one is refused as `live-messages` and answered
+`overloaded`. This figure is a constant, not configuration.
+The ingress sends the advisory NACK only when the park answers
 `pending-admission`, which includes a row an earlier arrival of the same message
 saved. That NACK ends a receipted send's wait for its first hop, so a park that
 throws or answers anything else sends none and that sender keeps retrying; an

@@ -1,4 +1,5 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import {
     describe,
     expect,
@@ -1461,7 +1462,7 @@ const AUDIENCE_ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspac
 const AUDIENCE_SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 
 function createRouter(
-    options?: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics'>
+    options?: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics' | 'fastMessages'>
 ): RouterFixture {
     const socket = createRecordingWsServer();
     const outboundStores = createDefaultInMemoryALOutboundRuntimeStores({
@@ -1480,7 +1481,7 @@ function createRouter(
                 : undefined,
         targetResolver: createTargetResolver()
     });
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), ...options });
+    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES, ...options });
     onTestFinished(() => service.dispose());
 
     return {
@@ -1499,7 +1500,7 @@ interface IngressRouterFixture {
 }
 
 function createIngressRouter(
-    options: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics'>,
+    options: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics' | 'fastMessages'>,
     inboundStores?: ALInboundRuntimeStores,
     qosProvider?: ALQosInputProvider
 ): IngressRouterFixture {
@@ -1528,7 +1529,11 @@ function createIngressRouter(
         }
     });
     onTestFinished(() => service.dispose());
-    return { router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), ...options }), service, socket };
+    return {
+        router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES, ...options }),
+        service,
+        socket
+    };
 }
 
 interface AudienceRouterFixture {
@@ -1586,6 +1591,7 @@ function createAudienceRouter(input: AudienceRouterInput): AudienceRouterFixture
     let authorizations = 0;
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         nowEpochMs: () => 1,
         authorizeRoomMessage: ({ message }) => {
             authorizations += 1;
@@ -1638,6 +1644,7 @@ function createLargeOutboxRoom(sessionIds: readonly string[]): Omit<AudienceRout
     onTestFinished(() => service.dispose());
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         nowEpochMs: () => 1,
         authorizeRoomMessage: ({ message }) =>
             message.targets === undefined ? false : {
@@ -1786,6 +1793,7 @@ function createPublicRouterFixture(options: PublicRouterFixtureInput = {}): Publ
     const server = {
         ws: new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             wakeOutbox: () => qboxEngine.wake()
         })
     };

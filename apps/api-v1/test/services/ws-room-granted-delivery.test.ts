@@ -40,6 +40,7 @@ import {
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
 import { signPublication } from '../../../../packages/tests/shared/multicast/rtc-publication-proof-fixtures.ts';
 import {
@@ -984,6 +985,7 @@ function createGrantedDeliveryRouter({ service, grantedTopics, roomReads, fanout
     const readCurrentSnapshot = async (ref: GroupRef) => (await roomReads.readRoom(ref))?.snapshot;
     const router = new RallarServerWsRouter(service, {
         grantedTopics,
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: createApiV1RoomWsAuthorizer(
             { readCurrentSnapshot, readCurrentPublicationAuthority: roomReads.readRoom },
             { readLifecyclePolicy: () => Promise.resolve({ status: 'absent' }) }
