@@ -4,10 +4,11 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-alerts.sh"
+source "${SCRIPT_DIR}/rallar-apt-sources.sh"
 
 usage() {
 	cat <<EOF
-Usage: sudo RALLAR_CONTROLLER_ROLE=<api|control|games> ./23-configure-alerts.sh
+Usage: sudo RALLAR_CONTROLLER_ROLE=<api|control|games> ./24-configure-alerts.sh
 
 Sets up the alerts of this host: writes ${RALLAR_ALERTS_SECRET_FILE}, installs Monit and Apprise,
 starts ${RALLAR_ALERTS_UNIT} and sends one test message. Run it again to change an address.
@@ -55,6 +56,10 @@ heartbeat_url="$(read_address RALLAR_ALERTS_HEARTBEAT_URL '^(https?://.+)?$')"
 echo "==> Installing Monit and Apprise"
 # needrestart would otherwise restart servers whose libraries this upgrades.
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
+work_dir="$(mktemp -d)"
+trap 'rm -rf -- "${work_dir}"' EXIT
+write_rallar_apt_profile ubuntu "${work_dir}/ubuntu.conf"
+export APT_CONFIG="${work_dir}/ubuntu.conf"
 apt-get update
 apt-get install -y monit apprise curl openssl
 # The package starts a Monit of its own, which has nothing to do here.
@@ -62,14 +67,15 @@ systemctl disable --now monit.service
 
 echo "==> Writing ${RALLAR_ALERTS_SECRET_FILE}"
 install -d -m 0700 "$(dirname -- "${RALLAR_ALERTS_SECRET_FILE}")"
-secret_file="$(mktemp "${RALLAR_ALERTS_SECRET_FILE}.XXXXXX")"
-trap 'rm -f -- "${secret_file}"' EXIT
-printf "RALLAR_ALERTS_URL='%s'\nRALLAR_ALERTS_HEARTBEAT_URL='%s'\n" "${alerts_url}" "${heartbeat_url}" >"${secret_file}"
-mv -- "${secret_file}" "${RALLAR_ALERTS_SECRET_FILE}"
+printf "RALLAR_ALERTS_URL='%s'\nRALLAR_ALERTS_HEARTBEAT_URL='%s'\n" "${alerts_url}" "${heartbeat_url}" >"${work_dir}/secrets"
+install -m 0600 -- "${work_dir}/secrets" "${RALLAR_ALERTS_SECRET_FILE}"
 
 echo "==> Starting the alerts of the role ${RALLAR_CONTROLLER_ROLE}"
 start_rallar_alerts "${SCRIPT_DIR}"
 
 echo "==> Sending a test message"
-"${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh" test
+if ! "${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh" test; then
+	echo "The test message could not be delivered. The alerts run, but tell nobody: check RALLAR_ALERTS_URL and run this script again." >&2
+	exit 1
+fi
 print_rallar_alerts_status

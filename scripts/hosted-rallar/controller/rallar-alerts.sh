@@ -17,18 +17,21 @@ RALLAR_ALERTS_RUNBOOK_URL="https://github.com/intact-software-systems/ar-eye-hun
 RALLAR_ALERTS_UNIT=rallar-alerts.service
 
 RALLAR_ALERTS_ROUND_SECONDS=15
-# A fault is told after 4 rounds, 60 s. A rollout stops the servers for 9 to 13 s.
+# A fault is told when 4 of the last 12 rounds fail: after 60 s when a server stays away, and within 3 minutes when it
+# starts and stops again and again. A rollout stops the servers for 9 to 13 s, which is one round or two.
 RALLAR_ALERTS_ROUNDS=4
-# It is over after 5 good minutes: a server that fails again and again before that is one fault, not many.
-RALLAR_ALERTS_GOOD_ROUNDS="${RALLAR_ALERTS_GOOD_ROUNDS:-20}"
+RALLAR_ALERTS_WINDOW_ROUNDS=12
 # Memory rises for a moment during a build of a rollout: 3 minutes.
 RALLAR_ALERTS_MEMORY_ROUNDS=12
+# A fault is over when it was not seen for 5 minutes. That must be more than the window above, in which a server that
+# keeps failing, or Monit after a start of its own, sees a fault again.
+RALLAR_ALERTS_OVER_SECONDS="${RALLAR_ALERTS_OVER_SECONDS:-300}"
 
-print_rallar_alert_actions() {
-	local name="$1" rounds="$2" message="${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh"
-	printf ' for %s cycles then exec "%s fault %s %s"\n' "${rounds}" "${message}" "${name}" "$((rounds * RALLAR_ALERTS_ROUND_SECONDS))"
-	printf '\t\telse if succeeded for %s cycles then exec "%s recovered %s %s"\n' "${RALLAR_ALERTS_GOOD_ROUNDS}" "${message}" "${name}" \
-		"$((RALLAR_ALERTS_GOOD_ROUNDS * RALLAR_ALERTS_ROUND_SECONDS))"
+# The fault is repeated in each round until a round is good, so none is lost when it cannot be written down at first.
+print_rallar_alert_action() {
+	local name="$1" rounds="$2"
+	printf ' for %s times within %s cycles then exec "%s/rallar-alert-message.sh fault %s %s" repeat every 1 cycles\n' \
+		"${rounds}" "${RALLAR_ALERTS_WINDOW_ROUNDS}" "${RALLAR_ALERTS_PROGRAM_DIR}" "${name}" "$((rounds * RALLAR_ALERTS_ROUND_SECONDS))"
 }
 
 # A check by rallar-alert-check.sh: its name, then its kind and arguments.
@@ -37,34 +40,33 @@ print_rallar_program_check() {
 	shift
 	printf 'check program %s with path "%s/rallar-alert-check.sh %s" with timeout 14 seconds\n\tif status != 0' \
 		"${name}" "${RALLAR_ALERTS_PROGRAM_DIR}" "${name} $*"
-	print_rallar_alert_actions "${name}" "${RALLAR_ALERTS_ROUNDS}"
+	print_rallar_alert_action "${name}" "${RALLAR_ALERTS_ROUNDS}"
 }
 
 # The checks of the host's role. A further check is one more line here, a text in rallar-alert-message.sh and a section
 # in the runbook.
 print_rallar_role_checks() {
-	local port
+	local port hosts
 	case "${RALLAR_CONTROLLER_ROLE}" in
 	api)
 		for port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
 			print_rallar_program_check "api-server-${port}" server "${port}" /api/config
 		done
-		print_rallar_program_check caddy caddy "${RALLAR_ROLE_HOST}"
-		print_rallar_program_check certificate certificate 10 "${RALLAR_ROLE_HOST}" "${RALLAR_BLACKBOX_HOST:-${RALLAR_BLACKBOX_HOST_DEFAULT}}"
-		print_rallar_program_check queue queue 60
+		hosts=("${RALLAR_ROLE_HOST}" "${RALLAR_BLACKBOX_HOST:-${RALLAR_BLACKBOX_HOST_DEFAULT}}")
+		print_rallar_program_check queue queue 60 600 "${#RALLAR_API_REPLICA_PORTS[@]}"
 		;;
 	control)
 		print_rallar_program_check control-server server "${RALLAR_ROLE_PORT}" /health
-		print_rallar_program_check caddy caddy "${RALLAR_ROLE_HOST}"
-		print_rallar_program_check certificate certificate 10 "${RALLAR_ROLE_HOST}"
+		hosts=("${RALLAR_ROLE_HOST}")
 		;;
 	games)
 		print_rallar_program_check game-server-relic server "${RALLAR_RELIC_PORT}" /api/config
 		print_rallar_program_check game-server-ar-eye server "${RALLAR_AR_EYE_PORT}" /api/config
-		print_rallar_program_check caddy caddy "${RALLAR_RELIC_HOST}"
-		print_rallar_program_check certificate certificate 10 "${RALLAR_RELIC_HOST}" "${RALLAR_AR_EYE_HOST}"
+		hosts=("${RALLAR_RELIC_HOST}" "${RALLAR_AR_EYE_HOST}")
 		;;
 	esac
+	print_rallar_program_check caddy caddy "${hosts[@]}"
+	print_rallar_program_check certificate certificate 10 "${hosts[@]}"
 	if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == 1 ]]; then
 		print_rallar_program_check postgres postgres
 		print_rallar_program_check connections connections 60
@@ -82,11 +84,11 @@ set statefile ${RALLAR_ALERTS_STATE_DIR}/monit.state
 
 $(print_rallar_role_checks)
 check system memory
-	if memory usage > 90%$(print_rallar_alert_actions memory "${RALLAR_ALERTS_MEMORY_ROUNDS}")
+	if memory usage > 90%$(print_rallar_alert_action memory "${RALLAR_ALERTS_MEMORY_ROUNDS}")
 check filesystem disk with path ${RALLAR_ALERTS_DISK_PATH}
-	if space usage > 85%$(print_rallar_alert_actions disk "${RALLAR_ALERTS_ROUNDS}")
+	if space usage > 85%$(print_rallar_alert_action disk "${RALLAR_ALERTS_ROUNDS}")
 check filesystem inodes with path ${RALLAR_ALERTS_DISK_PATH}
-	if inode usage > 85%$(print_rallar_alert_actions inodes "${RALLAR_ALERTS_ROUNDS}")
+	if inode usage > 85%$(print_rallar_alert_action inodes "${RALLAR_ALERTS_ROUNDS}")
 
 check program deliver with path "${message} deliver" with timeout 60 seconds
 	if status != 0 for 4 cycles then alert
@@ -98,7 +100,7 @@ EOF
 
 print_rallar_alerts_settings() {
 	local name
-	for name in RALLAR_CONTROLLER_ROLE RALLAR_ALERTS_SECRET_FILE RALLAR_ALERTS_STATE_DIR RALLAR_ALERTS_HTTPS_PORT \
+	for name in RALLAR_CONTROLLER_ROLE RALLAR_ALERTS_SECRET_FILE RALLAR_ALERTS_STATE_DIR RALLAR_ALERTS_OVER_SECONDS RALLAR_ALERTS_HTTPS_PORT \
 		RALLAR_ALERTS_POSTGRES_SOCKET_DIR RALLAR_ALERTS_POSTGRES_PORT RALLAR_ALERTS_RUNBOOK_URL; do
 		printf '%s=%q\n' "${name}" "${!name}"
 	done
@@ -109,7 +111,7 @@ print_rallar_alerts_settings() {
 write_rallar_alerts_files() {
 	local source_dir="$1"
 	install -d -m 0755 "${RALLAR_ALERTS_PROGRAM_DIR}" || return 1
-	install -d -m 0700 "${RALLAR_ALERTS_STATE_DIR}" "${RALLAR_ALERTS_STATE_DIR}"/{open,recheck,outbox} || return 1
+	install -d -m 0700 "${RALLAR_ALERTS_STATE_DIR}" "${RALLAR_ALERTS_STATE_DIR}"/{open,outbox} || return 1
 	# New files, because a check of the old ones may be running.
 	cp --remove-destination -- "${source_dir}"/rallar-alert-{check,message}.sh "${RALLAR_ALERTS_PROGRAM_DIR}/" || return 1
 	chmod 0755 "${RALLAR_ALERTS_PROGRAM_DIR}"/rallar-alert-{check,message}.sh || return 1
@@ -129,7 +131,7 @@ Wants=network-online.target
 
 [Service]
 RuntimeDirectory=${RALLAR_ALERTS_RUNTIME_DIR#/run/}
-ExecStartPre=${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh recheck
+ExecStartPre=${RALLAR_ALERTS_PROGRAM_DIR}/rallar-alert-message.sh start
 ExecStart=/usr/bin/monit -I -c ${RALLAR_ALERTS_PROGRAM_DIR}/monitrc
 SyslogIdentifier=rallar-alerts
 Restart=always
@@ -158,13 +160,13 @@ start_rallar_alerts() {
 refresh_rallar_alerts() {
 	has_rallar_alerts_configuration || return 0
 	echo "==> Refreshing the alerts"
-	start_rallar_alerts "$1" || echo "::warning::The alerts could not be refreshed. Run 23-configure-alerts.sh on the server." >&2
+	start_rallar_alerts "$1" || echo "::warning::The alerts could not be refreshed. Run 24-configure-alerts.sh on the server." >&2
 }
 
 print_rallar_alerts_status() {
 	local state_file
 	if ! has_rallar_alerts_configuration; then
-		echo "Alerts: not configured. Run 23-configure-alerts.sh to set them up."
+		echo "Alerts: not configured. Run 24-configure-alerts.sh to set them up."
 		return 0
 	fi
 	echo "Alerts: configured, service $(systemctl is-active "${RALLAR_ALERTS_UNIT}" || true)"
@@ -173,7 +175,7 @@ print_rallar_alerts_status() {
 	else
 		echo "Outside check: not configured. Nobody is told when this whole machine is gone."
 	fi
-	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/{open,recheck}/*; do
+	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/open/*; do
 		[[ ! -e "${state_file}" ]] || echo "Open fault: ${state_file##*/}, since about $(date -u -d "@$(cat "${state_file}")" '+%Y-%m-%d %H:%M:%S UTC')"
 	done
 }

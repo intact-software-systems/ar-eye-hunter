@@ -257,7 +257,7 @@ without that file stays without alerts, and the status says `not configured`. Th
 what to do for each message:
 
 ```sh
-./23-configure-alerts.sh
+./24-configure-alerts.sh
 ```
 
 For a read-only hosted preflight, dispatch the existing **Deploy Hetzner

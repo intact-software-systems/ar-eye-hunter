@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# The messages about this host. Monit starts it: `fault` and `recovered` when a check changes, `deliver` in each round
-# and `heartbeat` once a minute. Installed by rallar-alerts.sh beside the settings it reads.
+# The messages about this host. Monit starts it: `fault` in each round in which a check is a fault, `deliver` in every
+# round and `heartbeat` once a minute. Installed by rallar-alerts.sh beside the settings it reads.
 #
-# <state>/open/<check>     a fault that was told, with the time since when
-# <state>/recheck/<check>  a fault from before Monit started again, until Monit sees it again or it is over
-# <state>/outbox/<file>    a message that is not delivered yet
+# <state>/open/<check>   a fault that was told: since when, and as its file time when it was last seen
+# <state>/outbox/<file>  a message that is not delivered yet
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/settings.sh"
 
-# One push message has about 1,000 characters on the smallest service, so it takes three.
-MESSAGES_PER_DELIVERY=3
 # Monit starts a delivery in the round in which it records faults, so faults of one moment may still be on their way.
 GATHER_SECONDS=3
-# Longer than the slowest check needs to fail again after a start (3 minutes for memory).
-RECHECK_SECONDS=300
 # After this time without delivery, the outside check is told, which has a way of its own to the maintainer.
 UNDELIVERED_SECONDS=300
 
@@ -27,7 +22,7 @@ print_alert_texts() {
 	game-server-ar-eye) printf '%s\n' 'The AR Eye Hunter server does not answer' 'AR Eye Hunter cannot be played. Other games are not affected.' ;;
 	control-server) printf '%s\n' 'The control server does not answer' 'Players notice nothing. Test runs do not work.' ;;
 	postgres) printf '%s\n' 'PostgreSQL does not answer' 'Nobody can sign in, join a room or save.' ;;
-	caddy) printf '%s\n' 'Caddy does not answer' 'Nobody can reach this machine.' ;;
+	caddy) printf '%s\n' 'Caddy does not answer' 'Nobody can reach the host names above.' ;;
 	certificate) printf '%s\n' 'A certificate is not renewed' 'Nothing yet. After its end browsers refuse to connect.' ;;
 	connections) printf '%s\n' 'Too many database connections' 'Nothing yet. At the limit requests fail.' ;;
 	queue) printf '%s\n' 'The work queue does not drain' 'Commands time out: joining, inviting and saving fail or are slow.' ;;
@@ -51,89 +46,91 @@ format_time() {
 	date -u -d "@$1" '+%Y-%m-%d %H:%M:%S UTC'
 }
 
-# The first line is the title. The rename lets a delivery only see whole messages.
-write_message() {
-	local name="$1" message="$2" file
-	file="$(mktemp "${RALLAR_ALERTS_STATE_DIR}/message.XXXXXX")"
-	printf '%s\n' "${message}" >"${file}"
-	mv -- "${file}" "${RALLAR_ALERTS_STATE_DIR}/outbox/$(date +%s.%N)-${name}"
+# Written under one name for each check, so a full disk leaves no pile of parts. The first line is the title.
+write_message_part() {
+	printf '%s\n' "$2" >"${RALLAR_ALERTS_STATE_DIR}/message-$1"
+}
+
+# The rename lets a delivery only see whole messages.
+queue_message() {
+	mv -- "${RALLAR_ALERTS_STATE_DIR}/message-$1" "${RALLAR_ALERTS_STATE_DIR}/outbox/$(date +%s.%N)-$1"
 }
 
 record_fault() {
-	local name="$1" failing_seconds="$2" since texts
-	[[ ! -e "${RALLAR_ALERTS_STATE_DIR}/open/${name}" ]] || return 0
-	if [[ -e "${RALLAR_ALERTS_STATE_DIR}/recheck/${name}" ]]; then
-		mv -- "${RALLAR_ALERTS_STATE_DIR}/recheck/${name}" "${RALLAR_ALERTS_STATE_DIR}/open/${name}"
+	local name="$1" failing_seconds="$2" open_file="${RALLAR_ALERTS_STATE_DIR}/open/$1" since texts
+	if [[ -e "${open_file}" ]]; then
+		touch -- "${open_file}"
 		return 0
 	fi
 	since=$(($(date +%s) - failing_seconds))
 	mapfile -t texts < <(print_alert_texts "${name}")
-	write_message "${name}" "PROBLEM: ${texts[0]}
+	write_message_part "${name}" "PROBLEM: ${texts[0]}
 Since about $(format_time "${since}").
 Seen: $(print_seen_detail)
 Players: ${texts[1]}
 First step: ${RALLAR_ALERTS_RUNBOOK_URL}#$(print_runbook_section "${name}")"
-	echo "${since}" >"${RALLAR_ALERTS_STATE_DIR}/open/${name}"
+	# Both are written before either counts: with the message alone it would come again in each round.
+	echo "${since}" >"${RALLAR_ALERTS_STATE_DIR}/since-${name}"
+	queue_message "${name}"
+	mv -- "${RALLAR_ALERTS_STATE_DIR}/since-${name}" "${open_file}"
 }
 
-# Monit's own words, on one line and without its prefix for programs.
+# Monit's own words, on one line and without its prefix for programs. The end of a long one, where a check says what it saw:
+# Monit puts the error output, such as a warning of PostgreSQL, before it.
 print_seen_detail() {
 	local detail="${MONIT_DESCRIPTION:-no detail}"
 	detail="${detail//$'\n'/ }"
 	detail="${detail#status failed (1) -- }"
-	printf '%.200s' "${detail}"
+	((${#detail} <= 200)) || detail="...${detail: -200}"
+	printf '%s' "${detail}"
 }
 
-record_recovery() {
-	local name="$1" good_seconds="$2" state_file since good_since texts
-	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/{open,recheck}/"${name}"; do
-		[[ -e "${state_file}" ]] || continue
-		since="$(cat "${state_file}")"
-		good_since=$(($(date +%s) - good_seconds))
+# After a stop Monit needs its rounds to see a fault again, so each gets the whole time from now.
+keep_open_faults() {
+	local open_file
+	for open_file in "${RALLAR_ALERTS_STATE_DIR}"/open/*; do
+		touch -- "${open_file}"
+	done
+}
+
+# A fault is over when it was not seen for a while. The file stays until its message is written, so none is lost.
+record_recoveries() {
+	local open_file name seen texts
+	for open_file in "${RALLAR_ALERTS_STATE_DIR}"/open/*; do
+		seen="$(stat -c %Y "${open_file}")"
+		(($(date +%s) - seen >= RALLAR_ALERTS_OVER_SECONDS)) || continue
+		name="${open_file##*/}"
 		mapfile -t texts < <(print_alert_texts "${name}")
-		write_message "${name}" "OVER: ${texts[0]}
-It lasted from about $(format_time "${since}") to about $(format_time "${good_since}")."
-		rm -- "${state_file}"
-	done
-}
-
-# Monit forgets at a stop which faults it told, and tells them again. Those are not told twice.
-recheck_open_faults() {
-	local state_file
-	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/open/*; do
-		touch -- "${state_file}"
-		mv -- "${state_file}" "${RALLAR_ALERTS_STATE_DIR}/recheck/"
-	done
-}
-
-record_recoveries_during_stop() {
-	local state_file
-	for state_file in "${RALLAR_ALERTS_STATE_DIR}"/recheck/*; do
-		(($(date +%s) - $(stat -c %Y "${state_file}") < RECHECK_SECONDS)) || record_recovery "${state_file##*/}" "${RECHECK_SECONDS}"
+		write_message_part "${name}" "OVER: ${texts[0]}
+It lasted from about $(format_time "$(cat "${open_file}")") to about $(format_time "${seen}")."
+		queue_message "${name}"
+		rm -- "${open_file}"
 	done
 }
 
 send_message() {
-	local title="$1" body="$2"
+	local title="$1" body="$2" address="${RALLAR_ALERTS_URL}"
+	# Apprise then sends a text over the service's limit in parts. Refused, it would hold up every later message.
+	[[ "${address}" == *\?* ]] && address+='&' || address+='?'
+	address+='overflow=split'
 	# As a file, because the address is a secret and any user can read the arguments of a process.
 	timeout 45 apprise --title "[${RALLAR_CONTROLLER_ROLE}] ${title}" --body "${body}" \
-		--config <(printf '%s\n' "${RALLAR_ALERTS_URL}")
+		--config <(printf '%s\n' "${address}")
 }
 
 deliver_messages() {
 	local files body title
-	record_recoveries_during_stop
 	files=("${RALLAR_ALERTS_STATE_DIR}"/outbox/*)
 	((${#files[@]} > 0)) || return 0
 	sleep "${GATHER_SECONDS}"
 	files=("${RALLAR_ALERTS_STATE_DIR}"/outbox/*)
-	files=("${files[@]:0:MESSAGES_PER_DELIVERY}")
 	if ((${#files[@]} == 1)); then
 		title="$(head -n 1 "${files[0]}")"
 		body="$(tail -n +2 "${files[0]}")"
 	else
 		title="${#files[@]} messages"
-		body="$(sed -s '$G' "${files[@]}")"
+		# What players notice and the first step are often the same, so each such line comes once.
+		body="$(sed -s '$G' "${files[@]}" | awk '!/^(Players|First step): / || !told[$0]++')"
 	fi
 	send_message "${title}" "${body}"
 	rm -- "${files[@]}"
@@ -147,7 +144,7 @@ send_heartbeat() {
 	if ((${#files[@]} > 0)) && (($(date +%s) - $(stat -c %Y "${files[0]}") >= UNDELIVERED_SECONDS)); then
 		url+='/fail'
 		body="Messages could not be delivered:
-$(sed -s '$G' "${files[@]:0:MESSAGES_PER_DELIVERY}")"
+$(sed -s '$G' "${files[@]}")"
 	fi
 	printf 'url = "%s"\n' "${url}" | curl --silent --show-error --fail --max-time 10 --retry 2 --output /dev/null \
 		--data-binary "${body}" --config -
@@ -162,13 +159,15 @@ fi
 
 case "${1:-}" in
 fault) record_fault "$2" "$3" ;;
-recovered) record_recovery "$2" "$3" ;;
-recheck) recheck_open_faults ;;
-deliver) deliver_messages ;;
+start) keep_open_faults ;;
+deliver)
+	deliver_messages
+	record_recoveries
+	;;
 heartbeat) send_heartbeat ;;
 test) send_message 'TEST: alerts work' 'You get this because alerts were set up on this machine. Nothing is wrong.' ;;
 *)
-	echo "Usage: $0 fault <check> <seconds> | recovered <check> <seconds> | recheck | deliver | heartbeat | test" >&2
+	echo "Usage: $0 fault <check> <seconds> | start | deliver | heartbeat | test" >&2
 	exit 2
 	;;
 esac

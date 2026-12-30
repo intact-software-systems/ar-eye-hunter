@@ -1,28 +1,26 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it, type TestContext } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
+import { createHost, createInstalledHost, HEARTBEAT_ADDRESS, MESSAGE_ADDRESS, type AlertsTestHost } from './create-alerts-test-host.ts';
 import { createControllerHost, GOOD_RUN } from './create-controller-host.ts';
-import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
-const controllerDirectory = path.join(repoRoot, 'scripts/hosted-rallar/controller');
-const MESSAGE_ADDRESS = 'json://user:secret-token@messages.example.test/';
-const HEARTBEAT_ADDRESS = 'https://outside.example.test/secret-check';
-const FAULT_DETAIL = 'status failed (1) -- Port 8081: curl: (7) Failed to connect';
 
 describe('hosted server alerts', () => {
     it('tells a fault once and its end once, with what, since when and the runbook section', async (context) => {
         const host = await createInstalledHost(context, 'api');
 
         await host.message(['fault', 'api-server-8081', '60']);
+        await host.message(['deliver']);
+        await host.setFaultSeen('api-server-8081', 290);
+        await host.message(['deliver']);
         await host.message(['fault', 'api-server-8081', '60']);
         await host.message(['deliver']);
-        await host.message(['recovered', 'api-server-8081', '0']);
-        await host.message(['recovered', 'api-server-8081', '0']);
-        await host.message(['deliver']);
-        await host.message(['deliver']);
+        expect(await host.readSent()).toHaveLength(1);
+        await host.setFaultSeen('api-server-8081', 310);
+        await deliverTwice(host);
+        await deliverTwice(host);
 
         const [problem, over, ...further] = await host.readSent();
         expect(problem).toContain('[api] PROBLEM: API server 8081 does not answer');
@@ -34,20 +32,62 @@ describe('hosted server alerts', () => {
         expect(further).toEqual([]);
     });
 
-    it('sends messages that come together as one, three at a time', async (context) => {
+    it('sends messages that come together as one, says what they share once, and lets no size stop them', async (context) => {
         const host = await createInstalledHost(context, 'api');
-        for (const name of ['postgres', 'caddy', 'disk', 'memory']) {
+        for (const name of ['api-server-8080', 'api-server-8081', 'api-server-8082', 'postgres']) {
             await host.message(['fault', name, '60']);
         }
 
         await host.message(['deliver']);
+
+        const [sent, ...further] = await host.readSent();
+        expect(further).toEqual([]);
+        expect(sent).toContain('[api] 4 messages');
+        expect(sent).toMatch(/8080 does not[^]*8081 does not[^]*8082 does not[^]*PostgreSQL does not/u);
+        expect(sent!.match(/^Since /gmu)).toHaveLength(4);
+        expect(sent!.match(/#api-server$/gmu)).toHaveLength(1);
+        expect(await readFile(path.join(host.directory, 'addresses.log'), 'utf8')).toBe(`${MESSAGE_ADDRESS}?overflow=split\n`);
+    });
+
+    it('says what a check saw also after a long warning of PostgreSQL', async (context) => {
+        const host = await createInstalledHost(context, 'api');
+        const warning = 'WARNING:  database "postgres" has a collation version mismatch\n'.repeat(5);
+
+        await host.message(['fault', 'connections', '60'], `status failed (1) -- ${warning}60 of 100 database connections are in use`);
         await host.message(['deliver']);
+
+        expect((await host.readSent())[0]).toMatch(/^Seen: .{0,220} 60 of 100 database connections are in use$/mu);
+    });
+
+    it('tells a fault, and its end, that could not be written at first', async (context) => {
+        const host = await createInstalledHost(context, 'api');
+        const outbox = path.join(host.stateDir, 'outbox');
+        const breakOutbox = async () => {
+            await rm(outbox, { recursive: true });
+            await writeFile(outbox, '');
+        };
+        const repairOutbox = async () => {
+            await rm(outbox);
+            await mkdir(outbox);
+        };
+
+        await breakOutbox();
+        await expect(host.message(['fault', 'postgres', '60'])).rejects.toThrow();
+        await expect(host.message(['fault', 'postgres', '60'])).rejects.toThrow();
+        await repairOutbox();
+        await host.message(['fault', 'postgres', '60']);
+        await host.message(['deliver']);
+
+        await host.setFaultSeen('postgres', 310);
+        await breakOutbox();
+        await expect(host.message(['deliver'])).rejects.toThrow();
+        await repairOutbox();
+        await deliverTwice(host);
 
         const sent = await host.readSent();
         expect(sent).toHaveLength(2);
-        expect(sent[0]).toContain('[api] 3 messages');
-        expect(sent[0]).toMatch(/PostgreSQL does not answer[^]*Caddy does not answer[^]*The disk is nearly full/u);
-        expect(sent[1]).toContain('[api] PROBLEM: Memory is nearly full');
+        expect(sent[0]).toContain('PROBLEM: PostgreSQL does not answer');
+        expect(sent[1]).toContain('OVER: PostgreSQL does not answer');
     });
 
     it('sends a fault that Monit records while the delivery starts in the same message', async (context) => {
@@ -85,21 +125,24 @@ describe('hosted server alerts', () => {
         expect((await host.readSent()).at(-1)).toContain('PROBLEM: PostgreSQL does not answer');
     });
 
-    it('tells no fault twice after a restart, and tells the end of one that was over by then', async (context) => {
+    it('tells no fault twice and no false end after restarts, and tells the end of one that was over by then', async (context) => {
         const host = await createInstalledHost(context, 'api');
         await host.message(['fault', 'postgres', '60']);
         await host.message(['fault', 'caddy', '60']);
         await host.message(['deliver']);
 
-        await host.message(['recheck']);
+        for (let restart = 0; restart < 2; restart += 1) {
+            await host.setFaultSeen('postgres', 310);
+            await host.setFaultSeen('caddy', 310);
+            await host.message(['start']);
+            await host.message(['deliver']);
+        }
         await host.message(['fault', 'postgres', '60']);
         await host.message(['deliver']);
         expect(await host.readSent()).toHaveLength(1);
 
-        const sixMinutesAgo = new Date(Date.now() - 360_000);
-        await utimes(path.join(host.stateDir, 'recheck/caddy'), sixMinutesAgo, sixMinutesAgo);
-        await host.message(['deliver']);
-        await host.message(['deliver']);
+        await host.setFaultSeen('caddy', 310);
+        await deliverTwice(host);
         const sent = await host.readSent();
         expect(sent).toHaveLength(2);
         expect(sent[1]).toContain('[api] OVER: Caddy does not answer');
@@ -146,7 +189,7 @@ describe('hosted server alerts', () => {
 
         const result = await host.controller('refresh_rallar_alerts "$PWD"; print_rallar_alerts_status');
 
-        expect(result.stdout).toBe('Alerts: not configured. Run 23-configure-alerts.sh to set them up.\n');
+        expect(result.stdout).toBe('Alerts: not configured. Run 24-configure-alerts.sh to set them up.\n');
         expect(await readdir(host.directory)).toEqual(['bin', 'units']);
     });
 
@@ -196,101 +239,19 @@ describe('hosted server alerts', () => {
             'RALLAR_ALERTS_URL is not an address'
         );
     });
+
+    it('says in words that the test message could not be delivered', async (context) => {
+        const host = await createHost(context, 'control');
+        await host.failCommand('apprise');
+
+        await expect(host.setUp({ RALLAR_ALERTS_URL: MESSAGE_ADDRESS, RALLAR_ALERTS_HEARTBEAT_URL: '' })).rejects.toThrow(
+            'The test message could not be delivered.'
+        );
+    });
 });
 
-interface AlertsTestHost {
-    readonly directory: string;
-    readonly programDir: string;
-    readonly stateDir: string;
-    readonly secretFile: string;
-    /** Runs lines after the controller's own files, with the role applied. */
-    readonly controller: (lines: string) => Promise<OwnedTestProcessOutcome>;
-    /** Runs the installed message program as Monit does. */
-    readonly message: (args: readonly string[]) => Promise<OwnedTestProcessOutcome>;
-    readonly setUp: (addresses: Readonly<Record<string, string>>) => Promise<OwnedTestProcessOutcome>;
-    /** Runs a line once, when a program waits; no wait takes time on this host. */
-    readonly duringNextWait: (line: string) => Promise<void>;
-    readonly failCommand: (command: string) => Promise<void>;
-    readonly repairCommand: (command: string) => Promise<void>;
-    readonly readSent: () => Promise<readonly string[]>;
-    readonly readPings: () => Promise<readonly string[]>;
-    readonly readArguments: () => Promise<string>;
-}
-
-async function createInstalledHost(context: TestContext, role: string): Promise<AlertsTestHost> {
-    const host = await createHost(context, role);
-    await writeFile(host.secretFile, `RALLAR_ALERTS_URL='${MESSAGE_ADDRESS}'\nRALLAR_ALERTS_HEARTBEAT_URL='${HEARTBEAT_ADDRESS}'\n`);
-    await host.controller('start_rallar_alerts "$PWD"');
-    return host;
-}
-
-/** A host in one directory, on which the commands that reach outside only record what they were given. */
-async function createHost(context: TestContext, role: string): Promise<AlertsTestHost> {
-    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-alerts-'));
-    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-    const at = (name: string) => path.join(directory, name);
-    await mkdir(at('bin'));
-    await mkdir(at('units'));
-    await writeCommands(at('bin'));
-    const environment = {
-        PATH: `${at('bin')}:${process.env.PATH}`,
-        LOG_DIR: directory,
-        RALLAR_CONTROLLER_ROLE: role,
-        RALLAR_SYSTEMD_UNIT_DIR: at('units'),
-        RALLAR_ALERTS_SECRET_FILE: at('alerts.secrets.env'),
-        RALLAR_ALERTS_PROGRAM_DIR: at('programs'),
-        RALLAR_ALERTS_STATE_DIR: at('state')
-    };
-    const run = async (args: readonly string[], further: Readonly<Record<string, string>>) =>
-        await runOwnedTestProcess(context, { executable: 'bash', args, options: { cwd: controllerDirectory, env: { ...environment, ...further } } });
-    return {
-        directory,
-        programDir: at('programs'),
-        stateDir: at('state'),
-        secretFile: at('alerts.secrets.env'),
-        controller: async (lines) =>
-            await run([
-                '-Eeuo',
-                'pipefail',
-                '-c',
-                `source ./rallar-controller-role.sh; source ./rallar-alerts.sh; apply_rallar_controller_role; ${lines}`
-            ], {}),
-        message: async (args) => await run([at('programs/rallar-alert-message.sh'), ...args], { MONIT_DESCRIPTION: FAULT_DETAIL }),
-        setUp: async (addresses) => await run(['./23-configure-alerts.sh'], addresses),
-        duringNextWait: async (line) => await writeFile(at('during-wait'), `${line}\n`),
-        failCommand: async (command) => await writeFile(at(`${command}.fails`), ''),
-        repairCommand: async (command) => await rm(at(`${command}.fails`)),
-        readSent: async () => await readRecords(at('apprise.log')),
-        readPings: async () => await readRecords(at('curl.log')),
-        readArguments: async () => await readFile(at('arguments.log'), 'utf8')
-    };
-}
-
-const RECORD_END = '\n--- end ---\n';
-
-/**
- * `apprise` records its title and body; `curl` its settings from standard input and its body; both also their arguments.
- * `id` answers root, so that the set-up runs for any user.
- */
-async function writeCommands(bin: string): Promise<void> {
-    const failing = '[[ ! -e "$LOG_DIR/${0##*/}.fails" ]] || exit 1\n';
-    const commands = {
-        apprise: `${failing}printf '%s\\n' "$*" >>"$LOG_DIR/arguments.log"\n` +
-            `printf '%s\\n%s${RECORD_END.replaceAll('\n', '\\n')}' "$2" "$4" >>"$LOG_DIR/apprise.log"\n[[ "$(cat "$6")" == json://* ]]\n`,
-        curl: `${failing}printf '%s\\n' "$*" >>"$LOG_DIR/arguments.log"\n` +
-            `{ cat; printf '%s${RECORD_END.replaceAll('\n', '\\n')}' "$*"; } >>"$LOG_DIR/curl.log"\n`,
-        systemctl: `${failing}`,
-        sleep: `if mv "$LOG_DIR/during-wait" "$LOG_DIR/waiting" 2>/dev/null; then bash "$LOG_DIR/waiting"; fi\n`,
-        monit: '',
-        'apt-get': '',
-        id: 'echo 0\n'
-    };
-    for (const [name, lines] of Object.entries(commands)) {
-        await writeFile(path.join(bin, name), `#!/usr/bin/env bash\n${lines}`);
-        await chmod(path.join(bin, name), 0o755);
-    }
-}
-
-async function readRecords(file: string): Promise<readonly string[]> {
-    return (await readFile(file, 'utf8')).split(RECORD_END).slice(0, -1);
+/** The end of a fault is written after the messages of its round went out, so it goes with the next round. */
+async function deliverTwice(host: AlertsTestHost): Promise<void> {
+    await host.message(['deliver']);
+    await host.message(['deliver']);
 }

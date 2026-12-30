@@ -9,9 +9,9 @@ import { API_PORTS, createAlertsHost, migrateApiDatabase, type AlertsHost } from
 
 // The slowest message these limits allow: 60 s of failing, a round to start, one to read the result, one to deliver.
 const LONGEST_ALERT_MS = 120_000;
-// The hosted machines wait for 20 good rounds. One test does too; the others take 4, which saves an hour.
-const HOSTED_GOOD_ROUNDS = 20;
-const SHORT_GOOD_ROUNDS = 4;
+// On the hosted machines a fault is over after 5 minutes. The last tests wait for that too; the others save an hour.
+const HOSTED_OVER_SECONDS = 300;
+const SHORT_OVER_SECONDS = 45;
 
 let receiver: AlertReceiver;
 let host: AlertsHost;
@@ -24,7 +24,7 @@ beforeAll(async () => {
     await Promise.all(API_PORTS.map((port) => host.startApi(port)));
     await host.startCaddy(90);
     await waitForApis();
-    await host.startAlerts(SHORT_GOOD_ROUNDS);
+    await host.startAlerts(SHORT_OVER_SECONDS);
 });
 
 afterAll(async () => {
@@ -63,6 +63,22 @@ it('tells of three servers that stop together in one message', async () => {
     await readMessagesAfter('all API servers started', startApis, 1);
 });
 
+it('tells of three servers that hang together, and not of Caddy or the queue, which wait for them', async () => {
+    const setHanging = async (isHanging: boolean) => API_PORTS.forEach((port) => host.setApiHanging(port, isHanging));
+    const [problem] = await readMessagesAfter('all API servers hang', async () => {
+        await setHanging(true);
+        await host.runStatement(toQueueEntry('waits-for-them', 'NEW', 0, null));
+    }, 1);
+    for (const port of API_PORTS) {
+        expect(problem!.body).toContain(`API server ${port} does not answer`);
+    }
+    await expectNoFurtherMessage(LONGEST_ALERT_MS);
+    await readMessagesAfter('all API servers go on', async () => {
+        await host.runStatement('delete from resource_inbox where ri_resource_id = \'waits-for-them\'');
+        await setHanging(false);
+    }, 1);
+});
+
 it('tells of PostgreSQL alone when it stops, not of what fails because of it', async () => {
     const [problem] = await readMessagesAfter('PostgreSQL stopped', () => host.stopPostgres(), 1);
     expect(problem!.title).toBe('[api] PROBLEM: PostgreSQL does not answer');
@@ -83,14 +99,17 @@ it('tells that Caddy stopped, and of a certificate that ends within 10 days', as
     await readMessagesAfter('certificate renewed', () => host.startCaddy(90), 1);
 });
 
-it('tells of a full disk, and of a disk without room for more files', async () => {
+it('tells of a full disk, and of one without room for a single file as soon as a message can be written', async () => {
     const file = path.join(host.diskDir, 'full');
     const [space] = await readMessagesAfter('disk filled', () => writeFile(file, Buffer.alloc(60 * 1024 * 1024)), 1);
     expect(space!.title).toBe('[api] PROBLEM: The disk is nearly full');
     await readMessagesAfter('disk emptied', () => rm(file), 1);
 
-    const files = Array.from({ length: 900 }, (_, index) => path.join(host.diskDir, `file-${index}`));
-    const [inodes] = await readMessagesAfter('900 files written', () => writeFiles(files), 1);
+    const before = receiver.messages.length;
+    const files = await fillWithFiles(host.diskDir);
+    await sleep(LONGEST_ALERT_MS);
+    expect(receiver.messages.slice(before)).toEqual([]);
+    const [inodes] = await readMessagesAfter('room for a few files again', () => removeFiles(files.splice(0, 50)), 1);
     expect(inodes!.title).toBe('[api] PROBLEM: The disk has nearly no room for more files');
     await readMessagesAfter('files removed', () => removeFiles(files), 1);
 });
@@ -108,15 +127,24 @@ it('tells of too many database connections', async () => {
     await readMessagesAfter('connections closed', () => sql.end(), 1);
 });
 
-it('tells of a queue entry that no server takes', async () => {
-    // No server has a handler for this topic, so the entry stays where a stopped queue leaves its entries.
-    const insert = `insert into resource_inbox (ri_resource_id, ri_topic_id, ri_resource, ri_type_id, ri_status, fk_ext_bank_id,
-        system_date, created_by, created_ts, ri_attempts, expire_ts)
-        values ('stuck', 'no-server-has-this', '{}', 'APP_INBOX', 'NEW', 'alerts', current_date, 'test',
-        now() at time zone 'UTC', 0, (now() at time zone 'UTC') + interval '1 day')`;
-    const [problem] = await readMessagesAfter('queue entry stuck', () => host.runStatement(insert), 1, 180_000);
+it('tells of a queue that PostgreSQL does not answer about in time', async () => {
+    const sql = postgres(host.databaseUrl, { max: 1 });
+    const [problem] = await readMessagesAfter('queue table locked', async () => {
+        await sql.unsafe('begin; lock table resource_inbox');
+    }, 1);
     expect(problem!.title).toBe('[api] PROBLEM: The work queue does not drain');
-    await readMessagesAfter('queue entry gone', () => host.runStatement('delete from resource_inbox where ri_resource_id = \'stuck\''), 1);
+    expect(problem!.body).toContain('statement timeout');
+    await readMessagesAfter('queue table free', () => sql.end(), 1);
+});
+
+it('is silent about one entry that later ones pass, and still tells when the queue stops after it', async () => {
+    await host.runStatement(toQueueEntry('left-behind', 'NEW', 660, null));
+    await host.runStatement(toQueueEntry('taken-later', 'COMPLETED', 600, 599));
+    await expectNoFurtherMessage(LONGEST_ALERT_MS);
+
+    const [problem] = await readMessagesAfter('queue stopped', () => host.runStatement(toQueueEntry('stopped', 'NEW', 0, null)), 1, 180_000);
+    expect(problem!.title).toBe('[api] PROBLEM: The work queue does not drain');
+    await readMessagesAfter('queue goes on', () => host.runStatement('delete from resource_inbox where ri_resource_id = \'stopped\''), 1);
 });
 
 it('keeps a message until it is delivered, and tells no fault again after the alerts start again', async () => {
@@ -126,29 +154,35 @@ it('keeps a message until it is delivered, and tells no fault again after the al
     const [late] = await readMessagesAfter('message service back', async () => receiver.refuseMessages(false), 1);
     expect(late!.title).toContain(`API server ${API_PORTS[1]} does not answer`);
 
-    await stopAlertsAfterDelivery();
-    await host.startAlerts(SHORT_GOOD_ROUNDS);
-    await expectNoFurtherMessage(LONGEST_ALERT_MS);
+    for (let restart = 0; restart < 2; restart += 1) {
+        await stopAlertsAfterDelivery();
+        await host.startAlerts(HOSTED_OVER_SECONDS);
+        await expectNoFurtherMessage(LONGEST_ALERT_MS);
+    }
 
     await stopAlertsAfterDelivery();
     await host.startApi(API_PORTS[1]);
-    const [over] = await readMessagesAfter('alerts started after the fault was over', () => host.startAlerts(SHORT_GOOD_ROUNDS), 1, 360_000);
+    const [over] = await readMessagesAfter('alerts started after the fault was over', () => host.startAlerts(HOSTED_OVER_SECONDS), 1, 360_000);
     expect(over!.title).toBe(`[api] OVER: API server ${API_PORTS[1]} does not answer`);
 });
 
-it('tells of a server that fails again and again once, at the hosted number of good rounds', async () => {
+it('tells once of a server that is up for 10 seconds and away for 8, again and again, and once of its end', async () => {
     const [port] = API_PORTS;
     await stopAlertsAfterDelivery();
-    await host.startAlerts(HOSTED_GOOD_ROUNDS);
-    const [problem] = await readMessagesAfter('API server stopped', () => host.stopApi(port), 1);
-    expect(problem!.title).toBe(`[api] PROBLEM: API server ${port} does not answer`);
-    for (let restart = 0; restart < 2; restart += 1) {
-        await host.startApi(port);
-        await expectNoFurtherMessage(90_000);
+    await host.startAlerts(HOSTED_OVER_SECONDS);
+    const before = receiver.messages.length;
+    const startedAtEpochMs = Date.now();
+    while (Date.now() - startedAtEpochMs < 540_000) {
         await host.stopApi(port);
-        await expectNoFurtherMessage(90_000);
+        await sleep(8_000);
+        await host.startApi(port);
+        await sleep(10_000);
     }
-    const [over] = await readMessagesAfter('API server started for good', () => host.startApi(port), 1, 420_000);
+    const [problem, ...further] = receiver.messages.slice(before);
+    expect(problem!.title).toBe(`[api] PROBLEM: API server ${port} does not answer`);
+    expect(further).toEqual([]);
+    console.log(`API server fails again and again: ${((problem!.atEpochMs - startedAtEpochMs) / 1000).toFixed(1)} s to the message`);
+    const [over] = await readMessagesAfter('API server up for good', async () => undefined, 1, 420_000);
     expect(over!.title).toBe(`[api] OVER: API server ${port} does not answer`);
 });
 
@@ -171,6 +205,16 @@ async function stopAlertsAfterDelivery(): Promise<void> {
     await host.stopAlerts();
 }
 
+/** A row of the queue as a server writes it. No server has a handler for its topic, so none takes it. */
+function toQueueEntry(id: string, status: string, ageSeconds: number, startedSecondsAgo: number | null): string {
+    const utc = '(now() at time zone \'UTC\')';
+    return `insert into resource_inbox (ri_resource_id, ri_topic_id, ri_resource, ri_type_id, ri_status, fk_ext_bank_id,
+        system_date, created_by, created_ts, start_ts, ri_attempts, expire_ts)
+        values ('${id}', 'no-server-has-this', '{}', 'APP_INBOX', '${status}', 'alerts', current_date, 'test',
+        ${utc} - interval '${ageSeconds} s', ${startedSecondsAgo === null ? 'null' : `${utc} - interval '${startedSecondsAgo} s'`}, 0,
+        ${utc} + interval '1 day')`;
+}
+
 async function stopApis(): Promise<void> {
     await Promise.all(API_PORTS.map((port) => host.stopApi(port)));
 }
@@ -180,8 +224,19 @@ async function startApis(): Promise<void> {
     await waitForApis();
 }
 
-async function writeFiles(files: readonly string[]): Promise<void> {
-    await Promise.all(files.map((name) => writeFile(name, '')));
+/** Writes empty files until the disk takes no more. */
+async function fillWithFiles(directory: string): Promise<string[]> {
+    const files: string[] = [];
+    for (;;) {
+        const file = path.join(directory, `file-${files.length}`);
+        try {
+            await writeFile(file, '');
+        }
+        catch {
+            return files;
+        }
+        files.push(file);
+    }
 }
 
 async function removeFiles(files: readonly string[]): Promise<void> {

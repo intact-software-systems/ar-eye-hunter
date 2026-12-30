@@ -11,7 +11,7 @@ export default defineConfig({
         bail: 1,
         // The times of the messages are the evidence, also when every test passes.
         silent: false,
-        testTimeout: 900_000,
+        testTimeout: 1_200_000,
         hookTimeout: 180_000
     }
 });
