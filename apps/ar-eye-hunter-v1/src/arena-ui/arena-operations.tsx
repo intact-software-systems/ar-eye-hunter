@@ -9,7 +9,7 @@ import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
 import { useState, type FormEvent } from 'react';
-import { GAME_ROOM_NAME } from '../game/arena-contracts.ts';
+import { ARENA_PLAYER_LIMIT, GAME_ROOM_NAME } from '../game/arena-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../game/arena-runtime/arena-room-entry.ts';
 import { ArenaRoomMove } from './arena-room-move.tsx';
 
@@ -91,7 +91,7 @@ function ArenaSocialControls({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
                     owner={scheduledSessions}
                     connected={arena.connectionState === 'connected'}
                     defaultName={GAME_ROOM_NAME}
-                    maxPlayers={16}
+                    maxPlayers={ARENA_PLAYER_LIMIT}
                 />
             )}
             {arena.session && (

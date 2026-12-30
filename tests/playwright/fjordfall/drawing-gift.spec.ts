@@ -11,7 +11,8 @@ import { suggestedWorldFilename } from './worlds-controls.ts';
 
 test('download one drawing offline and edit a gift without changing its author’s world', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const original = await worldFile(page);
@@ -48,7 +49,8 @@ test('give a chosen library drawing offline without exporting the version or pri
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
     await name.fill('Private trout');

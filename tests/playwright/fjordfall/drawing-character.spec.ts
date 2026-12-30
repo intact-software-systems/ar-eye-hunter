@@ -3,7 +3,7 @@ import { button, drawSquare, worldFile } from './studio-controls.ts';
 
 test('try jelly on the body without obscuring the painted eye', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Paint', 'Try finishes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Paint', 'Try finishes']) {
         await button(page, name).click();
     }
     const material = page.getByLabel('Material finish');
@@ -23,7 +23,7 @@ test('try jelly on the body without obscuring the painted eye', async ({ page })
 test('point at both sides of a still face preview to guide the butterfly without changing the drawing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Bring to life', 'Face']) {
+    for (const name of ['Make 3D', 'Play in world', 'Face']) {
         await button(page, name).click();
     }
     const preview = page.getByLabel('Face preview');

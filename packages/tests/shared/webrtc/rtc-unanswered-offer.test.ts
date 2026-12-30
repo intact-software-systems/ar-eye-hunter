@@ -281,7 +281,7 @@ describe('an offer that gets no answer', () => {
         const pair = await createPair();
         await openPair(pair);
         const decide = vi.spyOn(UNGATED_TEST_PEER_ADMISSION, 'decideOfferToKnownPeer')
-            .mockReturnValue({ decision: 'retry', reason: 'no-room-allows-the-peer' });
+            .mockReturnValue('retry');
         await offerFrom(pair.polite);
         await deliverSignals(pair);
         expect(offerIdsAnswered(pair.impolite)).toEqual([]);

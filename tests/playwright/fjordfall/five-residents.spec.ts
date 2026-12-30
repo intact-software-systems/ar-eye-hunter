@@ -3,13 +3,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 
 async function addDrawing(page: Page, surface: 'Swim' | 'Land' | 'Air' | 'Water') {
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     if (surface === 'Swim') {
         await button(page, 'Powers').click();
         await button(page, 'Swim').click();
     }
-    await button(page, 'Place preview').click();
+    await button(page, 'Choose spot').click();
     if (surface !== 'Swim') {
         await button(page, surface).click();
     }
@@ -62,3 +63,46 @@ test('five consecutive creations keep their homes offline except the one explici
     expect(world.id).toBe(first.id);
     expect(world.objects).toEqual(saved.objects);
 });
+
+test('successive quick starts leave space between homes in the same world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    for (const move of ['Fly', 'Drive', 'Walk', 'Crawl']) {
+        if (move !== 'Fly') {
+            await button(page, 'Draw').click();
+        }
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', move + ' now']) {
+            await button(page, action).click();
+        }
+        await expect(page.getByRole('button', { name: /^Exit Creation/ })).toBeVisible();
+    }
+    await button(page, 'Edit world').click();
+    await expectSeparateHomes(page);
+});
+
+test('a blocked first preview offers a clear home without a manual correction', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    for (const move of ['Drive', 'Walk', 'Fly', 'Crawl']) {
+        if (move !== 'Drive') {
+            await button(page, 'Draw another').click();
+        }
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers', move, 'Choose spot']) {
+            await button(page, action).click();
+        }
+        await expect(button(page, 'Place here')).toBeEnabled();
+        await button(page, 'Place here').click();
+        await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    }
+    await expectSeparateHomes(page);
+});
+
+async function expectSeparateHomes(page: Page) {
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(4);
+    for (const [index, home] of world.objects.entries()) {
+        for (const other of world.objects.slice(0, index)) {
+            expect(Math.hypot(home.x - other.x, home.z - other.z)).toBeGreaterThanOrEqual(5);
+        }
+    }
+}

@@ -1,193 +1,288 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 import { decodeRtcSignalingEnvelope } from '@shared/webrtc/decode-rtc-signaling-message.ts';
-import { HeldInboundRtcSignals, MAX_HELD_INBOUND_RTC_SIGNALS } from '@shared/webrtc/held-inbound-rtc-signals.ts';
+import { MAX_HELD_RTC_ICE_CANDIDATES } from '@shared/webrtc/flush-rtc-ice-candidate-queue.ts';
+import {
+    HELD_INBOUND_RTC_SIGNAL_RECHECK_MS,
+    HeldInboundRtcSignals,
+    MAX_HELD_INBOUND_RTC_SIGNALS
+} from '@shared/webrtc/held-inbound-rtc-signals.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
-
-/** What the holds asked of the clock and the transport, as the transport and the clock saw it. */
-interface HeldSignalTransport {
-    /** One entry per write the transport accepted: the envelopes it was asked to bring due. */
-    readonly requested: (readonly ALMessage[])[];
-    clockReads: number;
-    /** Envelopes whose retained row is claimed elsewhere, so a write does not bring them due. */
-    readonly claimedMsgIds: Set<string>;
-    /** Absent, the clock is the wall clock. */
-    nowEpochMs: number | undefined;
-    failNextWrite: boolean;
-}
 
 interface HeldSignalsFixture {
     readonly holds: HeldInboundRtcSignals;
-    readonly transport: HeldSignalTransport;
-    /** The senders a delivery would now admit. */
-    readonly admittedSenderIds: Set<string>;
-    hold(envelope: ALMessage, reason?: string): void;
-    writeDueNow(reason?: string): Promise<void>;
+    /** The peers whose signals a delivery would take now. */
+    readonly admittedPeerIds: Set<string>;
+    /** The offer ids handed on, in order. */
+    readonly received: string[];
+    /** What receiving a signal does besides being recorded. */
+    onReceive: (offerId: string) => void;
+    /** Holds one offer of `peerId`, whose id is `offerId`; answers what became of it. */
+    hold(peerId: string, offerId: string, options?: SignalOptions): ReturnType<HeldInboundRtcSignals['hold']>;
+}
+
+interface SignalOptions {
+    readonly ttlMs?: number;
+    readonly sdpCharacters?: number;
 }
 
 const SELF = 'a-self';
-const LAYOUT_REASON = 'stage-layout-mismatch';
-const OTHER_REASON = 'other-hold-reason';
-const SIGNAL_TTL_MS = 60_000;
+
+beforeEach(() => {
+    vi.useFakeTimers();
+});
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
-it('brings due an admitted hold of its reason once, and leaves holds of another reason', async () => {
+it('hands on, once and in the order they arrived, the signals of every peer admitted by then', () => {
     const fixture = createHeldSignalsFixture();
-    const layoutHeld = toSignalEnvelope('z-peer', 'offer-from-z');
-    fixture.hold(layoutHeld);
-    fixture.hold(toSignalEnvelope('y-peer', 'offer-from-y'), OTHER_REASON);
-    fixture.admittedSenderIds.add('z-peer').add('y-peer');
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('y-peer', 'y-1');
+    fixture.hold('x-peer', 'x-1');
+    fixture.hold('z-peer', 'z-2');
+    fixture.admittedPeerIds.add('z-peer').add('x-peer');
 
-    await fixture.writeDueNow();
-    await fixture.writeDueNow();
+    fixture.holds.releaseAdmitted();
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1', 'x-1', 'z-2']);
 
-    expect(fixture.transport.requested).toEqual([[layoutHeld]]);
+    fixture.admittedPeerIds.add('y-peer');
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1', 'x-1', 'z-2', 'y-1']);
 });
 
-it('leaves a hold the delivery would still refuse', async () => {
+it('decides each signal when its turn comes, since the one before it can take the last free slot', () => {
     const fixture = createHeldSignalsFixture();
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    fixture.hold(offer);
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('y-peer', 'y-1');
+    fixture.admittedPeerIds.add('z-peer').add('y-peer');
+    fixture.onReceive = () => {
+        fixture.admittedPeerIds.delete('y-peer');
+        fixture.holds.releaseAdmitted();
+    };
 
-    await fixture.writeDueNow();
-    expect(fixture.transport.requested).toEqual([]);
+    fixture.holds.releaseAdmitted();
 
-    fixture.admittedSenderIds.add('z-peer');
-    await fixture.writeDueNow();
-    expect(fixture.transport.requested).toEqual([[offer]]);
+    expect(fixture.received).toEqual(['z-1']);
 });
 
-it('reads neither the clock nor the transport while nothing of its reason is held', async () => {
+it('keeps a peer\'s signals in the order they arrived when receiving another peer\'s admits and releases that peer', () => {
     const fixture = createHeldSignalsFixture();
-    fixture.hold(toSignalEnvelope('z-peer', 'offer-from-z'), OTHER_REASON);
-    fixture.transport.clockReads = 0;
+    fixture.hold('y-peer', 'y-1');
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('y-peer', 'y-2');
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.onReceive = (offerId) => {
+        if (offerId === 'z-1') {
+            fixture.admittedPeerIds.add('y-peer');
+            fixture.holds.releaseAdmittedOf('y-peer');
+        }
+    };
 
-    await fixture.writeDueNow();
+    fixture.holds.releaseAdmitted();
 
-    expect(fixture.transport.clockReads).toBe(0);
-    expect(fixture.transport.requested).toEqual([]);
+    expect(fixture.received).toEqual(['z-1', 'y-1', 'y-2']);
 });
 
-it('forgets a hold once its signal is delivered again', async () => {
+it('hands on the signals of one peer alone when only that peer is released', () => {
     const fixture = createHeldSignalsFixture();
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    fixture.hold(offer);
-    fixture.admittedSenderIds.add('z-peer');
+    fixture.hold('y-peer', 'y-1');
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('z-peer', 'z-2');
+    fixture.admittedPeerIds.add('y-peer').add('z-peer');
 
-    fixture.holds.forget(offer);
-    await fixture.writeDueNow();
+    fixture.holds.releaseAdmittedOf('z-peer');
+    expect(fixture.received).toEqual(['z-1', 'z-2']);
 
-    expect(fixture.transport.requested).toEqual([]);
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1', 'z-2', 'y-1']);
 });
 
-it('holds one message id from two senders as two signals', async () => {
+it('keeps a signal that is refused again when it is handed on, without handing it on in the same release', () => {
     const fixture = createHeldSignalsFixture();
-    const fromZ = toSignalEnvelope('z-peer', 'shared-id');
-    const fromY = toSignalEnvelope('y-peer', 'shared-id');
-    fixture.hold(fromZ);
-    fixture.hold(fromY);
-    fixture.admittedSenderIds.add('z-peer').add('y-peer');
+    fixture.hold('z-peer', 'z-1');
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.onReceive = (offerId) => fixture.hold('z-peer', offerId);
 
-    await fixture.writeDueNow();
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1']);
 
-    expect(fixture.transport.requested).toEqual([[fromZ, fromY]]);
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1', 'z-1']);
 });
 
-it('forgets a hold past its deadline', async () => {
-    const fixture = createHeldSignalsFixture();
-    fixture.hold(toSignalEnvelope('z-peer', 'offer-from-z'));
-    fixture.admittedSenderIds.add('z-peer');
-    fixture.transport.nowEpochMs = Date.now() + SIGNAL_TTL_MS + 1;
-
-    await fixture.writeDueNow();
-
-    expect(fixture.transport.requested).toEqual([]);
-});
-
-it('holds at most its cap, forgetting the oldest', async () => {
-    const fixture = createHeldSignalsFixture();
-    const envelopes = Array.from(
-        { length: MAX_HELD_INBOUND_RTC_SIGNALS + 1 },
-        (_, index) => toSignalEnvelope('z-peer', `offer-${index}`)
-    );
-    for (const envelope of envelopes) {
-        fixture.hold(envelope);
+it('hands on the rest when the decision about one of them, or its receiver, fails', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const received: string[] = [];
+    const holds = new HeldInboundRtcSignals({
+        timers: createDefaultElapsedTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        isAdmittedNow: ({ fromId }) => {
+            if (fromId === 'undecided') {
+                throw new Error('no decision');
+            }
+            return true;
+        },
+        receive: async ({ signal }) => {
+            if (signal.fromId === 'failing') {
+                throw new Error('not received');
+            }
+            received.push(signal.fromId);
+        }
+    });
+    for (const peerId of ['undecided', 'failing', 'z-peer']) {
+        holds.hold(toHeldSignal(peerId, 'offer-1', {}));
     }
-    fixture.admittedSenderIds.add('z-peer');
 
-    await fixture.writeDueNow();
+    holds.releaseAdmitted();
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(fixture.transport.requested).toEqual([envelopes.slice(1)]);
+    expect(received).toEqual(['z-peer']);
+    expect(errorLog).toHaveBeenCalledWith('A held inbound RTC signal failed', new Error('not received'));
+    holds.close();
 });
 
-it('keeps the holds when the transport fails to bring them due', async () => {
+it('hands on a signal within the re-check time when nothing announces its admission', async () => {
     const fixture = createHeldSignalsFixture();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    fixture.hold(offer);
-    fixture.admittedSenderIds.add('z-peer');
-    fixture.transport.failNextWrite = true;
+    fixture.hold('z-peer', 'z-1');
+    await vi.advanceTimersByTimeAsync(5 * HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
+    expect(fixture.received).toEqual([]);
 
-    await fixture.writeDueNow();
-    expect(fixture.transport.requested).toEqual([]);
-    await fixture.writeDueNow();
+    fixture.admittedPeerIds.add('z-peer');
+    await vi.advanceTimersByTimeAsync(HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
 
-    expect(fixture.transport.requested).toEqual([[offer]]);
+    expect(fixture.received).toEqual(['z-1']);
+    expect(vi.getTimerCount()).toBe(0);
 });
 
-it('keeps the hold of a signal whose row the write could not bring due', async () => {
+it('forgets a signal at its own deadline, and runs no timer once nothing is held', async () => {
     const fixture = createHeldSignalsFixture();
-    const broughtDue = toSignalEnvelope('z-peer', 'offer-from-z');
-    const claimed = toSignalEnvelope('y-peer', 'offer-from-y');
-    fixture.hold(broughtDue);
-    fixture.hold(claimed);
-    fixture.admittedSenderIds.add('z-peer').add('y-peer');
-    fixture.transport.claimedMsgIds.add('offer-from-y');
+    fixture.hold('z-peer', 'short', { ttlMs: 2_500 });
+    fixture.hold('z-peer', 'long', { ttlMs: 10_000 });
 
-    await fixture.writeDueNow();
-    await fixture.writeDueNow();
+    await vi.advanceTimersByTimeAsync(2_500);
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.holds.releaseAdmitted();
 
-    expect(fixture.transport.requested).toEqual([[broughtDue, claimed], [claimed]]);
+    expect(fixture.received).toEqual(['long']);
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it('forgets an expired signal when only its peer is released', () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('z-peer', 'short', { ttlMs: 500 });
+    fixture.hold('z-peer', 'long', { ttlMs: 10_000 });
+    fixture.admittedPeerIds.add('z-peer');
+
+    // Before the first look at the holds, so nothing else has dropped the expired one.
+    vi.advanceTimersByTime(500);
+    fixture.holds.releaseAdmittedOf('z-peer');
+
+    expect(fixture.received).toEqual(['long']);
+});
+
+it('keeps a signal 30 s at most, whatever deadline its sender named', async () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('z-peer', 'far', { ttlMs: 600_000 });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.holds.releaseAdmitted();
+
+    expect(fixture.received).toEqual([]);
+});
+
+it('drops a new signal of a peer that has its share held, and still keeps one of another peer', () => {
+    const fixture = createHeldSignalsFixture();
+    for (let index = 0; index < MAX_HELD_RTC_ICE_CANDIDATES; index += 1) {
+        expect(fixture.hold('z-peer', `z-${index}`)).toBe('held');
+    }
+
+    expect(fixture.hold('z-peer', 'z-over')).toBe('over-limit');
+    expect(fixture.hold('y-peer', 'y-1')).toBe('held');
+
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toHaveLength(MAX_HELD_RTC_ICE_CANDIDATES);
+    expect(fixture.received[0]).toBe('z-0');
+    expect(fixture.received).not.toContain('z-over');
+});
+
+it('drops a new signal at the limit of all peers together, until one that is held ends', async () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('peer-0', 'first', { ttlMs: 1_000 });
+    for (let index = 1; index < MAX_HELD_INBOUND_RTC_SIGNALS; index += 1) {
+        expect(fixture.hold(`peer-${index}`, 'offer')).toBe('held');
+    }
+    expect(fixture.hold('z-peer', 'over')).toBe('over-limit');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(fixture.hold('z-peer', 'after')).toBe('held');
+});
+
+it('drops a new signal past the bytes a session keeps in memory', () => {
+    const fixture = createHeldSignalsFixture();
+    const sdpCharacters = 60_500;
+    let kept = 0;
+    while (kept < MAX_HELD_INBOUND_RTC_SIGNALS && fixture.hold(`peer-${kept}`, 'offer', { sdpCharacters }) === 'held') {
+        kept += 1;
+    }
+
+    // Each envelope is the description and up to 1,000 bytes around it.
+    expect(kept).toBeLessThanOrEqual(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / sdpCharacters));
+    expect(kept).toBeGreaterThanOrEqual(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / (sdpCharacters + 1_000)));
+    expect(fixture.hold('z-peer', 'small')).toBe('held');
+});
+
+it('hands on nothing, and runs no timer, once the holds are closed', async () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('z-peer', 'z-1');
+    fixture.admittedPeerIds.add('z-peer');
+
+    fixture.holds.close();
+
+    expect(fixture.hold('z-peer', 'z-2')).toBe('closed');
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
+    expect(fixture.received).toEqual([]);
 });
 
 function createHeldSignalsFixture(): HeldSignalsFixture {
-    const transport: HeldSignalTransport = {
-        requested: [],
-        clockReads: 0,
-        claimedMsgIds: new Set(),
-        nowEpochMs: undefined,
-        failNextWrite: false
-    };
+    const admittedPeerIds = new Set<string>();
+    const received: string[] = [];
     const holds = new HeldInboundRtcSignals({
-        nowEpochMs: () => {
-            transport.clockReads += 1;
-            return transport.nowEpochMs ?? Date.now();
-        },
-        writeRetainedSignalsDueNow: async (envelopes) => {
-            if (transport.failNextWrite) {
-                transport.failNextWrite = false;
-                throw new Error('storage unavailable');
-            }
-            transport.requested.push(envelopes);
-            return envelopes.filter((envelope) => !transport.claimedMsgIds.has(envelope.id.msgId));
+        timers: createDefaultElapsedTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
+        isAdmittedNow: ({ fromId }) => admittedPeerIds.has(fromId),
+        receive: async ({ signal }) => {
+            const offerId = signal.signalType === 'Offer' ? signal.offerId : signal.signalType;
+            received.push(offerId);
+            fixture.onReceive(offerId);
         }
     });
-    const admittedSenderIds = new Set<string>();
-    return {
+    const fixture: HeldSignalsFixture = {
         holds,
-        transport,
-        admittedSenderIds,
-        hold: (envelope, reason = LAYOUT_REASON) => holds.hold({ envelope, signal: decodeRtcSignalingEnvelope(envelope).right!, reason }),
-        writeDueNow: (reason = LAYOUT_REASON) => holds.writeDueNow(reason, (signal) => admittedSenderIds.has(signal.fromId))
+        admittedPeerIds,
+        received,
+        onReceive: () => {},
+        hold: (peerId, offerId, options = {}) => holds.hold(toHeldSignal(peerId, offerId, options))
     };
+    return fixture;
 }
 
-function toSignalEnvelope(senderId: string, msgId: string): ALMessage {
-    const signal: QRtcSignalingMessage = {
+function toHeldSignal(
+    senderId: string,
+    offerId: string,
+    { ttlMs = 30_000, sdpCharacters = 100 }: SignalOptions
+): HeldInboundRtcSignals.Signal {
+    const resource: QRtcSignalingMessage = {
         channel: 'RtcSignal',
         type: 'Signal',
         fromId: senderId,
@@ -195,20 +290,22 @@ function toSignalEnvelope(senderId: string, msgId: string): ALMessage {
         sessionId: senderId,
         token: 'test-token',
         signalType: 'Offer',
-        offerId: msgId,
+        offerId,
         connectionGeneration: 1,
-        payload: { description: { type: 'offer', sdp: `${msgId}-sdp` }, candidate: null }
+        payload: { description: { type: 'offer', sdp: 's'.repeat(sdpCharacters) }, candidate: null }
     };
-    const message = newALUnicastMessage({
+    const envelope: ALMessage = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId,
         route: newALEventRoute('rtc', SELF),
         toPeerId: SELF,
         typeId: 'rtc',
-        resource: signal,
-        options: {
-            ttlMs: SIGNAL_TTL_MS
-        }
+        resource,
+        options: { ttlMs }
     });
-    return { ...message, id: { ...message.id, msgId } };
+    const signal = decodeRtcSignalingEnvelope(envelope).right;
+    if (signal === undefined) {
+        throw new Error('Expected an RTC signal');
+    }
+    return { envelope, signal };
 }

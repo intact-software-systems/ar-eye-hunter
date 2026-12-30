@@ -507,7 +507,9 @@ slice's evidence select it.
   works across API instances for the same saving at best.
 - **When a ready change goes in.** The maintainer on 2026-12-28: "I think we should go ahead with the ready PRs once the evidence is clear
   and the branches are green. We don't have to wait for 1.0 cleared." A change whose measured target is missed is not ready: silent
-  director renewals still have to pass their takeover test. Whether this also moves the envelope version (RW7) is asked separately.
+  director renewals still have to pass their takeover test. The envelope version no longer waits either: ALM 1.0 is
+  ready since 2026-12-29 (D1463), which also counts the hosted rehearsal (D1133), so both conditions of RW7 are met. Its worth after
+  compression is worked out anew before anything is built.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
@@ -577,6 +579,8 @@ slice's evidence select it.
    compression (RW5). RW26 sets the others. Also whether a run
    over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
    check, for the Town row, is on `main` (PR 1519, 5adc9c4e6c, 2026-12-29); the idle row follows.
+   - Its first runs on `main` were red twice for a machine a little slower than 8 frames a second, at 640 to 660 B. Since PR 1531
+     (ba8373f579, 2026-12-30) a run from 7 a second counts when it is within the limit. The ten clean runs count from there.
    - On GitHub's machines eighteen trial runs gave 608 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
      Its window opens at the start of the round, where a frame is about 20 B lighter than after 20 s of standing still.
    - Ten clean runs means ten runs of the job within the limit on an unchanged limit and workload. A "not measured" run neither counts nor

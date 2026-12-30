@@ -13,8 +13,8 @@ import {
 } from './studio-controls.ts';
 
 async function openFace(page: Page) {
-    await button(page, 'Bring to life').click();
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    await button(page, 'Play in world').click();
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     const face = workshop.getByRole('button', { name: 'Face', exact: true });
     await expect(face).toBeInViewport();
     await face.click();
@@ -121,9 +121,9 @@ test('keep a face as one edit and carry a flying, bobbing boot offline and to a 
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
     for (const motion of ['Bob', 'Fly']) {
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await page.getByRole('dialog').getByRole('button', { name: motion, exact: true }).click();
-        await button(page, motion === 'Fly' ? 'Keep for later' : 'Keep Bob').click();
+        await button(page, motion === 'Fly' ? 'Save design' : 'Keep Bob').click();
     }
 
     const preview = await openFace(page);
@@ -218,6 +218,7 @@ test('relocate the eye when a stroke loses its support', async ({ page, hasTouch
     await picture(page, 'open-stroke');
     await button(page, 'Keep face').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const views = page.getByRole('dialog', { name: 'Edit six views' });
     await views.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -244,7 +245,8 @@ test('relocate the eye when a stroke loses its support', async ({ page, hasTouch
 
 test('keep the face without scrolling in landscape', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await openFace(page);
@@ -253,7 +255,8 @@ test('keep the face without scrolling in landscape', async ({ page }) => {
 
 test('apply an expression to a placed creation without changing its drawing', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const original = (await worldFile(page)).world.objects[0];
@@ -279,7 +282,8 @@ test('apply an expression to a placed creation without changing its drawing', as
 test('keep the single eye over the trout’s painted eye and leave its ink intact', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await openFace(page);
     await picture(page, 'painted-eye');

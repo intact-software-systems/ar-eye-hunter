@@ -47,7 +47,7 @@ async function createAdmissionRace(fixture: RetentionDatabaseFixture): Promise<A
     queue.inbox.start();
     const drain = () => queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
     async function submit(input: NearbyApplication) {
-        const accepted = await (await admissions.prepare(input, traceId))?.enqueue();
+        const accepted = await (await admissions.prepare(input, null, traceId))?.enqueue();
         if (!accepted?.right) {
             throw new Error(accepted?.left?.code ?? 'Unexpected admission refusal');
         }
@@ -200,7 +200,7 @@ it('refuses a queued approval past advertisement expiry and protects its request
         const race = await createAdmissionRace(fixture);
         const { visitor, application, approval } = await applyForSeat(race, fixture, 'b');
         const accepted = await race.submit(approval);
-        const conflicting = await race.admissions.prepare({ ...approval, request: { action: 'decline', application } }, traceId);
+        const conflicting = await race.admissions.prepare({ ...approval, request: { action: 'decline', application } }, null, traceId);
         expect((await conflicting?.enqueue())?.left?.code).toBe('app-inbox-idempotency-conflict');
         fixture.nowEpochMs += 60_000;
         await race.drain();
@@ -263,7 +263,7 @@ it.each(['session', 'digest', 'handle'])('fails closed when a pending proof carr
         }
         const value = JSON.stringify(stored);
         await fixture.runtime.upsert({ namespace: 'nearby:application', key: binding.key, expireAtTimestamp: binding.expireAtTimestamp, value });
-        await expect(race.admissions.prepare(approval, traceId)).rejects.toThrow(TypeError);
+        await expect(race.admissions.prepare(approval, null, traceId)).rejects.toThrow(TypeError);
         expect(await race.dependencies.authSessions.findSessionBySessionIdEntry(other.sessionId)).toBeUndefined();
         race.stop();
     }
@@ -278,14 +278,14 @@ it.each(['cancel', 'approve'] as const)('allows %s on accepted requests through 
         const race = await createAdmissionRace(fixture);
         const { visitor, application, input } = await applyForSeat(race, fixture, 'b');
         const late = { ...input, requestId: crypto.randomUUID() };
-        const prepared = await race.admissions.prepare(late, traceId);
+        const prepared = await race.admissions.prepare(late, null, traceId);
         const nextNetwork = 'e'.repeat(64);
         fixture.nowEpochMs += 100;
         expect(await race.advertise({ action: 'renew', handle }, nextNetwork)).toMatchObject({ status: 'active', handle });
         const lateRequest = await prepared?.enqueue();
         await race.drain();
         expect((await lateRequest?.right?.wait())?.right).toEqual({ status: 'unavailable' });
-        expect(await race.admissions.prepare({ ...late, requestId: crypto.randomUUID() }, traceId)).toBeNull();
+        expect(await race.admissions.prepare({ ...late, requestId: crypto.randomUUID() }, null, traceId)).toBeNull();
         const replay = await race.submit({ ...input, request: { ...input.request, network: nextNetwork } });
         expect((await replay.wait()).right).toEqual({ status: 'pending', application });
         expect(await race.admissions.status(RETENTION_REF, visitor.principalId, application)).toBe('pending');
@@ -297,6 +297,35 @@ it.each(['cancel', 'approve'] as const)('allows %s on accepted requests through 
         expect(await race.advertise({ action: 'renew', handle })).toMatchObject({ status: 'active', handle });
         expect(await race.admissions.applicants(race.issuer)).toEqual([]);
         expect(await race.admissions.status(RETENTION_REF, visitor.principalId, application)).toBe(action === 'cancel' ? 'cancelled' : 'admitted');
+        race.stop();
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('accepts a request under the new network key while the host lease still holds the previous one', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        const race = await createAdmissionRace(fixture);
+        const guest = await nearbyGuestSession(RETENTION_REF, 'b', fixture.nowEpochMs);
+        const nextNetwork = 'e'.repeat(64);
+        const input: NearbyApplication = {
+            roomRef: RETENTION_REF,
+            principalId: guest.clientId,
+            sessionId: guest.sessionId,
+            requestId: crypto.randomUUID(),
+            request: { action: 'request', displayName: 'Ash', handle, network: nextNetwork, accessTokenDigest: await hashAuthSecret(guest.accessToken) }
+        };
+        expect(await race.admissions.prepare(input, 'd'.repeat(64), traceId)).toBeNull();
+        const submitted = await (await race.admissions.prepare(input, network, traceId))?.enqueue();
+        await race.drain();
+        const result = (await submitted?.right?.wait())?.right;
+        expect(result).toMatchObject({ status: 'pending' });
+        expect(await race.advertise({ action: 'renew', handle }, nextNetwork)).toMatchObject({ status: 'active' });
+        const replay = await (await race.admissions.prepare(input, nextNetwork, traceId))?.enqueue();
+        expect((await replay?.right?.wait())?.right).toEqual(result);
+        expect(await race.admissions.applicants(race.issuer)).toMatchObject([{ displayName: 'Ash' }]);
         race.stop();
     }
     finally {

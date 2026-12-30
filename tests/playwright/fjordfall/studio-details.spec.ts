@@ -20,20 +20,22 @@ test('choose by starter silhouette in portrait and landscape', async ({ page }) 
 test('recognise a friend by the place where they live', async ({ page }) => {
     await meet(page, 'Flipper');
     await button(page, 'My friends').click();
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu).toContainText('Make 3D → Play in world → Make a friend');
     const card = page.getByRole('img', { name: 'Home in Fjordfall' });
     await expect(card).toBeInViewport({ ratio: 1, timeout: 1500 });
     await picture(page, 'friend-home');
 });
 
-for (const surface of ['Draw another view', 'Draw in space']) {
+for (const surface of ['Draw another view', 'Draw on a grid']) {
     test('enlarge and restore the drawing plane in ' + surface, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Shape', surface]) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit details', surface]) {
             await button(page, name).click();
         }
         const dialog = page.getByRole('dialog', { name: surface });
-        const space = surface === 'Draw in space';
+        const space = surface === 'Draw on a grid';
         if (space) {
             await dialog.getByLabel('Anchor blocks').press('Enter');
         }
@@ -75,7 +77,7 @@ test('two friends with same-named homes still get distinct place labels', async 
 
 test('see the layer thickness and offset change before drawing on it', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'More tools', 'Layers', 'Add layer']) {
+    for (const name of ['Ideas', 'Use starter', 'More tools', 'Layers', 'Add layer']) {
         await button(page, name).click();
     }
     await page.getByRole('combobox', { name: 'Layer depth', exact: true }).selectOption('2');

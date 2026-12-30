@@ -80,7 +80,7 @@ function computeObstructedArea() {
 for (
     const [journey, steps] of Object.entries({
         Rescue: ['Choose world', 'Rescue in a car'],
-        Flight: ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly now'],
+        Flight: ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Fly now'],
         Bridge: ['Choose world', 'The Broken Bridge by plane'],
         Lighthouse: ['Choose world', 'The Lost Lighthouse by boat'],
         Archipelago: ['Choose world', 'Archipelago']
@@ -120,7 +120,7 @@ for (const action of ['Fly now', 'Swim now']) {
         test.skip(!hasTouch);
         await page.goto('/');
         await chooseLargeMirroredControls(page);
-        for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', action]) {
+        for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', action]) {
             await button(page, step).tap();
         }
         await expect(button(page, 'Movement stick')).toBeVisible();
@@ -153,9 +153,10 @@ async function meetCompanion(page: Page) {
     for (
         const step of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Fly',
             'Here · Fjordfall',
@@ -193,9 +194,10 @@ test('Smooth dive leaves Return to shore clear of Map and My companion', async (
     for (
         const step of [
             'Draw new',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim now',
             'Play menu',
             'Shots',

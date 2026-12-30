@@ -74,8 +74,7 @@ export function useWorkshopDialog(props: DraftProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { studio } = props;
     const { loading, parked, clearParked, save } = useWaterSpot(props);
-    const [visit, start] = useState<Pick<SessionProps, 'resume' | 'designAtReturn' | 'fromPaper'>>();
-    const paper = useRef(false);
+    const [visit, start] = useState<Pick<SessionProps, 'resume' | 'designAtReturn'>>();
     const editing = !!studio.snapshot().editing;
     const [recipe, change] = useState<SwimRecipe>(firstSwim);
     async function closeWorkshop() {
@@ -95,29 +94,16 @@ export function useWorkshopDialog(props: DraftProps) {
         if (!editing) {
             props.audio.cue('Release');
         }
-        start({ resume, fromPaper: paper.current, designAtReturn: parked?.design ?? undefined });
+        start({ resume, designAtReturn: parked?.design ?? undefined });
         dialog.current?.showModal();
     }
-    useEffect(() => {
-        if (!loading && studio.animateFromPaper === props.item.id && dialog.current) {
-            studio.animateFromPaper = undefined;
-            paper.current = true;
-            show();
-        }
-    }, [loading, studio, props.item.id]);
-
     function shape() {
-        paper.current = false;
         dialog.current?.close();
     }
     function reset() {
         if (dialog.current?.open) {
             return;
         }
-        if (paper.current && studio.snapshot().mode === 'Create') {
-            studio.mode('Draw');
-        }
-        paper.current = false;
         start(undefined);
     }
     const session = visit && { ...visit, dialog, recipe, change, clearParked, close: closeWorkshop, shape, park: save };

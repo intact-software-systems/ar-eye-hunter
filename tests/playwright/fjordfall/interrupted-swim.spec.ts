@@ -6,9 +6,10 @@ test('return to an interrupted swim before an explicit save, then forget it on C
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Stay nearby',
             'Choose world',
@@ -35,7 +36,7 @@ test('return to an interrupted swim before an explicit save, then forget it on C
     await button(page, 'Cancel').click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await page.reload();
-    await expect(button(page, 'Bring to life')).toBeEnabled();
+    await expect(button(page, 'Play in world')).toBeEnabled();
     await button(page, 'Build').click();
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });

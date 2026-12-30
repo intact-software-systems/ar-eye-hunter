@@ -38,36 +38,10 @@ async function views(page: Page, name: string) {
     }
 }
 
-test('draw a curved handle into depth offline', async ({ page, context, hasTouch, browserName }) => {
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/#studio');
-    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
-    await context.setOffline(true);
-    await drawPanel(page);
-    await views(page, 'before');
-    await button(page, 'Shape').click();
-    await picture(page, 'tools');
-    const open = button(page, 'Draw in space');
-    await open.click();
-    const dialog = page.getByRole('dialog', { name: 'Draw in space' });
+async function traceHandle(page: Page, hasTouch: boolean, browserName: string) {
+    const dialog = page.getByRole('dialog', { name: 'Draw on a grid' });
     const anchor = dialog.getByLabel('Anchor blocks');
     const depth = dialog.getByLabel('Depth blocks');
-    const apply = button(page, 'Apply');
-    await anchor.press('Enter');
-    await expect(apply).toBeDisabled();
-    await depth.press('Space');
-    await depth.press('ArrowRight');
-    await depth.press('ArrowUp');
-    await depth.press('Enter');
-    await expect(dialog.getByRole('status')).toContainText('2 new blocks');
-    await dialog.getByLabel('Stroke shape').selectOption('Taper');
-    expect((await dialog.getByLabel('Stroke shape').boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await expect(dialog.getByRole('status')).toContainText('6 new blocks');
-    await picture(page, 'taper');
-    await button(page, 'Cancel').click();
-    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
-    await open.click();
     await picture(page, 'anchor');
     const box = (await anchor.boundingBox())!;
     const position = { x: box.width / 2, y: box.height / 2 - 3 * Math.min(box.width, box.height) / 17 };
@@ -84,6 +58,13 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     function point(z: number, row: number) {
         return { x: rect.x + rect.width / 2 + (z - 7.5) * step, y: rect.y + rect.height / 2 + (row - 8) * step };
     }
+
+    await dragHandle(page, browserName === 'chromium' && hasTouch, point);
+}
+
+async function dragHandle(page: Page, useTouch: boolean, point: (z: number, row: number) => { x: number; y: number; }) {
+    const dialog = page.getByRole('dialog', { name: 'Draw on a grid' });
+    const apply = button(page, 'Apply');
     const start = point(5, 8);
     const model = dialog.getByLabel('Space preview');
     const before = await model.screenshot();
@@ -96,7 +77,7 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     }
     let held: Buffer;
     const path = [[10, 8], [12, 10], [12, 13], [10, 15], [6, 15]];
-    const touch = browserName === 'chromium' && hasTouch ? await page.context().newCDPSession(page) : undefined;
+    const touch = useTouch ? await page.context().newCDPSession(page) : undefined;
     if (touch) {
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(11, 8)] });
@@ -128,6 +109,39 @@ test('draw a curved handle into depth offline', async ({ page, context, hasTouch
     }
     await expect(apply).toBeEnabled();
     await expect.poll(async () => sameFrame(page, held, await model.screenshot())).toBe(true);
+}
+test('draw a curved handle into depth offline', async ({ page, context, hasTouch, browserName }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+    await drawPanel(page);
+    await views(page, 'before');
+    await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
+    await picture(page, 'tools');
+    const open = button(page, 'Draw on a grid');
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: 'Draw on a grid' });
+    const anchor = dialog.getByLabel('Anchor blocks');
+    const depth = dialog.getByLabel('Depth blocks');
+    const apply = button(page, 'Apply');
+    await anchor.press('Enter');
+    await expect(apply).toBeDisabled();
+    await depth.press('Space');
+    await depth.press('ArrowRight');
+    await depth.press('ArrowUp');
+    await depth.press('Enter');
+    await expect(dialog.getByRole('status')).toContainText('2 new blocks');
+    await dialog.getByLabel('Stroke shape').selectOption('Taper');
+    expect((await dialog.getByLabel('Stroke shape').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(dialog.getByRole('status')).toContainText('6 new blocks');
+    await picture(page, 'taper');
+    await button(page, 'Cancel').click();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
+    await open.click();
+    await traceHandle(page, hasTouch, browserName);
     await picture(page, 'handle');
     await expect(dialog.getByRole('status')).toContainText('20 new blocks · Out to 13');
     await button(page, 'Turn view').click();
@@ -157,11 +171,12 @@ test('explain how to recover at full depth before drawing', async ({ page }) => 
     await page.goto('/#studio');
     await drawPanel(page);
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
-    await button(page, 'Draw in space').click();
-    const dialog = page.getByRole('dialog', { name: 'Draw in space' });
+    await button(page, 'Draw on a grid').click();
+    const dialog = page.getByRole('dialog', { name: 'Draw on a grid' });
     await dialog.getByLabel('Anchor blocks').press('Enter');
-    await expect(dialog.getByRole('status')).toContainText(/full depth.*edge.*reduce depth/i);
+    await expect(dialog.getByRole('status')).toContainText(/full depth.*edge.*reduce thickness/i);
     await expect(button(page, 'Apply')).toBeDisabled();
     await picture(page, 'full');
     await dialog.getByLabel('Depth blocks').press('ArrowUp');
@@ -197,7 +212,8 @@ test('turn a new stroke and deepen it without drawing again', async ({ page }) =
     await page.goto('/#studio');
     await drawPanel(page);
     await button(page, 'Shape').click();
-    await button(page, 'Draw in space').click();
+    await button(page, 'Edit details').click();
+    await button(page, 'Draw on a grid').click();
     await page.getByLabel('Anchor blocks').press('Enter');
     const depth = page.getByLabel('Depth blocks');
     for (const key of ['Space', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'Enter']) {
@@ -211,4 +227,52 @@ test('turn a new stroke and deepen it without drawing again', async ({ page }) =
     await expect(status).toContainText('Out to 8');
     await button(page, 'Cancel').click();
     await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
+});
+
+test('draw across from left to right and move the starting point', async ({ page }) => {
+    await page.goto('/#studio');
+    await drawPanel(page);
+    await button(page, 'Shape').click();
+    await button(page, 'Edit details').click({ timeout: 3000 });
+    await button(page, 'Draw on a grid').click();
+    const dialog = page.getByRole('dialog', { name: 'Draw on a grid' });
+    await dialog.getByLabel('Anchor blocks').press('Enter');
+    await button(page, 'Across').click();
+    await expect(dialog.getByText('Left → Right')).toBeVisible();
+    const depth = dialog.getByLabel('Depth blocks');
+    await depth.press('Space');
+    await depth.press('ArrowDown');
+    await depth.press('ArrowRight');
+    await depth.press('Enter');
+    await expect(dialog.getByRole('status')).toContainText('2 new blocks');
+    await button(page, 'Move start point').click();
+    await dialog.getByLabel('Anchor blocks').click();
+    await button(page, 'Across').click();
+
+    const rect = (await depth.boundingBox())!;
+    const step = Math.min(rect.width / 19, rect.height / 18);
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2 - 2.5 * step;
+    const apply = button(page, 'Apply');
+    const status = dialog.getByRole('status');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 3 * step);
+    await expect(status).toContainText('3 new blocks · Out to 9');
+    await page.mouse.move(x + 2 * step, y + 3 * step);
+    await expect(status).toContainText('5 new blocks · Out to 9');
+    await expect(apply).toBeDisabled();
+    await page.mouse.up();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { sketch } = (await worldFile(page)).world.objects[0];
+    const bend = [[32, 6], [32, 7], [32, 8], [33, 8], [34, 8]];
+    const added = Object.entries(sketch.overrides).filter(([, ink]) => ink);
+    expect(Object.fromEntries(added)).toEqual(Object.fromEntries(bend.map(([column, z]) => [
+        z * 4096 + 32 * 64 + column,
+        6
+    ])));
 });
