@@ -52,6 +52,7 @@ page, the operations runbook and the upgrade rule.
 
 ## Operate
 
+- [Server handbook](./server-handbook.md): something is wrong on the live servers, what now? One page, also for a phone.
 - [Production Deployment And Branch Controls](./production-deployment.md)
 - [Database Backup And Restore Runbook](./database-backup-runbook.md): the off-server copy, its status, and a restore
   onto a new server or to a moment in time.
