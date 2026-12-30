@@ -124,6 +124,20 @@ describe('WebRtcHeartbeatService', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('answers a question of the live pace, and takes no answer to one for its own (D1484)', async () => {
+        const runtime = await createHeartbeatRuntime(2);
+        runtime.channel.sent.length = 0;
+
+        await runtime.channel.receive('{"type":"ping","pingType":"ping","ts":-7}');
+        await runtime.channel.receive('{"type":"ping","pingType":"pong","ts":-7}');
+
+        expect(runtime.channel.sent.map((frame) => JSON.parse(String(frame)))).toEqual([
+            { type: 'ping', pingType: 'pong', ts: -7 }
+        ]);
+        expect(runtime.reports).toEqual([]);
+        runtime.service.stop();
+    });
+
     it('stops periodic pings and incoming pong responses when explicitly stopped', async () => {
         const runtime = await createHeartbeatRuntime(2);
         runtime.service.stop();

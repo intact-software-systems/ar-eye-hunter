@@ -10,11 +10,12 @@ import {
     type ALDeliverySettlement
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { computeALDeliveryLifecycle } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
+import { RtcLiveLinkPace } from '@shared/multicast/live-pace/rtc-live-link-pace.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it } from 'vitest';
 import { createDefaultBrowserServerClockFixture } from '../../connection/browser-server-clock-fixture.ts';
 
-import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
+import { createDefaultApiMiddlewareTestDouble, type MiddlewareTestOverrides } from '../../api-middleware-test-double.ts';
 
 const START_MS = 1_760_000_000_000;
 const LANE_KEY = 'arena/arena.pose.v1';
@@ -77,7 +78,7 @@ function stageDelivery(
 function createConnect(
     fixture: StagesFixture,
     publicationStageLimits: Partial<ALPublicationStageLimits> = {},
-    webRtcConnectionService: Partial<ApiMiddleware['middleware']['webRtcConnectionService']> = {}
+    middleware: MiddlewareTestOverrides = {}
 ): ConnectFixture {
     const engine = new InboxOutboxEngine({
         nowEpochMs: () => fixture.clock.atMs,
@@ -90,7 +91,7 @@ function createConnect(
     return {
         context: createDefaultApiMiddlewareTestDouble({
             serverTime: createDefaultBrowserServerClockFixture(() => fixture.clock.atMs),
-            middleware: { qboxEngine: engine, publicationStageLimits, webRtcConnectionService }
+            middleware: { qboxEngine: engine, publicationStageLimits, ...middleware }
         }),
         engine,
         epoch: fixture.feed.open({ ws: record, rtc: record, holds: () => true }, { relaySettlement: () => {} })
@@ -378,12 +379,14 @@ describe('BrowserPublicationStages', () => {
         expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['staged', 'admission']);
     });
 
-    it('passes the turn of a channel with a slowest cadence while every open link holds unsent bytes', async () => {
+    it('passes the turn of a channel with a slowest cadence while every open link is busy', async () => {
         const fixture = createStagesFixture();
-        const link = { bufferedAmount: 0 };
+        const link = { isBusy: false };
         const connect = createConnect(fixture, {}, {
-            readyPeerIdsForLane: () => ['peer-1'],
-            readPeerChannel: () => ({ readHealth: () => link }) as never
+            webRtcConnectionService: { readyPeerIdsForLane: () => ['peer-1'] },
+            webRtcOverlayMulticastManager: {
+                liveLinkPace: new RtcLiveLinkPace({ ask: () => undefined, isBusy: () => link.isBusy })
+            }
         });
         const policy = { ...LIVE_POLICY, slowestCadenceMs: 1_500 };
         const publish = async (atMs: number) => {
@@ -396,11 +399,11 @@ describe('BrowserPublicationStages', () => {
         };
 
         const first = await publish(0);
-        link.bufferedAmount = 4_000;
+        link.isBusy = true;
         await publish(500);
         expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first]);
 
-        link.bufferedAmount = 0;
+        link.isBusy = false;
         const newest = await publish(1_000);
         expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first, newest]);
     });

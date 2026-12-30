@@ -87,7 +87,7 @@ export function createDefaultApiMiddlewareTestDouble(
             }),
             webRtcOverlayMulticastManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>({
                 dispose: vi.fn<NonNullable<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>['dispose']>(() => Promise.resolve()),
-                liveLinkPace: new RtcLiveLinkPace(),
+                liveLinkPace: new RtcLiveLinkPace({ ask: () => undefined, isBusy: () => false }),
                 ...middlewareOverrides.webRtcOverlayMulticastManager
             }),
             heartbeat: createHeartbeatDouble(

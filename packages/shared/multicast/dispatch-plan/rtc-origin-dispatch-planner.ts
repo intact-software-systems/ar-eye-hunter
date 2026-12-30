@@ -250,15 +250,9 @@ export class RtcOriginDispatchPlanner {
 
     /** Leaves out the copies for links that a live value's pace holds. */
     private toPacedPlan(msg: ALMessage, plan: OverlayMulticastDispatchPlan): OverlayMulticastDispatchPlan {
-        const { connectionService, liveLinkPace, nowMs } = this.#dependencies;
-        const links = plan.transportMessages.flatMap((copy) => {
-            const peerId = copy.forwarding?.nextHopPeerIds?.[0];
-            const health = peerId === undefined
-                ? undefined
-                : connectionService.readPeer(peerId)?.channel?.readHealth();
-            return peerId === undefined || health === undefined ? [] : [{ peerId, unsentBytes: health.bufferedAmount }];
-        });
-        const held = liveLinkPace.takeHeldPeerIds(msg.id.msgId, links, nowMs());
+        const { liveLinkPace, nowMs } = this.#dependencies;
+        const peerIds = plan.transportMessages.flatMap((copy) => copy.forwarding?.nextHopPeerIds?.[0] ?? []);
+        const held = liveLinkPace.takeHeldPeerIds(msg.id.msgId, peerIds, nowMs());
         const isSent = (copy: ALMessage | undefined) => !held.has(copy?.forwarding?.nextHopPeerIds?.[0] ?? '');
         return held.size === 0 ? plan : {
             ...plan,

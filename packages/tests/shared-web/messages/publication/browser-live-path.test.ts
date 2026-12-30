@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BrowserLivePath } from '@shared-web/browser/messages/publication/browser-live-path.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, SOCKET_CLOCK_REQUEST_PREFIX } from '@shared/websocket/socket-clock.ts';
 
-/** A page's links by their unsent bytes, and a socket whose server answers only when told to. */
-function createPage(unsentBytes: readonly number[]) {
+/** A page's links, and a socket whose server answers only when told to. */
+function createPage(isEveryLinkBusy = false) {
     const socket = Object.assign(new EventTarget(), {
         readyState: 1,
         questions: [] as string[],
@@ -12,9 +12,9 @@ function createPage(unsentBytes: readonly number[]) {
             this.questions.push(text.slice(SOCKET_CLOCK_REQUEST_PREFIX.length));
         }
     });
-    const page = { nowMs: 0, links: unsentBytes, socket };
+    const page = { nowMs: 0, socket };
     const path = new BrowserLivePath({
-        readUnsentBytesOfLinks: () => page.links,
+        isEveryLinkBusy: () => isEveryLinkBusy,
         readSocket: () => page.socket as unknown as WebSocket,
         nowMs: () => page.nowMs
     });
@@ -22,21 +22,9 @@ function createPage(unsentBytes: readonly number[]) {
     return { page, path, answer };
 }
 
-describe('BrowserLivePath over peer links', () => {
-    it.each([
-        { links: [], full: false, what: 'no link is open' },
-        { links: [0], full: false, what: 'the one link holds nothing' },
-        { links: [1], full: true, what: 'the one link holds unsent bytes' },
-        { links: [4_000, 4_000], full: true, what: 'every link holds unsent bytes' },
-        { links: [65_536, 0], full: false, what: 'one slow receiver has a full link and another link is free' }
-    ])('is full: $full, when $what', ({ links, full }) => {
-        expect(createPage(links).path.isFull('rtc')).toBe(full);
-    });
-});
-
 describe('BrowserLivePath over the server', () => {
     it.each([10, 300])('is full 100 ms after the quickest answer of a way of %i ms, and free when it is answered', (wayMs) => {
-        const { page, path, answer } = createPage([]);
+        const { page, path, answer } = createPage();
         path.isFull('ws');
         page.nowMs = wayMs;
         answer(page.socket.questions[0]!);
@@ -54,7 +42,7 @@ describe('BrowserLivePath over the server', () => {
     });
 
     it('is not called full before the first answer, since nothing says how long a free way takes', () => {
-        const { page, path } = createPage([]);
+        const { page, path } = createPage();
         path.isFull('ws');
         page.nowMs = 5_000;
 
@@ -62,7 +50,7 @@ describe('BrowserLivePath over the server', () => {
     });
 
     it('does not take the answer to another question for its own', () => {
-        const { page, path, answer } = createPage([]);
+        const { page, path, answer } = createPage();
         path.isFull('ws');
         answer(page.socket.questions[0]!);
         path.isFull('ws');
@@ -74,10 +62,10 @@ describe('BrowserLivePath over the server', () => {
     });
 
     it('asks anew on another socket, and asks nothing on a closed one', () => {
-        const { page, path } = createPage([]);
+        const { page, path } = createPage();
         path.isFull('ws');
         page.nowMs = 300;
-        const next = createPage([]).page.socket;
+        const next = createPage().page.socket;
         page.socket = next;
 
         expect(path.isFull('ws')).toBe(false);
@@ -89,9 +77,9 @@ describe('BrowserLivePath over the server', () => {
     });
 
     it('asks nothing for a value that goes over peer links', () => {
-        const { page, path } = createPage([10]);
+        const { page, path } = createPage(true);
 
-        path.isFull('rtc');
+        expect(path.isFull('rtc')).toBe(true);
 
         expect(page.socket.questions).toEqual([]);
     });

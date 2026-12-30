@@ -103,6 +103,7 @@ import {
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
+import { RtcLinkQuestions } from './live-pace/rtc-link-questions.ts';
 import { RtcLiveLinkPace } from './live-pace/rtc-live-link-pace.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -197,9 +198,8 @@ interface RtcOriginAdmittedMessage {
 }
 
 export namespace WebRtcOverlayMulticastManager {
-    export interface Channel {
+    export interface Channel extends RtcLinkQuestions.Channel {
         readHealth(): Pick<RtcDataChannelHealth, 'readyState' | 'bufferedAmount' | 'flowControl'>;
-        sendJson(message: ALMessage, options?: RtcDataChannelSendOptions): RtcDataChannelSendResult;
     }
 
     export interface Peer {
@@ -274,7 +274,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     private readonly clock: ALOutboundMessageRuntime.Clock;
     /** The pace of each peer link for the live values that the publication stage lets go (D1484). */
-    readonly liveLinkPace = new RtcLiveLinkPace();
+    readonly liveLinkPace: RtcLiveLinkPace;
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcLateChildCopies;
     readonly #ownLateChildren: RtcOwnLateChildren;
@@ -318,6 +318,12 @@ export class WebRtcOverlayMulticastManager {
         this.clock = dependencies.outboundRuntime.clock;
         this.canVerify = dependencies.publicationCrypto.kind === 'available';
         this.selfPrincipalId = dependencies.selfPrincipalId;
+        this.liveLinkPace = new RtcLiveLinkPace(
+            new RtcLinkQuestions({
+                readChannel: (peerId) => dependencies.connectionService.readPeer(peerId)?.channel,
+                nowMs: () => this.clock.nowMs()
+            })
+        );
         this.submission = new RtcOutboundSubmission({
             connectionService: dependencies.connectionService,
             clock: this.clock,

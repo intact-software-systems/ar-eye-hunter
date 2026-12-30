@@ -123,12 +123,13 @@ export class BrowserPublicationStages {
     private startStage(staged: BrowserPublicationStages.StagedDelivery): void {
         this.stopStage();
         const { delivery: { context }, epoch } = staged;
-        const { webRtcConnectionService: connections, webSocketQueueBox } = context.middleware;
+        const {
+            webRtcConnectionService: connections,
+            webRtcOverlayMulticastManager: multicast,
+            webSocketQueueBox
+        } = context.middleware;
         const path = new BrowserLivePath({
-            readUnsentBytesOfLinks: () =>
-                connections.readyPeerIdsForLane().map((peerId) =>
-                    connections.readPeerChannel(peerId)?.readHealth().bufferedAmount ?? 0
-                ),
+            isEveryLinkBusy: () => multicast.liveLinkPace.isEveryLinkBusy(connections.readyPeerIdsForLane()),
             readSocket: () => webSocketQueueBox.socket.ws,
             nowMs: () => context.serverTime.readWorkEpochMs()
         });

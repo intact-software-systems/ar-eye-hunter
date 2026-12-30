@@ -137,24 +137,15 @@ describe('the RTC origin\'s backpressure read of its ready next hops (D184, D185
         }]);
     });
 
-    it('sends no copy of a paced value on a hop that still holds unsent bytes, and the other hop gets it (D1484)', async () => {
+    it('sends no copy of a value on a hop that its pace holds, and the other hop gets it (D1484)', async () => {
         const fixture = createBackpressureOriginFixture();
-        const sendPaced = async (resourceId: string) => {
-            const message = createBestEffortMulticast(resourceId);
-            fixture.manager.liveLinkPace.start(message.id.msgId, { laneKey: 'arena', slowestCadenceMs: 800 });
-            const { verdict } = await enqueueAndDrain(fixture.manager, message);
-            fixture.manager.liveLinkPace.end(message.id.msgId);
-            return verdict.kind;
-        };
-        await sendPaced('first');
-        holdBuffered(fixture.channels.b!, 1);
+        vi.spyOn(fixture.manager.liveLinkPace, 'takeHeldPeerIds').mockReturnValueOnce(new Set(['b']));
 
-        expect(await sendPaced('second')).toBe('admitted');
-        expect(fixture.channels.b!.sent).toHaveLength(1);
-        expect(fixture.channels.c!.sent).toHaveLength(2);
+        const { verdict } = await enqueueAndDrain(fixture.manager, createBestEffortMulticast('one-hop-held'));
 
-        await enqueueAndDrain(fixture.manager, createBestEffortMulticast('not-paced'));
-        expect(fixture.channels.b!.sent).toHaveLength(2);
+        expect(verdict.kind).toBe('admitted');
+        expect(fixture.channels.b!.sent).toEqual([]);
+        expect(fixture.channels.c!.sent).toHaveLength(1);
     });
 
     it('admits the send while one ready next hop can still take it, and sends on that hop', async () => {
