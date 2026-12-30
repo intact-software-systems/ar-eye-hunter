@@ -81,6 +81,9 @@ the damage. So the restore compares each file with the SHA-1 checksum in its sto
 back the same way within a quarter of an hour, and takes a new full backup when one is damaged; the daily verification
 alone would have found it a day later.
 
+Tried as well: when PostgreSQL stopped on such a file before systemd had read its process id, `systemctl start` waited without
+end, and so did the restore. The restore therefore asks systemd itself whether PostgreSQL is still there.
+
 ### What limits the disk
 
 PostgreSQL keeps each WAL file until it is copied. When the waiting files pass a tenth of the whole disk, pgBackRest drops the

@@ -73,7 +73,8 @@ async function copyNow(machine: ServerMachine): Promise<void> {
     const second = Math.floor(Date.now() / 1000) * 1000;
     await machine.expectRun('cd / && runuser -u postgres -- psql -Atqc "SELECT pg_switch_wal()"');
     while (!isHealthyAfter(second)(await machine.recordStatus())) {
-        await delay(1_000);
+        // systemd refuses a job that starts more than five times in ten seconds.
+        await delay(3_000);
     }
 }
 
@@ -215,7 +216,14 @@ describe.concurrent('database backups when a server is lost', () => {
         // PostgreSQL takes a WAL file it cannot get for the end of the WAL, unless the restore tells the two apart.
         const newestWal = await site.storage.run(`ls ${archive}/*/*.zst | tail -n 1`);
         await site.storage.run(`cp ${newestWal} /tmp/kept-wal && ${damage(newestWal, 100)}`);
+        // PostgreSQL is gone here before systemd looks for it, and systemd waits for it as long as a process is left.
+        await machine.expectRun([
+            'mkdir -p /run/systemd/system/postgresql@.service.d',
+            'printf \'[Service]\\nExecStart=\\nExecStart=-/bin/sh -c "pg_ctlcluster --skip-systemctl-redirect %%i start; sleep 3; sleep 1200 & exit 0"\\n\' >/run/systemd/system/postgresql@.service.d/late.conf',
+            'systemctl daemon-reload'
+        ].join(' && '));
         expect(await expectFailedRestore(machine, `--backup ${older}`)).toContain('It had read the changes up to');
+        await machine.expectRun('rm -r /run/systemd/system/postgresql@.service.d && systemctl daemon-reload');
         await site.storage.run(`mv /tmp/kept-wal ${newestWal}`);
 
         const restored = await machine.restore(`--old-server-is-off --backup ${older}`);

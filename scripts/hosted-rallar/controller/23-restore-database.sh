@@ -103,12 +103,24 @@ has_existing_database() {
 	[[ "${count}" != 0 ]]
 }
 
+# systemctl start would wait without end when PostgreSQL stops before systemd has read its process id. The service is then
+# activating without a process that starts it.
+is_postgres_starting_or_running() {
+	local state
+	state="$(systemctl show -p ActiveState,ControlPID,Job "${postgres_service}")"
+	case "${state}" in
+	*ActiveState=active*) ;;
+	*ActiveState=activating*) [[ "${state}" != *ControlPID=0* ]] ;;
+	*) [[ "${state}" == *Job=[1-9]* ]] ;;
+	esac
+}
+
 # PostgreSQL answers before it has read all WAL files; the restore is done when it leaves recovery. Sets last_change.
 start_and_wait_for_end_of_recovery() {
 	local answer
 	last_change='the backup itself'
-	systemctl start "${postgres_service}" || true
-	while systemctl is-active --quiet "${postgres_service}"; do
+	systemctl start --no-block "${postgres_service}"
+	while is_postgres_starting_or_running; do
 		if answer="$(query_postgres "SELECT pg_is_in_recovery(), to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')" 2>/dev/null)"; then
 			[[ -z "${answer#*|}" ]] || last_change="${answer#*|}"
 			[[ "${answer%%|*}" == t ]] || return 0
