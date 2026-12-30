@@ -126,7 +126,8 @@ describe('durable catch-up over WS of a document past the message limits', () =>
     });
 
     it('warns when an answer is over the message limits', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const warnings: string[] = [];
+        const warn = vi.spyOn(console, 'warn').mockImplementation((text) => void warnings.push(String(text)));
         onTestFinished(() => warn.mockRestore());
         const board = { large: 'x'.repeat(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes), after: 'small' };
 
@@ -134,7 +135,8 @@ describe('durable catch-up over WS of a document past the message limits', () =>
 
         await vi.waitFor(() => expect(page.answers).toHaveLength(1), { timeout: 3_000 });
         expect(page.answers[0]?.response.page).toMatchObject({ records: [{ update: { updateId: 'update-1' } }], lastSequence: 1, hasMore: true });
-        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^CRDT catch-up answer over the message limits: update 1 of crdt:v1:/));
+        expect(page.document.read()).toEqual({});
+        expect(warnings).toEqual([expect.stringMatching(/^CRDT catch-up answer over the message limits: update 1 of crdt:v1:/)]);
     });
 
     it.each([
