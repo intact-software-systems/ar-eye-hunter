@@ -1,7 +1,7 @@
 # Database backups with a tried restore
 
 Status: in progress. The code is built; [the open slice](#open-slice) is not done. The settled choices are in
-[D1476](../../docs/decisions/alm/d1476.md), the operator's page is the
+[D1471](../../docs/decisions/alm/d1471.md), the operator's page is the
 [runbook](../../docs/database-backup-runbook.md).
 
 ## Problem
