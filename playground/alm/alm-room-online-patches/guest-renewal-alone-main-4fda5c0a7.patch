@@ -1,0 +1,79 @@
+diff --git a/packages/shared-web/browser/session/refresh-state-heartbeat.ts b/packages/shared-web/browser/session/refresh-state-heartbeat.ts
+index 5fc36b125..fcf07e650 100644
+--- a/packages/shared-web/browser/session/refresh-state-heartbeat.ts
++++ b/packages/shared-web/browser/session/refresh-state-heartbeat.ts
+@@ -85,10 +85,14 @@ export async function refreshStateHeartbeat(
+     const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
+     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
+     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
+-    const client = options.isClientRenewalDue
+-        ? await renewClient({ clientData, options, scope, expiresAtEpochMs })
++    const clientRenewal = options.isClientRenewalDue
++        ? renewClient({ clientData, options, scope, expiresAtEpochMs })
+         : undefined;
+-    const renewals = await Promise.all(joinedGroups.map((snapshot) =>
++    // A guest's client renewal only reads, so its room's renewal does not wait for it: both share one time limit.
++    if (!guest) {
++        await clientRenewal;
++    }
++    const groupRenewals = joinedGroups.map((snapshot) =>
+         renewGroup({
+             snapshot,
+             clientData,
+@@ -102,7 +106,8 @@ export async function refreshStateHeartbeat(
+             authSession: options.authSession,
+             commandPolicy: options.policies?.command
+         })
+-    ));
++    );
++    const [client, renewals] = await Promise.all([clientRenewal, Promise.all(groupRenewals)]);
+     if (client) {
+         validateAuthoritativeClientSnapshot(client, scope);
+     }
+diff --git a/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts b/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
+index 3e06e9fed..b0954e243 100644
+--- a/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
++++ b/packages/tests/shared-web/session/refresh-state-heartbeat-http.test.ts
+@@ -72,6 +72,42 @@ describe('state heartbeat HTTP workflow', () => {
+         expect(result.client).toEqual(client);
+     });
+ 
++    it('renews a guest\'s room without waiting for the read of the guest\'s own snapshot', async () => {
++        const guestRoom = groupSnapshot('group-1').group;
++        const paths: string[] = [];
++        const read = Promise.withResolvers<Response>();
++        vi.stubGlobal('fetch', async (input: string | URL) => {
++            const { pathname } = new URL(String(input), 'http://test');
++            paths.push(pathname);
++            return pathname.includes('/groups/') ? jsonResponse(groupSnapshot('group-1')) : await read.promise;
++        });
++        const refreshed = refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
++            authSession: {
++                guestRoom,
++                clientId: clientData.clientId,
++                sessionId: clientData.sessionId,
++                accessToken: 'guest',
++                username: 'Pickle',
++                expiresAtEpochMs: 999
++            },
++            heartbeatAtEpochMs: 100,
++            isClientRenewalDue: true,
++            publicationKey: null,
++            generationId: 'generation-1',
++            clientSnapshot: undefined,
++            wsConnectionGenerationId: 'ws'
++        });
++
++        await vi.waitFor(() => expect(paths).toHaveLength(2));
++        read.resolve(Response.json(clientSnapshot(clientData.clientId), {
++            headers: { 'cache-control': 'no-store', 'rallar-state-source': 'durable', 'rallar-state-revision': '1' }
++        }));
++
++        const { client, groups } = await refreshed;
++        expect(client?.principal.principalId).toBe(clientData.clientId);
++        expect(groups.map((row) => row.group.groupId)).toEqual(['group-1']);
++    });
++
+     it('heartbeats the client, then each joined room under the generation its snapshot holds', async () => {
+         const calls: FetchCall[] = [];
+         stubFetch(calls, ({ url }) =>
