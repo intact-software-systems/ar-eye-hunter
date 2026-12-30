@@ -115,8 +115,8 @@ it('still wakes a fully decorated face without discarding any marks', () => {
 });
 
 it('keeps a broad drawing within the sketchbook radius limit', () => {
-    const body = inflate(circle.map(({ x, y }) => ({ x: x * 6, y })), '#ef795d', .05);
+    const body = inflate(circle.map(({ x, y }) => ({ x: x * 6, y: y * 6 })), '#ef795d', .05);
     const next = wake(body, new ClayBody(body.outline, 1));
     assert(typeof next !== 'string');
-    expect(next.parts[0].radius).toBeLessThanOrEqual(1);
+    expect(next.parts[0].radius).toBe(1);
 });
