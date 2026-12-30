@@ -103,6 +103,15 @@ changed during cleanup, without expanding into unrelated code.
 
 ## Implementation order and parallel work
 
+Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
+The foundation (#1560) lands first and owns reusable UI, middleware,
+API startup and deployment checks. Keep physical-device validation deferred.
+
+Arena lands fifth, after Party (#1521). Static browsing can proceed in
+parallel with Game Night (#1508), Cards (#1520) and Party. Verify each
+approved projection against its owning game before listing it. Keep discovery,
+party offers and spectator handoff here.
+
 - **Waves 1–3.** Build Apps and Games in parallel in phase 1. Agree on Table and Relic
   Hunters metadata once at the apps. Build browsing independently. Use
   Relic Hunters for phase 2 scoped previews, then phase 3 Watch. Neither
