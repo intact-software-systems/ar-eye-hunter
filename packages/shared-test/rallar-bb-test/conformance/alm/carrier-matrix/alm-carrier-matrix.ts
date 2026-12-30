@@ -252,6 +252,7 @@ const LEFT_SENDER_REFUSED_AT_ITS_ORIGIN = {
 
 const BROWSER_MESSAGE_AUDIENCES_TEST = 'packages/tests/shared-web/messages/browser-message-audiences.test.ts';
 const BROWSER_RTC_PEER_SEND_TEST = 'packages/tests/shared-web/messages/browser-rtc-peer-send.test.ts';
+const BROWSER_UNREACHABLE_LIST_TEST = 'packages/tests/shared-web/messages/browser-message-unreachable-list.test.ts';
 const RTC_ROOM_UNICAST_DISPATCH_TEST = 'packages/tests/shared/multicast/rtc-room-unicast-dispatch.test.ts';
 const WEB_RTC_OVERLAY_FROZEN_AUDIENCE_TEST = 'packages/tests/shared/multicast/web-rtc-overlay-frozen-audience.test.ts';
 const RTC_PUBLICATION_SIGNING_TEST = 'packages/tests/shared/multicast/rtc-publication-signing.test.ts';
@@ -824,6 +825,56 @@ export const ALM_CARRIER_MATRIX = {
                     T2_UNSUBSCRIBED_HOLDER_ADMITTED,
                     T2_UNSUBSCRIBED_HOLDER_PIN,
                     T2_UNSUBSCRIBED_HOLDER_FALLBACK_PIN
+                ]
+            }
+        }
+    },
+    'receipted-list-naming-nobody-there': {
+        statement:
+            'A room send that asks a `receiver` receipt of the sessions it lists, none of which is in the room (its sender, absent and skipped sessions count as none), is refused `unauthorized`: by the WS server from its live room, and over RTC by the origin from its cached snapshot, unless a fallback carrier takes it and the WS server decides.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'trusted-server', reason: 'unauthorized' },
+                proofs: [{
+                    kind: 'unit-test',
+                    testFile: BROWSER_UNREACHABLE_LIST_TEST,
+                    testName: 'on ws ends rejected on the server\'s unauthorized after one attempt',
+                    because:
+                        'The WS server refuses the list `unauthorized` before admission, with a NACK, and the handle ends `rejected` after one attempt.'
+                }]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unauthorized' },
+                proofs: [{
+                    kind: 'unit-test',
+                    testFile: BROWSER_UNREACHABLE_LIST_TEST,
+                    testName: 'on rtc ends rejected refused/unauthorized with no attempt, and nothing stored or sent',
+                    because:
+                        'With no fallback carrier the origin refuses the list from its cached snapshot, and stores and sends nothing; a stale one refuses a send the server would deliver.'
+                }]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'handed-to-ws', at: 'admission', reason: 'no-route' },
+                proofs: [
+                    {
+                        kind: 'unit-test',
+                        testFile: BROWSER_UNREACHABLE_LIST_TEST,
+                        testName:
+                            'on rtc-with-ws-fallback hands the list it stated to WS and ends on the server\'s unauthorized',
+                        because:
+                            'The origin answers `unroutable`/`no-route` with the list its sender gave, and the send ends `rejected` on the WS server\'s `unauthorized`.'
+                    },
+                    {
+                        kind: 'unit-test',
+                        testFile: BROWSER_UNREACHABLE_LIST_TEST,
+                        testName:
+                            'on rtc-with-ws-fallback still reaches a listed session the page does not know yet, and ends acknowledged over WS',
+                        because:
+                            'When the origin\'s cached snapshot was stale and the server\'s live room holds a listed session, the send ends on the WS receipt.'
+                    }
                 ]
             }
         }

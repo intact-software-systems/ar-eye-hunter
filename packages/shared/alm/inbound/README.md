@@ -522,8 +522,8 @@ withholds the server's own ACK
 the receipt speaks for the audience, and a relay row would forward the
 receivers' ACKs as well. A `receiver` message whose logical
 recipient is the server keeps its ACK. The server receives an authorized room unicast to another
-session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience is
-refused before admission. A receiver's ACK for a room message
+session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience, and a
+receipted list that names no session of it (D1433), are refused before admission. A receiver's ACK for a room message
 is addressed to the origin, not to the server; the server admits it as the
 hop that relayed the message, on whichever instance it arrives, and counts it in the
 [receipt record](../receipt-record/README.md) every instance shares. At ingress the
@@ -1877,7 +1877,8 @@ since the last rotation read); it never waits for the rotation to come round to 
 Pending replay uses the currently configured planner. The WS server additionally supplies
 `readPendingAdmissionAuthority`, which calls its existing asynchronous authority owner before
 admission and applies the addressee check ingress applies, so a kept unicast whose addressee has
-left the audience is refused, not admitted to nobody. Current authorized recipients intersect the
+left the audience, or a kept receipted list all of whose sessions have, is refused, not admitted to nobody (a list whose
+receipt or admission row a store holds is not). Current authorized recipients intersect the
 captured recipients, and the answer states the room snapshot version they were read at. An admitted
 room multicast counts the server among its group members, so the server delivers it locally to the
 topic router, which owns the room's fanout; the server never forwards it. A refusal answers the
