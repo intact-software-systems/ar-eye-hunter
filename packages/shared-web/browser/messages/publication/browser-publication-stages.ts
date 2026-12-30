@@ -20,8 +20,6 @@ import type { ALOutboundStagedPublication } from '@shared/alm/outbound/publicati
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { BrowserLivePath } from './browser-live-path.ts';
-
 /** How a live channel's value is paced: its channel's policy, and the lane and stream it is paced on. */
 export interface BrowserPublicationPacing {
     readonly policy: ALPublicationPolicy;
@@ -123,22 +121,11 @@ export class BrowserPublicationStages {
     private startStage(staged: BrowserPublicationStages.StagedDelivery): void {
         this.stopStage();
         const { delivery: { context }, epoch } = staged;
-        const {
-            webRtcConnectionService: connections,
-            webRtcOverlayMulticastManager: multicast,
-            webSocketQueueBox
-        } = context.middleware;
-        const path = new BrowserLivePath({
-            isEveryLinkBusy: () => multicast.liveLinkPace.isEveryLinkBusy(connections.readyPeerIdsForLane()),
-            readSocket: () => webSocketQueueBox.socket.ws,
-            nowMs: () => context.serverTime.readWorkEpochMs()
-        });
         const stage = new ALOutboundPublicationStage<BrowserPublicationStages.StagedDelivery>({
             taskId: PUBLICATION_STAGE_TASK_ID,
             queueEngine: context.middleware.qboxEngine,
             clock: { nowMs: () => context.serverTime.readWorkEpochMs() },
             submit: async (selected) => await this.submit(selected),
-            isPathFull: (carrier) => path.isFull(carrier),
             settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
             diagnostics: context.middleware.outboundDiagnostics,
             limits: context.middleware.publicationStageLimits
@@ -181,7 +168,7 @@ export class BrowserPublicationStages {
     private async submit(
         selected: readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]
     ): Promise<readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]> {
-        const outcomes = await Promise.allSettled(selected.map(({ context }) => writePacedLeg(context)));
+        const outcomes = await Promise.allSettled(selected.map(({ context }) => context.writeLeg()));
         const failures = selected.flatMap(({ context }, index) => {
             const outcome = outcomes[index];
             return outcome?.status === 'rejected' ? [{ context, error: toError(outcome.reason) }] : [];
@@ -215,24 +202,5 @@ export class BrowserPublicationStages {
             verdict,
             trackedReceiptAlgo: 'none'
         });
-    }
-}
-
-/** While its leg is written, a value of a channel that accepts a slower pace is paced for each peer link. */
-async function writePacedLeg(
-    { delivery, writeLeg }: BrowserPublicationStages.StagedDelivery
-): Promise<BrowserPublicationStages.LegVerdict | undefined> {
-    const { policy: { slowestCadenceMs }, laneKey } = delivery.publication;
-    const linkPace = delivery.context.middleware.webRtcOverlayMulticastManager.liveLinkPace;
-    const { msgId } = delivery.message.id;
-    if (slowestCadenceMs === undefined) {
-        return await writeLeg();
-    }
-    linkPace.start(msgId, { laneKey, slowestCadenceMs });
-    try {
-        return await writeLeg();
-    }
-    finally {
-        linkPace.end(msgId);
     }
 }

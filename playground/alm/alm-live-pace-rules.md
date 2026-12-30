@@ -6,7 +6,7 @@ measure only?" and answered "Start both trials" (2026-12-30). **Build and measur
 This page was committed before any product code and before any counted run. What had been run by then is the uncounted pilot below, on unchanged code. A later change of this page is dated and says why. No
 mark moves after its figures are seen.
 
-**The trial has ended before any counted run:** the last form over `rtc` did not meet its pilot's condition, and over `ws` no place was found to win. See [the report](alm-live-pace-trial.md).
+**The trial has ended before any counted run:** the last form over `rtc` did not meet its pilot's condition, and over `ws` no place was found to win. See [the report](alm-live-pace-trial.md), which also names the commit that holds the code and the harness.
 
 ## The question
 

@@ -10,12 +10,11 @@ import {
     type ALDeliverySettlement
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { computeALDeliveryLifecycle } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
-import { RtcLiveLinkPace } from '@shared/multicast/live-pace/rtc-live-link-pace.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it } from 'vitest';
 import { createDefaultBrowserServerClockFixture } from '../../connection/browser-server-clock-fixture.ts';
 
-import { createDefaultApiMiddlewareTestDouble, type MiddlewareTestOverrides } from '../../api-middleware-test-double.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 
 const START_MS = 1_760_000_000_000;
 const LANE_KEY = 'arena/arena.pose.v1';
@@ -77,8 +76,7 @@ function stageDelivery(
 /** Opens the connect's epoch on the fixture's feed, closing the previous connect's. */
 function createConnect(
     fixture: StagesFixture,
-    publicationStageLimits: Partial<ALPublicationStageLimits> = {},
-    middleware: MiddlewareTestOverrides = {}
+    publicationStageLimits: Partial<ALPublicationStageLimits> = {}
 ): ConnectFixture {
     const engine = new InboxOutboxEngine({
         nowEpochMs: () => fixture.clock.atMs,
@@ -91,7 +89,7 @@ function createConnect(
     return {
         context: createDefaultApiMiddlewareTestDouble({
             serverTime: createDefaultBrowserServerClockFixture(() => fixture.clock.atMs),
-            middleware: { qboxEngine: engine, publicationStageLimits, ...middleware }
+            middleware: { qboxEngine: engine, publicationStageLimits }
         }),
         engine,
         epoch: fixture.feed.open({ ws: record, rtc: record, holds: () => true }, { relaySettlement: () => {} })
@@ -377,34 +375,5 @@ describe('BrowserPublicationStages', () => {
 
         expect(fixture.stages.cancel(stopped.message.id.msgId)).toBe(false);
         expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['staged', 'admission']);
-    });
-
-    it('passes the turn of a channel with a slowest cadence while every open link is busy', async () => {
-        const fixture = createStagesFixture();
-        const link = { isBusy: false };
-        const connect = createConnect(fixture, {}, {
-            webRtcConnectionService: { readyPeerIdsForLane: () => ['peer-1'] },
-            webRtcOverlayMulticastManager: {
-                liveLinkPace: new RtcLiveLinkPace({ ask: () => undefined, isBusy: () => link.isBusy })
-            }
-        });
-        const policy = { ...LIVE_POLICY, slowestCadenceMs: 1_500 };
-        const publish = async (atMs: number) => {
-            fixture.clock.atMs = START_MS + atMs;
-            const delivery = toLiveDelivery(connect, 'entity-1', policy);
-            stageDelivery(fixture, delivery, connect.epoch);
-            await connect.engine.runOnce();
-            await connect.engine.stop();
-            return delivery.message.id.msgId;
-        };
-
-        const first = await publish(0);
-        link.isBusy = true;
-        await publish(500);
-        expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first]);
-
-        link.isBusy = false;
-        const newest = await publish(1_000);
-        expect(fixture.submitted.map(({ msgId }) => msgId)).toEqual([first, newest]);
     });
 });

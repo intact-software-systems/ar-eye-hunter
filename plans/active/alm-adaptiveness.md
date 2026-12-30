@@ -766,7 +766,7 @@ not show. The weaknesses it looks for:
   under backpressure and recovers in steps, so "slow down while overloaded" becomes the platform's
   work. **Three forms tried, none shown to be worth building** (D1484, [report](../../playground/alm/alm-live-pace-trial.md), uncounted pilots only). With 500 kbit/s of upload over `rtc` the newest value was younger than 500 ms for 9 to 37 % of the time under the last form, against 3 % today and 99 to 100 % at a fixed 200 ms.
   Over `ws` it beat no fixed pace by that measure, but its picture stood still least at 100 kbit/s. The last form forgets a late answer and comes back at once; recovery in steps, as worded here, was not tried, nor a pace that stays below what the path carries. A fixed slower pace is no general answer either: with fallback, one that does not fit
-  the upload keeps values from the server path. One run of a fixed 200 ms with the form of #1514 gave the best figures there.
+  the upload keeps values from the server path, and the harm of a slower pace in AR Eye Hunter (D1445) was not reproduced. One run of a fixed 200 ms with the form of #1514 gave the best figures there.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three

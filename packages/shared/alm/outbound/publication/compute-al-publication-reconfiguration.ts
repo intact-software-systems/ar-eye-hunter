@@ -53,8 +53,7 @@ export function computeALPublicationReconfiguration<T extends ALPublicationSelec
 }
 
 export function isSameALPublicationPolicy(left: ALPublicationPolicy, right: ALPublicationPolicy): boolean {
-    return left.cadenceMs === right.cadenceMs && left.slowestCadenceMs === right.slowestCadenceMs &&
-        left.retainNewest === right.retainNewest &&
+    return left.cadenceMs === right.cadenceMs && left.retainNewest === right.retainNewest &&
         left.drain.messages === right.drain.messages && left.drain.bytes === right.drain.bytes;
 }
 

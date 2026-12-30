@@ -10,8 +10,6 @@ export interface ALPublicationDrainBudget {
 /** What a live channel declares: there is no product default for any field (D466). */
 export interface ALPublicationPolicy {
     readonly cadenceMs: number;
-    /** The slowest pace the application accepts while the path is full; absent, the cadence never changes. */
-    readonly slowestCadenceMs?: number;
     readonly retainNewest: number;
     readonly drain: ALPublicationDrainBudget;
 }
@@ -31,12 +29,6 @@ export function validateALPublicationPolicy(policy: ALPublicationPolicy): readon
             path: '$.publication.cadenceMs',
             code: 'invalid-cadence-ms',
             minimum: 1,
-            limit: AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs
-        }),
-        policy.slowestCadenceMs === undefined ? undefined : validateField(policy.slowestCadenceMs, {
-            path: '$.publication.slowestCadenceMs',
-            code: 'invalid-slowest-cadence-ms',
-            minimum: policy.cadenceMs,
             limit: AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs
         }),
         validateField(policy.retainNewest, {
@@ -73,9 +65,6 @@ export function decodeALPublicationPolicy(
     }
     const policy: ALPublicationPolicy = {
         cadenceMs: getOwnNumber(value, ['cadenceMs'], Number.NaN),
-        ...('slowestCadenceMs' in value && value.slowestCadenceMs !== undefined
-            ? { slowestCadenceMs: getOwnNumber(value, ['slowestCadenceMs'], Number.NaN) }
-            : {}),
         retainNewest: getOwnNumber(value, ['retainNewest'], Number.NaN),
         drain: {
             messages: getOwnNumber(value, ['drain', 'messages'], Number.NaN),

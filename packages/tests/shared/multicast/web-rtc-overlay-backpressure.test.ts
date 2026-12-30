@@ -137,17 +137,6 @@ describe('the RTC origin\'s backpressure read of its ready next hops (D184, D185
         }]);
     });
 
-    it('sends no copy of a value on a hop that its pace holds, and the other hop gets it (D1484)', async () => {
-        const fixture = createBackpressureOriginFixture();
-        vi.spyOn(fixture.manager.liveLinkPace, 'takeHeldPeerIds').mockReturnValueOnce(new Set(['b']));
-
-        const { verdict } = await enqueueAndDrain(fixture.manager, createBestEffortMulticast('one-hop-held'));
-
-        expect(verdict.kind).toBe('admitted');
-        expect(fixture.channels.b!.sent).toEqual([]);
-        expect(fixture.channels.c!.sent).toHaveLength(1);
-    });
-
     it('admits the send while one ready next hop can still take it, and sends on that hop', async () => {
         const fixture = createBackpressureOriginFixture();
         holdAtHighWatermark(fixture.channels.b!);

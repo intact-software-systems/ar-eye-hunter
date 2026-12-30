@@ -17,7 +17,6 @@ const pingMessageType = 'ping';
 interface PingPayload {
     readonly type: 'ping';
     readonly pingType: 'ping' | 'pong';
-    /** When the heartbeat asked; negative for a question that is not the heartbeat's own. */
     readonly ts: number;
 }
 
@@ -140,7 +139,7 @@ export class WebRtcHeartbeatService {
                     } satisfies PingPayload
                 );
             }
-            else if (this.reportingCallbacks && message.ts >= 0) {
+            else if (this.reportingCallbacks) {
                 this.status.missedPings = 0;
                 const rttMsecs = Math.max(MIN_ACCEPTED_RTT_MS, Math.round(performance.now() - message.ts));
                 if (!this.isReportDue(rttMsecs)) {
@@ -207,9 +206,4 @@ export function isHeartbeatMessage(value: unknown): value is PingPayload {
         'type' in value && value.type === 'ping' &&
         'pingType' in value && (value.pingType === 'ping' || value.pingType === 'pong') &&
         'ts' in value && typeof value.ts === 'number' && Number.isFinite(value.ts);
-}
-
-/** A question of the live pace: the other side answers it as any ping, and this side's heartbeat leaves it alone. */
-export function toPacingPing(nonce: number): PingPayload {
-    return { type: pingMessageType, pingType: 'ping', ts: -nonce };
 }

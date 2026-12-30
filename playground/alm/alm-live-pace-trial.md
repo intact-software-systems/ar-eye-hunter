@@ -1,10 +1,12 @@
 # A `live` pace that slows while the path is full: the trial
 
-The trial of D1484, for the outcome "`live` slows before it fails" of the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md). Its [rules](alm-live-pace-rules.md) were committed before any product code. **Nothing of it is merged.**
+The trial of D1484, for the outcome "`live` slows before it fails" of the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md). Its [rules](alm-live-pace-rules.md) were committed before any product code. **Nothing of it is built or merged.**
 
 **Forms of the adaptive pace tried: three. Runs seen: 68 uncounted pilot runs, and 10 more that were discarded. Counted runs: none.** The trial ended before them, by conditions written before the last form. So every figure here is of one or two runs, not a judged comparison.
 
 ## The answer
+
+**The harm that a slower pace did in the real AR Eye Hunter was not reproduced on this bench.** So no figure here says that a slower pace is good in general (see "Where the game shows harm").
 
 **None of the three forms tried is shown to be worth building. By the measure set beforehand a fixed slower pace did better in every place where the last form was run beside one.** That is a verdict on these forms, not on slowing in general: the last one has a weakness of its own, found only after its runs (see below).
 
@@ -98,10 +100,11 @@ From the runs over `rtc`: a value of 2.5 kB costs about 4.5 kB on the link for e
 | 400 kbit/s, two runs  | 2, 2; 2, 2 %; 50 %                                        | 4, 6; 7, 6 %; 0 to 1 % | 84, 86 %; 85 %                 |
 | 325 kbit/s            | 2, 2 %; 53 %                                              | 4, 3 %; 22 %           | not run                        |
 
-- **The mechanism is seen:** today a value goes to the server once every link is full. A slower pace that still does not fit keeps the links just below that point, so its values stay on the full links.
-- **The harm is not reproduced.** Here today's values are late as well, although half of them go over the server. A likely reason, not run: the letters of this bench hardly shrink, about 2.1 kB a value over the server, while the game's frames cost about 0.5 kB there (from 0.04 Mbit/s for up to ten a second, by the report of D1378). So in the game the server path is much cheaper and the hand-over is worth much
-  more. Also, the game's snapshots take 0.45 Mbit/s of the same upload.
-- **So this bench misses a case, and its figures for a fixed pace must not be carried over to an app with fallback below the upload that fits it.** There a slower pace can take away the hand-over that saves the app today.
+- **The harm is not reproduced.** Here today's values are late as well, although half of them go over the server at 400 kbit/s.
+- **The likely reason is the RTC circuit breaker, by #1570's session.** At 0.75 Mbit/s and 100 ms its recordings hold unbroken stretches over the server of 10 to 12 s, 19 in five runs, while no link was full. The breaker opens for 10 s after more than ten refusals with no success between them. Under half the frames there was one such stretch in five runs. That these stretches are the breaker is presumed, since its state was not recorded.
+- **On this bench there is no such stretch.** The longest over the server lasts 3.4 s, and in each one above 1.5 s every link was full in every reading. So today's way is not saved here by that accident, and slowing cannot take it away. The breaker's state was not recorded here either.
+- Also, the server path is dearer here: about 2.1 kB a value, since the letters hardly shrink. The game's frames shrink to about a twelfth there (#1570).
+- **So this bench misses a case, and its figures for a fixed pace must not be carried over to an app with fallback below the upload that fits it.** There a slower pace can take away what sends the values over the server today.
 
 ## What an app can do today
 
@@ -114,7 +117,6 @@ From the runs over `rtc`: a value of 2.5 kB costs about 4.5 kB on the link for e
 - **No counted run.** One or two runs a case say nothing of the spread. The failures are far from their marks; the small differences are not judged.
 - **With fallback the adaptive pace was not judged.** The rules say that fallback is judged alone when `rtc` fails. This was departed from: its first carrier is `rtc`, by the same signal that failed. One run of the first form with #1514's gave 18 and 19 % at 240 kbit/s.
 - A room of 8 with a relay, loss, a slow page, a short full moment and a longer way were planned as counted conditions and were not run with the adaptive pace.
-- A pace that stays **below** the limit, by measuring what the path carries and keeping a distance, was not tried. It is a different and larger thing: an estimate of the rate. The orchestrator of the plan ruled out a fourth form in this trial.
 - One machine, simulated paths, letters that hardly compress.
 - Ten first runs were made two at a time. The machine was up to 91 % busy on average. They are left out, and no figure here is from them. The first runs without added delay are marked.
 
@@ -122,6 +124,14 @@ From the runs over `rtc`: a value of 2.5 kB costs about 4.5 kB on the link for e
 
 About 390 lines of product code in 12 files, two constants (100 ms, 60 s), and for each link the time of its last copy, one open question and its quickest answer. Known faults that were not repaired, since nothing is proposed: a way that becomes longer for good is taken for a full one until the page reconnects; the app is not told of the slower pace; a free link in another room hides a full one.
 
+## Open, for a later trial with rules of its own
+
+- A pace that measures what the path carries and stays below it. This is the most promising of what was not tried, since the fixed pace wins by exactly that distance.
+- A form that remembers a late answer until the queue is gone.
+- Recovery in steps, as the plan words it.
+- "The picture stands still" as a measure fixed beforehand, beside the age.
+- With fallback, the state of the circuit breaker and the carrier of each value recorded in every run. Otherwise a faster pace can look good only because it trips the breaker.
+
 ## What is kept
 
-The code of all three forms and the harness are on the branch of [#1568](https://github.com/intact-software-systems/ar-eye-hunter/pull/1568), which is not to be merged. The raw files of the runs stay in the session's container and go with it.
+The product code of all three forms, their tests and the harness stand at [69a1626da](https://github.com/intact-software-systems/ar-eye-hunter/tree/69a1626daa1eb51f46887064cc52a82288ec0abf) and were then taken off the branch of [#1568](https://github.com/intact-software-systems/ar-eye-hunter/pull/1568). The commits 9e4eae819, 2d58c7062 and e5b1213ff hold the first, second and last form. The raw files of the runs stay in the session's container and go with it.
