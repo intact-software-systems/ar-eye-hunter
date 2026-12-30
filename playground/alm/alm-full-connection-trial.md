@@ -29,6 +29,15 @@ below). Runs that do not count. The server's writes are recorded at its sockets 
 - **With RTC and server fallback the server wrote no `live` copy at all** to the weak player: `live` goes from page to page. A limit on `live` at the
   server has nothing to drop there. [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514) would change that, see "Beside the other open trials".
 
+### A fault of `main` found on the way: a weak upload switches the download's compression off
+
+While a compressed frame of a client has arrived only in part, the server's own sends to that client go out uncompressed. Shown alone, with the socket adapter of `main` on Bun 1.4.5 and a raw client that sends half a frame
+([`compression-probe/`](full-connection-trial/compression-probe/client.ts)): the same text took 29 to 164 bytes before and after, and 2,149 while the half frame waited, with either setting of the compression.
+
+- A player with a weak upload nearly always has a frame half arrived. In the pilot at 40 kbit/s with game text the weak page received 1.42 million characters in 0.60 MB, about 2.4 to 1; on a path that was not full about 8 to 1.
+- The cause lies in Bun by its behaviour; its code was not read, nor a newer version tried. Nothing is built for it here.
+- Every way compared here has the fault, so the comparison is fair. But a repair of it would make a path with text that shrinks far less full, and what S and N are worth there would have to be measured again.
+
 ### What the pilots said about the form
 
 One run each unless two figures are given, on the condition above. **None of them counts.** The server's part was imitated by the recorder, without product code.
