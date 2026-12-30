@@ -20,6 +20,14 @@ const localGames = new Map([
     ['rallar-party/trivia', { applicationId: 'rallar-party', workspaceId: 'default', origin: 'http://127.0.0.1:5282' }]
 ]);
 
+const emptyListings = (
+    <div className="tournaments">
+        <h2>Live matches</h2>
+        <p role="status">No live listings for these games.</p>
+        <a href="#games">Back to games</a>
+    </div>
+);
+
 interface Exhibition {
     readonly href: string;
     readonly title: string;
@@ -53,15 +61,19 @@ interface ArenaTvProps {
 export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
     const [selection, select] = useState<string>();
     const [exhibitions, setExhibitions] = useState<readonly Exhibition[]>([]);
-    const sources = games.map(({ gameKey, title }) => {
+
+    const sources = [];
+    let hasVisibleSource = false;
+    for (const { gameKey, title } of games) {
         const game = localGames.get(gameKey);
         if (!game) {
-            return null;
+            continue;
         }
         const { origin, ...scope } = game;
         const visible = visibleGames.some((entry) => entry.gameKey === gameKey);
+        hasVisibleSource ||= visible;
         const baseUrl = '/' + scope.applicationId;
-        return (
+        sources.push(
             <section hidden={!visible} key={gameKey} className="tournaments" aria-label={title + ' matches'}>
                 <h2>Live {title}</h2>
                 <p>
@@ -95,10 +107,12 @@ export default function LiveGames({ games, visibleGames }: LiveGamesProps) {
                 </AccountSignIn>
             </section>
         );
-    });
+    }
+
     return (
         <>
             {sources}
+            {!hasVisibleSource && emptyListings}
             {selection && <ArenaTv exhibitions={exhibitions} selection={selection} select={select} />}
         </>
     );
