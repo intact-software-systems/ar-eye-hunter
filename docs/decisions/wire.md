@@ -422,7 +422,12 @@ meter and the two budgets.
   time, a survivor could not date the loss of a director whose connection died silently, for up to about a minute.
 - Condition: takeover is no slower than before, and two claimants still give one director, both shown by test. The maintainer is
   asked again before the merge.
-- Code and tests: draft PR 1474, not merged. Two claimants give one director; that takeover is no slower is not shown yet
+- Asked again on 2026-12-30: "Shall I merge PR #1474 once its checks are green?" Told with it: takeover 53 ms sooner on average, one-sided
+  95% upper end 36 ms (limit 250), 74 runs a side; two claimants give one leader; about a quarter less for each match frame; a silent player can
+  stay listed up to one renewal longer, a little over a second in Grumpy Town and up to about 20 s at the default interval, which was
+  announced more than 1 s late in 5 of 53 runs against 1 of 45 on `main`; rooms with few players were not measured. The session
+  recommended to merge it and then build a repair for all rooms. Options: merge when green, or build the repair first. Answer: "Merge 1474 when green".
+- Code and tests: PR 1474
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW26
