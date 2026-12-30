@@ -43,16 +43,23 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
     );
 }
 
+interface InvitationOptions {
+    readonly path?: string;
+    readonly count?: number;
+    /** Absent, the limit of the suite's configuration. */
+    readonly shownWithinMs?: number;
+}
+
 export async function createInvitation(
     host: Page,
     title: RegExp,
-    { path = '/', count = 2 }: { readonly path?: string; readonly count?: number; } = {}
+    { path = '/', count = 2, shownWithinMs }: InvitationOptions = {}
 ): Promise<Invitation> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
-    await expect(host.getByRole('heading', { name: title })).toBeVisible();
+    await expect(host.getByRole('heading', { name: title })).toBeVisible({ timeout: shownWithinMs });
     if (count > 2) {
         await host.getByRole('button', { name: count + ' players' }).click();
     }
@@ -61,7 +68,7 @@ export async function createInvitation(
         host.getByRole('heading', {
             name: count === 2 ? 'Share with one friend' : 'Share with ' + (count - 1) + ' friends'
         })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: shownWithinMs });
     const link = await readInvitationQr(host);
     await expect(host.getByLabel('Join code')).toBeHidden();
     await host.getByRole('button', { name: 'Reveal code' }).click();

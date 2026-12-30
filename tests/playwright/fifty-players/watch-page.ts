@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
 
 import type { PageRecord } from './machine-run.ts';
-import { toPublicReason } from './to-public-reason.ts';
 
 export interface PageWatch {
     /** Counts the socket closes from here on; before this a page leaves sockets behind as it moves between pages. */
@@ -12,12 +11,12 @@ export interface PageWatch {
 
 /** Counts what a player's page meets from now on. */
 export function watchPage(page: Page): PageWatch {
-    const pageErrors = new Set<string>();
+    const pageErrors = new Map<string, number>();
     let isPlaying = false;
     let socketCloses = 0;
     let tooManyRequests = 0;
     let serverErrors = 0;
-    page.on('pageerror', (error) => pageErrors.add(toPublicReason(error)));
+    page.on('pageerror', ({ name }) => pageErrors.set(name, (pageErrors.get(name) ?? 0) + 1));
     page.on('websocket', (socket) => {
         socket.on('close', () => {
             if (isPlaying && isApiAddress(socket.url())) {
@@ -38,7 +37,7 @@ export function watchPage(page: Page): PageWatch {
         stopPlay() {
             isPlaying = false;
         },
-        toRecord: () => ({ socketCloses, pageErrors: [...pageErrors], tooManyRequests, serverErrors })
+        toRecord: () => ({ socketCloses, pageErrors: Object.fromEntries(pageErrors), tooManyRequests, serverErrors })
     };
 }
 

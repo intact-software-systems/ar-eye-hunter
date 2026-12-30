@@ -65,6 +65,10 @@ function relayRequest(relayed: RelayedRequest, [upstream, ...others]: readonly n
         answer.once('error', () => outgoing.destroy());
     });
     outbound.once('error', (error: NodeJS.ErrnoException) => {
+        if (outgoing.headersSent) {
+            outgoing.destroy();
+            return;
+        }
         // Only a request that no process received is safe to send again.
         relayRequest(relayed, error.code === 'ECONNREFUSED' || error.code === 'ConnectionRefused' ? others : []);
     });
@@ -84,6 +88,7 @@ function relayConfiguration(
     }
 ): void {
     const chunks: Buffer[] = [];
+    answer.once('error', () => outgoing.destroy());
     answer.on('data', (chunk: Buffer) => chunks.push(chunk));
     answer.once('end', () => {
         const text = Buffer.concat(chunks).toString().replaceAll(`127.0.0.1:${upstream}`, askedHost);

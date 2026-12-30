@@ -1,26 +1,25 @@
 # Fifty players at once
 
 Real pages of Grumpy Town, Dropworks, Rallar Table and Fjordfall, played by many players in the same moment against one
-shared API. The verdict is about players: were all of them in play together for the whole time, and did every other
-player's page show each action in time?
+shared API. The verdict is about players: were all of them in play together for the whole time, did every one of them
+act, and was each action shown to the others in time?
 
 ```sh
 DATABASE_URL=postgres://app:app@127.0.0.1:5432/appdb npm run perf:fifty-players -- --players 8 --play-seconds 60
 ```
 
-It needs a PostgreSQL server, Bun and Playwright's Chromium. It creates a database of its own there and drops it. The
-exit code is 0 only when the verdict passed.
+It needs a PostgreSQL server, Bun and Playwright's Chromium. It creates a database of its own there and drops it. The exit
+code of a local run on one machine, and of `--merge`, is 0 only when the verdict passed. One machine of several, and every
+live machine, exits 0 once its file is written, whatever the file says: only the merge decides.
 
-| Word                   | Default | Meaning                                                                                                             |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
-| `--players`            | `50`    | Players of all machines together, an even number. 50 are 7 tables of 2, and 3 rooms of 4 in each of the other games |
-| `--play-seconds`       | `600`   | How long all of them play together                                                                                  |
-| `--machine 2/7`        | `1/1`   | This machine plays the second of seven shares; no room is divided                                                   |
-| `--start-at 2027-01-…` | at once | When all machines start to play; needed with several machines                                                       |
-| `--merge`              |         | Joins the machine files in the output folder into the verdict                                                       |
-| `--target`             | `local` | `live` plays the deployed games, and starts only with `--maintainer-approved-live-run`                              |
-
-**Never start a live run without the maintainer's approval of that one run.** It loads what real players use.
+| Word                   | Default | Meaning                                                                                                                                  |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--players`            | `50`    | Players of all machines together, an even number, at most 50 for live. 50 are 7 tables of 2, and 3 rooms of 4 in each of the other games |
+| `--play-seconds`       | `600`   | How long all of them play together, at most 1800                                                                                         |
+| `--machine 2/16`       | `1/1`   | This machine plays the second of sixteen shares; no room is divided                                                                      |
+| `--start-at 2027-01-…` | at once | When all machines start to play, with its zone; needed with several machines                                                             |
+| `--merge`              |         | Joins the machine files in the output folder into the verdict                                                                            |
+| `--target`             | `local` | `live` plays the deployed games, and starts only with `--maintainer-approved-live-run`                                                   |
 
 ## What it does
 
@@ -29,30 +28,75 @@ exit code is 0 only when the verdict passed.
 2. It gathers one room after another through the controls a person uses. Players of Grumpy Town and Dropworks come as
    guests; those of Rallar Table and Fjordfall make an account. Where the server asks for an invitation code,
    `RALLAR_BLACK_BOX_INVITATION_CODE` holds it.
-3. All rooms play in the same window. One player acts, and the time runs until the last of the others' pages shows it:
+3. Each room prepares its first action in the last minute before the start, and all play in the same window. A machine
+   that is ready only after the start does not play, and its file says so. One player acts, and the time runs until the last of the others' pages shows it:
 
-   | Game         | Action                                               | Over and over                      |
-   | ------------ | ---------------------------------------------------- | ---------------------------------- |
-   | Grumpy Town  | The first player starts to walk                      | A new round when one ends          |
-   | Dropworks    | A player draws a dot, or takes it back               | All drop the board every 12 turns  |
-   | Rallar Table | A player finishes a move of checkers                 | A rematch with the sides changed   |
-   | Fjordfall    | The last guest takes the driver's seat, or leaves it | The host resets the world after it |
+   | Game         | Action                                               | Over and over                                 |
+   | ------------ | ---------------------------------------------------- | --------------------------------------------- |
+   | Grumpy Town  | A player starts to walk                              | A new round when one ends                     |
+   | Dropworks    | A player draws a dot, or takes it back               | All drop the board every 12 turns             |
+   | Rallar Table | A player finishes a move of checkers                 | A rematch with the sides changed              |
+   | Fjordfall    | A player takes the driver's seat, and then leaves it | The host resets the world, pauses and resumes |
+
+   The players of a room act in turn. A page of Grumpy Town draws everyone but tells the test the place of one other player
+   only, the first in the match. So all others watch the first player, and the first player watches the second. For the
+   rest their own page has to show the place that the directing player confirmed.
 4. `tmp/perf/fifty-players/` gets one file for each machine, and `report.md` and `verdict.json` once they are joined. They
    name no account, invitation, room code or address.
 
-A room is lost when a page crashes or an action is not shown within 15 s. It does not stop the others. The run fails when
-a room was lost, when not all planned players were in play together for the whole time, or when a machine left no file.
-WebSocket closes, page errors and API answers 429 and 5xx are listed and do not decide: a page that connects again in
-time has done its job. Times are reported and not judged.
+A room is lost when a page crashes, a page hangs, or an action is not shown within 15 s. It does not stop the others. The
+run fails when a room was lost, when not all planned players were in play together for the whole time, when a room stood
+still for more than 60 s, or when a machine left no file. From 120 s of play on, which gives everyone a turn, it also fails
+for a player who never acted. WebSocket closes, page errors (name and count) and API answers 429 and 5xx are listed and do
+not decide: a page that connects again in time has done its job. Times are reported and not judged.
+
+Pictures of the pages of a lost room are in `tmp/fifty-players-lost`. They can show a room code, so they stay on the machine
+that took them, and no workflow keeps them.
 
 ## Several machines
 
-A machine with 4 processors carries about 8 players, because it draws every page without a graphics card. When its
-processors are all busy, the times say more about the machine than about the server.
+One room for each machine: 16 for 50 players. The machine draws every page without a graphics card, and when its processors
+are all busy, the times say more about the machine than about the server. On 4 processors, 8 and 10 players in small rooms
+passed with the processors 85 % to 100 % busy, 12 never did, and one room of Grumpy Town beside one of Fjordfall, 8 players
+of 4 each, lost the second.
 
 `.github/workflows/fifty-players.yml` divides the players over runners and joins their files. It starts only by hand. A
 rehearsal gives every runner servers of its own, so it proves the division and the verdict, and not one server under all
 the players.
+
+## A live run
+
+**Only with the maintainer's approval of that one run**; a second attempt of the same run is refused. Everyone can read
+this repository's runs, so no live figure appears there: each runner uploads its file and log encrypted, and whoever
+started the run joins them. Make a key for this run, and give only the certificate to the workflow, as `result_certificate`:
+
+```sh
+umask 077 && mkdir -p tmp/live-result && cd tmp/live-result
+openssl req -x509 -newkey rsa:3072 -nodes -days 7 -subj /CN=fifty-players -keyout key.pem -outform DER | base64 -w0
+```
+
+Once all machines are done, from the root of the repository:
+
+```sh
+rm -rf tmp/perf/fifty-players
+gh run download <run> --dir tmp/live-result/files
+for file in tmp/live-result/files/*/*.cms; do
+  openssl cms -decrypt -binary -inform DER -in "$file" -inkey tmp/live-result/key.pem | tar -x --exclude='*.log'
+done
+npm run perf:fifty-players -- --merge
+```
+
+Without the `--exclude` the log of the last machine is `tmp/fifty-players-live.log`. Remove `tmp/live-result` afterwards.
+
+It leaves behind on the live servers, since the test cleans up nothing: 26 accounts for 50 players (14 of Rallar Table, 12
+of Fjordfall), their sessions and those of the guests, and 16 rooms with what was made in them.
+
+What it does not show:
+
+- The players of one room share a runner and its network.
+- A runner has no graphics card, and live it draws the full picture of Grumpy Town. Whether a runner carries four such
+  pages is not measured.
+- The clocks of the runners are trusted: they decide when all start, and whether all played at once.
 
 ## What a local run does not show
 

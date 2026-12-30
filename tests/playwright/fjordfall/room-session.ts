@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { button } from './studio-controls.ts';
 
-interface Player {
+export interface Player {
     readonly page: Page;
     readonly username: string;
     readonly password: string;
@@ -11,17 +11,27 @@ interface Player {
 
 export async function startPlayer(
     page: Page,
-    { address = '/#studio', loadedWithinMs = 5_000 } = {}
+    { address = '/#studio', loadedWithinMs }: { readonly address?: string; readonly loadedWithinMs?: number; } = {}
 ): Promise<Player> {
     await page.goto(address);
     await expect(button(page, 'Draw mine')).toBeVisible({ timeout: loadedWithinMs });
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }
 
+interface RoomEntryOptions {
+    readonly register?: boolean;
+    readonly preset?: string;
+    readonly previewHost?: boolean;
+    readonly adventure?: string;
+    /** Absent, the limit of the suite's configuration. */
+    readonly openedWithinMs?: number;
+}
+
 export async function together(
     player: Player,
     code: string,
-    { register = true, preset = 'Build together', previewHost = false, adventure = '' } = {}
+    { register = true, preset = 'Build together', previewHost = false, adventure = '', openedWithinMs }:
+        RoomEntryOptions = {}
 ) {
     const { page } = player;
     await button(page, 'Worlds').click();
@@ -50,15 +60,20 @@ export async function together(
         await page.getByLabel('Include my drawing canvas').check();
     }
     await button(page, code ? 'Join room' : 'Share copy').click();
-    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: openedWithinMs });
 }
 
 export async function share(host: Player, preset = 'Build together', adventure = '') {
     await together(host, '', { preset, adventure });
-    await button(host.page, 'Host · 1').click();
-    const code = await host.page.getByLabel('Room code').inputValue();
+    return readRoomCode(host.page);
+}
+
+/** From the page of a host who is alone in the room. */
+export async function readRoomCode(host: Page) {
+    await button(host, 'Host · 1').click();
+    const code = await host.getByLabel('Room code').inputValue();
     expect(code).not.toHaveLength(0);
-    await host.page.keyboard.press('Escape');
+    await host.keyboard.press('Escape');
     return code;
 }
 

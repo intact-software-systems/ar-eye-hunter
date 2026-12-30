@@ -9,7 +9,8 @@ export function toPlayReport(verdict: PlayVerdict, runs: readonly MachineRun[]):
         '',
         `Target: ${plan.target}. ${together.players} of ${plan.players} players were in play at the same moment for ` +
         `${(together.durationMs / 1000).toFixed(1)} s, of the ${plan.playSeconds} s asked for. An action had to show ` +
-        `on every other player's page within ${plan.shownWithinMs / 1000} s.`,
+        `on the watching pages within ${plan.shownWithinMs / 1000} s. ${verdict.playersWhoActed} of ` +
+        `${plan.players} players acted.`,
         '',
         '| Game | Rooms | Players | Actions | p50 | p95 | Worst | Longest pause between actions |',
         '| --- | --- | --- | --- | --- | --- | --- | --- |',

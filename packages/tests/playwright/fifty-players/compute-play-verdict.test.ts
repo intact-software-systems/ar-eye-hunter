@@ -9,10 +9,10 @@ import type { MachineRun, PageRecord, RoomRun } from '../../../../tests/playwrig
 import { toPlayReport } from '../../../../tests/playwright/fifty-players/to-play-report.ts';
 
 const START = 1_000_000;
-const PLAN = { target: 'local', players: 16, playSeconds: 60, shownWithinMs: 15_000 } as const;
-const QUIET_PAGE: PageRecord = { socketCloses: 0, pageErrors: [], tooManyRequests: 0, serverErrors: 0 };
+const PLAN = { target: 'local', players: 16, playSeconds: 120, shownWithinMs: 15_000, longestPauseMs: 60_000 } as const;
+const QUIET_PAGE: PageRecord = { socketCloses: 0, pageErrors: {}, tooManyRequests: 0, serverErrors: 0 };
 
-/** The run of one machine of two, in which every room played the whole minute. */
+/** The run of one machine of two, in which every room played the whole time. */
 function createMachineRun(machine: number): MachineRun {
     const rooms = computeMachineRooms(computePlayerRooms(PLAN.players), { machine, machineCount: 2 });
     return {
@@ -22,10 +22,11 @@ function createMachineRun(machine: number): MachineRun {
         processorLoad: { processors: 4, averageBusyShare: 0.5, highestBusyShare: 0.9 },
         rooms: rooms.map((room) => ({
             ...room,
-            inPlay: { fromEpochMs: START, untilEpochMs: START + 60_000 },
-            actions: [100, 200, 300].map((shownAfterMs, index) => ({
-                startedAtEpochMs: START + index * 2_000,
-                shownAfterMs
+            inPlay: { fromEpochMs: START, untilEpochMs: START + 120_000 },
+            actions: Array.from({ length: 6 }, (_, index) => ({
+                player: index % room.players + 1,
+                startedAtEpochMs: START + index * 20_000,
+                shownAfterMs: 100 * (index % 3 + 1)
             })),
             pages: Array.from({ length: room.players }, () => QUIET_PAGE),
             failure: null
@@ -44,17 +45,18 @@ describe('computePlayVerdict', () => {
             passed: true,
             failures: [],
             observations: [],
-            together: { players: 16, durationMs: 60_000 }
+            together: { players: 16, durationMs: 120_000 },
+            playersWhoActed: 16
         });
         expect(verdict.games.find(({ game }) => game === 'rallar-table')).toEqual({
             game: 'rallar-table',
             rooms: 2,
             players: 4,
-            actions: 6,
+            actions: 12,
             p50Ms: 200,
             p95Ms: 300,
             worstMs: 300,
-            longestPauseMs: 2_000
+            longestPauseMs: 19_900
         });
     });
 
@@ -69,7 +71,7 @@ describe('computePlayVerdict', () => {
         expect(verdict.together).toEqual({ players: 16, durationMs: 20_000 });
         expect(verdict.failures).toEqual([
             `${run.rooms[0].roomId} was lost: playing: the page closed`,
-            expect.stringContaining('for 20.0 s; all 16 were to play together for 60 s')
+            expect.stringContaining('for 20.0 s; all 16 were to play together for 120 s')
         ]);
     });
 
@@ -86,12 +88,38 @@ describe('computePlayVerdict', () => {
             ...late,
             rooms: late.rooms.map((room) => ({
                 ...room,
-                inPlay: { fromEpochMs: START + 60_000, untilEpochMs: START + 120_000 }
+                inPlay: { fromEpochMs: START + 120_000, untilEpochMs: START + 240_000 },
+                actions: room.actions.map((action) => ({
+                    ...action,
+                    startedAtEpochMs: action.startedAtEpochMs + 120_000
+                }))
             }))
         }]);
         expect(verdict.passed).toBe(false);
         expect(verdict.together.players).toBeLessThan(16);
         expect(verdict.failures).toEqual([expect.stringContaining('of 16 players were in play at the same moment')]);
+    });
+
+    it('fails when a planned player never acted, unless the time was too short for everyone', () => {
+        const run = createMachineRun(1);
+        const silent = withFirstRoom(run, { actions: run.rooms[0].actions.map((action) => ({ ...action, player: 1 })) });
+        const verdict = computePlayVerdict([silent, createMachineRun(2)]);
+        expect(verdict.playersWhoActed).toBe(16 - run.rooms[0].players + 1);
+        expect(verdict.failures).toContain(`${run.rooms[0].roomId}, player 2 never acted.`);
+        const short = [silent, createMachineRun(2)].map((machine) => ({ ...machine, plan: { ...PLAN, playSeconds: 60 } }));
+        expect(computePlayVerdict([short[0], short[1]]).failures).toEqual([]);
+    });
+
+    it.each([
+        ['before its first action', (startedAtEpochMs: number) => startedAtEpochMs >= START + 80_000],
+        ['between two actions', (at: number) => at <= START || at >= START + 80_000],
+        ['after its last action', (at: number) => at <= START + 20_000]
+    ])('fails when a room stood still %s for longer than a game needs', (_, isPlayed) => {
+        const run = createMachineRun(1);
+        const { roomId, actions } = run.rooms[0];
+        const still = withFirstRoom(run, { actions: actions.filter((action) => isPlayed(action.startedAtEpochMs)) });
+        expect(computePlayVerdict([still, createMachineRun(2)]).failures)
+            .toContainEqual(expect.stringMatching(new RegExp(`^${roomId} stood still for \\d+\\.\\d s`, 'u')));
     });
 
     it('fails when a file of a machine is missing or there twice', () => {
@@ -111,7 +139,7 @@ describe('computePlayVerdict', () => {
 
     it('reports what the pages went through without failing on it', () => {
         const run = withFirstRoom(createMachineRun(1), {
-            pages: [QUIET_PAGE, { socketCloses: 1, pageErrors: ['boom'], tooManyRequests: 2, serverErrors: 3 }]
+            pages: [QUIET_PAGE, { socketCloses: 1, pageErrors: { TypeError: 4 }, tooManyRequests: 2, serverErrors: 3 }]
         });
         const verdict = computePlayVerdict([run, createMachineRun(2)]);
         const player = `${run.rooms[0].roomId}, player 2, `;
@@ -120,7 +148,7 @@ describe('computePlayVerdict', () => {
             player + 'WebSocket closes during play: 1',
             player + 'API answers 429: 2',
             player + 'API answers 5xx: 3',
-            player + 'page error: boom'
+            player + 'page errors TypeError: 4'
         ]);
     });
 });
@@ -130,9 +158,10 @@ describe('toPlayReport', () => {
         const runs = [createMachineRun(1), createMachineRun(2)] as const;
         const passed = toPlayReport(computePlayVerdict([...runs]), runs);
         expect(passed).toContain('# 16 players at once: passed');
-        expect(passed).toContain('16 of 16 players were in play at the same moment for 60.0 s');
-        expect(passed).toContain('| rallar-table | 2 | 4 | 6 | 200 ms | 300 ms | 300 ms | 2000 ms |');
+        expect(passed).toContain('16 of 16 players were in play at the same moment for 120.0 s');
+        expect(passed).toContain('| rallar-table | 2 | 4 | 12 | 200 ms | 300 ms | 300 ms | 19900 ms |');
         expect(passed).toContain('| 2 of 2 | 3 | 8 | 4 | 50 % | 90 % |');
+        expect(passed).toContain('16 of 16 players acted');
         const failed = toPlayReport(computePlayVerdict([runs[0]]), [runs[0]]);
         expect(failed).toContain('# 16 players at once: FAILED');
         expect(failed).toContain('- Machine 2 of 2 left 0 files instead of one.');

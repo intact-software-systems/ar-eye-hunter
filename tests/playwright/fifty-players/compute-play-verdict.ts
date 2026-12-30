@@ -2,6 +2,9 @@ import { computeNearestRank } from '../../../packages/shared/measurement/compute
 import { computeMachineRooms, computePlayerRooms, type PlayedGame, type PlayerRoom } from './compute-player-rooms.ts';
 import type { MachineRun, PlayPlan, RoomRun } from './machine-run.ts';
 
+/** Every player has a turn within eight actions, and a new round or drop may come between. */
+const EVERYONE_ACTS_WITHIN_SECONDS = 120;
+
 export interface GameFigures {
     readonly game: PlayedGame;
     readonly rooms: number;
@@ -10,7 +13,7 @@ export interface GameFigures {
     readonly p50Ms: number | undefined;
     readonly p95Ms: number | undefined;
     readonly worstMs: number | undefined;
-    /** The longest time a room of this game went from one action to the next, such as over the start of a new round. */
+    /** The longest time a room of this game showed no action, such as over a new round; the window's ends count too. */
     readonly longestPauseMs: number | undefined;
 }
 
@@ -24,6 +27,7 @@ export interface PlayVerdict {
     readonly passed: boolean;
     readonly plan: PlayPlan;
     readonly together: PlayersTogether;
+    readonly playersWhoActed: number;
     readonly games: readonly GameFigures[];
     readonly failures: readonly string[];
     /** What the pages went through that does not decide the verdict. */
@@ -38,12 +42,14 @@ export function computePlayVerdict(runs: readonly [MachineRun, ...MachineRun[]])
     const failures = [
         ...computeMachineFailures(runs),
         ...rooms.filter((room) => room.failure !== null).map((room) => `${room.roomId} was lost: ${room.failure}`),
+        ...rooms.filter((room) => room.failure === null).flatMap((room) => computePlayFailures(room, plan)),
         ...computeTogetherFailures(plan, together)
     ];
     return {
         passed: failures.length === 0,
         plan,
         together,
+        playersWhoActed: rooms.reduce((sum, room) => sum + readActors(room).size, 0),
         games: computeGameFigures(rooms),
         failures,
         observations: rooms.flatMap(toRoomObservations)
@@ -73,6 +79,40 @@ function computeMachineFailures(runs: readonly [MachineRun, ...MachineRun[]]): r
 
 function toRoomIds(rooms: readonly PlayerRoom[]): string {
     return rooms.map(({ roomId }) => roomId).toSorted().join(', ');
+}
+
+/** What a room that was not lost still failed to do. */
+function computePlayFailures(room: RoomRun, { playSeconds, longestPauseMs }: PlayPlan): readonly string[] {
+    const failures: string[] = [];
+    const longestMs = Math.max(0, ...computePauses(room));
+    if (longestMs > longestPauseMs) {
+        failures.push(
+            `${room.roomId} stood still for ${(longestMs / 1000).toFixed(1)} s, longer than ${longestPauseMs / 1000} s.`
+        );
+    }
+    const actors = readActors(room);
+    for (let player = 1; player <= room.players && playSeconds >= EVERYONE_ACTS_WITHIN_SECONDS; player++) {
+        if (!actors.has(player)) {
+            failures.push(`${room.roomId}, player ${player} never acted.`);
+        }
+    }
+    return failures;
+}
+
+function readActors({ actions }: RoomRun): ReadonlySet<number> {
+    return new Set(actions.map(({ player }) => player));
+}
+
+function computePauses({ inPlay, actions }: RoomRun): readonly number[] {
+    if (inPlay === null) {
+        return [];
+    }
+    const starts = [...actions.map(({ startedAtEpochMs }) => startedAtEpochMs), inPlay.untilEpochMs];
+    const ends = [
+        inPlay.fromEpochMs,
+        ...actions.map(({ startedAtEpochMs, shownAfterMs }) => startedAtEpochMs + shownAfterMs)
+    ];
+    return starts.map((startedAtEpochMs, index) => startedAtEpochMs - ends[index]);
 }
 
 function computeTogetherFailures(plan: PlayPlan, together: PlayersTogether): readonly string[] {
@@ -109,9 +149,6 @@ function computePlayersTogether(rooms: readonly RoomRun[]): PlayersTogether {
 function computeGameFigures(rooms: readonly RoomRun[]): readonly GameFigures[] {
     return [...Map.groupBy(rooms, ({ game }) => game)].map(([game, played]) => {
         const times = played.flatMap(({ actions }) => actions.map(({ shownAfterMs }) => shownAfterMs));
-        const pauses = played.flatMap(({ actions }) =>
-            actions.slice(1).map((action, index) => action.startedAtEpochMs - actions[index].startedAtEpochMs)
-        );
         return {
             game,
             rooms: played.length,
@@ -120,7 +157,7 @@ function computeGameFigures(rooms: readonly RoomRun[]): readonly GameFigures[] {
             p50Ms: computeNearestRank(times, 0.5),
             p95Ms: computeNearestRank(times, 0.95),
             worstMs: computeNearestRank(times, 1),
-            longestPauseMs: computeNearestRank(pauses, 1)
+            longestPauseMs: computeNearestRank(played.flatMap(computePauses), 1)
         };
     });
 }
@@ -132,7 +169,7 @@ function toRoomObservations({ roomId, pages }: RoomRun): readonly string[] {
             { count: page.tooManyRequests, what: 'API answers 429' },
             { count: page.serverErrors, what: 'API answers 5xx' }
         ].filter(({ count }) => count > 0).map(({ count, what }) => `${what}: ${count}`);
-        const errors = page.pageErrors.map((error) => `page error: ${error}`);
+        const errors = Object.entries(page.pageErrors).map(([name, count]) => `page errors ${name}: ${count}`);
         return [...counts, ...errors].map((observation) => `${roomId}, player ${index + 1}, ${observation}`);
     });
 }

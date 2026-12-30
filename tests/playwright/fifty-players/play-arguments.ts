@@ -4,7 +4,15 @@ import type { MachinePlace } from './compute-player-rooms.ts';
 import type { PlayPlan } from './machine-run.ts';
 
 const LIVE_APPROVAL = 'maintainer-approved-live-run';
+const MOST_LIVE_PLAYERS = 50;
+const MOST_PLAY_SECONDS = 1_800;
 const SHOWN_WITHIN_MS = 15_000;
+/**
+ * The games' own longest pauses are shorter: Grumpy Town plays out its last 20 s and counts down a new round, and a
+ * Dropworks drop runs until its pieces rest.
+ */
+const LONGEST_PAUSE_MS = 60_000;
+const TIME_WITH_ZONE = /(?:Z|[+-]\d\d:\d\d)$/u;
 
 /** What this machine was asked to do. */
 export type PlayCommand =
@@ -41,6 +49,10 @@ export function parsePlayArguments(words: readonly string[]): PlayCommand {
             `This would load the deployed games. Add --${LIVE_APPROVAL} only when the maintainer approved this run.`
         );
     }
+    const players = Number(values.players);
+    if (target === 'live' && players > MOST_LIVE_PLAYERS) {
+        throw new Error(`A live run has at most ${MOST_LIVE_PLAYERS} players, not ${players}.`);
+    }
     const [machine, machineCount] = values.machine.split('/').map(Number);
     if (machineCount > 1 && !values['start-at']) {
         throw new Error('Several machines need the same --start-at, or their players do not play together.');
@@ -49,9 +61,10 @@ export function parsePlayArguments(words: readonly string[]): PlayCommand {
         kind: 'play',
         plan: {
             target,
-            players: Number(values.players),
+            players,
             playSeconds: toPlaySeconds(values['play-seconds']),
-            shownWithinMs: SHOWN_WITHIN_MS
+            shownWithinMs: SHOWN_WITHIN_MS,
+            longestPauseMs: LONGEST_PAUSE_MS
         },
         machine,
         machineCount,
@@ -61,16 +74,16 @@ export function parsePlayArguments(words: readonly string[]): PlayCommand {
 
 function toPlaySeconds(text: string): number {
     const seconds = Number(text);
-    if (!Number.isInteger(seconds) || seconds < 1) {
-        throw new Error(`--play-seconds is a whole number of seconds: ${text}.`);
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > MOST_PLAY_SECONDS) {
+        throw new Error(`--play-seconds is a whole number of at most ${MOST_PLAY_SECONDS} seconds: ${text}.`);
     }
     return seconds;
 }
 
 function toStartTime(text: string): number {
     const startAtEpochMs = Date.parse(text);
-    if (Number.isNaN(startAtEpochMs)) {
-        throw new Error(`--start-at is a time such as 2027-01-31T18:00:00Z: ${text}.`);
+    if (Number.isNaN(startAtEpochMs) || !TIME_WITH_ZONE.test(text)) {
+        throw new Error(`--start-at is a time with its zone, such as 2027-01-31T18:00:00Z: ${text}.`);
     }
     return startAtEpochMs;
 }

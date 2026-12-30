@@ -25,14 +25,19 @@ on:
         default: '50'
         type: string
       machines:
-        description: Runners to divide the players over; about 8 players each
+        description: Runners to divide the rooms over; 50 players are 16 rooms, and a runner carries one
         required: true
-        default: '7'
+        default: '16'
         type: string
       play_seconds:
         description: Seconds that all players play together, at most 1800
         required: true
         default: '600'
+        type: string
+      result_certificate:
+        description: For a live run, the certificate its results are encrypted to (README of the test)
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -52,6 +57,14 @@ jobs:
       machines: ${{ steps.plan.outputs.machines }}
       start_at: ${{ steps.plan.outputs.start_at }}
     steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
       # Every machine has twelve minutes to be set up and to gather its rooms.
       - name: Plan the machines
         id: plan
@@ -59,21 +72,32 @@ jobs:
         env:
           PLAY_TARGET: ${{ inputs.target }}
           PLAY_APPROVED: ${{ inputs.maintainer_approved_live_run }}
+          PLAY_ATTEMPT: ${{ github.run_attempt }}
+          PLAY_PLAYERS: ${{ inputs.players }}
           PLAY_MACHINES: ${{ inputs.machines }}
           PLAY_SECONDS: ${{ inputs.play_seconds }}
+          RESULT_CERTIFICATE: ${{ inputs.result_certificate }}
         run: |
-          if [ "$PLAY_TARGET" = live ] && [ "$PLAY_APPROVED" != true ]; then
-            echo '::error::A live run loads the deployed games and needs the approval of the maintainer.'
-            exit 1
+          words=()
+          if [ "$PLAY_TARGET" = live ]; then
+            if [ "$PLAY_ATTEMPT" != 1 ]; then
+              echo '::error::The approval was for one live run. Ask again, and start a new one.'
+              exit 1
+            fi
+            if ! tests/playwright/fifty-players/encrypt-result.sh /dev/null <<<trial; then
+              echo '::error::A live run needs a certificate to encrypt its results to.'
+              exit 1
+            fi
+            if [ "$PLAY_APPROVED" = true ]; then
+              words+=(--maintainer-approved-live-run)
+            fi
           fi
-          if ! [[ "$PLAY_MACHINES" =~ ^[1-9][0-9]?$ ]] || ! [[ "$PLAY_SECONDS" =~ ^[1-9][0-9]{0,3}$ ]] ||
-            [ "$PLAY_SECONDS" -gt 1800 ]; then
-            echo '::error::Ask for 1 to 99 machines and 1 to 1800 seconds.'
-            exit 1
-          fi
+          start_at="$(date -u -d '+12 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+          node tests/playwright/fifty-players/check-plan.ts --target "$PLAY_TARGET" "${words[@]}" \
+            --players "$PLAY_PLAYERS" --play-seconds "$PLAY_SECONDS" --machine "1/$PLAY_MACHINES" --start-at "$start_at"
           {
             echo "machines=[$(seq -s, 1 "$PLAY_MACHINES")]"
-            echo "start_at=$(date -u -d '+12 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+            echo "start_at=$start_at"
           } >>"$GITHUB_OUTPUT"
 
   rehearsal:
@@ -120,7 +144,7 @@ jobs:
   live:
     name: Play live on machine ${{ matrix.machine }}
     needs: plan
-    if: ${{ inputs.target == 'live' && inputs.maintainer_approved_live_run }}
+    if: ${{ inputs.target == 'live' && inputs.maintainer_approved_live_run && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
@@ -142,13 +166,15 @@ jobs:
           start-at: ${{ needs.plan.outputs.start_at }}
           machine: ${{ matrix.machine }}
           machine-count: ${{ inputs.machines }}
+          result-certificate: ${{ inputs.result_certificate }}
           account-invitation-code: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
 
   verdict:
     name: Fifty players verdict
-    needs: [plan, rehearsal, live]
-    # Whatever became of the machines: one that left no file fails the verdict.
-    if: ${{ always() && needs.plan.result == 'success' }}
+    needs: [plan, rehearsal]
+    # Whatever became of the machines: one that left no file fails the verdict. A live run has no verdict here, since
+    # everyone can read this repository's runs: whoever started it decrypts the files and joins them.
+    if: ${{ always() && needs.plan.result == 'success' && inputs.target == 'local' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

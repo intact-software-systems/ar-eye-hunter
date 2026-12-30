@@ -10,18 +10,23 @@ export interface PlayPlan {
     readonly playSeconds: number;
     /** An action that another player's page does not show within this time loses the room. */
     readonly shownWithinMs: number;
+    /** A room that does nothing for longer is not in play. */
+    readonly longestPauseMs: number;
 }
 
 export interface PlayedAction {
+    /** Who acted, counted from 1. */
+    readonly player: number;
     readonly startedAtEpochMs: number;
-    /** Until the last of the other players' pages showed the action. */
+    /** Until the last of the watched pages showed the action. */
     readonly shownAfterMs: number;
 }
 
 /** What one player's page went through; the socket closes are those during play. */
 export interface PageRecord {
     readonly socketCloses: number;
-    readonly pageErrors: readonly string[];
+    /** How often each kind of error came. Its text could hold a room code. */
+    readonly pageErrors: Readonly<Record<string, number>>;
     readonly tooManyRequests: number;
     readonly serverErrors: number;
 }

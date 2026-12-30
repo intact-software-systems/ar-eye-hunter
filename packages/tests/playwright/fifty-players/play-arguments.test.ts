@@ -6,7 +6,7 @@ describe('parsePlayArguments', () => {
     it('plays 50 players on this machine alone when nothing is asked', () => {
         expect(parsePlayArguments([])).toEqual({
             kind: 'play',
-            plan: { target: 'local', players: 50, playSeconds: 600, shownWithinMs: 15_000 },
+            plan: { target: 'local', players: 50, playSeconds: 600, shownWithinMs: 15_000, longestPauseMs: 60_000 },
             machine: 1,
             machineCount: 1,
             startAtEpochMs: null
@@ -27,7 +27,14 @@ describe('parsePlayArguments', () => {
     it('refuses the deployed games unless the maintainer approved this run', () => {
         expect(() => parsePlayArguments(['--target', 'live'])).toThrow('--maintainer-approved-live-run');
         expect(parsePlayArguments(['--target', 'live', '--maintainer-approved-live-run']))
-            .toMatchObject({ plan: { target: 'live' } });
+            .toMatchObject({ plan: { target: 'live', players: 50 } });
+    });
+
+    it('refuses more live players than the approved 50, and more than half an hour of any play', () => {
+        const live = ['--target', 'live', '--maintainer-approved-live-run'];
+        expect(() => parsePlayArguments([...live, '--players', '52'])).toThrow('at most 50');
+        expect(parsePlayArguments(['--players', '52'])).toMatchObject({ plan: { players: 52 } });
+        expect(() => parsePlayArguments(['--play-seconds', '1801'])).toThrow('at most 1800');
     });
 
     it('merges the machine files on request', () => {
@@ -39,6 +46,7 @@ describe('parsePlayArguments', () => {
         ['--play-seconds', '0'],
         ['--play-seconds', 'long'],
         ['--start-at', 'soon'],
+        ['--start-at', '2027-01-31T18:00:00'],
         ['--unknown', '1']
     ])('refuses %s %s', (name, value) => {
         expect(() => parsePlayArguments([name, value])).toThrow();
