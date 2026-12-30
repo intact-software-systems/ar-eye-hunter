@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { ClayBody } from '../../../../../apps/fjordfall/creature/clay.ts';
+import { mirror } from '../../../../../apps/fjordfall/creature/mirror.ts';
 import { solidEdit } from '../../../../../apps/fjordfall/creature/play/solid-edit.ts';
 
 const outline = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];
@@ -44,4 +45,30 @@ it('keeps the front of a hollow facing forward when its surface crosses the midd
     expect(contact.z).toBeLessThan(0);
     const pulled = solidEdit(pressed.drawing, { at: contact, motion: new Vector3(0, 0, .5), cut: false })!;
     expect(pulled.drawing.parts[0].points[0].z).toBeGreaterThan(.25);
+});
+
+it('keeps the rear marking on the far side of a thin wall', () => {
+    const rear = { ...spot, points: [{ x: 0, y: 0, z: -z }] };
+    const edit = solidEdit({ ...body, parts: [rear] }, {
+        at: { x: 0, y: 0, z },
+        motion: new Vector3(0, 0, -2 * z + .12),
+        cut: true
+    })!;
+    expect(edit.drawing.parts[0].points[0].z).toBeCloseTo(edit.shell.surface(0, 0, true)!, 2);
+});
+
+it('mirrors a stroke inside a hollow to the front of the other cheek', () => {
+    const edit = solidEdit({ ...body, parts: [] }, {
+        at: { x: -.44, y: 0, z },
+        motion: new Vector3(0, 0, -z - .22),
+        cut: true
+    })!;
+    const root = { x: -.44, y: 0, z: edit.shell.surface(-.44, 0)! };
+    expect(root.z).toBeLessThan(0);
+    const arm = { ...spot, points: [root, { ...root, y: .5 }] };
+    const match = mirror({ ...edit.drawing, parts: [arm] }, arm, edit.shell);
+    if (typeof match === 'string') {
+        throw new Error(match);
+    }
+    expect(match.points[0].z).toBeGreaterThan(.3);
 });

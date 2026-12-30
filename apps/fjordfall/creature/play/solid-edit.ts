@@ -56,8 +56,7 @@ function moveRoots(parts: readonly Limb[], shell: ClayBody, stroke: Stroke) {
             moved.push(part);
             continue;
         }
-        const origin = new Vector3().copy(root).addScaledVector(outside, reach);
-        const contact = shell.firstContact(new Ray(origin, outside.clone().negate()));
+        const contact = attachmentContact(shell, root, { outside, reach, radius: stroke.radius });
         if (!contact || contact.distanceTo(root) > axis.length() + stroke.radius) {
             return;
         }
@@ -69,4 +68,22 @@ function moveRoots(parts: readonly Limb[], shell: ClayBody, stroke: Stroke) {
         moved.push({ ...part, points });
     }
     return moved;
+}
+
+interface Projection {
+    readonly outside: Vector3;
+    readonly reach: number;
+    readonly radius: number;
+}
+
+function attachmentContact(shell: ClayBody, root: Point3, { outside, reach, radius }: Projection) {
+    const origin = new Vector3().copy(root).addScaledVector(outside, reach);
+    const near = shell.firstContact(new Ray(origin, outside.clone().negate()));
+    // A cut can approach a mark from behind without breaking the far wall.
+    const behind = new Vector3().copy(root).addScaledVector(outside, -.5 * radius);
+    const far = shell.firstContact(new Ray(behind, outside));
+    if (far && far.distanceTo(root) < Math.min(.25 * radius, near?.distanceTo(root) ?? Infinity)) {
+        return far;
+    }
+    return near;
 }
