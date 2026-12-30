@@ -247,9 +247,11 @@ describe('heartbeat lease renewal classification', () => {
 describe('presence lease bound', () => {
     const DAY_MS = 86_400_000;
     const FAR_FUTURE_EPOCH_MS = 365 * DAY_MS;
+    // The longest a renewal-free session is admitted: the presence lease cap (five minutes).
+    const LEASE_CAP_MS = 5 * 60 * 1_000;
     // The lane attempted the command five seconds after its ingress.
     const facts: GroupMutationFacts = { ...createMutationFacts(), attemptAtEpochMs: 7_000 };
-    const longestExpiresAtEpochMs = 7_000 + DAY_MS;
+    const longestExpiresAtEpochMs = 7_000 + LEASE_CAP_MS;
 
     it.each(
         [
@@ -267,7 +269,7 @@ describe('presence lease bound', () => {
                 longestExpiresAtEpochMs
             ]
         ] as const
-    )('lets a session stay present at most 24 hours after the attempt: %s', (_case, read, command, expiresAtEpochMs) => {
+    )('lets a session stay present at most the lease cap after the attempt: %s', (_case, read, command, expiresAtEpochMs) => {
         const computed = requireWrite(computeGroupMutation({ command, read, facts }));
 
         expect(computed.guard.value).toMatchObject({ status: 'active', expiresAtEpochMs });

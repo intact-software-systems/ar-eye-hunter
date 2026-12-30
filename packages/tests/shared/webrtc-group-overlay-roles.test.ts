@@ -25,7 +25,7 @@ describe('WebRtcGroupManager overlay roles', () => {
                 plannedOverlayCache,
                 acceptedOverlayCache
             }, { maxPeerConnections: 10, overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         plannedOverlayCache.set(
             overlayId,

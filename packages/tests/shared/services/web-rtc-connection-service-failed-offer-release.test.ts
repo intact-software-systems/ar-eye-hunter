@@ -91,7 +91,7 @@ async function createRefusedOfferRoom(room: { readonly selfId: string; readonly 
     const manager = new WebRtcGroupManager(
         fixture.service,
         createTestGroupPeerLedger(room.selfId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     manager.startReconcileWakes();
     // Wakes stop before the native runtime is torn down, so teardown cannot redial.

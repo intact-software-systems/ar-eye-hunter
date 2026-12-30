@@ -5,7 +5,7 @@ import { button, drawSquare, picture } from './studio-controls.ts';
 test('inspect a raised patch from above without sculpting or losing it', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
     const model = page.getByLabel('Touch model');
@@ -29,7 +29,7 @@ test('inspect a raised patch from above without sculpting or losing it', async (
 
 test('puff a cheek with a small brush and recover the last size', async ({ page }) => {
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch', 'Puff']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch', 'Puff']) {
         await button(page, name).click({ timeout: 3000 });
     }
     await page.getByLabel('Brush width').selectOption('3');

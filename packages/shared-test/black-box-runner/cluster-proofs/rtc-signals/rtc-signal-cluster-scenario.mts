@@ -162,7 +162,11 @@ export class RtcSignalClusterScenario {
         senders[1]!.close();
     }
 
-    /** A connection that sends too much is held to its frame rate, stays open and is served again. */
+    /**
+     * A connection that sends too much is held to its frame rate, stays open and is served again. Each signal past it is
+     * refused under the first limit it meets: the frame rate, or the frames in flight while the signals before it wait
+     * for the read of their room.
+     */
     async #proveSenderLimits(plan: ManagedApiServerPlan, recipient: RtcSignalProofSocket): Promise<void> {
         const flooding = await this.#connect('bob', 'flooding', plan);
         const before = await this.#realtime.read(plan);
@@ -172,10 +176,20 @@ export class RtcSignalClusterScenario {
         const elapsedMs = performance.now() - startedAtMs;
         const after = await this.#realtime.read(plan);
         const { frameRate } = after.almCapacity.counts.limits.connection;
-        const refused = after.almCapacity.counts.refused.frameRate - before.almCapacity.counts.refused.frameRate;
+        const [refusedBefore, refusedAfter] = [before.almCapacity.counts.refused, after.almCapacity.counts.refused];
+        const refused = {
+            frameRate: refusedAfter.frameRate - refusedBefore.frameRate,
+            framesInFlight: refusedAfter.framesInFlight - refusedBefore.framesInFlight
+        };
         const accepted = after.rtcSignals.counts.accepted - before.rtcSignals.counts.accepted;
         this.#result['senderLimits'] = { sent: FLOOD, accepted, refused, delivery: recipient.readDelivery(sent) };
-        assert.equal(accepted + refused, FLOOD);
+        assert.equal(
+            accepted + refused.frameRate + refused.framesInFlight,
+            FLOOD,
+            `accepted ${accepted} of ${FLOOD}; refused before ${JSON.stringify(refusedBefore)}, after ${
+                JSON.stringify(refusedAfter)
+            }`
+        );
         assert.ok(accepted >= frameRate.burst);
         assert.ok(accepted <= frameRate.burst + frameRate.perSecond * elapsedMs / 1_000);
         flooding.assertOpen();

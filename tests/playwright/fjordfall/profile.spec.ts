@@ -57,6 +57,7 @@ test('taper the nose of a car without losing side paint or the wheel gap', async
     await button(page, 'Close').click();
     await views(page, 'before');
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await picture(page, 'shape');
     const open = button(page, 'Draw another view');
     await open.scrollIntoViewIfNeeded();
@@ -174,6 +175,7 @@ test('preview a pointed bow from above without cutting through the side', async 
     for (
         const label of [
             'Shape',
+            'Edit details',
             'Draw another view',
             'Top',
             'Taper right',

@@ -77,8 +77,9 @@ test('turn a violet oval into a dragon and keep the original on its own layer', 
     await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
     await picture(page, 'dragon-3d');
     await button(page, 'Shape').click();
-    await expect(button(page, 'Try round body')).toBeVisible();
-    await button(page, 'Try round body').click();
+    await button(page, 'Edit details').click();
+    await expect(button(page, 'Round thickness')).toBeVisible();
+    await button(page, 'Round thickness').click();
     const depth = page.getByRole('slider', { name: /Depth limit/ });
     await expect(depth).toHaveValue('16');
     await button(page, 'Undo choice').click();

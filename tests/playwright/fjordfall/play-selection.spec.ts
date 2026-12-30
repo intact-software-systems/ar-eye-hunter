@@ -12,13 +12,18 @@ import {
     worldName
 } from './studio-controls.ts';
 
+interface ResidentPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
 test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawSquare(page);
     await place(page);
 });
 
-async function enter(page: Page) {
+async function enter(page: Page): Promise<ResidentPoint> {
     await button(page, 'Enter world').click();
     await expect(button(page, 'Actions for Creation 1')).toBeVisible();
     const { width, height } = page.viewportSize()!;
@@ -39,6 +44,19 @@ test('a tap or X opens movement and Powers for this creation', async ({ page }) 
     await page.keyboard.press('x');
     await menu.getByRole('button', { name: 'Powers' }).click();
     await expect(button(page, 'Swim')).toBeVisible();
+    await expect(button(page, 'Apply changes')).toBeVisible();
+});
+
+test('return to the unfinished edit from Play without starting another change', async ({ page }) => {
+    await button(page, 'Powers').click();
+    await button(page, 'Fly').click();
+    await enter(page);
+    await button(page, 'Actions for Creation 1').click();
+    const menu = page.getByRole('dialog', { name: 'Creation 1 actions' });
+    await expect(menu.getByRole('button', { name: /^(Move|Edit creation|Powers|Make another|Shape)$/ })).toHaveCount(0);
+    await menu.getByRole('button', { name: 'Resume edit' }).click();
+    await button(page, 'Powers').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Apply changes')).toBeVisible();
 });
 
@@ -91,6 +109,9 @@ test('a resident edit prevents a new visit to a distant creation', async ({ page
     await expect(menu.getByRole('button', { name: /^(Visit nearby|Steer it|Swim as it)$/ })).toHaveCount(0, {
         timeout: 1500
     });
+    await menu.getByRole('button', { name: 'Resume editing Creation 1' }).click();
+    await expect(page.getByLabel('Object name')).toHaveValue('Creation 1');
+    await expect(button(page, 'Apply changes')).toBeVisible();
 });
 
 test('choose the farther of two creations in line and play near it', async ({ page, hasTouch }) => {
@@ -103,7 +124,8 @@ test('choose the farther of two creations in line and play near it', async ({ pa
 
 test('parked Build work survives opening another resident’s actions in Play', async ({ page }) => {
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Place drawing').click();
     await button(page, 'Back one stage').click();
@@ -117,7 +139,7 @@ test('parked Build work survives opening another resident’s actions in Play', 
 });
 
 test('moving a grouped companion from My library opens placement for the whole group', async ({ page }) => {
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Group').click();
@@ -125,20 +147,25 @@ test('moving a grouped companion from My library opens placement for the whole g
     const companion = world.objects.find((item) => item.group && item.group !== item.id)!;
     await page.getByText('My library', { exact: true }).click();
     await button(page, 'Choose resident in Fjordfall').click();
-    await page.getByRole('group', {
-        name: companion.name + ' in Fjordfall · (' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')'
-    }).getByRole('button', { name: 'Move in Fjordfall' }).click();
+    const location = '(' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')';
+    const resident = page.getByRole('group', { name: location }).filter({ hasText: companion.name });
+    await resident.getByRole('button', { name: 'Move in Fjordfall' }).click();
     await expect(page.getByText('My library', { exact: true })).toBeHidden();
     await expect(button(page, 'Move here')).toBeVisible();
 });
 
 test('grouped Powers do not strand a float on land', async ({ page }) => {
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Group').click();
     await button(page, 'Powers').click();
     await button(page, 'Float').click();
+    await button(page, 'Test as is').click();
+    await expect(page.getByText('Test only', { exact: true })).toBeVisible();
+    await expect(page.getByText(/To keep it, go Back/)).toHaveCount(0, { timeout: 1200 });
+    await expect(button(page, 'Place in world')).toHaveCount(0);
+    await button(page, 'Back').click();
     await button(page, 'Apply changes').click();
     await expect(page.getByText('Ungroup before moving this creation to water.', { exact: true })).toBeVisible();
     await button(page, 'Discard edits').click();

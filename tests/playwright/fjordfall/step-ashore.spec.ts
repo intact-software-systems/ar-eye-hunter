@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { findSpot } from '../../../apps/fjordfall/src/world/release/find-spot.ts';
-import {
-    button,
-    drawBoot,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 test('step ashore with a moving boot and keep both drawing tables independent', async ({ page }) => {
     await page.goto('/');
@@ -16,9 +11,10 @@ test('step ashore with a moving boot and keep both drawing tables independent', 
     await drawBoot(page);
     const original = (await worldFile(page)).world;
     await button(page, 'Close').click();
-    await button(page, 'Wake up').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Keep movement').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     const ashore = button(page, 'Step ashore in new Archipelago');
     await expect(ashore).toBeVisible({ timeout: 3000 });
     await ashore.click();

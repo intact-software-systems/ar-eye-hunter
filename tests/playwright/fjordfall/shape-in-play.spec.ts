@@ -93,9 +93,10 @@ test('try walking, flapping and steering from Shape before placing anything', as
         await page.waitForTimeout(250);
         await page.keyboard.up('w');
         await button(page, 'Back').click();
-        await expect(button(page, 'Shape by touch')).toBeVisible({ timeout: 3500 });
+        await expect(button(page, 'Edit details')).toBeVisible({ timeout: 3500 });
         await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     }
+    await button(page, 'Edit details').click();
     await button(page, 'Shape by touch').click();
     await page.getByLabel('Touch model').press('ArrowUp');
     await button(page, 'Keep edit').click();

@@ -12,7 +12,7 @@ test('shift the smile on a boot, reopen it and remove the mouth with its positio
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    for (const name of ['Make 3D', 'Bring to life', 'Face', 'Pair', 'Pick spot']) {
+    for (const name of ['Make 3D', 'Play in world', 'Face', 'Pair', 'Pick spot']) {
         await button(page, name).click();
     }
     const picker = page.getByLabel('Face position blocks');

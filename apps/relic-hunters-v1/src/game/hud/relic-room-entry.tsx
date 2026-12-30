@@ -52,7 +52,12 @@ export function RelicRoomEntry({ game }: RelicRoomEntryProps) {
         <section className="panel stack" aria-label="Shared room entry">
             <h3>Enter a shared expedition</h3>
             <ActiveGuestAttendance session={game.session} rooms={game.rooms} entry={owner} />
-            <SessionSeriesPanel key={game.session?.sessionId} scope={RELIC_ROOM_SCOPE} session={game.session} />
+            <SessionSeriesPanel
+                key={game.session?.sessionId}
+                scope={RELIC_ROOM_SCOPE}
+                session={game.session}
+                maxPlayers={64}
+            />
             {(!game.session || game.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
                 <GuestSessionBookingPanel
                     key={JSON.stringify(entry.destination.roomRef)}

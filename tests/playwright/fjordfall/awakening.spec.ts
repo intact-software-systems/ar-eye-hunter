@@ -7,7 +7,7 @@ test('a drawn boot wakes up, greets me and lets me choose its motion immediately
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     const hero = page.getByLabel('Living drawing');
     await expect(hero).toBeVisible();
     await expect(page.getByRole('dialog')).toContainText('Hello, Creation 1!');
@@ -26,7 +26,7 @@ test('a drawn boot wakes up, greets me and lets me choose its motion immediately
 test('reduced motion keeps a still greeting and the paused swimming preview available', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
     const hero = page.getByLabel('Living drawing');

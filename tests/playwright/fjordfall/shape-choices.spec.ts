@@ -27,6 +27,44 @@ async function drawRing(page: Page) {
     }
 }
 
+test('a marked page points to Make 3D and explains how to keep an opening', async ({ page }) => {
+    await page.goto('/#studio');
+    await drawRing(page);
+    const make = button(page, 'Make 3D');
+    const sizes = [[1366, 768], [820, 1180], [390, 844], [844, 390], [320, 568], [568, 320]];
+    for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'next-' + width);
+        await expect(make).toBeInViewport({ ratio: .98 });
+        await expect.soft(make).toContainText(/Next.*Make 3D/, { timeout: 400 });
+        const fit = await make.evaluate((button) => {
+            const { top, right, bottom, left } = button.getBoundingClientRect();
+            return Array.from(button.children).every((child) => {
+                const box = child.getBoundingClientRect();
+                return box.top >= top && box.bottom <= bottom && box.left >= left && box.right <= right;
+            });
+        });
+        expect.soft(fit, 'Make 3D text at ' + width).toBe(true);
+        await expect.soft(make.getByText('Next')).toHaveCSS(
+            'color',
+            await make.evaluate((button) => getComputedStyle(button).color),
+            { timeout: 500 }
+        );
+        const rect = (await make.boundingBox())!;
+        expect.soft(Math.min(rect.width, rect.height), String(width)).toBeGreaterThanOrEqual(44);
+    }
+    await make.click();
+    const hint = page.getByText('Auto-filled · Edit in Openings');
+    for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'fill-' + width);
+        await expect.soft(hint).toBeInViewport({ ratio: .98, timeout: 500 });
+    }
+    await button(page, 'More shapes').click();
+    await button(page, 'Blocky').click();
+    await expect(hint).toHaveCount(0);
+});
+
 test('compare ring shapes offline and drive a hollow ring with an open centre', async ({ page, context, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -36,6 +74,7 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
     await button(page, 'Start drawing').click();
     await drawRing(page);
     await button(page, 'Make 3D').click();
+    await button(page, 'More shapes').click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'choices');
     const viewport = page.viewportSize()!;
@@ -74,11 +113,10 @@ test('compare ring shapes offline and drive a hollow ring with an open centre', 
     for (
         const name of [
             'Use shape',
-            'Bring to life',
+            'Play in world',
             'Drive',
             'Aqua',
-            'Choose world',
-            'Fjordfall · 0 objects',
+            'Copy here',
             'Start driving'
         ]
     ) {
@@ -114,21 +152,25 @@ test('compare two angles, try one opening and return to the unmodified drawing',
     const original = await angles.screenshot();
     const cancel = button(page, 'Cancel preview');
     const row = (await cancel.boundingBox())!;
-    for (const action of [cancel, button(page, 'Polish 3D'), button(page, 'Use shape')]) {
+    for (const action of [cancel, button(page, 'More shapes'), button(page, 'Use shape')]) {
         await expect(action).toBeInViewport({ ratio: 1 });
         const box = (await action.boundingBox())!;
         expect(box.y).toBeCloseTo(row.y, 0);
         expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
-    await button(page, 'Polish 3D').click();
+    await button(page, 'More shapes').click();
+    await button(page, 'Clay or plush').click();
     await button(page, 'Show original').click();
     await expect(button(page, 'Use shape')).toBeDisabled();
     await cancel.click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'More shapes').click();
     expect(original.equals(await angles.screenshot())).toBe(true);
+    await button(page, 'More shapes').click();
     await button(page, 'Blocky').click();
     await button(page, 'Round depth').click();
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'More shapes').click();
     expect(original.equals(await angles.screenshot())).toBe(false);
     await picture(page, 'round-comparison');
     await button(page, 'Openings').click();
@@ -152,7 +194,7 @@ test('compare two angles, try one opening and return to the unmodified drawing',
 test('find the painted side again while editing without closing the tool', async ({ page }) => {
     await page.goto('/#studio');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const name of ['Try the trout', 'Make 3D', 'Camera', 'Side', 'Done']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Camera', 'Side', 'Done']) {
         await button(page, name).click();
     }
     const view = page.getByLabel('Camera view', { exact: true });

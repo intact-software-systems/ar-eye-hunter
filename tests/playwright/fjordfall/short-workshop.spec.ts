@@ -24,7 +24,7 @@ async function checkFirstView(page: Page) {
             'Parts',
             'Powers',
             'Place in world',
-            'Bring to life'
+            'Play in world'
         ]
     ) {
         const control = button(page, name);
@@ -40,7 +40,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
         const view = await usableCanvas(page);
@@ -58,17 +59,18 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
                     timeout: 1500
                 });
                 await picture(page, 'shape-' + size.width);
+                await button(page, 'Edit details').click();
                 for (
                     const option of [
-                        'Polish 3D',
-                        'Try shapes',
+                        'Clay or plush',
+                        'Change shape',
                         'Shape by touch',
                         'Stretch',
                         'Sculpt',
-                        'Preview shape',
+                        'Edit outline',
                         'Shape family',
                         'Draw another view',
-                        'Draw in space',
+                        'Draw on a grid',
                         'Edit six views'
                     ]
                 ) {
@@ -88,8 +90,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
             await button(page, 'Hide tools').click();
             await expect(choice).toHaveAttribute('aria-expanded', 'false');
         }
-        await button(page, 'Bring to life').click();
-        await expect(page.getByRole('dialog', { name: 'Bring to life' })).toBeVisible();
+        await button(page, 'Play in world').click();
+        await expect(page.getByRole('dialog', { name: 'Play in world' })).toBeVisible();
         await button(page, 'Cancel').click();
         await button(page, 'Place in world').click();
         await expect(button(page, 'Place')).toBeInViewport({ ratio: 1 });

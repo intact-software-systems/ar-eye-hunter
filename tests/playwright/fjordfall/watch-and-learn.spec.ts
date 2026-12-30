@@ -10,7 +10,7 @@ test('a demonstration only enters the trick book when accepted', async ({ page }
     }
     await tap('Start drawing', 'Draw mine');
     await drawBoot(page);
-    await tap('Make 3D', 'Bring to life', 'Make a friend', 'Here · Fjordfall', 'Play menu', 'Wave', 'My companion');
+    await tap('Make 3D', 'Play in world', 'Make a friend', 'Here · Fjordfall', 'Play menu', 'Wave', 'My companion');
     await expect(button(page, 'Remember Wave')).toBeVisible({ timeout: 2500 });
     await tap('Skip lesson', 'Close', 'Play menu', 'Celebrate', 'My companion');
     await expect(button(page, 'Remember Wave')).toHaveCount(0);

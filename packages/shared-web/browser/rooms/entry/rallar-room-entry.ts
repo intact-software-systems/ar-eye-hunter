@@ -367,7 +367,11 @@ export class RallarRoomEntry {
         }
         catch (error) {
             if (this.isCurrent(attempt)) {
-                const failure = toRoomEntryFailure(toError(error), attempt.destination.roomRef);
+                const failure = toRoomEntryFailure(
+                    toError(error),
+                    attempt.destination.roomRef,
+                    attempt.destination.participation
+                );
                 const failed: RallarRoomEntry.State = {
                     status: 'failed',
                     destination: failure.admittedRoom

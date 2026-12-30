@@ -68,11 +68,18 @@ RTT reporting starts on an open RTC data channel between two browser sessions.
 `defaultPingFrequencyMsecs` milliseconds, currently `5000`. Each ping payload
 uses `performance.now()` as the timestamp. The remote peer responds with a pong
 that echoes the timestamp, and the sender computes RTT as the rounded
-difference between local `performance.now()` and the echoed value.
+difference between local `performance.now()` and the echoed value, at least 1.
 
-When a pong is observed, `WebRtcHeartbeatService` emits a `PingResult` with the
-remote peer session id, the measured RTT in milliseconds, and a per-heartbeat
-version counter. `WebRtcRxStreamerService` owns one heartbeat service per RTC
+`WebRtcHeartbeatService` emits a `PingResult` with the remote peer session id,
+the measured RTT in milliseconds, and a per-heartbeat version counter for:
+
+- the first three pongs after reporting starts;
+- the next pong once three pings went out since the last report, so every 15 s
+  while each ping is answered;
+- the second pong in a row whose RTT differs from the last reported one by at
+  least 10 ms and at least a quarter of it.
+
+Every other pong only counts as an answer (decision D1464). `WebRtcRxStreamerService` owns one heartbeat service per RTC
 peer, but only selected reporting peers are allowed to start or keep heartbeat
 measurement. Peers outside the selected set can remain connected without
 running RTT heartbeat work.

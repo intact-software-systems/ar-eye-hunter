@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 
-import { button, picture, waitForProjectionBitmap, worldFile } from './studio-controls.ts';
+import { waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function startTrout(page: Page) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -9,7 +10,7 @@ async function startTrout(page: Page) {
     await button(page, 'Settings').click();
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
 }
@@ -24,7 +25,7 @@ async function troutGrid(canvas: Locator) {
 test('brush across the trout stripes on Low and reopen the painted faces offline', async ({ page, context }) => {
     await startTrout(page);
     const source = (await worldFile(page)).world.sketch;
-    for (const name of ['Close', 'Shape', 'Edit six views', 'Expand Back']) {
+    for (const name of ['Close', 'Shape', 'Edit details', 'Edit six views', 'Expand Back']) {
         await button(page, name).click();
     }
     const texture = button(page, 'Texture');
@@ -79,6 +80,7 @@ test('broad scales and feathers remain visible across stripes at phone size on L
     await page.setViewportSize({ width: 390, height: 844 });
     await startTrout(page);
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const pixels = async () => {
         const frame = await page.screenshot({ scale: 'css', clip: { x: 0, y: 105, width: 390, height: 200 } });
         return sharp(frame).removeAlpha().raw().toBuffer();
