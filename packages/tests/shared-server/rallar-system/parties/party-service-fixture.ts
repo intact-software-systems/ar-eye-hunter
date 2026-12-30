@@ -32,8 +32,8 @@ export const policy = { maxMembers: 2, maxInvitations: 16, invitationLifetimeMs:
 
 const friends = new Map([['alice', 'bob'], ['bob', 'alice'], ['carol', 'dan'], ['dan', 'carol']]);
 
-export async function createRuntime(storage: ResourceInboxTestStorage, players: number = 2) {
-    const fixture = new PartyServiceFixture(storage, players);
+export async function createRuntime(storage: ResourceInboxTestStorage, players: number = 2, partyOffersEnabled = true) {
+    const fixture = new PartyServiceFixture(storage, players, partyOffersEnabled);
     await fixture.seedAccounts();
     fixture.queue.inbox.start();
     return fixture;
@@ -56,9 +56,11 @@ export class PartyServiceFixture {
     readonly service: PartyService;
     readonly matchService: MatchmakingService;
     private readonly players: number;
+    private readonly partyOffersEnabled: boolean;
 
-    constructor(storage: ResourceInboxTestStorage, players: number) {
+    constructor(storage: ResourceInboxTestStorage, players: number, partyOffersEnabled = true) {
         this.players = players;
+        this.partyOffersEnabled = partyOffersEnabled;
         this.runtime = new PSqlRuntimeStateRepository(storage.sql);
         this.queue = createSqlServerAppInbox({ database: storage.sql, nowEpochMs: () => this.clock.now });
         this.auth = new AuthSessionRepository(this.runtime);
@@ -89,7 +91,13 @@ export class PartyServiceFixture {
             clients: this.clients,
             nowEpochMs: () => this.clock.now,
             timing: (event) => this.timing.push(event)
-        }, { serviceId: 'party-test', defaultPolicy: { ...policy, maxMembers: this.players }, policiesByApplication: {}, finishedRetentionMs: 60000 });
+        }, {
+            offersEnabled: this.partyOffersEnabled,
+            serviceId: 'party-test',
+            defaultPolicy: { ...policy, maxMembers: this.players },
+            policiesByApplication: {},
+            finishedRetentionMs: 60000
+        });
     }
 
     createMatchmakingService(appInbox: RallarServerAppInbox): MatchmakingService {
@@ -103,6 +111,7 @@ export class PartyServiceFixture {
             nowEpochMs: () => this.clock.now,
             timing: undefined
         }, {
+            partyOffersEnabled: this.partyOffersEnabled,
             serviceId: 'party-test',
             finishedRetentionMs: 60000,
             policiesByApplication: {},

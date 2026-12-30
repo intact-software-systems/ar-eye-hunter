@@ -1,6 +1,7 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
 import {
+    tournamentCatalogViews,
     type TournamentCatalogEntry,
     type TournamentCatalogPage,
     type TournamentCatalogView
@@ -177,7 +178,7 @@ export class RallarTournamentCatalog {
         if (view === this.state.view) {
             return Promise.resolve();
         }
-        if (view !== 'public' && view !== 'mine') {
+        if (!tournamentCatalogViews.includes(view)) {
             throw new TypeError('Invalid tournament catalogue view');
         }
         this.reset(true);
