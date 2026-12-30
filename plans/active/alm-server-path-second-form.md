@@ -112,67 +112,99 @@ keeps the document's history. So its rows are split by table: those of AppInbox 
 
 ## Result in AR Eye Hunter: two marks missed (30 December)
 
-50 runs, five a way, 60 s each, 3 players, the director's page is the weak one. None void. Not yet recounted by someone else. "±" is the 95 % range of the paired difference.
+50 runs, five a way, 60 s each, 3 players, the director's page is the weak one. None void. Recounted from the recordings by another reader with their own scripts: every share agrees; what they corrected is worked in. "±" is the 95 % range of the paired difference.
 
-| Share that arrives within 1 s, director's page | A      | N      | W       | N − A      |
-| ---------------------------------------------- | ------ | ------ | ------- | ---------- |
-| 1,000 kbit/s: `live`                           | 37 %   | 94 %   | 100 %   | +57 ±23    |
-| 1,000 kbit/s: events                           | 35 %   | 95 %   | 100 %   | +60 ±25    |
-| 1,000 kbit/s: snapshots                        | 32 %   | 92 %   | 100 %   | +60 ±24    |
-| 625 kbit/s: `live`                             | 61.5 % | 61 %   | 98 %    | −0.5 ±5    |
-| 625 kbit/s: events                             | 60 %   | 17 %   | 99 %    | **−43 ±8** |
-| 625 kbit/s: snapshots                          | 52 %   | 10 %   | 97 %    | **−42 ±7** |
-| 625 kbit/s: `rtc`-only presence                | 48 %   | 10.5 % | 99 %    | **−38 ±9** |
-| No cap, with or without stalls: all kinds      | 100 %  | 100 %  | not run | none       |
+| Share that arrives within 1 s, director's page | A      | N      | W       | N − A       |
+| ---------------------------------------------- | ------ | ------ | ------- | ----------- |
+| 1,000 kbit/s: `live`                           | 37 %   | 94 %   | 100 %   | +57 ±23     |
+| 1,000 kbit/s: events                           | 35 %   | 95 %   | 100 %   | +60 ±25     |
+| 1,000 kbit/s: snapshots                        | 32 %   | 92 %   | 100 %   | +60 ±24     |
+| 625 kbit/s: `live`                             | 61.5 % | 61 %   | 98 %    | −0.5 ±5     |
+| 625 kbit/s: events                             | 60 %   | 17 %   | 99 %    | **−43 ±8**  |
+| 625 kbit/s: snapshots                          | 52 %   | 10 %   | 97 %    | **−42 ±7**  |
+| 625 kbit/s: `rtc`-only presence                | 48 %   | 10.5 % | 99 %    | **−38 ±9**  |
+| 625 kbit/s: heartbeats, always over the server | 67.5 % | 53 %   | 97 %    | **−14 ±11** |
+| No cap, with or without stalls: all kinds      | 100 %  | 100 %  | not run | none        |
 
 W sends all of the game's fallback sends over the server, not only `live`.
 
-- **Mark 5 is missed at 625 kbit/s.** Events and snapshots are `notification` sends with a fallback. Under A the links are so full that 83 % of the events and 42 % of the snapshots are refused there and go over the server. Under N `live` leaves, the links take the
-  events and snapshots again (81 % and 91 % of them) and still do not carry them in time: the median age of an event rises from 0.8 to 1.9 s. "Exactly as today" for the other kinds holds for the code, not for the outcome.
-- **Mark 2 is missed with stalls.** In 5 of 5 runs 71 % ±5 of the `live` sends go over the server, under A none. Each start is within 0.7 s after a stall ends. The page's clock runs on during the stall, but the page does not learn what left meanwhile, so bytes that left long ago
-  look unsent for 3 s. The bench's own stalls (`live` each 200 ms) did not show it. Nothing arrives late; the cost is the server's.
+- **Mark 5 is missed at 625 kbit/s.** Events and about half of the snapshots are `notification` sends with a fallback; the other snapshots are `rtc`-only. Under A the links are so full that 83 % of the events and 82 % of the snapshots with a fallback are refused there and go over the server. Under N `live` leaves, the links take
+  them again (80 % and 84 %) and still do not carry them in time: the median age of an event rises from 0.9 to 2.0 s. Snapshots with a fallback fall from 58.5 to 14 % in time, `rtc`-only ones from 44 to 5 %. "Exactly as today" for the other kinds is true for the code and false for the outcome.
+- **Mark 2 is missed with stalls.** In 5 of 5 runs 71 % ±5 of the `live` sends in the window go over the server, under A none. Seven times the switch starts, each time within 0.24 s after a stall ends; in all five runs the hold that fills the window began 12 to 18 s before it. Nothing arrives late; the cost is the server's.
+  The cause is inferred, not measured: the page's clock runs on during the stall, and the page seems not to have learned yet what left meanwhile. The bench's own stalls (`live` each 200 ms) did not show it.
 - So N as built is not proposed. The first fault is in what moves, the second in how the wait is measured.
 
 ## The third form, and the last one: what is looked at before its code
 
-Agreed with the orchestrating session on 30 December: one more form, with a change for each of the two faults. If it misses a place that decides, the trial ends, and the report says which part of the gain simpler means could bring. These rules are committed before its code.
+Agreed with the orchestrating session on 30 December: one more form, with a change for each of the two faults. Another reader looked for gaps in these rules, and they were changed for what was found. If it misses a place that decides, the trial ends, and the report says which part of the gain simpler means could bring. These rules are committed before its code.
 
-**The signal, replayed on the recordings.** Time between two looks at a link counts as waiting for 250 ms at most. A look is each hand-over to that link and each send with a fallback. So a stall adds 250 ms, not 3 s. The buffer rows (each 100 ms) of the runs above were replayed with the old and the new count:
+**The signal, replayed on the recordings.** Time between two looks at a link counts as waiting for 250 ms at most. A look is each hand-over to that link and each send with a fallback. So a stall adds 250 ms, not 3 s. The buffer rows (each 100 ms) of the runs above were replayed with the old and the new count. A send right after a stall was judged with the last row from before it. That assumes the cause of the false starts, so the first line below shows only that the new count would cure them if the cause is right;
+four runs that record each look, and what the page reports a moment later, test the cause before the code:
 
-| Recordings                                                           | Pages | Old count                           | New count                                |
-| -------------------------------------------------------------------- | ----- | ----------------------------------- | ---------------------------------------- |
-| AR Eye, no cap, stalls (A and N)                                     | 10    | false start in 10                   | in none                                  |
-| AR Eye, no cap (A and N)                                             | 10    | in 1 (the run itself did not start) | in none                                  |
-| Bench: good network, stalls, loss, 60 kB messages (A and N, 3 and 7) | 100   | in 6, all in the page that stalls   | in none                                  |
-| Bench and AR Eye with a narrow link, both senders where both feel it | 120   | start after 1.2 to 8.4 s, or none   | the same tenth of a second in every page |
-| Bench, a player vanishes                                             | 20    | start after 1.2 to 1.4 s            | the same                                 |
+| Recordings                                                                     | Pages | Old count                           | New count                                |
+| ------------------------------------------------------------------------------ | ----- | ----------------------------------- | ---------------------------------------- |
+| AR Eye, no cap, stalls (A and N)                                               | 10    | false start in 10                   | in none                                  |
+| AR Eye, no cap (A and N)                                                       | 10    | in 1 (the run itself did not start) | in none                                  |
+| Bench: good network, stalls, loss, 60 kB messages (A and N, 3 and 7)           | 100   | in 6, all in the page that stalls   | in none                                  |
+| Bench and AR Eye with a narrow link, the pages that feel it; AR Eye today only | 120   | start after 1.2 to 8.4 s, or none   | the same tenth of a second in every page |
+| Bench, a player vanishes                                                       | 20    | start after 1.2 to 1.4 s            | the same                                 |
 
-With a limit of 100 ms, starts at 1,000 kbit/s in AR Eye came up to 5 s later; with 500 ms, 2 of 10 false starts stayed. 200 and 250 ms gave the same. With only one `live` a second (four of five left out), 3 of 20 starts came 1 s later. It is a replay: rows each 100 ms, hand-overs seen only as rows that grew.
+With a limit of 100 ms, starts at 1,000 kbit/s in AR Eye came up to 5 s later; with 500 ms, 2 of 10 false starts stayed. 200 and 250 ms gave the same. With only one `live` a second (four of five left out) 8 of 30 starts on the bench came 1 s or more later, and 7 of 10 in AR Eye, by 1.5 to 5.7 s. One page of the 100, with loss, stands exactly on the limit and starts under another way to replay it, with both counts. It is a replay: rows each 100 ms, hand-overs seen only as rows that grew.
 
-**What moves.** Every send with a fallback, `command` and `notification` too, while a link stands and the server answers. `rtc`-only messages stay. W is the upper bound: at 625 kbit/s it brought 97 to 99 % in time. The third form starts about 1.5 s after the upload narrows and looks at the links
-again after 60 s, so it should reach 90 % or more for `live`, events and snapshots, and for `rtc`-only presence, which then has the links to itself.
+**What moves.** New `live` and `notification` sends with a fallback (`rtc-with-ws-fallback`), while a link stands and the server answers. A send that a reload resumed goes as today. `command` stays as today: what failed at 625 kbit/s was `notification`, no run shows that a `command` must move, and a `command`
+sent to a silent server has no way back to the links, which is how the first form lost them. `rtc`-only messages stay.
 
-**Pilot, not counted** (seed 11, A and the third form): AR Eye at 625 kbit/s, and without cap with stalls. The trial ends there if a kind arrives in time less often than under A by more than 5 points, if `live`, events or snapshots stay under 85 %, or if anything goes over the server in the stalls run that would not under A.
+**At most 15 messages a second move, of them at most 10 `live`**, counted in the page over the last second. They move in the order they are sent, and the first that fit go; what is over goes as today, never later. So `live` cannot push notifications aside: five a second are always left for them, and more when `live` sends less.
+Of `live` a receiver keeps the newest anyway, whichever path it took. The server takes about 20 a second from one session, and in the first form's comparison a page with 37 a second lost 6,500 of 31,000 small copies against today's 2,600. AR Eye's director moves about 10, of them 8 `live`.
+
+**What it should reach.** W is the upper bound: at 625 kbit/s it brought 97 to 99 % in time. The third form starts about 1.5 s after the upload narrows and looks at the links again after 60 s, so it should reach 90 % or more for `live`, events and snapshots, and for `rtc`-only presence, which then shares the links with the `rtc`-only snapshots alone.
+
+**What it cannot do, known now.** A page that seldom sends needs at least four looks before a link stands: with one message each 5 s, 15 to 20 s. After 60 s a link that is still full gets the messages again for about a second and a half. An answer of the server that takes over 2 s on a full upload looks like silence and
+sends all back to the links; how often the path changes is reported for every run.
+
+**Pilot, not counted, and only one** (seed 11, A and the third form; nothing is tuned after it): AR Eye at 625 kbit/s; without cap with stalls; the silent server. The trial ends there if a kind arrives in time less often than under A by more than 5 points at 625, if `live`, events or snapshots stay under 85 % there, if the switch
+sends anything over the server in the stalls run, or if `notification` or `command` copies missed with the silent server are more than twice today's and at least 10 more.
 
 ## The third form: what decides
 
-Ways: A today, T the third form, W as in the comparison above; all new runs, compared only within this round. Five seeds, orders, void runs, clear differences and close results as before. "In time" is within 1 s.
+Ways: A today, T the third form, W as in the comparison above; all new runs, compared only within this round. Five seeds, orders, void runs and clear differences as before. "In time" is within 1 s. On the bench each of the two senders also sends one `notification` a second with receipts, about 500 bytes, so that what moves
+is measured there too.
 
-| Place that decides                                      | Ways    | Mark                                                                                                                                                                      |
-| ------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AR Eye at 625 kbit/s                                    | A, T, W | For `live`, events, snapshots, presence and heartbeats: T − A in time has its whole 95 % range above −5 points                                                            |
-| AR Eye at 750 kbit/s                                    | A, T, W | The same. Today's figure there leans on the RTC circuit breaker, which sends over the server while no link is full                                                        |
-| AR Eye without cap, 3 s stall each 20 s                 | A, T    | No message with a fallback goes over the server that would not under A, from the first open link to the end                                                               |
-| 384 kbit/s, server path silent from 20 to 50 s, 3 pages | A, T    | Over all runs not more `command` copies missed than under A beyond one in a thousand; the same for `rtc`-only copies; `live` in time during the silence not clearly worse |
-| 240 kbit/s, 3 pages                                     | A, T    | `live` of the weak player clearly better by 10 points or more; commands and `rtc`-only copies as above; nothing else that mark 5 names clearly worse                      |
-| 1,000 kbit/s, 7 pages                                   | A, T    | The same                                                                                                                                                                  |
+| Place that decides                                         | Ways    |
+| ---------------------------------------------------------- | ------- |
+| AR Eye without cap, 3 s stall each 20 s                    | A, T    |
+| AR Eye at 625 kbit/s                                       | A, T, W |
+| 384 kbit/s, server path silent from 20 to 50 s, 3 pages    | A, T    |
+| 500 kbit/s, 3 pages, 30 small `notification` more a second | A, T    |
+| AR Eye at 750 kbit/s                                       | A, T, W |
+| 240 kbit/s, 3 pages                                        | A, T    |
+| 1,000 kbit/s, 7 pages                                      | A, T    |
 
-They run in this order: stalls, 625, silent server, 750, 240, 1,000. Each is judged when it is complete, and the first miss ends the trial. The other conditions of the second form's table follow only if all pass, with marks 1 to 6 unchanged.
+They run in this order. Each is judged when it is complete, and the first miss ends the trial. The other conditions of the second form's table follow only if all pass.
 
-**The known risk.** The first form missed 165 `command` copies of 1,200 with the silent server, today 68. The page needs up to 4 s to see that the server is silent, and a command sent over the server in that time may be lost. By calculation that is about 20 copies in five runs; the commands that arrive elsewhere may
-make up for it or not. The run decides.
+- **Everywhere:** marks 1 to 5 of the second form, unchanged; mark 6 compares with the first form and is judged with the other conditions. So nothing that mark 5 names is clearly worse than under A, for the weak player's messages and the others', and `command` and `rtc`-only copies missed are not more than under A beyond one in a thousand.
+- **AR Eye at 625 and 750 kbit/s:** for every kind the game sends, from the weak page and from the others: not clearly worse than under A, and the lower end of the 95 % range of T − A above −5 points. From the weak page `live`, events and snapshots in time in 85 % or more. Today's figure at 750 leans on the RTC circuit breaker,
+  which sends over the server while no link is full.
+- **Stalls:** in all five runs the switch itself sends nothing over the server. Its hand-overs are counted by their own reason in the page's record. Under A no `live`, event or snapshot went over the server after the first link had opened.
+- **Silent server:** `notification` copies missed are not clearly more than under A, and their mean is not more than 1 % of the copies above it.
+- **30 small messages:** the same for the small copies.
+- **240 and 1,000 kbit/s:** `live` of the weak player better by 10 points or more in the mean, with the whole 95 % range above zero.
+- **A close result,** or a lower end under −5 without a clear loss, gets one second round in reversed order, and that is final. A mark that counts gets none: the stalls and the one in a thousand.
 
-**What it costs the server, and what is stored.** This writes outside AppInbox: each send over the server stores rows on a path that exists today but is used more. That is the maintainer's decision whatever the runs show. Measured before the question is put, beside the runs already planned for the CRDT append:
+**What it costs the server, and what is stored.** This writes outside AppInbox. Every message that goes over the server stores its rows in the three stores the registry records as approved, `alm-inbound-admission`, `alm-outbound-admission` and `alm-receipt-record` (`docs/app-inbox-direct-write-registry.md`): that path exists today
+and is used more. Whether it may be is the maintainer's decision, whatever the runs show.
 
-- `command` and `notification` sends always over the server, on a good network, rooms of 3 and 7, two senders, three seeds: rows inserted, updated and deleted a message by table, bytes and processor time, receipts included.
-- Reported a second for 3 and 7 players as measured, and for 30 as calculated and marked so.
+For one weak director of AR Eye, a second, more than today. Messages are W − A of the runs above. The rest is calculated from the first form's comparison: 5 rows inserted for a `live` message and 15 (3 players) or 19 (7) for a `command` with receipts, 22 and 26 ms of processor against 108 and 131. A `notification` was never
+measured; here each counts as a `command`, which is the upper bound. **For 30 players a straight line through 3 and 7 is drawn; nothing there is measured.**
+
+| Upload       | More messages                     | Rows inserted, 3 / 7 / 30 | Processor ms, 3 / 7 / 30 |
+| ------------ | --------------------------------- | ------------------------- | ------------------------ |
+| 625 kbit/s   | 1.5 `live`, 0.4 others, 10 kB in  | 13 / 14 / 23              | 72 / 86 / 168            |
+| 1,000 kbit/s | 4.5 `live`, 1.35 others, 32 kB in | 43 / 48 / 79              | 246 / 295 / 578          |
+
+What the server sends out is what comes in, times the other players: 32 kB in becomes 64, 192 and 928 kB.
+
+Measured before the question is put, beside the runs planned for the CRDT append: `notification` always over the server, with and without receipts, on a good network, rooms of 3 and 7, two senders, three seeds; rows inserted, updated and deleted a message by table, bytes and processor time.
+
+**How many rooms one server carries.** The figures stand beside the gain, not after it: a gain that a few weak rooms pay for with everybody's delay is not one. In every counted run the processor time of the server and of its database is read apart, today and with the third form, at 3 and 7 players. From it the report says how many rooms with one weak player fill
+the server's one thread, with 3 and 7 players as measured and 30 as calculated. How the delay of other rooms grows before that is not measured here, and the report says so.
