@@ -37,11 +37,8 @@ These are separate proposals. Check what has shipped before each integration.
 After standalone play, Game Night and Arena integration can proceed independently.
 A public description needs neither a running match nor a cross-app launch grant.
 [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) can list the Party app after
-standalone release. Arena can describe Trivia separately. The
-[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website can demonstrate shared
-time using an isolated room and synthetic data. Keep question packs, answer
-keys and game invitations out of both websites. The controller lesson cannot
-serve as a Trivia host, a game spectator or a Game Night paired screen.
+standalone release. Arena can describe Trivia separately. Keep question packs,
+answer keys and game invitations out of both catalogues.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior from each public operation to its owner and tests. Keep policy
