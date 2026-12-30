@@ -15,19 +15,17 @@ test('open each app and return to the directory with scripts and APIs unavailabl
     const catalog = await client.get('/catalog.json');
     expect(catalog.headers()['content-type']).toContain('application/json');
     const published: PublicApp[] = await catalog.json();
+    expect(published).toHaveLength(destinations.length);
     expect(published).toEqual(expect.arrayContaining(destinations.map((item) => expect.objectContaining(item))));
     const unexpected: string[] = [];
     await page.route('**/*', async (route) => {
         const request = route.request();
         const url = new URL(request.url());
         const destination = destinations.find((app) => app.href === url.href);
-        if (
-            (destination || url.href === 'https://rallar-platform.intact-software-systems.workers.dev/') &&
-            request.isNavigationRequest()
-        ) {
+        if (destination && request.isNavigationRequest()) {
             return route.fulfill({
                 contentType: 'text/html',
-                body: `<h1>${destination?.name ?? 'Rallar Platform'}</h1>`
+                body: `<h1>${destination.name}</h1>`
             });
         }
         if (url.origin === baseURL && !url.pathname.startsWith('/api')) {
@@ -70,25 +68,4 @@ test('open each app and return to the directory with scripts and APIs unavailabl
         await expect(page).toHaveURL('/');
     }
     expect(unexpected).toEqual([]);
-});
-
-test('only a published Platform lesson adds a public Table explanation to HTML and JSON', async ({ page, request }) => {
-    const apps: (PublicApp & { readonly howItWorks?: string; })[] = await (await request.get('/catalog.json')).json();
-    const table = apps.find(({ key }) => key === 'rallar-table');
-    const platform = apps.find(({ key }) => key === 'rallar-platform');
-    await page.goto('/?room=private#invite');
-    const link = page.getByRole('link', { name: 'How it works' });
-    if (!platform || !table) {
-        await expect(link).toHaveCount(0);
-        expect(table?.howItWorks).toBeUndefined();
-        return;
-    }
-    const lesson = platform.href + 'connect/#table';
-    expect(table.howItWorks).toBe(lesson);
-    await page.route(
-        platform.href + 'connect/',
-        (route) => route.fulfill({ contentType: 'text/html', body: '<h1 id="table">Table</h1>' })
-    );
-    await link.click();
-    await expect(page).toHaveURL(lesson);
 });

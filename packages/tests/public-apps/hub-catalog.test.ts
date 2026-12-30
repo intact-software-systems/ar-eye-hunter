@@ -38,10 +38,16 @@ it('rejects deployment drift by owner but can withdraw the broken destination', 
     expect(readHubCatalog(targets, ['ar-eye-hunter-v1']).entries.map((app) => app.key)).toEqual(['fjordfall']);
 });
 
-it('withdraws Table at its owner independently of a directory-only exclusion', () => {
+it('can withdraw Table from the directory and restore its approved destination', () => {
     const table = { app: 'rallar-table', worker: 'rallar-table' };
     expect(readHubCatalog([table], ['rallar-table']).entries).toEqual([]);
-    expect(readHubCatalog([table], []).entries[0]).not.toHaveProperty('howItWorks');
+    expect(readHubCatalog([table], []).entries).toEqual([{
+        key: 'rallar-table',
+        name: 'Rallar Table',
+        availability: 'available',
+        description: expect.any(String),
+        href: 'https://rallar-table.intact-software-systems.workers.dev/'
+    }]);
 });
 
 it.each([

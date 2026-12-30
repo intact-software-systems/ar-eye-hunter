@@ -50,21 +50,16 @@ function toAppListing(app: (typeof entries)[number]): string {
     const cover = artwork
         ? '<img alt="" src="' + artwork + '">'
         : '<span aria-hidden="true">' + escapeText(app.name[0]) + '</span>';
-    const purpose = app.key === 'rallar-platform' ? 'Learn' : 'Play';
     const create = ['fjordfall', 'dropworks'].includes(app.key);
-    return `<article data-purpose="${create ? 'Play Create' : purpose}" class="${escapeAttribute(app.key)}">
+    return `<article data-purpose="${create ? 'Play Create' : 'Play'}" class="${escapeAttribute(app.key)}">
         <div class="cover">${cover}</div>
         <h2>${escapeText(app.name)}</h2>
-        ${app.availability === 'preview' ? '<strong>Preview</strong>' : ''}
         <p>${escapeText(app.description)}</p>
         <a href="${escapeAttribute(app.href)}">Open ${escapeText(app.name)}
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 19 19 5M5 5h14v14" />
             </svg>
         </a>
-        ${
-        app.howItWorks ? '<a class="explanation" href="' + escapeAttribute(app.howItWorks) + '">How it works</a>' : ''
-    }
         <button hidden>Share ${escapeText(app.name)}</button>
     </article>`;
 }

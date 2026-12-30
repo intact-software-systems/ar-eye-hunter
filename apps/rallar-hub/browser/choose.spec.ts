@@ -8,6 +8,7 @@ test('choose by purpose and share only the public root', async ({ page, context,
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('/#invitation=private');
     const search = page.getByRole('searchbox');
+    await expect(page.getByLabel('Purpose').locator('option')).toHaveText(['All purposes', 'Play', 'Create']);
     await search.fill('Share');
     await expect(page.locator('article.rallar-table')).toBeHidden();
     await search.fill('board games');
@@ -46,18 +47,4 @@ test('choose by purpose and share only the public root', async ({ page, context,
     await page.goBack();
     await expect(search).toHaveValue('board games');
     await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(1);
-});
-
-test('learning links use the same approved inventory as the directory', async ({ page }) => {
-    await page.goto('/');
-    const platform = page.getByRole('link', { name: 'Open Rallar Platform' });
-    const learn = page.getByLabel('Purpose').locator('option[value="Learn"]');
-    if (await platform.count()) {
-        await page.getByLabel('Purpose').selectOption('Learn');
-        await expect(page.getByRole('link', { name: /^Open / })).toHaveCount(1);
-        await expect(platform).toBeVisible();
-    }
-    else {
-        await expect(learn).toHaveCount(0);
-    }
 });
