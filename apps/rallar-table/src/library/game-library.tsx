@@ -4,6 +4,8 @@ import {
     type ReactNode
 } from 'react';
 
+import { CatalogueCard, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
+
 import { catalogue, playerCounts } from '../catalogue.ts';
 import { type LibraryPreferences, type SavedSetup } from './library-preferences.ts';
 import { library, useLibraryOwner } from './library-store.ts';
@@ -20,16 +22,13 @@ interface GameLibraryProps {
 export function GameLibrary({ scan, join, open, children, host }: GameLibraryProps) {
     const owner = useLibraryOwner();
     return (
-        <main className="page library">
-            <div className="library-head">
-                <h1>Game library</h1>
-                <div className="join-actions">
-                    <button onClick={scan}>Scan QR code</button>
-                    <button onClick={join}>Join with code</button>
-                    {children}
-                    {host && <button onClick={host}>Host Game Night</button>}
-                </div>
-            </div>
+        <main className="catalogue-page">
+            <CatalogueHeading title="Game library">
+                <button onClick={scan}>Scan QR code</button>
+                <button onClick={join}>Join with code</button>
+                {children}
+                {host && <button onClick={host}>Host Game Night</button>}
+            </CatalogueHeading>
             <Collection key={owner} owner={owner} open={open} />
         </main>
     );
@@ -71,27 +70,23 @@ function Collection({ owner, open }: Pick<GameLibraryProps, 'open'> & { readonly
                 open={open}
                 clear={() => save({ favorites, recent: [] })}
             />
-            <section className="catalogue" aria-label="All games" aria-busy={!preferences || pending > 0}>
+            <section className="catalogue-grid" aria-label="All games" aria-busy={!preferences || pending > 0}>
                 {catalogue.map((game) => (
-                    <div key={game.id} className="game-card">
-                        <button className="cover" id={game.id} onClick={() => open(game)}>
-                            <img src={game.image} alt="" />
-                            <span className="caption">
-                                <small>{game.category} · {playerCounts(game).join('/')} players</small>
-                                <b>{game.name}</b>
-                                <span>{game.objective}</span>
-                                <em>Choose game　↗</em>
-                            </span>
-                        </button>
-                        <input
-                            type="checkbox"
-                            className="favorite"
-                            aria-label={'Favorite ' + game.name}
-                            checked={favorites.includes(game.id)}
-                            disabled={!preferences}
-                            onChange={() => toggle(game.id)}
-                        />
-                    </div>
+                    <CatalogueCard
+                        key={game.id}
+                        id={game.id}
+                        image={game.image}
+                        category={game.category + ' · ' + playerCounts(game).join('/') + ' players'}
+                        title={game.name}
+                        description={game.objective}
+                        action="Choose game"
+                        onClick={() => open(game)}
+                        favorite={{
+                            checked: favorites.includes(game.id),
+                            disabled: !preferences,
+                            onChange: () => toggle(game.id)
+                        }}
+                    />
                 ))}
             </section>
         </>
