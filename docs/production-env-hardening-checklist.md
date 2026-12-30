@@ -77,6 +77,12 @@ in-memory sessions and runtime state.
 - Set `RALLAR_BLACK_BOX_STORAGE_DIR` and a positive
   `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`.
 
+## Hosted Servers
+
+- Set up the [database backups](./database-backup-runbook.md) and practise one restore. The status output of each server
+  with a database says `healthy`.
+- Set up the [alerts](./hosted-server-alerts-runbook.md) on each server and prove one message on a phone.
+
 ## Secret Hygiene
 
 - Keep deployment secret files root-owned and mode `0600`.

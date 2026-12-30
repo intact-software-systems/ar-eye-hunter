@@ -181,7 +181,10 @@ export async function createControllerHost(context: TestContext, role: Controlle
         RALLAR_ROLLOUT_TMP_DIR: at('tmp'),
         RALLAR_ROLLOUT_NPM_CACHE_DIR: at('npm-cache'),
         RALLAR_ROLLOUT_NPM_LOG_DIR: at('npm-logs'),
-        RALLAR_DEPLOYMENT_READINESS_PATH: at('readiness.json')
+        RALLAR_DEPLOYMENT_READINESS_PATH: at('readiness.json'),
+        RALLAR_DATABASE_BACKUP_ENV_FILE: at('env/database-backup.env'),
+        RALLAR_DATABASE_BACKUP_STATE_DIR: at('database-backup'),
+        RALLAR_DATABASE_BACKUP_POSTGRES_DIR: at('postgresql')
     };
     const readRunningBuildDir = async () => {
         const unit = await readFile(at(`units/${Object.keys(APPS_BY_SERVICE[role])[0]}`), 'utf8');
