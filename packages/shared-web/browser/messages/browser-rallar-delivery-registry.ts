@@ -151,9 +151,12 @@ export class BrowserRallarDeliveryRegistry {
             observation,
             computeALDeliveryDeadline({ ...observation.lifecycle, expiresAtMs }, now)
         );
-        for (const deadline of observation.deadlines) {
-            this.rescheduleDeadlineTimer(deadline);
-        }
+        this.rescheduleDeadlineTimers(observation);
+    }
+
+    /** Each open wait's deadline timer again, on a new connection: none can run while the page has no server time. */
+    rescheduleDeadlines(): void {
+        this.entries.forEach(({ observation }) => this.rescheduleDeadlineTimers(observation));
     }
 
     /** The dispatch hands the admitted RTC leg of an `rtc-with-ws-fallback` send to the one fallback owner (D56). */
@@ -471,9 +474,11 @@ export class BrowserRallarDeliveryRegistry {
         this.scheduleDeadlineTimer(deadline);
     }
 
-    private rescheduleDeadlineTimer(deadline: DeliveryDeadlineTimer): void {
-        clearTimeout(deadline.timerId);
-        this.scheduleDeadlineTimer(deadline);
+    private rescheduleDeadlineTimers(observation: DeliveryObservation): void {
+        for (const deadline of observation.deadlines) {
+            clearTimeout(deadline.timerId);
+            this.scheduleDeadlineTimer(deadline);
+        }
     }
 
     /** Re-read the current deadline if a timer fires before the wall clock reaches it. */
@@ -484,7 +489,7 @@ export class BrowserRallarDeliveryRegistry {
         }
         const now = deadline.observation.readDeadlineEpochMs();
         if (now === undefined) {
-            // Disconnected observations may still receive settlement evidence for durable work.
+            // No connection, no server time: the next connection schedules it again (`rescheduleDeadlines`).
             return;
         }
         deadline.timerId = setTimeout(() => {

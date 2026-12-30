@@ -87,6 +87,14 @@ export class BrowserSessionDeliveries {
         );
     }
 
+    /**
+     * The latest possible server time on the page's current connection, for a deadline: the clock of the connection a
+     * message left on ends with it. Undefined while the page has none, when no deadline can be judged.
+     */
+    readDeadlineEpochMs(): number | undefined {
+        return this.transport.readMiddleware()?.serverTime.readWindow().right?.latestEpochMs;
+    }
+
     captureOwnershipFailure(context: ApiMiddleware): 'session-not-current' | 'middleware-not-current' | undefined {
         const session = this.readSession();
         if (session === undefined || toAuthSessionKey(session) !== toAuthSessionKey(context.session)) {

@@ -197,7 +197,7 @@ export class BrowserRallarMessageDispatch {
                 readmit: async (turn) => {
                     await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
                 }
-            }, () => context.serverTime.readWindow().right?.latestEpochMs);
+            }, () => this.input.sessionDeliveries.readDeadlineEpochMs());
             void writeResumedSendOutcome(context, message, handle);
         }
     }
