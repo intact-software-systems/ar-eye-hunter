@@ -1997,16 +1997,33 @@ doubling to the 3 s idle ceiling, paces an idle lane
 ([`al-inbound-idle-engine-pass-rate.test.ts`](../../../tests/shared/alm/inbound/al-inbound-idle-engine-pass-rate.test.ts)).
 
 A held row — one eligibility defers, for a missing predecessor or consumer, a group snapshot not
-yet in sync, or a congestion defer — adds no readiness and no timer of its own. The worker is
-constructed with `AL_WORK_PROBE_EVERY_ROUND` rather than the remembered readiness the outbound
-owners use, so every engine pass walks the rotation again and re-reads it: at once after any wake
+yet in sync, or a congestion defer — adds no readiness and no timer of its own. Every engine pass
+walks the rotation of a lane that holds any row again and re-reads it: at once after any wake
 (a commit, a batch's progress, a consumer registration through `onInboxMessageDo`, a group snapshot
 refresh), and otherwise on the engine's idle backoff, within the idle ceiling plus its jitter.
-Measured over a hundred engine passes of an idle owner — `al-indexeddb-operation-counts.test.ts`,
-both an empty queue and one holding a row no consumer claims — each pass walks NEW, RETRY and
-RESERVED once, 302 page reads in all (the first pass also finishes, at RETRY and RESERVED, the
-rotation the bootstrap batch began), and no batch runs. Over a held backlog an idle pass reads one
-rotation's pages and makes one eligibility read per held row.
+Measured over a hundred engine passes of an idle owner holding a row no consumer claims
+(`al-indexeddb-operation-counts.test.ts`), each pass walks NEW, RETRY and RESERVED once, 302 page
+reads in all (the first pass also finishes, at RETRY and RESERVED, the rotation the bootstrap batch
+began), and no batch runs. Over a held backlog an idle pass reads one rotation's pages and makes one
+eligibility read per held row.
+
+A session's durable lane whose walk read no row at all remembers that answer, with its next look's
+time, in the work loop's readiness memory, which the outbound owners use too. Until something may have
+written to it, engine passes read nothing for it: a live frame costs no IndexedDB operation, and an
+empty queue costs 5 page reads over a hundred passes within the memory's bound. These empty the memory,
+and keep a walk still running from storing its answer: the lane's own commits and batches; every commit
+on the inbound store object the page's two carriers share, since one carrier's commit can write the
+other's rows or move its next look; and another tab's announced commit, which every inbound lane of the
+page hears. The bound, `AL_INBOUND_EMPTY_LANE_MEMORY_MS`, is 1.2 s, half the shortest idle gap, so a busy
+page still walks about once every 1.2 s a lane. It matters only for a write nobody announced: every pass
+at the engine's idle ceiling still walks, and a page going idle walks again within the longest idle gap,
+plus this bound where another task's timed pass started nothing. In a browser with the Locks API two
+writers are not heard: a tab that is closing or disconnecting can store a frame after it gave up the
+lock, and a tab of another build speaks another version of the session channel. The owner finds such a row within the bound, where a lane walked on every pass would find it at
+its next pass. The WS server's lane, whose rows other processes write,
+and the volatile lane, which reads memory only, pass `AL_WORK_PROBE_EVERY_ROUND`; a lane whose work
+another tab may own beside it (`isALDurableWorkShared`, no Locks API) lets no answer stand
+([`al-inbound-empty-store-memory.test.ts`](../../../tests/shared/alm/inbound/al-inbound-empty-store-memory.test.ts)).
 
 The runtime relays no `readiness-probe` for it. One event per engine round is cheap in
 storage and expensive in the conformance lane, where every relayed diagnostic is a round

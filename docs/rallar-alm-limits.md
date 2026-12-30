@@ -1223,6 +1223,10 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Every carrier; browser senders. Measured on `ws`.
   - Removed by: Promotion: a game that needs it, the time measured with a GPU, and the reason found why most of the expired commands were never sent.
   - Source: [D1169](decisions/alm/d962-onwards.md#d1169), [D1170](decisions/alm/d962-onwards.md#d1170). Ruled 2026-12-22: "Preview, find the cause (Recommended)", "Preview too (Recommended)".
+- **Preview.** Stored room frames (`local-inbox`) over `rtc` collapse when the machine has no processor time left: their delay grows from tenths of a second to several seconds, and frames are lost at their lifetime. Measured with one browser for each player on one machine with 4 cores, stored and other frames mixed, lifetime 30 s: with 4 and 6 players (37 to 74% of the machine) 0.1 to 0.4 s in the median and none lost; with 8 (93 to 97%) 2.8 to 6.2 s and 3 to 36% of the ordered stored frames lost. The time goes mostly into a relay's store and its queue, which hands frames on one batch after another. An ordered channel loses more, because its gap repair asks again for frames that are only late: 1.5 copies a frame and player on the wire in place of 1, and 34 to 36% lost where the same frames sent without repair (`reliability: 'best-effort'`) lost 0 to 18%. `live` values beside them arrived within 0.2 s in 95 of 100 cases.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; channels with `durability: 'local-inbox'`. No game or app uses them.
+  - Removed by: Nothing planned. Fewer store transactions for each frame would move the point.
+  - Source: runs of 2026-12-28 on `main` f0186e545, 8 players 7 runs, not kept; D206 and D1170 in [the decision record](decisions/alm.md).
 
 ## Closed
 
