@@ -24,6 +24,8 @@ import { toRequestFailureMessage } from '../../auth/to-session-end-message.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarFacade } from '../../rallar.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
+import { createRoomGuestSecret } from '../entry/redeem-guest-invitation.ts';
+import { toCourtLaunchUrl } from './court-launch.ts';
 import { EventGuestGrants } from './event-guest-grants.ts';
 import { subscribeEventView } from './subscribe-event-view.ts';
 
@@ -99,6 +101,28 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
         this.lobby = ref;
         this.grants = grants;
         this.path = path;
+    }
+
+    async issueCourtLaunch(offer: RoomEvent.Offer, signal: AbortSignal): Promise<URL> {
+        const code = createRoomGuestSecret();
+        const result = await this.sendCourtOperation('issue', { code, offer: { ...offer } }, signal);
+        return toCourtLaunchUrl(result, this.lobby, code);
+    }
+
+    async collectCourtResult(groupId: string, occurrence: number, signal: AbortSignal) {
+        await this.sendCourtOperation('collect', { groupId, occurrence }, signal);
+        await this.refresh();
+    }
+
+    private async sendCourtOperation(operation: 'issue' | 'collect', body: ApiJsonValue, signal: AbortSignal) {
+        const authSession = await this.grants.lobbySession(this.browser.session(), signal);
+        return await sendApiHttpRequest<ApiJsonValue, ApiJsonValue>({
+            baseUrl: readApiBaseUrl(),
+            path: this.path + '/launch/' + operation,
+            method: 'POST',
+            body,
+            options: { authSession, signal }
+        });
     }
 
     /** Observe event-wide allocations while remaining in the selected room. */

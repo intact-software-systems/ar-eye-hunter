@@ -39,6 +39,12 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
 | `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
 
+For a single release, dispatch **Deploy Web + API** on `main` with
+`worker` set to the exact Worker name. Keep the Release Gate enabled.
+The matrix still checks the builds. Only the selected Worker publishes
+and the games server stays unchanged. Unknown or disabled targets fail.
+An empty selection keeps the normal rollout.
+
 Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
 A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
 entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
@@ -92,6 +98,57 @@ build and the deploy step:
   It publishes the new build alone. Check that the run finished: a newer push
   cancels a run that is still waiting, and then deploys the older files again.
   Pages opened before it may need a reload.
+
+## Game Workers
+
+Table and the opt-in game pages package the built assets and server entry
+together with `scripts/game-worker/build.ts`. The Worker serves the SPA,
+forwards same-origin API and WebSocket traffic and returns the page origin
+in the API settings. The game server retains authority over rooms and turns.
+
+| Opt-in Worker       | Release variable           | API origin override     |
+| ------------------- | -------------------------- | ----------------------- |
+| `rallar-game-night` | `RALLAR_GAME_NIGHT_DEPLOY` | `GAME_NIGHT_API_TARGET` |
+| `rallar-cards`      | `RALLAR_CARDS_DEPLOY`      | `CARDS_API_TARGET`      |
+| `rallar-party`      | `RALLAR_PARTY_DEPLOY`      | `PARTY_API_TARGET`      |
+
+The default origin for all three Workers and Table is
+`https://api.rallar.intactss.com`. The Hetzner API controller runs the
+private game handlers in API-v1 on every replica. They use the existing
+PostgreSQL database, AppInbox, queue workers and replica links. The
+separate **Deploy Hetzner Games** workflow still owns the other game servers.
+
+The controller sets `RALLAR_HOSTED_GAMES=installed`. Only reviewed adapters
+present in the build can run. With no adapters the ordinary API starts
+without game handlers. Explicit names must be installed. The planned
+releases are Checkers through Game
+Night, standalone Hearts and standalone Trivia. No local API entry point,
+practice fixture or public listing is enabled. A comma-separated subset of
+`checkers,hearts,trivia` limits the handlers. Set `off` to withdraw them.
+Keep the same selection on every replica. An operator selection in
+`/etc/rallar/api-v1.env` survives controller rollouts. All installed
+room-owned stores stay reserved even when the corresponding game is off.
+
+Keep the Worker release variables unset until the API rollout succeeds.
+Check **Run Hetzner Supported Distributed Manifests** for the deployed
+commit and compare `/api/time`. The staged configuration check validates
+the profile, strict state reads, database, exact Worker origins, policies
+and bindings before stopping services. If the controller overrides
+`RALLAR_API_CORS_ORIGINS`, include each selected Worker origin and include
+Table for Checkers. An alternate API must serve the same contracts.
+Keep Table and Game Night on the same API.
+
+Confirm that each selected route requires guest authorization. With test
+guests on an approved deployment, create an invitation, join in another
+profile, reload and confirm private access. Collect a Checkers result back
+in Game Night. Verify an unrelated room cannot read a hand or answer.
+Keep private links and credentials out of logs.
+
+Set the release variable to `true` for the next gated deploy. Each game
+builds and packages even when publishing is off. Unsetting the variable
+holds future updates and leaves the last deployment serving. To roll back,
+restore the last compatible Worker version and keep its API available for
+existing rooms. Deployment does not authorize discovery or public play.
 
 ## Cloudflare settings
 

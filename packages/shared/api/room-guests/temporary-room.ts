@@ -16,9 +16,23 @@ export interface CreateTemporaryRoom {
 }
 
 export interface CreateGuestEvent extends CreateTemporaryRoom {
+    readonly courtActivities?: readonly string[];
     readonly courtCapacities: readonly number[];
     readonly lifetimeMs?: number;
     readonly match?: GuestEventMatch;
+}
+
+export function assertGuestCourtActivities(
+    activities: unknown,
+    count: number,
+    match: unknown
+): asserts activities is readonly string[] {
+    if (
+        match !== undefined || !Array.isArray(activities) || activities.length !== count ||
+        activities.some((activity) => typeof activity !== 'string' || !activity)
+    ) {
+        throw new TypeError('Only ordinary events may choose one activity per court.');
+    }
 }
 
 export interface GuestEventMatch {
