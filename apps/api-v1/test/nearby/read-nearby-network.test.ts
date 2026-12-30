@@ -1,7 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { readNearbyNetwork, type NearbyNetworkPolicy } from '../../src/nearby/read-nearby-network.ts';
+import { readNearbyNetwork, readNearbyNetworks, type NearbyNetworkPolicy } from '../../src/nearby/read-nearby-network.ts';
 
 const scope = { applicationId: 'table', workspaceId: 'default' };
 const secret = 'network-observation-test'.repeat(2);
@@ -60,4 +60,16 @@ test('only the configured immediate peer with one replacement address may assert
         const headers = new Headers({ 'x-forwarded-for': address });
         assert.equal(await readNearbyNetwork({ ...forwarded, headers }), undefined);
     }
+});
+
+test('the previous key stays available for one lease lifetime after a rotation', async () => {
+    const before = await readNearbyNetwork({ ...request, nowEpochMs: 3_599_999 });
+    const after = await readNearbyNetwork({ ...request, nowEpochMs: 3_600_000 });
+    const readAt = (nowEpochMs: number) => readNearbyNetworks({ ...request, nowEpochMs });
+    assert.deepEqual(await readAt(0), { current: before, previous: before });
+    assert.deepEqual(await readAt(3_599_999), { current: before, previous: before });
+    assert.deepEqual(await readAt(3_600_000), { current: after, previous: before });
+    assert.deepEqual(await readAt(3_659_999), { current: after, previous: before });
+    assert.deepEqual(await readAt(3_660_000), { current: after, previous: after });
+    assert.equal(await readNearbyNetworks({ ...request, policy: undefined }), undefined);
 });

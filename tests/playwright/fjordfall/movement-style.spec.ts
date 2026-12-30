@@ -3,7 +3,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('read every flight direction without overlapping neighbouring controls', async ({ page }) => {
     await page.goto('/#studio');
-    for (const label of ['Ideas', 'Use starter', 'More tools', 'Animate', 'Fly', 'Take control']) {
+    for (const label of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Fly', 'Take control']) {
         await button(page, label).click();
     }
     for (const width of [390, 320]) {
@@ -23,7 +23,7 @@ test('read every flight direction without overlapping neighbouring controls', as
 
 test('keep rippling arms on a swimmer after an offline restart', async ({ page, context }) => {
     await page.goto('/#studio');
-    for (const label of ['Ideas', 'Use starter', 'More tools', 'Animate', 'Swim']) {
+    for (const label of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, label).click();
     }
     await page.getByLabel('Personality', { exact: true }).selectOption('Rippling');

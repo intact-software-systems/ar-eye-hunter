@@ -1,3 +1,4 @@
+import { MapPinHouse } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { heightAboveTreetop } from '../../play/exploration-map.ts';
@@ -36,12 +37,12 @@ const saveMessages = {
 
 function LiftOff({ controller }: { controller?: boolean; }) {
     if (controller) {
-        return <strong>Hold RB to lift off{' · '}</strong>;
+        return <strong>Hold RB to lift off, then push the left stick forward{' · '}</strong>;
     }
     return (
         <>
-            <strong className="keyboard-directions">Hold R to lift off{' · '}</strong>
-            <strong className="stick-directions">Hold Up to lift off</strong>
+            <strong className="keyboard-directions">Hold R to lift off, then W to fly forward{' · '}</strong>
+            <strong className="stick-directions">Hold Up to lift off, then push the stick forward</strong>
         </>
     );
 }
@@ -61,7 +62,8 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
                 {saved && !issue && !accepted && !away && heightAboveTreetop(world, item) === 0 && (
                     <LiftOff controller={controls.session.hud.controller} />
                 )}
-                {hint} · {world.name}
+                {hint} ·{' '}
+                {saved && away && !accepted && !issue && item.swim ? 'Keep here saves this spot as home' : world.name}
             </small>
             {accepted && saved
                 ? (
@@ -87,7 +89,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
                             ? <KeepNearby distance={distance} disabled={disabled} keep={() => choose(true)} />
                             : (
                                 <button className="primary" disabled={disabled} onClick={() => choose(true)}>
-                                    Keep here
+                                    <MapPinHouse aria-hidden="true" size={16} /> Keep here
                                 </button>
                             )}
                         <button disabled={disabled} onClick={() => choose(false)}>Return home</button>

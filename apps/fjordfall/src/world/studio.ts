@@ -3,6 +3,7 @@ import { proposePower } from '../abilities/movement-power.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import { fliesOverWater } from './geometry/placement-bounds.ts';
 import { withPlacement } from './history/build-workspace.ts';
 import { confirmPlacement, place } from './placement/confirm-placement.ts';
 import { placeRevision } from './placement/place-revision.ts';
@@ -97,7 +98,6 @@ export namespace Studio {
 export class Studio {
     private readonly session: StudioSession;
     gridSnap = false;
-    animateFromPaper?: string;
     workshopTray?: Studio.WorkshopTray;
     // A shape trial temporarily unmounts the workshop. Only reopen the original draft's tools.
     shapeTrial?: { readonly world: string; readonly draft: string; };
@@ -293,10 +293,7 @@ export class Studio {
         return this.editCreation();
     }
     get arrival() {
-        const { arrival, mode, world, testing } = this.snapshot();
-        return arrival && arrival === this.selection && mode === 'Build' && !this.room && !world.game && !testing
-            ? arrival
-            : undefined;
+        return this.session.arrival;
     }
     get sketch() {
         return this.session.sketch;
@@ -318,7 +315,10 @@ export class Studio {
             return;
         }
         const swimmer = previous.world.objects.find((item) => item.id === editing.id);
-        if (swimmer?.swim && !swimmer.group && requiredResidentSurface(swimmer, editing) === 'Land') {
+        if (!swimmer?.swim || swimmer.group) {
+            return;
+        }
+        if (fliesOverWater(editing) || requiredResidentSurface(swimmer, editing) === 'Land') {
             return swimmer;
         }
     }

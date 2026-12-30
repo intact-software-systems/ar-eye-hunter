@@ -82,14 +82,16 @@ const WORKLOAD = {
  *
  * `AL_ADMISSION`, and the total with it, moved from 126,270 bytes for one reason: every sent row keeps the ids of the
  * send rows its dispatches wrote, about 100 bytes for the one send each message here writes (R7, option 1b).
+ *
+ * Every topic moved for one reason: a message id also names its sender (D1475), five characters here.
  */
 const EXPECTED_BYTES_BY_TOPIC = {
-    AL_OUTBOUND: 1_820_740,
-    AL_OUTBOUND_MESSAGE: 1_746_530,
-    AL_ADMISSION: 133_530,
-    AL_OUTBOUND_IDENTITY: 71_770
+    AL_OUTBOUND: 1_824_480,
+    AL_OUTBOUND_MESSAGE: 1_754_510,
+    AL_ADMISSION: 138_730,
+    AL_OUTBOUND_IDENTITY: 72_470
 } as const;
-const EXPECTED_TOTAL_BYTES = 3_772_570;
+const EXPECTED_TOTAL_BYTES = 3_790_190;
 const BYTES_TOLERANCE = 0.02;
 
 /**
@@ -100,13 +102,13 @@ const BYTES_TOLERANCE = 0.02;
  * S3a: these are the durable opt-in's figures; the volatile default adds 0 rows.
  *
  * I1b-i moved every topic for one reason: each envelope, and so each row that retains one, carries a required
- * 36-character `id.traceId`.
+ * 36-character `id.traceId`. D1475 moved them as it moved the outbound topics.
  */
 const EXPECTED_INBOUND_BYTES_BY_TOPIC = {
-    AL_ADMISSION: 1_776_010,
-    AL_INBOUND: 61_740
+    AL_ADMISSION: 1_780_760,
+    AL_INBOUND: 62_750
 } as const;
-const EXPECTED_INBOUND_TOTAL_BYTES = 1_837_750;
+const EXPECTED_INBOUND_TOTAL_BYTES = 1_843_510;
 
 const SNAPSHOT_PATH = 'tmp/perf/alm-storage-snapshot.json';
 const DB_NAME = 'rallar-alm-storage-snapshot';
@@ -289,7 +291,7 @@ async function sendOutboundWorkload(
 }
 
 function toVolatileIdentity(msg: ALMessage, volatileStores: object | undefined): ALMessage {
-    return volatileStores === undefined ? msg : { ...msg, id: { ...msg.id, msgId: `${msg.id.msgId}-volatile` } };
+    return volatileStores === undefined ? msg : { ...msg, id: { ...msg.id, msgId: `volatile-${msg.id.msgId}` } };
 }
 
 function sumTopicBytes(leg: ALStorageLeg): number {

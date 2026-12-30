@@ -34,7 +34,7 @@ test('decorate my companion’s house in the same edge panel', async ({ page }) 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion'
@@ -55,7 +55,8 @@ test('a guest starts with no pages selected and a clear way back in landscape', 
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await page.getByLabel('Drawing canvas').click();
-    await button(page, 'Move & play').click();
+    await button(page, 'More tools').click();
+    await button(page, 'Pose').click();
     await button(page, 'Save to album').click();
     await button(page, 'Add to story').click();
     await page.getByLabel('Page caption').fill('A very small island');

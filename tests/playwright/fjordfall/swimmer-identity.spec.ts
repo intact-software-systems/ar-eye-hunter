@@ -43,7 +43,7 @@ for (const [action, chosen] of [['Watch', 'Guppy'], ['Edit', 'Guppy'], ['Watch',
             await button(page, 'Make 3D').click();
             await name.fill(fish);
             await name.press('Enter');
-            await button(page, 'Bring to life').click();
+            await button(page, 'Play in world').click();
             // The first two spots share Guppy's lagoon. Leave room to roam before saving a turn.
             const release = fish === 'Guppy'
                 ? ['Swim', 'Choose world', 'Archipelago', 'Keep here']

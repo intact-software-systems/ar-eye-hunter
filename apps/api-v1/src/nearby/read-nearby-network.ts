@@ -1,6 +1,8 @@
 import { isIP } from 'node:net';
 
 import { hmacSha256Hex } from '@shared-server/rallar-system/group-state/mutation/group-state-crypto.ts';
+import type { NearbyNetworks } from '@shared-server/rallar-system/nearby/nearby-command.ts';
+import { NEARBY_LEASE_MS } from '@shared-server/rallar-system/nearby/nearby-storage.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 export type NearbyNetworkPolicy =
@@ -16,6 +18,15 @@ export interface NearbyNetworkInput {
 }
 
 const NETWORK_ROTATION_MS = 3_600_000;
+
+export async function readNearbyNetworks(input: NearbyNetworkInput): Promise<NearbyNetworks | undefined> {
+    const leaseStart = Math.max(0, input.nowEpochMs - NEARBY_LEASE_MS);
+    const [current, previous] = await Promise.all([
+        readNearbyNetwork(input),
+        readNearbyNetwork({ ...input, nowEpochMs: leaseStart })
+    ]);
+    return current && previous ? { current, previous } : undefined;
+}
 
 export async function readNearbyNetwork(input: NearbyNetworkInput): Promise<string | undefined> {
     const { policy, scope, nowEpochMs } = input;

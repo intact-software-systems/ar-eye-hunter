@@ -236,19 +236,19 @@ describe('Relic Hunters live frame bytes', () => {
         }
 
         expect(sizes).toEqual({
-            '1 after 0': [3_695, 3_892, 5_490],
-            '1 after 3': [8_301, 8_498, 10_640],
-            '1 after 10': [16_946, 17_143, 20_373],
-            '2 after 0': [4_037, 4_234, 5_878],
-            '2 after 3': [10_333, 10_530, 12_920],
-            '2 after 10': [17_426, 17_623, 20_887],
-            '4 after 0': [4_756, 4_953, 6_689],
+            '1 after 0': [3_695, 3_892, 5_527],
+            '1 after 3': [8_301, 8_498, 10_677],
+            '1 after 10': [16_946, 17_143, 20_410],
+            '2 after 0': [4_037, 4_234, 5_915],
+            '2 after 3': [10_333, 10_530, 12_957],
+            '2 after 10': [17_426, 17_623, 20_924],
+            '4 after 0': [4_756, 4_953, 6_726],
             '4 after 3': [
                 FIGURES.serverSnapshot.payloadBytes,
                 FIGURES.snapshotRepair.payloadBytes,
                 FIGURES.snapshotRepair.envelopeBytes
             ],
-            '4 after 10': [19_583, 19_780, 23_238]
+            '4 after 10': [19_583, 19_780, 23_275]
         });
     });
 
@@ -259,7 +259,7 @@ describe('Relic Hunters live frame bytes', () => {
         );
 
         expect(keeper.targets).toEqual({ mode: 'unicast', toPeerId: SERVER_PEER_ID, groupRef: ROOM_REF });
-        expect(computeRoomEnvelopeSize(keeper)).toEqual({ payloadBytes: 117, envelopeBytes: 999 });
+        expect(computeRoomEnvelopeSize(keeper)).toEqual({ payloadBytes: 117, envelopeBytes: 1_036 });
         expect(computeRoomEnvelopeSize(move)).toEqual(FIGURES.command);
     });
 

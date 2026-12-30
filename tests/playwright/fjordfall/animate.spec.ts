@@ -145,10 +145,10 @@ test('leaving the workshop drops the recording surface without affecting the dra
 
 test('preview Bob, Swing and Spin privately, then keep a single editable motion', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
-    const picker = page.getByRole('dialog', { name: 'Bring to life' });
+    const picker = page.getByRole('dialog', { name: 'Play in world' });
     await expect(picker.getByRole('button', { name: 'Bob', exact: true })).toBeVisible({ timeout: 2000 });
     for (const name of ['Swing', 'Spin', 'Bob']) {
         await picker.getByRole('button', { name, exact: true }).click();
@@ -180,7 +180,7 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toHaveCount(0);
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await picker.getByRole('button', { name: 'Bob', exact: true }).click();
     await speed.focus();
     await speed.press('ArrowRight');
@@ -204,11 +204,11 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
 
 test('try a different motion in landscape and return to Swim without replacing a saved track', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Animate', 'Swing', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Animate', 'Swing', 'Play in world']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
-    const picker = page.getByRole('dialog', { name: 'Bring to life' });
+    const picker = page.getByRole('dialog', { name: 'Play in world' });
     await picker.getByRole('button', { name: 'Spin', exact: true }).click();
     await expect(picker.getByText(/replaces Swing/)).toBeVisible();
     await expect(button(page, 'Keep Spin')).toBeInViewport({ ratio: 1, timeout: 1400 });
@@ -225,7 +225,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     async function walk() {
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await button(page, 'More recipes').click({ timeout: 2500 });
         const recipes = page.getByLabel('Motion recipe', { exact: true });
         await recipes.selectOption('Walk');
@@ -262,7 +262,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
 
 test('choose a compatible recipe and keep the swim range through release', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'More recipes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'More recipes']) {
         await button(page, name).click();
     }
     const list = page.getByLabel('Motion recipe', { exact: true });
@@ -297,7 +297,7 @@ test('save a custom recipe, export, preview and reuse a copy without changing th
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const open = async () => {
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await button(page, 'More recipes').click();
     };
     await open();
@@ -340,7 +340,7 @@ test('save a custom recipe, export, preview and reuse a copy without changing th
 
 test('board a platform from the workshop and step off without vehicle pedals', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'More recipes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'More recipes']) {
         await button(page, name).click();
     }
     await page.getByLabel('Motion recipe', { exact: true }).selectOption('Moving platform');

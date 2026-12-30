@@ -1,0 +1,196 @@
+{
+  "variables": {
+    "apiPrimary": { "env": "RALLAR_API_BASE_URL", "default": "http://127.0.0.1:18080" },
+    "applicationId": "optimistic-authority-{runId}",
+    "workspaceId": "default-{runId}",
+    "roomId": "optimistic-room-{runId}",
+    "aliceUsername": { "env": "RALLAR_ALICE_USERNAME", "default": "alice" },
+    "alicePassword": { "env": "RALLAR_ALICE_PASSWORD", "default": "secret", "secret": true },
+    "bobUsername": { "env": "RALLAR_BOB_USERNAME", "default": "bob" },
+    "bobPassword": { "env": "RALLAR_BOB_PASSWORD", "default": "secret", "secret": true },
+    "runId": { "env": "RALLAR_BB_RUN_ID", "default": "local" }
+  },
+  "execution": { "correlation": { "injectHeaders": true, "injectPayloads": false } },
+  "connections": {
+    "primary": {
+      "type": "http",
+      "baseUrl": "{apiPrimary}",
+      "headers": { "Content-Type": "application/json" },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/optimistic-authority-login-alice-{runId}-optimistic-authority",
+        "body": { "username": "{aliceUsername}", "password": "{alicePassword}" },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceSessionId": "body.sessionId",
+          "aliceAccessToken": { "path": "body.accessToken", "secret": true }
+        }
+      },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "deriveAliceAuthHeader",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": { "concat": ["Bearer ", { "path": "outputs.aliceAccessToken" }] }
+    },
+    {
+      "name": "loginBob",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/optimistic-authority-login-bob-{runId}-optimistic-authority",
+        "body": { "username": "{bobUsername}", "password": "{bobPassword}" },
+        "outputs": {
+          "bobClientId": "body.clientId",
+          "bobSessionId": "body.sessionId",
+          "bobAccessToken": { "path": "body.accessToken", "secret": true }
+        }
+      },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "deriveBobAuthHeader",
+      "type": "set",
+      "output": "bobAuthHeader",
+      "secret": true,
+      "redactAs": "bobAuthHeader",
+      "transform": { "concat": ["Bearer ", { "path": "outputs.bobAccessToken" }] }
+    },
+    {
+      "name": "aliceCreatesOptimisticRoom",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/optimistic-authority-room-create-{runId}",
+        "headers": { "Authorization": "{aliceAuthHeader}", "x-client-id": "{aliceClientId}" },
+        "body": {
+          "groupId": "{roomId}",
+          "displayName": "Optimistic room {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{aliceClientId}",
+          "lifecyclePolicy": { "preset": "optimistic" }
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{roomId}",
+            "lifecycleState": "active",
+            "transportState": "flowing"
+          }
+        }
+      }
+    },
+    {
+      "name": "bobJoinsRoom",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}/join/requests/optimistic-authority-bob-join-{runId}",
+        "headers": { "Authorization": "{bobAuthHeader}", "x-client-id": "{bobClientId}" },
+        "body": {}
+      },
+      "expect": { "status": 200 }
+    },
+    {
+      "name": "memberCannotPause",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}/lifecycle/pause/requests/optimistic-authority-bob-pause-{runId}",
+        "headers": { "Authorization": "{bobAuthHeader}", "x-client-id": "{bobClientId}" },
+        "body": {}
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "forbidden-role",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "memberCannotReset",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}/lifecycle/reset/requests/optimistic-authority-bob-reset-{runId}",
+        "headers": { "Authorization": "{bobAuthHeader}", "x-client-id": "{bobClientId}" },
+        "body": {}
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "forbidden-role",
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "roomContinuesAfterRefusal",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}",
+        "headers": { "Authorization": "{aliceAuthHeader}", "x-client-id": "{aliceClientId}" }
+      },
+      "expect": {
+        "status": 200,
+        "body": { "group": { "lifecycleState": "active", "transportState": "flowing" } }
+      }
+    },
+    {
+      "name": "ownerCanPause",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}/lifecycle/pause/requests/optimistic-authority-alice-pause-{runId}",
+        "headers": { "Authorization": "{aliceAuthHeader}", "x-client-id": "{aliceClientId}" },
+        "body": {}
+      },
+      "expect": {
+        "status": 200,
+        "body": { "group": { "transportState": "halted" } }
+      }
+    },
+    {
+      "name": "ownerCanResume",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{roomId}/lifecycle/resume/requests/optimistic-authority-alice-resume-{runId}",
+        "headers": { "Authorization": "{aliceAuthHeader}", "x-client-id": "{aliceClientId}" },
+        "body": {}
+      },
+      "expect": {
+        "status": 200,
+        "body": { "group": { "transportState": "flowing" } }
+      }
+    }
+  ]
+}

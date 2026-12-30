@@ -36,7 +36,7 @@ async function paintPair(page: Page, travel: 'Drive' | 'Walk') {
     for (const column of [16, 47]) {
         await page.mouse.click(x(column), y(38));
     }
-    for (const label of ['Make 3D', 'Bring to life', travel]) {
+    for (const label of ['Make 3D', 'Play in world', travel]) {
         await button(page, label).click();
     }
     await button(page, travel === 'Drive' ? 'Mark wheel centres' : 'Use painted legs').click({ timeout: 3000 });
@@ -102,7 +102,7 @@ for (const direction of ['left', 'right']) {
         await button(page, 'Draw mine').click();
         await drawRecipe(page, recipe);
         const nose = 'Nose ' + direction;
-        for (const name of ['Make 3D', 'Bring to life', 'Drive', 'Berry', 'Wings and wheels', nose]) {
+        for (const name of ['Make 3D', 'Play in world', 'Drive', 'Berry', 'Wings and wheels', nose]) {
             await button(page, name).click();
         }
         const compare = page.getByRole('group', { name: 'Compare wheels' });

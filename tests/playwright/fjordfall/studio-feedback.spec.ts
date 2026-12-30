@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, holdWorldSave } from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button } from './studio-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -42,7 +43,7 @@ test('world save feedback follows the write through failure and retry', async ({
 });
 
 for (const workshop of [false, true]) {
-    test('muted launch failure and pending retry in ' + (workshop ? 'Bring to life' : 'Create'), async ({ page }) => {
+    test('muted launch failure and pending retry in ' + (workshop ? 'Play in world' : 'Create'), async ({ page }) => {
         await page.goto('/');
         await button(page, 'Settings').click();
         await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
@@ -61,12 +62,14 @@ for (const workshop of [false, true]) {
             await button(page, name).click();
         }
         if (workshop) {
-            await button(page, 'Bring to life').click();
+            await button(page, 'Play in world').click();
         }
         else {
             await button(page, 'Powers').click();
         }
-        const launch = workshop ? button(page, 'Fly now') : page.getByRole('button', { name: /Fly copy.*Fjordfall/ });
+        const launch = workshop
+            ? button(page, 'Fly now')
+            : page.getByRole('button', { name: /Save & fly copy.*Fjordfall/ });
         const surface = workshop ? page.getByRole('dialog') : page;
         await expect(launch).toBeEnabled();
         await failDatabaseOpen(page, 'fjordfall', 'once');
@@ -111,10 +114,10 @@ for (const theme of ['Light', 'Dark', 'High contrast']) {
 
 test('a failed launch stays out of editors that report their own errors', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
-    const dialog = page.getByRole('dialog', { name: 'Bring to life' });
+    const dialog = page.getByRole('dialog', { name: 'Play in world' });
     const failure = dialog.getByRole('alert').filter({ hasText: /could not save.*copy/i });
     await expect(button(page, 'Fly now')).toBeEnabled();
     await failDatabaseOpen(page, 'fjordfall', 'once');

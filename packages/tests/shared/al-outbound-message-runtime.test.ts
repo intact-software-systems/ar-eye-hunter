@@ -40,6 +40,7 @@ import {
     waitUntil
 } from './alm/outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './alm/outbound-test-payload.ts';
+import { toTestALIdOfSender } from './to-test-al-id-of-sender.ts';
 
 describe('ALOutboundMessageRuntime', () => {
     beforeEach(() =>
@@ -1442,7 +1443,7 @@ function createRelayedStreamValue(senderId: string, resourceId: string, ts: numb
     const message = createOutboundMessage(resourceId);
     return {
         ...message,
-        id: { ...message.id, senderId, ts },
+        id: { ...toTestALIdOfSender(message.id, senderId), ts },
         audit: { ...message.audit, createdBy: senderId, createdTs: ts }
     };
 }

@@ -46,4 +46,4 @@ A later deletion is allowed only when the outcomes are already in the tree or in
 request, no open pull request still modifies the path, and neither this file nor `docs/README.md`
 names the plan as current work. If one of those checks fails, leave the file.
 
-The keep-set is the five ALM documents named above. `plans/backlog.md` is not a plan to delete.
+The keep-set is the ALM documents named above. `plans/backlog.md` is not a plan to delete.

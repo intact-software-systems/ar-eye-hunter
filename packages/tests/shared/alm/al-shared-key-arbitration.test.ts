@@ -97,7 +97,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitratio
     it('decides on the inbound dedup key: one message id, two senders', async () => {
         const fixture = await createArbitrationFixture(storage);
         const store = createInboundStore(fixture);
-        const a = createInboundMessage('sender-a', 1, 'first-topic');
+        const first = createInboundMessage('sender-a', 1, 'first-topic');
+        const a = { ...first, id: { ...first.id, msgId: 'message-1' } };
         const second = createInboundMessage('sender-b', 2, 'second-topic');
         const b = { ...second, id: { ...second.id, msgId: a.id.msgId } };
 

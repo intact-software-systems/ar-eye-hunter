@@ -71,6 +71,10 @@
         gap: 1px;
     }
     .studio-bar .brand svg:first-child { width: 22px; height: 22px; }
+    .workshop .studio-bar .enter-world[aria-label="Explore world"] .short-label {
+        font-size: 11px;
+        letter-spacing: -.4px;
+    }
     .studio-bar .short-label {
         display: block;
         font-size: 12px;

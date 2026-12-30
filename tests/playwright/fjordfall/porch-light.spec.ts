@@ -29,7 +29,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Change world',
             'Fjordfall · 0 objects',

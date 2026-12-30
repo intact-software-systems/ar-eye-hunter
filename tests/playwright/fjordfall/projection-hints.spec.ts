@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
-import {
-    button,
-    picture,
-    waitForProjectionBitmap
-} from './studio-controls.ts';
+import { waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, picture } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
@@ -20,6 +17,7 @@ test('return from Focus to the painted side and enlarge the Reshape drawing', as
     await picture(page, 'painted-side');
     await expect(hint).toBeHidden();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Stretch').click();
     await picture(page, 'both');
     const plane = page.getByLabel('Silhouette blocks');
@@ -30,7 +28,7 @@ test('return from Focus to the painted side and enlarge the Reshape drawing', as
 });
 for (const tool of ['Texture', 'Finish']) {
     test(tool + ' shows a temporary sample on the actual face', async ({ page }) => {
-        for (const name of ['Shape', 'Edit six views', 'Expand Back', tool]) {
+        for (const name of ['Shape', 'Edit details', 'Edit six views', 'Expand Back', tool]) {
             await button(page, name).click();
         }
         const canvas = page.getByLabel('Back blocks');

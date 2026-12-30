@@ -5,11 +5,8 @@ import {
 } from '@playwright/test';
 
 import { openPreviousDocument } from './open-previous-document.ts';
-import {
-    button,
-    loseGraphicsContext,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 async function goHome(page: Page) {
     const home = button(page, 'Home screen');
@@ -86,7 +83,7 @@ test('Home returns directly from Play and Continue reopens Play', async ({ page 
 
 async function launchTrout(page: Page, movement: string) {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', movement]) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', movement]) {
         await button(page, action).click();
     }
 }
@@ -151,7 +148,7 @@ test('Home leaves room for Enter world beside camera tools on a landscape phone'
 
 test('Home ends a private trial and Continue restores the draft', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Try it']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Test as is']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();

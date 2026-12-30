@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { toTestALIdOfSender } from '../to-test-al-id-of-sender.ts';
 import {
     acceptMeshLayout,
     createLayoutMesh,
@@ -105,7 +106,7 @@ async function readChildCopiesBetweenLayouts(layouts: readonly RoomLayout[]): Pr
         mesh.peers.get('b')!.acceptSnapshotBeforeLayout(toAcceptedLayout(mesh.snapshot, layout, 'b').snapshot);
     }
     const originFrame = createOriginFrame('best-effort', 'between-layouts');
-    const frame = { ...originFrame, id: { ...originFrame.id, senderId: 'b' } };
+    const frame = { ...originFrame, id: toTestALIdOfSender(originFrame.id, 'b') };
     await mesh.peers.get('b')!.enqueue(frame);
     const carried = [...await exchangeOver(mesh, LAYOUT_GAP_MS)];
     acceptMeshLayout(mesh, 'b', layouts.at(-1)!);
@@ -130,7 +131,7 @@ async function readChildCopiesOverClosedLink(senderPeerId: 'a' | 'b', layouts: r
         }
     }
     const originFrame = createOriginFrame('best-effort', 'closed-link');
-    const frame = { ...originFrame, id: { ...originFrame.id, senderId: senderPeerId } };
+    const frame = { ...originFrame, id: toTestALIdOfSender(originFrame.id, senderPeerId) };
     if (senderPeerId === 'a') {
         await enqueueAndDrain(mesh.origin.manager, frame);
     }

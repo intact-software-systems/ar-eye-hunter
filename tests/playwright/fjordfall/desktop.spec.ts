@@ -5,13 +5,8 @@ import {
 } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    place,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, picture, place, worldFile } from './studio-controls.ts';
 
 async function drawBarrier(page: Page, z: number) {
     await button(page, 'Draw').last().click();

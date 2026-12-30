@@ -63,9 +63,9 @@ test('applying a workshop edit changes only the selected copy among identical na
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Scatter').click();
-    await page.getByLabel('Repeat preview').click();
+    await page.getByLabel('Copy preview').click();
     await page.getByRole('button', { name: /Place \d+ copies/ }).click();
     await button(page, 'Done selecting').click();
     await button(page, 'Deselect').click();
