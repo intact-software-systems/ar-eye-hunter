@@ -30,6 +30,24 @@ Three players, one run a case on `main` f79f67a02. `live`: a value of 2.5 kB eac
 - **When the page can see it.** Over `rtc` the unsent bytes of the channels show a full upload within a second. Over `ws` they show it after 12 to 24 s, since the operating system takes them first; the answer to a clock question over the socket took 2.6 to 12 s instead of 1 ms.
 - These runs had no added delay. Three later ones with 25 ms each way gave the same picture (500 kbit/s over `rtc`: 3 and 3 %; 160 kbit/s over `ws`: 6 and 6 %).
 
+## Pilots of P, uncounted, 2026-12-30
+
+Added after the first version of this page. **P has now been run and its figures seen, before any counted run.** Whatever form is counted is therefore made after these figures; the marks below are older than all of them and unchanged. Three players, 25 ms each way, 30 s of bad time, one run each.
+"Younger than 500 ms", for the two receivers of the weak sender (the third row: the weak receiver, then the other):
+
+| Condition                              | Today                  | A fixed pace                     | P, first form | P, second form |
+| -------------------------------------- | ---------------------- | -------------------------------- | ------------- | -------------- |
+| Upload 500 kbit/s, `rtc`               | 3, 3                   | 200 ms: 100, 100 (without delay) | 3, 13         | 4, 6           |
+| Upload 240 kbit/s, `rtc`               | 2, 1 (without delay)   | 800 ms: 47, 28 (without delay)   | 2, 2          | 1, 2           |
+| A receiver with 256 kbit/s down, `rtc` | 2, 100 (without delay) | 400 ms: 14, 100 (without delay)  | not run       | 4, 100         |
+| Upload 160 kbit/s, `ws`                | 6, 6                   | 400 ms: 97, 97 (without delay)   | 44, 45        | 95, 95         |
+
+- **The first form failed over `rtc`:** it took one free link as a sign of room. Two peer connections share a full upload unevenly: one stood at 64 KiB while the other was nearly empty.
+- **The second form** keeps the pace for each link, and over `ws` calls the way full 100 ms after the quickest answer seen, not after a fixed 250 ms. The links are even now and one slow receiver does not touch the others. **It still fails the named measure over `rtc`**, though the mean age at 500 kbit/s fell from 2.4 to 2.9 s to 0.8 to 0.9 s.
+- **Why, measured:** with 500 kbit/s the page holds 4 KB unsent at the median, while a ping over the same channel takes 330 to 1,209 ms, about 570 at the median, instead of 55. The queue stands in the network, where unsent bytes cannot show it. Over `ws` P asks a question and sees that queue; over `rtc` it does not ask.
+- An independent review of this page and of the harness found points that are repaired before any counted run: no fixed pace is run with fallback; "not clearly worse" can be passed by a wide spread; the evaluator is not committed; lifting the cap throws its queue away; `command`s of the last 15 s are read before their 30 s are over; the load is not
+  averaged over the bad time alone; a run file does not name the build of its page.
+
 ## The ways
 
 | Name             | What it is                                                                                                                     | Carriers |
@@ -40,7 +58,7 @@ Three players, one run a case on `main` f79f67a02. `live`: a value of 2.5 kB eac
 | S                | #1514's form as it stands on its branch, at 100 ms: `live` goes over the server for 60 s after a peer link stood still for 1 s | fallback |
 | SP               | S and P together                                                                                                               | fallback |
 
-**P, exactly.** One opportunity of the channel comes each `cadenceMs`, as today. It passes its turn while the path is full, and the value stays on the stage, where a newer one replaces it. It never passes a turn once the ceiling has gone by since the last opportunity that sent. There is no mode, no factor and no memory beyond the last opportunity: when the path is free
+**P, exactly** (the first form; what the second changed stands under the pilots above). One opportunity of the channel comes each `cadenceMs`, as today. It passes its turn while the path is full, and the value stays on the stage, where a newer one replaces it. It never passes a turn once the ceiling has gone by since the last opportunity that sent. There is no mode, no factor and no memory beyond the last opportunity: when the path is free
 the next turn is taken. So the pace comes back at once and not in steps, which departs from the plan's wording; steps are tried only if this flaps.
 
 - **Over `rtc`** the path is full while every open peer link still holds unsent bytes. One link that is free is enough to go on, so one slow receiver does not slow the others.
