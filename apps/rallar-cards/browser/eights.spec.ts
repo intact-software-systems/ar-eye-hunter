@@ -4,6 +4,8 @@ test('a private Crazy Eights invitation plays to a result and returns to Cards',
     test.setTimeout(300000);
     await page.goto('/');
     await page.getByRole('link', { name: 'Crazy Eights' }).click();
+    await expect(page.getByText(/Host with a temporary account/)).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Host Crazy Eights' }).click();
     await page.getByText('Invite players').click();
     const link = await page.getByLabel('Private link').inputValue();

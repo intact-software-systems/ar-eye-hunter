@@ -26,7 +26,7 @@ export default function HeartsEntry({ eightsEnabled }: { readonly eightsEnabled:
                     </header>
                     <section className="intro">
                         <h1>{publicDescription.name}</h1>
-                        {!watching && <span>Private by default · {publicDescription.capacity} players</span>}
+                        {!watching && <span>{publicDescription.capacity} players · Invitation only</span>}
                     </section>
                     <TemporaryGame
                         court={court}

@@ -19,6 +19,8 @@ test.afterEach(async () => {
 test('four guest phones exchange privately and reload the same hand', async ({ browser, page }) => {
     test.setTimeout(recovery ? 600000 : 270000);
     await page.goto('/');
+    await expect(page.getByText(/Host with a temporary account/)).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Host Hearts' }).click();
     await page.getByText('Invite players').click();
     const link = await page.getByLabel('Private link').inputValue();

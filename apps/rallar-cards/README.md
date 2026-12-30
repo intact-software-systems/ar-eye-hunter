@@ -1,5 +1,7 @@
 # Rallar Cards
 
+Hearts and Crazy Eights use temporary accounts for private tables. No registration is required. Reopen the game in the same browser to recover an active seat. Arena publication requires separate consent.
+
 ## Play with four people
 
 From the repository root, run these commands in separate terminals with the
