@@ -4,11 +4,15 @@ import type * as Checkers from '../checkers/checkers.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { checkersGame, hexGame } from '../games.ts';
 import type * as Hex from '../hex/hex.ts';
+import { stigespillGames } from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
+import type * as Stigespill from '../stigespill/stigespill.ts';
 import type { Match, Seat } from '../table-match.ts';
 import { courtGames } from './table-layout.ts';
 
 export interface PublicPositions {
+    readonly stigespill: Stigespill.Position<Seat>;
+    readonly 'stigespill-tactical': Stigespill.Position<Seat>;
     readonly 'black-hole': BlackHole.Position;
     readonly checkers: Checkers.Position;
     readonly hex: Hex.Position;
@@ -20,6 +24,8 @@ export const nightGames = {
     [checkersGame.id]: 'Checkers',
     battleship: 'Battleship',
     'black-hole': 'Black Hole',
+    stigespill: stigespillGames[0].name,
+    'stigespill-tactical': stigespillGames[1].name,
     hex: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
@@ -35,7 +41,7 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
 export function supportsTurnClock(game: string) {
-    return game === 'four-in-a-row' || game === 'black-hole';
+    return game === 'four-in-a-row' || game === 'black-hole' || game === 'stigespill' || game === 'stigespill-tactical';
 }
 
 export function nightTitle(game: NightGame, host: string, timed = false) {

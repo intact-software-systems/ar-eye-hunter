@@ -6,6 +6,7 @@ import {
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
 import { labels } from '../../src/black-hole/black-hole.ts';
+import { roll } from '../../src/stigespill/stigespill.ts';
 import {
     gameFor,
     physicalStatus,
@@ -95,7 +96,11 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
         const action = toAction(game, move);
-        play = computeRoundTurn(play, { seat: play.match.position.side, id, revision, action });
+        play = computeRoundTurn(
+            play,
+            { seat: play.match.position.side, id, revision, action },
+            () => toRecordedDie(move)
+        );
         if (play.match.result || play.match.revision !== revision + 1) {
             throw new TypeError('Invalid active match history');
         }
@@ -105,6 +110,17 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
 
 function toAction(game: Cup['game'], move: string) {
     switch (game) {
+        case 'stigespill':
+        case 'stigespill-tactical': {
+            const [, verb, number] = move.split(' ');
+            if (verb === 'rolled') {
+                return roll;
+            }
+            if (verb === 'pawn' && (number === '1' || number === '2')) {
+                return Number(number) - 1;
+            }
+            throw new TypeError('Invalid Stigespill move');
+        }
         case 'black-hole':
             return labels.indexOf(move.split(' · ')[1]);
         case 'checkers':
@@ -112,6 +128,14 @@ function toAction(game: Cup['game'], move: string) {
         case 'four-in-a-row':
             return Number(move) - 1;
     }
+}
+
+function toRecordedDie(move: string) {
+    const face = move.split(' ')[2];
+    if (!/^[1-6]$/.test(face)) {
+        throw new TypeError('Invalid recorded die');
+    }
+    return Number(face);
 }
 
 function decodeReport(value: unknown, players: readonly [number, number], roster: Roster): PhysicalReport {

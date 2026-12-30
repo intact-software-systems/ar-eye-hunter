@@ -1,4 +1,5 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { hasExactKeys } from '../../../packages/shared/api/exact-object-decoding.ts';
 
 import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
@@ -15,8 +16,11 @@ import {
 } from '../src/game-night/round.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
+import { rollDie } from '../src/roll-die.ts';
+import { createStigespill, stigespillDefinitions } from '../src/stigespill/stigespill.ts';
 import {
     createMatch,
     playTurn,
@@ -50,6 +54,11 @@ interface RoundDecision {
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'stigespill':
+        case 'stigespill-tactical': {
+            const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
+            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, rollDie), id) };
+        }
         case 'black-hole':
             return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
@@ -83,6 +92,12 @@ export function computeRoundAction(
     if (paused || kind !== 'turn' || typeof id !== 'string' || typeof revision !== 'number') {
         return unchanged;
     }
+    if (
+        (play.game === 'stigespill' || play.game === 'stigespill-tactical') &&
+        !hasExactKeys(action, ['kind', 'id', 'revision', 'action'])
+    ) {
+        return unchanged;
+    }
     return { play: computeRoundTurn(play, { id, revision, seat, action: action.action }), interrupted: false };
 }
 
@@ -111,10 +126,18 @@ export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess)
     return seat === 0 || seat === 1 ? seat : null;
 }
 
-export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): RoundMatch {
+export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'stigespill':
+        case 'stigespill-tactical': {
+            const index = game === 'stigespill' ? 0 : 1;
+            const rules = createStigespill(stigespillGames[index], [0, 1] as const, roll);
+            return stigespillDefinitions[index].isAction(action)
+                ? { game, match: playTurn(rules, match, { ...turn, action }) }
+                : play;
+        }
         case 'black-hole':
             return blackHole.isAction(action)
                 ? { game, match: playTurn(blackHole.rules(2), match, { ...turn, action }) }

@@ -154,7 +154,8 @@ export class TableRound {
         });
         this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
         this.interrupted = next.interrupted;
-        if (this.interrupted || this.play.match !== previous) {
+        const turnPassed = next.play.match.position.side !== previous.position.side;
+        if (this.interrupted || this.play.match.result || turnPassed) {
             this.updateTurn(this.play);
         }
     }

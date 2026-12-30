@@ -105,7 +105,7 @@ test('both phones and the paired TV agree on a timed Black Hole finish', async (
     await Promise.all([guest.close(), tv.close()]);
 });
 
-async function hostTimedGame(host: Page, game: 'four-in-a-row' | 'black-hole') {
+async function hostTimedGame(host: Page, game: 'four-in-a-row' | 'black-hole' | 'stigespill-tactical') {
     await host.goto('/');
     await host.getByRole('button', { name: 'Host Game Night' }).click();
     await host.getByLabel('Display name').fill('Alex');
@@ -120,3 +120,36 @@ async function hostTimedGame(host: Page, game: 'four-in-a-row' | 'black-hole') {
 function turnClock(page: Page) {
     return page.getByRole('timer', { name: 'Turn clock' });
 }
+
+test('Stigespill Tactical shows the same timed choice on both phones and TV', async ({ page: host, browser }) => {
+    test.setTimeout(180000);
+    await hostTimedGame(host, 'stigespill-tactical');
+    const guest = await browser.newPage({ viewport: { width: 320, height: 680 } });
+    await openInvitation(guest, await copyInvitation(host));
+    await expect(guest.getByText(/Join the Stigespill Tactical evening started by Alex.*30 seconds/)).toBeVisible();
+    await join(guest, 'Bea');
+    const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await pairDisplay(tv, host);
+    await takeSeat(host);
+    await expect(host.getByText('Waiting for opponent')).toBeVisible();
+    await takeSeat(guest);
+    await expect(host.getByText('Your turn')).toBeVisible();
+    await host.getByRole('button', { name: 'Roll die' }).click();
+    const board = host.getByRole('group', { name: 'Stigespill Tactical board' });
+    const choice = board.getByRole('button', { name: /Pawn 2 →/ });
+    await expect(choice).toBeEnabled();
+    const guestBoard = guest.getByRole('group', { name: 'Stigespill Tactical board' });
+    await expect(guestBoard.getByRole('button', { name: await choice.innerText() })).toBeDisabled();
+    const television = tv.getByRole('group', { name: 'Stigespill Tactical board' });
+    await expect(television.getByText(await board.getByText(/Red rolled [1-6]/).innerText())).toBeVisible();
+    await expect(television).toBeInViewport({ ratio: 1 });
+    await choice.click();
+    await expect(guest.getByText('Your turn')).toBeVisible();
+    await expect(turnClock(guest)).toBeVisible();
+    await expect(tv.getByText('Blue to move')).toBeVisible();
+    await expect(television).toBeInViewport({ ratio: 1 });
+    await guest.getByRole('button', { name: 'Roll die' }).click();
+    await guest.getByRole('button', { name: /Pawn 1 →/ }).click();
+    await expect(host.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveCount(4);
+    await Promise.all([guest.close(), tv.close()]);
+});

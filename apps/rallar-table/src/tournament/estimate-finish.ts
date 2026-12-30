@@ -1,7 +1,13 @@
 import { gameFor, type CupState } from './cup.ts';
 import type { TournamentView } from './roster.ts';
 
-const minutesFor = { checkers: 15, 'four-in-a-row': 5, 'black-hole': 10 } satisfies Record<CupState['game'], number>;
+const minutesFor = {
+    checkers: 15,
+    'four-in-a-row': 5,
+    'black-hole': 10,
+    stigespill: 10,
+    'stigespill-tactical': 20
+} satisfies Record<CupState['game'], number>;
 
 export function estimateFinish({ preview, entrants, stations }: TournamentView) {
     if (!preview) {

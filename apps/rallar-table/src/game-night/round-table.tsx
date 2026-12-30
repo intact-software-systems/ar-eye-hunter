@@ -15,6 +15,8 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
+import { StigespillBoard } from '../stigespill/stigespill-board.tsx';
+import * as Stigespill from '../stigespill/stigespill.ts';
 import {
     nightGames,
     timeExpired,
@@ -28,6 +30,8 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    stigespill: Stigespill.colours,
+    'stigespill-tactical': Stigespill.colours,
     'black-hole': BlackHole.colours,
     checkers: Checkers.colours,
     battleship: battleship.colours(2),
@@ -189,6 +193,14 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'stigespill':
+        case 'stigespill-tactical':
+            return (
+                <div style={{ width: '100%', display: 'grid', justifyItems: 'center' }}>
+                    {view.match.position.result && <p>{view.match.position.result.reason}</p>}
+                    <StigespillBoard {...controls} position={view.match.position} />
+                </div>
+            );
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':

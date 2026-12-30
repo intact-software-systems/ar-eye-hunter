@@ -23,7 +23,7 @@ export type CupCommand =
 
 export interface CupState {
     readonly mixedGames: boolean;
-    readonly game: 'four-in-a-row' | 'checkers' | 'black-hole';
+    readonly game: 'four-in-a-row' | 'checkers' | 'black-hole' | 'stigespill' | 'stigespill-tactical';
     readonly tableCount: number;
     readonly draw: Draw;
 }
@@ -64,7 +64,8 @@ export function alternateGame(game: CupState['game']) {
 }
 
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return game === 'four-in-a-row' || game === 'checkers' || game === 'black-hole';
+    return game === 'four-in-a-row' || game === 'checkers' || game === 'black-hole' || game === 'stigespill' ||
+        game === 'stigespill-tactical';
 }
 
 export function physicalStatus({ reports: [first, second] }: PhysicalReport) {
