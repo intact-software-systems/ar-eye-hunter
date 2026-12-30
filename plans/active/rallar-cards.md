@@ -28,11 +28,11 @@ present in the target branch before starting each integration.
 | Game Night | Activity selection, offer presentation, launch, return, paired displays and evening points              | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                             |
 | Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Arena phase 1 uses approved descriptions. Cards phase 5 supplies live listings and Watch. Arena TV requires separate exhibition approval. |
 
-After standalone release, [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522)
-can list Cards once. Hearts is an activity within Cards. Supply the app
-landing page and game entry from the same owner even when they share a URL.
-Adding a second game changes the game catalogue without adding a Hub app.
-Keep match snapshots, hand histories and launch grants out of Hub and Arena builds.
+After standalone release and approval, Arena can list Cards once under
+**Apps**. Hearts and future games each appear under **Games**. Supply
+the landing page and game entry from the same owner even if they share
+a URL. Keep hand histories, match snapshots and launch grants out of
+both views and the public catalogue JSON.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository code standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior through the current owner and its tests. Use package APIs directly.
