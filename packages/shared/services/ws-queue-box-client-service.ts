@@ -59,6 +59,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { controlTargetMsgId } from '../alm/outbound/compute-al-outbound-control-admission.ts';
 import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/write-al-outbound-congestion-deferral.ts';
 import {
     createDefaultALOutboundDequeueResilience,
@@ -345,7 +346,7 @@ export class WsQueueBoxClientService {
                     await this.handoffControlMessages(msgs);
                 },
                 onControlMessage: async (msg) => {
-                    this.recordServerRefusal(msg);
+                    this.recordServerAnswer(msg);
                     const admitted = await acceptWsQueueBoxClientControlMessage(this.outboundRuntime, msg);
                     return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
                         ? admitted
@@ -784,10 +785,10 @@ export class WsQueueBoxClientService {
         }
     }
 
-    private recordServerRefusal(message: ALMessage): void {
+    private recordServerAnswer(message: ALMessage): void {
         const control = decodeALControlMessage(message).right;
-        if (control?.type === 'nack') {
-            this.unansweredSends.recordRefused(control.payload.msgId);
+        if (control !== undefined) {
+            this.unansweredSends.recordAnswered(controlTargetMsgId(control));
         }
     }
 

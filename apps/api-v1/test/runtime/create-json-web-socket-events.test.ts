@@ -10,6 +10,7 @@ import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket
 
 import { createJsonWebSocketEvents } from '../../src/runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../../src/runtime/room-guest-socket.ts';
+import type { BunServerSocket } from '../../src/runtime/to-compressing-server-socket.ts';
 import { TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 
 test.each([
@@ -141,6 +142,41 @@ test('the tenth message over 128 KiB closes a guest too, whose socket refuses ev
     const messages = Array.from({ length: 11 }, () => ({ data: OVERSIZED_MESSAGE, atEpochMs: 0 }));
 
     assert.deepEqual(await observeConnection(messages, guestSocket), CLOSED_ONCE);
+});
+
+test('a clock reply that has to wait counts in what its connection holds, a guest\'s too', async () => {
+    configureGroupStateSnapshotRepository({ ttlMs: 10_000 });
+    let unsentBytes = 0;
+    const socket: BunServerSocket = {
+        readyState: 1,
+        getBufferedAmount: () => unsentBytes,
+        send: (text) => {
+            unsentBytes += text.length;
+            return -1;
+        },
+        close: () => undefined
+    };
+    const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
+    const socketServer = new JsonWebSocketServer();
+    const guestSocket = new RoomGuestSocket({
+        guest: { roomRef: { ...TEST_GROUP_SCOPE, groupId: 'market' }, clientId: 'guest', sessionId: 'session-1' },
+        readSnapshot: () => Promise.resolve(undefined),
+        now: () => 0,
+        serverPeerId: 'node-a'
+    });
+    const events = createJsonWebSocketEvents(
+        socketServer,
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
+        { serverPeerId: 'node-a', nowEpochMs: () => 2_000, build: null, guestSocket }
+    );
+    events.onOpen?.(new Event('open'), ws);
+
+    await events.onMessage?.(new MessageEvent('message', { data: socketClockRequest(crypto.randomUUID()) }), ws);
+
+    const connection = socketServer.connections.get('session-1');
+    assert.ok(unsentBytes > 0);
+    assert.equal(connection?.socket.getQueuedBytes?.(), unsentBytes);
+    guestSocket.close();
 });
 
 test.each([

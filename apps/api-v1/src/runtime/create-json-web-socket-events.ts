@@ -40,26 +40,25 @@ export function createJsonWebSocketEvents(
     const guest = clock.guestSocket;
     const oversizedMessages = new OversizedSocketMessages();
     let connection: ConnectionContext | undefined;
-    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext => {
-        const socket = toCompressingServerSocket(toServerSocket(ws));
-        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
-    };
+    /** Under a guest's restrictions, which know no clock reply. */
+    let socket: ConnectionContext.Socket | undefined;
     return {
         onOpen: (_event, ws) => {
-            connection = toConnection(ws);
+            socket = toCompressingServerSocket(toServerSocket(ws));
+            connection = new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
             if (socketServer.registerConnection(connection, identity.generationVersion)) {
                 socketServer.dispatchConnectionOpen(connection);
             }
         },
-        onMessage: async (event, ws) => {
-            if (!connection || socketServer.connections.get(connection.id) !== connection) {
+        onMessage: async (event) => {
+            if (!connection || !socket || socketServer.connections.get(connection.id) !== connection) {
                 return;
             }
             const reply = typeof event.data === 'string'
                 ? replyToSocketClockRequest(event.data, clock, clock.nowEpochMs)
                 : undefined;
             if (reply !== undefined) {
-                if (toServerSocket(ws).send(reply) !== DROPPED_FRAME) {
+                if (socket.send(reply) !== DROPPED_FRAME) {
                     socketServer.reportFrameSent({
                         topicId: SOCKET_CLOCK_REPLY_PREFIX.trimEnd(),
                         byteLength: computeUtf8ByteLength(reply)

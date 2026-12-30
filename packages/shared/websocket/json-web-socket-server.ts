@@ -52,6 +52,11 @@ export namespace ConnectionContext {
         acceptsInbound?(message: ALMessage): Promise<boolean>;
         /** The bytes the runtime took and has not handed to the network; absent where the runtime does not say. */
         getUnsentBytes?(): number;
+        /**
+         * The bytes that ever had to wait in the socket, of every frame written to it. Less the unsent ones, it says how
+         * far the socket has drained; absent where the runtime does not say.
+         */
+        getQueuedBytes?(): number;
         send(text: string): number;
         close(code?: number, reason?: string): void;
     }

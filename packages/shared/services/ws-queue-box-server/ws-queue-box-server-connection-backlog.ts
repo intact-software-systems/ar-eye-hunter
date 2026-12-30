@@ -8,55 +8,83 @@ import type { FullConnectionTrialServerSwitches } from '../full-connection-trial
 /** From here on a connection takes no more live values: what waits before them would outlast their second of life. */
 const LIVE_VALUE_LIMIT_BYTES = 8 * 1024;
 
+export namespace WsQueueBoxServerConnectionBacklog {
+    /** What the backlog needs to know of a message, worked out once for all its recipients. */
+    export interface Message {
+        readonly isLiveValue: boolean;
+        /** Names a message that is ever sent again for its receipt; undefined for any other. */
+        readonly copyKey: string | undefined;
+    }
+
+    /** `held-back`: a live value the connection is too full for. `waiting`: its first copy has not left yet. */
+    export type Decision = 'write' | 'held-back' | 'waiting';
+}
+
 /**
  * What still waits in each connection, and what it therefore does not take. A WebSocket keeps its order and loses
- * nothing while it is open, so a second copy behind a waiting first one brings nobody anything sooner. Remembered are
- * the receipted messages written while a connection held bytes unsent, until it holds none: only those are ever sent
- * again. The memory is bounded by what the runtime lets one connection hold, and goes with the connection.
+ * nothing while it is open, so a second copy behind a waiting first one brings nobody anything sooner. A receipted
+ * message is remembered with the position its copy ends at in the socket's queue, and forgotten once the socket has
+ * drained that far, so the memory holds only what waits. It goes with the connection.
  */
 export class WsQueueBoxServerConnectionBacklog {
     readonly #switches: FullConnectionTrialServerSwitches;
-    readonly #waiting = new WeakMap<ConnectionContext, Set<string>>();
+    /** Each waiting copy and where it ends in the queue, in the order they were written. */
+    readonly #waiting = new WeakMap<ConnectionContext, Map<string, number>>();
 
     constructor(switches: FullConnectionTrialServerSwitches) {
         this.#switches = switches;
     }
 
-    /** Whether `message` is a live value that asked for no receipt and the connection holds too much before it. */
-    refusesLiveValue(connection: ConnectionContext, message: ALMessage): boolean {
-        return this.#switches.limitsLiveValues && getUnsentBytes(connection) >= LIVE_VALUE_LIMIT_BYTES &&
-            isALVolatileBestEffortPublication(message) && resolveALDeliveryReceiptAlgo(message) === 'none';
+    /** Undefined for a message the backlog has no say in. */
+    toBacklogMessage(message: ALMessage): WsQueueBoxServerConnectionBacklog.Message | undefined {
+        if (!this.#switches.limitsLiveValues && !this.#switches.holdsSecondCopies) {
+            return undefined;
+        }
+        const receiptAlgo = resolveALDeliveryReceiptAlgo(message);
+        const isLiveValue = this.#switches.limitsLiveValues && receiptAlgo === 'none' &&
+            isALVolatileBestEffortPublication(message);
+        const copyKey = this.#switches.holdsSecondCopies && isALLogicalReceiptMode(receiptAlgo)
+            ? toCopyKey(message)
+            : undefined;
+        return isLiveValue || copyKey !== undefined ? { isLiveValue, copyKey } : undefined;
     }
 
-    /** Whether a copy of `message` was written since the connection was last seen, at a message's write, to hold nothing. */
-    holdsCopy(connection: ConnectionContext, message: ALMessage): boolean {
-        const waiting = this.#waiting.get(connection);
-        if (waiting === undefined) {
-            return false;
+    decide(
+        connection: ConnectionContext,
+        { isLiveValue, copyKey }: WsQueueBoxServerConnectionBacklog.Message
+    ): WsQueueBoxServerConnectionBacklog.Decision {
+        if (isLiveValue && (connection.socket.getUnsentBytes?.() ?? 0) >= LIVE_VALUE_LIMIT_BYTES) {
+            return 'held-back';
         }
-        if (getUnsentBytes(connection) === 0) {
-            this.#waiting.delete(connection);
-            return false;
-        }
-        return waiting.has(toCopyKey(message));
+        return copyKey !== undefined && this.dropLeftCopies(connection)?.has(copyKey) === true ? 'waiting' : 'write';
     }
 
-    /** Asked after the write: a connection that holds nothing then has passed the copy on already. */
-    recordWritten(connection: ConnectionContext, message: ALMessage): void {
-        if (
-            !this.#switches.holdsSecondCopies || getUnsentBytes(connection) === 0 ||
-            !isALLogicalReceiptMode(resolveALDeliveryReceiptAlgo(message))
-        ) {
+    /** Asked after the write: a copy the socket passed on at once waits nowhere. */
+    recordWritten(connection: ConnectionContext, { copyKey }: WsQueueBoxServerConnectionBacklog.Message): void {
+        const queuedBytes = connection.socket.getQueuedBytes?.() ?? 0;
+        if (copyKey === undefined || queuedBytes <= getDrainedBytes(connection)) {
             return;
         }
-        const waiting = this.#waiting.get(connection) ?? new Set<string>();
-        waiting.add(toCopyKey(message));
+        const waiting = this.#waiting.get(connection) ?? new Map<string, number>();
+        waiting.set(copyKey, queuedBytes);
         this.#waiting.set(connection, waiting);
+    }
+
+    private dropLeftCopies(connection: ConnectionContext): ReadonlyMap<string, number> | undefined {
+        const waiting = this.#waiting.get(connection);
+        const drainedBytes = getDrainedBytes(connection);
+        for (const [copyKey, endsAtBytes] of waiting ?? []) {
+            if (endsAtBytes > drainedBytes) {
+                break;
+            }
+            waiting?.delete(copyKey);
+        }
+        return waiting;
     }
 }
 
-function getUnsentBytes(connection: ConnectionContext): number {
-    return connection.socket.getUnsentBytes?.() ?? 0;
+function getDrainedBytes({ socket }: ConnectionContext): number {
+    return (socket.getQueuedBytes?.() ?? 0) - (socket.getUnsentBytes?.() ?? 0);
 }
 
 /** The sender's length first keeps two pairs of ids from making one key. */
