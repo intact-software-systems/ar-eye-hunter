@@ -1,4 +1,8 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { reconnect } from './players.ts';
 import { startParty } from './start-party.ts';
@@ -12,6 +16,8 @@ test('Signal Runs previews and undoes on a narrow keyboard or touch board and ru
     await expect(page.getByText(/Junction/)).toBeVisible();
     await page.getByRole('button', { name: '4 players' }).tap();
     await page.getByRole('button', { name: 'Expert' }).tap();
+    // None of the Expert seats can empty its rack on the first turn with this deal.
+    await controlLocalDeal(page, Math.floor(0.48 * 2 ** 32));
     await page.getByRole('button', { name: /Start game/ }).tap();
     const rack = page.getByRole('group', { name: 'Your rack' });
     await expect(rack.getByRole('button')).toHaveCount(5);
@@ -85,16 +91,7 @@ test('Signal Runs commits a whole route from a magnified rack', async ({ page })
     await page.getByRole('button', { name: 'Signal Runs' }).click();
     await page.getByRole('button', { name: 'Same Screen' }).click();
     // Keep this local deal in inventory order so the opening rack contains a run.
-    await page.evaluate(() => {
-        const source = crypto.getRandomValues.bind(crypto);
-        crypto.getRandomValues = (array) => {
-            if (array instanceof Uint32Array && array.length === 1) {
-                array[0] = 0xffffffff;
-                return array;
-            }
-            return source(array);
-        };
-    });
+    await controlLocalDeal(page, 0xffffffff);
     await page.getByRole('button', { name: /Start game/ }).click();
     await page.getByRole('button', { name: /Ready · Player 1/ }).click();
     const tile = page.getByRole('button', { name: 'A1', exact: true });
@@ -113,3 +110,16 @@ test('Signal Runs commits a whole route from a magnified rack', async ({ page })
     await expect(page.getByText(/Red · 13 pts/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+async function controlLocalDeal(page: Page, draw: number) {
+    await page.evaluate((value) => {
+        const source = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = (array) => {
+            if (array instanceof Uint32Array && array.length === 1) {
+                array[0] = value;
+                return array;
+            }
+            return source(array);
+        };
+    }, draw);
+}

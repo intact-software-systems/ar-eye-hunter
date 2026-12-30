@@ -11,7 +11,7 @@ import { pairDisplay } from './pair-display.ts';
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-test('Signal Runs sends only public draws to the second phone and timed TV', async ({ page: host, browser }) => {
+test('Signal Runs shows public draws and the timeout result on the paired TV', async ({ page: host, browser }) => {
     test.setTimeout(180000);
     await host.goto('/');
     await host.getByRole('button', { name: 'Host Game Night' }).click();
@@ -39,5 +39,7 @@ test('Signal Runs sends only public draws to the second phone and timed TV', asy
         'Red drew a tile',
         'Blue drew a tile'
     ]);
+    await expect(tv.getByText('Blue won')).toBeVisible({ timeout: 45000 });
+    await expect(tv.getByText('Time expired')).toBeInViewport({ timeout: 5000 });
     await Promise.all([guest.close(), tv.close()]);
 });
