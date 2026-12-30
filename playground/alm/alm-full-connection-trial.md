@@ -58,6 +58,65 @@ One run each unless two figures are given, on the condition above. **None of the
   and within 20.0 s under R, because a refused send also waits 10 s for its next try. In the same two runs more `command`s came in time under R, 70 % and not 47 %: which sends that server refused was chance, and the condition was rebuilt (below). In the rebuilt one 86 % of the `command`s came within 5 s today and 52 % under R + S.
 - **5 % lost packets cost R nothing**, neither over `rtc` nor over `ws` (all `command`s in time, 95 % within 0.2 s): a data channel and a WebSocket repair a lost packet themselves.
 
+## Results so far, 2026-12-30
+
+**No way passes. S, N and N + S each miss the mark in "narrow, game text", and S also does harm in "narrow".** 70 counted runs from commit f05db39e, none void, none left out, the processors at most 46 % busy. The recount by someone else's code is still to come.
+
+`command`s in time, both ways, points against today; ± is the 95 % half width over five values. A pass needs a clear gain of 10 or more in both places.
+
+| Way   | Narrow: runs | Gain       | Narrow, game text: runs | Gain      | Verdict                   |
+| ----- | ------------ | ---------- | ----------------------- | --------- | ------------------------- |
+| A     | 33.8 to 42.9 | -          | 24.4 to 33.8            | -         | -                         |
+| S     | 46.7 to 57.3 | 13.6 ± 2.8 | 27.7 to 36.0            | 2.0 ± 2.6 | Fails in game text; harm  |
+| N     | 41.2 to 45.0 | 5.5 ± 3.2  | 30.0 to 35.6            | 1.6 ± 2.9 | Fails in both             |
+| N + S | 63.8 to 75.6 | 30.6 ± 7.1 | 32.3 to 37.7            | 5.2 ± 4.0 | Fails in game text        |
+| R + S | 61.9 to 70.0 | 30.1 ± 6.0 | not run                 | -         | For reference, no verdict |
+
+- Second blocks were run where the rules ask for them: A, S and N in game text, whose first five blocks were close, and A and S in "narrow", for S's harm.
+- **Harm of S:** the longest time in which a sender had no `live` value kept by the weak player and was not told so grew by 31.8 ± 11.9 s in "narrow" (mark 30); after the first five blocks it was 35.5 ± 23.4.
+- **N + S is not shown to be harmless there:** 29.4 ± 12.7 s, just under the mark.
+- The players on a good path were served as before under every way, in both places.
+
+### A price of N that no mark measures: silence in place of a wrong "failed"
+
+What the weak player's page was told in the end about its own `command`s that everybody had, in "narrow", as a share of all `command`s of the three players due in the first 120 s:
+
+| Way   | Acknowledged | "Failed" | No end told |
+| ----- | ------------ | -------- | ----------- |
+| A     | 1.4 %        | 17.1 %   | 1.6 %       |
+| S     | 1.6 %        | 15.9 %   | 2.0 %       |
+| N     | 5.4 %        | 0 %      | 17.4 %      |
+| N + S | 16.2 %       | 0.7 %    | 6.7 %       |
+| R + S | 15.3 %       | 0 %      | 7.0 %       |
+
+So N alone takes a wrong answer away and gives none. "No end told" means that the handle still read `transport-accepted` 35 to 155 s after the `command` was due, though its life is 30 s. The rules say that N gives such a send up "at its deadline"; it did not.
+
+**The cause is a fault of `main`, and it is not N's.** Under A 126 of the 999 `command`s that the weak player's page sent in the bad time of the ten runs had no end ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
+The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered. N's 17.4 % would then probably read `expired` too, although everybody had them; that is not measured.
+
+### Why game text gains so little
+
+The fault of the compression explains probably most of it. Two further runs each of A and N + S kept every frame of the weak player's path, outside the marks:
+
+- Under N + S in game text 56 and 48 % of the bytes on the weak player's download were uncompressed frames of more than 1,000 bytes, today 56 and 51 %.
+- First copies of `command`s and `notification`s and the receipts alone are about 8,000 characters a second there, and the path takes 5,000 bytes a second. Uncompressed they do not fit, whatever is held back. Compressed they would take about 1,200 bytes by an estimate from the frames that could be matched.
+- In "narrow" the same traffic is about 10,400 characters a second on a path of 20,000 bytes. It fits even uncompressed, so there N + S has room to help.
+
+It is not proven: that needs runs with the compression repaired. Those would be a new trial with its own rules, not a rerun of this one.
+
+### When the compression is lost
+
+24 runs of today's build, outside the marks: only the weak page's upload is capped, its download is free, text like a game's, two runs a cell.
+
+| Upload        | 10 `live` a second: frames sent plain | Download     | 5 `live` a second: frames sent plain | Download |
+| ------------- | ------------------------------------- | ------------ | ------------------------------------ | -------- |
+| 40 kbit/s     | 92, 93 %                              | 1,007, 1,015 | 44, 75 %                             | 276, 480 |
+| 60 kbit/s     | 69, 77 %                              | 719, 811     | 0.4 %                                | 73, 71   |
+| 100 and above | 0.2 %                                 | 112 to 118   | 0.4 %                                | 69 to 73 |
+
+- **It is lost when a page offers more than its upload takes**, here about 67 and 44 kbit/s. The download, in kbit/s, then grows 4 to 9 times.
+- While a frame of the page was arriving, 97 to 100 % of the server's frames went out plain; at other times 0 to 7 %.
+
 ## The rules
 
 First written and committed on 2026-12-30 before any product code (a822c4a55). An independent reviewer then found 23 points in them, and the plan's coordinating session named three conditions.
