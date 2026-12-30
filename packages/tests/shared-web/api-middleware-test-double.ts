@@ -16,6 +16,7 @@ import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import { AL_ORDERED_TRACK_RATE_LIMITS, ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { RtcLiveLinkPace } from '@shared/multicast/live-pace/rtc-live-link-pace.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -86,6 +87,7 @@ export function createDefaultApiMiddlewareTestDouble(
             }),
             webRtcOverlayMulticastManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>({
                 dispose: vi.fn<NonNullable<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>['dispose']>(() => Promise.resolve()),
+                liveLinkPace: new RtcLiveLinkPace(),
                 ...middlewareOverrides.webRtcOverlayMulticastManager
             }),
             heartbeat: createHeartbeatDouble(

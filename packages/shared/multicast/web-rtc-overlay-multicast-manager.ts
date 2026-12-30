@@ -103,6 +103,7 @@ import {
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
+import { RtcLiveLinkPace } from './live-pace/rtc-live-link-pace.ts';
 import {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -272,6 +273,8 @@ export class WebRtcOverlayMulticastManager {
     readonly #publications: RtcSignedPublicationCarrier;
     private readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     private readonly clock: ALOutboundMessageRuntime.Clock;
+    /** The pace of each peer link for the live values that the publication stage lets go (D1484). */
+    readonly liveLinkPace = new RtcLiveLinkPace();
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcLateChildCopies;
     readonly #ownLateChildren: RtcOwnLateChildren;
@@ -342,6 +345,8 @@ export class WebRtcOverlayMulticastManager {
             connectionService: dependencies.connectionService,
             qosProvider: dependencies.qosProvider,
             faultPort: dependencies.faultPort,
+            liveLinkPace: this.liveLinkPace,
+            nowMs: () => this.clock.nowMs(),
             lateChildCopies: this.lateChildCopies,
             readMulticaster: (overlayId) => this.getOrCreateMulticaster(overlayId),
             readCarrierAvailability: (msg) => this.readCarrierAvailability(msg, 'hold'),

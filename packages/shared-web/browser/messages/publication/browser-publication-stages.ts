@@ -180,7 +180,7 @@ export class BrowserPublicationStages {
     private async submit(
         selected: readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]
     ): Promise<readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]> {
-        const outcomes = await Promise.allSettled(selected.map(({ context }) => context.writeLeg()));
+        const outcomes = await Promise.allSettled(selected.map(({ context }) => writePacedLeg(context)));
         const failures = selected.flatMap(({ context }, index) => {
             const outcome = outcomes[index];
             return outcome?.status === 'rejected' ? [{ context, error: toError(outcome.reason) }] : [];
@@ -214,5 +214,24 @@ export class BrowserPublicationStages {
             verdict,
             trackedReceiptAlgo: 'none'
         });
+    }
+}
+
+/** While its leg is written, a value of a channel that accepts a slower pace is paced for each peer link. */
+async function writePacedLeg(
+    { delivery, writeLeg }: BrowserPublicationStages.StagedDelivery
+): Promise<BrowserPublicationStages.LegVerdict | undefined> {
+    const { policy: { slowestCadenceMs }, laneKey } = delivery.publication;
+    const linkPace = delivery.context.middleware.webRtcOverlayMulticastManager.liveLinkPace;
+    const { msgId } = delivery.message.id;
+    if (slowestCadenceMs === undefined) {
+        return await writeLeg();
+    }
+    linkPace.start(msgId, { laneKey, slowestCadenceMs });
+    try {
+        return await writeLeg();
+    }
+    finally {
+        linkPace.end(msgId);
     }
 }

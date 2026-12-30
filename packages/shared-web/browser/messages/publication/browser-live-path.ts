@@ -1,8 +1,8 @@
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
 
-/** How long the server may take to answer before what went before the question counts as still under way. */
-const FULL_SOCKET_WAIT_MS = 250;
+/** How much longer than the quickest answer one may take before what went before the question counts as waiting. */
+const FULL_SOCKET_WAIT_MS = 100;
 
 interface OpenQuestion {
     readonly socket: WebSocket;
@@ -20,14 +20,16 @@ export namespace BrowserLivePath {
 }
 
 /**
- * Whether the way a live value would leave the page is still busy with what went before it. Peer links share one
- * upload, so a free one means that the upload has room and a full one has a slow receiver. The operating system takes
- * a socket's bytes long before they leave, so over the server only an answer tells: it comes after everything sent
- * before the question.
+ * Whether the way a live value would leave the page is still busy with what went before it: over peer links, when each
+ * holds unsent bytes. The operating system takes a socket's bytes long before they leave, so over the server only an
+ * answer tells: it comes after everything sent before the question.
  */
 export class BrowserLivePath {
     readonly #input: BrowserLivePath.Input;
+    #askedSocket: WebSocket | undefined;
     #question: OpenQuestion | undefined;
+    /** The quickest answer of the asked socket: the time of its way when nothing waits on it. */
+    #quickestAnswerMs = Number.POSITIVE_INFINITY;
 
     constructor(input: BrowserLivePath.Input) {
         this.#input = input;
@@ -51,11 +53,15 @@ export class BrowserLivePath {
             this.#ask(socket);
             return false;
         }
-        return this.#input.nowMs() - this.#question.askedAtMs >= FULL_SOCKET_WAIT_MS;
+        return this.#input.nowMs() - this.#question.askedAtMs >= this.#quickestAnswerMs + FULL_SOCKET_WAIT_MS;
     }
 
     #ask(socket: WebSocket): void {
-        this.#question?.answered.abort();
+        if (this.#askedSocket !== socket) {
+            this.#question?.answered.abort();
+            this.#askedSocket = socket;
+            this.#quickestAnswerMs = Number.POSITIVE_INFINITY;
+        }
         const nonce = crypto.randomUUID();
         const answered = new AbortController();
         const question = { socket, askedAtMs: this.#input.nowMs(), answered };
@@ -64,6 +70,7 @@ export class BrowserLivePath {
             if (typeof data === 'string' && data.startsWith(`${SOCKET_CLOCK_REPLY_PREFIX}${nonce} `)) {
                 answered.abort();
                 this.#question = undefined;
+                this.#quickestAnswerMs = Math.min(this.#quickestAnswerMs, this.#input.nowMs() - question.askedAtMs);
             }
         }, { signal: answered.signal });
         socket.send(socketClockRequest(nonce));

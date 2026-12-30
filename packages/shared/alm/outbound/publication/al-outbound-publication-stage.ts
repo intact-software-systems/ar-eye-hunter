@@ -426,6 +426,9 @@ export class ALOutboundPublicationStage<TContext> {
             policy: lane.policy,
             lastOpportunityAtMs: lane.lastOpportunityAtMs,
             pathIsFull: this.isPathFull(lane),
+            firstExpiryAtMs: Math.min(
+                ...lane.turns.getHoldingStreams().flatMap(({ values }) => values.map(({ expiresAtMs }) => expiresAtMs))
+            ),
             nowMs: atMs
         });
         if (passedTurnAtMs !== undefined) {

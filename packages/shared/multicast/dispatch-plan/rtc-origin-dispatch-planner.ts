@@ -24,6 +24,7 @@ import {
     toRtcPlannedHopAcceptance
 } from '../compute-rtc-origin-hop-acceptance.ts';
 import type { RtcOutboundCarrierAvailability } from '../compute-rtc-outbound-carrier-availability.ts';
+import type { RtcLiveLinkPace } from '../live-pace/rtc-live-link-pace.ts';
 import type {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -58,6 +59,8 @@ export namespace RtcOriginDispatchPlanner {
         readonly connectionService: Connection;
         readonly qosProvider: ALQosInputProvider;
         readonly faultPort: TransportFaultPort;
+        readonly liveLinkPace: Pick<RtcLiveLinkPace, 'takeHeldPeerIds'>;
+        readonly nowMs: () => number;
         readonly lateChildCopies: Pick<RtcLateChildCopies, 'readLateChildren'>;
         readonly readMulticaster: (overlayId: OverlayId) => WebRtcOverlayMulticaster;
         /** Whether the carrier takes the own message now, with the layout it goes out over. */
@@ -125,7 +128,9 @@ export class RtcOriginDispatchPlanner {
             throw new NotReadyException(50, hold.reason);
         }
         const stated = RTC_STORED_SEND_STAGES.has(stage) ? undefined : acceptance;
-        const outbound = hold.kind === 'held' ? hold.plan : this.planOutbound(msg, planned, awaitedPeerIds);
+        const outbound = hold.kind === 'held'
+            ? hold.plan
+            : this.planOutbound(msg, this.toPacedPlan(msg, planned), awaitedPeerIds);
         return {
             ...toRtcLateHopsExpectedPlan(outbound, leftOutPeerIds),
             hopAcceptance: toRtcPlannedHopAcceptance(stated, planned.handlingPlan.forwarding.nextHopPeerIds)
@@ -241,6 +246,25 @@ export class RtcOriginDispatchPlanner {
                 return health?.readyState === 'open' ? [health] : [];
             })
         );
+    }
+
+    /** Leaves out the copies for links that a live value's pace holds. */
+    private toPacedPlan(msg: ALMessage, plan: OverlayMulticastDispatchPlan): OverlayMulticastDispatchPlan {
+        const { connectionService, liveLinkPace, nowMs } = this.#dependencies;
+        const links = plan.transportMessages.flatMap((copy) => {
+            const peerId = copy.forwarding?.nextHopPeerIds?.[0];
+            const health = peerId === undefined
+                ? undefined
+                : connectionService.readPeer(peerId)?.channel?.readHealth();
+            return peerId === undefined || health === undefined ? [] : [{ peerId, unsentBytes: health.bufferedAmount }];
+        });
+        const held = liveLinkPace.takeHeldPeerIds(msg.id.msgId, links, nowMs());
+        return held.size === 0 ? plan : {
+            ...plan,
+            transportMessages: plan.transportMessages.filter((copy) =>
+                !held.has(copy.forwarding?.nextHopPeerIds?.[0] ?? '')
+            )
+        };
     }
 
     private planOutbound(

@@ -35,23 +35,36 @@ describe('BrowserLivePath over peer links', () => {
 });
 
 describe('BrowserLivePath over the server', () => {
-    it('is full once a question has waited 250 ms, and free again when it is answered', () => {
+    it.each([10, 300])('is full 100 ms after the quickest answer of a way of %i ms, and free when it is answered', (wayMs) => {
         const { page, path, answer } = createPage([]);
-
-        expect(path.isFull('ws')).toBe(false);
-        page.nowMs = 249;
-        expect(path.isFull('ws')).toBe(false);
-        page.nowMs = 250;
-        expect(path.isFull('ws')).toBe(true);
-        expect(page.socket.questions).toHaveLength(1);
-
+        path.isFull('ws');
+        page.nowMs = wayMs;
         answer(page.socket.questions[0]!);
+        path.isFull('ws');
+
+        page.nowMs = 2 * wayMs + 99;
         expect(path.isFull('ws')).toBe(false);
+        page.nowMs = 2 * wayMs + 100;
+        expect(path.isFull('ws')).toBe(true);
         expect(page.socket.questions).toHaveLength(2);
+
+        answer(page.socket.questions[1]!);
+        expect(path.isFull('ws')).toBe(false);
+        expect(page.socket.questions).toHaveLength(3);
+    });
+
+    it('is not called full before the first answer, since nothing says how long a free way takes', () => {
+        const { page, path } = createPage([]);
+        path.isFull('ws');
+        page.nowMs = 5_000;
+
+        expect(path.isFull('ws')).toBe(false);
     });
 
     it('does not take the answer to another question for its own', () => {
         const { page, path, answer } = createPage([]);
+        path.isFull('ws');
+        answer(page.socket.questions[0]!);
         path.isFull('ws');
         page.nowMs = 300;
 
