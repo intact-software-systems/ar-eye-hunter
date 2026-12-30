@@ -57,6 +57,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-f
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { toTestALIdOfSender } from '../to-test-al-id-of-sender.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -753,7 +754,7 @@ function toIneligibleMessage(message: ALMessage, denial: string): ALMessage {
                 delivery: { reliability: 'best-effort', ack: 'none' }
             };
         case 'nonlocal':
-            return { ...message, id: { ...message.id, senderId: 'peer-1' } };
+            return { ...message, id: toTestALIdOfSender(message.id, 'peer-1') };
         case 'excluded':
             return { ...message, targets: { ...message.targets, exceptPeerIds: ['peer-1', 'peer-2'] } };
         case 'visited':

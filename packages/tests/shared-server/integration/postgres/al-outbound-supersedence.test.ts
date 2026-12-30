@@ -24,6 +24,7 @@ import {
     readOutboundTestAdmission
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
+import { toTestALIdOfSender } from '../../../shared/to-test-al-id-of-sender.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresDatabaseUrl
@@ -147,7 +148,7 @@ async function createStores(): Promise<readonly [ALOutboundAdmissionStore<Outbou
 
 function createSupersedingMessage(senderId: string, sequence: number): ALMessage {
     const message = createOutboundMessage(`superseding-${sequence}`);
-    return { ...message, id: { ...message.id, senderId }, ordering: { orderingKey: 'shared-topic', seq: sequence } };
+    return { ...message, id: toTestALIdOfSender(message.id, senderId), ordering: { orderingKey: 'shared-topic', seq: sequence } };
 }
 
 /** The latest row of `senderId`'s stream on the shared key, as a later message of that sender reads it. */

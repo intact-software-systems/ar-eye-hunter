@@ -98,7 +98,7 @@ describe('WS first dequeue authority', () => {
             });
             expect(admitted.verdict.kind).toBe('admitted');
             const canonical = admitted.entries[0]!;
-            const newer: ALMessage = { ...older, id: { ...older.id, msgId: `${older.id.msgId}-newer` }, ordering: { seq: 2 } };
+            const newer: ALMessage = { ...older, id: { ...older.id, msgId: `newer-${older.id.msgId}` }, ordering: { seq: 2 } };
             expect(
                 (await fixture.service.enqueueOutboxIfAbsent(newer, {
                     admittedAudience: [],

@@ -173,6 +173,9 @@ arrival, whatever its replay decides. The platform's own state sync admitted on 
 inbound plan never reads `overloaded` (R-S3c-ii-8), nor `backpressured` (D184): at its bound a session still delivers a best-effort arrival at
 once, still forwards it to the children it owns and still sends its ACKs and NACKs.
 
+A message id names its sender, `<uuid>.<senderId>`: the decoder refuses a message whose id names another sender than the
+message does as `malformed`, and over RTC a page takes a data message only under an id of the form pages make (D1475).
+
 A message handed from RTC to WS (D66) reaches a receiver twice when its RTC copy was delivered but not
 receipted: the WS copy meets the first admission in the shared session store, is refused
 `not-handled`/`duplicate`, and, since the message-owner row records the RTC admission, the receiver sends
