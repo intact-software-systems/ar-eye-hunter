@@ -32,9 +32,7 @@ After standalone release, [Hub](https://github.com/intact-software-systems/ar-ey
 can list Cards once. Hearts is an activity within Cards. Supply the app
 landing page and game entry from the same owner even when they share a URL.
 Adding a second game changes the game catalogue without adding a Hub app.
-The [Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website can explain private
-views with synthetic deals after release. No match snapshots, hand histories
-or launch grants enter site builds.
+Keep match snapshots, hand histories and launch grants out of Hub and Arena builds.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository code standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior through the current owner and its tests. Use package APIs directly.
