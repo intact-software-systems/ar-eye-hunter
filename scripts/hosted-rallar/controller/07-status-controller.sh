@@ -498,6 +498,13 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" != control && -r "${SCRIPT_DIR}/rallar-replica
 	print_rallar_replica_link_certificate_status
 fi
 
+if [[ -r "${SCRIPT_DIR}/rallar-alerts.sh" ]]; then
+	source "${SCRIPT_DIR}/rallar-alerts.sh"
+	echo
+	echo "==> Alerts"
+	print_rallar_alerts_status
+fi
+
 echo
 echo "==> Memory"
 free -h

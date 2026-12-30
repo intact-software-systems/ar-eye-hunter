@@ -25,6 +25,7 @@ source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
+source "${SCRIPT_DIR}/rallar-alerts.sh"
 apply_rallar_controller_role
 
 rallar_user_home() {
@@ -737,6 +738,8 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
+
+refresh_rallar_alerts "${SCRIPT_DIR}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"
