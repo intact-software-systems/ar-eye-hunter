@@ -140,7 +140,7 @@ function createInput(
             failedCounts: 0
         }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
-        readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),
+        readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0, droppedUnreachableListNacks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
         readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),

@@ -135,8 +135,9 @@ export class DirectMessageRoomCheck {
     }
 
     /**
-     * For a process that stops, before its database closes: no room is read any more, the messages that wait are dropped,
-     * and how a read ends that is still under way is not reported.
+     * For a process that stops, before its database closes: no room is read any more, and how a read ends that is still
+     * under way is not reported. The messages that wait are not delivered: each leaves at its own deadline, or when the
+     * read it waits for ends.
      */
     stop(): void {
         this.#isStopped = true;
@@ -147,8 +148,9 @@ export class DirectMessageRoomCheck {
     ): Promise<Either<DirectMessageRoomCheck.Refusal, Answer>> {
         const { nowEpochMs, timers } = this.#dependencies;
         const roomKey = toGroupStateSnapshotRepositoryKey(question.room);
-        let maxWaitMs = question.expiresAtEpochMs - nowEpochMs();
-        while (!this.#isStopped && maxWaitMs > 0) {
+        // Fixed once, by the clock that only goes forward: a time of day set back meanwhile must not lengthen the wait.
+        const leavesAtMs = timers.nowMs() + question.expiresAtEpochMs - nowEpochMs();
+        while (!this.#isStopped && timers.nowMs() < leavesAtMs) {
             const remembered = this.#rememberedRooms.readAt(roomKey, timers.nowMs());
             if (remembered !== undefined) {
                 const answer = await question.judge(remembered.snapshot, nowEpochMs());
@@ -163,14 +165,17 @@ export class DirectMessageRoomCheck {
             if (question.isReadFirst) {
                 reading.prefer();
             }
-            if (await reading.line.wait(maxWaitMs) === 'expired') {
+            if (await reading.line.wait(leavesAtMs) === 'expired') {
                 break;
             }
-            maxWaitMs = question.expiresAtEpochMs - nowEpochMs();
         }
         return Either.ofLeft('expired');
     }
 
+    /**
+     * Starts the read as soon as its turn comes, and skips it if nobody waits for it then. So a room whose messages have
+     * all left keeps its place in the line until a read is free.
+     */
     #startReading(room: GroupRef, roomKey: string): RoomReading {
         const line = new DirectMessageRoomLine(this.#dependencies.timers);
         const { result, prefer } = this.#admission.admitPromotable(async () => {

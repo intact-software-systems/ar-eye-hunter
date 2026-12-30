@@ -203,6 +203,7 @@ describe('RTC signals that wait for a room read', () => {
         const handed = process.hand(message);
         await settle();
         process.timeOfDay.offsetMs = 30_001;
+        await process.timers.advanceTo(30_001);
         silent.resolve(createRtcSignalingRoom());
         await handed;
 

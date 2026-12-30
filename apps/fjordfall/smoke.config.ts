@@ -4,6 +4,7 @@ import playwrightConfig from './playwright.config.ts';
 // The core journeys a pull request runs on every device: arrive, draw, place, play, save and return.
 // The full suite runs nightly. Four CI shards take about ten minutes each; keep additions within that.
 const smokeSpecs = [
+    'account',
     'adventures',
     'backup',
     'build-selection',

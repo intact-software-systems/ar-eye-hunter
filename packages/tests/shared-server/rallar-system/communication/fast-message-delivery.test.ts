@@ -185,9 +185,11 @@ describe('a fast message', () => {
         const early = process.hand(createFastMessage('waits a second'));
         await settle();
         process.timeOfDay.offsetMs = 1;
+        await process.timers.advance(1);
         const late = process.hand(createFastMessage('waits a moment less', { ttlMs: 60_000 }));
         await settle();
         process.timeOfDay.offsetMs = 1_000;
+        await process.timers.advance(999);
         read.resolve(createRtcSignalingRoom(['sender', 'one']));
         await Promise.all([early, late]);
 
@@ -224,6 +226,26 @@ describe('a fast message', () => {
 
         expect(process.fastMessages.getCounts()).toMatchObject({ dropped: { expired: 3 }, waiting: { messages: 0, bytes: 0 } });
         expect([process.reads.length, process.timers.pendingCount()]).toEqual([1, 0]);
+    });
+
+    it('waits a second at most while the reads of its room fail, also when the time of day is set back meanwhile', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
+        process.answers.push(...Array.from({ length: 5 }, () => () => Promise.reject(new Error('the room store is not reachable'))));
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        onTestFinished(() => clock.mockRestore());
+
+        void process.hand(createFastMessage('jump', { ttlMs: 60_000 }));
+        await settle();
+        process.timeOfDay.offsetMs = -600_000;
+        for (let passedMs = 0; passedMs < 1_000; passedMs += 250) {
+            expect(process.fastMessages.getCounts().waiting.messages).toBe(1);
+            await process.timers.advance(250);
+            await settle();
+        }
+
+        expect(process.fastMessages.getCounts()).toMatchObject({ dropped: { expired: 1 }, waiting: { messages: 0, bytes: 0 } });
     });
 
     it('counts with its whole envelope while it waits, however little of that is its payload', async () => {

@@ -42,7 +42,6 @@ import type {
 import { computeApiReplicaLimitShare } from './compute-api-replica-limit-share.ts';
 import {
     readApiV1ConfigurationDecodedSources,
-    type ApiV1ConfigurationSourceValue,
     type DecodeApiV1ConfigurationInput
 } from './decode-api-v1-configuration-source.ts';
 import { ApiV1ConfigurationStructuredValueDecoder } from './decode-api-v1-configuration-structured-values.ts';
@@ -57,6 +56,8 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
+/** Only characters that a link's fragment carries unchanged. */
+const INVITATION_CODE_PATTERN = /^[A-Za-z0-9._-]{12,128}$/;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const REPLICA_LINK_SETTING_PATHS = [
     'replicaLink.listenHostname',
@@ -93,11 +94,12 @@ export function decodeApiV1Configuration(
     const structuredValues = new ApiV1ConfigurationStructuredValueDecoder(decoder);
     const secrets = readApiV1ConfigurationSecrets(input.secretsSource, decoder);
 
+    const bundledClients = structuredValues.staticClients(input.staticClientsSource);
     const authentication = decodeAuthentication({
         values: decoder,
         structuredValues,
         secrets,
-        staticClientsSource: input.staticClientsSource,
+        bundledClients,
         hardwareConcurrency: input.hardwareConcurrency
     });
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
@@ -131,7 +133,8 @@ export function decodeApiV1Configuration(
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
         profileName: configuration.profile.name,
-        productionHardening: configuration.profile.productionHardening
+        productionHardening: configuration.profile.productionHardening,
+        bundledClientIds: bundledClients.map((client) => client.clientId)
     });
     decoder.throwIfIssues();
     return configuration;
@@ -387,7 +390,7 @@ interface DecodeAuthenticationInput {
     readonly values: ApiV1ConfigurationValueDecoder;
     readonly structuredValues: ApiV1ConfigurationStructuredValueDecoder;
     readonly secrets: ApiV1ConfigurationSecrets;
-    readonly staticClientsSource: ApiV1ConfigurationSourceValue | undefined;
+    readonly bundledClients: ApiV1AuthenticationConfiguration['staticClients'];
     readonly hardwareConcurrency: number;
 }
 
@@ -398,17 +401,15 @@ function decodeAuthentication(
         'authentication.staticClientsMode',
         ['demo', 'disabled'] as const
     );
-    const staticClients = input.structuredValues.staticClients(
-        input.staticClientsSource,
-        staticClientsMode === 'demo'
-    );
     return {
         registrationMode: input.values.enumeration(
             'authentication.registrationMode',
-            ['public', 'admin'] as const
+            ['public', 'invitation', 'admin'] as const
         ),
+        registrationInvitationCode: decodeRegistrationInvitationCode(input.values, input.secrets),
         staticClientsMode,
-        staticClients,
+        staticClients: staticClientsMode === 'demo' ? input.bundledClients : [],
+        refusedClientIds: staticClientsMode === 'demo' ? [] : input.bundledClients.map((client) => client.clientId),
         adminClientIds: input.structuredValues.stringSet('authentication.adminClientIds'),
         credentialSecret: input.values.requireSecret(
             'authenticationCredentialSecret',
@@ -430,6 +431,24 @@ function decodeAuthentication(
             webSocketTicket: input.values.replicaLimitShare('authentication.rateLimits.webSocketTicket', 1)
         }
     };
+}
+
+function decodeRegistrationInvitationCode(
+    values: ApiV1ConfigurationValueDecoder,
+    { registrationInvitationCode }: ApiV1ConfigurationSecrets
+): string | null {
+    if (registrationInvitationCode === undefined) {
+        return null;
+    }
+    if (!INVITATION_CODE_PATTERN.test(registrationInvitationCode)) {
+        values.secretIssue(
+            'registrationInvitationCode',
+            'invalid-invitation-code',
+            'The invitation code must have 12 to 128 letters, digits, dots, dashes or underscores.'
+        );
+        return null;
+    }
+    return registrationInvitationCode;
 }
 
 function decodeClientSessions(

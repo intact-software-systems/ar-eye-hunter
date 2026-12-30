@@ -13,10 +13,14 @@ info:
     Production deployments select the exact immutable profile with
     `RALLAR_API_CONFIGURATION_PROFILE=prod`. It uses PostgreSQL and PostgreSQL
     pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state read
-    authorization, public registration, bundled ordinary users, Metered TURN
-    credentials, and an explicit black-box operator-token issuer. Select
-    `prod-hardened` for admin-only registration, disabled static clients, and
-    forced production hardening.
+    authorization, Metered TURN credentials, and an explicit black-box
+    operator-token issuer. A new account there needs the invitation code or an
+    administrator, and the server accepts no bundled demo login and no session
+    of a bundled client. Select `prod-hardened` for forced production
+    hardening, which refuses to start without a named administrator.
+
+    A request body holds at most 1 MiB (1,048,576 bytes). The server answers a longer one
+    with 413, without a body and without CORS headers, so a browser page sees a network error.
 
     A JSON body has at most 1,000 levels of arrays and objects. A body of more levels is answered
     with 400 and the code `json-too-many-levels`.
@@ -458,9 +462,14 @@ paths:
       description: |
         Creates a runtime-backed user that can subsequently authenticate with
         `/api/auth/login`. Deployments can require an admin auth session for
-        this endpoint with `AUTH_REGISTRATION_MODE=admin`. In production,
-        disable bundled demo users with `AUTH_STATIC_CLIENTS_MODE=disabled` and
-        configure `AUTH_ADMIN_CLIENT_IDS` with real runtime admin client IDs.
+        this endpoint with `AUTH_REGISTRATION_MODE=admin`, as the
+        `prod-hardened` profile does, or an invitation code with
+        `AUTH_REGISTRATION_MODE=invitation`, as the `prod` profile does. A
+        registration without a valid code is then refused with 403 and the code
+        `invitation-code-required`, `invitation-code-refused` or, when the server
+        has no code, `registration-closed`; an admin auth session needs none.
+        `AUTH_ADMIN_CLIENT_IDS` names the admin clients; a bundled demo user
+        cannot be one in production.
       requestBody:
         required: true
         content:
@@ -8513,7 +8522,7 @@ components:
       description: >-
         What the WS server's inbound runtime lost in this process since it started, counted in its memory whether or
         not an inbound diagnostics sink is wired.
-      required: [lostParks, droppedIdentityConflictNacks]
+      required: [lostParks, droppedIdentityConflictNacks, droppedUnreachableListNacks]
       properties:
         lostParks:
           type: integer
@@ -8531,6 +8540,13 @@ components:
             The `identity-conflict` NACKs this instance dropped: each answers a control refused because a parked
             control of other content holds its identity, and is sent live only, so with no socket of the control's
             sender here it is dropped and counted, and no row is written for it.
+        droppedUnreachableListNacks:
+          type: integer
+          minimum: 0
+          description: >-
+            The `unauthorized` NACKs this instance dropped for a receipted send whose recipient list names nobody in
+            the room. Each is sent live only, so with no socket of the sender here it is dropped and counted, and no
+            row is written for it.
 
     AdminOperationsAlmReceiptEntry:
       type: object
@@ -9617,6 +9633,9 @@ components:
           type: string
         displayName:
           type: string
+        invitationCode:
+          type: string
+          description: Needed when `AUTH_REGISTRATION_MODE` is `invitation`.
 
     LoginResponse:
       type: object

@@ -201,7 +201,15 @@ export interface RegisterRequest {
     readonly username: string;
     readonly password: string;
     readonly displayName?: string;
+    /** Needed when the server makes accounts by invitation; every other server ignores it. */
+    readonly invitationCode?: string;
 }
+
+/** The code of the 403 that refuses a new account. */
+export type RegistrationRefusalCode =
+    | 'invitation-code-required'
+    | 'invitation-code-refused'
+    | 'registration-closed';
 
 export interface LoginResponse {
     readonly clientId: PeerId;

@@ -48,6 +48,7 @@ export interface ConfigRouteDependencies {
         | 'adminClientIds'
         | 'agentSessionTicketTtlMs'
         | 'rateLimits'
+        | 'registrationInvitationCode'
         | 'registrationMode'
         | 'sessionTtlMs'
         | 'staticClients'

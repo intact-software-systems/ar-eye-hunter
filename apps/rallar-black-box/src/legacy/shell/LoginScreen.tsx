@@ -1,5 +1,6 @@
 import type { RallarBlackBoxBootstrapConfig } from '@shared-test/rallar-bb-test/browser-control-agent-config.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { useState, type FormEvent } from 'react';
 import { authenticateRallarBlackBox, authErrorMessage, bootstrapPatchFromAuthSession } from '../../auth-flow.ts';
 import { rallarBlackBoxRuntimeStore } from '../../runtime-store.ts';
@@ -42,7 +43,7 @@ export function LoginScreen({
             onAuthenticated(session);
         }
         catch (authError) {
-            setError(authErrorMessage(authError));
+            setError(authErrorMessage(toError(authError)));
         }
         finally {
             setBusy(false);

@@ -93,7 +93,8 @@ comparison; success cannot establish CPU-only causality or replace hosted scale 
 - The Hetzner control server, API, and SPA are already deployed and reachable
   from GitHub-hosted runners.
 - The workflow secrets are configured: `RALLAR_BLACK_BOX_USERNAME`,
-  `RALLAR_BLACK_BOX_PASSWORD`, `HETZNER_SSH_PRIVATE_KEY`,
+  `RALLAR_BLACK_BOX_PASSWORD`, `RALLAR_BLACK_BOX_INVITATION_CODE`
+  ([hosted accounts](./hosted-accounts.md)), `HETZNER_SSH_PRIVATE_KEY`,
   `HETZNER_KNOWN_HOSTS`, `HETZNER_HOST`, and `HETZNER_USER`. Also configure
   `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` with the control server's admin token: the
   workflow issues each agent's run token with it and reads runs with it. **Manage

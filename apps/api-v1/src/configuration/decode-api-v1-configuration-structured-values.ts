@@ -123,12 +123,8 @@ export class ApiV1ConfigurationStructuredValueDecoder {
     }
 
     staticClients(
-        source: ApiV1ConfigurationSourceValue | undefined,
-        enabled: boolean
+        source: ApiV1ConfigurationSourceValue | undefined
     ): ApiV1AuthenticationConfiguration['staticClients'] {
-        if (!enabled) {
-            return [];
-        }
         if (!Array.isArray(source)) {
             this.#values.addIssue({
                 source: 'defaults',

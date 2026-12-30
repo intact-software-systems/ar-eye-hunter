@@ -25,10 +25,9 @@ export class DirectMessageRoomLine {
         return this.#waiting.size === 0;
     }
 
-    /** Settles when the read has ended, or after `maxWaitMs` when that comes first. */
-    wait(maxWaitMs: number): Promise<DirectMessageRoomLine.Reason> {
+    /** Settles when the read has ended, or at `leavesAtMs` by the clock of the timers when that comes first. */
+    wait(leavesAtMs: number): Promise<DirectMessageRoomLine.Reason> {
         return new Promise((leave) => {
-            const leavesAtMs = this.#timers.nowMs() + maxWaitMs;
             this.#waiting.add({ leavesAtMs, leave });
             this.#setAlarm(leavesAtMs);
         });

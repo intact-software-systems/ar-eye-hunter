@@ -8,6 +8,7 @@
 .online #lobby-panels[hidden] { display: none; }
 .online form { display: grid; gap: 12px; margin: 18px 0; }
 .online label { display: grid; gap: 7px; font-weight: 700; font-size: 14px; }
+.online label[hidden] { display: none; }
 .online input { width: 100%; min-height: 44px; font: inherit; font-size: 16px; padding: 10px; border: 2px solid #777c65; background: #fffbed; border-radius: 3px; }
 .online #account { max-width: 420px; margin-left: auto; margin-right: auto; }
 .online .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
