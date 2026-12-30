@@ -167,6 +167,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: [
             'unit',
+            'bun',
             'e2e-app',
             'alm-smoke',
             'alm-full',

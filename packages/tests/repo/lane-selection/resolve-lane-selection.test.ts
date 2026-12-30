@@ -47,6 +47,7 @@ describe('lane selection by changed path', () => {
     it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
         expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
             'unit',
+            'bun',
             'e2e-app',
             'alm-smoke',
             'alm-full',
