@@ -86,9 +86,9 @@ const host = () => {
 };
 const chainBytes = () => {
     const o = sh('iptables', ['-nvxL', 'INPUT']) + sh('iptables', ['-nvxL', 'OUTPUT']);
-    const pick = (re: RegExp) =>
-        o.split('\n').filter((l) => re.test(l)).reduce((s, l) => s + +l.trim().split(/\s+/)[1]!, 0);
-    return { in: pick(new RegExp(`dpt:${C.port}`)), out: pick(new RegExp(`spt:${C.port}`)) };
+    const rules = o.split('\n').map((line) => line.trim().split(/\s+/));
+    const pick = (match: string) => rules.filter((rule) => rule.includes(match)).reduce((s, rule) => s + +rule[1]!, 0);
+    return { in: pick(`dpt:${C.port}`), out: pick(`spt:${C.port}`) };
 };
 
 // Rows written so far, by table: [inserted, updated, deleted].
