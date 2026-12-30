@@ -351,20 +351,12 @@ export async function initialiseMiddleware(
     const publicationCrypto = await options.publicationCrypto;
     const apiConfig = await runMiddlewareCommand((signal) => readApiConfig({ signal }, apiBaseUrl), options);
     let transports: BrowserTransports | undefined;
-    const serverClock = await startDefaultBrowserServerClockSession({
-        baseUrl: apiBaseUrl,
-        serverPeerId: toClockPeerId(apiConfig),
-        readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
-        dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
-        // As last held: a room lapses from the cache in 60 s, sooner than a director in trouble would be found.
-        directsRoom: () =>
-            isAppointedDirector(
-                groupStateSnapshotsRepository.getAllLastGroupStateSnapshots().map(({ group }) => group),
-                session
-            ),
-        signal: options.signal,
-        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
-        serverBuildSink: options.serverBuildSink
+    const serverClock = await startConnectionServerClock({
+        apiBaseUrl,
+        apiConfig,
+        session,
+        options,
+        readSocketClient: () => transports?.webSocketTransport.webSocketQueueBox.socket
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;
@@ -415,6 +407,34 @@ export async function initialiseMiddleware(
             .catch((failure) => reportBrowserConnectionCleanupFailure(toError(failure)));
         throw caught;
     }
+}
+
+interface StartConnectionServerClockInput {
+    readonly apiBaseUrl: string;
+    readonly apiConfig: ApiConfigResponse;
+    readonly session: AuthSession;
+    readonly options: BrowserConnectOptions;
+    /** The connection's socket client; there is none until the transports have started. */
+    readonly readSocketClient: () => BrowserTransports['webSocketTransport']['webSocketQueueBox']['socket'] | undefined;
+}
+
+function startConnectionServerClock(input: StartConnectionServerClockInput): Promise<BrowserServerClockSession> {
+    const { apiBaseUrl, apiConfig, session, options, readSocketClient } = input;
+    return startDefaultBrowserServerClockSession({
+        baseUrl: apiBaseUrl,
+        serverPeerId: toClockPeerId(apiConfig),
+        readSocket: () => readSocketClient()?.ws,
+        dropSilentSocket: () => readSocketClient()?.dropSilentSocket(),
+        // As last held: a room lapses from the cache in 60 s, sooner than a director in trouble would be found.
+        directsRoom: () =>
+            isAppointedDirector(
+                groupStateSnapshotsRepository.getAllLastGroupStateSnapshots().map(({ group }) => group),
+                session
+            ),
+        signal: options.signal,
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
+        serverBuildSink: options.serverBuildSink
+    });
 }
 
 function toClockPeerId(apiConfig: ApiConfigResponse): string {
