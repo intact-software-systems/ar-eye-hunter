@@ -57,6 +57,7 @@ import { createPassThroughTransportFaultPort } from '@shared/transport-faults/tr
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-until.ts';
@@ -833,6 +834,7 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot, fanout: 'live-on
 function installReceiptLoopRouter(service: WsQueueBoxServerService, fanout: 'live-only' | 'outbox', getRoom: () => GroupSnapshot): void {
     new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         defaultFanout: fanout,
         authorizeRoomMessage: createGroupRoomWsAuthorizer({
             readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),

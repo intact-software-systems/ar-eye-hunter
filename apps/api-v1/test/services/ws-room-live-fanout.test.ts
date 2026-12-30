@@ -18,6 +18,7 @@ import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snap
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
@@ -338,7 +339,7 @@ test('generic custom authorization retains its configured resolver without group
     });
     const router = new RallarServerWsRouter(
         service,
-        { grantedTopics: new WsGrantedTopicSet(), authorizeRoomMessage: () => true }
+        { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES, authorizeRoomMessage: () => true }
     );
     try {
         await router.route(roomMessage(createGroupSnapshot(2, ['session-1'])));
