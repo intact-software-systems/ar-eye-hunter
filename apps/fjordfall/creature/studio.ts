@@ -218,8 +218,6 @@ export class Studio implements CanvasActions {
     }
 
     begin(start: Point, grip: boolean): Drag {
-        this.stage.puppet.reset();
-        this.stage.puppet.group.updateMatrixWorld();
         if (this.ghost) {
             this.cancel();
         }
@@ -231,7 +229,7 @@ export class Studio implements CanvasActions {
         if (grip) {
             return this.pull(start, current);
         }
-        const hit = this.stage.hit(start);
+        const hit = this.stage.contact(start);
         if (!hit || this.turning) {
             let last = start;
             return {

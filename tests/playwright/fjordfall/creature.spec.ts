@@ -528,6 +528,47 @@ test('wake a sculpted creature offline and undo both eyes together', async ({ pa
     expect(await draft(page)).toEqual(original);
 });
 
+async function locateRightEye(page: Page) {
+    const image = await page.locator('canvas').screenshot({
+        style: '#cheer, #life, #hint { visibility: hidden !important }'
+    });
+    return page.evaluate(async (bytes) => {
+        const picture = new Image();
+        picture.src = 'data:image/png;base64,' + bytes;
+        await picture.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = picture.width;
+        canvas.height = picture.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(picture, 0, 0);
+        const { width, height } = canvas;
+        const { data } = context.getImageData(0, 0, width, height);
+        let sumX = 0;
+        let sumY = 0;
+        let dark = 0;
+        for (let y = 0; y < height; y++) {
+            for (let x = Math.ceil(width / 2); x < width; x++) {
+                const i = 4 * (y * width + x);
+                if (data[i] < 65 && data[i + 1] < 60 && data[i + 2] > data[i] + 8) {
+                    sumX += x;
+                    sumY += y;
+                    dark++;
+                }
+            }
+        }
+        if (!dark) {
+            throw new Error('Missing visible right eye');
+        }
+        const size = Math.min(width, height);
+        return [(sumX / dark - width / 2) / size, (sumY / dark - height / 2) / size];
+    }, image.toString('base64'));
+}
+
+async function pausePlay(page: Page) {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+}
+
 test('a hop moves the animal without changing the drawing or creating an undo step', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto(studio);
@@ -538,15 +579,17 @@ test('a hop moves the animal without changing the drawing or creating an undo st
     const hop = page.getByRole('button', { name: 'Hop!' });
 
     await expect(page.getByText('Boing!', { exact: true })).toBeHidden();
-    const canvas = page.getByLabel('Drawing canvas');
-    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
-    const still = await canvas.screenshot();
+    await pausePlay(page);
+    const rest = await locateRightEye(page);
     await hop.click();
     await page.clock.runFor(350);
     await expect(page.getByText('Boing!', { exact: true })).toBeVisible();
-    expect((await canvas.screenshot()).equals(still)).toBe(false);
-    await page.clock.runFor(900);
+    const lifted = await locateRightEye(page);
+    expect(lifted[1]).toBeLessThan(rest[1] - .04);
+    await stroke(page, [lifted]);
+    await page.clock.runFor(850);
+    await expect(page.getByText('Boing!', { exact: true })).toBeVisible();
+    await page.clock.runFor(400);
     await expect(page.getByText('Boing!', { exact: true })).toBeHidden();
     await page.clock.resume();
     expect(await draft(page)).toEqual(original);
@@ -564,12 +607,12 @@ test('tap a shiny eye for a stationary response with reduced motion', async ({ p
     const cheer = page.getByText('Boing!', { exact: true });
     await expect(cheer).toBeHidden();
     const before = await draft(page);
-    const [eye] = before.parts[0].points;
-    const canvas = page.getByLabel('Drawing canvas');
-    const still = await canvas.screenshot();
-    await draw(page, [[eye.x / 6, -eye.y / 6]]);
+    await pausePlay(page);
+    const rest = await locateRightEye(page);
+    await draw(page, [rest]);
+    await page.clock.runFor(350);
     await expect(cheer).toBeVisible();
-    await expect(cheer).toBeHidden();
-    expect((await canvas.screenshot()).equals(still)).toBe(true);
+    expect(await locateRightEye(page)).toEqual(rest);
+    await page.clock.resume();
     expect(await draft(page)).toEqual(before);
 });

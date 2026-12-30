@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ClayBody, type Point, type Point3 } from './clay.ts';
 import { Attachments } from './play/attachments.ts';
+import { isEye } from './play/eyes.ts';
 import { releaseTree } from './play/face.ts';
 import { Puppet } from './play/puppet.ts';
 import type { Creature, Limb } from './sketchbook.ts';
@@ -141,8 +142,21 @@ export class Stage {
     get shell() {
         return this.body;
     }
+
+    contact(point: Point): TouchPoint | undefined {
+        // A tap can catch an eye in midair. Sculpt in the resting frame so edits never inherit a hop.
+        const visible = this.hit(point);
+        if (visible?.part && isEye(visible.part)) {
+            return visible;
+        }
+        if (this.puppet.group.matrixWorld.equals(new THREE.Matrix4())) {
+            return visible;
+        }
+        this.puppet.reset();
+        return this.hit(point);
+    }
     hit(point: Point): TouchPoint | undefined {
-        this.model.updateMatrixWorld();
+        this.puppet.group.updateMatrixWorld();
         const ray = new THREE.Raycaster();
         ray.setFromCamera(new THREE.Vector2(2 * point.x / this.width - 1, 1 - 2 * point.y / this.height), this.camera);
         const hit = ray.intersectObject(this.model)[0];
