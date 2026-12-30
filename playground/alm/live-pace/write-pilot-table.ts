@@ -35,7 +35,9 @@ for (const file of process.argv.slice(2)) {
     const seconds = (badEndedAt - badStartedAt) / 1000;
     const batch = path.basename(path.dirname(file));
     const slowest = (run.publication as { slowestCadenceMs?: number; }).slowestCadenceMs;
-    const form = slowest === undefined ? (run.label.includes('server') ? '#1514' : 'none') : FORM_OF_BATCH[batch];
+    const form = slowest === undefined
+        ? (run.label.includes('server') || run.label.includes('SF200') ? '#1514' : 'none')
+        : FORM_OF_BATCH[batch];
     const paths = run.paths.map(({ player, upBytesPerSecond: up, downBytesPerSecond: down, lossShare }) =>
         `p${player}${up ? ` up ${up / 125}` : ''}${down ? ` down ${down / 125}` : ''}${
             lossShare ? ` loss ${lossShare}` : ''
