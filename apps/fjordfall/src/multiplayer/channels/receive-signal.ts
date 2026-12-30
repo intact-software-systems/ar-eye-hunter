@@ -46,8 +46,8 @@ export function receiveSignal(room: RoomSession, sender: string, data: Signal) {
     if (data.kind === 'cursor') {
         return room.pointers.receive(sender, data);
     }
-    // The server can refuse a pulse beside play. A snapshot proves as well that the host is there.
-    if (data.kind === 'snapshot' && sender === room.identity.director) {
+    // The server can refuse a pulse beside play. A snapshot of this round proves as well that the host is there.
+    if (data.kind === 'snapshot' && data.round === room.round && sender === room.identity.director) {
         room.presence.lastPulse = performance.now();
     }
     if (data.kind !== 'pulse') {

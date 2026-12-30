@@ -54,7 +54,7 @@ function readSnapshot(data: Signal): Snapshot {
     return data;
 }
 
-// The room pulse takes the live stream's own small allowance, so play has to fit in the sender's shared rate.
+// Snapshots and pulses are one stream at the server: at most 20 and 2 a second, against the sender's shared 20 and that stream's own 2.
 it.each([2, 3, 4, 5, 16])('hands the room channel no more play a second than the server takes from one sender with %i players', (players) => {
     const link = new TestLink();
     const host = new RoomPlay(empty, identity, { round: 3, link, capacity: 16 });
@@ -328,6 +328,26 @@ it('admits sixteen including host, excludes a seventeenth and freezes on pause',
     expect(frozen.camera).toEqual(start.camera);
     host.pause(false);
     expect(host.advance(tick, idleInput)!.tick).toBe(start.tick + 1);
+});
+
+it('sends nothing from a host that is alone', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    host.advance(tick, idleInput);
+    host.advance(.1, idleInput);
+    expect(link.signals).toEqual([]);
+});
+
+it('sends a valid snapshot of a full room in which everybody walks', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link, capacity: 16 });
+    for (let i = 1; i <= 15; i++) {
+        host.signal('guest' + i, move);
+    }
+    host.advance(tick, idleInput);
+    const data = readSnapshot(link.signals[0].data);
+    expect(data.players).toHaveLength(16);
+    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
 });
 
 it('sends a single validated snapshot with distinct controls to fifteen guests', () => {

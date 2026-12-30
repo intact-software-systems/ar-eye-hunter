@@ -4,6 +4,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
+import { RoomLink } from '../../../../apps/fjordfall/src/multiplayer/channels/room-link.ts';
 import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
@@ -767,9 +768,10 @@ it.each([true, false])('gives queued host packets one turn after a stalled play 
 });
 
 it.each([
-    ['the host', false],
-    ['another guest', true]
-])('takes play snapshots from %s, without any pulse, as offline %s', async (sender, offline) => {
+    { sender: 'host', round: 3, offline: false },
+    { sender: 'other', round: 3, offline: true },
+    { sender: 'host', round: 5, offline: true }
+])('without any pulse, snapshots of round $round from $sender leave a guest in round 3 offline: $offline', async ({ sender, round, offline }) => {
     vi.useFakeTimers();
     const { joining } = await startGuest();
     await vi.advanceTimersByTimeAsync(500);
@@ -777,7 +779,7 @@ it.each([
     const guest = await joining;
     try {
         for (let tick = 0; tick < 16; tick++) {
-            guest.signal(sender === 'the host' ? 'host' : 'other', { kind: 'snapshot', round: 3, tick, players: [], poses: [], sounds: [], views: [] });
+            guest.signal(sender, { kind: 'snapshot', round, tick, players: [], poses: [], sounds: [], views: [] });
             await vi.advanceTimersByTimeAsync(500);
         }
         expect(guest.offline).toBe(offline);
@@ -785,6 +787,25 @@ it.each([
     finally {
         await guest.close();
     }
+});
+
+it('the room link hands on a snapshot from the host and none from another guest', () => {
+    const received: string[] = [];
+    const link = new RoomLink({ roomRef: room.ref, own: 'guest', director: 'host', epoch: 1 }, {
+        command: async () => undefined,
+        signal: (sender, data) => received.push(sender + ' ' + data.kind),
+        verdict: () => {}
+    });
+    const deliver = room.listen.mock.calls[0][0];
+    const data = { kind: 'snapshot', round: 3, tick: 1, players: [], poses: [], sounds: [], views: [] };
+    for (const senderId of ['other', 'host']) {
+        deliver({ epoch: 1, seq: 1, recipient: '', data }, {
+            senderId,
+            raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } }
+        });
+    }
+    link.close();
+    expect(received).toEqual(['host snapshot']);
 });
 
 const cheek = { id: 'fish', block: 22555, face: 5 };
