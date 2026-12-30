@@ -679,7 +679,7 @@ test('hold the belly to pull clay with its markings and undo in one step', async
     await stroke(page, [[-.13, 0], [-.36, .04]]);
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     const before = await draft(page);
-    await holdClay(page, .15, 'Pull or push the body');
+    await holdClay(page, .07, 'Pull or push the body');
     const pulled = await draft(page);
     expect(pulled.raw).toEqual(before.raw);
     expect(pulled.parts).toHaveLength(1);
@@ -752,4 +752,28 @@ test('cancelling a held clay pull leaves no mark or history entry', async ({ pag
     expect(await draft(page)).toEqual(original);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});
+
+test('hold a leg to thicken just one spot without bending or moving it', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await stroke(page, pear);
+    await stroke(page, [[.11, 0], [.28, 0], [.41, 0]]);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const [before] = (await draft(page)).parts;
+    const initial = await silhouette(page);
+    await holdClay(page, .26, '← Thinner · Thicker →');
+    const [after] = (await draft(page)).parts;
+    const wider = await silhouette(page);
+    expect(wider.rows.reduce((a, b) => a + b, 0)).toBeGreaterThan(initial.rows.reduce((a, b) => a + b, 0) + 15);
+    expect(after.points).toEqual(before.points);
+    expect(after.widths![4]).toBeGreaterThan(before.radius + .07);
+    expect(after.widths![0]).toBeLessThan(after.widths![4]);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Bend tip' })).toBeVisible();
+    expect((await draft(page)).parts[0]).toEqual(after);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect((await draft(page)).parts[0]).toEqual(before);
 });

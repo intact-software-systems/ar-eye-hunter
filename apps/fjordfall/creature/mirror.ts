@@ -22,7 +22,10 @@ export function mirror(body: Creature, part: Limb, shell: ClayBody): Limb | stri
     }
     for (const existing of body.parts) {
         const start = existing.points[0];
-        if (Math.hypot(match.x - start.x, match.y - start.y, match.z - start.z) < part.radius + existing.radius) {
+        if (
+            Math.hypot(match.x - start.x, match.y - start.y, match.z - start.z) <
+                (part.widths?.[0] ?? part.radius) + (existing.widths?.[0] ?? existing.radius)
+        ) {
             return 'That spot is already taken';
         }
     }

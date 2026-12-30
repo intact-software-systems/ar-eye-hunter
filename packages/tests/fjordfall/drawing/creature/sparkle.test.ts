@@ -147,3 +147,9 @@ it('only guides attachment where a stroke can reach bare clay outside the grip',
     lesson.update(bunny, stage, ear);
     expect(paper.textContent).toMatch(/pull the tip/i);
 });
+
+it('reserves the widened base when fitting a mirror ear', () => {
+    const wide = { ...ear, widths: Array.from({ length: 9 }, () => .54) };
+    const nearby = { ...ear, id: 'near', points: [{ x: 2, y: .5, z: -clay.surface(2, .5)! }] };
+    expect(mirror({ ...bunny, parts: [wide, nearby] }, wide, clay)).toBe('That spot is already taken');
+});

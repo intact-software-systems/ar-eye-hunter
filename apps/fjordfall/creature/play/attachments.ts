@@ -16,8 +16,8 @@ function makePart(part: Limb): PartMesh {
     const dot = part.points.length === 1;
     const geometry = dot
         ? new THREE.SphereGeometry(part.radius, 24, 16)
-        : part.radius > .14
-        ? softLimb(part.points, part.radius)
+        : part.widths || part.radius > .14
+        ? softLimb(part.points, part.radius, part.widths)
         : tailGeometry(part.points, part.radius);
     if (dot) {
         geometry.translate(part.points[0].x, part.points[0].y, part.points[0].z);

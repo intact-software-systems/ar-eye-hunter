@@ -5,6 +5,7 @@ import type { Drag } from '../gesture.ts';
 import type { TouchPoint } from '../stage.ts';
 import type { Studio } from '../studio.ts';
 import { knead } from './knead.ts';
+import { widthProfile } from './pulls.ts';
 
 export function press(studio: Studio, start: Point, hit: TouchPoint): Drag {
     const body = studio.book.current;
@@ -14,25 +15,42 @@ export function press(studio: Studio, start: Point, hit: TouchPoint): Drag {
     ring.setAttribute('cx', String(start.x));
     ring.setAttribute('cy', String(start.y));
     ring.classList.add('holding');
-    element('hint').textContent = 'Pull or push the body';
+    const { part } = hit;
+    const distance = (p: Point) => Math.hypot(p.x - hit.at.x, p.y - hit.at.y);
+    const rim = body.outline.reduce((a, b) => distance(a) < distance(b) ? a : b);
+    element('hint').textContent = part ? '← Thinner · Thicker →' : 'Pull or push the body';
     function shape(point: Point) {
+        if (part) {
+            const dx = point.x - start.x;
+            if (Math.abs(dx) < 3) {
+                return body;
+            }
+            const widths = widthProfile(part, hit.at, dx / 145);
+            if (widths.every((value, i) => value === (part.widths?.[i] ?? part.radius))) {
+                return body;
+            }
+            return { ...body, parts: body.parts.map((p) => p === part ? { ...part, widths } : p) };
+        }
         const delta = studio.stage.offset(point.x - start.x, point.y - start.y);
-        return knead(body, hit.at, delta);
+        return knead(body, { ...rim, z: 0 }, delta);
     }
     return {
         move(point) {
-            ring.setAttribute('cx', String(point.x));
-            ring.setAttribute('cy', String(point.y));
+            ring.setAttribute('cx', String(part ? start.x : point.x));
+            ring.setAttribute('cy', String(part ? start.y : point.y));
             studio.preview(() => shape(point));
         },
         end(point, moved) {
             const next = moved && !near(point, start, 2) ? shape(point) : body;
             if (next !== body) {
                 studio.commit(next);
+                if (part) {
+                    studio.select(next.parts.find((p) => p.id === part.id));
+                }
             }
             else {
                 studio.refresh();
-                if (moved && !near(point, start, 2)) {
+                if (!part && moved && !near(point, start, 2)) {
                     element('hint').textContent = 'Try a smaller pull';
                 }
             }

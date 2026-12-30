@@ -52,6 +52,7 @@ export class Sculpt {
         let next = part;
         const replace = () => ({ ...body, parts: body.parts.map((p) => p === part ? next : p) });
         return {
+            hold: part.points.length > 1 ? () => press(studio, start, { part, at: contact }) : undefined,
             move: (point) => {
                 if (part.points.length === 1) {
                     return;

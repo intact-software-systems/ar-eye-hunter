@@ -152,5 +152,5 @@ function hint(view: Display) {
     if (view.selected?.points.length === 1) {
         return 'Tap the body to add another dot';
     }
-    return view.selected ? 'Drag the ear or leg to bend it' : 'Drag to draw · Hold to reshape';
+    return view.selected ? 'Drag to bend · Hold to change width' : 'Drag out an ear · Hold to reshape';
 }

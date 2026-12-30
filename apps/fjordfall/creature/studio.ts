@@ -8,6 +8,7 @@ import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
 import { catchRim } from './play/catch-rim.ts';
 import { awake, isEye, wake } from './play/eyes.ts';
+import { press } from './play/press.ts';
 import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
@@ -286,6 +287,7 @@ export class Studio implements CanvasActions {
         let preview = body;
         const part = this.selected;
         return {
+            hold: part ? () => press(this, start, { part, at: part.points[part.points.length - 1] }) : undefined,
             move: (point) => {
                 const dx = point.x - start.x;
                 const dy = point.y - start.y;
