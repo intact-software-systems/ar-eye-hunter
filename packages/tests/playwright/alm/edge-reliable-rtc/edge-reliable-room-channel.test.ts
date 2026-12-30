@@ -245,6 +245,20 @@ describe('a reliable room message of the two ends', () => {
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
     });
 
+    it('is asked for again by a resend when its confirmation is lost once, as with a relay whose link closes', async () => {
+        const room = new TestRoom();
+        let lost = 0;
+        room.arrives = ({ from, typeId }) => from !== 'c' || typeId !== 'edge.trial.confirmation.v1' || lost++ > 0;
+        const { a, c } = openThree(room);
+        a.channel.send(HELLO);
+        await room.runUntil(31_000);
+
+        expect(a.resentTo).toEqual([['c']]);
+        expect(toTexts(c)).toEqual(['hello first-copy']);
+        expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
+        expect(room.toCopies('ws')).toEqual([]);
+    });
+
     it('is given once when the server brings it first and a slow link later', async () => {
         const room = new TestRoom();
         room.toTravelMs = ({ carrier, to }) => carrier === 'rtc' && to === 'c' ? 9_000 : LINK_MS;

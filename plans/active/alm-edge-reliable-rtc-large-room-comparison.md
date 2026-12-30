@@ -109,11 +109,32 @@ What these single rounds suggest, for stage 2 to test:
 
 The maintainer was asked "Shall I also test the edge design with bundled confirmations?" and answered "Test edge with bundling" (2026-12-30).
 
-**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A page's own confirmation does not wait, but goes along when others leave for that neighbour anyway. Nothing is kept once the frame is sent. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
+**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A relay's own confirmation waits with them when it passed on a message of the sender it answers, since those behind it answer next. A leaf's own goes at once. Nothing is kept once the frame is sent. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
 
 - **It is built in the trial's harness, at the data channel** (arm `ends-joining`). No line of `packages/shared` changes, so T, O, E and EQ are not touched. A shipped form would need the join in the RTC carrier, a frame of its own with its limits and checks, and one timer for each link that holds something. **So the relays get a small job back**: up to 25 ms of memory and a timer, but no receipt state.
 - **O's frame could not be used:** it names one message and its receipts between two neighbours. E's confirmation is a signed room message that may answer several senders. Taken over from O are the marks, what waits, and the limits of a frame.
 - **An earlier calculation here was wrong.** It took 0.33 kB for each further confirmation, as in O, and promised 35 kB in place of 69 for the busiest page at 100 pages with one sender. On real frames it is about 1.0 kB, somewhat less with one sender. The number of frames falls as calculated, the bytes much less.
+
+**Tuning, one round a cell, the same rounds as the other ways.** It judges nothing. Nothing was missed, given twice or wrongly `acknowledged` in the seven runs of EB.
+
+| Pages, who sends, round | Busiest page kB: T / O / E / EB | Confirmation frames: T / O / E / EB | ms to `acknowledged`: T / O / E / EB |
+| ----------------------- | ------------------------------- | ----------------------------------- | ------------------------------------ |
+| 50, one, 30610          | 82 / 36 / 52 / 37               | 680 / 226 / 165 / 92                | 56 / 136 / 88 / 147                  |
+| 100, one, 30620         | 137 / 58 / 69 / 49              | 1,664 / 484 / 368 / 195             | 73 / 180 / 90 / 151                  |
+| 100, all, 30310         | 70 / 38 / 34 / 30               | 1,752 / 496 / 376 / 199             | 97 / 197 / 96 / 171                  |
+
+- **The holds move the resend timer, as they should.** The wait follows the measured round trip, which now includes them, and is never below 0.5 s.
+- **They cost a few needless resends:** 13 of EB's 157 went to a player who already had the message, against 4 of E's 145 on the same six rounds. Most are at 7 pages, 7 for 1,152 messages.
+- **A link that closes while a relay holds loses what is held.** The sender then resends, or hands over if no confirmation ever gets through. Both have a test (`edge-reliable-room-channel.test.ts`, "is asked for again by a resend when its confirmation is lost once" and "is given once when it comes both ways").
+
+**EB's marks, committed before its first judging run.** The variant is fixed at the code of this commit.
+
+- It runs on part A's rounds: 30, 50 and 100 pages, one and all sending, five rounds each. The others are not run again: EB lives in the trial's harness only, and one seed gives one run.
+- The same six marks and the same table of which figure decides at which size, against T **and against O**. Truth against O means: no wrong end that O does not have in the same rounds, with both readings.
+- **O against EB decides most.** By mark 5 one of them is lighter in a cell only when its busiest page is lighter in all five rounds. Where they are close everywhere the simpler is preferred.
+- EB / E is stated beside it, as what joining alone brings.
+- Judged is what was measured. The smaller signed form below is given as a calculation and wins nothing.
+- In parts B and C EB runs in place of E, on the same rounds.
 
 **What fills one confirmation of E**, the mean of 18 frames for one sender, 1,537 bytes:
 
@@ -234,7 +255,7 @@ The six of [the plan](alm-edge-reliable-rtc.md#the-search-for-the-best-way-propo
 - EQ has two rounds with all sending, so no mark 5 there.
 - EQ stays at 2 s. The verdict says what an end that names who left as gone would change; it is not built.
 - **The simulator limits all of it:** no figure above 30 pages was compared with a browser, and an overloaded page does not show.
-- **A variant of E whose relays join confirmations** is before the maintainer and not built. If it comes it runs on these same rounds.
+- **EB came after part A had begun**, and its marks are [with its description](#joining-confirmations-at-the-relays-the-way-eb). It takes E's place in parts B and C.
 
 ### Fairness, on tuning rounds and before part A
 
