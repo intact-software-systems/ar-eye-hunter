@@ -85,6 +85,11 @@ export function restorePath(namespace: string): void {
     run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');
 }
 
+/** Ends every connection the player has open to the server, the WebSocket among them; both ends are told at once. */
+export function cutServerSocket(namespace: string, address: string, port: number): void {
+    inside(namespace, 'ss', '-K', 'dst', address, 'dport', '=', String(port));
+}
+
 export interface PathBytes {
     readonly up: number;
     readonly down: number;

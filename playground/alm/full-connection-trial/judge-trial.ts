@@ -1,86 +1,61 @@
 import { globSync } from 'node:fs';
 import path from 'node:path';
 
-import { readTrial } from './read-trial.ts';
+import { readMeasures, type Measures } from './read-measures.ts';
 
 /**
- * Tables of the measures of a directory of runs named `<carrier>-<way>-<block>.json`, and each way against A, block by
- * block. Usage: tsx judge-trial.ts <directory> [way to compare against]
+ * Judges the runs of one condition and carrier by the rules in `../alm-full-connection-trial.md`: every way against
+ * another, block by block, blocks 6 to 10 averaged with 1 to 5 first.
+ * Usage: node judge-trial.ts <directory of the condition> [way to compare against]
  */
+const BLOCKS = 5;
+/** Student's t for the 95 % interval of five pairs. */
+const T_OF_FIVE = 2.78;
 const [directory, against = 'A'] = process.argv.slice(2);
-type Read = ReturnType<typeof readTrial>;
-
-const both = (read: Read, kind: string, directions: readonly string[]): number => {
-    const cells = directions.flatMap((direction) => read.delivery[`${kind}/${direction}`] ?? []);
-    const due = cells.reduce((sum, cell) => sum + cell.due, 0);
-    return cells.reduce((sum, cell) => sum + cell.due * cell.onTime, 0) / due * 100;
-};
-const WEAK = ['out', 'in'];
-const ALL = ['out', 'in', 'good'];
-const MEASURES: Readonly<Record<string, (read: Read) => number>> = {
-    'command %': (read) => both(read, 'command', read.uplinkUsed.length > 0 ? WEAK : ALL),
-    'connected %': (read) => {
-        const judged = read.floor.filter((floor) => floor.weak || read.uplinkUsed.length === 0);
-        return judged.reduce((sum, floor) => sum + 100 - floor.awaySeconds / read.badSeconds * 100, 0) / judged.length;
-    },
-    'notification %': (read) => both(read, 'notification', read.uplinkUsed.length > 0 ? WEAK : ALL),
-    'live %': (read) => both(read, 'live', read.uplinkUsed.length > 0 ? WEAK : ALL),
-    'healthy live %': (read) => both(read, 'live', ['good']),
-    'live p50 ms': (read) => read.delivery['live/good']?.p50 ?? NaN,
-    'wrongly failed': (read) => read.endedWronglyFailed,
-    'clock failures': (read) => read.floor.reduce((sum, floor) => sum + floor.clockFailures, 0),
-    'live refused %': (read) => read.liveRefused / read.liveOffered * 100,
-    'good again s': (read) => read.goodAgainAfterS,
-    'uplink %': (read) => (read.uplinkUsed[0] ?? NaN) * 100,
-    'cpu %': (read) => read.processorBusy * 100
-};
 
 const runs = globSync(path.join(directory!, '*.json')).map((file) => {
-    const [, carrier, way, block] = /^(ws|rtc-with-ws-fallback|rtc)-(.+?)-?(\d*)\.json$/.exec(path.basename(file))!;
-    return { carrier: carrier!, way: way!, block: Number(block || 1), read: readTrial(file) };
+    const [, carrier, way, block] = /^(.+)-([A-Z]+)-(\d+)\.json$/.exec(path.basename(file))!;
+    return { carrier: carrier!, way: way!, block: Number(block), measures: readMeasures(file) };
 });
-for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback']) {
-    const ways = [...new Set(runs.filter((run) => run.carrier === carrier).map(({ way }) => way))].sort();
-    if (ways.length === 0) {
-        continue;
-    }
-    console.log(
-        `\n### ${carrier}\n\n| Way | ${Object.keys(MEASURES).join(' | ')} |\n| --- |${
-            ' --- |'.repeat(Object.keys(MEASURES).length)
-        }`
-    );
-    for (const way of ways) {
-        const own = runs.filter((run) => run.carrier === carrier && run.way === way);
-        const cells = Object.values(MEASURES).map((measure) => toRange(own.map(({ read }) => measure(read))));
-        console.log(`| ${way} (${own.length}) | ${cells.join(' | ')} |`);
-    }
+const names = Object.keys(runs[0]!.measures) as (keyof Measures)[];
+
+for (const carrier of new Set(runs.map((run) => run.carrier))) {
+    const own = runs.filter((run) => run.carrier === carrier);
+    const ways = [...new Set(own.map(({ way }) => way))].sort();
+    console.log(`\n${path.basename(directory!)} ${carrier}, lowest to highest run`);
+    console.table(Object.fromEntries(names.map((name) => [
+        name,
+        Object.fromEntries(ways.map((way) => {
+            const values = own.filter((run) => run.way === way).map(({ measures }) => measures[name]);
+            return [
+                `${way} (${values.length})`,
+                `${Math.min(...values).toFixed(1)} to ${Math.max(...values).toFixed(1)}`
+            ];
+        }))
+    ])));
     for (const way of ways.filter((one) => one !== against)) {
-        const texts = Object.entries(MEASURES).flatMap(([name, measure]) => {
-            const differences = runs.filter((run) => run.carrier === carrier && run.way === way).flatMap((run) => {
-                const base = runs.find((one) =>
-                    one.carrier === carrier && one.way === against && one.block === run.block
-                );
-                return base === undefined ? [] : [measure(run.read) - measure(base.read)];
-            });
-            if (differences.length < 5 || differences.some(Number.isNaN)) {
-                return [];
-            }
-            const mean = differences.reduce((sum, one) => sum + one, 0) / differences.length;
-            const spread = Math.sqrt(
-                differences.reduce((sum, one) => sum + (one - mean) ** 2, 0) / (differences.length - 1)
-            );
-            // Student's t for the 95 % interval; only sets of five are judged.
-            const half = 2.78 * spread / Math.sqrt(differences.length);
-            return [`${name} ${mean.toFixed(1)} ± ${half.toFixed(1)}${Math.abs(mean) > half ? ' CLEAR' : ''}`];
-        });
-        if (texts.length > 0) {
-            console.log(`\n${way} less ${against}: ${texts.join('; ')}`);
-        }
+        console.log(`${way} less ${against}`);
+        console.table(Object.fromEntries(names.map((name) => [name, toJudgement(own, way, name)])));
     }
 }
 
-function toRange(values: readonly number[]): string {
-    const low = Math.round(Math.min(...values));
-    const high = Math.round(Math.max(...values));
-    return Number.isNaN(low) ? '-' : low === high ? `${low}` : `${low} to ${high}`;
+function toJudgement(own: typeof runs, way: string, name: keyof Measures) {
+    const differences = Array.from({ length: BLOCKS }, (_, index) => index + 1).flatMap((block) => {
+        const pairs = [block, block + BLOCKS].flatMap((one) => {
+            const [value, base] = [way, against].map((name_) =>
+                own.find((run) => run.way === name_ && run.block === one)?.measures[name]
+            );
+            return value === undefined || base === undefined ? [] : [value - base];
+        });
+        return pairs.length === 0 ? [] : [pairs.reduce((sum, one) => sum + one, 0) / pairs.length];
+    });
+    const mean = differences.reduce((sum, one) => sum + one, 0) / differences.length;
+    const variance = differences.reduce((sum, one) => sum + (one - mean) ** 2, 0) / (differences.length - 1);
+    const half = T_OF_FIVE * Math.sqrt(variance / differences.length);
+    return {
+        pairs: differences.length,
+        mean: mean.toFixed(1),
+        half: half.toFixed(1),
+        clear: differences.length === BLOCKS && Math.abs(mean) > half
+    };
 }

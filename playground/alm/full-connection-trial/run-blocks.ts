@@ -56,12 +56,19 @@ const CONDITIONS: Readonly<Record<string, Condition>> = {
             })
         }
     },
+    reconnects: { ...GOOD, cutSocket: { player: 2, everyMs: 15_000 } },
     smoke: { ...NARROW, settledMs: 5000, badMs: 20_000, recoveryMs: 5000 }
 };
 
+const S = { TRIAL_SERVER_LIVE_LIMIT: '1' };
+const N = { TRIAL_NO_SECOND_COPY: '1' };
+/** The switches exist on this trial's branch only; without them the build does what `main` does. */
 const WAYS: Readonly<Record<string, Way>> = {
     A: { rule: {} },
-    R: { rule: { ackTimeoutMs: 10_000 } }
+    S: { rule: {}, serverEnvironment: S },
+    N: { rule: { noSecondCopy: true }, serverEnvironment: N },
+    NS: { rule: { noSecondCopy: true }, serverEnvironment: { ...N, ...S } },
+    RS: { rule: { ackTimeoutMs: 10_000 }, serverEnvironment: S }
 };
 
 const [directory, conditionName, carrier, wayNames, first, last] = process.argv.slice(2);

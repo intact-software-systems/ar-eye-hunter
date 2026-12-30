@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * What the server wrote to the weak player's connection in the bad time, by class: how many copies, how many into a
+ * What the server wrote to the weak player's connection, or another's, in the bad time, by class: how many copies, how many into a
  * connection that already held `FULL_BYTES`, how many were second copies, and their characters.
  * Usage: node read-server-writes.ts <run file>...
  */
@@ -15,9 +15,12 @@ export interface WriteCounts {
     characters: number;
 }
 
-export function readServerWrites(file: string): Record<string, WriteCounts> & { unsentKiB: Record<string, number>; } {
+export function readServerWrites(
+    file: string,
+    player?: number
+): Partial<Record<string, WriteCounts>> & { readonly unsentKiB: Readonly<Record<'p10' | 'p50' | 'max', number>>; } {
     const { run, badStartedAt, badEndedAt } = JSON.parse(readFileSync(file, 'utf8'));
-    const address = `10.77.${1 + run.lane * 64 + run.weak[0]}.2`;
+    const address = `10.77.${1 + run.lane * 64 + (player ?? run.weak[0])}.2`;
     const counts: Record<string, WriteCounts> = {};
     const unsent: number[] = [];
     for (const line of readFileSync(`${file}.server.jsonl`, 'utf8').trimEnd().split('\n')) {

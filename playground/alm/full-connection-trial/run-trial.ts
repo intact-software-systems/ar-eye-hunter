@@ -12,6 +12,7 @@ import {
 import type { Carrier, Stream } from './page.ts';
 import {
     closePlayerNetworks,
+    cutServerSocket,
     HOST_ADDRESS,
     openPlayerNetworks,
     readPathBytes,
@@ -41,10 +42,12 @@ export interface TrialRun {
     readonly badMs: number;
     readonly recoveryMs: number;
     /** The trial's rule, put on every page as `__trial`. */
-    readonly rule: Readonly<{ ackTimeoutMs?: number; }>;
+    readonly rule: Readonly<{ ackTimeoutMs?: number; noSecondCopy?: boolean; }>;
     /** Settings of the server beside the trial's own, for a way or a condition. */
     readonly serverEnvironment?: Readonly<Record<string, string>>;
     readonly label: string;
+    /** One player's open WebSocket is cut this often in the bad phase, as a lost network or a restarted server cuts it. */
+    readonly cutSocket?: Readonly<{ player: number; everyMs: number; }>;
     /** A page whose processor is slowed this many times in the bad phase. */
     readonly slowPage?: Readonly<{ player: number; times: number; }>;
 }
@@ -117,7 +120,9 @@ try {
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
     await slowPage(run.slowPage?.times ?? 1);
+    const cuts = startSocketCuts();
     await sleepUntil(goodAt);
+    clearInterval(cuts);
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
     await slowPage(1);
@@ -159,6 +164,14 @@ finally {
     psql(`drop database ${databaseName} with (force)`);
 }
 process.exit(process.exitCode ?? 0);
+
+function startSocketCuts(): NodeJS.Timeout | undefined {
+    const { cutSocket } = run;
+    return cutSocket === undefined ? undefined : setInterval(
+        () => cutServerSocket(toNamespace(lane, cutSocket.player), HOST_ADDRESS, apiPort),
+        cutSocket.everyMs
+    );
+}
 
 async function slowPage(times: number): Promise<void> {
     if (run.slowPage !== undefined) {
