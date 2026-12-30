@@ -62,34 +62,25 @@ shared computer.
 
 ## Name the administrator
 
+All of it works from a phone.
+
 1. Make an account with the code, in one of the games.
-2. Read its `clientId`, which looks like `user-…`, from a login:
+2. Open the browser console with the browser provider, sign in with that account and open **Advanced**. **Id of the
+   signed-in account** shows its id, which looks like `user-…`. Choose **Copy account id**.
+3. Save the id as the GitHub secret `RALLAR_API_ADMIN_CLIENT_IDS`, in the environment `production`. Several ids have
+   commas between them and no spaces.
 
-   ```sh
-   read -rp 'API address: ' api; read -rp 'Name: ' name; read -rsp 'Password: ' password; echo
-   NAME="$name" PASSWORD="$password" jq -nc '{username: env.NAME, password: env.PASSWORD}' |
-     curl -fsS -H 'content-type: application/json' --data @- \
-       "$api/api/auth/login/requests/$(openssl rand -hex 16)" | jq -r .clientId
-   ```
+The next rollout gives it to the API as `AUTH_ADMIN_CLIENT_IDS`: a merge to `main` that changes the API, or the workflow
+**Deploy Hetzner Controller** with the action `rollout`. The new build checks the list before anything stops.
 
-3. Add `AUTH_ADMIN_CLIENT_IDS=<clientId>` to `/etc/rallar/api-v1.secrets.env` on the API host, with commas between
-   several. Keep the file at `chmod 600`; rollouts leave it as it is. Then restart, from the folder with the controller
-   scripts. The script first asks the build whether it accepts the settings, and stops nothing when it does not. A
-   restart disconnects every player once.
+The secret is the whole list: an administrator that is no longer in it is one no more after the next rollout. Without
+the secret a rollout leaves the server's administrators as they are, so removing the secret removes nobody. Do not put
+`AUTH_ADMIN_CLIENT_IDS` in `/etc/rallar/api-v1.secrets.env`: that file overrides the other one, so a rollout stops when
+the list there is a different one.
 
-   ```sh
-   cd ~/rallar-controller && RALLAR_CONTROLLER_ROLE=api ./06-restart-controller.sh
-   ```
-
-4. Check it. The server also accepts an id that no account has, and then there is no administrator. With the variables of
-   step 2 still set, this prints `200` for an administrator and `403` for anyone else:
-
-   ```sh
-   session=$(NAME="$name" PASSWORD="$password" jq -nc '{username: env.NAME, password: env.PASSWORD}' |
-     curl -fsS -H 'content-type: application/json' --data @- "$api/api/auth/login/requests/$(openssl rand -hex 16)")
-   curl -sS -o /dev/null -w '%{http_code}\n' -H "x-client-id: $(jq -r .clientId <<<"$session")" \
-     -H "authorization: Bearer $(jq -r .accessToken <<<"$session")" "$api/api/admin/operations/overview"
-   ```
+To check it, open **Room operations and recovery** in the console after the rollout and choose **Find rooms**. An
+administrator gets the rooms and anyone else a refusal. The server also accepts an id that no account has, and then there
+is no administrator.
 
 An administrator can make accounts without a code, also while new accounts are closed. The bundled demo names are
 refused as administrators.
@@ -116,8 +107,10 @@ code. Accounts made with the old code stay valid, and nobody has to sign in agai
 ## When the code spreads
 
 Replace it, which is enough in most cases. To close new accounts altogether, delete the GitHub secret, remove the
-`AUTH_REGISTRATION_INVITATION_CODE` line from `/etc/rallar/api-v1.env` on the API host, and restart as described under
-[Name the administrator](#name-the-administrator). Hosted test runs cannot make users then.
+`AUTH_REGISTRATION_INVITATION_CODE` line from `/etc/rallar/api-v1.env` on the API host, and restart from the folder
+with the controller scripts, which disconnects every player once:
+`cd ~/rallar-controller && RALLAR_CONTROLLER_ROLE=api ./06-restart-controller.sh`. Hosted test runs cannot make users
+then.
 
 Both stop new accounts only: accounts that strangers already made keep working. Attempts are limited for each address
 and name (`RALLAR_REGISTRATION_IP_RATE_LIMIT` and `RALLAR_REGISTRATION_USER_RATE_LIMIT`).

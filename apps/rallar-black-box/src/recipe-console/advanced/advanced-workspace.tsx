@@ -1,5 +1,6 @@
 import { AccountAccessPanel } from '../rooms/account-access-panel.tsx';
 import { RoomOperationsPanel } from '../rooms/room-operations-panel.tsx';
+import { SignedInAccount } from '../rooms/signed-in-account.tsx';
 import type { AdvancedWorkspaceProps } from './advanced-workspace-contract.ts';
 import { createAdvancedWorkspaceModel } from './advanced-workspace-model.ts';
 import { AdvancedContextSummary } from './AdvancedContextSummary.tsx';
@@ -16,6 +17,7 @@ export default function AdvancedWorkspace(props: AdvancedWorkspaceProps) {
         >
             <RoomOperationsPanel />
             <AccountAccessPanel />
+            <SignedInAccount />
             <AdvancedContextSummary model={model} />
             <AdvancedSurfaceSections sections={model.sections} />
         </div>

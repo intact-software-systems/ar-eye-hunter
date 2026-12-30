@@ -36,6 +36,8 @@ If a response is lost, **Retry same request** recovers that command instead of c
 
 **Close room** archives the selected room after a confirmation: everyone leaves it and nobody can join it again.
 **Block or unblock an account**, the panel below, takes a username. A block ends every session of the account.
+**Copy account id** copies the id of the signed-in account, which names an administrator on a hosted server
+([hosted accounts](../../../docs/hosted-accounts.md#name-the-administrator)).
 
 **Global expired-record maintenance** applies to all applications and workspaces, regardless of the
 room selected. Choose stores, preview the expired/deleted counts, then confirm global scope before

@@ -218,6 +218,19 @@ test.describe('operator room inspection through visible controls', () => {
         await expect(page.getByText('No rooms on this page.', { exact: true })).toHaveCount(0);
     });
 
+    test('shows the signed-in account its own id and copies it on a phone', async ({ page, context }, testInfo) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await signInOperator(page, 'alice', 'alice');
+        const { clientId } = await readBrowserAuthSession(page);
+        const account = page.getByRole('region', { name: 'Signed-in account', exact: true });
+        await expect(account.getByText(clientId, { exact: true })).toBeVisible();
+        await account.getByRole('button', { name: 'Copy account id', exact: true }).click();
+        await expect(account.getByRole('status')).toHaveText('Account id copied.');
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(clientId);
+        await page.screenshot({ path: testInfo.outputPath('signed-in-account.png'), fullPage: true });
+    });
+
     test('blocks an account and closes a room from a phone', async ({ page, request }, testInfo) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const username = `blocked-${uniqueSuffix()}`;
