@@ -19,6 +19,7 @@ import {
     type RoomEntry,
     type RoomIdentity
 } from './connect-room.ts';
+import { connectionNotice, type Interruption } from './connection-notice.ts';
 import { HostPermissions } from './host-permissions.ts';
 import { RoomPointers } from './pointers/room-pointers.ts';
 import { RoomEdits, type RoomChange } from './publication/room-edits.ts';
@@ -270,33 +271,20 @@ export class RoomSession {
         return this.offline && !this.lost && !this.closed;
     }
 
-    /** Only the host's page simulates a round, so its round goes on while it is away. */
     pause() {
-        if (this.closed || this.offline) {
-            return;
+        if (!this.closed && !this.offline) {
+            this.interrupt('returning');
         }
-        this.interrupt(
-            this.host
-                ? 'Connection lost. Returning to your room. You can open Worlds to Save local copy or Export.'
-                : 'Connection lost. Returning when the room answers. You can open Worlds to Save local copy or Export, or leave and rejoin with the same account and code.',
-            this.host
-        );
     }
 
     lose() {
-        if (this.closed || this.lost) {
-            return;
+        if (!this.closed && !this.lost) {
+            this.lost = true;
+            this.interrupt('lost');
         }
-        this.lost = true;
-        this.interrupt(
-            this.host
-                ? 'Connection lost. Open Worlds to Save local copy or Export before leaving.'
-                : 'Connection lost. Open Worlds to Save local copy or Export. Leave and rejoin with the same account and code.',
-            false
-        );
     }
 
-    private interrupt(notice: string, keepsRound: boolean) {
+    private interrupt(interruption: Interruption) {
         this.offline = true;
         this.pointers.close();
         this.leases.clear();
@@ -304,11 +292,13 @@ export class RoomSession {
         this.reviews.prune();
         this.presence.pendingPulse = undefined;
         this.presence.firstRound.resolve();
-        const ended = !!this.play && !keepsRound;
+        this.edits.clear();
+        const notice = connectionNotice(this.host, interruption);
+        // Only the host's page simulates a round, so its round goes on until the room is lost.
+        const ended = this.play && (this.lost || !this.host);
         if (ended) {
             this.play = undefined;
         }
-        this.edits.clear();
         this.changed({
             ...(ended ? { playing: false } : {}),
             world: this.head.world,

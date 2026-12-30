@@ -190,14 +190,7 @@ function useFriendSocket({ table, socket, end, disconnected, failed, update }: F
                         end();
                         return;
                     }
-                    const principalId = rallar.session()?.clientId;
-                    if (principalId) {
-                        gameNightNavigation.rememberFriendTable({
-                            groupId: table.room.roomRef.groupId,
-                            principalId,
-                            series: view.series
-                        });
-                    }
+                    rememberTable(table, view.series);
                     admitted.current = true;
                     receive(view);
                 }
@@ -215,16 +208,9 @@ function useFriendSocket({ table, socket, end, disconnected, failed, update }: F
         });
         wayBack.current = returning;
         function disconnect() {
-            closeSocket();
+            closeSocket(socket.current);
             showDisconnected();
             returning.resume();
-        }
-        function closeSocket() {
-            const ws = socket.current;
-            if (ws) {
-                ws.onmessage = ws.onclose = null;
-                ws.close();
-            }
         }
         window.addEventListener('offline', disconnect, { signal: lifetime.signal });
         void connect(lifetime.signal).catch(() => {
@@ -235,10 +221,25 @@ function useFriendSocket({ table, socket, end, disconnected, failed, update }: F
         return () => {
             lifetime.abort();
             returning.stop();
-            closeSocket();
+            closeSocket(socket.current);
         };
     }, [table]);
     return wayBack;
+}
+
+function rememberTable({ room }: TableRoom, series: string) {
+    const principalId = rallar.session()?.clientId;
+    if (principalId) {
+        gameNightNavigation.rememberFriendTable({ groupId: room.roomRef.groupId, principalId, series });
+    }
+}
+
+/** Closes without `lost`: the page ends this connection itself. */
+function closeSocket(ws: WebSocket | null) {
+    if (ws) {
+        ws.onmessage = ws.onclose = null;
+        ws.close();
+    }
 }
 
 interface TableConnection {

@@ -8,7 +8,7 @@ import { GameTable } from '../game-table.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { GameChoice } from '../party/game-choice.tsx';
 import type { GroupTableProps } from '../party/group-table.tsx';
-import { ReconnectFailed } from '../party/reconnect-failed.tsx';
+import { reconnectFailed } from '../party/reconnect-controls.tsx';
 import type { useTableConnection } from '../party/use-table-connection.ts';
 import type { BoardProps, TurnState } from '../table-match.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
@@ -25,12 +25,8 @@ interface OnlineMatchProps<P extends TurnState, A>
 
 export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
     const { table, leave, colours, Board, connection } = props;
-    const { session, view } = useOnlineMatch(props);
+    const { session, view, reconnect } = useOnlineMatch(props);
     const { offline, failed } = connection;
-    const reconnect = () => {
-        connection.reconnect();
-        session.sync();
-    };
     const controls = <ConnectionControls view={view} offline={offline} failed={failed} reconnect={reconnect} />;
     if (!view?.match) {
         return (
@@ -105,7 +101,7 @@ interface ConnectionControlsProps {
 function ConnectionControls({ view, offline, failed, reconnect }: ConnectionControlsProps) {
     return (
         <>
-            {failed && <ReconnectFailed />}
+            {failed && <p role="alert">{reconnectFailed}</p>}
             {view?.moveError && <p role="alert">{view.moveError}</p>}
             {(offline || !view?.connected) && <button onClick={reconnect}>Reconnect</button>}
         </>
@@ -157,5 +153,9 @@ function useOnlineMatch<P extends TurnState, A>(
         }
     }, [offline, session]);
 
-    return { session, view };
+    function reconnect() {
+        connection.reconnect();
+        session.sync();
+    }
+    return { session, view, reconnect };
 }

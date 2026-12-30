@@ -6,24 +6,17 @@ import type { TurnState } from '../table-match.ts';
 import { GameChoice } from './game-choice.tsx';
 import type { PartyPresentation } from './party-game.ts';
 import type { PartyUpdate } from './party-game.ts';
-import { ReconnectFailed } from './reconnect-failed.tsx';
+import { ReconnectControls } from './reconnect-controls.tsx';
 
 export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     props: FriendMatchProps & Pick<PartyPresentation<P, A, V>, 'definition' | 'Board'>
 ) {
     const { definition, table, Board } = props;
     const { connection, leave: exit } = props;
-    const { offline, failed, pending, send, reconnect } = connection;
+    const { offline, pending, send } = connection;
     // GroupTable mounts only the renderer selected by this update.
     const state = connection.state as PartyUpdate<V> | undefined;
-    const controls = offline
-        ? (
-            <>
-                {failed && <ReconnectFailed />}
-                <button onClick={reconnect}>Reconnect</button>
-            </>
-        )
-        : null;
+    const controls = <ReconnectControls connection={connection} />;
     if (!state?.match) {
         return (
             <main className="page lobby">
