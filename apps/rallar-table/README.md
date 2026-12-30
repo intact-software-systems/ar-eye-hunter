@@ -203,14 +203,14 @@ These build settings default to enabled inside Game Night. Each `false` setting
 changes the controls shown by the next client build. The referee and Rallar still
 validate every move and event action. Already open clients keep their prior settings.
 
-| Build setting                  | What pauses                                       | What remains available                     |
-| ------------------------------ | ------------------------------------------------- | ------------------------------------------ |
-| `VITE_TABLE_ALERTS=false`      | New alert enrollment                              | Opt-out and verification of pending clicks |
-| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                        | Cancel or redeem an existing code          |
-| `VITE_TABLE_EXTRA_GAMES=false` | Extra games for hosts and new party searches      | Existing invitations and rounds            |
-| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2              | Existing computer tables                   |
-| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                          | Ordinary watching and referee scoring      |
-| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                        | Existing deadlines and results             |
+| Build setting                  | What pauses                                  | What remains available                     |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------ |
+| `VITE_TABLE_ALERTS=false`      | New alert enrollment                         | Opt-out and verification of pending clicks |
+| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                   | Cancel or redeem an existing code          |
+| `VITE_TABLE_EXTRA_GAMES=false` | Extra games for hosts and new party searches | Existing invitations and rounds            |
+| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2         | Existing computer tables                   |
+| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                     | Ordinary watching and referee scoring      |
+| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                   | Existing deadlines and results             |
 
 With extra games paused, hosts can start Checkers and Battleship nights. New party
 searches offer Checkers only. A matched invitation already issued for another supported
@@ -583,6 +583,11 @@ reloaded or closed. Follow the [eight-person field exercise](field-test.md#run-a
 to check the setup with friends.
 
 ### Referee operations
+
+Deploy the Table referee before publishing the new browser build. Both the bracket and
+paired TV require the referee to send `cup.finishes`, even when no games have finished.
+If you roll back the browser build, keep the current referee running. Open tabs and
+installed apps may still run the newer client.
 
 One referee process owns the private database in `~/.rallar/table/referee-<port>`.
 The referee opens it on demand. Keep the same server account and port for recovery.

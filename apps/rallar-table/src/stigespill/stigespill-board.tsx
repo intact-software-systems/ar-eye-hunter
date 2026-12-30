@@ -31,7 +31,7 @@ export function StigespillBoard({ position, disabled, ended, onTurn }: BoardProp
     return (
         <div className="stigespill" role="group" aria-label={game.name + ' board'}>
             <div className="race-tools" aria-live="polite">
-                {choosing && !ended && <b>{colours[side]} rolled {die}</b>}
+                {choosing && <b>{colours[side]} rolled {die}</b>}
                 {!ended && actions.map((pawn, index) => (
                     <button
                         key={pawn}
