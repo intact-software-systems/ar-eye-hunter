@@ -56,6 +56,8 @@ const log = {
     wire: {} as Record<string, [number, number, number][]>,
     /** Each stream message that came down the WebSocket, whatever the page then did with it: kind, instant, age. */
     frameAges: [] as [string, number, number][],
+    /** Each change of who is online in the room, as this page's app sees it: the instant and their user names. */
+    online: [] as [number, string[]][],
     errors: [] as [number, string][]
 };
 const handles: RallarMessageHandle[] = [];
@@ -204,6 +206,12 @@ const trial = {
                         log.congestion[key] = (log.congestion[key] ?? 0) + 1;
                     }
                 }
+            }
+        });
+        rallar.rooms.onChange(({ members }) => {
+            const names = members.filter(({ isOnline }) => isOnline).map(({ username }) => username).sort();
+            if (names.join() !== log.online.at(-1)?.[1].join()) {
+                log.online.push([Date.now(), names]);
             }
         });
         rallar.ws.onLifecycle((event) => void log.lifecycle.push([Date.now(), event.kind, event.reason ?? '']));

@@ -110,6 +110,21 @@ A run counts if both pages had every lane open before the slowness. A run in whi
 - **What it must not break:** marks a to e of the slow AR Eye guest and rules 1, 2, 2b and 2c, as they stand. For a guest whose answers are always slow the socket will be dropped again and again; whether the others then see that player leave and return is the open question, and mark d judges it: the share of seconds with a new pose of the guest not smaller than `main`'s smallest. Beyond that mark every second in which the player is off the server's list is counted and shown beside K2's.
 - **Runs, as a first look and not yet judged:** ten minutes over `ws` and with fallback, two runs each; "bad for 2 min" over `ws`, two runs; the slow guest at 1.5 s in AR Eye and in Dropworks, two runs each. If it looks better than K2, it is run in pairs by the rules above; if not, it is written down and dropped.
 
+**The counted runs of K4.** Written on 2026-12-30 while the first ten-minute run of K4 was going and before any result of K4 was read. The orchestrating session set the conditions: it is the last form of this trial, K2 alone is no longer proposed, and what the others see counts.
+
+K4 passes only if all of these hold against `main` of the same commit. Five pairs a carrier, the order turned from pair to pair; "clear" as above, by the 95 % interval of the five differences.
+
+1. **Ten minutes, "bad for 10 min", over `ws` and with fallback, each carrier alone:**
+   - What the weak player receives: the mean difference of its `command`s in time has an interval that stays above -5 points. If it reaches below, K4 is not shown safe, and that is no pass.
+   - In the room, by its own app: clearly better, by 10 points or more.
+   - What it sends: its `command`s in time clearly better, by 5 points or more.
+2. **What the others see, in the same runs.** Every second is counted in which a healthy page does not show the weak player as online, and every time it leaves. The seconds are clearly fewer than on `main`, and it leaves no more often. The length of each absence is shown. A player who goes and comes every minute is not in the room, whatever its own page says.
+3. **"Bad for 2 min" over `ws`,** three pairs, and a dead connection, three runs: as rules 1 and 3 to 6 say; the marks for K2 hold for K4.
+4. **A guest with slow answers and a good stream:** every answer of the server takes 1.5 s longer, no limit on the path, three players over `ws`, five minutes, three pairs, read as a range. The seconds in which the others see that player gone are at most `main`'s largest. In AR Eye marks a to e; and the others are told "lost signal" no more often than on `main`. In Dropworks 2c; and a guest the host counts again and again as gone fails.
+5. **The slow host:** 2 and 2b, one pair at each delay, since K4 leaves a director's rule as it is.
+
+**Also written down, not judged:** what becomes of a receipted `command` that was queued when the socket is dropped: whether it is sent again, and what the sender is told, for each `command` the weak player never got.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
