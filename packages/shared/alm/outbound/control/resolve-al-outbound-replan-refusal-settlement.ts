@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundMessageReadDto } from '../admission/al-outbound-admission-store.ts';
-import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
+import type { ALOutboundDropReasonCode, ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundComputedDto, ALOutboundComputeIntent } from '../compute-al-outbound-dispatch.ts';
 import { toALOutboundReadMessageEndBundle } from '../message-end/to-al-outbound-message-end-bundle.ts';
 
@@ -10,9 +10,15 @@ export interface ToALOutboundReplanRefusalComputedInput<TPrepared> {
     readonly computed: ALOutboundComputedDto<TPrepared>;
     readonly read: Pick<
         ALOutboundMessageReadDto<TPrepared>,
-        'msg' | 'clientRecord' | 'messageVersion' | 'storedMessage' | 'pendingAck' | 'firstHopWait'
+        'msg' | 'plan' | 'clientRecord' | 'messageVersion' | 'storedMessage' | 'pendingAck' | 'firstHopWait'
     >;
     readonly intent: ALOutboundComputeIntent;
+}
+
+/** A re-plan's refusal: the verdict it states, and the drop code its planner gave it. */
+export interface ALOutboundReplanRefusal {
+    readonly verdict: ALDeliveryAdmissionVerdict;
+    readonly dropReasonCode: ALOutboundDropReasonCode | undefined;
 }
 
 /**
@@ -39,18 +45,19 @@ export function resolveALOutboundDispatchReplanSite<TPrepared>(
  * at every site (S3-R8), as the trusted server's own `no-publish-grant` refusal of a send does: a revoke is a terminal
  * policy fact, so the handle settles `rejected`. A dequeue also ends an `unsupported` re-plan (S8ii-R2): a held send its
  * carrier cannot take, as a keyless counted recipient or a room past the RTC room limit makes it, has no fallback to
- * wait for. Every other refusal, and an `unsupported` one met by a retransmit, a timeout retry or a dequeue of a
- * message whose receipt is open, keeps its silent drop: the receipt runs on, under its `ack-timeout` work when a
- * dispatch opened it, or, opened by the server's receipt, with no local timer: the server's terminal receipt ends it,
- * or else it lapses with the message's deadline.
+ * wait for. So does the `unreachable-list` of a held list that names nobody in the room its dequeue first reads (D1433),
+ * which reads `unauthorized`. Every other refusal, and an `unsupported` one met by a retransmit, a timeout retry or a
+ * dequeue of a message whose receipt is open, keeps its silent drop: the receipt runs on, under its `ack-timeout` work
+ * when a dispatch opened it, or, opened by the server's receipt, with no local timer: the server's terminal receipt
+ * ends it, or else it lapses with the message's deadline.
  */
 export function resolveALOutboundReplanRefusalSettlement(
     msg: ALMessage,
-    verdict: ALDeliveryAdmissionVerdict,
+    { verdict, dropReasonCode }: ALOutboundReplanRefusal,
     site: ALOutboundReplanSite
 ): ALOutboundSettlementFact | undefined {
-    const settles = verdict.kind === 'refused' &&
-        (verdict.reason === 'no-publish-grant' || (verdict.reason === 'unsupported' && site === 'dequeue'));
+    const settles = dropReasonCode === 'no-publish-grant' ||
+        ((dropReasonCode === 'unsupported' || dropReasonCode === 'unreachable-list') && site === 'dequeue');
     return settles
         ? { kind: 'admission', msgId: msg.id.msgId, traceId: msg.id.traceId, verdict, trackedReceiptAlgo: 'none' }
         : undefined;
@@ -69,7 +76,7 @@ export function toALOutboundReplanRefusalComputed<TPrepared>(
         input.intent === 'enqueue' ||
         resolveALOutboundReplanRefusalSettlement(
                 read.msg,
-                computed.verdict,
+                { verdict: computed.verdict, dropReasonCode: read.plan.dropReasonCode },
                 resolveALOutboundDispatchReplanSite(input.intent, read)
             ) === undefined
     ) {

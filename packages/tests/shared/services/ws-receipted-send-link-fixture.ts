@@ -180,8 +180,9 @@ function createLinkClient(server: ServerIngressFixture): LinkClient {
     const settlements: ALDeliverySettlement[] = [];
     const held: ALMessage[] = [];
     let holding = false;
+    // The server's socket logs what its handler throws, and the sender hears nothing.
     const writeToIngress = async (frame: ALMessage): Promise<string> =>
-        toAcceptanceKind(await server.service.acceptIncomingMessage(toWireCopy(frame), LINK_ORIGIN_ID));
+        await server.service.acceptIncomingMessage(toWireCopy(frame), LINK_ORIGIN_ID).then(toAcceptanceKind, () => 'thrown');
     const stores = createWsClientCarrierStores(LINK_ORIGIN_ID, 'memory');
     const ws = createWsClientSender({
         stores,
@@ -424,6 +425,12 @@ function toWireCopy(message: ALMessage): ALMessage {
 /** D694's room notice: a receiver-receipted, at-least-once room broadcast that lives 30 s. */
 export function toRoomNotice(): ALMessage {
     return toLinkRoomNotice(undefined);
+}
+
+/** The room notice for the sessions it lists alone. */
+export function toListedRoomNotice(recipientPeerIds: readonly string[]): ALMessage {
+    const notice = toRoomNotice();
+    return { ...notice, targets: { mode: 'broadcast', scope: 'room', groupRef: LINK_ROOM, recipientPeerIds } };
 }
 
 export function toOrderedRoomNotice(): ALMessage {

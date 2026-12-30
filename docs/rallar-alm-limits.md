@@ -602,6 +602,22 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
   - Removed by: Nothing planned.
   - Source: [API reference, WS And RTC Messages](rallar-api-reference.md#ws-and-rtc-messages), the **Limits:** paragraph on receipted peer sends (#992). Ruled 2026-11-27: state the other three as limits. [T2]
+- **Stated limit.** Under `rtc` alone the sending page decides from its cached room whether a listed player is there, so an old view refuses a list the server would deliver; use `rtc-with-ws-fallback` where that matters. The refusal's detail names the view and its snapshot version. The server pushes each join and the page reads the room again when it notices a gap or reconnects. If a push is lost and nothing later arrives, the heartbeat repairs the view, normally each 20 s and the first time up to 50 s after connecting. A view that nothing renews expires after 60 s (read from the code, not measured).
+  - Applies to: `rtc`; receipted room sends to a list (`recipientPeerIds`) that leaves nobody who is in the room.
+  - Removed by: Nothing planned.
+  - Source: [D1433](decisions/alm/d962-onwards.md#d1433). Ruled 2026-12-26: "A: Reject chosen lists".
+- **Stated limit.** A server program that listens to a topic does not get a list when none of the chosen players is in the room: the server refuses it first. To reach the server, name it in the list as well (`rallar.serverPeerId()`), send to the whole room, or ask no receipt. When the server's stores cannot be read, it cannot tell whether it took the list before, so it answers nothing: the page sends it again after 2 s, at most three times, and the handle reads `failed` when the outage lasts longer.
+  - Applies to: `ws`, and the WS leg of `rtc-with-ws-fallback`; receipted room sends to a list (`recipientPeerIds`) that leaves nobody who is in the room.
+  - Removed by: Nothing planned.
+  - Source: [D1433](decisions/alm/d962-onwards.md#d1433).
+- **Stated limit.** The server's refusal of a list is sent live and never stored. If the server kept the list until its room view caught up and the sender's connection is gone by then, or is on another process, the refusal is dropped and counted. The sender then reads `expired` at its deadline, or `rejected` if it still sends a copy again; never `acknowledged`.
+  - Applies to: `ws`, and the WS leg of `rtc-with-ws-fallback`; receipted room sends to a list (`recipientPeerIds`) that leaves nobody who is in the room.
+  - Removed by: Nothing planned.
+  - Source: [D1433](decisions/alm/d962-onwards.md#d1433).
+- **Stated limit.** A receipt that only a carrier's QoS provider default adds is not judged: such a list still reads `acknowledged` with nobody expected. The facade installs no provider. With `ack: 'none'` nothing tells the sender that nobody was there.
+  - Applies to: `ws`, `rtc`, `rtc-with-ws-fallback`; receipted room sends to a list (`recipientPeerIds`) that leaves nobody who is in the room.
+  - Removed by: Nothing planned.
+  - Source: [D1433](decisions/alm/d962-onwards.md#d1433).
 - **Stated limit for 1.0.** Over RTC, before a room has a server layout (a bootstrap overlay), the retry for a missing recipient goes back to a relay that already completed only once no other next hop still owes its answer. So when a recipient behind that relay got the message but its answer was lost, the receipt can end with that recipient unconfirmed. Read an unconfirmed recipient as unknown, not as lost, and send again only what is safe to receive twice.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends with a `receiver` or `leader` receipt through a relay, over a bootstrap overlay.
   - Removed by: Nothing planned.
