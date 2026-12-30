@@ -294,3 +294,24 @@ above when devices are available.
 - Alternate with Checkers in a three-player league. Pair a station and check the 35-minute
   estimate. Confirm both Ready signals before rolling. Compare the winning move on TV.
   For a phone match, restart the referee after rolling and finish the saved choice.
+
+## Build a harbour in Harbor Tiles
+
+- Star Harbor Tiles and open How to play. Start four-player Expert on a narrow
+  phone and disconnect. Select Hook, flip it and rotate three times. Preview
+  from A2. Check the last ring on B4 before placing. Check three worker replies,
+  reconnect and inspect Play again from the same account.
+- On each Same Screen layout, name two to four players. Confirm Red starts and
+  Blue has six points only at a two-player table. Preview Pier at B1 and check
+  the six-point gain. Test zoom, touch, Tab and Space. Try an overlap. Verify
+  the handover in Pass and play and the rotated seats after a rematch.
+- Invite friends by QR and code. Compare the board before and after reconnect,
+  including the last move and score. Confirm previews stay local. Finish,
+  remember an opponent, vote for a rematch, then try a game change.
+- Host untimed and timed Game Nights. Seat a pair, add Easy at Table 2 and pair
+  the TV. Watch a forced pass. Check a full new turn for the same player and
+  a single loss on a disconnected timeout. Release and compare both standings.
+- Run an alternating tournament with Checkers. Check the station stays hidden
+  until both players are ready. Compare a flipped placement on phones and TV,
+  restart the referee during a phone match, then verify the recovered shape,
+  points and result. Try a drawn physical knockout and swap seats on replay.

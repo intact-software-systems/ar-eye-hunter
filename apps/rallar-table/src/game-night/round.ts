@@ -2,9 +2,13 @@ import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
-import { checkersGame, hexGame } from '../games.ts';
+import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
+import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
-import { stigespillGames, sugorokuGame } from '../party/games.ts';
+import {
+    stigespillGames,
+    sugorokuGame
+} from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
@@ -12,6 +16,7 @@ import type { Match, Seat } from '../table-match.ts';
 import { courtGames } from './table-layout.ts';
 
 export interface PublicPositions {
+    readonly 'harbor-tiles': HarborTiles.Position<Seat>;
     readonly sugoroku: Sugoroku.Position<Seat>;
     readonly stigespill: Stigespill.Position<Seat>;
     readonly 'stigespill-tactical': Stigespill.Position<Seat>;
@@ -27,6 +32,7 @@ export const nightGames = {
     battleship: 'Battleship',
     'black-hole': 'Black Hole',
     stigespill: stigespillGames[0].name,
+    'harbor-tiles': harborTilesMetadata.name,
     sugoroku: sugorokuGame.name,
     'stigespill-tactical': stigespillGames[1].name,
     hex: 'Hex',
@@ -44,7 +50,8 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
 export function supportsTurnClock(game: string) {
-    return game === 'sugoroku' || game === 'four-in-a-row' || game === 'black-hole' || game === 'stigespill' ||
+    return game === 'harbor-tiles' || game === 'sugoroku' || game === 'four-in-a-row' || game === 'black-hole' ||
+        game === 'stigespill' ||
         game === 'stigespill-tactical';
 }
 

@@ -14,6 +14,7 @@ import {
     type PublicPositions,
     type VisibleMatch
 } from '../src/game-night/round.ts';
+import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
 import { stigespillGames } from '../src/party/games.ts';
@@ -32,7 +33,9 @@ import {
 } from '../src/table-match.ts';
 import type { RoundAccess } from './verify-round.ts';
 
+const harborRules = createHarborTiles([0, 1] as const);
 const navalRules = battleship.rules(2);
+const strictTurnGames: readonly NightGame[] = ['harbor-tiles', 'sugoroku', 'stigespill', 'stigespill-tactical'];
 
 export type RoundMatch =
     | {
@@ -55,6 +58,8 @@ interface RoundDecision {
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'harbor-tiles':
+            return { game, match: createMatch(harborRules, id) };
         case 'sugoroku':
             return { game, match: createMatch(createSugoroku([0, 1] as const, rollDie), id) };
         case 'stigespill':
@@ -96,7 +101,7 @@ export function computeRoundAction(
         return unchanged;
     }
     if (
-        (play.game === 'sugoroku' || play.game === 'stigespill' || play.game === 'stigespill-tactical') &&
+        strictTurnGames.includes(play.game) &&
         !hasExactKeys(action, ['kind', 'id', 'revision', 'action'])
     ) {
         return unchanged;
@@ -108,6 +113,20 @@ function expireTurn<Play extends RoundMatch>(play: Play): Play {
     const { match } = play;
     const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
     return { ...play, match: { ...match, revision: match.revision + 1, result } };
+}
+
+export function completedTurn(previous: RoundMatch, next: RoundMatch) {
+    if (next.match.revision === previous.match.revision) {
+        return false;
+    }
+    switch (next.game) {
+        case 'sugoroku':
+            return !next.match.position.choosing;
+        case 'harbor-tiles':
+            return true;
+        default:
+            return next.match.position.side !== previous.match.position.side;
+    }
 }
 
 export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
@@ -133,6 +152,10 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'harbor-tiles':
+            return harborTiles.isAction(action)
+                ? { game, match: playTurn(harborRules, match, { ...turn, action }) }
+                : play;
         case 'sugoroku':
             return sugoroku.isAction(action)
                 ? { game, match: playTurn(createSugoroku([0, 1] as const, roll), match, { ...turn, action }) }

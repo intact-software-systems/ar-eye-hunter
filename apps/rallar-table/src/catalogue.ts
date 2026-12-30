@@ -12,6 +12,7 @@ import {
     shogiGame,
     xiangqiGame
 } from './games.ts';
+import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
 import {
     battleshipGame,
     blackHoleGame,
@@ -196,6 +197,16 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
     goEntry(go19Game),
+    {
+        ...harborTilesMetadata,
+        image: '/harbor-tiles.svg',
+        category: 'Strategy',
+        duration: '5–10 min',
+        objective: 'Join ports from your dock and claim the brightest lighthouses.',
+        help: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).HarborTilesHelp })),
+        load: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).HarborTilesGame })),
+        friend: lazy(async () => ({ default: (await import('./harbor-tiles/harbor-tiles-game.tsx')).FriendMatch }))
+    },
     ...stigespillGames.map(stigespillEntry),
     {
         ...sugorokuGame,

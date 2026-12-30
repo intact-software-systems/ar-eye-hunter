@@ -110,6 +110,8 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
 
 function toAction(game: Cup['game'], move: string) {
     switch (game) {
+        case 'harbor-tiles':
+            return move.split(' · ')[1];
         case 'sugoroku': {
             const [, verb, route] = move.split(' ');
             if (verb === 'rolled') {

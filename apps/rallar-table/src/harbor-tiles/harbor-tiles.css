@@ -1,0 +1,44 @@
+[data-game=harbor-tiles] .colour0,.harbor .colour0 { background:#ae3232 }
+[data-game=harbor-tiles] .colour1,.harbor .colour1 { background:#184caa }
+[data-game=harbor-tiles] .colour2,.harbor .colour2 { background:#117048 }
+[data-game=harbor-tiles] .colour3,.harbor .colour3 { background:#93550a }
+.harbor {
+ width:min(100%,max(320px,65dvh));
+ text-align:center;
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:7px;
+ font-size:.94rem;
+}
+.table .harbor { color:#fff4cf }
+.harbor-score,.harbor-tools { display:flex; align-items:center; justify-content:center; gap:4px; flex-wrap:wrap }
+.harbor-score strong { color:white; padding:4px 7px; border-radius:6px; font-size:.88em }
+.harbor-tools button,.harbor-score button {
+ color:#142d42; background:#fff4d7; padding:4px 7px; min-height:44px; font-size:.9rem;
+}
+.harbor-tools button {flex:1}
+.harbor-tools button[aria-pressed=true],.harbor-tools button:enabled:last-child:not([aria-pressed]) { background:#ffcb64 }
+.harbor-tools button:disabled { opacity:.55 }
+.harbor-tools svg {display:block; margin:auto; height:30px}
+.harbor-scroll {overflow:auto; border:4px solid #dbac64; border-radius:13px; box-shadow:0 4px 0 #896038,0 8px 15px #0016}
+.harbor-grid {
+ container-type:inline-size;
+ display:grid;
+ grid-template-columns:repeat(7,1fr);
+ background:radial-gradient(ellipse at top left,#258284,#07506b 65%,#073451);
+}
+.harbor-grid[data-zoom=true] {width:160%}
+.harbor-grid button {
+ display:grid; place-items:center; aspect-ratio:1; padding:0; border-radius:12%;
+ border:1px solid #c3f5f142; color:#c0ecec; font-size:3.6cqw; min-width:0;
+}
+.harbor-grid button:enabled { border:2px dashed #ffce63;background:#ffcb6424;color:white }
+.harbor-grid button[data-ghost=true] {background:#ffdc91;color:#10364b}
+.harbor-grid button:focus-visible { outline-offset:-5px;outline-color:white }
+.harbor-grid button[data-last=true] { box-shadow:inset 0 0 0 .7cqw #ffdc91 }
+.harbor-grid button[class^=colour] {color:white;font-size:5cqw}
+.harbor-grid span {display:grid;place-items:center;width:10cqw;aspect-ratio:1}
+.harbor-grid span[data-port=true] {border-radius:50%;border:.55cqw solid currentColor}
+.harbor-grid button[aria-label*=lighthouse]:not([class^=colour]):not([data-ghost=true]) {color:#ffe18c; font-size:4.4cqw}
+.wall-display :is(.television,.cup-tv) .harbor { max-width:37vh }
+.harbor-grid span[data-dock=true] {font-size:3.8cqw}

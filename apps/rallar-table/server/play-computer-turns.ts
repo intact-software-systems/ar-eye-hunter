@@ -3,13 +3,14 @@ import * as Battleship from '../src/battleship/choose-turn.ts';
 import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
+import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as Stigespill from '../src/stigespill/choose-turn.ts';
 import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
-// A forced pass in Reversi can give the computer consecutive turns.
+// A forced pass can give the computer consecutive turns.
 export function playComputerTurns(play: RoundMatch, random: () => number): RoundMatch {
     let current = play;
     while (!current.match.result && current.match.position.side === 1) {
@@ -28,6 +29,8 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number) {
     switch (game) {
+        case 'harbor-tiles':
+            return HarborTiles.chooseTurn(match.position, 'Easy', random());
         case 'sugoroku':
             return Sugoroku.chooseTurn(match.position, 'Easy', random());
         case 'stigespill':

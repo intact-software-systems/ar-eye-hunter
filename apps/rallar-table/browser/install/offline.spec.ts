@@ -21,6 +21,7 @@ const games = [
     /Stigespill Classic/,
     /Stigespill Tactical/,
     /Sugoroku/,
+    /Harbor Tiles/,
     /Chinese Checkers/,
     /Battleship/,
     /Dominoes/,

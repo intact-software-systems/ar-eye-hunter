@@ -2,6 +2,7 @@ import { gameFor, type CupState } from './cup.ts';
 import type { TournamentView } from './roster.ts';
 
 const minutesFor = {
+    'harbor-tiles': 10,
     sugoroku: 10,
     checkers: 15,
     'four-in-a-row': 5,

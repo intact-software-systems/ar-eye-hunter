@@ -15,7 +15,13 @@ import {
     toVisibleMatch,
     type RoundMatch
 } from '../round-match.ts';
-import { callMatch, finishes, isPaused, resolveAllowed, tables } from './call-match.ts';
+import {
+    callMatch,
+    finishes,
+    isPaused,
+    resolveAllowed,
+    tables
+} from './call-match.ts';
 import type { Roster } from './compute-roster.ts';
 import { computeDraw, createDraw } from './draw.ts';
 import { computePhysicalReport } from './physical.ts';
@@ -49,12 +55,18 @@ interface DigitalAction {
     readonly access: CupAccess;
 }
 
-const gamesWithFinalBoards: readonly NightGame[] = ['sugoroku', 'black-hole', 'stigespill', 'stigespill-tactical'];
+const gamesWithFinalBoards: readonly NightGame[] = [
+    'harbor-tiles',
+    'sugoroku',
+    'black-hole',
+    'stigespill',
+    'stigespill-tactical'
+];
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
     if (!isCupGame(game)) {
         return Either.ofLeft(
-            'Choose Sugoroku, Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.'
+            'Choose Harbor Tiles, Sugoroku, Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.'
         );
     }
     if (!tables.includes(tableCount)) {

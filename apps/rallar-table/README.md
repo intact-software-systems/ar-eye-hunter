@@ -31,6 +31,25 @@ and Expert compares expected turns, including rests. Every level uses the same d
 Game Night and Tournament Night use two seats. The Game Night clock covers both
 the roll and the choice. Reconnect to finish the same roll before time runs out.
 
+**Harbor Tiles** is a public strategy game for two to four players. Each player
+has one Pier, Hook, Wake, Bend and Raft. Build from the dock in your corner.
+A ring on either end of the new shape must share an edge with your dock or
+one of your existing rings. Touching other tiles is fine, overlapping is illegal.
+Select a shape, rotate or flip it and click a dashed square to preview the full
+placement. The solid dot in the shape marks the starting square. Keyboard players
+can use Tab and Enter or Space. Use Zoom in and scroll for a closer look.
+
+Each covered square scores one point. Add the printed bonuses on lighthouses
+(two near the centre, three along each shore and five at the centre). Start with
+Pier at B1 for six points. Red builds first, so in two-player matches Blue starts
+with six points, the value of the central lighthouse square. Blocked seats pass
+automatically. Once nobody can build, the highest score wins. Tied leaders draw.
+
+Beginner prefers small gains. Easy chooses a random placement. Medium builds
+large shapes, Hard favours lighthouse bonuses and Expert also compares the next
+player’s opportunities with its own. Both event formats use two seats. Only
+Place submits a move and renews a timed turn, even after a forced pass.
+
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
@@ -84,7 +103,7 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-For Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+For Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
@@ -197,7 +216,7 @@ Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-choose Checkers, Battleship, Hex, Reversi or Four in a Row, enter a name and
+choose Harbor Tiles or another available game, enter a name and
 optionally select **Two tables** for four
 simultaneous players. The game applies to both tables for the evening. A guest can check
 the game before joining, then accept or decline the seat separately. The short code by
@@ -388,7 +407,7 @@ their own deadlines. Releasing an unfinished table awards no points.
 ## Same Screen
 
 Open a game and choose **Same Screen**. Every game starts with two seats.
-Ludo also supports three or four players. Chinese Checkers supports three,
+Harbor Tiles, Sugoroku, both Stigespill games and Ludo also support three or four players. Chinese Checkers supports three,
 four or six. Keep the suggested names or enter a different name for each
 player, then choose **Start game**. No account is needed. Once the board
 has loaded, play can continue offline.
@@ -407,7 +426,7 @@ exit. Leaving or reloading discards the round.
 
 ## Tournament Night
 
-For a group, host a Game Night with either game and open **Tournament Night** in the lobby.
+Host a Game Night with Harbor Tiles or another tournament game and open **Tournament Night** in the lobby.
 Open registration and add people by name. Only give a name permission to appear in public
 after the player agrees. People who join later by phone can request an entry using its
 number. Compare the code on the phone before approving.
@@ -433,7 +452,7 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-The estimate allows five minutes for Four in a Row and fifteen for Checkers. These are
+The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Checkers. These are
 planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.

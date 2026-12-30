@@ -12,6 +12,8 @@ import * as Checkers from '../checkers/checkers-game.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
+import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
+import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
@@ -31,6 +33,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'harbor-tiles': HarborTiles.colours,
     sugoroku: Sugoroku.colours,
     stigespill: Stigespill.colours,
     'stigespill-tactical': Stigespill.colours,
@@ -191,6 +194,15 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'harbor-tiles':
+            return (
+                <HarborTilesBoard
+                    {...controls}
+                    position={view.match.position}
+                    watching={seat === null}
+                    history={view.match.history}
+                />
+            );
         case 'sugoroku':
         case 'stigespill':
         case 'stigespill-tactical':
