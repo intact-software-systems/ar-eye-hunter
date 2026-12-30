@@ -4,6 +4,7 @@ import {
 } from '../api/rallar-validation.ts';
 import { computeUtf8ByteLength, exceedsUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { Either } from '../resilience/Either.ts';
+import type { ALMessage } from './al-contract.ts';
 
 export const AL_MESSAGE_RESOURCE_LIMITS = {
     envelopeBytes: 128 * 1024,
@@ -175,6 +176,11 @@ export function computeALMessageEnvelopeBytes(
         }
     }
     return Either.ofRight(bytes);
+}
+
+/** The envelope's JSON bytes, for a caller that counts what a message a decoder accepted takes. */
+export function toALMessageEnvelopeBytes(message: ALMessage): number {
+    return computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
 }
 
 function computeALMessageValueSize(

@@ -1,6 +1,6 @@
+import type { DirectMessageDelivery } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
+import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communication/direct-message-room-check.ts';
 import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
-import type { RtcSignalDelivery } from '@shared-server/rallar-system/communication/rtc-signal-delivery.ts';
-import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -24,8 +24,8 @@ import { admitRoomNamingSignals, createRtcSignalingMessage, RTC_SIGNALING_ROOM }
 type StoreAnswer = (stored: GroupSnapshot | undefined) => Promise<GroupSnapshot | undefined>;
 
 export interface RoomProcess {
-    readonly delivery: RtcSignalDelivery;
-    readonly roomCheck: RtcSignalRoomCheck;
+    readonly delivery: DirectMessageDelivery;
+    readonly roomCheck: DirectMessageRoomCheck;
     readonly receiver: SimulatedWebSocket;
     /** What left over the links, for recipients with no connection here. */
     readonly linked: string[];
@@ -75,7 +75,7 @@ export async function createRoomProcess(
     const reads: string[] = [];
     const answers: StoreAnswer[] = [];
     const store = new Map(rooms.map((room) => [toGroupStateSnapshotRepositoryKey(room.group), room]));
-    const roomCheck = new RtcSignalRoomCheck({
+    const roomCheck = new DirectMessageRoomCheck({
         readRoom: async (room) => {
             reads.push(`${room.workspaceId}/${room.groupId}`);
             const currentAtMs = timers.nowMs() + takeUp.afterMs;
@@ -90,11 +90,11 @@ export async function createRoomProcess(
     const delivery = installRtcSignalDelivery({
         service: fixture.service,
         links: {
-            sendSignal: ({ message }) => {
+            sendDirectMessage: ({ message }) => {
                 linked.push(JSON.stringify(message));
                 return { sent: 1, 'link-down': 0, 'link-full': 0, 'too-large': 0 };
             },
-            onSignalDo: () => {}
+            onDirectMessageDo: () => {}
         },
         decideDelivery: deliverToOpenSocket,
         roomCheck,

@@ -579,13 +579,13 @@ On the server:
   such a lease is valid may wait the whole 2 s for that link before it says it is ready, and then logs
   `started-without-every-link`; processes that start together wait about 1 s. `link-full` means that a peer has not answered for the 8 MiB it was sent: it is
   frozen, or its clients get more in a round trip than a link holds. `waiting` that stays above 0 means that
-  signals wait for the database: `waiting.signals` and `waiting.bytes` say how many now and the memory they take, of at
+  signals wait for the database: `waiting.messages` and `waiting.bytes` say how many now and the memory they take, of at
   most 64 MiB. It is 0 at most reads of a healthy process. `lateRoomReads` that rises says why: the database took more
   than a second to answer a read it was sent, and such an answer lets no signal pass
   ([D1279](decisions/alm/d1279.md#d1279)). When `waiting` rises and `lateRoomReads` does not, the reads wait for a
   free connection, fail, or get no answer at all. A signal waits 30 s at most: then `expired` rises on
   the sender's process, with `process-full` beside it at worst. Look at the database's load, and for
-  the line `The room an RTC signal names cannot be read`: one for each outage of a room's read, with the name and code of
+  the line `The room a direct message names cannot be read`: one for each outage of a room's read, with the name and code of
   its first error. `not-members` means that one of the two was not live in the room the signal names; a few
   are normal while members come and go. `not-written` means that a recipient is
   connected here and its socket is closing or takes no more, its login expired, or it belongs to
@@ -597,6 +597,12 @@ On the server:
   gets through logs `Session route notices are published by NOTIFY again`, with the number that failed. That can be much
   later, when no session moves, and what fails until then counts as the same outage and is not logged. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
   signal to a session connected nowhere shows only there.
+- **Fast messages.** What applications sent with `reliability: 'fast'` is counted in `fastMessages.counts`, beside `rtcSignals`
+  and by the same names ([D1426](decisions/alm/d1426.md#d1426)). A loss is part of that level, so a few drops are no alarm.
+  `dropped.expired` that rises with `waiting` means that the database does not answer a room read within a second, or
+  within the messages' own shorter `ttlMs`.
+  `link-full` starts at 4 MiB, half of what signals have, so it rises first when a peer is slow. A sender on a topic without
+  `allowsFast` is refused and counted in none of these.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with
   `{ channel, subscriptions }`

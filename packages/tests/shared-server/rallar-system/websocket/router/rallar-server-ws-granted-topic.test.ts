@@ -32,6 +32,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
 import { createTestGroup } from '../../../../create-test-group.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
@@ -626,6 +627,7 @@ function createGrantedFixture(fanout: RallarServerWsFanout, options: GrantedFixt
     });
     const router = new RallarServerWsRouter(service, {
         grantedTopics,
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: (input) => {
             authorizations.push(input);
             return authorizeGroupRoom(input);

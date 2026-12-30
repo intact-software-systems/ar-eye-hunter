@@ -1,4 +1,3 @@
-import type { StandbyLobbySeatsRead } from '../schedule/standby/read-standby-lobby-seats.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
@@ -47,6 +46,7 @@ import type { StoredGroupMoveClaim } from '../move/group-move-codec.ts';
 import type { StoredGroupSessionIntent } from '../schedule/group-session-intent-storage.ts';
 import type { GroupSessionViewAudience } from '../schedule/read-group-session-view-audience.ts';
 import type { StoredGroupSessionReservations } from '../schedule/reservations/group-session-reservation-storage.ts';
+import type { StandbyLobbySeatsRead } from '../schedule/standby/read-standby-lobby-seats.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
 
 import type {
@@ -57,8 +57,8 @@ import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-stat
 import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import type { RetiredGroupIdentity } from '../persistence/aggregate/retired-group-identity.ts';
-import type { GroupConnectTriggerLatchRow } from '../persistence/group-connect-trigger-latch-repository.ts';
 import type { StoredGroupCheckpoint } from '../persistence/group-checkpoint-storage.ts';
+import type { GroupConnectTriggerLatchRow } from '../persistence/group-connect-trigger-latch-repository.ts';
 import type { GroupLifecyclePolicyRead } from '../persistence/group-lifecycle-policy-repository.ts';
 import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type {
@@ -88,7 +88,10 @@ export interface GroupUpdateCommand extends GroupMutationCommandBase {
     readonly operation: 'updateGroup';
     readonly input:
         & NullableActorInput
-        & Pick<UpdateGroupRequest, 'roomCheckpoint' | 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
+        & Pick<
+            UpdateGroupRequest,
+            'roomCheckpoint' | 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'
+        >
         & Readonly<{
             slug: string | null;
             displayName: string | null;
@@ -815,7 +818,8 @@ export type GroupMutationComputedWrite =
     & Readonly<{
         persistence: GroupMutationPersistence;
         standbyReleases?: readonly GroupMutationComputedWrite[];
-        retiredStandbyObservations?: import('../../../runtime-state/observation/runtime-state-observation.ts').RuntimeStateObservations;
+        retiredStandbyObservations?:
+            import('../../../runtime-state/observation/runtime-state-observation.ts').RuntimeStateObservations;
     }>;
 
 export type GroupMutationComputed =
