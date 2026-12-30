@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import '@shared-react/game-catalogue/game-catalogue.css';
+import '@shared-react/game-catalogue/guest-catalogue.css';
 import './cards.css';
 
 const eightsEnabled = import.meta.env.VITE_CARDS_EIGHTS === 'true' ||
