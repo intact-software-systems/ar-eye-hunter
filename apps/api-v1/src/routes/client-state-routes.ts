@@ -1,8 +1,11 @@
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import {
-    computeStateEventCutoffs,
     isStateEventCursorExpired,
+    toKeptStateEventPageQuery
+} from '@shared-server/rallar-system/state-events/retention/kept-state-event-page.ts';
+import {
+    computeStateEventCutoffs,
     type StateEventRetention
 } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import {
@@ -165,7 +168,10 @@ export function registerClientStateRoutes(
                     return toExpiredStateEventCursorResponse(c);
                 }
                 return c.json(
-                    await deps.clientStateService.listEventPage({ ...readClientStateRouteScope(c), principalId }, query)
+                    await deps.clientStateService.listEventPage(
+                        { ...readClientStateRouteScope(c), principalId },
+                        toKeptStateEventPageQuery(query, cutoffs)
+                    )
                 );
             }
             catch (error) {

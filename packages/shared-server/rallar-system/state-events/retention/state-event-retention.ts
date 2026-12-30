@@ -6,8 +6,6 @@ import {
 } from '@shared/api/exact-object-decoding.ts';
 import type { GroupEventType } from '@shared/api/group-types.ts';
 
-import type { StateEventListQuery } from '../state-event-listing.ts';
-
 export namespace StateEventRetention {
     export type Table = 'client' | 'group';
 
@@ -111,19 +109,6 @@ export function isStateEventPastKeptTime(
     }
     return HISTORY_EVENT_TYPES_BY_TABLE[table].has(event.eventType) &&
         event.occurredAtEpochMs < cutoffs.historyEpochMs;
-}
-
-/** A page that asks for heartbeats alone is judged by their shorter kept time, every other page by history's. */
-export function isStateEventCursorExpired(
-    query: StateEventListQuery,
-    cutoffs: StateEventRetention.Cutoffs
-): boolean {
-    if (query.after === undefined) {
-        return false;
-    }
-    const asksHeartbeatsOnly = query.eventTypes !== undefined && query.eventTypes.length > 0 &&
-        query.eventTypes.every((type) => type === STATE_EVENT_HEARTBEAT_TYPE);
-    return query.after.occurredAtEpochMs < (asksHeartbeatsOnly ? cutoffs.heartbeatEpochMs : cutoffs.historyEpochMs);
 }
 
 export function toStateEventRetentionResourceId(command: StateEventRetention.Command): string {

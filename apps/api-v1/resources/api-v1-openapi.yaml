@@ -915,9 +915,10 @@ paths:
       summary: List a cursor page of client events
       description: |
         Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
-        otherwise. A page can lack older heartbeats without a sign. A cursor older than the kept time is answered
-        `410` `state-event-cursor-expired`, because events after it may be gone: start again without a cursor. When
-        every `eventType` asked for is `session-heartbeat`, the kept time of heartbeats counts.
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -3937,9 +3938,10 @@ paths:
       summary: List a cursor page of group events
       description: |
         Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
-        otherwise. A page can lack older heartbeats without a sign. A cursor older than the kept time is answered
-        `410` `state-event-cursor-expired`, because events after it may be gone: start again without a cursor. When
-        every `eventType` asked for is `session-heartbeat`, the kept time of heartbeats counts.
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []

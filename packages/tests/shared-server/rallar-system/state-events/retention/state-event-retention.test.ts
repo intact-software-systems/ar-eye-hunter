@@ -6,14 +6,15 @@ import {
     validateStateEventRetention,
     type StateEventRetentionRead
 } from '@shared-server/rallar-system/state-events/retention/compute-state-event-retention.ts';
+import { isStateEventCursorExpired, toKeptStateEventPageQuery } from '@shared-server/rallar-system/state-events/retention/kept-state-event-page.ts';
 import { startStateEventRetention } from '@shared-server/rallar-system/state-events/retention/start-state-event-retention.ts';
 import {
     computeStateEventCutoffs,
     decodeStateEventRetentionCommand,
-    isStateEventCursorExpired,
     isStateEventPastKeptTime,
     type StateEventRetention
 } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
+import { listStateEventsPage } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 
 import { createManualTimers } from '../../../../shared/resilience/manual-timers.ts';
 import { TEST_STATE_EVENT_RETENTION_LIMITS as LIMITS } from './test-state-event-retention-limits.ts';
@@ -61,6 +62,29 @@ describe('the kept time of an event', () => {
         expect(isStateEventCursorExpired(toCursorQuery(LIMITS.heartbeatMs + 1, ['session-heartbeat']), CUTOFFS)).toBe(true);
         expect(isStateEventCursorExpired(toCursorQuery(LIMITS.heartbeatMs + 1, ['session-heartbeat', 'member-left']), CUTOFFS)).toBe(false);
     });
+
+    it.each([[undefined], [['session-heartbeat']], [['session-heartbeat', 'member-left']]])(
+        'hands out no cursor it then refuses, also when heartbeats are kept longer than history (%j)',
+        (eventTypes) => {
+            for (const limits of [LIMITS, { historyMs: LIMITS.heartbeatMs, heartbeatMs: LIMITS.historyMs }]) {
+                const cutoffs = computeStateEventCutoffs(limits, NOW);
+                const events = ['session-heartbeat', 'member-left'].flatMap((eventType) =>
+                    [LIMITS.historyMs + 1, LIMITS.historyMs, LIMITS.heartbeatMs + 1, LIMITS.heartbeatMs].map((ageMs) => ({
+                        eventId: `${eventType}-${ageMs}`,
+                        eventType,
+                        snapshotVersion: 1,
+                        occurredAtEpochMs: NOW - ageMs
+                    }))
+                );
+                const page = listStateEventsPage(events, toKeptStateEventPageQuery({ eventTypes }, cutoffs));
+                expect(page.events.length).toBeGreaterThan(0);
+                for (const event of page.events) {
+                    expect(isStateEventPastKeptTime('group', event, cutoffs)).toBe(false);
+                    expect(isStateEventCursorExpired({ eventTypes, after: event }, cutoffs)).toBe(false);
+                }
+            }
+        }
+    );
 });
 
 describe('the computed page', () => {

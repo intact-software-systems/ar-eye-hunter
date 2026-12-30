@@ -19,9 +19,10 @@ import {
     type GroupDirectoryQuery
 } from '@shared-server/rallar-system/group-state/directory/decode-group-directory-query.ts';
 import {
-    computeStateEventCutoffs,
-    isStateEventCursorExpired
-} from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
+    isStateEventCursorExpired,
+    toKeptStateEventPageQuery
+} from '@shared-server/rallar-system/state-events/retention/kept-state-event-page.ts';
+import { computeStateEventCutoffs } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { readStateEventListQuery } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
@@ -372,7 +373,7 @@ async function readGroupEventPage(
         return context.json(
             await dependencies.groupStateService.listEventPage(
                 { ...toGroupStateRouteScope(context), groupId },
-                query
+                toKeptStateEventPageQuery(query, cutoffs)
             )
         );
     }

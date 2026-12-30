@@ -137,7 +137,10 @@ the table had not grown. So the cleanup should start before the tables are large
 4. One new index on each event table: `(event_type, occurred_at_epoch_ms)`.
 5. The event page says when its cursor is older than the kept time, so a gap is not silent.
 
-1,000 rows a minute are 1.4 million a day for each table. The worst case above writes 0.36 million.
+**Capacity.** 1,000 rows a minute are 1.44 million a day for each table. Grumpy Town, the game that writes most, stores 3,600 room events per
+player-hour, so the removal keeps up with about 400 of its player-hours a day; above that the table grows again. The worst case above is 100
+player-hours, or 0.36 million rows. A backlog goes at the 1,000 rows a minute less what expires meanwhile: each million expired rows takes 17 hours
+when nothing is added, and 22 hours at the worst case. These times are computed, not run.
 
 Set aside:
 
@@ -162,7 +165,7 @@ One AppInbox command for one account, in this order:
 3. After R, remove the person's `client_state_events`. The key starts with application, workspace and player, so this needs no new index.
 4. Room events hold the person's id inside the text, for the others' history. They leave with the kept time. A kept time "for ever" would need a rewrite of these rows instead.
 5. Remove the person's own shared documents. In a document shared with others, the edits stay and the ids are the open point.
-6. The database copies hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
+6. Where database copies are set up, they hold everything for 14 more days ([D1471](../../docs/decisions/alm/d1471.md)).
 
 Tournament results name a person too. Whether they are kept without a name needs its own question, asked with slice 4.
 
@@ -184,26 +187,27 @@ Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
 - An event page whose cursor is older than the kept time answers 410 with `state-event-cursor-expired`. A page that asks for renewals alone is judged by their 2 days.
   Any other page is judged by the 90 days, so a page of all types does not say that renewals between 2 and 90 days old are gone.
 - A new event type does not compile until it is named as history.
+- An event page leaves out rows past their kept time that wait for their removal, in both tables. Before, a page could end at such a row, and the
+  next request with that cursor got 410; starting again gave the same page. The page still reads by its own index: on PostgreSQL 16 with 600,000
+  rows, the first page of a room with 28,000 expired rows in front took 25 ms, a page after a cursor 0.2 ms. The list of the
+  newest events has no cursor to refuse, so it can still show a row until it is removed.
 
 ### What is left of slice 1
 
-- The medium-scale gate failed once on a busy machine: 2,775 steps passed and the last one, that all rooms' connection layouts have settled, did not.
-  The cause is not known and `main` was not run beside it. It must pass before this is marked ready.
+- The medium-scale gate passed on 2026-12-30 on a quiet machine: 2,842 steps, none failed. An earlier run on an overloaded machine passed 2,775
+  steps and failed the last one, that all rooms' connection layouts have settled. The page filter was added after the run that passed.
 - `npm run test:api-v1:black-box:postgres:state-event-retention` proves the removal on three processes. No CI lane runs it yet.
 
-### Building the index on a live table
+### Building the index during a rollout
 
-The migration builds both indexes with a plain `create index`. Reads go on, and writes to that table wait until it is done.
-At 2.4 million room events (2.7 GB) on a busy development machine:
+The rollout stops the API before it migrates (`scripts/hosted-rallar/controller/08-rollout-controller.sh`), so no command waits for the index:
+the build makes the stop longer. At 2.4 million room events (2.7 GB) on a busy development machine that was 3.7 s, and it grows with the table.
 
-| Way                         | Build | Longest wait of a write |
-| --------------------------- | ----: | ----------------------: |
-| `create index` (used)       | 3.7 s |                   3.7 s |
-| `create index concurrently` | 4.3 s |                  0.03 s |
+The migration uses a plain `create index`. It either succeeds or leaves nothing behind. `create index concurrently` took 4.3 s, helps only
+while the API writes, and leaves an invalid index when it fails. The statement timeout of 20 s belongs to the API's application pool
+(`api-v1-database-lifecycle.ts`); `prisma migrate deploy` connects by itself and does not have it (read), so a long build is not cut off by it.
 
-The time grows with the table, so a server's own row count decides how long room and player commands wait during the update.
-The plain way was kept because it either succeeds or leaves nothing behind; a concurrent build that fails leaves an invalid index that someone must remove by hand.
-**Before the merge, count the rows of both tables.** At about ten million rows, by the same rate, the wait nears the API's statement timeout of 20 s, and the concurrent way is the better one.
+**Before the merge, count the rows of both tables**: the count tells how much longer the stop is and how long the first backlog takes.
 
 The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog and in 0.1 ms with nothing due, and 1,000 rows are removed in 16 ms.
 
@@ -223,5 +227,6 @@ drawings are not touched. In each option the renewals that say only 'still here'
 Changing nothing costs 119 GB in the even case and 289 GB in the worst case after a year.
 
 Recommended: 90 days. It holds the disk at a few GB, is long enough to look into a complaint, still leaves the evidence of a deleted room for weeks
-after the room is gone, and lets personal traces leave by themselves. A longer time can be chosen later, but removed rows do not come back beyond
-the 14 days of database copies.
+after the room is gone, and lets personal traces leave by themselves. A longer time can be chosen later, but it brings no removed row
+back. Database copies would, for 14 days, but they are off until they are set up on the server ([D1471](../../docs/decisions/alm/d1471.md));
+without them a removed row never comes back.
