@@ -1,17 +1,25 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
-import { checkersGame, hexGame } from '../games.ts';
-
-export const courtGames = [checkersGame.id, hexGame.id] as const;
-export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
-    return courtGames.some((game) => game === value);
-}
+import type { NightGame } from './round.ts';
 
 export const gameNightCapacity = 6;
-export const matchedNight = { game: checkersGame.id, layout: 'double', timed: false } as const;
+export const matchedNight = {
+    games: [
+        'checkers',
+        'black-hole',
+        'stigespill',
+        'mist-patrol',
+        'signal-runs',
+        'harbor-tiles',
+        'sugoroku',
+        'stigespill-tactical'
+    ] as const satisfies readonly NightGame[],
+    layout: 'double',
+    timed: false
+} as const;
 
-export function supportsNightActivity(matchedActivity: string | undefined) {
-    return matchedActivity === undefined || matchedActivity === matchedNight.game;
+export function isMatchedGame(activity: string | null | undefined): activity is typeof matchedNight.games[number] {
+    return matchedNight.games.some((game) => game === activity);
 }
 
 export const tableLayouts = {

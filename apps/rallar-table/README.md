@@ -1,14 +1,15 @@
 # Rallar Table
 
-Choose a classic from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
+Choose a game from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Black Hole, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
-leaves openings for practice. Expert searches more replies before choosing a move.
+Black Hole, Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs,
+Harbor Tiles, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert.
+Where a move offers a choice, the level changes the computer’s strategy. Dice stay fair.
 
 **Stigespill Classic** and **Stigespill Tactical** each support two to four players.
 Roll once, starting from 0. Follow the numbers and take one ladder up or slide down
@@ -199,10 +200,14 @@ validate every move and event action. Already open clients keep their prior sett
 | ------------------------------ | ------------------------------------------------- | ------------------------------------------ |
 | `VITE_TABLE_ALERTS=false`      | New alert enrollment                              | Opt-out and verification of pending clicks |
 | `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                        | Cancel or redeem an existing code          |
-| `VITE_TABLE_EXTRA_GAMES=false` | Hosting new Hex, Reversi and Four in a Row nights | Existing invitations and rounds            |
+| `VITE_TABLE_EXTRA_GAMES=false` | Extra games for hosts and new party searches      | Existing invitations and rounds            |
 | `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2              | Existing computer tables                   |
 | `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                          | Ordinary watching and referee scoring      |
 | `VITE_TABLE_CLOCK=false`       | Starting a new timed night                        | Existing deadlines and results             |
+
+With extra games paused, hosts can start Checkers and Battleship nights. New party
+searches offer Checkers only. A matched invitation already issued for another supported
+game can still be accepted. Keep parties and event invitations enabled for this.
 
 After deployment reopen from the Home Screen. Confirm **Resume Game Night**
 restores the same guest, check an outstanding alert, and verify **Turn off alerts**
@@ -240,13 +245,40 @@ check see [two households](field-test.md#connect-two-households).
 ### Find an opponent
 
 To enable public matching for parties, also set `VITE_TABLE_MATCHMAKING=true` and start
-the local API with `TABLE_MATCHMAKING=true`. In deployment use the
-[platform settings](../api-v1/src/configuration/README.md) with strict reads, application
-`rallar-table`, activity `checkers`, capacity 6 and court capacities `[2, 2]`. The local API
-and host form use the layout in `src/game-night/table-layout.ts`. Omit the activity and
-disable the switch to pause new searches. Existing visits and private invitations still work.
+the local API with `TABLE_MATCHMAKING=true` alongside the party settings above.
+Keep `RALLAR_STATE_STRICT_READ_AUTH=true` throughout the lifetime of matched rooms.
+On each API replica merge this entry into `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON`
+with the [platform settings](../api-v1/src/configuration/README.md) above.
 
-The hosts choose **Find another party**. The earlier host selects **Host matched Game Night**
+```json
+{
+  "rallar-table": {
+    "players": 2,
+    "searchTimeoutMs": 120000,
+    "confirmationTimeoutMs": 90000,
+    "maxSearching": 256,
+    "eventFormats": [
+      { "activity": "checkers", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "black-hole", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "stigespill", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "mist-patrol", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "signal-runs", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "harbor-tiles", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "sugoroku", "capacity": 6, "courtCapacities": [2, 2] },
+      { "activity": "stigespill-tactical", "capacity": 6, "courtCapacities": [2, 2] }
+    ]
+  }
+}
+```
+
+The local API uses the same formats from `src/game-night/table-layout.ts`.
+To pause new searches, rebuild with `VITE_TABLE_MATCHMAKING=false` and omit
+`eventFormats` on the API. Keep guest events and invitations enabled for existing
+visits and private invitations.
+
+Both hosts pick the same **Match game** for two untimed human tables. Checkers is
+selected initially. **Cancel search** lets you start over. Both hosts choose **Find another party**.
+The earlier host selects **Host matched Game Night**
 and **Create**. The second host can decline or accept. Each guest chooses whether to play.
 Select **Play next** to face a player from the other party. To move an offer, open the
 **Transfer link** on a new device and enter the separate code before the seat expires.
@@ -263,9 +295,10 @@ Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-choose Harbor Tiles or another available game, enter a name and
-optionally select **Two tables** for four
-simultaneous players. The game applies to both tables for the evening. A guest can check
+then select Checkers, Battleship, Black Hole, Stigespill Classic, Stigespill Tactical,
+Sugoroku, Mist Patrol, Signal Runs, Harbor Tiles, Hex, Reversi or Four in a Row.
+Enter a name and optionally select **Two tables** for four simultaneous players.
+The game applies to both tables for the evening. A guest can check
 the game before joining, then accept or decline the seat separately. The short code by
 each guest's name helps the host distinguish guests who chose the same name.
 Share the participant QR or copied link. Visitors choose a name
@@ -418,11 +451,14 @@ follow the current pair through releases. The screen uses spectator views and
 omits guest names, invitations and hosting controls. Select **Exit TV view** to
 return to the lobby.
 
-## Timed Four in a Row
+## Timed turns
 
-The host can select **30 seconds per turn** when creating a Four in a Row
-evening. The default is untimed. The clock starts when both sides are ready
-and resets after a legal move. The same rule applies at a computer table.
+The host can select **30 seconds per turn** for Four in a Row, Black Hole,
+Stigespill Classic, Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs and
+Harbor Tiles. The default is untimed. The clock starts when both sides are ready
+and resets only after a completed turn. A roll that still needs a pawn or route
+choice leaves the deadline unchanged. So does previewing a tile placement.
+The same rule applies at a computer table.
 A disconnect does not stop the clock. The player whose turn it is can still
 move if the other player disconnects. Rejoin using **Resume seat**. When
 everyone disconnects, the referee settles an elapsed turn once someone
@@ -455,8 +491,10 @@ their own deadlines. Releasing an unfinished table awards no points.
 ## Same Screen
 
 Open a game and choose **Same Screen**. Every game starts with two seats.
-Signal Runs, Harbor Tiles, Sugoroku, both Stigespill games and Ludo also support three or four players. Chinese Checkers supports three,
-four or six. Keep the suggested names or enter a different name for each
+Black Hole and Mist Patrol keep two seats. Signal Runs, Harbor Tiles, Sugoroku,
+Stigespill Classic, Stigespill Tactical and Ludo also support three or four players.
+Chinese Checkers supports three, four or six.
+Keep the suggested names or enter a different name for each
 player, then choose **Start game**. No account is needed. Once the board
 has loaded, play can continue offline.
 
@@ -474,7 +512,9 @@ exit. Leaving or reloading discards the round.
 
 ## Tournament Night
 
-Host a Game Night with Harbor Tiles or another tournament game and open **Tournament Night** in the lobby.
+Host a Game Night with Checkers, Four in a Row, Black Hole, Stigespill Classic,
+Stigespill Tactical, Sugoroku, Mist Patrol, Signal Runs or Harbor Tiles.
+Open **Tournament Night** in the lobby. Each match has two seats.
 Open registration and add people by name. Only give a name permission to appear in public
 after the player agrees. People who join later by phone can request an entry using its
 number. Compare the code on the phone before approving.
@@ -486,7 +526,8 @@ Choose **Show join QR** only when everyone in sight may join. Hide it again befo
 leaving the room. Locking the draw hides it automatically.
 
 Players using a tablet should check both names and seat numbers before confirming.
-They take turns openly. The referee checks which seat may move, but cannot tell whose
+For Mist Patrol and Signal Runs, pass the device before revealing each private turn.
+The referee checks which seat may move, but cannot tell whose
 finger touched the screen. Confirming station exit clears the assignment for replay.
 A dropped connection pauses play without awarding a point.
 
@@ -500,8 +541,9 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Mist Patrol, Signal Runs and Checkers. These are
-planning assumptions. Players can wait for a station without losing on time.
+Allow five minutes for Four in a Row, ten for Black Hole, Stigespill Classic, Sugoroku
+and Harbor Tiles, fifteen for Mist Patrol, Signal Runs and Checkers, and twenty for
+Stigespill Tactical. These are planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
 

@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { EventInvitations } from '@shared-web/browser/rooms/events/event-invitations.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
@@ -37,13 +42,16 @@ function showInvitation(view: EventInvitationView) {
     });
 }
 
-it('offers only the agreed activity to the recipient even with a misleading title', () => {
-    showInvitation({ ...invitation, matchedActivity: 'checkers', side: 'recipient', admitted: false });
-    const html = renderToStaticMarkup(<PartyInvitation source={source} host pairingSecret={undefined} openNight={() => {}} />);
-    expect(html).toContain('Checkers');
-    expect(html).not.toContain('Battleship');
-    expect(html).toContain('Accept invitation');
-});
+it.each([['checkers', 'Checkers'], ['black-hole', 'Black Hole']])(
+    'offers only the agreed activity to the recipient even with a misleading title for %s',
+    (activity, name) => {
+        showInvitation({ ...invitation, matchedActivity: activity, side: 'recipient', admitted: false });
+        const html = renderToStaticMarkup(<PartyInvitation source={source} host pairingSecret={undefined} openNight={() => {}} />);
+        expect(html).toContain(name);
+        expect(html).not.toContain('Battleship');
+        expect(html).toContain('Accept invitation');
+    }
+);
 
 it('keeps invitation controls with their own lobby when the same party later hosts another', () => {
     showInvitation(invitation);

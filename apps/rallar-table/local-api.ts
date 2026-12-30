@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 
-import { courtGames, gameNightCapacity, matchedNight, tableLayouts } from './src/game-night/table-layout.ts';
+import {
+    gameNightCapacity,
+    matchedNight,
+    tableLayouts
+} from './src/game-night/table-layout.ts';
 
 const origin = process.env.TABLE_ORIGIN ?? 'http://127.0.0.1:5181';
 Object.assign(process.env, {
@@ -14,11 +18,11 @@ Object.assign(process.env, {
                 searchTimeoutMs: 120000,
                 confirmationTimeoutMs: 90000,
                 maxSearching: 256,
-                eventFormats: [{
-                    activity: matchedNight.game,
+                eventFormats: matchedNight.games.map((activity) => ({
+                    activity,
                     capacity: gameNightCapacity,
                     courtCapacities: tableLayouts[matchedNight.layout].capacities
-                }]
+                }))
             }
         })
     }),

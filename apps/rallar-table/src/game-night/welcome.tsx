@@ -33,7 +33,7 @@ interface AdmissionForm {
 
 function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
-    const game = match ? matchedNight.game : form.get('game');
+    const game = match ? gameNightNavigation.matchedGame : form.get('game');
     if (!isNightGame(game)) {
         return 'Choose an available game.';
     }
@@ -41,14 +41,15 @@ function readHostChoices(form: FormData, displayName: string): GameNightChoices 
     if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
         return 'Please shorten your display name to fit the game title.';
     }
-    const layout = match
-        ? matchedNight.layout
-        : form.has('computer')
+    if (match) {
+        return { match, game, displayName, layout: matchedNight.layout, timed };
+    }
+    const layout = form.has('computer')
         ? 'mixed'
         : form.has('twoTables')
         ? 'double'
         : 'single';
-    return { match, game, displayName, layout, timed };
+    return { game, displayName, layout, timed };
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
@@ -95,14 +96,19 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
 export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     const { entry } = props;
     const { error, busy, setBusy, submit } = useAdmission(props);
+    const matchedGame = gameNightNavigation.matchedGame;
+    if (entry.kind === 'host' && gameNightNavigation.match && !matchedGame) {
+        return <p role="alert">Unsupported activity. Return to your party to find another match.</p>;
+    }
+    const hostPrompt = matchedGame
+        ? nightGames[matchedGame] + ' on two tables. Create your lobby to invite the other party.'
+        : 'Invite up to five friends to a private lobby.';
     return (
         <>
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
-                    ? gameNightNavigation.match
-                        ? 'Checkers on two tables. Create your lobby to invite the other party.'
-                        : 'Invite up to five friends to a private lobby.'
+                    ? hostPrompt
                     : (
                         <>
                             Join the {nightGames[entry.game]}
