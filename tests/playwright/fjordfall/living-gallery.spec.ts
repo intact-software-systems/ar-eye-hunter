@@ -11,7 +11,7 @@ test('browse one moving exhibit at a time offline and return to the same library
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).click();
     }
     const name = page.getByLabel('Object name');
@@ -61,7 +61,8 @@ test('a motor can perform in the gallery without changing the home world', async
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (
         const action of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Powers',
             'Animate',

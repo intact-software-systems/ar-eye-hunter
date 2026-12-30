@@ -8,10 +8,12 @@ for (const choice of ['Come with me', 'Stay here']) {
         for (
             const name of [
                 'Start drawing',
-                'Try the trout',
-                'Wake up',
+                'Ideas',
+                'Use starter',
+                'More tools',
+                'Pose',
                 'Keep movement',
-                'Bring to life',
+                'Play in world',
                 'Step ashore in new Archipelago'
             ]
         ) {

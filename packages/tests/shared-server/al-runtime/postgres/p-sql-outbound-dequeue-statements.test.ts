@@ -54,6 +54,7 @@ import {
     runOutboundWorkTask
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
+import { toTestALIdOfSender } from '../../../shared/to-test-al-id-of-sender.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import {
@@ -396,7 +397,7 @@ async function enqueueMixedServerRows(outbox: QueueBoxResourceEntryRepository): 
     }));
     const frames = ['1', '2'].map((index): ALMessage => {
         const message = createOutboundMessage(`frame-${index}`);
-        return { ...message, id: { ...message.id, senderId: 'server' }, ordering: { orderingKey: `track-${index}`, epoch: 1, seq: 1 } };
+        return { ...message, id: toTestALIdOfSender(message.id, 'server'), ordering: { orderingKey: `track-${index}`, epoch: 1, seq: 1 } };
     });
     const rows: ResourceEntry[] = [];
     for (const message of [receipts[0]!, frames[0]!, receipts[1]!, frames[1]!, receipts[2]!]) {

@@ -9,7 +9,8 @@ import { button, drawDragon, picture, place, worldFile } from './studio-controls
 test('Build distinguishes changing movement, adjusting an ability and previewing a copy', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await picture(page, 'flight-choices');
     const settings = page.getByRole('group', { name: 'Ability settings for this creation' });
@@ -30,7 +31,8 @@ test('Build distinguishes changing movement, adjusting an ability and previewing
 test('preview a flying trout and dismiss the experiment without disturbing the drawing', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     const original = await worldFile(page);
     await button(page, 'Close').click();
@@ -49,7 +51,8 @@ test('preview a flying trout and dismiss the experiment without disturbing the d
 
 test('keep a separately named flying copy beside the original, undo and reopen offline', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Preview a flying copy').click();
     await page.getByLabel('Copy name').fill('Sky whale', { timeout: 2500 });

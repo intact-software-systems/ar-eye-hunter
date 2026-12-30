@@ -33,6 +33,7 @@ import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-ackn
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from './control/to-al-control-hand-over-acceptance.ts';
 import { toALInboundRuntimeAdmissionFromControl } from './control/to-al-inbound-runtime-admission-from-control.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
@@ -96,8 +97,11 @@ export namespace ALInboundMessageRuntime {
 
     export type Acceptance =
         | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
-        /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
-        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
+        /**
+         * `own-echo`: at a WS client, its own message the server echoed back, which it never plans. `handed-on`: a copy
+         * of a direct message the session's record of hand-overs still names.
+         */
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo' | 'handed-on'; }
         | {
             readonly kind: 'not-admitted';
             readonly reason: string;
@@ -271,6 +275,11 @@ export namespace ALInboundMessageRuntime {
          * work batch returns. Absence means nothing follows a replay's admission.
          */
         readonly onReplayAdmitted?: (admitted: ReplayedAdmission) => Promise<void>;
+        /**
+         * Hears what ingress decided about each data message, once decided. Absence means nothing follows it: a server,
+         * which keeps no receiver's losses.
+         */
+        readonly onDataAdmission?: (msg: ALMessage, admission: Admission) => void;
         /** How this composition authenticates the ACKs and NACKs its counted recipient sends about itself. */
         readonly receiptProofs: ALInboundReceiptProofs;
         readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
@@ -401,21 +410,6 @@ export class ALInboundMessageRuntime {
         return await this.resolveDataLane(msg).readOrderingSnapshot(trackKey, this.dependencies.clock.nowMs());
     }
 
-    async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.disposed) {
-            return [];
-        }
-        const msgsByLane = new Map<ALInboundStoreLane, ALMessage[]>();
-        for (const msg of msgs) {
-            const lane = this.resolveDataLane(msg);
-            msgsByLane.set(lane, [...msgsByLane.get(lane) ?? [], msg]);
-        }
-        const broughtDue = await Promise.all(
-            [...msgsByLane].map(([lane, laneMsgs]) => lane.writeRetainedDeliveriesDueNow(laneMsgs))
-        );
-        return broughtDue.flat();
-    }
-
     /**
      * The lifetime the store a data message's lane writes it to gives a message that names no deadline: that store's
      * own `durableEffectTtlMs`. The lane is the one `admitIncomingMessage` and `retainIncomingMessage` choose.
@@ -437,6 +431,9 @@ export class ALInboundMessageRuntime {
             fromPeerId: toALInboundSourcePeerId(source, msg),
             admitted
         });
+        if (admitted.right !== undefined && !isALControlTypeId(msg.payload.typeId)) {
+            this.dependencies.onDataAdmission?.(msg, admitted.right);
+        }
     }
 
     private async admitDecodedMessage(
@@ -525,10 +522,8 @@ export class ALInboundMessageRuntime {
             Readonly<{ kind: 'pending-control' | 'storage-unavailable'; }>
         >
     ): Promise<ALInboundMessageRuntime.UnpersistedControl | undefined> {
-        const acceptance: ALControlAcceptance = admitted.kind === 'committed'
-            ? admitted.acceptance
-            : { handled: false, completedPendingAcks: [] };
-        const handedOver = this.disposed || isALControlIdentityConflict(admitted)
+        const acceptance = toALControlHandOverAcceptance(admitted);
+        const handedOver = this.disposed || acceptance === undefined
             ? undefined
             : await this.dependencies.onControlMessage?.(msg, acceptance) || undefined;
         await sendALInboundIdentityConflictNack(

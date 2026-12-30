@@ -65,7 +65,7 @@ export function placementIssue(
         }
     }
     if (overlaps(box, spawnPad)) {
-        return 'Keep the spawn pad clear.';
+        return 'Players start here. Choose another spot.';
     }
     if (
         bounds.some((other) => other.bottom < box.top - 1e-8 && box.bottom < other.top - 1e-8 && overlaps(other, box))

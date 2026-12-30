@@ -119,21 +119,20 @@ export function formatNavigationReport(result, options) {
                 'Use --root with a narrower path for a reviewable result.'
         );
     }
-    lines.push(
-        'Navigation summary: ' +
-            Object.values(navigationRuleIds)
-                .map((ruleId) => `${ruleId}=${result.counts[ruleId]}`)
-                .join(', ')
-    );
-    lines.push(`Navigation boundaries: ${result.boundaryFacts.length} named boundaries.`);
-    lines.push(
-        'Navigation classifications: ' +
-            Object.values(navigationClassifications)
-                .map((classification) => `${classification}=${classificationCount(result, classification)}`)
-                .join(', ')
-    );
-    lines.push(`Navigation roots: ${options.scanRoots.join(', ')}.`);
-    return lines.join('\n');
+    return [...lines, ...toNavigationSummaryLines(result, options.scanRoots)].join('\n');
+}
+
+function toNavigationSummaryLines(result, scanRoots) {
+    const ruleCounts = Object.values(navigationRuleIds)
+        .map((ruleId) => `${ruleId}=${result.counts[ruleId]}`);
+    const classificationCounts = Object.values(navigationClassifications)
+        .map((classification) => `${classification}=${classificationCount(result, classification)}`);
+    return [
+        `Navigation summary: ${ruleCounts.join(', ')}`,
+        `Navigation boundaries: ${result.boundaryFacts.length} named boundaries.`,
+        `Navigation classifications: ${classificationCounts.join(', ')}`,
+        `Navigation roots: ${scanRoots.join(', ')}.`
+    ];
 }
 
 function validateInput(input) {

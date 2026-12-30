@@ -148,7 +148,8 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
                     throw new Error('No channel in this test subscribes.');
                 }
             },
-            edgeOrder: { declareEdgeOrder: () => {} }
+            edgeOrder: { declareEdgeOrder: () => {} },
+            noneKeptLosses: { declare: () => {} }
         });
         const intents = channels.room<{ intent: string; }>({
             topicId: 'room.director.intent',

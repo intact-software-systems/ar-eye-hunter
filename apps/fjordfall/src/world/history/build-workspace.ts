@@ -64,7 +64,18 @@ export function beginPlacement(tabs: WorkspaceTabs, view: StudioView): Partial<S
             item = withPlacement(item, water);
         }
     }
-    const preview = computePlacementPreview(world, 'new', { pending: item, shared: tabs.shared });
+    let preview = computePlacementPreview(world, 'new', { pending: item, shared: tabs.shared });
+    // A second drawing starts at the same default position. Never move a returning preview.
+    if (!returning && !tabs.shared && !world.game && preview.invalid && world.objects.length) {
+        const powers = item.abilities?.enabled;
+        const surface = powers?.includes('Fly') ? 'Air' : powers?.includes('Drive') ? 'Land' : undefined;
+        if (surface) {
+            const spot = findSpot(world, { pending: item, preferredSpacing: 5, radius: 8 }, surface);
+            if (typeof spot !== 'string') {
+                preview = computePlacementPreview(world, 'new', { pending: spot });
+            }
+        }
+    }
     if (!preview.pending) {
         return { notice: preview.notice ?? 'Cannot place this creation.' };
     }

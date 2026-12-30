@@ -8,10 +8,12 @@ import {
 } from './studio-controls.ts';
 test('snap a second drawing to a side, cancel, attach and move the pair as one', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Draw').last().click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     for (const cancel of [true, false]) {
         await button(page, 'Place in world').click();
@@ -48,10 +50,12 @@ test('snap a second drawing to a side, cancel, attach and move the pair as one',
 
 test('preview by keyboard, recover from a buried snap and align without linking', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Draw').last().click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'More tools').click();

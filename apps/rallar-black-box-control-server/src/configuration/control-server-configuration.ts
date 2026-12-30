@@ -36,10 +36,6 @@ export interface BlackBoxControlServerConfiguration {
     readonly allowedCommandKinds?: readonly string[];
     readonly commandRateLimitMax: number;
     readonly commandRateLimitWindowMs: number;
-    readonly httpAllowedHosts: readonly string[];
-    readonly httpAllowedOrigins: readonly string[];
-    readonly wsAllowedHosts: readonly string[];
-    readonly wsAllowedOrigins: readonly string[];
     /** Absent when the server keeps no snapshot or artifact files. */
     readonly storageDir?: string;
     readonly retentionMaxRuns: number;
@@ -112,10 +108,6 @@ export function readBlackBoxControlServerConfiguration(
             'RALLAR_BLACK_BOX_COMMAND_RATE_LIMIT_WINDOW_MS',
             60_000
         ),
-        httpAllowedHosts: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_HTTP_ALLOWED_HOSTS'),
-        httpAllowedOrigins: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_HTTP_ALLOWED_ORIGINS'),
-        wsAllowedHosts: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS'),
-        wsAllowedOrigins: readEnvironmentList(environment, 'RALLAR_BLACK_BOX_WS_ALLOWED_ORIGINS'),
         storageDir,
         retentionMaxRuns: readEnvironmentNumber(
             environment,

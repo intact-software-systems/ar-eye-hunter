@@ -183,7 +183,6 @@ async function createConnectedRooms(...groupIds: readonly string[]): Promise<Con
         }),
         {
             onReconcilePassEnded: () => {},
-            onOverlayAdopted: () => Promise.resolve(),
             timers: createDefaultTimers()
         }
     );

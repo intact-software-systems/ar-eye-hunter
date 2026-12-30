@@ -16,7 +16,7 @@ describe('black-box control production environment validation', () => {
         }))).toBe(false);
     });
 
-    it('requires control access and egress guardrails without exposing secret values', () => {
+    it('requires control access guardrails without exposing secret values', () => {
         const errors = collectBlackBoxControlProductionEnvErrors(env({
             RALLAR_PRODUCTION_HARDENING: '1',
             RALLAR_BLACK_BOX_ALLOWED_ORIGINS: '*',
@@ -28,8 +28,6 @@ describe('black-box control production environment validation', () => {
             'RALLAR_BLACK_BOX_REQUIRE_TLS',
             'RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN',
             'RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN',
-            'RALLAR_BLACK_BOX_HTTP_ALLOWED_HOSTS',
-            'RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS',
             'RALLAR_BLACK_BOX_STORAGE_DIR',
             'RALLAR_BLACK_BOX_RETENTION_MAX_RUNS'
         ]));
@@ -60,8 +58,6 @@ function hardenedBlackBoxControlEnvironment(): Record<string, string> {
         RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1',
         RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN: '1',
         RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'operator-secret',
-        RALLAR_BLACK_BOX_HTTP_ALLOWED_HOSTS: 'api.example.test',
-        RALLAR_BLACK_BOX_WS_ALLOWED_HOSTS: 'ws.example.test',
         RALLAR_BLACK_BOX_STORAGE_DIR: '/var/lib/rallar-black-box',
         RALLAR_BLACK_BOX_RETENTION_MAX_RUNS: '100'
     };

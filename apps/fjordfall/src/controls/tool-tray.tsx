@@ -16,7 +16,7 @@ interface ToolTray {
 
 interface ToolTrayHeaderProps {
     readonly tray: ToolTray;
-    readonly closedLabel?: string;
+    readonly closedLabel?: string | false;
     readonly children?: ReactNode;
 }
 
@@ -42,14 +42,16 @@ export function ToolTrayHeader({ tray, children, closedLabel = 'Show tools' }: T
     return (
         <div ref={header} className={children ? 'workshop-strip' : 'sheet'} {...drag}>
             {children}
-            <button
-                aria-label={toggle}
-                aria-expanded={open}
-                onClick={open ? hide : () => show(true)}
-            >
-                {children && (open ? <ChevronDown /> : <ChevronUp />)}
-                {children && open ? 'Hide' : toggle}
-            </button>
+            {toggle && (
+                <button
+                    aria-label={toggle}
+                    aria-expanded={open}
+                    onClick={open ? hide : () => show(true)}
+                >
+                    {children && (open ? <ChevronDown /> : <ChevronUp />)}
+                    {children && open ? 'Hide' : toggle}
+                </button>
+            )}
             {open && (
                 <button aria-label={resize + ' tools'} onClick={() => expand(!expanded)}>
                     {children && <Chevron />}

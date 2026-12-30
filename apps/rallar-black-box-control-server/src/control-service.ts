@@ -120,7 +120,9 @@ import type { DistributedRunEvaluationInput } from './distributed/distributed-ru
 import {
     resolveDistributedRunAdvance,
     resolveDistributedRunStartStep,
+    toEvaluatedDistributedRunFields,
     toQueuedDistributedPhaseFields,
+    toUnresolvedDistributedTargetFields,
     type DistributedRunLifecycleInput,
     type DistributedRunNextStep
 } from './distributed/distributed-run-lifecycle.ts';
@@ -129,7 +131,6 @@ import {
     isResolvedTargetPolicy,
     toControlAgentCandidates,
     toDistributedTargetAgentIds,
-    toDistributedTargetFailure,
     toExplicitDistributedTargetResolution,
     toNormalizedDistributedRunManifest
 } from './distributed/distributed-run-targeting.ts';
@@ -180,6 +181,7 @@ import {
     type ArchiveCompletedRunInput,
     type ControlRunCompletionSnapshot
 } from './run-completion/control-run-completion.ts';
+import { resolveUnendedControlRunIds } from './unended-runs/resolve-unended-control-run-ids.ts';
 
 export interface RallarBlackBoxControlServiceDependencies {
     readonly now: () => number;
@@ -579,6 +581,14 @@ export class RallarBlackBoxControlService {
 
     applyCompletedRunRetention(maxRuns: number | undefined): readonly string[] {
         return this.deleteControlRunRecords(resolveRemovedControlRunIds(this.runs.values(), maxRuns, 'completed'));
+    }
+
+    removeUnendedRuns(): readonly string[] {
+        return this.deleteControlRunRecords(resolveUnendedControlRunIds({
+            runs: this.runs.values(),
+            distributedRuns: this.distributedRuns.values(),
+            nowEpochMs: this.dependencies.now()
+        }));
     }
 
     createRetentionPlan(maxRuns: number | undefined): ControlRetentionPlan {
@@ -1091,19 +1101,13 @@ export class RallarBlackBoxControlService {
         Object.assign(distributedRun, toReconciledDistributedRunFields(distributedRun, run, this.dependencies.now()));
         this.advanceDistributedRun(distributedRun);
         const evaluated = this.dependencies.toDistributedRunRollup({
-            distributedRun,
-            run: this.runs.get(distributedRun.controlRunId),
-            redaction: this.config.redaction,
-            nowEpochMs: this.dependencies.now()
+            ...this.toLifecycleInput(distributedRun),
+            redaction: this.config.redaction
         });
-        if (evaluated.state !== distributedRun.state) {
-            distributedRun.state = evaluated.state;
-            distributedRun.updatedAtEpochMs = this.dependencies.now();
-            if (isDistributedRunTerminalState(evaluated.state)) {
-                distributedRun.completedAtEpochMs ??= this.dependencies.now();
-            }
-        }
-        distributedRun.rollup = evaluated;
+        Object.assign(
+            distributedRun,
+            toEvaluatedDistributedRunFields(distributedRun, evaluated, this.dependencies.now())
+        );
         this.compactSettledAssessmentResults(distributedRun);
         return evaluated;
     }
@@ -1137,14 +1141,9 @@ export class RallarBlackBoxControlService {
     }
 
     private failUnresolvedDistributedTargets(distributedRun: ControlDistributedRunState): boolean {
-        const error = toDistributedTargetFailure(distributedRun, this.runs.get(distributedRun.controlRunId));
-        if (!error) {
-            return false;
-        }
-        distributedRun.state = 'failed';
-        distributedRun.completedAtEpochMs = this.dependencies.now();
-        distributedRun.error = error;
-        return true;
+        const failed = toUnresolvedDistributedTargetFields(this.toLifecycleInput(distributedRun));
+        Object.assign(distributedRun, failed);
+        return failed !== undefined;
     }
 
     private ensureRun(runId: string): ControlRunState {

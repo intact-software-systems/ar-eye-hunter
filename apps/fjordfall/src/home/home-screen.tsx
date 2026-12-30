@@ -17,6 +17,7 @@ import {
 
 import { useHomePanelBack } from '../controls/actions/dialog-back.ts';
 import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
+import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { LibraryPanel } from '../library/collection/library-panel.tsx';
@@ -48,7 +49,7 @@ interface PanelSession {
 }
 
 interface HomeProps {
-    readonly resumeCue?: string;
+    readonly resumeCue?: ReturnToPlay.ResumeCue;
     readonly resume: () => void;
     readonly studio: Studio;
     readonly audio: SoundBank;
@@ -87,7 +88,7 @@ export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProp
             />
             <HomeMenu
                 resume={resume}
-                resumeCue={studio.savingWorld ? 'Saving…' : resumeCue}
+                resumeCue={resumeCue}
                 openPanel={openPanel}
                 studio={studio}
                 returning={returning}
@@ -239,7 +240,7 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
 }
 
 interface HomeMenuProps {
-    readonly resumeCue?: string;
+    readonly resumeCue?: ReturnToPlay.ResumeCue;
     readonly resume: () => void;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;

@@ -6,9 +6,7 @@ import {
     ChevronRight,
     Circle,
     Eraser,
-    Fish,
     Lightbulb,
-    Maximize,
     Minus,
     PaintBucket,
     PanelLeftClose,
@@ -27,7 +25,6 @@ import {
 } from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
-import type { DrawingLayer } from '../layers/drawing-layers.ts';
 import {
     DrawingOptionsMenu,
     StrokeWidth,
@@ -40,7 +37,6 @@ import { MaterialPicker } from '../materials/picker/material-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
-import { createTrout } from './create-trout.ts';
 import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
@@ -77,7 +73,8 @@ interface ActionsProps extends DrawingControls {
     readonly hideGuide: (() => void) | undefined;
     readonly select: (id: string) => void;
     readonly empty: boolean;
-    readonly active: DrawingLayer | undefined;
+    readonly layer: string;
+    readonly name: string;
     readonly starters: () => void;
 }
 
@@ -237,13 +234,15 @@ function useDrawingTable(studio: Studio) {
         change,
         fit: () => fit(frame + 1),
         starters: () => showPicker('starters'),
+        layer: active?.id ?? '',
         empty
     };
-    return { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
+    const name = studio.selection?.name ?? active?.name ?? 'New sketch';
+    return { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish };
 }
 
 export function DrawingTools({ studio }: { readonly studio: Studio; }) {
-    const { settings, active, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
+    const { settings, name, select, guide, start, setStart, picker, showPicker, frame, traceStarter, finish } =
         useDrawingTable(studio);
     const { options, change } = settings;
     const { world, drawTool } = studio.snapshot();
@@ -257,7 +256,6 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {...settings}
                     frame={frame}
                     feed={feed}
-                    layer={active?.id ?? ''}
                     started={start?.world === world.id}
                     guide={guide}
                     setStart={setStart}
@@ -266,7 +264,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     {...settings}
                     ideas={() => showPicker('ideas')}
                     wake={() => showPicker('wake')}
-                    active={active}
+                    name={name}
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
                 />
@@ -289,7 +287,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     </button>
                 </Swatches>
                 {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
-                {picker === 'ideas' && <DrawingIdeas layer={active?.id ?? ''} studio={studio} finish={finish} />}
+                {picker === 'ideas' && <DrawingIdeas layer={settings.layer} studio={studio} finish={finish} />}
                 {picker === 'wake' && <WakeDrawing studio={studio} close={() => showPicker(undefined)} />}
             </main>
         </>
@@ -347,8 +345,8 @@ function DrawingSurface(
                     <span className="paper-invitation">
                         {guide ? 'Trace over me' : (
                             <>
-                                <strong className="short-invitation">Draw here. It moves as one.</strong>
-                                <strong>Draw one thing here</strong>
+                                <strong className="short-invitation">Drag to draw. It moves as one.</strong>
+                                <strong>Drag here to draw</strong>
                                 <span>It all moves together.</span>
                                 <span>Place it, then draw again.</span>
                             </>
@@ -367,11 +365,8 @@ function DrawingSurface(
                 />
                 {empty && !started && (
                     <div className="guide">
-                        <button aria-label="Draw mine" title="Hide ideas and focus the paper" onClick={focusPaper}>
-                            <Maximize />
-                        </button>
-                        <button onClick={() => studio.paint(createTrout())}>
-                            <Fish />Try the trout
+                        <button title="Hide ideas and focus the paper" onClick={focusPaper}>
+                            <Pencil />Draw mine
                         </button>
                         {!studio.selection && (
                             <button className="more-starters" aria-haspopup="dialog" onClick={starters}>
@@ -386,30 +381,23 @@ function DrawingSurface(
     );
 }
 
-function DrawingActions(
-    { studio, options, change, fit, active, starters, select, empty, hideGuide, ideas, wake }: ActionsProps
-) {
+function DrawingActions({ name, select, empty, hideGuide, ideas, wake, ...settings }: ActionsProps) {
+    const { studio, layer } = settings;
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
     const soloDrawing = !studio.selection && !studio.room;
     const marked = sketch.grid.some(Boolean);
+    const next = soloDrawing && marked;
 
     return (
         <div className="drawing-actions">
-            <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
+            <span>{name} · 64 × 64</span>
             {hideGuide && <button className="hide-guide" onClick={hideGuide}>Hide guide</button>}
             {!studio.selection && !empty && !sketch.layers && (
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
-            <DrawingOptionsMenu
-                starters={starters}
-                studio={studio}
-                layer={active?.id ?? ''}
-                options={options}
-                change={change}
-                fit={fit}
-            />
-            {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
+            <DrawingOptionsMenu {...settings} />
+            {!studio.selection && <LayerPanel studio={studio} active={layer} select={select} />}
             {soloDrawing && (
                 <>
                     {marked && !hideGuide && (
@@ -423,15 +411,26 @@ function DrawingActions(
                             <span>Make it magical</span>
                         </button>
                     )}
-                    <button className="wake" disabled={!marked} onClick={wake}>Wake up</button>
+                    <button
+                        className="wake"
+                        disabled={!marked}
+                        aria-haspopup="dialog"
+                        title="Preview a pose or animation"
+                        onClick={wake}
+                    >
+                        Pose
+                    </button>
                 </>
             )}
             <button
                 aria-current={goal === 'Make 3D' ? 'step' : undefined}
+                aria-label="Make 3D"
+                aria-description={next ? 'Next step after drawing' : undefined}
                 className="primary"
                 onClick={() => studio.create()}
             >
-                <Box />Make 3D
+                {next ? <small>Next</small> : <Box />}
+                <span>Make 3D</span>
             </button>
         </div>
     );

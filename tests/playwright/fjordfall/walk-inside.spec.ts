@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 test('turn a fresh drawing into an editable walk-in room and undo', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Build', 'Nature', 'Create terrain', 'Make enterable']) {
+    for (
+        const name of ['Start drawing', 'Ideas', 'Use starter', 'Build', 'Nature', 'Create terrain', 'Make enterable']
+    ) {
         await button(page, name).click({ timeout: 4500 });
     }
     await expect(page.getByLabel('Front view')).toBeVisible();
@@ -14,7 +16,9 @@ test('turn a fresh drawing into an editable walk-in room and undo', async ({ pag
 
 test('place a giant treehouse with a staircase then reopen it', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Build', 'Nature', 'Create terrain', 'Make enterable']) {
+    for (
+        const name of ['Start drawing', 'Ideas', 'Use starter', 'Build', 'Nature', 'Create terrain', 'Make enterable']
+    ) {
         await button(page, name).click();
     }
     await page.getByLabel('Room style').selectOption('Treehouse', { timeout: 3500 });
@@ -37,7 +41,8 @@ test('send a trout on a cable car with a post parcel', async ({ page }) => {
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Build',
             'Nature',
             'Create terrain',

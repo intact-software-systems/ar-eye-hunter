@@ -62,9 +62,10 @@ test('release a fish into an existing favourite island while a favourite without
     await star(page, 'Archipelago · 0 objects');
     await button(page, 'All worlds').click();
     await button(page, 'Blank world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Choose world').click();
     await star(page, 'This world · Blank world');
@@ -84,7 +85,7 @@ test('release a fish into an existing favourite island while a favourite without
     expect(world.objects).toHaveLength(1);
     await expect(button(page, 'Favourite Archipelago')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Blank world · 0 objects').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('keep worlds available and explain when a star is only saved for this session', async ({ page }) => {
@@ -135,7 +136,7 @@ test('open a favourite in a short landscape launch picker and cancel without pla
     await island(page);
     await star(page, 'Archipelago');
     await button(page, 'Close').click();
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', 'Boat']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Launch as…', 'Boat']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
@@ -191,7 +192,8 @@ test('reopen identical drawings offline by the same visible save label after rec
         if (index) {
             await button(page, 'New world').click();
         }
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         await expect(button(page, 'Saved')).toBeVisible();
         originals.push((await worldFile(page)).world);

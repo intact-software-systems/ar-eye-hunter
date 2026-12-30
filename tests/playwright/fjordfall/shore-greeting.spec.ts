@@ -4,7 +4,14 @@ import { button, picture } from './studio-controls.ts';
 
 async function arrive(page: Page) {
     for (
-        const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Step ashore in new Archipelago']
+        const name of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Play in world',
+            'Step ashore in new Archipelago'
+        ]
     ) {
         await button(page, name).click();
     }

@@ -23,6 +23,7 @@ import {
     type RallarBlackBoxProviderMode
 } from './client-defaults.ts';
 import type { RallarBlackBoxGeoLocation } from './distributed-run.ts';
+import { readPageOrigin } from './own-addresses/create-own-address-check.ts';
 
 import { validateEventHistoryPolicy, type RallarBlackBoxEventHistoryPolicy } from './runtime/event-history.ts';
 
@@ -98,11 +99,6 @@ export interface RallarBlackBoxBootstrapConfig {
     readonly issues: readonly RallarBlackBoxBootstrapIssue[];
 }
 
-interface ViteImportMeta {
-    /** Absent outside a Vite build. */
-    readonly env?: RallarBlackBoxBootstrapEnvironment;
-}
-
 /** The launch URL, its fragment, the Vite environment and the host of a page. */
 export interface RallarBlackBoxPageLaunch {
     readonly search: string;
@@ -116,9 +112,8 @@ export function readRallarBlackBoxBootstrapConfig(): RallarBlackBoxBootstrapConf
     const location = globalThis.window?.location;
     return resolvePageBootstrapConfig({
         search: location?.search ?? '',
-        env: (import.meta as ViteImportMeta).env ?? {},
         hash: location?.hash ?? '',
-        hostname: location?.hostname ?? ''
+        ...readPageOrigin()
     });
 }
 

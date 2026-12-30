@@ -124,7 +124,7 @@ async function seedPeerOwnerGroups(
     const manager = new WebRtcGroupManager(
         connectionService,
         groupPeerLedger,
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
 
     for (let groupIndex = 0; groupIndex < input.groups; groupIndex += 1) {
@@ -245,7 +245,6 @@ function createSimulatedConnections(sessionId: string): SimulatedConnections {
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_RTC_BENCHMARK_PEER_ADMISSION
     });
     return {

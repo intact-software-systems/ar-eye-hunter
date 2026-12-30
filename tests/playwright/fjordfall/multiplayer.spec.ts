@@ -7,19 +7,14 @@ import {
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
+import { loseGraphicsContext } from './rendering-checks.ts';
 import {
     leave,
     share,
     startPlayer,
     together
 } from './room-session.ts';
-import {
-    button,
-    loseGraphicsContext,
-    place,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { button, place, placementPrecision, worldFile } from './studio-controls.ts';
 
 // Two simultaneous WebGL games can stall one another for seconds on the same software renderer.
 const test = Playwright.test.extend<{ peer: Browser; }>({
@@ -38,6 +33,11 @@ async function exported(page: Page) {
     const { world } = await worldFile(page);
     await page.keyboard.press('Escape');
     return world;
+}
+
+async function chooseTrout(page: Page) {
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
 }
 
 async function drawDot(page: Page, offset: number) {
@@ -64,7 +64,7 @@ async function simulateOutage(visitor: Page) {
 test('default invitation shares placed creations but keeps the drawing canvas private', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await browser.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
     await drawDot(page, 0);
@@ -89,7 +89,7 @@ test('independent edits converge, stay in one room and survive rejoining without
     const guest = await startPlayer(visitor);
     const other = await startPlayer(await browser.newPage({ baseURL }));
     await drawDot(page, 0);
-    await button(guest.page, 'Try the trout').click();
+    await chooseTrout(guest.page);
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(button(guest.page, 'Saved')).toBeVisible();
     const original = await exported(page);
@@ -139,7 +139,7 @@ test('independent edits converge, stay in one room and survive rejoining without
 test('simultaneous seat claims produce one driver and ending play restores the authored creation', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await peer.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();
@@ -211,7 +211,7 @@ test('four players including phone and tablet share one canvas and a fifth canno
 test('a guest can leave during graphics loss without ending play for the host', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await peer.newPage({ baseURL }));
-    await button(guest.page, 'Try the trout').click();
+    await chooseTrout(guest.page);
     await expect(button(guest.page, 'Saved')).toBeVisible();
     const original = await exported(guest.page);
     const shared = await exported(page);
@@ -308,7 +308,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     const host = await startPlayer(page);
     const visitor = await browser.newPage({ baseURL });
     const guest = await startPlayer(visitor);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const code = await share(host);
@@ -349,7 +349,7 @@ test('exclusive workshop edits show previews without changing exports until appl
 test('play together allows a designer promotion without giving placement authority', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await browser.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await placementPrecision(page);
@@ -388,7 +388,7 @@ test('play together allows a designer promotion without giving placement authori
 test('an owner can revoke carrying during play and grant it again', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await peer.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await button(page, 'Pick up').click();
     await button(page, 'Keep ability').click();
@@ -502,7 +502,7 @@ test('only the owner restores a reviewed room version and both artists see the n
 test('workshop approval keeps the submitted shape out of the shared export until approved', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await browser.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await together(guest, await share(host));
@@ -591,7 +591,7 @@ test('a phone artist can mark a cell or cancel without drawing, and receive a pr
 
 test('drawing markers support keyboard placement and end on escape or changing workspaces', async ({ page }) => {
     const host = await startPlayer(page);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await share(host);
     const mark = async () => {
@@ -660,7 +660,7 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     await drawDot(visitor, 0);
     await expect(button(visitor, 'Saved')).toBeVisible();
     const original = await exported(visitor);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const source = await exported(page);
     await together(guest, await share(host));
@@ -921,7 +921,7 @@ test('a shared day cycle follows the room and leaves the private world untouched
 async function joinPainters(page: Page, visitor: Page) {
     const host = await startPlayer(page);
     const guest = await startPlayer(visitor);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const original = (await exported(page)).objects[0];
@@ -1173,7 +1173,7 @@ test('a stale terrain preview cannot overwrite another builder’s weather', asy
 test('a private show introduces just one chosen drawing without sharing the project', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await peer.newPage({ baseURL }));
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const original = await exported(page);
@@ -1247,7 +1247,7 @@ test('a visiting racer can win the course while both players see the same finish
 
 test('Home lets a host cancel in Edit or confirm leaving from Play', async ({ page }) => {
     const host = await startPlayer(page);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await share(host);
     const departure = page.getByRole('dialog', { name: 'Leave room?' });
@@ -1382,7 +1382,7 @@ test('a guest offers a saved copy while the host reviews the part', async ({ pag
     const dropMessages = await simulateOutage(visitor);
     const guest = await startPlayer(visitor);
     for (const artist of [page, visitor]) {
-        await button(artist, 'Try the trout').click();
+        await chooseTrout(artist);
         await place(artist);
         await expect(button(artist, 'Saved')).toBeVisible();
     }
@@ -1436,7 +1436,7 @@ test('a visitor pilots a selected drawing in a first flight story without sharin
     const host = await startPlayer(page);
     const visitor = await peer.newPage({ baseURL });
     const guest = await startPlayer(visitor);
-    await button(page, 'Try the trout').click();
+    await chooseTrout(page);
     await place(page);
     await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
     await drawDot(page, 0);

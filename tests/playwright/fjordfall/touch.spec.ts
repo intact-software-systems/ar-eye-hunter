@@ -35,7 +35,8 @@ test('touch controls and materials stay usable after rotation', async ({ page })
 test('collapsed placement remains accessible after rotation', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').tap();
+    await button(page, 'Ideas').tap();
+    await button(page, 'Use starter').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
 
@@ -49,7 +50,8 @@ test('collapsed placement remains accessible after rotation', async ({ page }) =
 test('map covers the near corners even with a tall portrait canvas', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').tap();
+    await button(page, 'Ideas').tap();
+    await button(page, 'Use starter').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
 
@@ -67,7 +69,8 @@ test(
     { tag: '@chromium-touch' },
     async ({ page }) => {
         await page.goto('/#studio');
-        await button(page, 'Try the trout').tap();
+        await button(page, 'Ideas').tap();
+        await button(page, 'Use starter').tap();
         await button(page, 'Make 3D').tap();
         await button(page, 'Place in world').tap();
         const canvas = page.getByLabel('Fjordfall landscape');
@@ -136,7 +139,8 @@ test('interaction follows the visible landscape when rotating during play', asyn
 
 test('solo Build drag brush supports touch taps and resets on leaving Build', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').tap();
+    await button(page, 'Ideas').tap();
+    await button(page, 'Use starter').tap();
     await place(page);
     await button(page, 'Shape').tap();
     await button(page, 'Paint').tap();
@@ -166,7 +170,8 @@ test(
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        await button(page, 'Try the trout').tap();
+        await button(page, 'Ideas').tap();
+        await button(page, 'Use starter').tap();
         await button(page, 'Make 3D').tap();
         await button(page, 'Paint').tap();
         const colour = button(page, 'Colour #ffad3c');

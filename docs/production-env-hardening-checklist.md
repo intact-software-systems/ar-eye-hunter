@@ -72,10 +72,16 @@ in-memory sessions and runtime state.
   `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1`.
 - Store `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` as a platform secret equal to
   the API-v1 issuer secret. An optional admin token is break-glass only.
-- Restrict HTTP and WebSocket command destinations with their host or origin
-  allowlists.
+- Build the page with the API and the control server its commands may use
+  (`VITE_RALLAR_API_BASE_URL`, `VITE_RALLAR_CONTROL_URL`); it uses no others.
 - Set `RALLAR_BLACK_BOX_STORAGE_DIR` and a positive
   `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`.
+
+## Hosted Servers
+
+- Set up the [database backups](./database-backup-runbook.md) and practise one restore. The status output of each server
+  with a database says `healthy`.
+- Set up the [alerts](./hosted-server-alerts-runbook.md) on each server and prove one message on a phone.
 
 ## Secret Hygiene
 

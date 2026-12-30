@@ -10,7 +10,7 @@ import {
     readApiV1Configuration,
     type ReadApiV1ConfigurationInput
 } from '../configuration/read-api-v1-configuration.ts';
-import type { HostedGame } from './hosted-game.ts';
+import type { HostedGame } from './hosts/hosted-game.ts';
 
 interface HostedApi {
     readonly configuration: ApiV1Configuration;
@@ -43,6 +43,9 @@ export async function readHostedApi(input: ReadApiV1ConfigurationInput): Promise
     }
     const installed = await installedGames();
     const games = selectGames(installed, selection);
+    if (!installed.length) {
+        return { configuration: await readApiV1Configuration(input), games };
+    }
     const bindings = [...defaults.group.roomOwnedAppDataBindings, ...installed.map((game) => game.binding)];
     const rooms = { ...defaults.group.temporaryRoomPoliciesByApplication };
     const events = { ...defaults.group.guestEventPoliciesByApplication };
@@ -76,7 +79,7 @@ function selectGames(installed: readonly HostedGame[], selection: string) {
     if (selection === 'off') {
         return [];
     }
-    if (selection === 'installed' && installed.length) {
+    if (selection === 'installed') {
         return installed;
     }
     const keys = selection.split(',');

@@ -25,7 +25,8 @@ async function readLibraryBackup(page: Page) {
 test('teach a resident to swim in its own cove and reopen the same fish offline', async ({ page, context }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const { world: before } = await worldFile(page);
@@ -104,7 +105,7 @@ for (const order of ['power first', 'water first']) {
 
 test('Free leaves the point alone and Undo restores a previous preview without adding a resident', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place in world']) {
         await button(page, action).click();
     }
     for (const name of ['Free', 'Powers', 'Undo adjustment', 'Rotate']) {
@@ -128,7 +129,7 @@ test('arrival keeps creation actions together and Play controls the swimmer besi
     await button(page, 'Start drawing').click();
     const arrival = page.getByRole('complementary', { name: 'Placed creation' });
     for (const number of [1, 2]) {
-        for (const action of ['Try the trout', 'Make 3D', 'Powers', 'Swim', 'Place in world', 'Place here']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Swim', 'Place in world', 'Place here']) {
             await button(page, action).click();
         }
         await expect(arrival).toContainText('Creation ' + number + ' lives here', { timeout: 2000 });
@@ -146,7 +147,18 @@ test('arrival keeps creation actions together and Play controls the swimmer besi
 
 test('placement retains the chosen water, rotation and new power through offline Home and reload', async ({ page, context }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Place in world', 'Water', 'Swim', 'Rotate']) {
+    for (
+        const action of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Place in world',
+            'Water',
+            'Swim',
+            'Rotate'
+        ]
+    ) {
         await button(page, action).click();
     }
     await page.evaluate(async () => {

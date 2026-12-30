@@ -16,7 +16,8 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
         }
     });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await picture(page, 'draw');
     await place(page);

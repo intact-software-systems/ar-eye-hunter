@@ -2,7 +2,7 @@
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
 changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
-[1.0 readiness plan](./alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
+[1.0 readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
 (section 5.8). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement
@@ -75,6 +75,10 @@ and the maintainer's answer.
    - "Selected slices in 1.0": pull the slices that reduce a stated 1.0 limit into the 1.0 work,
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
+   - One exception, ruled on 2026-12-28 ([D1432](../../docs/decisions/alm/d1432.md)): the report that tells a sender of a
+     player that keeps none of its `live` values changes behaviour and lands before 1.0. The maintainer: "I think we
+     should put it in to main as soon as possible. We can always rerun the tests at any moment." It opens the way for no
+     other slice.
 
 Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
 
@@ -242,7 +246,9 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
    requested policy from the effective one (`ALQosPolicyRequest` and `ALQosEffectivePolicy` in
    [`al-policy.ts`](../../packages/shared/al-contracts/al-policy.ts)). Adaptive values are computed
    by each node from its own observations. This agrees with the ruling of 2026-11-28, "Limits are
-   contract, figures are configuration". Section 5.5 states which nodes adapt.
+   contract, figures are configuration". Section 5.5 states which nodes adapt. One message departs
+   from it: a receiver's `none-kept` report carries `lateByMs`, how far past its deadline a value
+   came ([D1432](../../docs/decisions/alm/d1432.md)). Only the application reads it.
 4. **The effective value is fixed at admission and stated.** A message's adapted figures are
    decided once, when it is admitted, recorded with it, and reported as a normalization note. A
    stored message replays with the figures it was admitted with, and a test injects the clock and
@@ -704,6 +710,9 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 
 ### Later outcomes, after 1.0
 
+The report of D1432 is the one behaviour change that lands before 1.0 (ruling 4's exception). It adapts nothing by
+itself: it tells the application, which sets the lifetime.
+
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
 benefit gate, and the order follows what slice 2 measures. A mechanism that touches `rtc` delivery
 also needs a severe point with at least 5 players before its benefit gate, because the baseline's
@@ -819,7 +828,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
-- **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
+- **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks
 

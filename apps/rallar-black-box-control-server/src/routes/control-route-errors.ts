@@ -21,10 +21,6 @@ export function toBadRequestRejection(message: string): ControlHttpRejection {
     return { status: 400, message };
 }
 
-export function toForbiddenDestinationRejection(destinationIssues: readonly string[]): ControlHttpRejection {
-    return { status: 403, message: destinationIssues.join('\n') };
-}
-
 export function toControlServiceRejection(failure: ControlServiceFailure): ControlHttpRejection {
     switch (failure.code) {
         case 'distributed-run-not-found':

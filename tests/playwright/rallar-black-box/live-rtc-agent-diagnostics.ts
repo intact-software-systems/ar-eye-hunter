@@ -135,8 +135,7 @@ const AL_DISPATCH_DISPOSITIONS = [
     'port-retry',
     'port-threw'
 ] as const;
-const AL_CONSUMER_SELECTIONS = ['exact-type', 'absent'] as const;
-const AL_CONSUMER_OUTCOMES = ['returned', 'retry', 'threw', 'not-invoked'] as const;
+const AL_CONSUMER_OUTCOMES = ['returned', 'threw'] as const;
 const AL_CLAIM_OUTCOMES = ['completed', 'non-retryable', 'retry', 'not-ready'] as const;
 
 const RTC_LIFECYCLE_KINDS: Readonly<Record<RallarRtcLifecycleKind, true>> = {
@@ -871,7 +870,6 @@ function toLiveRtcConsumerInvocation(event: LiveRtcJsonRecord): LiveRtcJsonRecor
         effectId: null,
         lane: null,
         attempts: null,
-        selection: toAllowedLifecycleState(event.selection, AL_CONSUMER_SELECTIONS),
         outcome: toAllowedLifecycleState(event.outcome, AL_CONSUMER_OUTCOMES),
         beganAtMs: toFiniteNonnegativeObservation(event.beganAtMs),
         settledAtMs: toFiniteNonnegativeObservation(event.settledAtMs),
