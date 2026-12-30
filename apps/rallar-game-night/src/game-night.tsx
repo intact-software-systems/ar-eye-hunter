@@ -4,7 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
-import { GameInvitation, InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
+import {
+    GameInvitation,
+    InvitationPreview,
+    privateHostingNotice
+} from '@shared-react/temporary-game/game-invitations.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
