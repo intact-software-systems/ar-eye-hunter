@@ -295,19 +295,23 @@ refuses any connect that commits afterwards; the
 drain, force-closed once the grace (the deadline less 15 s, never shorter than
 the HTTP idle bound) runs out; queue workers; then background tasks.
 
-A topology health failure, such as a lost delivery lease or a failed replay, stops
-API-v1 through `stopApiAfterHealthFailure` with the same exit codes and deadline
-but another order: cluster notices; the HTTP listener, which refuses new
-connections while the drain runs beside the next steps; every socket with 1012;
-queue workers; background tasks; then the requests still open, which nothing in
-the process can complete any more. A step that fails is logged by name and the
-next one runs; the process then exits 1.
+A topology health failure, such as a lost delivery lease or a failed replay,
+stops API-v1 through `stopApiAfterHealthFailure` with the same exit codes and,
+but for the unreachable database below, the same deadline, in another order:
+cluster notices; the HTTP listener, which refuses new connections while the
+drain runs beside the next steps; every socket with 1012; queue workers;
+background tasks; then the requests still open, which nothing in the process can
+complete any more. A step that fails is logged by name and the next one runs;
+the process then exits 1.
 
-The sockets close at the start, so the players reconnect to another server, where
-there is one, without waiting for the stop. A step can wait for a database that
-does not answer: after its players have moved, the server is then missing for up
-to the deadline (60 s by default) plus its restart. The hosted units restart it
-5 s after any exit.
+The sockets close at the start, so the players reconnect to another server,
+where there is one, without waiting for the stop. A step can wait for a database
+that does not answer: after its players have moved, the server is then missing
+for up to the deadline (60 s by default) plus its restart. A server that stops
+because its database cannot be reached waits 5 s at most, since no step that
+needs the database can finish while it stays away: when every server lost it,
+one is ready soon after it returns (D1404). The hosted units restart a server 5
+s after any exit.
 
 ## Navigation probes
 

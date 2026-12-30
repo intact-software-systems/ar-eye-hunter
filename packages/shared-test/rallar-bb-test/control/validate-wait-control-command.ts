@@ -6,7 +6,7 @@ import {
     RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES,
     RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS
 } from '../schema/rallar-black-box-command-fields.ts';
-import { WAIT_TIMEOUT_FROM_PATTERN_SOURCE } from '../wait/resolve-wait-match-result-references.ts';
+import { WAIT_TIMEOUT_FROM_PATTERN_SOURCE } from '../wait/wait-timeout-from-pattern-source.ts';
 import { toControlCommandIssue, type ControlCommandIssue } from './control-command-issue.ts';
 import {
     validateAllowedFields,

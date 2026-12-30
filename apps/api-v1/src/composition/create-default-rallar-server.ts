@@ -238,6 +238,7 @@ function createConfiguredApiV1Runtime(
     return createApiV1Runtime({
         database,
         readDated: input.databaseLifecycle.readDated,
+        isDatabaseReachable: input.databaseLifecycle.isReachable,
         databasePubSubMode: configuration.database.pubSub,
         databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
