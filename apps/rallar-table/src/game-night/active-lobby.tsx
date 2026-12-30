@@ -15,9 +15,10 @@ import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { useCourts } from './lobby/use-courts.ts';
-import { nightGames, type NightGame } from './round.ts';
+import { activityNames, type NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
+import { isCourtGame } from './table-layout.ts';
 import { TableOrganizerControls } from './table-organizer-controls.tsx';
 import { tableRollout } from './table-rollout.ts';
 import { SendPlace } from './transfer/send-place.tsx';
@@ -55,8 +56,8 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
         <>
             <Seating
                 {...courtProps}
-                fallback={nightGames[game]}
-                activityNames={nightGames}
+                fallback={activityNames[game]}
+                activityNames={activityNames}
                 playing={selection?.watch === false}
                 takeSeat={courts.takeSeat}
             />
@@ -64,7 +65,7 @@ function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
                 <Court
                     key={court.groupId + ':' + court.occurrence}
                     {...courtProps}
-                    game={game}
+                    game={isCourtGame(court.activity) ? court.activity : game}
                     index={index}
                     selection={selection}
                     select={courts.select}
@@ -90,7 +91,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
         );
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && isCupGame(game);
+    const canEnterTournament = canWatch && !view.courts[0]?.activity && isCupGame(game);
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
@@ -120,6 +121,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
+            {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
             <LobbyCourts game={game} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
             {tableRollout.showStandings && (

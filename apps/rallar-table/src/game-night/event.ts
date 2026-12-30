@@ -159,8 +159,7 @@ export async function hostGameNight(
             sourceParty = recovery.sourceParty;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
-                recovery.choices.layout !== choices.layout ||
-                recovery.choices.timed !== choices.timed
+                recovery.choices.layout !== choices.layout || recovery.choices.timed !== choices.timed
             ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
