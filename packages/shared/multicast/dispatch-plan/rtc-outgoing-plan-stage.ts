@@ -29,6 +29,11 @@ export function toRtcMintingStage(stage: RtcOutgoingPlanStage): 'admission' | 'r
     return stage === 'waiting' ? 'replan' : stage;
 }
 
+/** Whether a fallback carrier takes the send when this plan answers `no-route`. */
+export function isRtcFallbackLegStage(stage: RtcOutgoingPlanStage): boolean {
+    return stage === 'leg-admission' || stage === 'hand-over';
+}
+
 export function isRtcAdmissionStage(stage: RtcOutgoingPlanStage): stage is 'admission' | 'leg-admission' {
     return stage === 'admission' || stage === 'leg-admission';
 }
