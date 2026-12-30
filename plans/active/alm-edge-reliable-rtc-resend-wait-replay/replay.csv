@@ -1,0 +1,541 @@
+network,seed,rule,bracket,messages,never came,charged in the run,confirmed after 2 s,median round trip ms,95th percentile ms,resends,of these the first copy came,ended over RTC though it came
+good,1,"today",earliest,120,0,0,0,17,41,0,0,0
+good,1,"server at 2 s",earliest,120,0,0,0,17,41,0,0,0
+good,1,"fixed short",earliest,120,0,0,0,17,41,0,0,0
+good,1,"fixed long",earliest,120,0,0,0,17,41,0,0,0
+good,1,"textbook",earliest,120,0,0,0,17,41,0,0,0
+good,1,"textbook, doubling not kept",earliest,120,0,0,0,17,41,0,0,0
+good,1,"W",earliest,120,0,0,0,17,41,0,0,0
+good,1,"W, doubling not kept",earliest,120,0,0,0,17,41,0,0,0
+good,1,"WH",earliest,120,0,0,0,17,41,0,0,0
+good,1,"today",middle,120,0,0,0,48,119,0,0,0
+good,1,"server at 2 s",middle,120,0,0,0,48,119,0,0,0
+good,1,"fixed short",middle,120,0,0,0,48,119,0,0,0
+good,1,"fixed long",middle,120,0,0,0,48,119,0,0,0
+good,1,"textbook",middle,120,0,0,0,48,119,0,0,0
+good,1,"textbook, doubling not kept",middle,120,0,0,0,48,119,0,0,0
+good,1,"W",middle,120,0,0,0,48,119,0,0,0
+good,1,"W, doubling not kept",middle,120,0,0,0,48,119,0,0,0
+good,1,"WH",middle,120,0,0,0,48,119,0,0,0
+good,1,"today",latest,120,0,0,0,74,209,0,0,0
+good,1,"server at 2 s",latest,120,0,0,0,74,209,0,0,0
+good,1,"fixed short",latest,120,0,0,0,74,209,0,0,0
+good,1,"fixed long",latest,120,0,0,0,74,209,0,0,0
+good,1,"textbook",latest,120,0,0,0,74,209,0,0,0
+good,1,"textbook, doubling not kept",latest,120,0,0,0,74,209,0,0,0
+good,1,"W",latest,120,0,0,0,74,209,0,0,0
+good,1,"W, doubling not kept",latest,120,0,0,0,74,209,0,0,0
+good,1,"WH",latest,120,0,0,0,74,209,0,0,0
+good,2,"today",earliest,120,0,0,0,15,32,0,0,0
+good,2,"server at 2 s",earliest,120,0,0,0,15,32,0,0,0
+good,2,"fixed short",earliest,120,0,0,0,15,32,0,0,0
+good,2,"fixed long",earliest,120,0,0,0,15,32,0,0,0
+good,2,"textbook",earliest,120,0,0,0,15,32,0,0,0
+good,2,"textbook, doubling not kept",earliest,120,0,0,0,15,32,0,0,0
+good,2,"W",earliest,120,0,0,0,15,32,0,0,0
+good,2,"W, doubling not kept",earliest,120,0,0,0,15,32,0,0,0
+good,2,"WH",earliest,120,0,0,0,15,32,0,0,0
+good,2,"today",middle,120,0,0,0,61,115,0,0,0
+good,2,"server at 2 s",middle,120,0,0,0,61,115,0,0,0
+good,2,"fixed short",middle,120,0,0,0,61,115,0,0,0
+good,2,"fixed long",middle,120,0,0,0,61,115,0,0,0
+good,2,"textbook",middle,120,0,0,0,61,115,0,0,0
+good,2,"textbook, doubling not kept",middle,120,0,0,0,61,115,0,0,0
+good,2,"W",middle,120,0,0,0,61,115,0,0,0
+good,2,"W, doubling not kept",middle,120,0,0,0,61,115,0,0,0
+good,2,"WH",middle,120,0,0,0,61,115,0,0,0
+good,2,"today",latest,120,0,0,0,104,211,0,0,0
+good,2,"server at 2 s",latest,120,0,0,0,104,211,0,0,0
+good,2,"fixed short",latest,120,0,0,0,104,211,0,0,0
+good,2,"fixed long",latest,120,0,0,0,104,211,0,0,0
+good,2,"textbook",latest,120,0,0,0,104,211,0,0,0
+good,2,"textbook, doubling not kept",latest,120,0,0,0,104,211,0,0,0
+good,2,"W",latest,120,0,0,0,104,211,0,0,0
+good,2,"W, doubling not kept",latest,120,0,0,0,104,211,0,0,0
+good,2,"WH",latest,120,0,0,0,104,211,0,0,0
+good,3,"today",earliest,120,0,0,0,16,32,0,0,0
+good,3,"server at 2 s",earliest,120,0,0,0,16,32,0,0,0
+good,3,"fixed short",earliest,120,0,0,0,16,32,0,0,0
+good,3,"fixed long",earliest,120,0,0,0,16,32,0,0,0
+good,3,"textbook",earliest,120,0,0,0,16,32,0,0,0
+good,3,"textbook, doubling not kept",earliest,120,0,0,0,16,32,0,0,0
+good,3,"W",earliest,120,0,0,0,16,32,0,0,0
+good,3,"W, doubling not kept",earliest,120,0,0,0,16,32,0,0,0
+good,3,"WH",earliest,120,0,0,0,16,32,0,0,0
+good,3,"today",middle,120,0,0,0,56,120,0,0,0
+good,3,"server at 2 s",middle,120,0,0,0,56,120,0,0,0
+good,3,"fixed short",middle,120,0,0,0,56,120,0,0,0
+good,3,"fixed long",middle,120,0,0,0,56,120,0,0,0
+good,3,"textbook",middle,120,0,0,0,56,120,0,0,0
+good,3,"textbook, doubling not kept",middle,120,0,0,0,56,120,0,0,0
+good,3,"W",middle,120,0,0,0,56,120,0,0,0
+good,3,"W, doubling not kept",middle,120,0,0,0,56,120,0,0,0
+good,3,"WH",middle,120,0,0,0,56,120,0,0,0
+good,3,"today",latest,120,0,0,0,93,211,0,0,0
+good,3,"server at 2 s",latest,120,0,0,0,93,211,0,0,0
+good,3,"fixed short",latest,120,0,0,0,93,211,0,0,0
+good,3,"fixed long",latest,120,0,0,0,93,211,0,0,0
+good,3,"textbook",latest,120,0,0,0,93,211,0,0,0
+good,3,"textbook, doubling not kept",latest,120,0,0,0,93,211,0,0,0
+good,3,"W",latest,120,0,0,0,93,211,0,0,0
+good,3,"W, doubling not kept",latest,120,0,0,0,93,211,0,0,0
+good,3,"WH",latest,120,0,0,0,93,211,0,0,0
+good,4,"today",earliest,120,0,0,0,12,23,0,0,0
+good,4,"server at 2 s",earliest,120,0,0,0,12,23,0,0,0
+good,4,"fixed short",earliest,120,0,0,0,12,23,0,0,0
+good,4,"fixed long",earliest,120,0,0,0,12,23,0,0,0
+good,4,"textbook",earliest,120,0,0,0,12,23,0,0,0
+good,4,"textbook, doubling not kept",earliest,120,0,0,0,12,23,0,0,0
+good,4,"W",earliest,120,0,0,0,12,23,0,0,0
+good,4,"W, doubling not kept",earliest,120,0,0,0,12,23,0,0,0
+good,4,"WH",earliest,120,0,0,0,12,23,0,0,0
+good,4,"today",middle,120,0,0,0,39,110,0,0,0
+good,4,"server at 2 s",middle,120,0,0,0,39,110,0,0,0
+good,4,"fixed short",middle,120,0,0,0,39,110,0,0,0
+good,4,"fixed long",middle,120,0,0,0,39,110,0,0,0
+good,4,"textbook",middle,120,0,0,0,39,110,0,0,0
+good,4,"textbook, doubling not kept",middle,120,0,0,0,39,110,0,0,0
+good,4,"W",middle,120,0,0,0,39,110,0,0,0
+good,4,"W, doubling not kept",middle,120,0,0,0,39,110,0,0,0
+good,4,"WH",middle,120,0,0,0,39,110,0,0,0
+good,4,"today",latest,120,0,0,0,64,203,0,0,0
+good,4,"server at 2 s",latest,120,0,0,0,64,203,0,0,0
+good,4,"fixed short",latest,120,0,0,0,64,203,0,0,0
+good,4,"fixed long",latest,120,0,0,0,64,203,0,0,0
+good,4,"textbook",latest,120,0,0,0,64,203,0,0,0
+good,4,"textbook, doubling not kept",latest,120,0,0,0,64,203,0,0,0
+good,4,"W",latest,120,0,0,0,64,203,0,0,0
+good,4,"W, doubling not kept",latest,120,0,0,0,64,203,0,0,0
+good,4,"WH",latest,120,0,0,0,64,203,0,0,0
+good,5,"today",earliest,119,0,0,0,15,35,0,0,0
+good,5,"server at 2 s",earliest,119,0,0,0,15,35,0,0,0
+good,5,"fixed short",earliest,119,0,0,0,15,35,0,0,0
+good,5,"fixed long",earliest,119,0,0,0,15,35,0,0,0
+good,5,"textbook",earliest,119,0,0,0,15,35,0,0,0
+good,5,"textbook, doubling not kept",earliest,119,0,0,0,15,35,0,0,0
+good,5,"W",earliest,119,0,0,0,15,35,0,0,0
+good,5,"W, doubling not kept",earliest,119,0,0,0,15,35,0,0,0
+good,5,"WH",earliest,119,0,0,0,15,35,0,0,0
+good,5,"today",middle,119,0,0,0,60,108,0,0,0
+good,5,"server at 2 s",middle,119,0,0,0,60,108,0,0,0
+good,5,"fixed short",middle,119,0,0,0,60,108,0,0,0
+good,5,"fixed long",middle,119,0,0,0,60,108,0,0,0
+good,5,"textbook",middle,119,0,0,0,60,108,0,0,0
+good,5,"textbook, doubling not kept",middle,119,0,0,0,60,108,0,0,0
+good,5,"W",middle,119,0,0,0,60,108,0,0,0
+good,5,"W, doubling not kept",middle,119,0,0,0,60,108,0,0,0
+good,5,"WH",middle,119,0,0,0,60,108,0,0,0
+good,5,"today",latest,119,0,0,0,105,200,0,0,0
+good,5,"server at 2 s",latest,119,0,0,0,105,200,0,0,0
+good,5,"fixed short",latest,119,0,0,0,105,200,0,0,0
+good,5,"fixed long",latest,119,0,0,0,105,200,0,0,0
+good,5,"textbook",latest,119,0,0,0,105,200,0,0,0
+good,5,"textbook, doubling not kept",latest,119,0,0,0,105,200,0,0,0
+good,5,"W",latest,119,0,0,0,105,200,0,0,0
+good,5,"W, doubling not kept",latest,119,0,0,0,105,200,0,0,0
+good,5,"WH",latest,119,0,0,0,105,200,0,0,0
+mobile-like,1,"today",earliest,298,0,15,12,233,1834,14,14,0
+mobile-like,1,"server at 2 s",earliest,298,0,15,12,233,1834,0,0,12
+mobile-like,1,"fixed short",earliest,298,0,15,12,233,1834,89,89,16
+mobile-like,1,"fixed long",earliest,298,0,15,12,233,1834,2,2,0
+mobile-like,1,"textbook",earliest,298,0,15,12,233,1834,31,31,0
+mobile-like,1,"textbook, doubling not kept",earliest,298,0,15,12,233,1834,71,71,0
+mobile-like,1,"W",earliest,298,0,15,12,233,1834,8,8,0
+mobile-like,1,"W, doubling not kept",earliest,298,0,15,12,233,1834,12,12,0
+mobile-like,1,"WH",earliest,298,0,15,12,233,1834,8,8,3
+mobile-like,1,"today",middle,298,0,15,13,333,1849,16,16,0
+mobile-like,1,"server at 2 s",middle,298,0,15,13,333,1849,0,0,13
+mobile-like,1,"fixed short",middle,298,0,15,13,333,1849,109,109,18
+mobile-like,1,"fixed long",middle,298,0,15,13,333,1849,3,3,0
+mobile-like,1,"textbook",middle,298,0,15,13,333,1849,35,35,0
+mobile-like,1,"textbook, doubling not kept",middle,298,0,15,13,333,1849,77,77,0
+mobile-like,1,"W",middle,298,0,15,13,333,1849,8,8,0
+mobile-like,1,"W, doubling not kept",middle,298,0,15,13,333,1849,13,13,0
+mobile-like,1,"WH",middle,298,0,15,13,333,1849,8,8,1
+mobile-like,1,"today",latest,298,0,15,16,421,2177,19,19,0
+mobile-like,1,"server at 2 s",latest,298,0,15,16,421,2177,0,0,16
+mobile-like,1,"fixed short",latest,298,0,15,16,421,2177,138,138,28
+mobile-like,1,"fixed long",latest,298,0,15,16,421,2177,3,3,0
+mobile-like,1,"textbook",latest,298,0,15,16,421,2177,34,34,0
+mobile-like,1,"textbook, doubling not kept",latest,298,0,15,16,421,2177,87,87,0
+mobile-like,1,"W",latest,298,0,15,16,421,2177,9,9,0
+mobile-like,1,"W, doubling not kept",latest,298,0,15,16,421,2177,16,16,0
+mobile-like,1,"WH",latest,298,0,15,16,421,2177,9,9,2
+mobile-like,2,"today",earliest,298,0,18,14,228,1883,19,19,0
+mobile-like,2,"server at 2 s",earliest,298,0,18,14,228,1883,0,0,14
+mobile-like,2,"fixed short",earliest,298,0,18,14,228,1883,85,85,22
+mobile-like,2,"fixed long",earliest,298,0,18,14,228,1883,5,5,0
+mobile-like,2,"textbook",earliest,298,0,18,14,228,1883,34,34,0
+mobile-like,2,"textbook, doubling not kept",earliest,298,0,18,14,228,1883,79,79,0
+mobile-like,2,"W",earliest,298,0,18,14,228,1883,8,8,0
+mobile-like,2,"W, doubling not kept",earliest,298,0,18,14,228,1883,14,14,0
+mobile-like,2,"WH",earliest,298,0,18,14,228,1883,6,6,7
+mobile-like,2,"today",middle,298,0,18,14,315,1968,19,19,0
+mobile-like,2,"server at 2 s",middle,298,0,18,14,315,1968,0,0,14
+mobile-like,2,"fixed short",middle,298,0,18,14,315,1968,94,94,22
+mobile-like,2,"fixed long",middle,298,0,18,14,315,1968,5,5,0
+mobile-like,2,"textbook",middle,298,0,18,14,315,1968,36,36,0
+mobile-like,2,"textbook, doubling not kept",middle,298,0,18,14,315,1968,76,76,0
+mobile-like,2,"W",middle,298,0,18,14,315,1968,8,8,0
+mobile-like,2,"W, doubling not kept",middle,298,0,18,14,315,1968,14,14,0
+mobile-like,2,"WH",middle,298,0,18,14,315,1968,8,8,6
+mobile-like,2,"today",latest,298,0,18,16,408,2081,21,21,0
+mobile-like,2,"server at 2 s",latest,298,0,18,16,408,2081,0,0,16
+mobile-like,2,"fixed short",latest,298,0,18,16,408,2081,122,122,22
+mobile-like,2,"fixed long",latest,298,0,18,16,408,2081,5,5,0
+mobile-like,2,"textbook",latest,298,0,18,16,408,2081,33,33,0
+mobile-like,2,"textbook, doubling not kept",latest,298,0,18,16,408,2081,84,84,0
+mobile-like,2,"W",latest,298,0,18,16,408,2081,9,9,0
+mobile-like,2,"W, doubling not kept",latest,298,0,18,16,408,2081,16,16,0
+mobile-like,2,"WH",latest,298,0,18,16,408,2081,9,9,6
+mobile-like,3,"today",earliest,297,0,11,9,214,1407,9,9,0
+mobile-like,3,"server at 2 s",earliest,297,0,11,9,214,1407,0,0,9
+mobile-like,3,"fixed short",earliest,297,0,11,9,214,1407,71,71,13
+mobile-like,3,"fixed long",earliest,297,0,11,9,214,1407,0,0,0
+mobile-like,3,"textbook",earliest,297,0,11,9,214,1407,25,25,0
+mobile-like,3,"textbook, doubling not kept",earliest,297,0,11,9,214,1407,41,41,0
+mobile-like,3,"W",earliest,297,0,11,9,214,1407,8,8,0
+mobile-like,3,"W, doubling not kept",earliest,297,0,11,9,214,1407,9,9,0
+mobile-like,3,"WH",earliest,297,0,11,9,214,1407,7,7,4
+mobile-like,3,"today",middle,297,0,11,10,320,1480,10,10,0
+mobile-like,3,"server at 2 s",middle,297,0,11,10,320,1480,0,0,10
+mobile-like,3,"fixed short",middle,297,0,11,10,320,1480,90,90,14
+mobile-like,3,"fixed long",middle,297,0,11,10,320,1480,0,0,0
+mobile-like,3,"textbook",middle,297,0,11,10,320,1480,30,30,0
+mobile-like,3,"textbook, doubling not kept",middle,297,0,11,10,320,1480,49,49,0
+mobile-like,3,"W",middle,297,0,11,10,320,1480,8,8,0
+mobile-like,3,"W, doubling not kept",middle,297,0,11,10,320,1480,10,10,0
+mobile-like,3,"WH",middle,297,0,11,10,320,1480,8,8,2
+mobile-like,3,"today",latest,297,0,11,11,410,1636,11,11,0
+mobile-like,3,"server at 2 s",latest,297,0,11,11,410,1636,0,0,11
+mobile-like,3,"fixed short",latest,297,0,11,11,410,1636,129,129,17
+mobile-like,3,"fixed long",latest,297,0,11,11,410,1636,0,0,0
+mobile-like,3,"textbook",latest,297,0,11,11,410,1636,27,27,0
+mobile-like,3,"textbook, doubling not kept",latest,297,0,11,11,410,1636,59,59,0
+mobile-like,3,"W",latest,297,0,11,11,410,1636,9,9,0
+mobile-like,3,"W, doubling not kept",latest,297,0,11,11,410,1636,11,11,0
+mobile-like,3,"WH",latest,297,0,11,11,410,1636,9,9,0
+mobile-like,4,"today",earliest,298,0,22,19,243,2471,23,23,0
+mobile-like,4,"server at 2 s",earliest,298,0,22,19,243,2471,0,0,19
+mobile-like,4,"fixed short",earliest,298,0,22,19,243,2471,108,108,29
+mobile-like,4,"fixed long",earliest,298,0,22,19,243,2471,4,4,0
+mobile-like,4,"textbook",earliest,298,0,22,19,243,2471,37,37,0
+mobile-like,4,"textbook, doubling not kept",earliest,298,0,22,19,243,2471,82,82,0
+mobile-like,4,"W",earliest,298,0,22,19,243,2471,12,12,0
+mobile-like,4,"W, doubling not kept",earliest,298,0,22,19,243,2471,19,19,0
+mobile-like,4,"WH",earliest,298,0,22,19,243,2471,12,12,6
+mobile-like,4,"today",middle,298,0,22,19,356,2585,23,23,0
+mobile-like,4,"server at 2 s",middle,298,0,22,19,356,2585,0,0,19
+mobile-like,4,"fixed short",middle,298,0,22,19,356,2585,135,135,31
+mobile-like,4,"fixed long",middle,298,0,22,19,356,2585,4,4,0
+mobile-like,4,"textbook",middle,298,0,22,19,356,2585,36,36,0
+mobile-like,4,"textbook, doubling not kept",middle,298,0,22,19,356,2585,92,92,0
+mobile-like,4,"W",middle,298,0,22,19,356,2585,12,12,0
+mobile-like,4,"W, doubling not kept",middle,298,0,22,19,356,2585,17,17,0
+mobile-like,4,"WH",middle,298,0,22,19,356,2585,12,12,4
+mobile-like,4,"today",latest,298,0,22,22,446,3059,27,27,0
+mobile-like,4,"server at 2 s",latest,298,0,22,22,446,3059,0,0,22
+mobile-like,4,"fixed short",latest,298,0,22,22,446,3059,176,176,35
+mobile-like,4,"fixed long",latest,298,0,22,22,446,3059,5,5,0
+mobile-like,4,"textbook",latest,298,0,22,22,446,3059,43,43,0
+mobile-like,4,"textbook, doubling not kept",latest,298,0,22,22,446,3059,91,91,0
+mobile-like,4,"W",latest,298,0,22,22,446,3059,12,12,0
+mobile-like,4,"W, doubling not kept",latest,298,0,22,22,446,3059,22,22,0
+mobile-like,4,"WH",latest,298,0,22,22,446,3059,12,12,1
+mobile-like,5,"today",earliest,297,0,30,28,228,3130,35,35,0
+mobile-like,5,"server at 2 s",earliest,297,0,30,28,228,3130,0,0,28
+mobile-like,5,"fixed short",earliest,297,0,30,28,228,3130,111,111,32
+mobile-like,5,"fixed long",earliest,297,0,30,28,228,3130,7,7,0
+mobile-like,5,"textbook",earliest,297,0,30,28,228,3130,41,41,0
+mobile-like,5,"textbook, doubling not kept",earliest,297,0,30,28,228,3130,111,111,0
+mobile-like,5,"W",earliest,297,0,30,28,228,3130,16,16,0
+mobile-like,5,"W, doubling not kept",earliest,297,0,30,28,228,3130,28,28,0
+mobile-like,5,"WH",earliest,297,0,30,28,228,3130,14,14,5
+mobile-like,5,"today",middle,297,0,30,28,331,3209,35,35,0
+mobile-like,5,"server at 2 s",middle,297,0,30,28,331,3209,0,0,28
+mobile-like,5,"fixed short",middle,297,0,30,28,331,3209,133,133,32
+mobile-like,5,"fixed long",middle,297,0,30,28,331,3209,7,7,0
+mobile-like,5,"textbook",middle,297,0,30,28,331,3209,44,44,0
+mobile-like,5,"textbook, doubling not kept",middle,297,0,30,28,331,3209,90,90,0
+mobile-like,5,"W",middle,297,0,30,28,331,3209,16,16,0
+mobile-like,5,"W, doubling not kept",middle,297,0,30,28,331,3209,28,28,0
+mobile-like,5,"WH",middle,297,0,30,28,331,3209,14,14,4
+mobile-like,5,"today",latest,297,0,30,29,417,3288,37,37,0
+mobile-like,5,"server at 2 s",latest,297,0,30,29,417,3288,0,0,29
+mobile-like,5,"fixed short",latest,297,0,30,29,417,3288,157,157,35
+mobile-like,5,"fixed long",latest,297,0,30,29,417,3288,8,8,0
+mobile-like,5,"textbook",latest,297,0,30,29,417,3288,42,42,0
+mobile-like,5,"textbook, doubling not kept",latest,297,0,30,29,417,3288,125,125,0
+mobile-like,5,"W",latest,297,0,30,29,417,3288,17,17,0
+mobile-like,5,"W, doubling not kept",latest,297,0,30,29,417,3288,29,29,0
+mobile-like,5,"WH",latest,297,0,30,29,417,3288,17,17,4
+narrow,1,"today",earliest,118,0,110,109,4013,6087,176,176,0
+narrow,1,"server at 2 s",earliest,118,0,110,109,4013,6087,0,0,109
+narrow,1,"fixed short",earliest,118,0,110,109,4013,6087,233,233,112
+narrow,1,"fixed long",earliest,118,0,110,109,4013,6087,59,59,0
+narrow,1,"textbook",earliest,118,0,110,109,4013,6087,17,17,0
+narrow,1,"textbook, doubling not kept",earliest,118,0,110,109,4013,6087,306,306,0
+narrow,1,"W",earliest,118,0,110,109,4013,6087,10,10,0
+narrow,1,"W, doubling not kept",earliest,118,0,110,109,4013,6087,23,23,0
+narrow,1,"WH",earliest,118,0,110,109,4013,6087,10,10,0
+narrow,1,"today",middle,118,0,110,109,4085,6307,183,183,0
+narrow,1,"server at 2 s",middle,118,0,110,109,4085,6307,0,0,109
+narrow,1,"fixed short",middle,118,0,110,109,4085,6307,234,234,113
+narrow,1,"fixed long",middle,118,0,110,109,4085,6307,64,64,0
+narrow,1,"textbook",middle,118,0,110,109,4085,6307,16,16,0
+narrow,1,"textbook, doubling not kept",middle,118,0,110,109,4085,6307,310,310,0
+narrow,1,"W",middle,118,0,110,109,4085,6307,11,11,0
+narrow,1,"W, doubling not kept",middle,118,0,110,109,4085,6307,23,23,0
+narrow,1,"WH",middle,118,0,110,109,4085,6307,11,11,0
+narrow,1,"today",latest,118,0,110,111,4230,6617,197,197,0
+narrow,1,"server at 2 s",latest,118,0,110,111,4230,6617,0,0,111
+narrow,1,"fixed short",latest,118,0,110,111,4230,6617,234,234,113
+narrow,1,"fixed long",latest,118,0,110,111,4230,6617,70,70,0
+narrow,1,"textbook",latest,118,0,110,111,4230,6617,17,17,0
+narrow,1,"textbook, doubling not kept",latest,118,0,110,111,4230,6617,319,319,0
+narrow,1,"W",latest,118,0,110,111,4230,6617,13,13,0
+narrow,1,"W, doubling not kept",latest,118,0,110,111,4230,6617,101,101,0
+narrow,1,"WH",latest,118,0,110,111,4230,6617,13,13,0
+narrow,2,"today",earliest,119,0,109,110,4857,6667,210,210,2
+narrow,2,"server at 2 s",earliest,119,0,109,110,4857,6667,0,0,110
+narrow,2,"fixed short",earliest,119,0,109,110,4857,6667,233,233,112
+narrow,2,"fixed long",earliest,119,0,109,110,4857,6667,87,87,2
+narrow,2,"textbook",earliest,119,0,109,110,4857,6667,16,16,2
+narrow,2,"textbook, doubling not kept",earliest,119,0,109,110,4857,6667,330,330,2
+narrow,2,"W",earliest,119,0,109,110,4857,6667,11,11,2
+narrow,2,"W, doubling not kept",earliest,119,0,109,110,4857,6667,107,107,2
+narrow,2,"WH",earliest,119,0,109,110,4857,6667,11,11,2
+narrow,2,"today",middle,119,0,109,110,5070,6778,220,220,2
+narrow,2,"server at 2 s",middle,119,0,109,110,5070,6778,0,0,110
+narrow,2,"fixed short",middle,119,0,109,110,5070,6778,234,234,112
+narrow,2,"fixed long",middle,119,0,109,110,5070,6778,96,96,2
+narrow,2,"textbook",middle,119,0,109,110,5070,6778,16,16,2
+narrow,2,"textbook, doubling not kept",middle,119,0,109,110,5070,6778,335,335,2
+narrow,2,"W",middle,119,0,109,110,5070,6778,11,11,2
+narrow,2,"W, doubling not kept",middle,119,0,109,110,5070,6778,103,103,2
+narrow,2,"WH",middle,119,0,109,110,5070,6778,11,11,2
+narrow,2,"today",latest,119,0,109,111,5189,7386,239,239,2
+narrow,2,"server at 2 s",latest,119,0,109,111,5189,7386,0,0,111
+narrow,2,"fixed short",latest,119,0,109,111,5189,7386,235,235,113
+narrow,2,"fixed long",latest,119,0,109,111,5189,7386,100,100,2
+narrow,2,"textbook",latest,119,0,109,111,5189,7386,18,18,2
+narrow,2,"textbook, doubling not kept",latest,119,0,109,111,5189,7386,336,336,2
+narrow,2,"W",latest,119,0,109,111,5189,7386,10,10,2
+narrow,2,"W, doubling not kept",latest,119,0,109,111,5189,7386,107,107,2
+narrow,2,"WH",latest,119,0,109,111,5189,7386,10,10,2
+narrow,3,"today",earliest,119,0,110,109,4696,6743,215,215,0
+narrow,3,"server at 2 s",earliest,119,0,110,109,4696,6743,0,0,109
+narrow,3,"fixed short",earliest,119,0,110,109,4696,6743,234,234,112
+narrow,3,"fixed long",earliest,119,0,110,109,4696,6743,88,88,0
+narrow,3,"textbook",earliest,119,0,110,109,4696,6743,17,17,0
+narrow,3,"textbook, doubling not kept",earliest,119,0,110,109,4696,6743,334,334,0
+narrow,3,"W",earliest,119,0,110,109,4696,6743,12,12,0
+narrow,3,"W, doubling not kept",earliest,119,0,110,109,4696,6743,90,90,0
+narrow,3,"WH",earliest,119,0,110,109,4696,6743,12,12,0
+narrow,3,"today",middle,119,0,110,111,4840,6899,235,235,0
+narrow,3,"server at 2 s",middle,119,0,110,111,4840,6899,0,0,111
+narrow,3,"fixed short",middle,119,0,110,111,4840,6899,235,235,113
+narrow,3,"fixed long",middle,119,0,110,111,4840,6899,99,99,0
+narrow,3,"textbook",middle,119,0,110,111,4840,6899,18,18,0
+narrow,3,"textbook, doubling not kept",middle,119,0,110,111,4840,6899,336,336,0
+narrow,3,"W",middle,119,0,110,111,4840,6899,13,13,0
+narrow,3,"W, doubling not kept",middle,119,0,110,111,4840,6899,101,101,0
+narrow,3,"WH",middle,119,0,110,111,4840,6899,13,13,0
+narrow,3,"today",latest,119,0,110,111,5151,7312,245,245,0
+narrow,3,"server at 2 s",latest,119,0,110,111,5151,7312,0,0,111
+narrow,3,"fixed short",latest,119,0,110,111,5151,7312,236,236,113
+narrow,3,"fixed long",latest,119,0,110,111,5151,7312,99,99,0
+narrow,3,"textbook",latest,119,0,110,111,5151,7312,19,19,0
+narrow,3,"textbook, doubling not kept",latest,119,0,110,111,5151,7312,336,336,0
+narrow,3,"W",latest,119,0,110,111,5151,7312,14,14,0
+narrow,3,"W, doubling not kept",latest,119,0,110,111,5151,7312,89,89,0
+narrow,3,"WH",latest,119,0,110,111,5151,7312,14,14,0
+narrow,4,"today",earliest,120,0,110,110,4841,6844,204,204,0
+narrow,4,"server at 2 s",earliest,120,0,110,110,4841,6844,0,0,110
+narrow,4,"fixed short",earliest,120,0,110,110,4841,6844,234,234,112
+narrow,4,"fixed long",earliest,120,0,110,110,4841,6844,79,79,0
+narrow,4,"textbook",earliest,120,0,110,110,4841,6844,17,17,0
+narrow,4,"textbook, doubling not kept",earliest,120,0,110,110,4841,6844,330,330,0
+narrow,4,"W",earliest,120,0,110,110,4841,6844,10,10,0
+narrow,4,"W, doubling not kept",earliest,120,0,110,110,4841,6844,84,84,0
+narrow,4,"WH",earliest,120,0,110,110,4841,6844,10,10,0
+narrow,4,"today",middle,120,0,110,110,5106,6873,222,222,2
+narrow,4,"server at 2 s",middle,120,0,110,110,5106,6873,0,0,110
+narrow,4,"fixed short",middle,120,0,110,110,5106,6873,235,235,112
+narrow,4,"fixed long",middle,120,0,110,110,5106,6873,93,93,2
+narrow,4,"textbook",middle,120,0,110,110,5106,6873,17,17,2
+narrow,4,"textbook, doubling not kept",middle,120,0,110,110,5106,6873,331,331,2
+narrow,4,"W",middle,120,0,110,110,5106,6873,10,10,2
+narrow,4,"W, doubling not kept",middle,120,0,110,110,5106,6873,83,83,2
+narrow,4,"WH",middle,120,0,110,110,5106,6873,10,10,2
+narrow,4,"today",latest,120,0,110,110,5193,7245,236,236,2
+narrow,4,"server at 2 s",latest,120,0,110,110,5193,7245,0,0,110
+narrow,4,"fixed short",latest,120,0,110,110,5193,7245,236,236,113
+narrow,4,"fixed long",latest,120,0,110,110,5193,7245,96,96,2
+narrow,4,"textbook",latest,120,0,110,110,5193,7245,17,17,2
+narrow,4,"textbook, doubling not kept",latest,120,0,110,110,5193,7245,335,335,2
+narrow,4,"W",latest,120,0,110,110,5193,7245,10,10,2
+narrow,4,"W, doubling not kept",latest,120,0,110,110,5193,7245,82,82,2
+narrow,4,"WH",latest,120,0,110,110,5193,7245,10,10,2
+narrow,5,"today",earliest,119,0,110,110,4644,6278,204,204,0
+narrow,5,"server at 2 s",earliest,119,0,110,110,4644,6278,0,0,110
+narrow,5,"fixed short",earliest,119,0,110,110,4644,6278,234,234,112
+narrow,5,"fixed long",earliest,119,0,110,110,4644,6278,83,83,0
+narrow,5,"textbook",earliest,119,0,110,110,4644,6278,17,17,0
+narrow,5,"textbook, doubling not kept",earliest,119,0,110,110,4644,6278,324,324,0
+narrow,5,"W",earliest,119,0,110,110,4644,6278,11,11,0
+narrow,5,"W, doubling not kept",earliest,119,0,110,110,4644,6278,83,83,0
+narrow,5,"WH",earliest,119,0,110,110,4644,6278,11,11,0
+narrow,5,"today",middle,119,0,110,110,4869,6449,217,217,0
+narrow,5,"server at 2 s",middle,119,0,110,110,4869,6449,0,0,110
+narrow,5,"fixed short",middle,119,0,110,110,4869,6449,234,234,112
+narrow,5,"fixed long",middle,119,0,110,110,4869,6449,91,91,0
+narrow,5,"textbook",middle,119,0,110,110,4869,6449,18,18,0
+narrow,5,"textbook, doubling not kept",middle,119,0,110,110,4869,6449,333,333,0
+narrow,5,"W",middle,119,0,110,110,4869,6449,14,14,0
+narrow,5,"W, doubling not kept",middle,119,0,110,110,4869,6449,82,82,0
+narrow,5,"WH",middle,119,0,110,110,4869,6449,14,14,0
+narrow,5,"today",latest,119,0,110,111,5139,6856,232,232,0
+narrow,5,"server at 2 s",latest,119,0,110,111,5139,6856,0,0,111
+narrow,5,"fixed short",latest,119,0,110,111,5139,6856,234,234,113
+narrow,5,"fixed long",latest,119,0,110,111,5139,6856,97,97,0
+narrow,5,"textbook",latest,119,0,110,111,5139,6856,19,19,0
+narrow,5,"textbook, doubling not kept",latest,119,0,110,111,5139,6856,335,335,0
+narrow,5,"W",latest,119,0,110,111,5139,6856,14,14,0
+narrow,5,"W, doubling not kept",latest,119,0,110,111,5139,6856,87,87,0
+narrow,5,"WH",latest,119,0,110,111,5139,6856,14,14,0
+poor,1,"today",earliest,118,10,113,104,9330,20449,312,282,66
+poor,1,"server at 2 s",earliest,118,10,113,104,9330,20449,0,0,104
+poor,1,"fixed short",earliest,118,10,113,104,9330,20449,234,214,105
+poor,1,"fixed long",earliest,118,10,113,104,9330,20449,107,97,66
+poor,1,"textbook",earliest,118,10,113,104,9330,20449,20,20,66
+poor,1,"textbook, doubling not kept",earliest,118,10,113,104,9330,20449,342,312,66
+poor,1,"W",earliest,118,10,113,104,9330,20449,14,14,66
+poor,1,"W, doubling not kept",earliest,118,10,113,104,9330,20449,205,185,66
+poor,1,"WH",earliest,118,10,113,104,9330,20449,14,14,67
+poor,1,"today",middle,118,10,113,104,10140,20449,317,287,72
+poor,1,"server at 2 s",middle,118,10,113,104,10140,20449,0,0,104
+poor,1,"fixed short",middle,118,10,113,104,10140,20449,235,215,105
+poor,1,"fixed long",middle,118,10,113,104,10140,20449,108,98,72
+poor,1,"textbook",middle,118,10,113,104,10140,20449,21,21,72
+poor,1,"textbook, doubling not kept",middle,118,10,113,104,10140,20449,342,312,72
+poor,1,"W",middle,118,10,113,104,10140,20449,14,14,72
+poor,1,"W, doubling not kept",middle,118,10,113,104,10140,20449,209,189,72
+poor,1,"WH",middle,118,10,113,104,10140,20449,13,13,73
+poor,1,"today",latest,118,10,113,104,10701,20688,318,288,75
+poor,1,"server at 2 s",latest,118,10,113,104,10701,20688,0,0,104
+poor,1,"fixed short",latest,118,10,113,104,10701,20688,236,216,106
+poor,1,"fixed long",latest,118,10,113,104,10701,20688,108,98,75
+poor,1,"textbook",latest,118,10,113,104,10701,20688,22,22,75
+poor,1,"textbook, doubling not kept",latest,118,10,113,104,10701,20688,343,313,75
+poor,1,"W",latest,118,10,113,104,10701,20688,14,14,75
+poor,1,"W, doubling not kept",latest,118,10,113,104,10701,20688,210,190,75
+poor,1,"WH",latest,118,10,113,104,10701,20688,12,12,77
+poor,2,"today",earliest,118,13,110,100,10723,26614,299,260,61
+poor,2,"server at 2 s",earliest,118,13,110,100,10723,26614,0,0,100
+poor,2,"fixed short",earliest,118,13,110,100,10723,26614,236,210,103
+poor,2,"fixed long",earliest,118,13,110,100,10723,26614,101,88,61
+poor,2,"textbook",earliest,118,13,110,100,10723,26614,15,15,61
+poor,2,"textbook, doubling not kept",earliest,118,13,110,100,10723,26614,339,300,61
+poor,2,"W",earliest,118,13,110,100,10723,26614,9,9,61
+poor,2,"W, doubling not kept",earliest,118,13,110,100,10723,26614,152,131,61
+poor,2,"WH",earliest,118,13,110,100,10723,26614,8,8,62
+poor,2,"today",middle,118,13,110,101,11955,26626,307,268,65
+poor,2,"server at 2 s",middle,118,13,110,101,11955,26626,0,0,101
+poor,2,"fixed short",middle,118,13,110,101,11955,26626,236,210,104
+poor,2,"fixed long",middle,118,13,110,101,11955,26626,103,90,65
+poor,2,"textbook",middle,118,13,110,101,11955,26626,17,17,65
+poor,2,"textbook, doubling not kept",middle,118,13,110,101,11955,26626,341,302,65
+poor,2,"W",middle,118,13,110,101,11955,26626,10,10,65
+poor,2,"W, doubling not kept",middle,118,13,110,101,11955,26626,204,178,65
+poor,2,"WH",middle,118,13,110,101,11955,26626,9,9,66
+poor,2,"today",latest,118,13,110,103,12810,26979,311,272,67
+poor,2,"server at 2 s",latest,118,13,110,103,12810,26979,0,0,103
+poor,2,"fixed short",latest,118,13,110,103,12810,26979,236,210,104
+poor,2,"fixed long",latest,118,13,110,103,12810,26979,104,91,67
+poor,2,"textbook",latest,118,13,110,103,12810,26979,18,18,67
+poor,2,"textbook, doubling not kept",latest,118,13,110,103,12810,26979,341,302,67
+poor,2,"W",latest,118,13,110,103,12810,26979,10,10,67
+poor,2,"W, doubling not kept",latest,118,13,110,103,12810,26979,204,178,67
+poor,2,"WH",latest,118,13,110,103,12810,26979,9,9,68
+poor,3,"today",earliest,118,17,113,96,8550,17686,291,240,53
+poor,3,"server at 2 s",earliest,118,17,113,96,8550,17686,0,0,96
+poor,3,"fixed short",earliest,118,17,113,96,8550,17686,235,201,99
+poor,3,"fixed long",earliest,118,17,113,96,8550,17686,95,78,53
+poor,3,"textbook",earliest,118,17,113,96,8550,17686,17,17,53
+poor,3,"textbook, doubling not kept",earliest,118,17,113,96,8550,17686,335,284,53
+poor,3,"W",earliest,118,17,113,96,8550,17686,16,16,53
+poor,3,"W, doubling not kept",earliest,118,17,113,96,8550,17686,139,121,53
+poor,3,"WH",earliest,118,17,113,96,8550,17686,15,15,54
+poor,3,"today",middle,118,17,113,97,10277,18428,305,254,67
+poor,3,"server at 2 s",middle,118,17,113,97,10277,18428,0,0,97
+poor,3,"fixed short",middle,118,17,113,97,10277,18428,236,202,100
+poor,3,"fixed long",middle,118,17,113,97,10277,18428,100,83,67
+poor,3,"textbook",middle,118,17,113,97,10277,18428,18,18,67
+poor,3,"textbook, doubling not kept",middle,118,17,113,97,10277,18428,338,287,67
+poor,3,"W",middle,118,17,113,97,10277,18428,18,18,67
+poor,3,"W, doubling not kept",middle,118,17,113,97,10277,18428,205,171,67
+poor,3,"WH",middle,118,17,113,97,10277,18428,15,15,70
+poor,3,"today",latest,118,17,113,97,11009,19699,307,256,67
+poor,3,"server at 2 s",latest,118,17,113,97,11009,19699,0,0,97
+poor,3,"fixed short",latest,118,17,113,97,11009,19699,236,202,100
+poor,3,"fixed long",latest,118,17,113,97,11009,19699,101,84,67
+poor,3,"textbook",latest,118,17,113,97,11009,19699,18,18,67
+poor,3,"textbook, doubling not kept",latest,118,17,113,97,11009,19699,338,287,67
+poor,3,"W",latest,118,17,113,97,11009,19699,19,19,67
+poor,3,"W, doubling not kept",latest,118,17,113,97,11009,19699,204,170,67
+poor,3,"WH",latest,118,17,113,97,11009,19699,16,16,70
+poor,4,"today",earliest,120,6,113,106,8661,23741,261,243,60
+poor,4,"server at 2 s",earliest,120,6,113,106,8661,23741,0,0,106
+poor,4,"fixed short",earliest,120,6,113,106,8661,23741,238,226,110
+poor,4,"fixed long",earliest,120,6,113,106,8661,23741,78,72,60
+poor,4,"textbook",earliest,120,6,113,106,8661,23741,24,24,60
+poor,4,"textbook, doubling not kept",earliest,120,6,113,106,8661,23741,318,300,60
+poor,4,"W",earliest,120,6,113,106,8661,23741,19,19,60
+poor,4,"W, doubling not kept",earliest,120,6,113,106,8661,23741,58,55,60
+poor,4,"WH",earliest,120,6,113,106,8661,23741,19,19,60
+poor,4,"today",middle,120,6,113,108,9264,23838,265,247,60
+poor,4,"server at 2 s",middle,120,6,113,108,9264,23838,0,0,108
+poor,4,"fixed short",middle,120,6,113,108,9264,23838,238,226,111
+poor,4,"fixed long",middle,120,6,113,108,9264,23838,80,74,60
+poor,4,"textbook",middle,120,6,113,108,9264,23838,18,18,60
+poor,4,"textbook, doubling not kept",middle,120,6,113,108,9264,23838,329,311,60
+poor,4,"W",middle,120,6,113,108,9264,23838,16,16,60
+poor,4,"W, doubling not kept",middle,120,6,113,108,9264,23838,103,95,60
+poor,4,"WH",middle,120,6,113,108,9264,23838,15,15,61
+poor,4,"today",latest,120,6,113,109,9438,23934,272,254,63
+poor,4,"server at 2 s",latest,120,6,113,109,9438,23934,0,0,109
+poor,4,"fixed short",latest,120,6,113,109,9438,23934,239,227,112
+poor,4,"fixed long",latest,120,6,113,109,9438,23934,84,78,63
+poor,4,"textbook",latest,120,6,113,109,9438,23934,21,21,63
+poor,4,"textbook, doubling not kept",latest,120,6,113,109,9438,23934,332,314,63
+poor,4,"W",latest,120,6,113,109,9438,23934,16,16,63
+poor,4,"W, doubling not kept",latest,120,6,113,109,9438,23934,187,175,63
+poor,4,"WH",latest,120,6,113,109,9438,23934,15,15,64
+poor,5,"today",earliest,118,19,114,84,11103,30290,281,224,61
+poor,5,"server at 2 s",earliest,118,19,114,84,11103,30290,0,0,84
+poor,5,"fixed short",earliest,118,19,114,84,11103,30290,232,194,90
+poor,5,"fixed long",earliest,118,19,114,84,11103,30290,93,74,61
+poor,5,"textbook",earliest,118,19,114,84,11103,30290,10,10,61
+poor,5,"textbook, doubling not kept",earliest,118,19,114,84,11103,30290,325,268,61
+poor,5,"W",earliest,118,19,114,84,11103,30290,10,10,61
+poor,5,"W, doubling not kept",earliest,118,19,114,84,11103,30290,44,30,61
+poor,5,"WH",earliest,118,19,114,84,11103,30290,10,10,61
+poor,5,"today",middle,118,19,114,87,14418,30290,288,231,65
+poor,5,"server at 2 s",middle,118,19,114,87,14418,30290,0,0,87
+poor,5,"fixed short",middle,118,19,114,87,14418,30290,235,197,93
+poor,5,"fixed long",middle,118,19,114,87,14418,30290,94,75,65
+poor,5,"textbook",middle,118,19,114,87,14418,30290,14,14,65
+poor,5,"textbook, doubling not kept",middle,118,19,114,87,14418,30290,329,272,65
+poor,5,"W",middle,118,19,114,87,14418,30290,9,9,65
+poor,5,"W, doubling not kept",middle,118,19,114,87,14418,30290,47,33,65
+poor,5,"WH",middle,118,19,114,87,14418,30290,9,9,65
+poor,5,"today",latest,118,19,114,89,15183,30701,292,235,65
+poor,5,"server at 2 s",latest,118,19,114,89,15183,30701,0,0,89
+poor,5,"fixed short",latest,118,19,114,89,15183,30701,236,198,94
+poor,5,"fixed long",latest,118,19,114,89,15183,30701,96,77,65
+poor,5,"textbook",latest,118,19,114,89,15183,30701,14,14,65
+poor,5,"textbook, doubling not kept",latest,118,19,114,89,15183,30701,330,273,65
+poor,5,"W",latest,118,19,114,89,15183,30701,8,8,65
+poor,5,"W, doubling not kept",latest,118,19,114,89,15183,30701,47,33,65
+poor,5,"WH",latest,118,19,114,89,15183,30701,8,8,65
