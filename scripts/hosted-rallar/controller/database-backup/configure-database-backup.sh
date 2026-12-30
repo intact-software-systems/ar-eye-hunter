@@ -52,6 +52,37 @@ read_rallar_database_backup_settings() {
 	fi
 }
 
+# Makes the text of the GitHub secret the settings file, once all of it was read. Without the secret the file stays as it
+# is. Another bucket is fine, because the backup job starts a new set of backups there. Another encryption key is not:
+# with it this server can neither read nor continue the backups it has.
+write_rallar_database_backup_settings() {
+	local settings="$1" incomplete
+	[[ -n "${settings}" ]] || return 0
+	incomplete="$(mktemp "${RALLAR_DATABASE_BACKUP_ENV_FILE}.XXXXXX")" || return 1
+	# A phone can leave spaces and carriage returns around a line.
+	sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<<"${settings}" >"${incomplete}"
+	if ! validate_rallar_new_database_backup_settings "${incomplete}"; then
+		rm -f -- "${incomplete}"
+		echo "Correct the GitHub secret RALLAR_DATABASE_BACKUP_SETTINGS. The settings on this server were not changed." >&2
+		return 1
+	fi
+	mv -f -- "${incomplete}" "${RALLAR_DATABASE_BACKUP_ENV_FILE}"
+}
+
+validate_rallar_new_database_backup_settings() {
+	local current_file="${RALLAR_DATABASE_BACKUP_ENV_FILE}" current_key status=0
+	local RALLAR_DATABASE_BACKUP_ENV_FILE="$1"
+	read_rallar_database_backup_settings || return 1
+	[[ -e "${current_file}" ]] || return 0
+	current_key="$(read_rallar_api_file_value "${current_file}" RALLAR_BACKUP_ENCRYPTION_KEY)" || status=$?
+	((status != 3)) || return 0
+	((status == 0)) || return 1
+	if [[ "${current_key}" != "${RALLAR_BACKUP_ENCRYPTION_KEY}" ]]; then
+		echo "The secret has another encryption key than this server, and the backups so far can be read with their own key alone." >&2
+		return 1
+	fi
+}
+
 is_rallar_pgbackrest_current() {
 	local version
 	version="$(pgbackrest version 2>/dev/null)" || return 1

@@ -1,0 +1,45 @@
+name: Hand over the server settings
+description: Write what the GitHub secrets hold for a server beside the copied controller scripts, where 08-rollout-controller.sh reads it. The copy of the scripts comes first.
+inputs:
+  host:
+    description: Host name to write to.
+    required: true
+  user:
+    description: User to connect as.
+    required: true
+  database-backup-settings:
+    description: The RALLAR_BACKUP_* lines of /etc/rallar/database-backup.env. Without them the server keeps its file.
+    required: false
+    default: ''
+  alerts-url:
+    description: Where the alerts go, as an Apprise address. Without it the server keeps its own.
+    required: false
+    default: ''
+  alerts-heartbeat-url:
+    description: The ping address of this server's outside check. Without it the server keeps its own.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    # A file and not the rollout's environment: a requested commit can be older than these settings, and its rollout
+    # would pass them on to every npm install script.
+    - name: Hand over the server settings
+      shell: bash
+      env:
+        HETZNER_HOST: ${{ inputs.host }}
+        HETZNER_USER: ${{ inputs.user }}
+        RALLAR_DATABASE_BACKUP_SETTINGS: ${{ inputs.database-backup-settings }}
+        RALLAR_ALERTS_URL: ${{ inputs.alerts-url }}
+        RALLAR_ALERTS_HEARTBEAT_URL: ${{ inputs.alerts-heartbeat-url }}
+      run: |
+        set -euo pipefail
+        # GitHub masks a secret of several lines line by line, so a value without its name would show.
+        while IFS='=' read -r _ value; do
+          value="${value%"${value##*[![:space:]]}"}"
+          [[ -z "${value}" ]] || printf '::add-mask::%s\n' "${value}"
+        done <<< "${RALLAR_DATABASE_BACKUP_SETTINGS}"
+        for name in RALLAR_DATABASE_BACKUP_SETTINGS RALLAR_ALERTS_URL RALLAR_ALERTS_HEARTBEAT_URL; do
+          printf '%s=%q\n' "${name}" "${!name}"
+        done | ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+          'umask 077 && cat > "${HOME}/rallar-controller/server-settings.env"'

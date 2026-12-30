@@ -19,9 +19,9 @@ and renew the copy when you change one. The first cannot be made again: without 
 
 | Keep                                                                                                                  | API server                                 | Games server                                                   | If it is lost                                                                                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backup settings and encryption key, in `/etc/rallar`                                                                  | `database-backup.env`                      | `database-backup.env`, another one                             | no restore at all                                                                                                                                             |
+| Backup settings and encryption key, in `/etc/rallar`                                                                  | `database-backup.env`                      | `database-backup.env`, the same one unless written by hand     | no restore at all                                                                                                                                             |
 | Server settings, in `/etc/rallar`                                                                                     | `api-v1.env`                               | `relic-hunter-server-v1.env` and `ar-eye-hunter-server-v1.env` | the deploy refuses; see [Without the environment file](#without-the-environment-file)                                                                         |
-| Addresses of the alerts, in `/etc/rallar`                                                                             | `alerts.secrets.env`, when it exists       | the same                                                       | set the alerts up again with `24-configure-alerts.sh`                                                                                                         |
+| Addresses of the alerts, in `/etc/rallar`                                                                             | `alerts.secrets.env`, when it exists       | the same                                                       | the next rollout from GitHub brings them, when they are saved there                                                                                           |
 | Further secret settings, such as the TURN credentials and the [administrator](./hosted-accounts.md), in `/etc/rallar` | `api-v1.secrets.env`, when it exists       | -                                                              | set each one again; the TURN credentials with `13-configure-metered-turn.sh`. The next rollout from GitHub brings the [invitation code](./hosted-accounts.md) |
 | `/root/.ssh/authorized_keys`                                                                                          | with the public key of the deploy workflow | with its own                                                   | GitHub cannot roll out; make a new key pair and renew the secret                                                                                              |
 | Access                                                                                                                | the Hetzner project, the domain's DNS      | the same                                                       | no new server, or nobody reaches it                                                                                                                           |
@@ -36,32 +36,47 @@ Caddy gets new certificates by itself, and the replica link certificates are mad
 
 ## Set it up
 
-1. Create a bucket for backups alone, in another location than the server, in a Hetzner project of its own: a key there
-   reaches every bucket of its project. Turn on versioning, with a lifecycle rule that removes old versions after 14
-   days, so that a deleted backup can still be brought back.
-2. Create an S3 access key in that project.
-3. On the server, write the file with a new encryption key, which is never changed afterwards:
+Once, for both servers, in a browser. Nobody signs in to a server.
 
-   ```sh
-   install -m 0600 /dev/null /etc/rallar/database-backup.env
-   cat >/etc/rallar/database-backup.env <<EOF
+1. In the Hetzner console make a project for the backups alone: a key there reaches every bucket of its project. In it,
+   create a bucket in another location than the servers, with **Object Lock** on. That makes it keep a deleted backup, so
+   that one can still be brought back. Set no default retention. The servers themselves tell the bucket to remove
+   deleted backups after 14 days.
+2. In that project, create an S3 access key.
+3. Make an encryption key: 64 random letters and digits from a password manager. It is never changed afterwards.
+4. Fill this in, and keep it in the password manager **first**: GitHub never shows a secret again, and without the
+   encryption key every backup is lost.
+
+   ```text
    RALLAR_BACKUP_S3_ENDPOINT=<location>.your-objectstorage.com
    RALLAR_BACKUP_S3_REGION=<location>
    RALLAR_BACKUP_S3_BUCKET=<bucket>
    RALLAR_BACKUP_S3_ACCESS_KEY=<access key>
    RALLAR_BACKUP_S3_SECRET_KEY=<secret key>
-   RALLAR_BACKUP_ENCRYPTION_KEY=$(openssl rand -hex 32)
-   EOF
-   nano /etc/rallar/database-backup.env
+   RALLAR_BACKUP_ENCRYPTION_KEY=<encryption key>
    ```
 
-   Fill in the values between `<` and `>` in the editor, not in the command: the shell keeps every command in its history.
-4. Copy the file to the password manager now.
-5. Roll the server out (`./08-rollout-controller.sh`). This once, PostgreSQL restarts while the servers are stopped.
-6. After two minutes `./07-status-controller.sh` shows `healthy` under "Database backups", with a first backup.
-7. [Practise](#practise). A backup nobody has restored is a hope.
+5. Save the same text as the GitHub secret `RALLAR_DATABASE_BACKUP_SETTINGS`, in the environment `production`.
+6. The next rollout of each server turns its backups on: a merge to `main` that changes the server, or by hand **Deploy Hetzner
+   Controller** with the action `rollout` for the API and **Deploy Hetzner Games** for the games. This once, PostgreSQL
+   restarts while the servers are stopped.
+7. After a quarter of an hour `./07-status-controller.sh` shows `healthy` under "Database backups", with a first backup. When
+   the [alerts](./hosted-server-alerts-runbook.md) are set up, they say so when it does not.
+8. [Practise](#practise). A backup nobody has restored is a hope.
 
-To stop, remove the file and roll out. The backups in the bucket stay.
+Both servers use the same text; each has a folder of its own in the bucket. Every rollout writes it to
+`/etc/rallar/database-backup.env`. Without the secret a rollout leaves that file as it is, so a file written by hand works too.
+
+- **A setting is missing or wrong**: the rollout says which one and ends before it builds or stops anything. So does every
+  later one, until the secret is correct or deleted.
+- **A new access key, or another bucket**: change the secret. In another bucket a new set of backups begins; keep the old
+  bucket for 14 days.
+- **Another encryption key** is refused, because the server could not read its backups any more. To begin anew with one,
+  name a new bucket as well and remove the file on each server first.
+- **To stop**: delete the secret, remove the file on the server, and roll out. The backups in the bucket stay.
+
+When the storage does not take the rule for deleted backups, `journalctl -u rallar-database-backup` says so after each
+backup, and the bucket grows until somebody adds the rule. A bucket that has rules already keeps its own.
 
 ## A server is lost
 
@@ -91,7 +106,7 @@ Do these in order. Working in `tmux` keeps a command running when your connectio
 
    On the server, in `~/rallar-controller`, run `chmod +x *.sh`, set `RALLAR_CONTROLLER_ROLE`, and run `./01-install-runtime.sh`.
    Put the kept files of **this** server back: those in
-   `/etc/rallar` owned by root with mode `0600`, and the workflow's line in `/root/.ssh/authorized_keys`.
+   `/etc/rallar` owned by root with mode `0600` (`database-backup.env` is the text of `RALLAR_DATABASE_BACKUP_SETTINGS`), and the workflow's line in `/root/.ssh/authorized_keys`.
 4. **Restore the database:**
 
    ```sh
@@ -122,8 +137,8 @@ Do these in order. Working in `tmux` keeps a command running when your connectio
    - Games server: `HETZNER_GAMES_KNOWN_HOSTS` alone. Its address is a name in `deploy-hetzner-games.yml`, which follows
      the DNS.
 8. Look at the status after a quarter of an hour: `healthy`, with a new backup.
-9. **Set the alerts up again** with `./24-configure-alerts.sh`: a deploy does not do that
-   ([alerts runbook](./hosted-server-alerts-runbook.md#set-up)).
+9. **Set the alerts up again**: the next rollout from GitHub does it when the alert secrets are saved, otherwise
+   `./24-configure-alerts.sh` ([alerts runbook](./hosted-server-alerts-runbook.md#set-up)).
 
 If you deployed before you restored, the backups are safe, because pgBackRest refuses to mix two databases. Restore with
 `--replace-existing-database`, then roll out.

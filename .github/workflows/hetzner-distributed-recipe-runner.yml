@@ -149,7 +149,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
-          sparse-checkout: scripts/hosted-rallar/controller
+          sparse-checkout: |
+            .github/actions
+            scripts/hosted-rallar/controller
 
       - name: Resolve run identifiers
         id: ids
@@ -477,6 +479,16 @@ jobs:
           REMOTE
           scp -i ~/.ssh/hetzner "${MANIFEST_PATH}" \
             "${HETZNER_USER}@${HETZNER_HOST}:/tmp/rallar-distributed-manifest.json"
+
+      - name: Hand over the server settings
+        if: inputs.rollout_before_run && inputs.operator_phase != 'run'
+        uses: ./.rallar-workflow/.github/actions/hand-over-server-settings
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          user: ${{ secrets.HETZNER_USER }}
+          database-backup-settings: ${{ secrets.RALLAR_DATABASE_BACKUP_SETTINGS }}
+          alerts-url: ${{ secrets.RALLAR_ALERTS_URL }}
+          alerts-heartbeat-url: ${{ secrets.RALLAR_ALERTS_HEARTBEAT_URL_API }}
 
       - name: Render remote run env
         id: remote_env

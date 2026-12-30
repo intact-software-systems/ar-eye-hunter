@@ -57,3 +57,5 @@ jobs:
           commit: ${{ inputs.commit }}
           private-key: ${{ secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY }}
           known-hosts: ${{ secrets.HETZNER_CONTROL_KNOWN_HOSTS }}
+          alerts-url: ${{ secrets.RALLAR_ALERTS_URL }}
+          alerts-heartbeat-url: ${{ secrets.RALLAR_ALERTS_HEARTBEAT_URL_CONTROL }}

@@ -56,8 +56,8 @@ players notice nothing.
    `control` has no database: make a new machine with `scripts/hosted-rallar/controller/README.md`, from "Copy Scripts To The VM",
    **with this one host alone in the loop**, then `01-install-runtime.sh`, the files you keep outside the machine back
    into `/etc/rallar`, and `02-deploy-controller.sh`.
-4. Set the alerts up on the new machine with `24-configure-alerts.sh`, see [Set up](#set-up). No deploy does that, and
-   until then nothing watches it. The outside check can stay the same.
+4. Set the alerts up on the new machine: roll it out from GitHub once with the secrets of [Set up](#set-up), or run
+   `24-configure-alerts.sh` there. `02-deploy-controller.sh` does not do that, and until then nothing watches it. The outside check can stay the same.
 
 When the service reports a failure and not silence, its text holds messages that could not be delivered: act on
 those, then check the address in `/etc/rallar/alerts.secrets.env`.
@@ -176,7 +176,7 @@ The disk has space but nearly no room for more files. The same as [Disk](#disk),
 
 ## Set up
 
-Once for each machine. No address or key belongs in the repository, a workflow or a chat.
+Once, in a browser. No address or key belongs in the repository, a workflow file or a chat.
 
 1. Choose where messages go and write it as an [Apprise address](https://appriseit.com/services/), for example
    `pover://<user key>@<application token>?priority=high` for Pushover.
@@ -184,22 +184,29 @@ Once for each machine. No address or key belongs in the repository, a workflow o
    `games`: period 1 minute, grace 3 minutes. Give it a way to the phone, and e-mail as a second way. For
    Pushover choose there a priority for "down" that also sounds at night, high or emergency: this is the message that
    the whole machine is gone. Copy each check's ping address.
-3. On the machine, with the scripts of the current commit:
+3. Save them as GitHub secrets in the environment `production`:
 
-   ```sh
-   cd ~/rallar-controller
-   RALLAR_CONTROLLER_ROLE=api ./24-configure-alerts.sh   # or control, or games
-   ```
+   | Secret                                | Holds                                   |
+   | ------------------------------------- | --------------------------------------- |
+   | `RALLAR_ALERTS_URL`                   | the Apprise address, for every machine  |
+   | `RALLAR_ALERTS_HEARTBEAT_URL_API`     | the ping address of the check `api`     |
+   | `RALLAR_ALERTS_HEARTBEAT_URL_CONTROL` | the ping address of the check `control` |
+   | `RALLAR_ALERTS_HEARTBEAT_URL_GAMES`   | the ping address of the check `games`   |
 
-   It asks for both addresses, installs Monit and Apprise, starts `rallar-alerts` and sends a test message. When that
-   cannot be delivered it says so: correct the address and run it again.
+   The next rollout of each machine sets its alerts up and sends **one test message**. The control server rolls out only by
+   hand, with **Deploy Hetzner Control Server**. A later rollout sends one again only for a new address. When no message
+   comes, the run has a warning that says why; it does not fail. Correct the secret and roll out again. Without a
+   secret the machine keeps the address it has.
+
+   On a machine, `RALLAR_CONTROLLER_ROLE=api ./24-configure-alerts.sh` (or `control`, or `games`) in `~/rallar-controller`
+   does the same and asks for both addresses. A rollout with the secrets writes theirs again.
 4. Prove it once, on `control`, where players notice nothing: `systemctl stop rallar-black-box-control`. A message
    comes within 2 minutes. Start it again and wait about 6 minutes for the second message. Then
    `systemctl stop rallar-alerts`, wait 5 minutes for the outside service, and start it again. The phone must **sound**
    both times, also with the setting it has at night; a silent message helps nobody.
 
 Before planned work, pause the check at the outside service and `systemctl stop rallar-alerts`. A rollout
-starts the alerts again. To remove them for good: `systemctl disable --now rallar-alerts` and delete
+starts the alerts again. To remove them for good: delete the GitHub secrets, `systemctl disable --now rallar-alerts` and delete
 `/etc/rallar/alerts.secrets.env`.
 
 ## How it works

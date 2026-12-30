@@ -42,6 +42,15 @@ interface ServerRollout {
 const repoRoot = path.resolve(__dirname, '../../..');
 const privateKey = 'fixture-private-key';
 const invitationCode = 'summer-party-2027';
+// As a phone can paste them, with a space at the end of a line and an empty line. The quote must arrive as it is.
+const backupSettings = 'RALLAR_BACKUP_S3_BUCKET=fixture-bucket \n\nRALLAR_BACKUP_S3_SECRET_KEY=fixture\'secret-key\nRALLAR_BACKUP_ENCRYPTION_KEY=fixture-key\n';
+const alertsUrl = 'json://user:fixture-token@messages.example.test/?a=1&b=2';
+/** One for each server; a server gets its own alone. */
+const heartbeatUrls = {
+    api: 'https://outside.example.test/api',
+    control: 'https://outside.example.test/control',
+    games: 'https://outside.example.test/games'
+};
 
 // The host side: ssh and scp act on a folder, 08 and 03 state what they were called with, and curl answers for the
 // servers with the build that 08 last started.
@@ -80,6 +89,8 @@ set -euo pipefail
 printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROLLER_ROLE:-unset}" "$RALLAR_REPO_REF" \\
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
 printf '%s' "\${RALLAR_BLACK_BOX_INVITATION_CODE:-}" > "$HOST_HOME/invitation-code"
+env > "$HOST_HOME/rollout-environment"
+[[ ! -e server-settings.env ]] || cp -p server-settings.env "$HOST_HOME/received-settings"
 echo "==> Adding the new build's folder"
 [[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
 printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
@@ -190,6 +201,9 @@ function rollOutGames(context: TestContext, host: ServerHost, rollout: ServerRol
             'inputs.commit': rollout.commit,
             'secrets.HETZNER_GAMES_SSH_PRIVATE_KEY': rollout.privateKey ?? privateKey,
             'secrets.HETZNER_GAMES_KNOWN_HOSTS': 'relic.rallar.intactss.com ssh-ed25519 fixture',
+            'secrets.RALLAR_DATABASE_BACKUP_SETTINGS': backupSettings,
+            'secrets.RALLAR_ALERTS_URL': alertsUrl,
+            'secrets.RALLAR_ALERTS_HEARTBEAT_URL_GAMES': heartbeatUrls.games,
             'runner.temp': host.environment.RUNNER_TEMP
         },
         cwd: host.source,
@@ -206,6 +220,8 @@ function rollOutControl(context: TestContext, host: ServerHost, rollout: ServerR
             'inputs.commit': rollout.commit,
             'secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY': rollout.privateKey ?? privateKey,
             'secrets.HETZNER_CONTROL_KNOWN_HOSTS': 'control.rallar.intactss.com ssh-ed25519 fixture',
+            'secrets.RALLAR_ALERTS_URL': alertsUrl,
+            'secrets.RALLAR_ALERTS_HEARTBEAT_URL_CONTROL': heartbeatUrls.control,
             'runner.temp': host.environment.RUNNER_TEMP
         },
         cwd: host.source,
@@ -261,7 +277,10 @@ function rollOutApi(context: TestContext, host: ServerHost, rollout: ApiRollout)
             'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
             'secrets.HETZNER_HOST': 'api.example.test',
             'secrets.HETZNER_USER': 'root',
-            'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': invitationCode
+            'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': invitationCode,
+            'secrets.RALLAR_DATABASE_BACKUP_SETTINGS': backupSettings,
+            'secrets.RALLAR_ALERTS_URL': alertsUrl,
+            'secrets.RALLAR_ALERTS_HEARTBEAT_URL_API': heartbeatUrls.api
         },
         cwd: host.source,
         environment: { ...host.environment, ...rollout.environment }
@@ -361,6 +380,7 @@ describe('the games server rollout workflow', () => {
             'Configure SSH',
             'Record what runs now',
             'Copy controller scripts',
+            'Hand over the server settings',
             'Write the rollout settings'
         ];
         await rollOutGames(context, host, { commit: host.mainCommit, stepNames: beforeRollout });
@@ -515,5 +535,88 @@ describe('the API controller workflow', () => {
         expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).not.toContain(invitationCode);
         expect(output).not.toContain(invitationCode);
         await expect(stat(path.join(host.hostHome, 'rallar-controller-rollout.env'))).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+});
+
+describe('the settings a server gets from GitHub secrets', () => {
+    const rollouts = {
+        api: (context: TestContext, host: ServerHost) =>
+            rollOutApi(context, host, {
+                stepNames: ['Configure SSH', 'Copy controller scripts', 'Hand over the server settings', 'Write the rollout settings', 'Run controlled rollout']
+            }),
+        control: (context: TestContext, host: ServerHost) => rollOutControl(context, host, { commit: host.mainCommit }),
+        games: (context: TestContext, host: ServerHost) => rollOutGames(context, host, { commit: host.mainCommit })
+    };
+
+    /** Reads the settings as the rollout does. */
+    async function readSettings(context: TestContext, file: string): Promise<readonly string[]> {
+        expect((await stat(file)).mode & 0o777).toBe(0o600);
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [
+                '-euc',
+                'source "$1"; printf "%s\\0" "$RALLAR_DATABASE_BACKUP_SETTINGS" "$RALLAR_ALERTS_URL" "$RALLAR_ALERTS_HEARTBEAT_URL"',
+                'bash',
+                file
+            ],
+            options: {}
+        });
+        return stdout.split('\0').slice(0, -1);
+    }
+
+    it.for(['api', 'control', 'games'] as const)(
+        'reach the rollout of the role %s in a file of its own, and no log, argument or environment',
+        async (role, context) => {
+            const host = await createServerHost(context);
+            const output = await rollouts[role](context, host);
+
+            expect(await readSettings(context, path.join(host.hostHome, 'received-settings')))
+                .toEqual([role === 'control' ? '' : backupSettings, alertsUrl, heartbeatUrls[role]]);
+            expect(existsSync(path.join(host.hostHome, 'rallar-controller/server-settings.env'))).toBe(false);
+            const shown = output.split('\n').filter((line) => !line.startsWith('::add-mask::')).join('\n');
+            const calls = await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8');
+            const environment = await readFile(path.join(host.hostHome, 'rollout-environment'), 'utf8');
+            for (const place of [shown, calls, environment]) {
+                expect(place).not.toMatch(/fixture-bucket|secret-key|fixture-key|fixture-token|outside\.example/);
+            }
+        }
+    );
+
+    // GitHub masks a secret of several lines line by line, so a value without its name would show.
+    it('are masked value by value', async (context) => {
+        const host = await createServerHost(context);
+        const masks = (await rollouts.games(context, host)).split('\n').filter((line) => line.startsWith('::add-mask::'));
+
+        expect(masks).toEqual(['fixture-bucket', 'fixture\'secret-key', 'fixture-key'].map((value) => `::add-mask::${value}`));
+    });
+
+    it('leave no copy behind when the rollout fails', async (context) => {
+        const host = await createServerHost(context);
+        await expect(rollOutGames(context, host, { commit: host.mainCommit, environment: { ROLLOUT_EXIT: '7' } })).rejects.toMatchObject({ code: 7 });
+
+        expect(existsSync(path.join(host.hostHome, 'received-settings'))).toBe(true);
+        expect(existsSync(path.join(host.hostHome, 'rallar-controller/server-settings.env'))).toBe(false);
+    });
+
+    it('go with the automatic rollout of the API as well', async (context) => {
+        const host = await createServerHost(context);
+        await rollOutApi(context, host, { stepNames: ['Configure SSH', 'Copy controller scripts'] });
+        await runWorkflowSteps(context, {
+            workflow: 'hetzner-distributed-recipe-runner.yml',
+            job: 'run',
+            stepNames: ['Hand over the server settings'],
+            expressions: {
+                'secrets.HETZNER_HOST': 'api.example.test',
+                'secrets.HETZNER_USER': 'root',
+                'secrets.RALLAR_DATABASE_BACKUP_SETTINGS': backupSettings,
+                'secrets.RALLAR_ALERTS_URL': alertsUrl,
+                'secrets.RALLAR_ALERTS_HEARTBEAT_URL_API': heartbeatUrls.api
+            },
+            cwd: host.source,
+            environment: host.environment
+        });
+
+        expect(await readSettings(context, path.join(host.hostHome, 'rallar-controller/server-settings.env')))
+            .toEqual([backupSettings, alertsUrl, heartbeatUrls.api]);
     });
 });

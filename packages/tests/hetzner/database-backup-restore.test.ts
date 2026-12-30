@@ -191,6 +191,8 @@ describe.concurrent('database backups when a server is lost', () => {
         await lost.runBackupJob();
         expect(await lost.readStatus()).toMatchObject({ state: 'failing', problems: ['verification-failed'] });
         await lost.expectRun('mv /usr/bin/pgbackrest.kept /usr/bin/pgbackrest');
+        // Some storage that keeps versions goes on listing the folder of a backup that has expired. That is no damage.
+        await site.storage.run('mkdir -p /tmp/backups/rallar-games/backup/rallar-games/20260101-030001F && touch "$_/left-behind"');
         await lost.runBackupJob();
         expect(await lost.readStatus()).toMatchObject({ state: 'healthy', newestVerification: { result: 'passed' } });
 
@@ -318,6 +320,9 @@ describe.concurrent('database backups when a server is lost', () => {
         expect(applied).not.toContain('synthetic');
         await waitForStatus(machine, (status) => status.state === 'healthy');
         await waitForStatus(machine, isHealthyAfter(Date.now() + 60_000));
+        // This storage knows no lifecycle rules. The backups do not depend on them.
+        expect(await machine.expectRun('journalctl -u rallar-database-backup --no-pager'))
+            .toContain('The storage did not take the rule that removes deleted backups after 14 days (answer 501).');
 
         const print = 'source /controller/database-backup/configure-database-backup.sh; print_rallar_database_backup_status';
         expect(await machine.expectRun(print)).toMatch(/^healthy, checked /);

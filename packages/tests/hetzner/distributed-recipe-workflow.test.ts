@@ -468,11 +468,13 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     await rm(path.join(checkedOutController, 'rallar-public-rollout.sh'));
     await rm(path.join(checkedOutController, 'rallar-control-server.sh'));
     for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
-        const checkedOutPath = String(step.with?.['sparse-checkout']);
-        await cp(path.join(repoRoot, checkedOutPath), path.join(checkout, String(step.with?.path), checkedOutPath), { recursive: true });
+        const target = path.join(checkout, String(step.with?.path));
+        for (const checkedOutPath of String(step.with?.['sparse-checkout']).trim().split('\n')) {
+            await cp(path.join(repoRoot, checkedOutPath), path.join(target, checkedOutPath), { recursive: true });
+        }
         // The journal export is a boundary of these tests, also where the workflow's own commit gives it.
         const exportScript = '22-export-own-run-journals.sh';
-        await copyFile(path.join(checkedOutController, exportScript), path.join(checkout, String(step.with?.path), checkedOutPath, exportScript));
+        await copyFile(path.join(checkedOutController, exportScript), path.join(target, 'scripts/hosted-rallar/controller', exportScript));
     }
     const scpPath = path.join(fixture.directory, 'scp');
     await writeFile(

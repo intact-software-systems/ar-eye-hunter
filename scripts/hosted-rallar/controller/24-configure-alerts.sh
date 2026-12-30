@@ -52,6 +52,8 @@ read_address() {
 
 alerts_url="$(read_address RALLAR_ALERTS_URL '^[a-z]+://.+')"
 heartbeat_url="$(read_address RALLAR_ALERTS_HEARTBEAT_URL '^(https?://.+)?$')"
+# The install scripts of the packages do not get them.
+export -n RALLAR_ALERTS_URL RALLAR_ALERTS_HEARTBEAT_URL
 
 echo "==> Installing Monit and Apprise"
 # needrestart would otherwise restart servers whose libraries this upgrades.
