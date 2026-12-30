@@ -30,6 +30,7 @@ export namespace SessionOwnershipMessageBatch {
         /** Messages the sender's own server refused with a NACK. */
         readonly messagesRefused: number;
         readonly deliveries: readonly SessionOwnershipProofSocket.Delivery[];
+        readonly sentByKind: Readonly<Partial<Record<ProofDirectMessageKind, number>>>;
         /** How many messages of each kind arrived on any of the session's sockets. */
         readonly arrivedByKind: Readonly<Partial<Record<ProofDirectMessageKind, number>>>;
         /** Messages that arrived on more than one of the session's sockets. */
@@ -82,8 +83,10 @@ export class SessionOwnershipMessageBatch {
                 }
             }
         }
+        const sentByKind: Partial<Record<ProofDirectMessageKind, number>> = {};
         const arrivedByKind: Partial<Record<ProofDirectMessageKind, number>> = {};
         for (const [messageId, kind] of this.#kindsByMessageId) {
+            sentByKind[kind] = (sentByKind[kind] ?? 0) + 1;
             arrivedByKind[kind] = (arrivedByKind[kind] ?? 0) + (socketsByMessage.has(messageId) ? 1 : 0);
         }
         return {
@@ -91,6 +94,7 @@ export class SessionOwnershipMessageBatch {
             messagesSent: this.#kindsByMessageId.size,
             messagesRefused: this.getRefusedMessageIds().length,
             deliveries: recipientSockets.map((socket) => socket.toDelivery(this.#kindsByMessageId)),
+            sentByKind,
             arrivedByKind,
             messagesOnSeveralSockets: [...socketsByMessage.values()].filter((sockets) => sockets > 1).length
         };

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import postgres from 'postgres';
 
 import type {
-    AdminOperationsDirectMessageCounts
+    AdminOperationsDirectMessageCounts,
+    AdminOperationsRtcSignalCounts
 } from '@shared/api/admin-operations-types.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
@@ -49,9 +50,12 @@ type Deliveries = Readonly<Record<ProofDirectMessageKind, DirectMessageProofSock
 
 /** What a process says of its two deliveries; that of the fast messages has both kinds of them. */
 interface CountsByDelivery {
-    readonly signals: AdminOperationsDirectMessageCounts;
+    readonly signals: AdminOperationsRtcSignalCounts;
     readonly fast: AdminOperationsDirectMessageCounts;
 }
+
+/** How many messages were sent for each of the two deliveries. */
+type SentByDelivery = Readonly<Record<keyof CountsByDelivery, number>>;
 
 /** A socket of the session that receives, and what it is to have taken of a batch. */
 interface Expected {
@@ -261,8 +265,7 @@ export class RtcSignalClusterScenario {
     ): Promise<void> {
         const session = await this.#login('alice', 'moving', from);
         const older = await this.#openOn(session, from);
-        await this.#waitUntilKnown(senders, older);
-        const underWay = senders.sendEachKind({ recipientSessionId: session.sessionId, count: 200, perSecond: 100 });
+        const underWay = this.#sendToJustJoined(senders, older, { count: 200, perSecond: 100 });
         await Bun.sleep(1_000);
         const newer = await this.#openOn(session, to);
         await older.waitForClose();
@@ -293,24 +296,27 @@ export class RtcSignalClusterScenario {
      */
     async #proveRemovedMember(senders: DirectMessageSenders, onB: DirectMessageProofSocket): Promise<void> {
         const [a, b, c] = this.#input.plans as [ManagedApiServerPlan, ManagedApiServerPlan, ManagedApiServerPlan];
+        const atStart = await Promise.all([this.#readCounts(a), this.#readCounts(b)]);
         const session = await this.#login('admin', 'removed', b);
         const removed = await this.#openOn(session, b);
         const itself = new DirectMessageSenders(mapEachKind(() => removed));
-        await this.#waitUntilKnown(senders, removed);
-        const atStart = await Promise.all([this.#readCounts(a), this.#readCounts(b)]);
-        const sentEachWay = { signals: 0, fast: 0 };
-        const sendBothWays = async (batch: Pick<DirectMessageSenders.Batch, 'count' | 'perSecond'>) => {
+        const [firstToIt, firstByIt] = await Promise.all([
+            this.#sendToJustJoined(senders, removed, { count: 100 }),
+            itself.sendEachKind({ recipientSessionId: onB.sessionId, count: 100 })
+        ]);
+        await this.#expectEachKindWhole(removed, firstToIt);
+        await this.#expectEachKindWhole(onB, firstByIt);
+        const sentToIt = [firstToIt];
+        const sentByIt = [firstByIt];
+        const sendBothWays = async (batch: DirectMessageSenders.Pace) => {
             const [toIt, byIt] = await Promise.all([
                 senders.sendEachKind({ ...batch, recipientSessionId: removed.sessionId }),
                 itself.sendEachKind({ ...batch, recipientSessionId: onB.sessionId })
             ]);
-            sentEachWay.signals += toIt.signal.length;
-            sentEachWay.fast += toIt['fast-to-member'].length + toIt['fast-to-room'].length;
+            sentToIt.push(toIt);
+            sentByIt.push(byIt);
             return { toIt, byIt };
         };
-        const before = await sendBothWays({ count: 100 });
-        await this.#expectEachKindWhole(removed, before.toIt);
-        await this.#expectEachKindWhole(onB, before.byIt);
 
         const owner = await this.#api.login({ principal: 'bob', label: 'removes', ...toBaseUrls(c) });
         await this.#api.removeMember({ ...this.#proofRoom, actor: owner, memberClientId: session.clientId });
@@ -321,8 +327,8 @@ export class RtcSignalClusterScenario {
         }
         const after = await sendBothWays({ count: 100 });
         const [toItCounts, byItCounts] = await Promise.all([
-            this.#waitUntilSettled(a, atStart[0], sentEachWay),
-            this.#waitUntilSettled(b, atStart[1], sentEachWay)
+            this.#waitUntilSettled(a, atStart[0], countSent(sentToIt)),
+            this.#waitUntilSettled(b, atStart[1], countSent(sentByIt))
         ]);
         const others = await this.#expectWhole({ socket: onB, sent: after.toIt['fast-to-room'] });
         const deliveries = { toIt: readEachKind(removed, after.toIt), byIt: readEachKind(onB, after.byIt) };
@@ -402,7 +408,8 @@ export class RtcSignalClusterScenario {
         const healthy = await senders.sendEachKind({ recipientSessionId: onC!.sessionId, count: 800, perSecond: 200 });
         const delivery = await this.#expectEachKindWhole(onC!, healthy);
         const [signals, toMember] = await filled;
-        const counts = await this.#waitUntilSettled(a, before, { signals: 860, fast: 176 });
+        const sent = countSent([healthy, { signal: signals, 'fast-to-member': toMember }]);
+        const counts = await this.#waitUntilSettled(a, before, sent);
         await controls.resume(b.port);
         await this.#waitUntilLinked(plans);
         const recovered = await this.#expectEachKindWhole(
@@ -419,7 +426,7 @@ export class RtcSignalClusterScenario {
             assert.ok(dropped['link-full'] + dropped['link-down'] > 0, 'the frozen process took everything');
         }
         assertUnaffected(delivery);
-        assertCountedOnEachLink(counts);
+        assertCountedOnEachLink(counts, sent);
         assertNoneArrived(toFrozen, 'arrived, though they were sent while the process stood still');
         filling.close();
     }
@@ -432,43 +439,59 @@ export class RtcSignalClusterScenario {
         const { plans, controls } = this.#input;
         const [a, b, c] = plans as [ManagedApiServerPlan, ManagedApiServerPlan, ManagedApiServerPlan];
         const before = await this.#readCounts(a);
-        const healthy = senders.sendEachKind({ recipientSessionId: onC!.sessionId, count: 400, perSecond: 100 });
+        const underWay = senders.sendEachKind({ recipientSessionId: onC!.sessionId, count: 400, perSecond: 100 });
         await Bun.sleep(1_000);
         await controls.stop(b.port, 'crash');
         const other = await this.#connect('bob', 'to-killed', a);
         const toKilled = { recipientSessionId: onB!.sessionId };
-        await other.sendMessages({ ...toKilled, kind: 'signal', count: 50 });
-        await other.sendMessages({ ...toKilled, kind: 'fast-to-member', count: 30 });
-        const delivery = await this.#expectEachKindWhole(onC!, await healthy);
-        const counts = await this.#waitUntilSettled(a, before, { signals: 450, fast: 110 });
+        const lost = {
+            signal: await other.sendMessages({ ...toKilled, kind: 'signal', count: 50 }),
+            'fast-to-member': await other.sendMessages({ ...toKilled, kind: 'fast-to-member', count: 30 })
+        };
+        const healthy = await underWay;
+        const delivery = await this.#expectEachKindWhole(onC!, healthy);
+        const sent = countSent([healthy, lost]);
+        const counts = await this.#waitUntilSettled(a, before, sent);
         const returned = await this.#connect('alice', 'returned', c);
-        await this.#waitUntilKnown(senders, returned);
         const afterReturn = await this.#expectEachKindWhole(
             returned,
-            await senders.sendEachKind({ recipientSessionId: returned.sessionId, count: 100 })
+            await this.#sendToJustJoined(senders, returned, { count: 100 })
         );
         this.#result['killedProcess'] = { counts, healthy: delivery, afterReturn };
-        assert.ok(counts.signals.dropped['link-down'] >= 50, 'signals to the killed process were not counted');
-        assert.ok(counts.fast.dropped['link-down'] >= 30, 'fast messages to the killed process were not counted');
+        const { signals, fast } = countSent([lost]);
+        assert.ok(counts.signals.dropped['link-down'] >= signals, 'signals to the killed process were not counted');
+        assert.ok(counts.fast.dropped['link-down'] >= fast, 'fast messages to the killed process were not counted');
         assertUnaffected(delivery);
-        assertCountedOnEachLink(counts);
+        assertCountedOnEachLink(counts, sent);
         returned.close();
         other.close();
     }
 
-    /** C stops in order with messages under way; its stop fails unless it exits 0 in time. A then serves alone. */
+    /**
+     * C stops in order with messages under way to it and to A, while the link to B, which was killed, is down: what no
+     * link takes is counted, and the recipient on A does not wait. The stop fails unless C exits 0 in time. A then
+     * serves alone.
+     */
     async #proveStoppedProcess(
         senders: DirectMessageSenders,
         [onA, , onC]: readonly DirectMessageProofSocket[]
     ): Promise<void> {
         const { plans, controls } = this.#input;
-        const stopping = plans[2]!;
-        const underWay = senders.sendEachKind({ recipientSessionId: onC!.sessionId, count: 400, perSecond: 200 });
+        const [a, , stopping] = plans as [ManagedApiServerPlan, ManagedApiServerPlan, ManagedApiServerPlan];
+        const before = await this.#readCounts(a);
+        // Together as much as each sender may send.
+        const underWay = Promise.all(
+            [onC!, onA!].map(({ sessionId }) =>
+                senders.sendEachKind({ recipientSessionId: sessionId, count: 200, perSecond: 100 })
+            )
+        );
         await Bun.sleep(500);
         const stopStartedAtMs = performance.now();
         await controls.stop(stopping.port, 'graceful');
         const stopMs = Math.round(performance.now() - stopStartedAtMs);
-        const sent = await underWay;
+        const [sent, sentOnA] = await underWay as [DirectMessageSenders.Sent, DirectMessageSenders.Sent];
+        const healthy = await this.#expectEachKindWhole(onA!, sentOnA);
+        const counts = await this.#waitUntilSettled(a, before, countSent([sent, sentOnA]));
         const duringStop = readEachKind(onC!, sent);
         const beforeStop = mapEachKind((kind) =>
             onC!.readDelivery(sent[kind].filter(({ sentAtMs }) => sentAtMs < stopStartedAtMs - ARRIVES_BEFORE_STOP_MS))
@@ -477,9 +500,12 @@ export class RtcSignalClusterScenario {
             onA!,
             await senders.sendEachKind({ recipientSessionId: onA!.sessionId, count: 100 })
         );
-        this.#result['stoppedProcess'] = { stopMs, beforeStop, duringStop, alone };
+        this.#result['stoppedProcess'] = { stopMs, counts, healthy, beforeStop, duringStop, alone };
+        assertUnaffected(healthy);
+        // Of what is for A, only a message to the whole room has a recipient elsewhere too.
+        assertCountedOnEachLink(counts, countSent([sent, { 'fast-to-room': sentOnA['fast-to-room'] }]));
         for (const [kind, delivery] of Object.entries(beforeStop)) {
-            assert.ok(delivery.sent > 0);
+            assert.ok(delivery.sent > 0, `${kind}: no message was sent before the stop`);
             assert.equal(delivery.arrived, delivery.sent, `${kind}: messages sent before the stop were lost`);
         }
         for (const delivery of Object.values(duringStop)) {
@@ -510,31 +536,44 @@ export class RtcSignalClusterScenario {
 
     /**
      * A message to the whole room goes to the members of the room as it is remembered, up to a second old (D1426). One to
-     * a member who just joined waits for a new read, so once it arrived the room of either is one with that member.
+     * a member who just joined waits for a new read, so once it arrived the room of either is one with that member. The
+     * signals wait for nothing: one to a member the remembered room does not show has the room read again.
      */
-    async #waitUntilKnown({ sockets }: DirectMessageSenders, socket: DirectMessageProofSocket): Promise<void> {
-        await this.#expectWhole({
-            socket,
-            sent: await sockets['fast-to-member'].sendMessages({
+    async #sendToJustJoined(
+        senders: DirectMessageSenders,
+        socket: DirectMessageProofSocket,
+        pace: DirectMessageSenders.Pace
+    ): Promise<DirectMessageSenders.Sent> {
+        const batch = { ...pace, recipientSessionId: socket.sessionId };
+        const sendFast = async (): Promise<Omit<DirectMessageSenders.Sent, 'signal'>> => {
+            const first = await senders.sockets['fast-to-member'].sendMessages({
                 kind: 'fast-to-member',
                 recipientSessionId: socket.sessionId,
                 count: 1
-            })
-        });
+            });
+            await this.#expectWhole({ socket, sent: first });
+            const sent = await senders.sendFast(batch);
+            return { ...sent, 'fast-to-member': [...first, ...sent['fast-to-member']] };
+        };
+        const [signal, fast] = await Promise.all([senders.sendSignals(batch), sendFast()]);
+        return { signal, ...fast };
     }
 
     /** Waits until so many messages reached the process since, and none of them waits any more; answers what became of them. */
     async #waitUntilSettled(
         plan: ManagedApiServerPlan,
         before: CountsByDelivery,
-        sent: Readonly<Record<keyof CountsByDelivery, number>>
+        sent: SentByDelivery
     ): Promise<CountsByDelivery> {
         const isSettled = ({ accepted, waiting }: AdminOperationsDirectMessageCounts, count: number): boolean =>
             accepted === count && waiting.messages === 0;
         const readSince = async (): Promise<CountsByDelivery> => {
             const { signals, fast } = await this.#readCounts(plan);
             return {
-                signals: computeCountsSince(signals, before.signals),
+                signals: {
+                    ...computeCountsSince(signals, before.signals),
+                    lateRoomReads: signals.lateRoomReads - before.signals.lateRoomReads
+                },
                 fast: computeCountsSince(fast, before.fast)
             };
         };
@@ -622,13 +661,23 @@ function readEachKind(socket: DirectMessageProofSocket, sent: DirectMessageSende
     return mapEachKind((kind) => socket.readDelivery(sent[kind]));
 }
 
-/** Of messages that each have a recipient elsewhere: every link of the process took each, or it was counted why not. */
-function assertCountedOnEachLink({ signals, fast }: CountsByDelivery): void {
-    for (const { accepted, forwarded, dropped } of [signals, fast]) {
+function countSent(batches: readonly Partial<DirectMessageSenders.Sent>[]): SentByDelivery {
+    const count = (kind: ProofDirectMessageKind): number =>
+        batches.reduce((total, batch) => total + (batch[kind]?.length ?? 0), 0);
+    return { signals: count('signal'), fast: count('fast-to-member') + count('fast-to-room') };
+}
+
+/** Every link of the process took each message that has a recipient elsewhere, or it was counted why not. */
+function assertCountedOnEachLink(counts: CountsByDelivery, sentElsewhere: SentByDelivery): void {
+    for (const delivery of ['signals', 'fast'] as const) {
+        const { forwarded, dropped } = counts[delivery];
+        const sent = sentElsewhere[delivery];
         assert.equal(
             forwarded + dropped['link-down'] + dropped['link-full'],
-            accepted * LINKS_OF_A_PROCESS,
-            `${accepted} messages, each to ${LINKS_OF_A_PROCESS} links: ${forwarded} sent, ${JSON.stringify(dropped)}`
+            sent * LINKS_OF_A_PROCESS,
+            `${delivery}: ${sent} messages, each to ${LINKS_OF_A_PROCESS} links: ${forwarded} sent, ${
+                JSON.stringify(dropped)
+            }`
         );
     }
 }
@@ -641,7 +690,7 @@ function assertUnaffected(deliveries: Deliveries): void {
 
 function assertNoneArrived(deliveries: Deliveries, how: string): void {
     for (const [kind, { sent, arrived }] of Object.entries(deliveries)) {
-        assert.ok(sent > 0);
+        assert.ok(sent > 0, `${kind}: no message was sent that could have arrived`);
         assert.equal(arrived, 0, `${kind}: ${arrived} of ${sent} messages ${how}`);
     }
 }

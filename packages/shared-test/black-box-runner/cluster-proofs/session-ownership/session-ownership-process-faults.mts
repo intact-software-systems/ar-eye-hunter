@@ -22,6 +22,13 @@ const PAUSE_SETTLE_MS = 25;
 const LINKS_UP_TIMEOUT_MS = 10_000;
 
 export namespace SessionOwnershipProcessFaults {
+    /** What a process says of its links that are down, and of what it dropped there: once for each message and link. */
+    export interface LinksDown {
+        readonly listed: number;
+        readonly signalsDropped: number;
+        readonly fastDropped: number;
+    }
+
     export interface Input {
         /** Names the logs of the processes the faults start. */
         readonly scenario: string;
@@ -201,10 +208,15 @@ export class SessionOwnershipProcessFaults {
         }
     }
 
-    /** How many direct messages of its clients the process dropped, counted once for each link that was down. */
-    async readDroppedOnLinksDown(apiProcess: SessionOwnershipProofSocket.Process): Promise<number> {
-        const { rtcSignals, fastMessages } = await this.#input.realtime.read(this.#toPlan(apiProcess));
-        return rtcSignals.counts.dropped['link-down'] + fastMessages.counts.dropped['link-down'];
+    async readLinksDown(
+        apiProcess: SessionOwnershipProofSocket.Process
+    ): Promise<SessionOwnershipProcessFaults.LinksDown> {
+        const { replicaLinks, rtcSignals, fastMessages } = await this.#input.realtime.read(this.#toPlan(apiProcess));
+        return {
+            listed: replicaLinks.links.filter(({ status }) => status === 'down').length,
+            signalsDropped: rtcSignals.counts.dropped['link-down'],
+            fastDropped: fastMessages.counts.dropped['link-down']
+        };
     }
 
     /** The log the process writes now: its own since a fault of this scenario started it, else the run's. */

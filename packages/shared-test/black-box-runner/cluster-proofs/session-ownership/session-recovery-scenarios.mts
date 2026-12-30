@@ -230,8 +230,8 @@ async function waitForRenameWindow(readyAtEpochMs: number): Promise<number> {
 }
 
 /**
- * A batch from B to the session on C while the links of B are down: B counts each message as dropped on
- * its link to either other process, and on one to a process that ran before, while it still lists that.
+ * A batch from B to the session on C while the links of B are down: B counts each signal and each fast message as dropped
+ * on every link it lists, which are those to the other processes and, for a while, one to a process that ran before.
  * That none arrives is judged with the other batches at the end of the scenario, when the links have been up again.
  */
 async function sendWithoutLinks(
@@ -239,20 +239,33 @@ async function sendWithoutLinks(
     local: SessionOwnershipTrial.Parties,
     { survivors, retired }: SessionOwnershipTrial.Recipients
 ): Promise<readonly string[]> {
-    const droppedBefore = await trial.faults.readDroppedOnLinksDown('B');
-    const { messagesSent } = await trial.sendBatch(local, {
+    const before = await trial.faults.readLinksDown('B');
+    const { sentByKind } = await trial.sendBatch(local, {
         phase: 'unlinked',
         recipientSockets: [...retired, ...survivors],
         isSettled: () => true,
         timeoutMs: 0,
         senderRefusal: 'fails-setup'
     });
-    const droppedOnLinksDown = await trial.faults.readDroppedOnLinksDown('B') - droppedBefore;
-    const owed = messagesSent * (SESSION_OWNERSHIP_PROCESSES.length - 1);
-    trial.setReadings({ droppedOnLinksDown });
-    return droppedOnLinksDown >= owed
-        ? []
-        : [`B counted ${droppedOnLinksDown} drops of ${messagesSent} messages on its links; expected at least ${owed}`];
+    const after = await trial.faults.readLinksDown('B');
+    const { signal = 0, 'fast-to-member': toMember = 0, 'fast-to-room': toRoom = 0 } = sentByKind;
+    const drops = {
+        signals: { sent: signal, dropped: after.signalsDropped - before.signalsDropped },
+        fast: { sent: toMember + toRoom, dropped: after.fastDropped - before.fastDropped }
+    };
+    trial.setReadings({
+        linksDown: after.listed,
+        signalsDroppedOnLinksDown: drops.signals.dropped,
+        fastDroppedOnLinksDown: drops.fast.dropped
+    });
+    // The process that ran before can leave the list meanwhile.
+    const [fewest, most] = [Math.min(before.listed, after.listed), Math.max(before.listed, after.listed)];
+    assert.ok(fewest >= SESSION_OWNERSHIP_PROCESSES.length - 1, `B lists ${fewest} links as down`);
+    return Object.entries(drops)
+        .filter(({ 1: { sent, dropped } }) => dropped < sent * fewest || dropped > sent * most)
+        .map(([delivery, { sent, dropped }]) =>
+            `B counted ${dropped} drops of ${sent} ${delivery}; expected one for each of its ${fewest} to ${most} links that are down`
+        );
 }
 
 interface SendWhileUnheardInput {

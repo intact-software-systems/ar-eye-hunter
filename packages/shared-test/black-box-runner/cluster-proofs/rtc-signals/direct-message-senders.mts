@@ -11,6 +11,8 @@ export namespace DirectMessageSenders {
     /** `count` and `perSecond` are those of the signals. */
     export type Batch = Omit<DirectMessageProofSocket.Batch, 'kind'>;
 
+    export type Pace = Omit<Batch, 'recipientSessionId'>;
+
     /** What was sent of each kind. */
     export type Sent = Readonly<Record<ProofDirectMessageKind, readonly DirectMessageProofSocket.SentMessage[]>>;
 }
