@@ -175,8 +175,8 @@ function logoutTamperCases() {
     const command = registrationAndSessionCases()[2].command as Extract<AuthMutationCommand, { kind: 'logout-session'; }>;
     const read = { kind: 'logout-session', ...matchingSessionEntries(session) } as const;
     const computed = computeAuth(command, read);
-    const logoutOutbox = computed.logoutOutbox;
-    const persistedLogoutOutbox = computed.persistence.logoutOutbox;
+    const [logoutOutbox] = computed.logoutOutboxes;
+    const [persistedLogoutOutbox] = computed.persistence.logoutOutboxes;
     if (!logoutOutbox || !persistedLogoutOutbox) {
         throw new Error('Missing logout outbox tamper fixture');
     }
@@ -186,7 +186,9 @@ function logoutTamperCases() {
             command,
             read,
             computed: withRecomputedPersistence(computed, {
-                logoutOutbox: { ...logoutOutbox, resource: logoutOutbox.resource.replace('auth-logout:', 'forged-logout:') }
+                logoutOutboxes: [
+                    { ...logoutOutbox, resource: logoutOutbox.resource.replace('auth-logout:', 'forged-logout:') }
+                ]
             })
         },
         {
@@ -197,10 +199,13 @@ function logoutTamperCases() {
                 ...computed,
                 persistence: {
                     ...computed.persistence,
-                    logoutOutbox: {
+                    logoutOutboxes: [{
                         ...persistedLogoutOutbox,
-                        conflict: new ResourceInboxInvariantCorruptionError(persistedLogoutOutbox.entry.key, 'Forged persistence conflict')
-                    }
+                        conflict: new ResourceInboxInvariantCorruptionError(
+                            persistedLogoutOutbox.entry.key,
+                            'Forged persistence conflict'
+                        )
+                    }]
                 }
             }
         }

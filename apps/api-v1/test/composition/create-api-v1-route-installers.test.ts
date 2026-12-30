@@ -498,7 +498,8 @@ function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepos
             replayLogoutSessionWithCredentialProof: rejectUnusedOperation,
             issueWebSocketTicket: rejectUnusedOperation,
             issueAgentSessionTickets: rejectUnusedOperation,
-            consumeAgentSessionTicket: rejectUnusedOperation
+            consumeAgentSessionTicket: rejectUnusedOperation,
+            setAccountAccess: rejectUnusedOperation
         },
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 })
     };

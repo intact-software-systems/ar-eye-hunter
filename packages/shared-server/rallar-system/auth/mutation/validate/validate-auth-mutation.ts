@@ -14,6 +14,7 @@ import {
     toAuthMutationValidationIssue,
     type AuthMutationValidationIssue
 } from './auth-mutation-validation.ts';
+import { validateAuthAccountAccess } from './validate-auth-account-access.ts';
 import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mutation.ts';
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
@@ -82,6 +83,12 @@ export function validateAuthMutation(
         case 'issue-agent-tickets':
         case 'consume-agent-ticket':
             issues.push(...validateAuthAgentTicketMutation({ kind: commandKind, command, read, computed }));
+            break;
+        case 'set-account-access':
+            issues.push(...validateAuthAccountAccess(
+                command,
+                read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>
+            ));
             break;
     }
     if (issues.length === 0) {

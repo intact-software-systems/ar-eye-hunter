@@ -172,5 +172,15 @@ async function readAuthMutationCommand(
                 capturedAtEpochMs,
                 ticketDigest: intent.ticketDigest
             };
+        case 'set-account-access':
+            return {
+                version: 1,
+                kind: intent.kind,
+                requestId: intent.requestId,
+                capturedAtEpochMs,
+                administrator: intent.administrator,
+                target: intent.target,
+                status: intent.status
+            };
     }
 }

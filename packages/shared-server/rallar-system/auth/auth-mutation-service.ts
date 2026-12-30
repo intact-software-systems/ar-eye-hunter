@@ -42,6 +42,8 @@ interface CreateAuthMutationServiceInput {
     readonly serviceId: string;
     /** Clients whose stored sessions issue and redeem no ticket; absent when every stored session is accepted. */
     readonly refusedClientIds?: readonly string[];
+    /** Clients that may block and unblock accounts, and whose own accounts stay open; absent when there is none. */
+    readonly adminClientIds?: readonly string[];
 }
 
 export function createAuthMutationService(
@@ -52,7 +54,7 @@ export function createAuthMutationService(
     return {
         serviceId: input.serviceId,
         read: async (command) => {
-            const read = await readAuthMutation(users, sessions, command);
+            const read = await readAuthMutation(users, sessions, command, input.adminClientIds ?? []);
             assertMatchingAuthKind(command, read);
             assertAuthRuntimeStateAuthority(command, read);
             return read;

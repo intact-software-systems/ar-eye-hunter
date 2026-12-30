@@ -12,12 +12,21 @@ import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
 import type { IssuedAuthSession } from './auth-session-types.ts';
 import {
+    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
     AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
+    authClientIdKey,
     authSessionKey,
+    authSessionKeyPrefix,
     authTokenDigestKey
 } from './auth-storage-keys.ts';
+import {
+    decodePersistedAccountSessionFence,
+    type PersistedAccountSessionFence
+} from './persisted-account-session-fence.ts';
 import { decodePersistedAuthSession, type PersistedAuthSession } from './persisted-auth-session.ts';
+
+const ACCOUNT_SESSION_SCAN_PAGE_SIZE = 500;
 
 export class AuthSessionPersistence extends RuntimeStateJsonStore {
     readonly #refusedClientIds: ReadonlySet<string>;
@@ -164,6 +173,37 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
         return read.value
             ? this.#toAcceptedRead(decodeAuthSessionBySessionIdEntry(sessionId, read.value))
             : { value: undefined, expiredEntry: read.expiredEntry };
+    }
+
+    async findAccountSessionFenceEntry(
+        clientId: string
+    ): Promise<RuntimeStateEntryValue<PersistedAccountSessionFence> | undefined> {
+        const stored = await this.getJsonEntryValue(AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE, authClientIdKey(clientId));
+        return stored && { entry: stored.entry, value: decodePersistedAccountSessionFence(clientId, stored.value) };
+    }
+
+    /** Reads every stored session, because no index leads from an account to its sessions: for an administrator only. */
+    async listSessionEntriesForClient(
+        clientId: string
+    ): Promise<readonly RuntimeStateEntryValue<PersistedAuthSession>[]> {
+        const sessions: RuntimeStateEntryValue<PersistedAuthSession>[] = [];
+        let afterKey: string | undefined;
+        while (true) {
+            const page = await this.listEntriesPage(AUTH_SESSIONS_BY_SESSION_NAMESPACE, authSessionKeyPrefix(), {
+                afterKey,
+                limit: ACCOUNT_SESSION_SCAN_PAGE_SIZE
+            });
+            for (const stored of await this.toLiveJsonEntryValues(AUTH_SESSIONS_BY_SESSION_NAMESPACE, page)) {
+                const value = decodePersistedAuthSession(stored.value);
+                if (value.clientId === clientId) {
+                    sessions.push({ entry: stored.entry, value });
+                }
+            }
+            if (page.length < ACCOUNT_SESSION_SCAN_PAGE_SIZE) {
+                return sessions;
+            }
+            afterKey = page.at(-1)?.key;
+        }
     }
 
     #toAcceptedRead(stored: RuntimeStateEntryValue<PersistedAuthSession>): RuntimeStateEntryRead<PersistedAuthSession> {

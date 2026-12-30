@@ -8,6 +8,7 @@ import type {
     AuthMutationRead,
     AuthSessionEntries
 } from '../auth-mutation-contracts.ts';
+import { readAuthAccountAccess } from './read-auth-account-access.ts';
 import { readAuthSessionEntries } from './read-auth-session-entries.ts';
 
 type AuthUserRegistrationRead = Extract<AuthMutationRead, { kind: 'register-user'; }>;
@@ -20,7 +21,8 @@ type AuthAgentTicketConsumeRead = Extract<AuthMutationRead, { kind: 'consume-age
 export async function readAuthMutation(
     users: AuthUserRepository,
     sessions: AuthSessionRepository,
-    command: AuthMutationCommand
+    command: AuthMutationCommand,
+    adminClientIds: readonly string[]
 ): Promise<AuthMutationRead> {
     switch (command.kind) {
         case 'register-user':
@@ -37,6 +39,8 @@ export async function readAuthMutation(
             return await readAuthAgentTicketsIssue(sessions, command);
         case 'consume-agent-ticket':
             return await readAuthAgentTicketConsume(sessions, command);
+        case 'set-account-access':
+            return await readAuthAccountAccess({ users, sessions, command, adminClientIds });
     }
 }
 
@@ -67,6 +71,8 @@ async function readAuthSessionIssue(
     sessions: AuthSessionRepository,
     command: Extract<AuthMutationCommand, { kind: 'issue-session'; }>
 ): Promise<AuthSessionIssueRead> {
+    // Before the account's rows: a block that commits after this read then conflicts with the session's write.
+    const sessionFence = (await sessions.findAccountSessionFenceEntry(command.authority.clientId)) ?? null;
     const byToken = await sessions.readSessionByAccessTokenDigestEntry(
         command.session.accessTokenDigest
     );
@@ -77,6 +83,7 @@ async function readAuthSessionIssue(
         userByClientId: (await users.findByClientIdEntry(command.authority.clientId)) ?? null,
         byToken: byToken.value ?? null,
         bySession: bySession.value ?? null,
+        sessionFence,
         expiredByTokenEntry: byToken.expiredEntry ?? null,
         expiredBySessionEntry: bySession.expiredEntry ?? null
     };
@@ -100,6 +107,9 @@ async function readAuthAgentTicketsIssue(
     sessions: AuthSessionRepository,
     command: Extract<AuthMutationCommand, { kind: 'issue-agent-tickets'; }>
 ): Promise<AuthAgentTicketsIssueRead> {
+    // Before the authority's rows, for the same reason as at a login.
+    const sessionFence = (await sessions.findAccountSessionFenceEntry(command.authority.clientId)) ?? null;
+    const authority = await readAuthSessionEntries(sessions, command.authority);
     const sessionEntries: AuthSessionEntries[] = [];
     const ticketEntries: Array<RuntimeStateEntryValue<PersistedAgentSessionTicket> | null> = [];
     const expiredTicketEntries: Array<RuntimeStateEntry | null> = [];
@@ -111,7 +121,8 @@ async function readAuthAgentTicketsIssue(
     }
     return {
         kind: command.kind,
-        authority: await readAuthSessionEntries(sessions, command.authority),
+        sessionFence,
+        authority,
         sessions: sessionEntries,
         tickets: ticketEntries,
         expiredTicketEntries

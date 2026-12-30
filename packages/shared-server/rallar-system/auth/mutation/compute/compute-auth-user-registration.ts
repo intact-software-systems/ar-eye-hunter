@@ -17,7 +17,7 @@ export function computeAuthUserRegistration(
         read,
         sessions: [],
         agentTickets: [],
-        logoutOutbox: null,
+        logoutOutboxes: [],
         result: {
             requestId: command.requestId,
             clientId: command.user.clientId,

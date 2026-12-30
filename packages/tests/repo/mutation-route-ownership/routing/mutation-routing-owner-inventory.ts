@@ -285,6 +285,32 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
     },
     {
         transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/accounts/block/requests/:requestId',
+        type: 'AUTH_ACCOUNT_ACCESS_SET',
+        source: 'adminAccounts',
+        registrationMarker: '/api/admin/operations/accounts/block/requests/:requestId',
+        enqueueSource: 'adminAccounts',
+        enqueueMarker: 'setAccountAccess',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/accounts/unblock/requests/:requestId',
+        type: 'AUTH_ACCOUNT_ACCESS_SET',
+        source: 'adminAccounts',
+        registrationMarker: '/api/admin/operations/accounts/unblock/requests/:requestId',
+        enqueueSource: 'adminAccounts',
+        enqueueMarker: 'setAccountAccess',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
         entrypoint: 'POST /api/auth/ws-ticket/requests/:requestId',
         type: 'AUTH_WS_TICKET_ISSUE',
         source: 'authCredentials',

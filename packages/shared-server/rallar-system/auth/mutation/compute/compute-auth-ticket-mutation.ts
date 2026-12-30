@@ -29,7 +29,7 @@ function computeIssueAuthWebSocketTicket(
         read,
         sessions: [],
         agentTickets: [],
-        logoutOutbox: null,
+        logoutOutboxes: [],
         result: {
             requestId: command.requestId,
             kind: 'ws-ticket-issued',

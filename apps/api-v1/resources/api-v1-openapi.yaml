@@ -5517,6 +5517,82 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/block/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Block an account
+      description: >-
+        The account cannot sign in, all its sessions end and its open connections close. The account of an administrator is refused. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/unblock/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Unblock an account
+      description: >-
+        The account can sign in again. Its earlier sessions stay ended. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The account and whether it is blocked. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/maintenance/prune-expired/requests/{requestId}:
     post:
       parameters:
@@ -8854,6 +8930,38 @@ components:
         reason:
           type: string
 
+    AdminAccountTargetRequest:
+      description: The account, named by its username or by its client id.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [username]
+          properties:
+            username:
+              type: string
+              minLength: 1
+        - type: object
+          additionalProperties: false
+          required: [clientId]
+          properties:
+            clientId:
+              type: string
+              minLength: 1
+    AdminAccountAccessResponse:
+      type: object
+      additionalProperties: false
+      required: [clientId, username, blocked, endedSessionCount]
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        blocked:
+          type: boolean
+        endedSessionCount:
+          type: integer
+          minimum: 0
+          description: How many sessions this request ended.
     AdminPruneExpiredRequest:
       type: object
       properties:

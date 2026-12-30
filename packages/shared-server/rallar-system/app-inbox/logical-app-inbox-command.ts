@@ -311,5 +311,13 @@ function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
                 requestId: intent.requestId,
                 ticketDigest: intent.ticketDigest
             };
+        case 'set-account-access':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                administratorClientId: intent.administrator.clientId,
+                target: intent.target,
+                status: intent.status
+            };
     }
 }

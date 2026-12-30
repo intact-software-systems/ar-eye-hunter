@@ -51,7 +51,7 @@ describe('auth mutation write purity', () => {
             facts,
             computed: {
                 ...computed,
-                persistence: { operations: [], logoutOutbox: null }
+                persistence: { operations: [], logoutOutboxes: [] }
             }
         })).not.toEqual([]);
 
