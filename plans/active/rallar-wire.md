@@ -526,11 +526,15 @@ slice's evidence select it.
     today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
     1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
        id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
+       **Built and measured (draft PR 1574); its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
+       frame (limit fixed beforehand 8%), a host sends 12% less, and a note costs a third less (Derived). About half of the gap to the expected
+       10% comes from the leader's announced renewals, still on the measured `main` and gone with PR 1474. The maintainer decides whether it merges.
     2. _One encode and one decode function_ for every carrier, first writing today's text.
     3. _The lean form on the socket and data channel only_: the payload text unescaped behind a short header, repeats and defaults left out,
        smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
        costs half. The message in memory, its signatures and every stored row stay as they are, so no pending row is lost, and about 9
        production files change instead of 48. This departs from RW4's payload as a value, so it needs the maintainer's agreement.
+    - The 22 to 24% counted on 10% from step 1. It is worked out again with the measured figures.
     - It is decided after step 1 has been measured. Step 3 must still save 10% on the wire or 20% before compression.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
       gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
