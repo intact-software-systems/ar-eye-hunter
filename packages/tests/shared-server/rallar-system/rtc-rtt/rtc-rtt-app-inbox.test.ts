@@ -141,6 +141,10 @@ describe('durable RTC RTT refinement work', () => {
         policyReadMs = 1;
         const toBob = await submit('bob-session');
 
+        expect(harness.results.allEntries().map((entry) => JSON.parse(entry.resource))).toMatchObject([
+            { accepted: true, reason: 'accepted' },
+            { accepted: true, reason: 'accepted' }
+        ]);
         expect(await repository.findMeasurement('alice-session', 'bob-session')).toEqual(toBob);
         expect(await repository.findMeasurement('alice-session', 'carol-session')).toBeUndefined();
     });
