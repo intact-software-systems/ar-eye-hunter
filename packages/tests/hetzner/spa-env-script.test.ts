@@ -273,18 +273,81 @@ ar-eye.example.test {
         ].join('\n'));
     });
 
-    it('keeps an operator\'s compression setting while normalizing the API environment', async (context) => {
+    it('keeps what an operator set by hand while normalizing the API environment', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');
-        await writeFile(envFile, 'RALLAR_WS_COMPRESSION=shared\nPORT=8080\n');
+        await writeFile(
+            envFile,
+            'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7,client-8\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\nPORT=8080\n'
+        );
 
         await runRolloutEnvironmentOperation('normalize-api-environment', envFile);
         expect(await readFile(envFile, 'utf8')).toBe([
             'RALLAR_WS_COMPRESSION=shared',
+            'AUTH_ADMIN_CLIENT_IDS=client-7,client-8',
+            'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
             ''
         ].join('\n'));
+    });
+
+    it('gives the API the invitation code of the hosted runs, and keeps the server\'s own code when they have none', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+        const writeInvitationCode = (code: string) =>
+            runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+                RALLAR_API_SECRET_FILE: secretFile,
+                RALLAR_BLACK_BOX_INVITATION_CODE: code
+            });
+
+        await writeInvitationCode('');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+
+        const replaced = await writeInvitationCode('winter-party-2028');
+        expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\nAUTH_REGISTRATION_INVITATION_CODE=winter-party-2028\n');
+        expect((await stat(envFile)).mode & 0o777).toBe(0o600);
+        expect(replaced.stdout + replaced.stderr).not.toContain('winter-party-2028');
+
+        await writeFile(secretFile, 'AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028\n');
+        await writeInvitationCode('winter-party-2028');
+    });
+
+    it.for(['winter-party-2028\n', 'winter-party-2028\nPORT=1', 'winter party 2028', 'winter\\144party2028'])(
+        'names the GitHub secret when its invitation code is not one plain value: %j',
+        async (code, context) => {
+            const fixture = await createEnvironmentFixture(context);
+            const envFile = path.join(fixture, 'api-v1.env');
+            await writeFile(envFile, 'PORT=8080\n');
+
+            const refusal = runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+                RALLAR_API_SECRET_FILE: path.join(fixture, 'api-v1.secrets.env'),
+                RALLAR_BLACK_BOX_INVITATION_CODE: code
+            });
+            await expect(refusal).rejects.toMatchObject({
+                stderr: 'The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again.\n'
+            });
+            expect(await readFile(envFile, 'utf8')).toBe('PORT=8080\n');
+        }
+    );
+
+    it('refuses a rollout whose invitation code the secret file would override, without showing either code', async (context) => {
+        const fixture = await createEnvironmentFixture(context);
+        const envFile = path.join(fixture, 'api-v1.env');
+        const secretFile = path.join(fixture, 'api-v1.secrets.env');
+        await writeFile(envFile, 'PORT=8080\n');
+        await writeFile(secretFile, 'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n');
+
+        const refusal = runRolloutEnvironmentOperation('write-api-invitation-code', envFile, {
+            RALLAR_API_SECRET_FILE: secretFile,
+            RALLAR_BLACK_BOX_INVITATION_CODE: 'winter-party-2028'
+        });
+        await expect(refusal).rejects.toMatchObject({
+            stderr: expect.stringContaining('Remove AUTH_REGISTRATION_INVITATION_CODE from')
+        });
+        await expect(refusal).rejects.toMatchObject({ stderr: expect.not.stringMatching(/party-20/u) });
     });
 
     it('writes non-empty optional API overrides and removes them when rollout inputs are blank', async (context) => {
