@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
@@ -12,9 +18,17 @@ import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 import { CatalogueCard, CatalogueHeading } from '../game-catalogue/game-catalogue.tsx';
 import { GameAudience } from './game-audience.tsx';
-import { GameInvitations, InvitationPreview, privateHostingNotice } from './game-invitations.tsx';
+import {
+    GameInvitations,
+    InvitationPreview,
+    privateHostingNotice
+} from './game-invitations.tsx';
 import { PublicGameViewer } from './public-game-viewer.tsx';
-import { hasPublicGameLink, readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
+import {
+    hasPublicGameLink,
+    readTemporaryGameLink,
+    readTemporaryGameReturn
+} from './temporary-game-link.ts';
 
 export interface TemporaryGamePlay<T> {
     readonly roomRef: GroupRef;
@@ -55,7 +69,7 @@ const hostingNotice = privateHostingNotice + ' Only people with your invitation 
 export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry | undefined) {
     const [entry, setEntry] = useState(readEntry);
     const [link, setLink] = useState(() => location.hash ? location.href : '');
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (location.hash || navigationKind() === 'back_forward') {
             history.replaceState(null, '', location.pathname);
         }
@@ -80,11 +94,34 @@ export function TemporaryGame<T>(props: TemporaryGameProps<T>) {
     return <GuestGame {...props} />;
 }
 
+function useInvitationFragment(
+    entry: TemporaryGameEntry | undefined,
+    setLink: (link: string) => void,
+    setError: (error: string) => void
+) {
+    useLayoutEffect(() => {
+        function openInvitation() {
+            if (!location.hash) {
+                return;
+            }
+            const invitation = location.href;
+            history.replaceState(null, '', location.pathname + location.search);
+            if (!entry) {
+                setLink(invitation);
+                setError('');
+            }
+        }
+        window.addEventListener('hashchange', openInvitation);
+        return () => window.removeEventListener('hashchange', openInvitation);
+    }, [entry, setLink, setError]);
+}
+
 function GuestGame<T>(props: TemporaryGameProps<T>) {
     const { entry, setEntry, link, setLink } = useTemporaryGameNavigation(() =>
         props.court ?? readSavedRoom(props.scope)
     );
     const [error, setError] = useState('');
+    useInvitationFragment(entry, setLink, setError);
     const field = useRef<HTMLInputElement>(null);
     const invitation = readTemporaryGameLink(link, location.href, props.scope);
     if (entry) {
