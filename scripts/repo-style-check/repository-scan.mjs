@@ -19,6 +19,7 @@ import {
     scanFactorySpacing
 } from './factory-route-rules.mjs';
 import { extractCreateFactories, extractFunctionSignatures } from './function-analysis.mjs';
+import { scanFunctionLengthFindings } from './function-length-rule.mjs';
 import { isLayoutTypeScriptFile, layoutRuleIds, scanRepositoryLayout } from './layout-rules.mjs';
 import { lineFromOffset, lineOffsets } from './source-text.mjs';
 import { scanTypeOrganizationFindings } from './type-organization-rules.mjs';
@@ -191,6 +192,9 @@ function scanFile(source, options) {
     if (options.cognitiveMetrics && isCognitiveMetricsFile(file)) {
         findings.push(...scanCognitiveMetricFindings(sourceText));
     }
+    if (!isAmbientDeclarationFile(file)) {
+        findings.push(...scanFunctionLengthFindings(sourceText));
+    }
     addRouteFindings(findings, raw);
     addContractAndFactoryFindings(findings, sourceText, options);
     findings.push(...scanBoundaryUnknownFindings(raw));
@@ -326,8 +330,8 @@ async function collectSourceFiles(current) {
 }
 
 // Which backstop a file answers to. Test files were measured to sit 13-23% longer than production
-// at every percentile, so they carry the wider one. This currently only affects callers that scan
-// beyond production sources: collectProductionSources still filters test paths out entirely.
+// at every percentile, so they carry the wider one. Both the full scan and the changed-range check
+// ask collectProductionSources to include tests.
 export function resolveFileLineBackstop(file) {
     return isNonProductionPath(file) ? limits.testFileLineCount : limits.fileLineCount;
 }

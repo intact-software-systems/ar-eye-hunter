@@ -8,6 +8,7 @@ import {
     findingMagnitude,
     matchesBaseMagnitude
 } from './repo-style-check/finding-magnitude.mjs';
+import { functionLengthRuleId } from './repo-style-check/function-length-rule.mjs';
 import { navigationClassifications, scanNavigationProject } from './repo-style-check/navigation-rules.mjs';
 import { readRevisionSources } from './repo-style-check/read-revision-sources.mjs';
 import {
@@ -351,6 +352,9 @@ function findingVariant(finding) {
     if (finding.ruleId === 'boundary.unknown') {
         const kind = finding.message.startsWith('... and ') ? 'summary' : 'detail';
         return `${kind}:${finding.symbol ?? ''}`;
+    }
+    if (finding.ruleId === functionLengthRuleId) {
+        return `function:${finding.symbol}`;
     }
     return finding.message.startsWith('... and ') ? 'summary' : 'detail';
 }
