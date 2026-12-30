@@ -110,6 +110,16 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
 
 function toAction(game: Cup['game'], move: string) {
     switch (game) {
+        case 'sugoroku': {
+            const [, verb, route] = move.split(' ');
+            if (verb === 'rolled') {
+                return 'roll';
+            }
+            if (verb === 'took' && (route === 'River' || route === 'Ridge')) {
+                return route.toLowerCase();
+            }
+            throw new TypeError('Invalid Sugoroku move');
+        }
         case 'stigespill':
         case 'stigespill-tactical': {
             const [, verb, number] = move.split(' ');

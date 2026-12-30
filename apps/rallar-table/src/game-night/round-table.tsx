@@ -6,6 +6,7 @@ import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.ts
 import { battleship } from '../battleship/battleship.ts';
 import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
 import * as BlackHole from '../black-hole/black-hole.ts';
+import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers-game.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
@@ -15,8 +16,8 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
-import { StigespillBoard } from '../stigespill/stigespill-board.tsx';
 import * as Stigespill from '../stigespill/stigespill.ts';
+import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import {
     nightGames,
     timeExpired,
@@ -30,6 +31,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    sugoroku: Sugoroku.colours,
     stigespill: Stigespill.colours,
     'stigespill-tactical': Stigespill.colours,
     'black-hole': BlackHole.colours,
@@ -189,18 +191,10 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'sugoroku':
         case 'stigespill':
-        case 'stigespill-tactical': {
-            const { history, position } = view.match;
-            const lastMove = history.at(position.choosing ? -2 : -1);
-            return (
-                <div style={{ width: '100%', display: 'grid', justifyItems: 'center' }}>
-                    {position.result && <p>{position.result.reason}</p>}
-                    {seat === null && lastMove && <span>{lastMove}</span>}
-                    <StigespillBoard {...controls} position={position} />
-                </div>
-            );
-        }
+        case 'stigespill-tactical':
+            return <RaceBoard {...controls} match={view.match} watching={seat === null} />;
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':

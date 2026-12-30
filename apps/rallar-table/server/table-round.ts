@@ -154,7 +154,9 @@ export class TableRound {
         });
         this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
         this.interrupted = next.interrupted;
-        const turnPassed = next.play.match.position.side !== previous.position.side;
+        const turnPassed = next.play.game === 'sugoroku'
+            ? next.play.match.revision !== previous.revision && !next.play.match.position.choosing
+            : next.play.match.position.side !== previous.position.side;
         if (this.interrupted || this.play.match.result || turnPassed) {
             this.updateTurn(this.play);
         }

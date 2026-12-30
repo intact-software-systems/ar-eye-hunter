@@ -19,7 +19,10 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
     const { match, seat, paused } = view;
     const side = match?.position.side;
     const send: ComponentProps<typeof RoundBoard>['send'] = (action) => {
-        if (match && seat !== null && (typeof action === 'number' || Array.isArray(action))) {
+        if (
+            match && seat !== null &&
+            (typeof action === 'number' || typeof action === 'string' || Array.isArray(action))
+        ) {
             submit({ type: 'turn', slot, attempt, seat, id: match.id, revision: match.revision, action });
         }
     };

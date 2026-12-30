@@ -22,7 +22,8 @@ import {
     goGame,
     goGames,
     ludoGame,
-    stigespillGames
+    stigespillGames,
+    sugorokuGame
 } from './party/games.ts';
 
 export const catalogue = [
@@ -196,6 +197,16 @@ export const catalogue = [
     },
     goEntry(go19Game),
     ...stigespillGames.map(stigespillEntry),
+    {
+        ...sugorokuGame,
+        image: '/sugoroku.svg',
+        category: 'Race',
+        duration: '5–10 min',
+        objective: 'Follow the river or cross the ridge to reach the summit.',
+        help: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).SugorokuHelp })),
+        load: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).SugorokuGame })),
+        friend: lazy(async () => ({ default: (await import('./sugoroku/sugoroku-game.tsx')).FriendMatch }))
+    },
     {
         ...blackHoleGame,
         name: 'Black Hole',

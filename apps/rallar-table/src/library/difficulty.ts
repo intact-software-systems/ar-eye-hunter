@@ -4,7 +4,7 @@ import {
     hexGame,
     reversiGame
 } from '../games.ts';
-import { blackHoleGame, stigespillGames } from '../party/games.ts';
+import { blackHoleGame, stigespillGames, sugorokuGame } from '../party/games.ts';
 
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
 export const extendedLevels = ['Beginner', ...standardLevels, 'Expert'] as const;
@@ -14,6 +14,7 @@ const qualifiedGames = new Set<string>([
     hexGame.id,
     reversiGame.id,
     blackHoleGame.id,
+    sugorokuGame.id,
     ...stigespillGames.map((game) => game.id)
 ]);
 

@@ -277,3 +277,20 @@ Dominoes hand, navigated to another origin and went Back. The restored page
 reported `pageshow.persisted`, displayed Ready and contained no hand or tiles
 in its DOM. These results cover browser behavior only. Record physical runs
 above when devices are available.
+
+## Take the Sugoroku journey
+
+- Start with four named players at 320 px. Zoom and drag the map. Try each layout offline.
+  Roll with Enter. Check the die and two route descriptions before choosing with Space.
+  In Pass and play, the next player should see Ready only after a route is chosen.
+- Take Ridge to an inn. Check that the next turn for that player is skipped once.
+  From Port with a 2, check that Ridge visits 4 and detours to 1 while River reaches 2.
+  Try the same game against an Expert worker and reopen your saved setup.
+- Invite a friend by QR. Drop the connection after rolling and reconnect. Compare the die,
+  route choices and move list. Finish on or past 24, then vote to rotate seats.
+- Pair a TV for a timed Game Night. Check both phones and TV against the same roll.
+  Disconnect during the choice. The original deadline should decide a single loss.
+  Check a full Easy reply at Table 2 and separate standings.
+- Alternate with Checkers in a three-player league. Pair a station and check the 35-minute
+  estimate. Confirm both Ready signals before rolling. Compare the winning move on TV.
+  For a phone match, restart the referee after rolling and finish the saved choice.

@@ -21,6 +21,7 @@ import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
 import { rollDie } from '../src/roll-die.ts';
 import { createStigespill, stigespillDefinitions } from '../src/stigespill/stigespill.ts';
+import { createSugoroku, sugoroku } from '../src/sugoroku/sugoroku.ts';
 import {
     createMatch,
     playTurn,
@@ -54,6 +55,8 @@ interface RoundDecision {
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'sugoroku':
+            return { game, match: createMatch(createSugoroku([0, 1] as const, rollDie), id) };
         case 'stigespill':
         case 'stigespill-tactical': {
             const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
@@ -93,7 +96,7 @@ export function computeRoundAction(
         return unchanged;
     }
     if (
-        (play.game === 'stigespill' || play.game === 'stigespill-tactical') &&
+        (play.game === 'sugoroku' || play.game === 'stigespill' || play.game === 'stigespill-tactical') &&
         !hasExactKeys(action, ['kind', 'id', 'revision', 'action'])
     ) {
         return unchanged;
@@ -130,6 +133,10 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'sugoroku':
+            return sugoroku.isAction(action)
+                ? { game, match: playTurn(createSugoroku([0, 1] as const, roll), match, { ...turn, action }) }
+                : play;
         case 'stigespill':
         case 'stigespill-tactical': {
             const index = game === 'stigespill' ? 0 : 1;

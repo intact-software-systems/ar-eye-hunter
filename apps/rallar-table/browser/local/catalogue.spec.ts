@@ -16,6 +16,7 @@ const games = {
     Ludo: [2, 3, 4],
     'Stigespill Classic': [2, 3, 4],
     'Stigespill Tactical': [2, 3, 4],
+    Sugoroku: [2, 3, 4],
     'Chinese Checkers': [2, 3, 4, 6],
     Battleship: [2],
     Dominoes: [2],

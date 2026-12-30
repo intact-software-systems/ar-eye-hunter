@@ -20,6 +20,7 @@ const games = [
     /Ludo/,
     /Stigespill Classic/,
     /Stigespill Tactical/,
+    /Sugoroku/,
     /Chinese Checkers/,
     /Battleship/,
     /Dominoes/,
@@ -79,6 +80,13 @@ test(
             await reopened.getByRole('button', { name: /Start game/ }).click();
             await reopened.getByRole('button', { name: /^Column 1 / }).click();
             await expect(reopened.getByRole('listitem')).toHaveCount(1);
+            await reopened.getByRole('button', { name: 'Game library' }).click();
+            await reopened.getByRole('button', { name: 'Leave', exact: true }).click();
+            await reopened.getByRole('button', { name: 'Sugoroku' }).click();
+            await reopened.getByRole('button', { name: /Start game/ }).click();
+            await reopened.getByRole('button', { name: 'Roll die' }).click();
+            await reopened.getByRole('button', { name: /River →/ }).click();
+            await expect(reopened.getByRole('listitem')).toHaveCount(4);
 
             await reopened.evaluate(async () => {
                 for (const name of await caches.keys()) {

@@ -49,11 +49,13 @@ interface DigitalAction {
     readonly access: CupAccess;
 }
 
-const gamesWithFinalBoards: readonly NightGame[] = ['black-hole', 'stigespill', 'stigespill-tactical'];
+const gamesWithFinalBoards: readonly NightGame[] = ['sugoroku', 'black-hole', 'stigespill', 'stigespill-tactical'];
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
     if (!isCupGame(game)) {
-        return Either.ofLeft('Choose Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.');
+        return Either.ofLeft(
+            'Choose Sugoroku, Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.'
+        );
     }
     if (!tables.includes(tableCount)) {
         return Either.ofLeft('Choose one or two tables.');

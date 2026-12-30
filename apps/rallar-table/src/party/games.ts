@@ -22,3 +22,4 @@ const stigespillTacticalGame = {
     pawns: 2
 } as const;
 export const stigespillGames = [stigespillGame, stigespillTacticalGame] as const;
+export const sugorokuGame = { id: 'sugoroku', name: 'Sugoroku', version: 1, counts: [2, 3, 4] } as const;

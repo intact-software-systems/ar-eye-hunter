@@ -6,6 +6,7 @@ import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as Stigespill from '../src/stigespill/choose-turn.ts';
+import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
 // A forced pass in Reversi can give the computer consecutive turns.
@@ -27,6 +28,8 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number) {
     switch (game) {
+        case 'sugoroku':
+            return Sugoroku.chooseTurn(match.position, 'Easy', random());
         case 'stigespill':
         case 'stigespill-tactical':
             return Stigespill.chooseTurn(match.position, 'Easy', random());

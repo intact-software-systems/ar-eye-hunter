@@ -21,6 +21,16 @@ Beginner favours smaller gains and Expert estimates which move takes fewer turns
 The referee keeps the roll while you choose, including when a friend reconnects.
 Each variant has its own invitations, favorites and recent setup.
 
+**Sugoroku** is a two- to four-player picture journey from Port 0 to Summit 24.
+After each roll, choose River to advance by the die or Ridge to go two steps farther.
+Ridge stops at gates 8 and 16 even if steps remain. Landing on a Ridge detour (−3)
+sends you back three stops. Landing at an inn costs your next turn. River ignores
+all signs. Share any stop. Reach or pass 24 to win. Beginner takes slower routes
+and Expert compares expected turns, including rests. Every level uses the same die.
+
+Game Night and Tournament Night use two seats. The Game Night clock covers both
+the roll and the choice. Reconnect to finish the same roll before time runs out.
+
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
@@ -74,7 +84,7 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-For both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+For Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.

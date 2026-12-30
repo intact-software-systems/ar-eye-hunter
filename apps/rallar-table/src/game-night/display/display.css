@@ -65,9 +65,9 @@
     background: #fcf7ed;
     color: var(--ink);
 }
-.wall-display :is(.television, .cup-tv) .stigespill .race-tools button {
+.wall-display :is(.television, .cup-tv) :is(.stigespill, .sugoroku) .race-tools button {
     display: none;
 }
-.wall-display :is(.television, .cup-tv) .stigespill {
+.wall-display :is(.television, .cup-tv) :is(.stigespill, .sugoroku) {
     max-width: 40vh;
 }
