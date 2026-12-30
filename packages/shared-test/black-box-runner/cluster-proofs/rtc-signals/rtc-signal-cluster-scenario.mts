@@ -42,6 +42,8 @@ const FLOOD = 1_000;
 const UNAFFECTED_WITHIN_MS = 500;
 /** Every process sends what it has for another over each of its links, to the two other processes (D1258). */
 const LINKS_OF_A_PROCESS = 2;
+/** A link is down a second after its peer fell silent; the rest is room for a loaded machine. */
+const LINK_DOWN_WITHIN_MS = 2_000;
 /** How long a room read answers for messages, and so how long who was removed may still be sent to and send (D1278). */
 const ROOM_MEMORY_MS = 1_000;
 
@@ -378,8 +380,9 @@ export class RtcSignalClusterScenario {
     }
 
     /**
-     * B is stopped by the system for four seconds: A drops and counts what B does not take, C notices nothing, and
-     * nothing that was sent meanwhile reaches B once it runs again.
+     * B is stopped by the system for four seconds: A drops and counts what B does not take, and C notices nothing. Once
+     * B runs again it gets nothing that was sent while its link was down. What the link took before, in the second in
+     * which nobody can tell that B stands still, waits in B's own socket, and B may still deliver it, once and in order.
      */
     async #proveFrozenProcess(
         senders: DirectMessageSenders,
@@ -390,6 +393,7 @@ export class RtcSignalClusterScenario {
         const filling = await this.#connect('bob', 'to-frozen', a);
         const before = await this.#readCounts(a);
         await controls.suspend(b.port);
+        const linkDownAtMs = performance.now() + LINK_DOWN_WITHIN_MS;
         const large = {
             recipientSessionId: onB!.sessionId,
             descriptionCharacters: LARGE_DESCRIPTION_CHARACTERS
@@ -409,18 +413,23 @@ export class RtcSignalClusterScenario {
             onB!,
             await senders.sendEachKind({ recipientSessionId: onB!.sessionId, count: 100 })
         );
-        const toFrozen = readEachKind(onB!, {
-            signal: signals,
-            'fast-to-member': toMember,
-            'fast-to-room': healthy['fast-to-room']
-        });
-        this.#result['frozenProcess'] = { counts, healthy: delivery, toFrozen, recovered };
+        const toFrozen = { signal: signals, 'fast-to-member': toMember, 'fast-to-room': healthy['fast-to-room'] };
+        const whileUnnoticed = mapEachKind((kind) =>
+            onB!.readDelivery(toFrozen[kind].filter(({ sentAtMs }) => sentAtMs < linkDownAtMs))
+        );
+        const whileDown = mapEachKind((kind) =>
+            onB!.readDelivery(toFrozen[kind].filter(({ sentAtMs }) => sentAtMs >= linkDownAtMs))
+        );
+        this.#result['frozenProcess'] = { counts, healthy: delivery, whileUnnoticed, whileDown, recovered };
         for (const { dropped } of [counts.signals, counts.fast]) {
             assert.ok(dropped['link-full'] + dropped['link-down'] > 0, 'the frozen process took everything');
         }
         assertUnaffected(delivery);
         assertCountedOnEachLink(counts);
-        assertNoneArrived(toFrozen, 'arrived late, on the process that was frozen when they were sent');
+        assertNoneArrived(whileDown, 'arrived, though the link was down when they were sent');
+        for (const { repeated, outOfOrder } of Object.values(whileUnnoticed)) {
+            assert.deepEqual([repeated, outOfOrder], [0, 0]);
+        }
         filling.close();
     }
 

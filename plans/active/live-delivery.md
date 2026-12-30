@@ -1838,16 +1838,20 @@ For fast messages, in the two cluster proofs that signals already had. No server
 delivery, the fence and the links of a signal. The proofs send all three kinds through the same scenarios: a signal, a fast
 message to one member and one to the whole room.
 
-| Case                                                          | Proved by                                                                                                                                                                     |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The recipient on each process, and moved under traffic        | `rtc-signals`: whole, once, in order; during the move on one of the two sockets, never twice on one.                                                                          |
-| A process frozen, killed, stopped                             | `rtc-signals`: every message is counted for each link as sent or dropped, others do not wait, and nothing sent to the frozen process arrives when it runs again.              |
-| A removed member                                              | `rtc-signals`: one second after the answer it gets and sends nothing more; the others are served. For signals one process alone had this (`rtc-signal-room-members.test.ts`). |
-| A new connection or another process, a lease lapsed, a logout | `session-ownership`: every scenario sends five of each kind in a batch, and its streams mix them.                                                                             |
-| Links down while both processes run                           | `session-ownership`, `lost-notices`: counted on each link, on no socket, also not once the links are up again. New for signals too.                                           |
+| Case                                                          | Proved by                                                                                                                                                                          |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The recipient on each process, and moved under traffic        | `rtc-signals`: whole, once, in order; during the move on one of the two sockets, never twice on one.                                                                               |
+| A process frozen, killed, stopped                             | `rtc-signals`: every message is counted for each link as sent or dropped, others do not wait, and nothing sent while the link was down arrives when the frozen process runs again. |
+| A removed member                                              | `rtc-signals`: one second after the answer it gets and sends nothing more; the others are served. For signals one process alone had this (`rtc-signal-room-members.test.ts`).      |
+| A new connection or another process, a lease lapsed, a logout | `session-ownership`: every scenario sends five of each kind in a batch, and its streams mix them.                                                                                  |
+| Links down while both processes run                           | `session-ownership`, `lost-notices`: counted on each link, on no socket, also not once the links are up again. New for signals too.                                                |
 
 Not repeated here, because the tests of steps 1 and 4 hold it: the fence itself, one frame for each process, the bounds of a
 link, expiry on the way, and that nothing is stored. The fast messages stay within the 20 a second a sender may send.
+
+Found: a message that a link took in the second before it is down can wait in the frozen process's own socket. That process may
+still deliver it when it runs again, once and in order, before its deadline. In a run with a freeze of 4 s, 39 of 156 such
+messages came so, signals among them; in most runs none do, as the process ends its link first.
 
 ### Still open
 

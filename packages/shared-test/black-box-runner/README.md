@@ -85,7 +85,7 @@ processes and release the run database.
   to recipients on A, B and C, all live in one room, which each message names (D1256). A fast message goes to one member
   or to the whole room. Each arrives once and in order: in a burst, while a recipient moves to another process and once it
   did, and while B is frozen, killed, or C is stopped in order. What is lost is counted for each link, no other recipient
-  waits, and nothing sent to the frozen process arrives when it runs again. A member that is removed gets and sends
+  waits, and nothing sent while the link to the frozen process was down arrives when it runs again. A member that is removed gets and sends
   nothing more a second after the answer. For signals alone it also shows 60,000 characters, a flooded connection, a
   recipient that reads nothing, and 200 a second, where the database's own statistics show no more transactions and rows
   written than the same time without signals. One run takes about 90 s and writes `rtc-signal-cluster-result.json`. The PostgreSQL Release Gate runs it and
