@@ -1,7 +1,6 @@
-# Rallar Arena — discover games and follow tournaments
+# Rallar Arena — find apps, discover games and follow tournaments
 
-Arena is a proposed independent browser app for visitors deciding what to play
-or watch. A visitor can explore games without an account. A signed-in visitor
+Arena is the entry point for finding Rallar apps, playing games and following competitions. A visitor can explore games without an account. A signed-in visitor
 can follow a published competition in an authorized game and workspace. The
 game handles admission and gameplay. Game Night organizes the evening.
 
@@ -39,10 +38,10 @@ The showcase and Relic Hunters pilot can proceed independently.
 | Tournaments                | Rallar tournaments own publication, bracket changes and accepted results.                                                 | Display permitted progress. Never derive a bracket from game scores or evening points.                |
 | TV                         | Games authorize exhibitions. Game Night owns private paired displays.                                                     | Compose only approved exhibitions. Never accept a paired screen grant as permission to broadcast.     |
 
-[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists each approved app once.
-Use the same app-owned title, artwork and deployment destination wherever
-approved. Arena additionally needs the game key and supported game links.
-Hub does not supply a game registry, viewer credentials or live data.
+Arena owns two views in one build. **Apps** lists approved landing pages,
+including non-game apps. **Games** adds game keys and supported actions.
+Both read the same owner-approved destinations. The public directory
+provides no viewer credentials, invitations or live data.
 Keep even opted-in aliases and public brackets out of crawlable pages,
 social previews and build outputs.
 
@@ -104,7 +103,7 @@ changed during cleanup, without expanding into unrelated code.
 
 ## Implementation order and parallel work
 
-- **Waves 1–3.** Start phase 1 with Hub phase 1. Agree on Table and Relic
+- **Waves 1–3.** Build Apps and Games in parallel in phase 1. Agree on Table and Relic
   Hunters metadata once at the apps. Build browsing independently. Use
   Relic Hunters for phase 2 scoped previews, then phase 3 Watch. Neither
   needs Cards, Party or the independent Game Night host.
@@ -118,7 +117,20 @@ changed during cleanup, without expanding into unrelated code.
   revocation. Phase 7 can start with local favorites once game identities
   are stable, independently of TV or replay.
 
-## Phase 1 — Browse and launch a game
+## Phase 1 — Browse applications and games
+
+Build the static app directory at `/apps/` alongside Games at `/`. Use the
+existing deployment matrix to check each approved destination. Exclude
+Arena itself, operator tools and deployments pending navigation approval.
+Report unclassified targets without publishing them. Generate script-free
+links and `/catalog.json` from the same inventory. Add local text search,
+Play and Create filters, reset, Back, copy and QR sharing. Never forward
+query strings, room invitations or a visitor's current URL.
+
+Deploy both views in the Arena Worker. A launch suspension removes the
+app link and sharing options while keeping game descriptions. Withdrawal
+removes the listing, game and artwork from the next build. Check restoration
+after owner approval and keep exclusions in force during rollback.
 
 1. Build a separately deployable React and Vite SPA under `apps/rallar-arena`
    using the repository's [browser startup example](../../examples/browser-startup-room/README.md).
@@ -147,10 +159,11 @@ Build Arena and affected game workspaces independently. Use Playwright with
 visible controls on phone and desktop. Confirm the destination, restored focus,
 blocked untrusted links, missing artwork and unavailable-source behavior.
 Inspect requests to prove anonymous browsing makes no private directory reads,
-joins no room and downloads no gameplay bundle. Compare the two pilots
-with Hub phase 1. Table can offer many games under one app. Relic Hunters
-can use one approved landing page for both purposes. Remove Hub from the
-test environment and repeat the game launches.
+joins no room and downloads no gameplay bundle. Follow Apps with scripts off, open each approved root and return.
+Compare HTML and JSON. Check filtered results, clipboard text and decoded QR
+contents. Verify one entry per app even when an app offers multiple games.
+Test an unavailable game and an owner withdrawal on both routes. Keep
+physical camera and device qualification deferred.
 
 ## Phase 2 — Follow a published tournament
 

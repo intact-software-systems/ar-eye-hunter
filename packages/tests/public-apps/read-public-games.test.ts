@@ -8,12 +8,15 @@ import {
     onTestFinished
 } from 'vitest';
 
+import { readPublicApps } from '../../../scripts/public-apps/read-public-apps.ts';
 import { readPublicGames } from '../../../scripts/public-apps/read-public-games.ts';
 
-it('suspends selected launches for a comma-separated list with spaces without dropping descriptions', () => {
+const apps = readPublicApps(['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1']);
+
+it('suspends selected launches without dropping descriptions', () => {
     const directory = mkdtempSync(join(tmpdir(), 'arena-'));
     onTestFinished(() => rmSync(directory, { recursive: true }));
-    const games = readPublicGames(directory, 'rallar-table, relic-hunters-v1');
+    const games = readPublicGames({ directory, apps, unavailable: ['rallar-table', 'relic-hunters-v1'], withdrawn: [] });
     expect(games.map((game) => [game.title, game.href])).toEqual([
         ['Checkers', undefined],
         ['Relic Hunters', undefined],
@@ -26,7 +29,7 @@ it('suspends selected launches for a comma-separated list with spaces without dr
 it('keeps game IDs scoped to their owners without launch actions even with no suspended destinations', () => {
     const directory = mkdtempSync(join(tmpdir(), 'arena-'));
     onTestFinished(() => rmSync(directory, { recursive: true }));
-    const games = readPublicGames(directory, '');
+    const games = readPublicGames({ directory, apps, unavailable: [], withdrawn: [] });
     expect(games.find((game) => game.gameKey === 'rallar-cards/hearts')).toEqual({
         title: 'Hearts',
         app: 'Rallar Cards',

@@ -3,7 +3,13 @@
 Run `npm --workspace rallar-arena run dev` on port 5384. Run
 `npm --workspace rallar-arena run build` and serve the contents of
 `apps/rallar-arena/dist` at the root of a static host. The production
-build needs neither Hub nor an API. Search uses `?q=…` and the selected tournament source uses `?source=…`.
+catalogue works without an API. Game search uses `?q=…` and the selected tournament source uses `?source=…`.
+
+**Games** at `/` and **Apps** at `/apps/` share the Arena Worker. Apps
+lists approved roots once, even with scripts disabled. Filters run locally.
+Copy and QR share only the public root. The same list feeds `/catalog.json`.
+Reconcile [deployment targets](../../scripts/public-apps/read-web-targets.ts)
+with [directory exclusions](read-app-catalog.ts) before approving new apps.
 
 The build reads [public app destinations](../../scripts/public-apps/read-public-apps.ts)
 and [game descriptions](../../scripts/public-apps/read-public-games.ts).
@@ -18,7 +24,9 @@ the [Cards](../rallar-cards/public-description.ts) and
 an approved launch destination. These entries offer no links or live status
 and never identify a private game.
 
-To suspend launches while keeping descriptions visible, set
+Set `ARENA_WITHDRAWN_APPS` to comma-separated app keys to remove them
+from both views and the JSON catalogue on rebuild. To suspend launches
+and sharing while retaining game descriptions, set
 `ARENA_UNAVAILABLE_APPS` to a comma-separated list of deployment keys
 (`rallar-table`, `relic-hunters-v1`, `ar-eye-hunter-v1`) before rebuilding. Unset it and rebuild
 to restore the links. Arena does not probe the destination while browsing.
@@ -175,5 +183,5 @@ feature would first need approved retention, deletion and revocation rules.
 The gated web deployment publishes the catalogue at
 `https://rallar-arena.intact-software-systems.workers.dev`.
 The static build has no API target, local match proxies or live feeds.
-It serves the root and its query parameters. Missing assets return 404.
+It serves Games, Apps and the public JSON catalogue. Missing assets return 404.
 Roll back this Worker independently to restore a prior catalogue.

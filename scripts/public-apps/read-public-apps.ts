@@ -16,6 +16,7 @@ export interface PublicApp {
     readonly name: string;
     readonly description: string;
     readonly href: string;
+    readonly image?: string;
 }
 
 // Only explicitly reviewed app fields may enter the static directory.
@@ -54,10 +55,11 @@ export function readPublicApps(
         }
         else if (worker) {
             const file = new URL('../../apps/' + key + '/public-description.json', import.meta.url);
-            const { name, description } = requireRecord(JSON.parse(readFileSync(file, 'utf8')), key);
+            const { name, description, image } = requireRecord(JSON.parse(readFileSync(file, 'utf8')), key);
             requireString(name, key + ' name');
             requireString(description, key + ' description');
-            apps.push({ key, name, description, href: publicRoot(worker) });
+            const artwork = key === 'relic-hunters-v1' && typeof image === 'string' ? { image } : {};
+            apps.push({ key, name, description, href: publicRoot(worker), ...artwork });
         }
     }
     verifyPublicApps(apps);

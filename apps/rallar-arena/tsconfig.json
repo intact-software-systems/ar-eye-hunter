@@ -36,6 +36,7 @@
   },
   "include": [
     "src",
+    "apps",
     "browser",
     "*.ts",
     "../../types/**/*.d.ts"

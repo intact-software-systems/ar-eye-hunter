@@ -11,6 +11,9 @@ body { margin: 0; }
 main { width: min(1060px, 90%); margin: auto; padding-bottom: 4rem; }
 header, label, .controls, a { display: flex; align-items: center; }
 header {
+    width: min(1060px, 90%);
+    margin: auto;
+    flex-wrap: wrap;
     gap: .75rem;
     padding: 1.4rem 0;
     font-weight: 800;
@@ -124,3 +127,31 @@ label svg, a svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-lin
 .favorite[aria-pressed=true] { color: var(--accent); }
 .favorite:hover { background: #323954; }
 .favorite:disabled { cursor: default; }
+
+header nav { display: flex; margin-left: auto; gap: .25rem; font-size: 1rem; letter-spacing: normal; }
+header nav a { background: none; color: #c6cee4; padding: .7rem .95rem; }
+header nav a[aria-current], header nav a:hover { background: #263348; color: var(--accent); }
+.applications h1 { margin-top: clamp(2rem, 5vw, 3.75rem); }
+.applications .games { margin-top: 2rem; }
+.applications [hidden] { display: none; }
+#filters { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin-top: 1.6rem; }
+#filters input, #filters select, .share input {
+    min-width: 0; max-width: 100%; padding: 0 .85rem; height: 3rem;
+    background: #1a1f32; border: 1px solid #566784; border-radius: .75rem; font: inherit; color: inherit;
+}
+#filters input { flex: 1 1 15rem; }
+#filters input:focus, .share input:focus { outline: 3px solid white; }
+#filters span { flex-basis: 100%; color: #c6cee4; }
+.applications article button, .share form button, #filters button { background: #313d57; color: white; }
+.applications article button { margin-top: .6rem; }
+.share { width: min(90vw, 24rem); background: #1b2034; border: 1px solid #464e67; border-radius: 1.25rem; padding: 1.5rem; }
+.share::backdrop { background: #080b16de; }
+.share img { position: static; width: min(100%, 15rem); height: auto; display: block; margin: 1rem auto; }
+.share img[hidden] { display: none; }
+.share input { width: 100%; margin-bottom: .8rem; }
+.share form { display: inline-block; }
+.share button { margin: .25rem 0; }
+@media (max-width: 430px) {
+    header { font-size: 1.08rem; gap: .4rem; }
+    header nav a { padding: .7rem .55rem; }
+}

@@ -32,9 +32,15 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
-| `apps/rallar-arena`     | `rallar-arena`     | Static catalogue                    |
+| `apps/rallar-arena`     | `rallar-arena`     | Static games and app directory      |
 | `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
 | `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
+
+Arena publishes Games at `/`, Apps at `/apps/` and `/catalog.json` in one
+Worker. Before rebuilding, set `ARENA_WITHDRAWN_APPS` to comma-separated
+app keys to remove entries from both views. Use `ARENA_UNAVAILABLE_APPS`
+for a temporary launch suspension. Keep exclusions during rollback and
+check both routes and the JSON after publishing.
 
 For a single release, dispatch **Deploy Web + API** on `main` with
 `worker` set to the exact Worker name. Keep the Release Gate enabled.

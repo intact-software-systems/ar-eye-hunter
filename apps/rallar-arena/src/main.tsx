@@ -19,7 +19,6 @@ import {
 import { Game } from './game.tsx';
 import type { TournamentSource } from './tournaments.tsx';
 import { useFavorites } from './use-favorites.ts';
-import './arena.css';
 
 declare const __LOCAL_MATCHES__: boolean;
 declare const __GAMES__: readonly PublicGame[];
@@ -64,12 +63,6 @@ function Arena() {
 
     return (
         <main>
-            <header>
-                <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
-                    <path fill="currentColor" d="M0 30 15 2h7L7 30zm14 0 10-19 11 19h-8l-3-6-3 6z" />
-                </svg>
-                Rallar Arena
-            </header>
             <Catalogue key={scope} scope={scope} active={active} games={games} query={query} setQuery={setQuery} />
             <FavoriteSources value={setProfiles}>
                 {LiveGames && (

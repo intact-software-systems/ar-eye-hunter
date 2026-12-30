@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import * as Cards from '../../apps/rallar-cards/public-description.ts';
 import * as Party from '../../apps/rallar-party/public-description.ts';
 import * as Table from '../../apps/rallar-table/public-description.ts';
-import relicHunters from '../../apps/relic-hunters-v1/public-description.json' with { type: 'json' };
-import { readPublicApps } from './read-public-apps.ts';
+import type { PublicApp } from './read-public-apps.ts';
 
 export interface PublicGame {
     readonly gameKey: string;
@@ -17,11 +16,22 @@ export interface PublicGame {
     readonly artwork: string | undefined;
 }
 
-export function readPublicGames(directory: string, unavailableApps: string): readonly PublicGame[] {
-    const unavailable = unavailableApps.split(',').map((key) => key.trim());
+interface GameCatalogInput {
+    readonly directory: string;
+    readonly apps: readonly PublicApp[];
+    readonly unavailable: readonly string[];
+    readonly withdrawn: readonly string[];
+}
+
+export function readPublicGames({ directory, apps, unavailable, withdrawn }: GameCatalogInput): readonly PublicGame[] {
     mkdirSync(directory, { recursive: true });
     const games: PublicGame[] = [];
-    for (const app of readPublicApps(['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1'])) {
+    // Preserve game order independently of the deployment matrix.
+    for (const key of ['rallar-table', 'relic-hunters-v1', 'ar-eye-hunter-v1']) {
+        const app = apps.find((entry) => entry.key === key);
+        if (!app) {
+            continue;
+        }
         const href = unavailable.includes(app.key) ? undefined : app.href;
         if (app.key === 'rallar-table') {
             const checkers = Table.publicDescription;
@@ -35,7 +45,7 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
                 artwork: publishArtwork(directory, app.key, checkers.image)
             });
         }
-        else if (app.key === 'relic-hunters-v1' || app.key === 'ar-eye-hunter-v1') {
+        else {
             games.push({
                 gameKey: app.key,
                 title: app.name,
@@ -43,16 +53,18 @@ export function readPublicGames(directory: string, unavailableApps: string): rea
                 app: app.name,
                 action: 'Open ' + app.name,
                 href,
-                artwork: app.key === 'relic-hunters-v1'
-                    ? publishArtwork(directory, app.key, relicHunters.image)
+                artwork: app.image
+                    ? publishArtwork(directory, app.key, app.image)
                     : undefined
             });
         }
     }
-    games.push(
-        toUnlinkedGame('rallar-cards', 'Rallar Cards', Cards.publicDescription),
-        toUnlinkedGame('rallar-party', 'Rallar Party', Party.publicDescription)
-    );
+    if (!withdrawn.includes('rallar-cards')) {
+        games.push(toUnlinkedGame('rallar-cards', 'Rallar Cards', Cards.publicDescription));
+    }
+    if (!withdrawn.includes('rallar-party')) {
+        games.push(toUnlinkedGame('rallar-party', 'Rallar Party', Party.publicDescription));
+    }
     return games;
 }
 

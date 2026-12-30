@@ -82,6 +82,7 @@ export default defineConfig({
             env: {
                 VITE_TEST_PARTY_OFFERS: String(offers),
                 ARENA_UNAVAILABLE_APPS: '',
+                ARENA_WITHDRAWN_APPS: '',
                 ARENA_LOCAL_MATCHES: String(publicGames),
                 ARENA_LOCAL_RELIC: String(live),
                 ARENA_LOCAL_EYE: String(dual)
@@ -91,7 +92,11 @@ export default defineConfig({
             command:
                 'vite build --outDir .artifacts/unavailable && vite preview --outDir .artifacts/unavailable --host 127.0.0.1 --port 5484 --strictPort',
             url: 'http://127.0.0.1:5484',
-            env: { ARENA_UNAVAILABLE_APPS: 'rallar-table,ar-eye-hunter-v1', ARENA_EYE_TOURNAMENTS: 'true' }
+            env: {
+                ARENA_WITHDRAWN_APPS: 'dropworks',
+                ARENA_UNAVAILABLE_APPS: 'rallar-table, ar-eye-hunter-v1',
+                ARENA_EYE_TOURNAMENTS: 'true'
+            }
         }])
     ],
     workers: 1,
