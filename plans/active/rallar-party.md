@@ -53,6 +53,14 @@ incompatible public contract changes separately.
 
 ## Implementation order and parallel work
 
+Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
+The foundation (#1560) lands first and owns reusable UI, middleware,
+API startup and deployment checks. Keep physical-device validation deferred.
+
+Party lands fourth, after Cards (#1520). Standalone Trivia, its adapter
+and the shared display can proceed alongside Cards. Only event launch needs
+Game Night (#1508). Arena (#1517) follows for discovery.
+
 - **Wave 1.** Prepare question content, scoring examples and phone layouts
   alongside Cards. Keep common admission work with the Rallar owners.
 - **Waves 2–3.** Build phases 1–2 in order while Cards proves Hearts.
