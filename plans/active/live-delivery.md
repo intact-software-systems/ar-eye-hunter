@@ -527,9 +527,8 @@ Still to be asked, each when its slice has the evidence:
   handed on again, so the memory of written sockets and its tests are deleted with the relay.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
   to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255, D1257 to D1261, D1263
-  to D1265, D1267 to D1273 and D1420 (D1262 and D1266 hold no decision). D1253 is reserved for the record of the
-  maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
-  (unmerged when this was written).
+  to D1265, D1267 to D1273 and D1420 (D1262 and D1266 hold no decision). [D1253](../../docs/decisions/alm/d1253.md#d1253) records the
+  maintainer's "Promise no order" ruling on inbound arrival order.
   D1142 is #1236's.
 
 ## First two implementation slices
@@ -875,7 +874,7 @@ review, and still to be asked".
 
 ### What the code does today
 
-- An RTC signal for a recipient on another API process goes over the links (D1270). Every other unicast
+- An RTC signal for a recipient on another API process goes over the links (D1270), and so does a message sent as fast (D1426). Every other unicast
   awaits a database notice
   ([router](../../packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts)).
 - The notice is one `pg_notify` on the application pool, bounded at 8,000 bytes; a larger unicast
@@ -1447,8 +1446,8 @@ step 1, because step 1 raises the link protocol.
 | 1 | Every RTC signal (offer, answer, ICE candidate; D1270) is sent straight from its arrival on the sending process: to the socket when the recipient is here, else over every link (D1258) with a bounded send that never waits and drops and counts (D1259). Before that it waits for one thing only, the read of its room (D1256, D1279). The receiving process writes it straight to the socket. No `commitWork`, no engine wake. | slice 2 step 1, for all three signals; slice 3 steps 4, 5 | for every signal: the stored admission, the work row, and the awaited publication in the relay with its cases | A local run of three processes carries real signals from ingress over the link and is compared with today's figures above: statements per signal (zero database operations on the path but the room read, D1279), latency, order. A frozen peer never holds more than the bound. |
 | 2 | Browser sender: every RTC signal (offer, answer, ICE candidate) goes straight to the socket. Built (D1427)                                                                                                                                                                                                                                                                                                                        | slice 2 step 2                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 3 | Recipient browser: an immediate frame is handed to its callback in the socket's turn. Built for RTC signals (D1424)                                                                                                                                                                                                                                                                                                               | slice 2 step 3                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
-| 4 | The application event on an immediate topic (D1251); other unicasts for a recipient elsewhere over the links, large ones without a stored copy                                                                                                                                                                                                                                                                                    | slice 2 step 4; slice 3 step 6                            | the stored-key path for unicasts on links                                                                     | No `pg_notify` and no receiver read per unicast in the statement log.                                                                                                                                                                                                            |
-| 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. Left: the same for the unicasts of step 4                                                                                 | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
+| 4 | The application event on an immediate topic (D1251), sent as fast (D1425, D1426). A stored message keeps its notice between API processes ([D1428](../../docs/decisions/alm/d1428.md#d1428)). Built                                                                                                                                                                                                                               | slice 2 step 4                                            | nothing                                                                                                       | A message sent as fast causes no `pg_notify`, no stored row and no receiver read. A stored message keeps its one notice.                                                                                                                                                         |
+| 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. Left: the same for the fast messages of step 4                                                                            | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
 | 6 | The composed proof and the measurement                                                                                                                                                                                                                                                                                                                                                                                            | slice 2 step 5                                            | as slice 2 says                                                                                               | Slice 2's "Done when".                                                                                                                                                                                                                                                           |
 | 7 | Cutover: defaults, documents, and what is no longer reachable                                                                                                                                                                                                                                                                                                                                                                     | slice 3 step 8                                            | as the cutover rule says                                                                                      | The objectives are met on the agreed measurement.                                                                                                                                                                                                                                |
 
@@ -1824,8 +1823,8 @@ A message sent as fast, on the server and in the sender's page. [D1425](../../do
 | Rallar web sends the level: `reliability: 'fast'` on a send, written once to the open socket in the caller's turn, with the states of D1252 on its handle. | Unit tests of each strategy, a closed socket, a socket that is behind, each refusal, and that the outbox is never asked.                                                                        |
 | The recipient's page hands it to the application's listeners in the socket's turn, by the hand-over of step 3, and stores nothing.                         | Unit tests from the socket to the page's listener: once, in the order of arrival, with listeners that never settle, past its deadline, and with no listener.                                    |
 
-Left of step 4: the other unicasts of row 4 in the table above. Those are stored by their first process and still reach
-the others by a PostgreSQL notice, with the stored copy for large ones.
+Nothing is left of step 4. Stored messages do not move to the links: they keep the PostgreSQL notice, with the stored copy
+for large ones ([D1428](../../docs/decisions/alm/d1428.md#d1428)).
 
 A step back: a message sent as fast meets no outbox in the sender's page, no inbox, outbox or database write on the server, and no inbox in the recipient's page, in rooms of any size, and what
 ties it to the database is one room read a second, which it shares with the signals of the room. Signals are read first; a read
@@ -1867,9 +1866,32 @@ its receipts, its retries and its order.
 Slice 3's link came first (D1257): authenticated links between the API processes. After it, slice 2 and slice 3's traffic are one
 sequence (D1269; "Traffic: one sequence for slices 2 and 3"). Its first step, which sends every RTC signal
 straight from its arrival, locally and over the links, is built, measured and live (#1460).
-Beyond it the outcomes are shared paced release, bounded multicast and room fan-out, authorized
-direct RTC (signed, as ruled), and operational
-qualification. Demonstrate the same contract in a non-RTC application. Prioritize correctness over increasing reach.
+
+### After step 7
+
+Nothing here waits for ALM 1.0 any more (D1463). Each step starts with a measurement, and is dropped when the
+measurement does not support it.
+
+1. **Live values over the server take the fast path.** Today a `live` value sent over WebSocket is paced in the page and
+   then stored like any other message. After pacing it takes the path of step 4: no second pacing, no second path.
+   Measured on 2026-12-30 on a busy machine with PostgreSQL: one value costs about 31 database statements for one
+   recipient and about 59 for a room of four, and with four players many expire or are replaced before they leave the
+   server.
+   - To settle: whether each live channel does this where its topic allows `fast`, or the application picks; the
+     "newest value wins" mark; the `onNoneKept` report; channels with an order.
+   - Done when a live value over WebSocket stores nothing and arrives sooner than before.
+2. **An application without RTC uses it.** Fjordfall sends its live values over WebSocket only. Its topic must allow
+   `fast` in the API's configuration. The shared top-up helper of Grumpy Town and Dropworks follows.
+3. **Large rooms.** `fast` reaches one member, a chosen set or a whole room. Whole-room sends are measured up to 100
+   members. Measure 2 to 300 members, several senders, a slow recipient and more API processes (#1380), and repair only
+   the limit that is reached first.
+4. **Qualification.** The table below. The local run with 75 agents is step 6. Hosted runs with 75 and 100 agents follow
+   the cutover, and each needs the maintainer's yes. Many logins at the same moment are measured apart (#1193, #1194).
+   The run with 50 GitHub and 50 Cloudflare browsers belongs to [mixed-provider RTC](mixed-provider-rtc.md).
+5. **An immediate, signed send over RTC (D1121) stays a goal and is not started.** `rallar.realtime` writes straight to
+   the data channel, and ALM's room messages over RTC are signed. In a local profile of rooms of 7 to 30 pages the
+   queue took 14 to 22 % of a room message's processor time over RTC ("CPU profiles" in the unmerged plan of #1373), so
+   removing it is not the first gain. It starts when a measurement shows the need.
 
 | Stage                             | Required evidence                                                                                                                                              |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
