@@ -48,6 +48,8 @@ Mean of a run, B less A, pair by pair; the interval is shared over places where 
 
 All 116 runs count: none failed, none was void, no layout changed and every layout was read. 43 rooms formed in another form and were thrown away before anything was measured, 19 with A and 24 with B.
 
+[Every figure of every run](second-trial-values.json), by place, figure and build, block 1 first, as `room/compare-rooms.ts` printed it. The raw files are not kept in the repository, so a figure that is not there cannot be computed later.
+
 ## Reported, not deciding
 
 - **The wrong `acknowledged` on ordered commands** is clearly more with B at E4E: +3.6 a run [+0.8, +6.5]. None is a case of D1221. In each, the receiving page had already given the message up, told its
