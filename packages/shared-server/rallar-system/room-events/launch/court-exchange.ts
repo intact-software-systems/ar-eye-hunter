@@ -32,6 +32,10 @@ interface Dependencies extends CourtDeployments {
     readonly decodeResult: typeof import('../temporary-event-service.ts').decodeEventResult;
 }
 
+interface CourtTransitionBase extends Pick<EventTransition, 'nowEpochMs' | 'traceId' | 'requestId' | 'command'> {
+    readonly before: NonNullable<EventTransition['before']>;
+}
+
 export class CourtExchange {
     readonly operation: RallarServerAppInbox.Operation<CourtCommand, TemporaryEventService.Result>;
     private readonly dependencies: Dependencies;
@@ -121,37 +125,7 @@ export class CourtExchange {
             command: { action: 'settle' } as const
         };
         if (command.action === 'redeem') {
-            const { launch, grant } = readGrant(event, command.digest);
-            const policy = this.policy(event, launch.destination.courtId);
-            const after = redeemLaunch({ event, policy, input: command, now });
-            const verified = await authority.read(
-                { lobby, principalId: grant.principalId, sessionId: grant.issuerSessionId },
-                event,
-                now
-            );
-            const result = { revision: after.revision };
-            if (event === after) {
-                return await appInbox.commit(context, result, async () => {});
-            }
-            return await commit(
-                {
-                    ...base,
-                    after,
-                    actor: { principalId: grant.clientId, sessionId: command.sessionId },
-                    authority: {
-                        ...verified,
-                        guestLease: verified.guestLease ??
-                            { admittedAtEpochMs: now, expiresAtEpochMs: now + ROOM_GUEST_LIFETIME_MS }
-                    },
-                    guestTransport: { sessionId: command.sessionId, accessTokenDigest: command.accessTokenDigest },
-                    validBeforeEpochMs: Math.min(
-                        grant.expiresAtEpochMs,
-                        verified.guestLease?.expiresAtEpochMs ?? event.closesAt
-                    )
-                },
-                context,
-                result
-            );
+            return this.redeem(command, context, base);
         }
         const verified = await authority.read(command, event, now);
         const after = command.action === 'issue'
@@ -164,6 +138,47 @@ export class CourtExchange {
             { ...base, after, actor: command, authority: verified, validBeforeEpochMs: event.closesAt },
             context,
             { revision: after.revision }
+        );
+    }
+
+    private async redeem(
+        command: Extract<CourtCommand, { action: 'redeem'; }>,
+        context: AppInboxMessageContext<TemporaryEventService.Result>,
+        base: CourtTransitionBase
+    ) {
+        const { authority, appInbox, commit } = this.dependencies;
+        const { lobby } = command;
+        const { before: { value: event }, nowEpochMs: now } = base;
+        const { launch, grant } = readGrant(event, command.digest);
+        const policy = this.policy(event, launch.destination.courtId);
+        const after = redeemLaunch({ event, policy, input: command, now });
+        const verified = await authority.read(
+            { lobby, principalId: grant.principalId, sessionId: grant.issuerSessionId },
+            event,
+            now
+        );
+        const result = { revision: after.revision };
+        if (event === after) {
+            return await appInbox.commit(context, result, async () => {});
+        }
+        return await commit(
+            {
+                ...base,
+                after,
+                actor: { principalId: grant.clientId, sessionId: command.sessionId },
+                authority: {
+                    ...verified,
+                    guestLease: verified.guestLease ??
+                        { admittedAtEpochMs: now, expiresAtEpochMs: now + ROOM_GUEST_LIFETIME_MS }
+                },
+                guestTransport: { sessionId: command.sessionId, accessTokenDigest: command.accessTokenDigest },
+                validBeforeEpochMs: Math.min(
+                    grant.expiresAtEpochMs,
+                    verified.guestLease?.expiresAtEpochMs ?? event.closesAt
+                )
+            },
+            context,
+            result
         );
     }
 }

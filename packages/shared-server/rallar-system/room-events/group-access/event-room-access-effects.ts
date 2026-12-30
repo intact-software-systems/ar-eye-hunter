@@ -175,24 +175,15 @@ function roomCommand(input: EventRoomAccessEffects.Input, roomRef: GroupRef, cha
             () => requestId
         );
     }
-    if (change.kind === 'handover') {
+    if (change.kind === 'handover' || 'principal' in change) {
+        const targetPrincipalId = change.kind === 'handover' ? change.priorOrganizer : change.principal;
+        const status = change.kind === 'handover' || change.kind === 'admit' ? 'active' : 'left';
         return toMembershipMutationCommand(
             mutationDescriptor({
                 ...scope,
                 operation: 'upsertMember',
-                targetPrincipalId: change.priorOrganizer,
-                request: { ...actor, status: 'active' }
-            }),
-            () => requestId
-        );
-    }
-    if ('principal' in change) {
-        return toMembershipMutationCommand(
-            mutationDescriptor({
-                ...scope,
-                operation: 'upsertMember',
-                targetPrincipalId: change.principal,
-                request: { ...actor, status: change.kind === 'admit' ? 'active' : 'left' }
+                targetPrincipalId,
+                request: { ...actor, status }
             }),
             () => requestId
         );
