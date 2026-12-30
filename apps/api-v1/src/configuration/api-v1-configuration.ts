@@ -107,6 +107,8 @@ export interface ApiV1AuthenticationConfiguration {
     readonly registrationMode: 'public' | 'admin';
     readonly staticClientsMode: 'demo' | 'disabled';
     readonly staticClients: readonly LoginClientData[];
+    /** The bundled clients while their logins are disabled: a session that names one is not accepted. */
+    readonly refusedClientIds: readonly string[];
     readonly adminClientIds: readonly string[];
     readonly credentialSecret: string;
     readonly sessionTtlMs: number;

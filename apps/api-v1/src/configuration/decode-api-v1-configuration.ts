@@ -406,6 +406,7 @@ function decodeAuthentication(
         ),
         staticClientsMode,
         staticClients: staticClientsMode === 'demo' ? input.bundledClients : [],
+        refusedClientIds: staticClientsMode === 'demo' ? [] : input.bundledClients.map((client) => client.clientId),
         adminClientIds: input.structuredValues.stringSet('authentication.adminClientIds'),
         credentialSecret: input.values.requireSecret(
             'authenticationCredentialSecret',

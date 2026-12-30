@@ -55,8 +55,8 @@ contracts use mandatory fields by default.
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod` for the default production snapshot. It keeps
 PostgreSQL and PostgreSQL pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state-read
 authorization, Metered TURN, and the explicit black-box operator-token issuer. Only an administrator
-makes accounts, and the bundled demo logins are off (D1468). It starts without an administrator;
-`AUTH_ADMIN_CLIENT_IDS` names one, and neither that list nor the operator list may hold a bundled identity.
+makes accounts, and the server accepts no bundled demo login and no session of a bundled client
+(D1468). It starts without an administrator; `AUTH_ADMIN_CLIENT_IDS` names one, and neither that list nor the operator list may hold a bundled identity.
 
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for forced production hardening: it does not start
 without a named administrator, Metered TURN and exact HTTPS origins. Both profiles require a stable
