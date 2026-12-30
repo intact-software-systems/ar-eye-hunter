@@ -13,7 +13,8 @@ export class Sculpt {
     constructor(studio: Studio) {
         this.studio = studio;
     }
-    draw(start: Point, current: Creature, at: Point3): Drag {
+    draw(pointer: Point, current: Creature, at: Point3): Drag {
+        const start = this.studio.stage.screen(at);
         const root = anchor(at, current.fullness);
         const limb: Limb = { id: crypto.randomUUID(), colour: this.studio.colour, points: [root], radius: .09 };
         const points = [root];
@@ -24,7 +25,7 @@ export class Sculpt {
         mark.setAttribute('visibility', 'visible');
         button('grip').hidden = true;
         return {
-            hold: () => press(this.studio, start, { at }),
+            hold: () => press(this.studio, pointer, { at }),
             move: (point) => {
                 points.push(extend({ stage: this.studio.stage, root, start, point }));
                 const reach = Math.hypot(point.x - start.x, point.y - start.y) / this.studio.stage.unit;

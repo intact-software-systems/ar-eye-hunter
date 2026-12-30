@@ -262,7 +262,7 @@ export class Studio implements CanvasActions {
         const sculpt = new Sculpt(this);
         return hit.part
             ? sculpt.grab(hit.part, start, hit.at)
-            : sculpt.draw(this.stage.screen(hit.at), current, hit.at);
+            : sculpt.draw(start, current, hit.at);
     }
     select(part?: Limb, dot?: Point3) {
         this.selected = part;

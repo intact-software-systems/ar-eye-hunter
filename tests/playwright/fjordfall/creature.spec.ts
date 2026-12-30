@@ -795,3 +795,26 @@ test('Shift Enter shapes clay with the keyboard while ordinary Enter still draws
     await canvas.press('Enter');
     await expect(page.getByText('1 part', { exact: true })).toBeVisible();
 });
+
+test('returning a held rim pull to the finger origin leaves the clay unchanged', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const before = await draft(page);
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing drawing area');
+    }
+    const unit = Math.min(box.width, box.height) / 6;
+    const edge = before.outline.reduce((right, p) => p.x > right.x ? p : right);
+    const x = box.x + box.width / 2 + edge.x * unit + 4;
+    const y = box.y + box.height / 2 - edge.y * unit;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(page.getByText('Pull or push the body')).toBeVisible();
+    await page.mouse.move(x + 32, y);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect((await draft(page)).outline).toEqual(before.outline);
+});
