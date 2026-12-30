@@ -40,10 +40,9 @@ The showcase and Relic Hunters pilot can proceed independently.
 | TV                         | Games authorize exhibitions. Game Night owns private paired displays.                                                     | Compose only approved exhibitions. Never accept a paired screen grant as permission to broadcast.     |
 
 [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists each approved app once.
-[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) publishes technical lessons.
 Use the same app-owned title, artwork and deployment destination wherever
 approved. Arena additionally needs the game key and supported game links.
-Neither website supplies a game registry, viewer credentials or live data.
+Hub does not supply a game registry, viewer credentials or live data.
 Keep even opted-in aliases and public brackets out of crawlable pages,
 social previews and build outputs.
 

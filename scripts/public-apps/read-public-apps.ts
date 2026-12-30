@@ -25,8 +25,7 @@ const publications = new Map<string, string>([
     ['ar-eye-hunter-v1', hunter.worker.name],
     ['grumpy-town', town.worker.name],
     ['fjordfall', fjordfall.worker.name],
-    ['dropworks', dropworks.worker.name],
-    ['rallar-platform', 'rallar-platform']
+    ['dropworks', dropworks.worker.name]
 ]);
 
 export function verifyPublicApps(apps: readonly PublicApp[]): void {
