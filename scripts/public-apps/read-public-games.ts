@@ -60,27 +60,27 @@ export function readPublicGames({ directory, apps, unavailable, withdrawn }: Gam
         }
     }
     if (!withdrawn.includes('rallar-cards')) {
-        games.push(toUnlinkedGame('rallar-cards', 'Rallar Cards', Cards.publicDescription));
+        games.push(publishUnlinkedGame(directory, 'rallar-cards', Cards));
     }
     if (!withdrawn.includes('rallar-party')) {
-        games.push(toUnlinkedGame('rallar-party', 'Rallar Party', Party.publicDescription));
+        games.push(publishUnlinkedGame(directory, 'rallar-party', Party));
     }
     return games;
 }
 
-function toUnlinkedGame(
-    key: string,
-    app: string,
-    game: typeof Cards.publicDescription | typeof Party.publicDescription
+function publishUnlinkedGame(
+    directory: string,
+    key: 'rallar-cards' | 'rallar-party',
+    { publicDescription: game, publicArtwork }: typeof Cards | typeof Party
 ): PublicGame {
     return {
         gameKey: key + '/' + game.id,
         title: game.name,
         description: 'Maximum ' + game.capacity + ' players · ' + game.objective,
-        app,
+        app: key === 'rallar-cards' ? 'Rallar Cards' : 'Rallar Party',
         action: undefined,
         href: undefined,
-        artwork: undefined
+        artwork: publishArtwork(directory, key, publicArtwork)
     };
 }
 
