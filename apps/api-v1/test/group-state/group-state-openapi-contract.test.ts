@@ -32,6 +32,7 @@ interface OpenApiOperation {
     };
     readonly responses?: Readonly<
         Record<string, {
+            readonly $ref?: string;
             readonly content?: {
                 readonly 'application/json'?: { readonly schema?: OpenApiSchema; };
             };
@@ -59,6 +60,7 @@ interface GroupOperationContract {
 }
 
 const GROUP_PATH = '/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups';
+const CLIENT_PATH = '/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}';
 const GROUP_ID_PATH = `${GROUP_PATH}/{groupId}`;
 const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
     {
@@ -92,11 +94,12 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         method: 'put',
         requestSchema: 'UpdateGroupRequest',
         status: '200',
-        responseSchema: { oneOf: [
-            { $ref: '#/components/schemas/GroupSnapshot' },
-            { type: 'object', required: ['roomRef'], additionalProperties: false,
-                properties: { roomRef: { $ref: '#/components/schemas/GroupRef' } } }
-        ] }
+        responseSchema: {
+            oneOf: [
+                { $ref: '#/components/schemas/GroupSnapshot' },
+                { type: 'object', required: ['roomRef'], additionalProperties: false, properties: { roomRef: { $ref: '#/components/schemas/GroupRef' } } }
+            ]
+        }
     },
     {
         path: `${GROUP_ID_PATH}/checkpoint`,
@@ -478,7 +481,7 @@ test('organizers can bind lobby registration to a phase in the published program
     const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
     const document = await response.json() as OpenApiDocument;
     const lobby = document.components.schemas.UpdateGroupRequest.properties?.roomLobby;
-    const binding = lobby?.oneOf?.find(command => command.properties?.operation.const === 'set-registration-boundary');
+    const binding = lobby?.oneOf?.find((command) => command.properties?.operation.const === 'set-registration-boundary');
     assert.ok(binding);
     assert.deepEqual(new Set(binding.required), new Set(['operation', 'expectedRevision', 'expectedProgramRevision', 'program', 'phase']));
     assert.equal(binding.additionalProperties, false);
@@ -489,7 +492,7 @@ test('generated event clients can offer or settle an organizer handover and read
     const document = await response.json() as OpenApiDocument;
     const { RoomEventCommand, RoomEventView } = document.components.schemas;
     for (const [action, field] of [['offer-handover', 'recipientId'], ['accept-handover', 'offerId'], ['cancel-handover', 'offerId']]) {
-        const command = RoomEventCommand.oneOf?.find(schema => schema.properties?.action.const === action);
+        const command = RoomEventCommand.oneOf?.find((schema) => schema.properties?.action.const === action);
         assert.deepEqual(command?.required, ['action', field]);
         assert.equal(command?.properties?.[field].type, 'string');
         assert.equal(command?.additionalProperties, false);
@@ -511,4 +514,12 @@ test('event views document a nullable expired offer with a mandatory numeric dea
         { type: 'null' }
     ]);
     assert.ok(components.schemas.EventCourtOffer.required?.includes('deadline'));
+});
+
+test('both event pages name an expired cursor in their contract', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const { paths } = await response.json() as OpenApiDocument;
+    for (const path of [`${GROUP_ID_PATH}/events/page`, `${CLIENT_PATH}/events/page`]) {
+        assert.deepEqual(paths[path]?.get?.responses?.['410'], { $ref: '#/components/responses/StateEventCursorExpired' }, path);
+    }
 });

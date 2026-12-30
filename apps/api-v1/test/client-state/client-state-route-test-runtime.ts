@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import { type AppInboxEnqueueInput } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
@@ -79,6 +80,7 @@ export function createClientRouteDeps(
     return {
         readGuestRoom: async () => undefined,
         nowEpochMs: Date.now,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         clientStateService,
         requireApiAuthSession: () => {
             authCalls += 1;

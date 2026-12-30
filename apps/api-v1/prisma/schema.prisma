@@ -132,6 +132,7 @@ model client_state_events {
   @@id([application_id, workspace_key, principal_id, event_id], map: "client_state_events_pk")
   @@index([application_id, workspace_key, principal_id, snapshot_version, occurred_at_epoch_ms, event_id], map: "client_state_events_page_ix")
   @@index([application_id, workspace_key, principal_id, event_type, snapshot_version, occurred_at_epoch_ms, event_id], map: "client_state_events_type_page_ix")
+  @@index([event_type, occurred_at_epoch_ms], map: "client_state_events_retention_ix")
 }
 
 model group_state_events {
@@ -147,6 +148,7 @@ model group_state_events {
   @@id([application_id, workspace_key, group_id, event_id], map: "group_state_events_pk")
   @@index([application_id, workspace_key, group_id, snapshot_version, occurred_at_epoch_ms, event_id], map: "group_state_events_page_ix")
   @@index([application_id, workspace_key, group_id, event_type, snapshot_version, occurred_at_epoch_ms, event_id], map: "group_state_events_type_page_ix")
+  @@index([event_type, occurred_at_epoch_ms], map: "group_state_events_retention_ix")
 }
 
 model crdt_documents {

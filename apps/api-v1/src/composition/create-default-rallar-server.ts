@@ -276,6 +276,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'appInboxNewLaneHeldRows'
     | 'appInboxFinishedRetentionMs'
     | 'disconnectedSessionRetentionMs'
+    | 'stateEventRetention'
     | 'roomOwnedAppDataBindings'
     | 'groupCapacity'
     | 'groupCurrentSnapshotCacheMaxEntries'
@@ -298,6 +299,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         appInboxNewLaneHeldRows: configuration.appInbox.newLaneHeldRows,
         appInboxFinishedRetentionMs: configuration.appInbox.finishedRetentionMs,
         disconnectedSessionRetentionMs: configuration.clientSessions.disconnectedRetentionMs,
+        stateEventRetention: configuration.stateEventRetention,
         roomOwnedAppDataBindings: configuration.group.roomOwnedAppDataBindings,
         groupCapacity: {
             scheduledSeatAlertsEnabled: Boolean(configuration.webPush),
@@ -708,6 +710,7 @@ type ApiV1RouteConfiguration = Pick<
     | 'groupAdmission'
     | 'groupDefaultMaxMembers'
     | 'strictReadAuthorization'
+    | 'stateEventRetention'
 >;
 
 function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: ApiV1Runtime): ApiV1RouteConfiguration {
@@ -735,6 +738,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
         temporaryRoomPolicies: configuration.group.temporaryRoomPoliciesByApplication,
         groupAdmission: configuration.group.admission,
         groupDefaultMaxMembers: configuration.group.defaultMaxMembers,
-        strictReadAuthorization: configuration.stateApi.strictReadAuthorization
+        strictReadAuthorization: configuration.stateApi.strictReadAuthorization,
+        stateEventRetention: configuration.stateEventRetention
     };
 }

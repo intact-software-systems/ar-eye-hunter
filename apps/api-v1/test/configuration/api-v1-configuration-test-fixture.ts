@@ -90,6 +90,10 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
     clientSessions: {
         disconnectedRetentionMs: 604_800_000
     },
+    stateEventRetention: {
+        historyMs: 7_776_000_000,
+        heartbeatMs: 172_800_000
+    },
     stateApi: {
         strictReadAuthorization: false,
         rateLimits: {

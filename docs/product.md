@@ -280,7 +280,8 @@ archives them after observing ten minutes of uninterrupted inactivity. Current m
 during that grace period under normal admission rules. Activity between observations restarts grace.
 Existing rooms and other applications stay persistent unless creation explicitly selects temporary
 retention. After seven archived days, maintenance permanently removes the room, memberships,
-presence, and its Relic expedition save. Audit and replay evidence retain their existing lifetime.
+presence, and its Relic expedition save. The events of rooms and players are kept 90 days, also after
+the room is gone, and the presence renewals among them 2 days.
 A deleted room cannot be recreated by returning to it or replaying an old game command.
 
 Room admission is separate from gameplay participation. Relic still requires

@@ -66,6 +66,7 @@ import * as iceRoutes from '../routes/ice-route.ts';
 import * as spaStatisticsRoutes from '../routes/spa-statistics-routes.ts';
 import {
     createStateSnapshotReadRouteRegistrars,
+    type ApiV1StateSnapshotRoutePolicy,
     type ApiV1StateSnapshotRouteRuntime
 } from '../routes/state-snapshot-read/create-state-snapshot-read-route-registrars.ts';
 import * as swaggerRoutes from '../routes/swagger-routes.ts';
@@ -171,6 +172,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly groupDefaultMaxMembers: number | null;
     readonly strictReadAuthorization: boolean;
+    readonly stateEventRetention: ApiV1StateSnapshotRoutePolicy['stateEventRetention'];
     readonly nowEpochMs: () => number;
     readonly createTokenId: () => string;
 }
@@ -352,6 +354,7 @@ function createApiV1SnapshotReadRouteRegistrars<
         groupAdmission: input.groupAdmission,
         strictReadAuthorization: input.strictReadAuthorization,
         groupDefaultMaxMembers: input.groupDefaultMaxMembers,
+        stateEventRetention: input.stateEventRetention,
         nowEpochMs: input.nowEpochMs
     });
 }

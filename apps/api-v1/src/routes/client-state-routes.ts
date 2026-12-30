@@ -1,6 +1,11 @@
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import {
+    computeStateEventCutoffs,
+    isStateEventCursorExpired,
+    type StateEventRetention
+} from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
+import {
     readStateEventListQuery,
     type StateEventListQuery
 } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
@@ -14,10 +19,12 @@ import {
 import {
     readCurrentClientSnapshot,
     registerClientStatePointReadRoute,
-    type ClientStatePointRead, type ClientStatePointRouteDependencies
+    type ClientStatePointRead,
+    type ClientStatePointRouteDependencies
 } from './client-state-point-read-route.ts';
 import { readClientStateRouteScope } from './read-client-state-route-scope.ts';
 import { toClientStateRouteErrorResponse } from './to-client-state-route-error-response.ts';
+import { toExpiredStateEventCursorResponse } from './to-expired-state-event-cursor-response.ts';
 
 export type ClientStateRouteService =
     & Pick<
@@ -34,12 +41,14 @@ export type ClientStateRouteService =
     }>;
 
 export type ClientStateRouteDependencies =
-    & Pick<ClientStatePointRouteDependencies, 'readGuestRoom' | 'nowEpochMs'>
+    & Pick<ClientStatePointRouteDependencies, 'readGuestRoom'>
     & ClientStateMutationRouteDependencies
     & Readonly<{
         clientStateService: ClientStateRouteService;
         readClientSnapshot: ClientStatePointRead;
         strictReadAuthorization: boolean;
+        stateEventRetention: StateEventRetention.Limits;
+        nowEpochMs: () => number;
     }>;
 
 export function registerClientStateRoutes(
@@ -76,7 +85,8 @@ export function registerClientStateRoutes(
 
     registerClientStatePointReadRoute(app, {
         read: deps.readClientSnapshot,
-        readGuestRoom: deps.readGuestRoom, nowEpochMs: deps.nowEpochMs,
+        readGuestRoom: deps.readGuestRoom,
+        nowEpochMs: deps.nowEpochMs,
         requireAuthSession: deps.requireApiAuthSession,
         strictReadAuthorization: deps.strictReadAuthorization,
         hydrate: (snapshots) => hydrateClientSnapshots(deps, snapshots),
@@ -149,16 +159,13 @@ export function registerClientStateRoutes(
                 const principalId = c.req.param('principalId');
                 await assertCanReadClientState(c.req, deps, principalId);
 
+                const query = readStateEventListQuery(new URL(c.req.raw.url).searchParams);
+                const cutoffs = computeStateEventCutoffs(deps.stateEventRetention, deps.nowEpochMs());
+                if (isStateEventCursorExpired(query, cutoffs)) {
+                    return toExpiredStateEventCursorResponse(c);
+                }
                 return c.json(
-                    await deps.clientStateService.listEventPage(
-                        {
-                            ...readClientStateRouteScope(c),
-                            principalId
-                        },
-                        readStateEventListQuery(
-                            new URL(c.req.raw.url).searchParams
-                        )
-                    )
+                    await deps.clientStateService.listEventPage({ ...readClientStateRouteScope(c), principalId }, query)
                 );
             }
             catch (error) {

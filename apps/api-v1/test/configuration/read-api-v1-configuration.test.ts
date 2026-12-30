@@ -605,6 +605,20 @@ test('every committed profile keeps finished AppInbox commands one day unless th
     }
 });
 
+test('every committed profile keeps history 90 days and heartbeats two days unless the environment selects other limits', async () => {
+    const DAY_MS = 24 * 60 * 60 * 1_000;
+    for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
+        const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
+        assert.deepEqual(configuration.stateEventRetention, { historyMs: 90 * DAY_MS, heartbeatMs: 2 * DAY_MS }, profile);
+    }
+    const selected = await readApiV1Configuration(readerInput({
+        ...validConfigurationEnvironment('prod-in-memory'),
+        RALLAR_STATE_EVENT_HISTORY_RETENTION_MS: String(30 * DAY_MS),
+        RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS: String(3 * DAY_MS)
+    }));
+    assert.deepEqual(selected.stateEventRetention, { historyMs: 30 * DAY_MS, heartbeatMs: 3 * DAY_MS });
+});
+
 test('every committed profile keeps disconnected client sessions seven days unless the environment selects another retention', async () => {
     for (const profile of ['dev', 'prod', 'prod-hardened', 'prod-in-memory'] as const) {
         const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));

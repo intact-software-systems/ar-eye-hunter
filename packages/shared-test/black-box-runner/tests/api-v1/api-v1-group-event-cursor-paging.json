@@ -1,5 +1,5 @@
 {
-  "description": "No-browser API-v1 group event cursor paging across a three-node cluster. The corpus requests /events/page twice and asserts only its status: no limit, no cursor, and hasMore is read nowhere. Six events are written across all three nodes, then a bounded page is opened on the primary and CONTINUED on the secondary and again on the tertiary, because the cursor is three durable event columns rather than node-local state. The pages must not overlap and the remainder must end. Two silent fallbacks are pinned as well: the three cursor parameters are required together and a partial cursor is dropped rather than rejected, so a caller sending only the event id re-reads page one forever; and a zero or non-numeric limit falls back to the default 100 instead of answering 400. Finally the node that wrote none of the events must serve the identical first page.",
+  "description": "No-browser API-v1 group event cursor paging across a three-node cluster. The corpus requests /events/page twice and asserts only its status: no limit, no cursor, and hasMore is read nowhere. Six events are written across all three nodes, then a bounded page is opened on the primary and CONTINUED on the secondary and again on the tertiary, because the cursor is three durable event columns rather than node-local state. The pages must not overlap and the remainder must end. Two silent fallbacks are pinned as well: the three cursor parameters are required together and a partial cursor is dropped rather than rejected, so a caller sending only the event id re-reads page one forever; and a zero or non-numeric limit falls back to the default 100 instead of answering 400. A cursor older than the kept time is answered 410 state-event-cursor-expired, so a gap that the retention left is not silent. Finally the node that wrote none of the events must serve the identical first page.",
   "variables": {
     "apiPrimary": {
       "env": "RALLAR_API_BASE_URL",
@@ -484,6 +484,44 @@
         "status": 200,
         "body": {
           "hasMore": true
+        }
+      }
+    },
+    {
+      "name": "aCursorOlderThanTheKeptTimeIsNamed",
+      "type": "http",
+      "connection": "secondary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page?limit=2&afterSnapshotVersion=1&afterOccurredAtEpochMs=1&afterEventId={pageOneCursorEventId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "body": {
+          "code": "state-event-cursor-expired"
+        }
+      }
+    },
+    {
+      "name": "anOldHeartbeatCursorIsNamedToo",
+      "type": "http",
+      "connection": "tertiary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page?eventType=session-heartbeat&afterSnapshotVersion=1&afterOccurredAtEpochMs=1&afterEventId={pageOneCursorEventId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "body": {
+          "code": "state-event-cursor-expired"
         }
       }
     },
