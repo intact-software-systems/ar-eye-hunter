@@ -176,6 +176,7 @@ export function createRelicTestMutationRuntime(database: PSqlSql, now: number): 
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: {
             inbox: createApiV1TestQueueResilience(),

@@ -10,8 +10,8 @@ import type { ALVolatileSessionBudget } from './al-volatile-session-budget.ts';
 /**
  * The budget's view of one planned or arrived data message, or `undefined` when its sender named no deadline.
  * Such an envelope's expiry is `ttl-only` with no `expiresAtMs` of its own: its
- * `constraints.expiresAtMs` is only the lifetime every planner stamps (`toALOutboundMessage`). RTC signaling
- * (`WsRtcSignalingTransportUsingWsQBox.send`) travels that way, and the bound must neither count nor refuse it.
+ * `constraints.expiresAtMs` is only the lifetime every planner stamps (`toALOutboundMessage`), and the bound neither
+ * counts nor refuses it.
  */
 export function toALVolatileSessionAdmission(
     msg: ALMessage,

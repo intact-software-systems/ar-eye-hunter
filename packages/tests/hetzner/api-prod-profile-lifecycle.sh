@@ -65,7 +65,7 @@ if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
-	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/api-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
@@ -88,6 +88,10 @@ cat >/fixture/bin/record-command <<'EOF'
 set -Eeuo pipefail
 name="$(basename "$0")"
 printf '%s %s\n' "${name}" "$*" >>/fixture/commands.log
+if [[ -n "${RALLAR_BLACK_BOX_INVITATION_CODE:-}" ]]; then
+	echo "The rollout gave ${name} the invitation code." >&2
+	exit 1
+fi
 case "${name}" in
 	systemctl)
 		if [[ "$1" == show ]]; then
@@ -266,6 +270,7 @@ esac
 units_before="$(ls /etc/systemd/system)"
 
 case "${TEST_SCENARIO}" in
+rollout-invitation-code-refused) export RALLAR_BLACK_BOX_INVITATION_CODE=$'winter-party-2028\nPORT=1' ;;
 deploy-control-success) export RALLAR_CONTROLLER_ROLE=control ;;
 deploy-games-success) export RALLAR_CONTROLLER_ROLE=games ;;
 esac
@@ -324,10 +329,20 @@ rollout-success)
 	grep -Fqx 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000' /etc/rallar/api-v1.env
 	grep -Fqx 'RALLAR_TIMING_LOGS=0' /etc/rallar/api-v1.env
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
+	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 bash "${script}" >>/fixture/output.log 2>&1
+	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
+	if grep -Fq winter-party-2028 /fixture/output.log /fixture/commands.log; then
+		echo 'The rollout printed the invitation code.' >&2
+		exit 1
+	fi
 	;;
 deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
 deploy-initial | deploy-control-success | deploy-database-backup | rollout-database-backup)
 	bash "${script}" >/fixture/output.log 2>&1
@@ -335,11 +350,13 @@ deploy-initial | deploy-control-success | deploy-database-backup | rollout-datab
 deploy-games-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	cp /fixture/commands.log /fixture/first-deploy-commands.log
-	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/relic-hunter-server-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/relic-hunter-server-v1.env
 	bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
-	if grep -q '^RALLAR_WS_COMPRESSION=' /etc/rallar/ar-eye-hunter-server-v1.env; then
-		echo 'One game server took the compression setting of the other.' >&2
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	if grep -Eq '^(RALLAR_WS_COMPRESSION|AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE)=' /etc/rallar/ar-eye-hunter-server-v1.env; then
+		echo 'One game server took what was set by hand on the other.' >&2
 		exit 1
 	fi
 	mv /fixture/first-deploy-commands.log /fixture/commands.log
@@ -491,7 +508,7 @@ rollout-public-*)
 	grep -Fq 'public settings' /fixture/output.log
 	[[ ! -e /fixture/readiness.json ]]
 	;;
-deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-install-fail)
+deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-invitation-code-refused | rollout-install-fail)
 	if [[ "${TEST_SCENARIO}" == rollout-* ]]; then
 		grep -Fqx 'WorkingDirectory=/fixture/checkout/apps/api-v1' /etc/systemd/system/rallar-api-v1.service
 	fi

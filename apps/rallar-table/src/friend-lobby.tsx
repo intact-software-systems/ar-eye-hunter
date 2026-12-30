@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { catalogue, playerCounts } from './catalogue.ts';
+
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { PlayerCount } from './party/player-count.tsx';
@@ -33,7 +35,8 @@ export function FriendLobby(props: LobbyProps) {
 }
 
 function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const { user, busy, error, table, enter, enterPrivate, login, signOut, clearError } = useLobby();
+    const { user, busy, error, asksInvitationCode, table, enter, enterPrivate, login, signOut, clearError } =
+        useLobby();
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();
     const link = editedLink ?? props.link;
@@ -129,12 +132,12 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                 )}
                 {!user && !table && !privateLink && (game && !invitation
                     ? (
-                        <details>
+                        <details open={!!takeAccountInvitationCode()}>
                             <summary>Use a Rallar account</summary>
-                            <Account login={login} />
+                            <Account login={login} asksInvitationCode={asksInvitationCode} />
                         </details>
                     )
-                    : <Account login={login} />)}
+                    : <Account login={login} asksInvitationCode={asksInvitationCode} />)}
                 {user && !privateLink && !table?.temporary && (
                     <div className="account">
                         Signed in as {user}
@@ -160,7 +163,13 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     );
 }
 
-function Account({ login }: { readonly login: (form: FormData, register: boolean) => void; }) {
+interface AccountProps {
+    readonly login: (form: FormData, register: boolean) => void;
+    readonly asksInvitationCode: boolean;
+}
+
+function Account({ login, asksInvitationCode }: AccountProps) {
+    const linkedCode = takeAccountInvitationCode();
     return (
         <form
             onSubmit={(event) => {
@@ -177,6 +186,19 @@ function Account({ login }: { readonly login: (form: FormData, register: boolean
             <label>
                 Password<input name="password" type="password" autoComplete="current-password" required />
             </label>
+            {(asksInvitationCode || linkedCode) && (
+                <label>
+                    Invitation code, for a new account<input
+                        name="invitationCode"
+                        defaultValue={linkedCode}
+                        maxLength={128}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                    />
+                </label>
+            )}
             <button className="primary">Sign in</button>
             <button value="register">Create account</button>
         </form>

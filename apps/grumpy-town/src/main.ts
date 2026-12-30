@@ -1,3 +1,5 @@
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
 import './style.css';
 
 const root = document.getElementById('app');
@@ -18,6 +20,7 @@ if (location.pathname.replace(/\/$/, '') === `${import.meta.env.BASE_URL}guest`)
     });
 }
 else {
+    takeAccountInvitationCode();
     void openMode(root, 'solo');
 }
 
