@@ -6,13 +6,8 @@ import {
 
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import {
-    button,
-    drawBoot,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 import { chooseWorldFile } from './worlds-controls.ts';
 
 test('preview a painted boot and confirm a smaller swimmer without shrinking the original', async ({ page }) => {
@@ -20,7 +15,7 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    for (const name of ['Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     const preview = page.getByLabel('Swimming preview');
@@ -69,7 +64,7 @@ test('a full canvas swims in the pond while a shallow destination stays blocked'
     await button(page, 'Draw mine').click();
     await button(page, 'Fill').click();
     await page.getByLabel('Drawing canvas').click();
-    for (const name of ['Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Swimming preview')).toBeVisible();
@@ -157,7 +152,7 @@ test('first swim keeps a painted boot, its heel fin and direction offline and on
     await button(page, 'Make 3D').click();
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
-    for (const name of ['Bring to life', 'Swim', 'Pause preview']) {
+    for (const name of ['Play in world', 'Swim', 'Pause preview']) {
         await button(page, name).click();
     }
     await picture(page, 'before-fin');
@@ -184,7 +179,7 @@ test('first swim keeps a painted boot, its heel fin and direction offline and on
     expect(offline.world.objects[0]).toEqual(swimmer);
     await page.getByText('My library', { exact: true }).click();
     await button(page, 'Edit a copy').click();
-    for (const name of ['Bring to life', 'Swim', 'Edit fin']) {
+    for (const name of ['Play in world', 'Swim', 'Edit fin']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
@@ -220,7 +215,7 @@ test('first swim keeps a painted boot, its heel fin and direction offline and on
 test('a paused swimmer keeps suggested parts, with the fin hinged on the original drawing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await page.getByLabel('Flip copy').check();
@@ -249,7 +244,7 @@ test('fin changes cancel without saving and undo together on a compact screen', 
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Add fin']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Add fin']) {
         await button(page, name).click();
     }
     const blocks = page.getByLabel('Fin position blocks');
@@ -263,18 +258,18 @@ test('fin changes cancel without saving and undo together on a compact screen', 
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await expect(page.getByLabel('Swimming preview')).toBeInViewport({ ratio: .95 });
     await picture(page, 'compact-fin');
-    for (const name of ['Keep', 'Cancel', 'Undo', 'Bring to life', 'Swim']) {
+    for (const name of ['Keep', 'Cancel', 'Undo', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Add fin')).toBeEnabled();
-    for (const name of ['Cancel', 'Redo', 'Bring to life', 'Swim', 'Edit fin']) {
+    for (const name of ['Cancel', 'Redo', 'Play in world', 'Swim', 'Edit fin']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Flat')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Remove fin').click();
     await page.keyboard.press('Escape');
-    for (const name of ['Bring to life', 'Swim', 'Edit fin', 'Remove fin', 'Cancel', 'Bring to life', 'Swim']) {
+    for (const name of ['Play in world', 'Swim', 'Edit fin', 'Remove fin', 'Cancel', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Edit fin')).toBeEnabled();

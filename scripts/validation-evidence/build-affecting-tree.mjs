@@ -13,6 +13,7 @@ export const exactBuildContractPaths = new Set([
     'apps/api-v1/src/configuration/README.md',
     'docs/app-inbox-direct-write-registry.md',
     'docs/github-actions-black-box-headless-runbook.md',
+    'docs/hosted-server-alerts-runbook.md',
     'docs/production-deployment.md',
     'docs/production-legacy-exceptions.md',
     'docs/repo-code-style-exceptions.md',

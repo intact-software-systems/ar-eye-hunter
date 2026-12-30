@@ -14,11 +14,12 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await drawBoot(page);
     for (
         const name of [
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Keep movement',
-            'Place preview',
+            'Choose spot',
             'Place here'
         ]
     ) {
@@ -67,7 +68,8 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     for (
         const name of [
             'Continue',
-            'Move & play',
+            'More tools',
+            'Pose',
             'My Fjordfall Album',
             'Delete postcard',
             'Confirm delete',
@@ -99,11 +101,12 @@ test('Continue shows the unfinished trout instead of the world portrait and land
     await page.getByLabel('Drawing canvas').click();
     for (
         const name of [
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Keep movement',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Home screen',
             'My view of home',
@@ -122,11 +125,11 @@ test('Continue shows the unfinished trout instead of the world portrait and land
     const title = page.getByLabel('Object name', { exact: true });
     await title.fill('Ripple');
     await title.blur();
-    await button(page, 'Place preview').click();
+    await button(page, 'Choose spot').click();
     await button(page, 'Home screen').click();
     await page.reload();
     await expect(button(page, 'My view of home')).toBeEnabled();
-    await expect(resume).toHaveAccessibleDescription('Place preview · Fjordfall · Ripple');
+    await expect(resume).toHaveAccessibleDescription('Choose spot · Fjordfall · Ripple');
     await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2500 });
     await resume.click();
     await expect(page.getByText('Place Ripple')).toBeVisible();
@@ -146,7 +149,7 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Worlds',
             'Home',
@@ -200,7 +203,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
         const name of [
             'Ideas',
             'Use starter',
-            'Move & play',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Back to drawing',
@@ -214,7 +218,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
         await button(page, name).click();
     }
     const resume = button(page, 'Continue');
-    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    await expect.soft(resume).toContainText('Your drawing', { timeout: 2000 });
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2000 });
     await page.addInitScript(() => {
         const open = IDBFactory.prototype.open;
         IDBFactory.prototype.open = function (name, version) {
@@ -229,5 +234,10 @@ test('opening the editor retries a portrait the home screen could not load', asy
     await button(page, 'My view of home').click();
     await expect(button(page, 'Postcard 1')).toHaveAttribute('aria-pressed', 'true', { timeout: 2500 });
     await button(page, 'Use on Continue').click();
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
+    await resume.click();
+    for (const name of ['Make 3D', 'Choose spot', 'Place here', 'Home screen']) {
+        await button(page, name).click();
+    }
     await expect(resume.getByAltText('Home portrait')).toBeVisible();
 });

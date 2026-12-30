@@ -23,7 +23,7 @@ test('try jelly on the body without obscuring the painted eye', async ({ page })
 test('point at both sides of a still face preview to guide the butterfly without changing the drawing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Bring to life', 'Face']) {
+    for (const name of ['Make 3D', 'Play in world', 'Face']) {
         await button(page, name).click();
     }
     const preview = page.getByLabel('Face preview');

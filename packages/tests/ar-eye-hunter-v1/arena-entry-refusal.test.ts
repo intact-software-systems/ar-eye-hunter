@@ -23,7 +23,7 @@ import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-ru
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 const OPEN_ARENA = { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: 'open-arena' };
-const ARENA_FULL = 'This arena is full. Choose another one or start your own.';
+const ROOM_FULL = 'This room is full. Choose another one or start your own.';
 const DENIED = 'Room entry was denied. Check that the room and invitation or code are still valid.';
 const NOT_CREATED = 'Could not create the arena. Check your connection and try again.';
 const NO_ANSWER = 'Could not enter the room. Check your connection and retry.';
@@ -34,7 +34,7 @@ const NOT_FINISHED = Object.assign(new Error('Joined room open-arena, but enteri
 });
 
 const REFUSALS = [
-    { refusal: 'a full arena', error: apiRefusal(403, 'group-full'), sentence: ARENA_FULL },
+    { refusal: 'a full arena', error: apiRefusal(403, 'group-full'), sentence: ROOM_FULL },
     { refusal: 'an arena by invitation only', error: apiRefusal(403, 'group-invite-required'), sentence: DENIED },
     {
         refusal: 'a server that takes no more entries',
@@ -121,7 +121,7 @@ describe('what an arena says when it does not let the player in', () => {
 
         await press('Join as player');
 
-        expect(readTimesShown(ARENA_FULL)).toBe(1);
+        expect(readTimesShown(ROOM_FULL)).toBe(1);
         expect(readTimesShown(DENIED)).toBe(0);
         expect(arena.current?.spectating).toBe(true);
         // Room entry returns its player to an arena it entered, so a refused promotion leaves that alone.
@@ -144,7 +144,7 @@ describe('what an arena says when it does not let the player in', () => {
         await renderArenaOperations(arena, root);
 
         expect(arena.current?.roomId).toBeUndefined();
-        expect(readTimesShown(ARENA_FULL)).toBe(0);
+        expect(readTimesShown(ROOM_FULL)).toBe(0);
     });
 
     it('keeps the room a spectator is looking at when they are refused as player', async () => {
@@ -157,7 +157,7 @@ describe('what an arena says when it does not let the player in', () => {
 
         await press('Join as player');
 
-        expect(readTimesShown(ARENA_FULL)).toBe(1);
+        expect(readTimesShown(ROOM_FULL)).toBe(1);
         expect(arenaRoomEntry.getState()).toMatchObject({ status: 'preview', destination: { roomRef } });
     });
 
@@ -231,6 +231,19 @@ describe('what an arena says when it does not let the player in', () => {
 
         expect(readTimesShown(sentence)).toBe(0);
         expect(readTimesShown(DENIED)).toBe(1);
+    });
+
+    it('says that the arena is full to a player who came by the reference form', async () => {
+        await openOperations([]);
+        mockRallar.rooms.join.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
+
+        await submitReference('open-arena');
+        await renderArenaOperations(arena, root);
+
+        expect(readTimesShown(ROOM_FULL)).toBe(1);
+        expect(readTimesShown(DENIED)).toBe(0);
+        expect(requireButton(container, 'Quick Join').disabled).toBe(false);
+        expect(requireButton(container, 'New Arena').disabled).toBe(false);
     });
 
     it('says that Quick Join was refused although the arena of an earlier row was entered meanwhile', async () => {
@@ -308,7 +321,7 @@ describe('what an arena says when it does not let the player in', () => {
         mockRallar.rooms.enter.mockRejectedValueOnce(apiRefusal(403, 'group-full'));
         await act(async () => requireRow().click());
         await renderArenaOperations(arena, root);
-        return ARENA_FULL;
+        return ROOM_FULL;
     }
 
     /** What the platform tells the page once the player is in `groupId`, by whatever way; of Move together it hears no more. */

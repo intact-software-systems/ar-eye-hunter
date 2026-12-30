@@ -11,7 +11,7 @@ test('keep the selected swim spot once and steer immediately', async ({ page }) 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -56,7 +56,7 @@ test('practice is separate from previewing a flight in the current world', async
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             'Take control',
             'Climb'

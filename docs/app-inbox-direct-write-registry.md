@@ -3217,18 +3217,6 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "Runs from a renew-gap work row the inbound worker claimed, and retains the next renewal's work row through the ALM work-queue port's retainIfAbsent."
     },
     {
-      "id": "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow",
-      "class": "transport-direct",
-      "stores": [
-        "alm-inbound-admission"
-      ],
-      "count": 1,
-      "methods": [
-        "replaceIfObserved"
-      ],
-      "basis": "The inbound store lane replaces a retained delivery row through the backend's own workQueue, outside PSqlAdmissionWorkBackend.write."
-    },
-    {
       "id": "packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts#claimALInboundOrderedSuccessor",
       "class": "downstream-work",
       "count": 1,

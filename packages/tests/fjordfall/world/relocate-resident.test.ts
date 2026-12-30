@@ -4,6 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { proposePower, type MovementPower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
+import { mapSurface } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { shellBankBounds } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
@@ -109,6 +110,81 @@ it('declines a distant water home and retains the original', async () => {
     expect(studio.homeInPlay(before, { ...before, x: 0, z: 1 })).toBe('Choose deeper open water.');
     expect(studio.snapshot().notice).toBe('');
     expect(studio.snapshot().world).toEqual(original);
+    await studio.dispose();
+});
+
+it('previews flight above the swimmer and keeps the original home until confirmation', async () => {
+    const swimmer = { ...fish, x: 11.2, z: -15 };
+    const world = { ...createWorld('cove'), objects: [swimmer] };
+    const { studio, disk } = await openEditor(world, 'Fly');
+    expect(studio.snapshot()).toMatchObject({
+        placement: 'move',
+        invalid: '',
+        pending: { id: fish.id, x: swimmer.x, z: swimmer.z, height: 4 }
+    });
+    expect(disk.slot.world).toEqual(world);
+    studio.placeAt({ x: 12, z: -14 });
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toMatchObject([{
+        id: fish.id,
+        libraryVersion: fish.libraryVersion,
+        sketch: fish.sketch,
+        x: 12,
+        z: -14,
+        height: 4,
+        abilities: { enabled: ['Fly'] }
+    }]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(world);
+    expect(studio.snapshot()).toMatchObject({
+        notice: 'Move undone · Back in Build',
+        noticeKind: 'success',
+        selected: fish.id
+    });
+    studio.history(true);
+    expect(studio.snapshot().notice).toBe('');
+    expect(studio.selection?.height).toBe(4);
+    await studio.dispose();
+});
+
+it('distinguishes undoing an in-place edit from a move and keeps existing notices when Undo has nothing to do', async () => {
+    const { studio } = await openResident(original);
+    studio.message('Choose a creation.');
+    studio.history(false);
+    expect(studio.snapshot().notice).toBe('Choose a creation.');
+    await studio.editCreation();
+    expect(studio.update({ ...studio.selection!, name: 'Trout' })).toBe(true);
+    studio.applyChanges();
+    expect(studio.arrival?.name).toBe('Trout');
+    studio.history(false);
+    expect(studio.snapshot()).toMatchObject({
+        world: original,
+        notice: 'Edit undone · Back in Build',
+        noticeKind: 'success'
+    });
+    await studio.dispose();
+});
+
+it('can cancel the air preview, retry and recover the same swim settings after flight', async () => {
+    const swimmer = { ...fish, x: 11, z: -15, speed: 3, swim: { ...fish.swim, homeDepth: .2 } };
+    const world = { ...createWorld('cove'), objects: [swimmer] };
+    const { studio, disk } = await openEditor(world, 'Fly');
+    studio.cancelPlacement();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', editing: swimmer, world });
+    studio.applyChanges();
+    await studio.confirmPlacement();
+    await studio.editPowers();
+    expect(studio.previousSwimmer).toEqual(swimmer);
+    studio.previewSwimReturn(studio.selection!, studio.previousSwimmer!);
+    expect(studio.snapshot().invalid).toBe('');
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toMatchObject([{
+        id: swimmer.id,
+        speed: swimmer.speed,
+        x: swimmer.x,
+        z: swimmer.z,
+        swim: swimmer.swim
+    }]);
     await studio.dispose();
 });
 
@@ -379,4 +455,13 @@ it('does not return another resident or rewind an intervening edit', async () =>
     expect(studio.snapshot().pending).toBeUndefined();
     await studio.dispose();
     expect(disk.slot.world.objects).toEqual([{ ...rock, name: 'Peak' }, walker]);
+});
+
+it('suggests a walking start without a canopy between the camera and the trout', async () => {
+    const { studio } = await openEditor({ ...bay, objects: [fish] }, 'Walk');
+    const start = studio.snapshot().pending!;
+    for (let step = 1; step <= 6; step++) {
+        expect(mapSurface(bay, { x: start.x, z: start.z + step })).not.toBe('Leaves');
+    }
+    await studio.dispose();
 });

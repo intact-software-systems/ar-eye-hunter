@@ -1,4 +1,4 @@
-import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
@@ -64,6 +64,10 @@ const signedFrame = JSON.stringify({
     proof: { alg: 'ES256', keyId: 'origin-key', signature: 'origin-signature' }
 });
 const chatMatch = { controlType: undefined, typeId: 'chat', msgId: undefined };
+
+function toRenamedId(id: ALMessage['id']): ALMessage['id'] {
+    return { ...id, msgId: id.msgId.replace(`.${id.senderId}`, '.forged-session'), senderId: 'forged-session' };
+}
 
 describe('transport fault port', () => {
     it.each(['ws', 'rtc'] as const)('holds matching %s traffic until explicit replacement or clear', (carrier) => {
@@ -243,7 +247,7 @@ describe('transport fault port', () => {
 });
 
 describe('transport fault rewrite', () => {
-    it('forges the sender: only id.senderId and proof.keyId change, the signature stays', () => {
+    it('forges the sender: id.senderId, the message id that names it and proof.keyId change, the signature stays', () => {
         const port = createScriptedTransportFaultPort();
         const rewrite = { kind: 'forge-sender', senderId: 'forged-session', keyId: 'forged-key' } as const;
         port.inject({ faultId: 'forge', carrier: 'rtc', match: chatMatch, action: { rewrite }, remaining: 'until-cleared' });
@@ -253,14 +257,14 @@ describe('transport fault rewrite', () => {
         expect(decision).toEqual({ kind: 'rewrite', faultId: 'forge', serialized: expect.any(String) });
         expect(decision.kind === 'rewrite' && JSON.parse(decision.serialized)).toEqual({
             ...original,
-            id: { ...original.id, senderId: 'forged-session' },
+            id: toRenamedId(original.id),
             proof: { ...original.proof, keyId: 'forged-key' }
         });
         // An unsigned frame of the matched type has no proof to rename, and gains none.
         const unsigned = port.decideSend('rtc', dataFrame);
         expect(unsigned.kind === 'rewrite' && JSON.parse(unsigned.serialized)).toEqual({
             ...JSON.parse(dataFrame),
-            id: { ...JSON.parse(dataFrame).id, senderId: 'forged-session' }
+            id: toRenamedId(JSON.parse(dataFrame).id)
         });
         expect(port.decideSend('rtc', ackFrame)).toEqual({ kind: 'pass' });
         expect(port.decideSend('ws', signedFrame)).toEqual({ kind: 'pass' });
@@ -300,7 +304,7 @@ describe('transport fault rewrite', () => {
         const { proof: _proof, ...unsigned } = JSON.parse(signedFrame);
         expect(decision.kind === 'rewrite' && JSON.parse(decision.serialized)).toEqual({
             ...unsigned,
-            id: { ...unsigned.id, senderId: 'forged-session' }
+            id: toRenamedId(unsigned.id)
         });
     });
 

@@ -20,11 +20,11 @@ import type {
 } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import type { ReplicaLinkState } from '@shared-server/rallar-system/replica-link/replica-link-state.ts';
 import { REPLICA_LINK_MAX_UNANSWERED_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-replica-link-socket-port.ts';
-import { readFreePort } from './read-free-port.ts';
 import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
 
 const LOWER = '00000000-0000-4000-8000-00000000000a';

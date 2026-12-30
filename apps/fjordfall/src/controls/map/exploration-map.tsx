@@ -160,6 +160,8 @@ interface MapTravelProps {
 }
 
 function MapTravel({ selected, swim, report, navigation, close }: MapTravelProps) {
+    const canSwim = swim && selected && !selected.object;
+
     function guide() {
         navigation.target = selected && { ...selected, swamNearby: false };
         close();
@@ -167,8 +169,8 @@ function MapTravel({ selected, swim, report, navigation, close }: MapTravelProps
 
     return (
         <div className="map-travel">
-            <button className="primary" disabled={!selected} onClick={guide}>Guide me</button>
-            {swim && selected && !selected.object && (
+            <button className={canSwim ? undefined : 'primary'} disabled={!selected} onClick={guide}>Guide me</button>
+            {canSwim && (
                 <button
                     className="primary"
                     onClick={() => {

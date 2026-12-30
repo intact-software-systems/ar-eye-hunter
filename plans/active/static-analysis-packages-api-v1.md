@@ -132,7 +132,7 @@ Acceptance: the three SQL shapes are gone; focused repository tests cover the ne
 
 ### Slice B — Teach CI the rules it already believes
 
-1. Emit `function.length` from `scripts/repo-style-check`, with the SQL-template exemption, and cover it in `packages/tests/repo/repo-style-changed-check.test.ts`. Existing functions stay warning-only. New or worsened ones fail `check:repo-style:changed`.
+1. Done: `scripts/repo-style-check/function-length-rule.mjs` emits `function.length` above 60 lines. Existing functions stay warning-only. New or worsened ones fail `check:repo-style:changed`. The SQL-template exemption was left out: `writeRuntimeStateGuardedBatch` has since been split, and no production function over 60 lines is a single SQL statement.
 2. Run `npm run format:check` locally. If it is clean, add it to the Release Gate `checks` job. If it is not, format in one commit listed in `.git-blame-ignore-revs`, then add the check.
 3. Run `bun lint` in `apps/api-v1`. If it is clean, call it from the existing Bun check step.
 4. Add the window-plus-`limit` SQL rule beside `check:transaction-writes`, with the two CRDT queries as the fixture that fails before the fix and passes after slice A.
@@ -143,4 +143,3 @@ Out of this plan: a repo-wide split of CRDT files, `prune-graph.ts`, or route re
 
 1. Replace the RTT `listAllPresenceSessions` lookup with a session-id read.
 2. Point-read the client receipt event, and stop the workspace-wide membership suffix scan on the client mutation read.
-3. Add `function.length` to the changed-range style gate, with a one-statement SQL exemption.

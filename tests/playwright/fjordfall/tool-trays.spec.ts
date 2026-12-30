@@ -28,7 +28,7 @@ for (const mode of ['Create', 'Build']) {
         const field = mode === 'Create'
             ? page.getByLabel('Object name')
             : page.getByRole('spinbutton', { name: 'X', exact: true });
-        const action = button(page, mode === 'Create' ? 'Bring to life' : 'Place');
+        const action = button(page, mode === 'Create' ? 'Play in world' : 'Place');
         await field.click();
         const bottom = () => action.evaluate((element) => element.getBoundingClientRect().bottom);
         const height = () => page.getByRole('complementary').evaluate((tray) => tray.clientHeight);
@@ -153,6 +153,7 @@ test('keep the rule footer and all Create categories tappable together', async (
 test('keep room for the model and the shape picker on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     const model = page.getByLabel('Creation workshop', { exact: true });
     expect((await model.boundingBox())!.height).toBeGreaterThanOrEqual(370);
     await expect(page.getByLabel('Shape preset')).toBeInViewport({ ratio: .99, timeout: 2000 });

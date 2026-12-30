@@ -20,7 +20,7 @@ export function TravelActions(
     const save = (
         <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
             <Save aria-hidden="true" />
-            {chooseWorld ? 'Keep for later' : 'Keep ' + name}
+            {chooseWorld ? 'Save design' : 'Keep ' + name}
         </button>
     );
     const trial = testCart && <button disabled={locked} onClick={testCart}>Test cart</button>;
@@ -30,9 +30,9 @@ export function TravelActions(
     return (
         <>
             {trial}
-            {!perchRoute && <small>Keep for later saves the design. Choose a world to place a copy.</small>}
+            {!perchRoute && <small>Save design updates this creation. Choose a world to place a copy.</small>}
             <div className="release-actions" data-current-world={!!previewHere}>
-                {perchRoute && <small>To perch, Keep for later → {perchRoute} → Free.</small>}
+                {perchRoute && <small>To perch, Save design → {perchRoute} → Free.</small>}
                 {previewHere && <button className="primary" disabled={locked} onClick={previewHere}>Copy here</button>}
                 <button
                     className={previewHere ? undefined : 'primary'}

@@ -218,6 +218,11 @@
     flex: none;
 }
 .home-intro .resume > span { min-width: 0; }
+.home-intro .resume .resume-subject {
+    display: flex;
+    justify-content: center;
+    white-space: pre;
+}
 .home-intro .resume bdi {
     display: inline-block;
     max-width: min(42vw, 184px);
@@ -257,6 +262,7 @@
 }
 @media (min-width:480px) and (max-height:440px) {
     .home-intro:has(.resume) { grid-template-columns: 3fr 2fr; }
+    .home-intro .resume { font-size: clamp(16px, 3.5vw, 20px); line-height: 28px; }
     .home-intro .resume bdi { max-width: 100%; }
 }
 @media (min-width:480px) and (max-height:360px) {

@@ -4,12 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function choose(page: Page, ...actions: string[]) {
     for (const action of actions) {
@@ -25,7 +21,7 @@ test('fly an editable copy in five actions and return to the original drawing', 
             button(page, 'Start drawing'),
             page.getByLabel('Drawing canvas'),
             button(page, 'Make 3D'),
-            button(page, 'Bring to life'),
+            button(page, 'Play in world'),
             flight
         ]
     ) {
@@ -69,7 +65,7 @@ test('offer a new Sky Islands world when the current world has a game', async ({
     await choose(page, 'Ideas', 'Use starter', 'Make 3D');
     const original = (await worldFile(page)).world;
     expect(original.game).toBeDefined();
-    await choose(page, 'Close', 'Bring to life');
+    await choose(page, 'Close', 'Play in world');
     const flight = button(page, 'Fly in new Sky Islands');
     await expect(flight).toHaveText('Fly in new Sky Islands');
     await expect(flight).toHaveAccessibleDescription(/copy.*new.*Sky Islands/i);
@@ -92,11 +88,11 @@ for (const remove of [true, false]) {
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             remove ? 'Remove wings' : 'Berry'
         );
-        await choose(page, 'Keep for later', 'Bring to life');
+        await choose(page, 'Save design', 'Play in world');
         const fly = button(page, 'Fly now');
         await expect(fly).toBeInViewport({ ratio: 1 });
         await expect(fly).toBeEnabled();

@@ -42,8 +42,6 @@ import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.t
 import { createSignalingQueueBox, openSignalingConnection } from './webrtc/ws-rtc-signaling-fixture.ts';
 import { TestWebSocket } from './websocket/test-web-socket.ts';
 
-/** Ample for a free inbound worker to hand on a received candidate, and to run again one whose claim was not renewed. */
-const INBOUND_WORKER_TURN_MS = 5_000;
 /** The remote connection generation the receiving peer has applied an offer of. */
 const REMOTE_GENERATION = 20;
 
@@ -712,71 +710,34 @@ describe('QRtcPeerConnection', () => {
         await Promise.all([offer, candidate]);
     });
 
-    // Slice 2 step 3 hands a candidate to the peer in the socket's turn and deletes this test and the two rows after it.
-    it('baseline of the inbound worker path: applies a received candidate after the socket message turn, before any timer', async () => {
-        // Timers are held and never advanced: whatever is applied below was applied without one.
-        vi.useFakeTimers();
-        const { native, socket, handed } = await connectReceivingPeer();
+    it('hands a received candidate to the peer in the socket\'s turn', async () => {
+        const { socket, handed } = await connectReceivingPeer();
 
         socket.receive(createCandidateFrame('candidate-1'));
 
-        expect(handed).toEqual([]);
-        expect(native.receivedCandidates).toEqual([]);
-        await runTurnsUntil(() => native.receivedCandidates.length === 1);
         expect(handed).toEqual(['candidate-1']);
-        expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }]);
     });
 
-    // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
-    // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
-    // Delivery is at-least-once, a stated limit (the ALM limits page, "Delivery and repeats"; D1117 rulings 9
-    // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
-    it.each([
-        {
-            outcome:
-                'applies it once the earlier one returns within its lifetime, and the earlier one, still being applied within 15 s of its end, a second time',
-            waitMs: 20_000,
-            appliedOnReturn: ['held', 'behind'],
-            appliedInAll: ['held', 'behind', 'held', 'later']
-        },
-        {
-            outcome: 'never applies it when the earlier one returns after its lifetime',
-            waitMs: 35_000,
-            appliedOnReturn: ['held'],
-            appliedInAll: ['held', 'later']
-        }
-    ])('baseline of the inbound worker path: hands the receiver no later candidate while an earlier one is being applied, and $outcome', async (
-        { waitMs, appliedOnReturn, appliedInAll }
-    ) => {
-        vi.useFakeTimers();
+    it('hands on a later candidate while an earlier one is still being applied, and applies both once, in arrival order', async () => {
         const { native, socket, handed } = await connectReceivingPeer();
         const applied = Promise.withResolvers<void>();
         const addIceCandidate = native.addIceCandidate.bind(native);
         vi.spyOn(native, 'addIceCandidate').mockImplementation(async (candidate) => {
-            if (candidate?.candidate === 'held' && native.receivedCandidates.length === 0) {
+            if (candidate?.candidate === 'held') {
                 await applied.promise;
             }
             await addIceCandidate(candidate);
         });
-        const readApplied = () => native.receivedCandidates.map((candidate) => candidate?.candidate);
+
         socket.receive(createCandidateFrame('held'));
-        await runTurnsUntil(() => handed.length === 1);
-
-        // Each candidate lives 30 s from its creation.
         socket.receive(createCandidateFrame('behind'));
-        await vi.advanceTimersByTimeAsync(waitMs);
 
-        expect(handed).toEqual(['held']);
-        expect(readApplied()).toEqual([]);
+        expect(handed).toEqual(['held', 'behind']);
+        await runTurnsUntil(() => native.receivedCandidates.length > 0);
+        expect(native.receivedCandidates).toEqual([]);
         applied.resolve();
-        await runTurnsUntil(() => native.receivedCandidates.length === appliedOnReturn.length);
-        expect(readApplied()).toEqual(appliedOnReturn);
-        // The worker is free again: a candidate received now is applied, so one still unapplied was dropped, not held.
-        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
-        socket.receive(createCandidateFrame('later'));
-        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
-        expect(readApplied()).toEqual(appliedInAll);
-        expect(handed).toEqual(appliedInAll);
+        await runTurnsUntil(() => native.receivedCandidates.length === 2);
+        expect(native.receivedCandidates).toEqual([{ candidate: 'held' }, { candidate: 'behind' }]);
     });
 
     it('queues ice candidates until a remote description exists and answers remote offers', async () => {

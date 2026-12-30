@@ -18,6 +18,7 @@ test('cancelling a finish keeps Fill selected for painting the trout', async ({ 
 
     const fill = button(page, 'Fill');
     await expect(fill).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/Drag to paint the surface/)).toBeVisible({ timeout: 1500 });
     await expect(page.getByText(/Drag the background to turn/)).toBeInViewport({ ratio: 1 });
     await button(page, 'Colour #ab74ce').click();
     await fill.click();
@@ -30,8 +31,9 @@ test('cancelling a finish keeps Fill selected for painting the trout', async ({ 
     await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
 
     const model = page.getByLabel('Creation workshop', { exact: true });
-    const bounds = (await model.boundingBox())!;
-    await model.click({ position: { x: bounds.width / 2, y: bounds.height * 0.55 } });
+    // Face the painted side so the centre hits the gold flank at any aspect ratio.
+    await button(page, 'Painted side').click();
+    await model.click();
     await expect(button(page, 'Undo')).toBeEnabled();
     await picture(page, 'filled');
     await button(page, 'Undo').click();

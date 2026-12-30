@@ -76,7 +76,7 @@ Try **Round body** in **Wake up**. Tap again to compare with the block
 version. A single dot starts one block deep so it stays compact when
 it turns. Keep the shape and movement together with **Keep movement**.
 
-For more control choose **Make 3D → Shape → Preview shape → Round depth
+For more control choose **Make 3D → Shape → Edit details → Edit outline → Round depth
 → Shape a region**. Try **Thin** on wings, **Puff** on a belly and **Tube**
 on a feeler. Choose **Sharp** to keep a selected corner full depth. Leave
 the hole in a mug handle empty. **Reset** restores the suggested depth
@@ -84,7 +84,7 @@ in the selection.
 
 ### Pull a cheek or taper a tail
 
-Open **Shape → Edit six views** and expand a side. Choose **Pull** and tap
+Open **Shape → Edit details → Edit six views** and expand a side. Choose **Pull** and tap
 a cheek to bring it closer. **All views** shows the new profile. Try
 **Taper** from above to shave a tail thinner. Recessed blocks look darker
 in these views. The paint stays the same. Taper leaves the last block of
@@ -92,7 +92,7 @@ a colour in place. Use **Undo edit** to go back one stroke.
 
 ### Brush across a stripe
 
-In **Shape → Edit six views**, expand the drawing side and choose
+In **Shape → Edit details → Edit six views**, expand the drawing side and choose
 **Texture**. Drag to comb fur, lay feathers or turn scales across
 several colours at once. The longest direction of your stroke sets
 the grain. For one block, choose a direction and tap, or use the

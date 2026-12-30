@@ -26,6 +26,7 @@ test('pull a patch from the model and undo just that drag', async ({ page }) => 
     const before = (await worldFile(page)).world.sketch;
     await page.keyboard.press('Escape');
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Shape by touch').click({ timeout: 3000 });
     const model = page.getByLabel('Touch model');
     const box = (await model.boundingBox())!;
@@ -48,7 +49,7 @@ test('pull a patch from the model and undo just that drag', async ({ page }) => 
 
 test('choose a patch by keyboard, adjust and cancel without editing', async ({ page }) => {
     await drawSquare(page);
-    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
     const model = page.getByLabel('Touch model');
@@ -62,7 +63,7 @@ test('choose a patch by keyboard, adjust and cancel without editing', async ({ p
 
 test('inflate both cheeks with one edit and leave a hard edge alone', async ({ page, hasTouch }) => {
     await drawSquare(page);
-    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Inflate', { timeout: 2600 });
@@ -85,7 +86,7 @@ test('inflate both cheeks with one edit and leave a hard edge alone', async ({ p
 
 test('curl a selected tip directly from the touch preview', async ({ page, hasTouch }) => {
     await drawSquare(page);
-    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Bend', { timeout: 2600 });
@@ -106,7 +107,7 @@ test('curl a selected tip directly from the touch preview', async ({ page, hasTo
 test('a cancelled drag leaves the original intact on a small phone in both orientations', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await drawSquare(page);
-    for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const step of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, step).click();
     }
     const model = page.getByLabel('Touch model');
@@ -146,7 +147,7 @@ test('a cancelled drag leaves the original intact on a small phone in both orien
 
 test('scoop a dimple from the right, undo, redo and keep the outside rim', async ({ page, hasTouch }) => {
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
     await page.getByLabel('Mirror pair').check();
@@ -179,7 +180,7 @@ test('scoop a dimple from the right, undo, redo and keep the outside rim', async
 test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
     const gesture = page.getByLabel('Shape gesture');
@@ -213,7 +214,7 @@ test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
 test('link a bend, then unlink to keep one edge crooked', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await drawSquare(page);
-    for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape by touch']) {
         await button(page, name).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Bend');

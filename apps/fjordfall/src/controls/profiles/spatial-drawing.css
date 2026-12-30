@@ -1,0 +1,70 @@
+dialog.spatial-drawing[open] {
+    display:grid;
+    width:min(96vw,1080px);
+    height:min(96dvh,940px);
+    max-width:96vw;
+    max-height:96dvh;
+    padding:10px;
+    gap:8px;
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    grid-template-columns:minmax(0,1fr);
+    color:#f1fbff;
+    background:#102237;
+    border:1px solid #3c5772;
+}
+.spatial-drawing :is(.spatial-actions,.spatial-tools) {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+}
+.spatial-drawing .spatial-actions strong { flex:1; text-align:center; }
+.spatial-drawing button {min-width:44px; min-height:44px; padding:5px 10px;}
+.spatial-actions button[aria-label] {padding:4px;}
+.spatial-drawing svg {width:19px;height:19px;}
+.spatial-tools > button {flex:1;max-width:160px;gap:6px;}
+.spatial-drawing .spatial-tools > button[aria-pressed=true] {background:#90efcf;color:#112738;border-color:#dcfff7;}
+.spatial-tools i {width:20px;height:20px;border:2px solid #e2edff;border-radius:6px;}
+dialog.stroke-colour {
+    width:fit-content;
+    padding:0;
+    background:#102237;
+    color:#f1fbff;
+    border:1px solid #3c5772;
+}
+.stroke-colour > div {
+    display:grid;
+    grid-template-columns:repeat(4,48px);
+    grid-auto-rows:48px;
+    gap:6px;
+    padding:10px;
+    align-items:stretch;
+}
+.stroke-colour strong {grid-column:span 3;align-self:center;padding-left:5px;}
+.stroke-colour button[aria-pressed=true] {border:3px solid white;box-shadow:inset 0 0 0 3px #102237;}
+.stroke-colour button[aria-pressed]:focus-visible {outline:3px solid #90efcf;outline-offset:1px;}
+.spatial-drawing small {line-height:1.25; min-height:2.5em;text-align:center;align-content:center;font-size:14px;}
+.spatial-paper {
+    min-height:0;
+    position:relative;
+    border-radius:12px;
+    background:radial-gradient(#badffc30 1px,transparent 1.3px) center/22px 22px,
+        radial-gradient(ellipse at center, #395c79,#19344e);
+}
+.spatial-paper canvas {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;outline-offset:-3px;}
+.spatial-paper button {position:absolute;top:6px;right:6px;background:#12243edb;}
+@media(max-width:460px) {
+    dialog.spatial-drawing[open] {padding:6px;gap:5px;}
+    .spatial-drawing button {padding:3px;font-size:14px;}
+    .spatial-drawing .spatial-actions strong {display:none;}
+    .spatial-drawing .spatial-actions button:first-child {margin-right:auto;}
+    .spatial-tools > button {flex-direction:column;gap:1px;}
+    .spatial-drawing small {font-size:13px;}
+}
+@media(max-height:440px) {
+    dialog.spatial-drawing[open] {padding:5px;gap:4px;}
+    .spatial-drawing small {min-height:1.25em;font-size:13px;}
+}
+@media(max-height:440px) and (max-width:570px) {
+    .spatial-drawing small {min-height:2.5em;}
+}
