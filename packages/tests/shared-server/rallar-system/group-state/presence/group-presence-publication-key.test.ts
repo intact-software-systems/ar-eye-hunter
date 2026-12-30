@@ -483,6 +483,7 @@ async function judgeRoomSend(snapshot: GroupSnapshot, signed: ALMessage | string
         signatureValid: verifier.getVerifiedSignature(signed),
         ownSubscriptionActive: false,
         frozenRecipient: true,
+        senderLeftSinceAdmission: false,
         nowEpochMs: clock.nowMs()
     }).fold<string>((refusal) => `receiver ${refusal.code}`, (admitted) => admitted.delivery);
 }
