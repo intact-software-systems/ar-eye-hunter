@@ -369,7 +369,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 10](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Ruled 2026-12-23: "State them all (Recommended)" ([D1285](decisions/alm/d1285.md#d1285)). Read in the code; a unit test refuses such ids. Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 2.
-- **Stated limit for 1.0.** A message id names its sender, and the WS server takes a message id of at most 128 characters. So a sender whose id is longer than 91 characters cannot send over WS. The session ids the server issues give message ids of about 69 characters.
+- **Stated limit for 1.0.** A message id names its sender, and the WS server takes a message id of at most 128 characters. So a sender whose id is longer than 91 characters cannot send over WS. The longest sender id the server issues, a room guest's, has 78 characters.
   - Applies to: `ws`; a client that chooses its own sender id.
   - Removed by: Nothing planned.
   - Source: `newALMessageId` in [`al-message-id.ts`](../packages/shared/al-contracts/message-id/al-message-id.ts); `idCharacters` in [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts); [D1475](decisions/alm/d1475.md#d1475). Read in the code.

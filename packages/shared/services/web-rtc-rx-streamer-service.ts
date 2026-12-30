@@ -159,9 +159,9 @@ export namespace WebRtcRxStreamerService {
     }
 }
 
-const NOT_A_PAGE_MADE_ID: ALMessageRejection = {
+const UNKNOWN_MESSAGE_ID_FORM: ALMessageRejection = {
     code: 'malformed',
-    message: 'A page sends only the ids it makes'
+    message: 'The message id is not of the form pages make'
 };
 
 interface ObservedRtcAdmission {
@@ -287,9 +287,9 @@ export class WebRtcRxStreamerService {
             return;
         }
         const message = decoded.right!;
-        // A control of a version this page does not know is refused by the admission, which says so.
+        // Judged before the message can wait for its room. A control of an unknown version is refused by the admission.
         if (!message.payload.typeId.startsWith('al.control.') && !isPageMadeALMessageId(message.id.msgId)) {
-            this.recordUndecodedRejection(peer.peerId, NOT_A_PAGE_MADE_ID);
+            this.recordUndecodedRejection(peer.peerId, UNKNOWN_MESSAGE_ID_FORM);
             return;
         }
         const source = toALRtcPeerSource(peer.peerId, message);

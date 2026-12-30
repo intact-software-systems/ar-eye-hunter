@@ -83,10 +83,10 @@ describe('RTC receiver admission of data-channel messages', () => {
         expect(endpoint.admissionEvents).toEqual([expect.objectContaining({ kind: 'admission-outcome', outcome: 'rejected' })]);
     });
 
-    it('takes a data message only under an id that a page makes, and names its sender if it names one', async () => {
+    it('takes a data message under an id of the form pages make, naming its own sender or none', async () => {
         const endpoint = createReceivingEndpoint();
         const message = createReceivedMessage();
-        const ids = [crypto.randomUUID(), `${crypto.randomUUID()}.peer-1`, `${crypto.randomUUID()}.peer-2`, '["server-made"]'];
+        const ids = [crypto.randomUUID(), `${crypto.randomUUID()}.peer-1`, `${crypto.randomUUID()}.peer-2`, 'message-1'];
 
         for (const msgId of ids) {
             await endpoint.wire.receive({ ...message, id: { ...message.id, msgId } });

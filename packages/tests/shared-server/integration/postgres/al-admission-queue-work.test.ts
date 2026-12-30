@@ -233,7 +233,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             backend: other
         });
         const created = createSupersedingMessage('sender-a', 1);
-        const original = { ...created, id: { ...created.id, msgId: crypto.randomUUID() } };
+        const original = { ...created, id: { ...created.id, msgId: `message-${crypto.randomUUID()}` } };
         const conflicting = { ...original, id: { ...original.id, senderId: 'sender-b' } };
         const firstDecision = await readSupersedenceDecision({ store: first, message: original, supersedenceKey: 'sender-a', nowMs: Date.now });
         const secondDecision = await readSupersedenceDecision({ store: second, message: conflicting, supersedenceKey: 'sender-b', nowMs: Date.now });

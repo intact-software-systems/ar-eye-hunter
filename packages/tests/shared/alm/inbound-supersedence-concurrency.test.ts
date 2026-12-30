@@ -65,8 +65,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
     it('conflicts on one message id across otherwise independent senders', async () => {
         const stores = await createStore(storage);
         const store = stores.admissionStore;
-        const ofFirstSender = createMessage('sender-a', 1, 'first-topic');
-        const firstMessage = { ...ofFirstSender, id: { ...ofFirstSender.id, msgId: crypto.randomUUID() } };
+        const created = createMessage('sender-a', 1, 'first-topic');
+        const firstMessage = { ...created, id: { ...created.id, msgId: 'message-1' } };
         const secondMessage = createMessage('sender-b', 2, 'second-topic');
         const first = await readDecision(store, firstMessage);
         const second = await readDecision(store, { ...secondMessage, id: { ...secondMessage.id, msgId: firstMessage.id.msgId } });
