@@ -44,7 +44,7 @@ Three players, one run a case on `main` f79f67a02. `live`: a value of 2.5 kB eac
 the next turn is taken. So the pace comes back at once and not in steps, which departs from the plan's wording; steps are tried only if this flaps.
 
 - **Over `rtc`** the path is full while every open peer link still holds unsent bytes. One link that is free is enough to go on, so one slow receiver does not slow the others.
-- **Over `ws`** the page asks the server for its clock after a hand-over, at most one question at a time. The path is full while a question has been unanswered for 250 ms. The question and its answer exist today, so nothing on the wire changes.
+- **Over `ws`** the page asks the server for its clock when a turn comes, at most one question at a time (corrected on 2026-12-30 with the code, before any counted run; it said "after a hand-over"). The path is full while a question has been unanswered for 250 ms. The question and its answer exist today, so nothing on the wire changes.
 - With fallback the rule of the carrier the value would take first holds: `rtc`, or the server while S has moved the page there.
 - Without a ceiling nothing changes: no look at a link, no question.
 - Only the page that sends adapts. A relay forwards as today.
