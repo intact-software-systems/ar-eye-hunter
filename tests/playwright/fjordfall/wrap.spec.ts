@@ -5,12 +5,8 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 
-import {
-    button,
-    picture,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { workshopFrame } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function view(page: Page, angle: string, name: string) {
     await button(page, 'Camera').click();
@@ -46,9 +42,11 @@ async function stripeRows(frame: Buffer) {
 }
 
 test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) => {
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await page.getByRole('combobox', { name: 'Shape preset' }).selectOption('Round');
     await button(page, 'Smooth').click();
     await button(page, 'Paint').click();

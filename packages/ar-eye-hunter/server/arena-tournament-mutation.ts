@@ -293,15 +293,6 @@ function authorizeTournamentMutation(read: ArenaTournamentMutation.Read): string
     ) {
         return 'inactive-attempt';
     }
-    if (
-        tournament.binding.principalIds.some((principalId) =>
-            !group.members.some((member) =>
-                member.principalId === principalId && member.status === 'active' && member.role !== 'spectator'
-            )
-        )
-    ) {
-        return 'competitor-unavailable';
-    }
     if (read.command.kind === 'tick') {
         return null;
     }

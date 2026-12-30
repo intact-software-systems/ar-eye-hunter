@@ -58,7 +58,7 @@ export function computeEventRoomChange(
         throw new TypeError('Event room is unavailable.');
     }
     if (change.kind === 'attach') {
-        return publishEventGroup(data, attachLobby(stored, binding, input.after));
+        return publishEventGroup(data, attachLobby(read, binding, input.after));
     }
     if (!stored.eventRoom || stored.eventRoom.lobbyGroupId !== binding.lobbyGroupId) {
         throw new TypeError('Room belongs to another event.');
@@ -87,9 +87,11 @@ export function computeEventRoomChange(
     return computeEventParticipantChange(input, change, data);
 }
 
-function attachLobby(stored: Group, binding: RoomEventBinding, event: RoomEvent): Group {
+function attachLobby(read: GroupMutationRead, binding: RoomEventBinding, event: RoomEvent): Group {
+    const stored = read.group?.value;
     if (
-        stored.eventRoom || stored.kind !== 'room' || stored.status !== 'active' || stored.temporaryPlayerRoom ||
+        !stored || stored.eventRoom || read.tournamentCompetitors !== null || stored.kind !== 'room' ||
+        stored.status !== 'active' || stored.temporaryPlayerRoom ||
         stored.ownerPrincipalId !== event.organizerId ||
         (stored.expiresAtEpochMs !== null && stored.expiresAtEpochMs < event.closesAt)
     ) {

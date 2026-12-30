@@ -9,17 +9,18 @@ interface TravelActionsProps {
     readonly locked: boolean;
     readonly keep: () => void;
     readonly worldButton: React.RefObject<HTMLButtonElement | null>;
+    readonly perchRoute: string | undefined;
     readonly previewHere: (() => void) | undefined;
     readonly chooseWorld: (() => void) | undefined;
 }
 
 export function TravelActions(
-    { name, busy, locked, keep, chooseWorld, previewHere, worldButton, testCart }: TravelActionsProps
+    { name, busy, locked, keep, chooseWorld, previewHere, perchRoute, worldButton, testCart }: TravelActionsProps
 ) {
     const save = (
         <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
             <Save aria-hidden="true" />
-            {chooseWorld ? 'Keep for later' : 'Keep ' + name}
+            {chooseWorld ? 'Save design' : 'Keep ' + name}
         </button>
     );
     const trial = testCart && <button disabled={locked} onClick={testCart}>Test cart</button>;
@@ -29,11 +30,10 @@ export function TravelActions(
     return (
         <>
             {trial}
-            <small>Keep for later saves the design. Preview to place it.</small>
+            {!perchRoute && <small>Save design updates this creation. Choose a world to place a copy.</small>}
             <div className="release-actions" data-current-world={!!previewHere}>
-                {previewHere && (
-                    <button className="primary" disabled={locked} onClick={previewHere}>Preview here</button>
-                )}
+                {perchRoute && <small>To perch, Save design → {perchRoute} → Free.</small>}
+                {previewHere && <button className="primary" disabled={locked} onClick={previewHere}>Copy here</button>}
                 <button
                     className={previewHere ? undefined : 'primary'}
                     disabled={locked}
@@ -41,7 +41,8 @@ export function TravelActions(
                     ref={worldButton}
                     onClick={chooseWorld}
                 >
-                    Choose world<ArrowRight aria-hidden="true" />
+                    {previewHere ? 'Other worlds' : 'Choose world'}
+                    <ArrowRight aria-hidden="true" />
                 </button>
                 {save}
             </div>

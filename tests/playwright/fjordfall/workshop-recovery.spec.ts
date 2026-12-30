@@ -2,20 +2,15 @@ import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    placementPrecision,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, workshopFrame } from './rendering-checks.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await page.context().setOffline(true);
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Camera').click();
     await button(page, 'Top').click();
@@ -67,9 +62,10 @@ test('recover offline edits then transfer a tested creation without carrying the
 
 test('keep the draft status, depth and next steps easy to reach after Make 3D', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    const life = button(page, 'Bring to life');
+    const life = button(page, 'Play in world');
     const place = button(page, 'Place in world');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
@@ -101,7 +97,8 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
 
 test('keep all four workshop categories together and depth reachable on a small phone', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
@@ -127,13 +124,14 @@ test('keep all four workshop categories together and depth reachable on a small 
             await button(page, 'Hide tools').click();
             await expect.poll(async () => (await stage.boundingBox())!.height).toBeCloseTo(height);
         }
-        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
     }
 });
 
 test('draw a new layer, protect it, change its extrusion and update the 3D draft', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Add layer').click();
@@ -189,7 +187,8 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
 
 test('reorder, duplicate and clear just one drawing layer without losing the original', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Duplicate layer').click();
@@ -323,7 +322,8 @@ test('drag to select, warn before replacing different ink and discard the previe
 
 test('flip the whole trout with the keyboard and undo to recover its original colours', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Drawing options').press('Enter');
     await button(page, 'Select area').press('Enter');
@@ -375,7 +375,8 @@ test('preview outline repair, undo it and fill the repaired shape without a leak
 
 test('orbit the live drawing, see a stroke before lifting the pen and recover the view without painting', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
@@ -416,7 +417,8 @@ test('orbit the live drawing, see a stroke before lifting the pen and recover th
 
 test('explain preview rotation and avoid resizing the graphics buffer on every turn', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
@@ -445,9 +447,11 @@ test('explain preview rotation and avoid resizing the graphics buffer on every t
 
 test('six workshop views update together and share undo with the 3D editor', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     for (const side of ['Front', 'Back', 'Right', 'Left', 'Top', 'Bottom']) {
@@ -476,9 +480,11 @@ test('six workshop views update together and share undo with the 3D editor', asy
 
 test('keep dark edges visible and all views reachable when turning a small phone', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const top = dialog.getByLabel('Top blocks', { exact: true });
@@ -505,9 +511,11 @@ test('keep dark edges visible and all views reachable when turning a small phone
 });
 test('retain the keyboard block cursor between consecutive edits in a projection', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await dialog.getByRole('button', { name: 'Colour #cc4144' }).click();
@@ -524,9 +532,11 @@ test('retain the keyboard block cursor between consecutive edits in a projection
 
 test('a second finger changing the tool cannot turn an unfinished paint stroke into a removal', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const front = dialog.getByLabel('Front blocks', { exact: true });
@@ -579,7 +589,7 @@ test('cancel a starter on a compact phone with no mark left in history', async (
     }
     await button(page, 'Cancel').click();
     await expect(button(page, 'Undo')).toBeDisabled();
-    await expect(button(page, 'Try the trout')).toBeInViewport();
+    await expect(button(page, 'Draw mine')).toBeInViewport();
 });
 
 test('sample a textured colour, recall it after reload and remove it without painting', async ({ page }) => {
@@ -611,7 +621,8 @@ test('sample a textured colour, recall it after reload and remove it without pai
 });
 test('sample a different view in Create without changing the model', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await button(page, 'Colours and surfaces').click();
@@ -628,9 +639,11 @@ test('sample a different view in Create without changing the model', async ({ pa
 
 test('show readable surface names in the picker and keep it available inside small landscape projections', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(button(page, 'Colours and surfaces')).toBeInViewport({ ratio: 1, timeout: 1400 });
@@ -646,7 +659,8 @@ test('show readable surface names in the picker and keep it available inside sma
 
 test('preview a custom repeating pattern on the drawing, cancel it, then apply and undo in one step', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     const open = async () => {
         await button(page, 'Drawing options').click();
@@ -676,7 +690,8 @@ test('preview a custom repeating pattern on the drawing, cancel it, then apply a
 });
 test('stamp a surface on one visible block from the workshop, undo and redo, then place', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await button(page, 'Pixel patterns').click();
@@ -699,7 +714,8 @@ test('stamp a surface on one visible block from the workshop, undo and redo, the
 
 test('reuse a pattern after reload, transfer a copy through My library and delete just the selected copy', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     const open = async () => {
         await button(page, 'Drawing options').click();
@@ -753,7 +769,8 @@ test('reuse a pattern after reload, transfer a copy through My library and delet
 
 test('explain physics, restore defaults and return to automatic material without changing the artwork', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
     await page.getByText('Advanced', { exact: true }).click();
@@ -800,7 +817,8 @@ test('explain physics, restore defaults and return to automatic material without
 
 test('animate the orange paint, undo a removal and keep effects on the placed creation', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await page.getByText('Surface effects', { exact: true }).click();
@@ -836,9 +854,11 @@ test('animate the orange paint, undo a removal and keep effects on the placed cr
 
 test('paint a face and a face pattern, reopen the placed model and recover the edit after reload', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await button(page, 'Face').click();
@@ -876,6 +896,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await page.reload();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     await button(page, 'Face').click();
     await button(page, 'Colours and surfaces').click();
@@ -891,7 +912,8 @@ test('change the finish of orange paint in the live workshop and save independen
         }
     });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await page.getByText('Surface effects', { exact: true }).click();
@@ -934,7 +956,8 @@ test('show the same placement silhouette even when paint is invisible', async ({
         const page = await browser.newPage({ baseURL, reducedMotion: 'reduce' });
         try {
             await page.goto('/#studio');
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
             await button(page, 'Make 3D').click();
             await button(page, 'Paint').click();
             await page.getByText('Surface effects', { exact: true }).click();
@@ -959,7 +982,8 @@ test('show the same placement silhouette even when paint is invisible', async ({
 
 test('save a finish, preview a transfer and reuse it on another paint in one undoable step', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const open = async () => {
         await button(page, 'Paint').click();

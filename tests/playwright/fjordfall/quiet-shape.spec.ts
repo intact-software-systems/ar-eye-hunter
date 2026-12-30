@@ -6,16 +6,18 @@ import { button } from './studio-controls.ts';
 test('shape a trout before opening precise measurements', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).click();
     }
     const thickness = page.getByRole('slider', { name: 'Thickness', exact: true });
     const preset = page.getByLabel('Shape preset');
+    await button(page, 'Edit details').click();
     for (
         const [width, height] of [[320, 568], [390, 844], [844, 390], [568, 320], [480, 320], [820, 1180], [1366, 768]]
     ) {
         await page.setViewportSize({ width, height });
-        await page.screenshot({ path: test.info().outputPath('shape-' + width + '.jpg'), quality: 80 });
+        await preset.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: test.info().outputPath('details-' + width + '.jpg'), quality: 80 });
         const clipped = await preset.evaluate((select: HTMLSelectElement) => {
             const pen = document.createElement('canvas').getContext('2d')!;
             const style = getComputedStyle(select);
@@ -29,16 +31,14 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
         await expect.soft(page.getByText(/blocks · .*footprint/)).toBeHidden({ timeout: 350 });
         for (
             const control of [
-                thickness,
                 preset,
-                button(page, 'Blocky'),
-                button(page, 'Smooth'),
-                button(page, 'Try round body'),
+                button(page, 'Round thickness'),
                 button(page, 'Shape by touch'),
                 button(page, 'Stretch'),
                 button(page, 'Sculpt')
             ]
         ) {
+            await control.scrollIntoViewIfNeeded();
             await expect.soft(control).toBeInViewport({ ratio: .98, timeout: 400 });
             const box = (await control.boundingBox())!;
             expect.soft(Math.min(box.width, box.height), control.toString()).toBeGreaterThanOrEqual(44);
@@ -70,7 +70,7 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
 test('rounding the body shows which surface will stay before accepting', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).click();
     }
     const smooth = button(page, 'Smooth');
@@ -79,7 +79,8 @@ test('rounding the body shows which surface will stay before accepting', async (
             await smooth.click();
         }
         const target = (await smooth.boundingBox())!;
-        await button(page, 'Try round body').click();
+        await button(page, 'Edit details').click();
+        await button(page, 'Round thickness').click();
         const preview = page.getByLabel('Shape preview', { exact: true });
         const cue = preview.getByText('Body depth · Surface stays ' + surface);
         for (const [width, height] of [[320, 568], [480, 320], [820, 1180], [390, 844]]) {
@@ -107,7 +108,9 @@ test('rounding the body shows which surface will stay before accepting', async (
         }, target);
         expect.soft(stillHitsSmooth, surface).toBe(true);
         await button(page, 'Undo').click();
-        await expect(button(page, 'Try round body')).toBeVisible();
+        await button(page, 'Edit details').click();
+        await expect(button(page, 'Round thickness')).toBeVisible();
+        await button(page, 'Edit details').click();
     }
 });
 
@@ -133,7 +136,7 @@ for (const drawing of ['Trout', 'Car', 'House']) {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        const starter = drawing === 'Trout' ? ['Try the trout'] : ['Ideas', drawing, 'Use starter'];
+        const starter = ['Ideas', drawing, 'Use starter'];
         for (const name of [...starter, 'Make 3D', 'Camera', 'Front', 'Turn left', 'Done', 'Shape']) {
             await button(page, name).click();
         }

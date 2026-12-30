@@ -46,7 +46,7 @@ function useWakePreview(studio: Studio) {
     const { world, draft, editing, mode } = studio.snapshot();
     const limit = motionLimit(model);
     const blocked = mode !== 'Draw' || studio.room || world !== base.world || draft !== base.draft
-        ? 'Your drawing changed. Open Wake up again.'
+        ? 'Your drawing changed. Open Pose again.'
         : editing || draft && !studio.draftMatchesDrawing
         ? 'Open Make 3D to check your existing draft first.'
         : limit.previous
@@ -96,7 +96,7 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
     return (
         <dialog
             className="wake-drawing"
-            aria-label="Wake up"
+            aria-label="Pose and motion"
             ref={panel}
             onClose={close}
             onCancel={(event) => {

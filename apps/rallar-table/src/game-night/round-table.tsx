@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
+
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
@@ -12,7 +14,6 @@ import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { nightGames, timeExpired, type RoundView } from './round.ts';
-import { useCountdown } from './use-countdown.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {

@@ -4,14 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    hasDrawingAndWater,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater, loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function expectTroutInWater(page: Page) {
@@ -25,12 +19,13 @@ async function expectTroutInWater(page: Page) {
 test('release a swimming copy and keep the original drawing private', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Cancel').click();
     await expect(button(page, 'Place in world')).toBeVisible();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Pause preview').click();
     await picture(page, 'swim');
@@ -64,7 +59,7 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     expect(world.objects).toHaveLength(1);
     expect(world.objects[0].swim?.mode).toBe('Free swim');
     await button(page, 'Fjordfall · 0 objects').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     const original = await worldFile(page);
     expect(original.world.objects).toEqual([]);
     expect(original.world.sketch).toEqual(world.objects[0].sketch);
@@ -73,9 +68,10 @@ test('release a swimming copy and keep the original drawing private', async ({ p
 test('adjust speed without replacing the preview graphics context', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await expect(page.getByText(/Your copy needs water/)).toBeInViewport({ timeout: 1600 });
     await picture(page, 'why-world');
@@ -98,9 +94,10 @@ test('adjust speed without replacing the preview graphics context', async ({ pag
 test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Choose world').click();
     await button(page, 'New Fjordfall').click();
@@ -137,10 +134,11 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
 test('return to the saved lagoon and release another independent swimmer', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     for (const choice of ['Archipelago', 'Archipelago · 1 object']) {
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await button(page, 'Swim').click();
         await button(page, 'Choose world').click();
         await button(page, choice).click();
@@ -169,7 +167,7 @@ test('a fish guide is never paint and the first stroke still undoes', async ({ p
     await canvas.click();
     await button(page, 'Hide guide').click();
     await button(page, 'Undo').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await button(page, 'Redo').click();
     const { world } = await worldFile(page);
     expect(world.sketch.grid.filter(Boolean)).toHaveLength(1);
@@ -178,9 +176,10 @@ test('a fish guide is never paint and the first stroke still undoes', async ({ p
 test('edit a released swimmer directly from Play', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await page.getByLabel('Personality').selectOption('Playful');
     await page.getByLabel('Rest between swims').check();
@@ -220,9 +219,10 @@ test('looking at destinations preserves the loop on return to the same world', a
     await button(page, 'Start drawing').click();
     for (
         const action of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'New Fjordfall',
@@ -251,9 +251,10 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
     await button(page, 'Start drawing').click();
     for (
         const action of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -293,9 +294,10 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
 test('add another swimmer from Play with preview, cancel and one undo', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
@@ -359,9 +361,10 @@ test('compare illustrated swim destinations with the swimmer in sight and check 
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Highlands');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').scrollIntoViewIfNeeded();
@@ -381,10 +384,11 @@ test('release in the island chosen before drawing and undo without losing the sk
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     for (const action of ['Cancel', 'Release fish']) {
-        await button(page, 'Bring to life').click();
+        await button(page, 'Play in world').click();
         await button(page, 'Swim').click();
         await button(page, 'Choose world').click();
         await button(page, 'This world · Archipelago').click();
@@ -403,7 +407,7 @@ test('release in the island chosen before drawing and undo without losing the sk
     expect(undone.sketch).toEqual(world.sketch);
     await button(page, 'Close').click();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });
 
 test('move the fish on the release map and undo the drag in one step', async ({ page }) => {
@@ -411,9 +415,10 @@ test('move the fish on the release map and undo the drag in one step', async ({ 
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -455,9 +460,10 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -489,13 +495,14 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
 
 test('keep a right-facing drawing facing right when trying suggested parts', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Drawing options').press('Enter');
     await button(page, 'Select area').press('Enter');
     await button(page, 'Flip').press('Space');
     await button(page, 'Apply selection').press('Enter');
-    for (const name of ['Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Make 3D', 'Play in world', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Flip copy')).not.toBeChecked();
@@ -504,7 +511,18 @@ test('keep a right-facing drawing facing right when trying suggested parts', asy
 
 test('painting over the trout pupil hides the Eye suggestion until Undo', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Edit six views', 'Face']) {
+    for (
+        const name of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Edit details',
+            'Edit six views',
+            'Face'
+        ]
+    ) {
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });
@@ -524,7 +542,7 @@ test('painting over the trout pupil hides the Eye suggestion until Undo', async 
     await button(page, 'Done').click();
 
     const eye = page.getByRole('checkbox', { name: 'Eye', exact: true });
-    for (const name of ['Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Play in world', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await expect(page.getByLabel('Dorsal fin')).toBeChecked();
@@ -532,7 +550,7 @@ test('painting over the trout pupil hides the Eye suggestion until Undo', async 
     await button(page, 'Pause preview').click();
     await expectTroutInWater(page);
     await picture(page, 'painted-eye');
-    for (const name of ['Cancel', 'Undo', 'Bring to life', 'Swim', 'Try suggested parts']) {
+    for (const name of ['Cancel', 'Undo', 'Play in world', 'Swim', 'Try suggested parts']) {
         await button(page, name).click();
     }
     await expect(eye).toBeChecked();
@@ -540,7 +558,7 @@ test('painting over the trout pupil hides the Eye suggestion until Undo', async 
 
 test('try suggested swimmer parts, revert and release only the chosen changes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world']) {
         await button(page, name).click();
     }
     await expect(page.getByText('That tail looks ready to swim.')).toBeVisible();
@@ -605,9 +623,10 @@ test('feed from Follow then resume swimming without saving a meal', async ({ pag
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -636,7 +655,7 @@ test('feed from Follow then resume swimming without saving a meal', async ({ pag
 
 test('a playful fish jumps and returns to feeding range', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Personality').selectOption('Playful');
@@ -653,7 +672,7 @@ test('a playful fish jumps and returns to feeding range', async ({ page }) => {
 
 test('restore a lost preview without losing the selected personality or placement', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Personality').selectOption('Social');
@@ -675,7 +694,8 @@ test('restore a lost preview without losing the selected personality or placemen
 
 test('retry a preview when the browser initially refuses its graphics context', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await page.evaluate(() => {
         const get = HTMLCanvasElement.prototype.getContext;
@@ -692,7 +712,7 @@ test('retry a preview when the browser initially refuses its graphics context', 
             HTMLCanvasElement.prototype.getContext = get;
         }, { once: true });
     });
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await expect(button(page, 'Retry preview')).toBeVisible();
     await page.evaluate(() => document.dispatchEvent(new Event('allow-preview')));
     await button(page, 'Retry preview').click();
@@ -704,9 +724,10 @@ test('retry a preview when the browser initially refuses its graphics context', 
 async function startIslandLoop(page: Page) {
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -818,7 +839,7 @@ test('cancel a loop drag without changing the route or adding an undo step', asy
 
 test('the orange trout stays vivid against blue-green water in a paused preview', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Pause preview']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Pause preview']) {
         await button(page, action).click();
     }
     await expectTroutInWater(page);
@@ -828,7 +849,7 @@ test('the orange trout stays vivid against blue-green water in a paused preview'
 for (const landscape of ['Snowlands', 'Sky Islands']) {
     test('release a trout in ' + landscape + ' and reopen the saved water', async ({ page }) => {
         await page.goto('/#studio');
-        for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world']) {
+        for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Choose world']) {
             await button(page, action).click();
         }
         await expect(button(page, landscape)).toBeVisible({ timeout: 2500 });
@@ -849,9 +870,10 @@ test('keep fish actions clear of the island skyline, reticle and movement contro
     await page.goto('/#studio');
     for (
         const action of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -898,9 +920,10 @@ for (const quality of ['Low', 'High']) {
         await button(page, 'Close').click();
         for (
             const name of [
-                'Try the trout',
+                'Ideas',
+                'Use starter',
                 'Make 3D',
-                'Bring to life',
+                'Play in world',
                 'Swim',
                 'Choose world',
                 'Archipelago',

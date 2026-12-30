@@ -4,6 +4,7 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { REPLICA_LINK_HEARTBEAT_TIMEOUT_MS } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 
 import {
     API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
@@ -12,7 +13,6 @@ import {
 } from '../../src/runtime/start-api-replica-links.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { waitFor } from '../wait-for.ts';
-import { readFreePort } from './read-free-port.ts';
 import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
 
 /** This process dials PEER, whose id sorts after its own. */

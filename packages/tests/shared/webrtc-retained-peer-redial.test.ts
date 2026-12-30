@@ -105,7 +105,7 @@ async function createManagedSide(sessionId: string, remoteSessionId: string): Pr
             groupCache: new LatestRepository<string, GroupSnapshot>(),
             acceptedOverlayCache
         }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     managers.push(manager);
     manager.startReconcileWakes();

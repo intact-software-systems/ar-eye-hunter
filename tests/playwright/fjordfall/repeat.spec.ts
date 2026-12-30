@@ -2,14 +2,17 @@ import { expect, test } from '@playwright/test';
 import { button, picture, place, worldFile } from './studio-controls.ts';
 test('preview repeated creations, cancel, then place a row in one undo step', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click({ timeout: 2400 });
+    await expect(button(page, 'Make copies')).toBeInViewport({ ratio: .99 });
+    await button(page, 'Make copies').click();
+    await expect(page.getByRole('dialog', { name: 'Make copies' })).toBeVisible();
     await button(page, 'Line').click();
     await expect(button(page, 'Place 3 copies')).toBeEnabled();
     await button(page, 'Cancel').click();
     await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Line').click();
     await expect(button(page, 'Place 3 copies')).toBeInViewport({ ratio: .98 });
     await picture(page, 'repeat-line');
@@ -31,11 +34,12 @@ test('preview repeated creations, cancel, then place a row in one undo step', as
 });
 test('paint with a drag, clear, and scatter a fresh set around a tapped point', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click({ timeout: 2400 });
+    await button(page, 'Make copies').click();
     await button(page, 'Paint').click();
-    const canvas = page.getByLabel('Repeat preview');
+    const canvas = page.getByLabel('Copy preview');
     const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + box.width * .18, box.y + box.height * .34);
     await page.mouse.down();
@@ -60,11 +64,12 @@ test('paint with a drag, clear, and scatter a fresh set around a tapped point', 
 
 test('paint a trail by tapping, cancel a drag and position copies by keyboard', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Paint').click();
-    const canvas = page.getByLabel('Repeat preview');
+    const canvas = page.getByLabel('Copy preview');
     const box = (await canvas.boundingBox())!;
     for (const x of [.28, .72]) {
         await canvas.click({ position: { x: box.width * x, y: box.height * .35 } });

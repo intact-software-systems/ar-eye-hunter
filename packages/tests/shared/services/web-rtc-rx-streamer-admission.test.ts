@@ -70,6 +70,32 @@ describe('RTC receiver admission of data-channel messages', () => {
         vi.restoreAllMocks();
     });
 
+    it('leaves a control of an unknown version to the admission, under any id', async () => {
+        const endpoint = createReceivingEndpoint();
+        const message = createReceivedMessage();
+
+        await endpoint.wire.receive({
+            ...message,
+            id: { ...message.id, msgId: `${crypto.randomUUID()}:0` },
+            payload: { ...message.payload, typeId: 'al.control.ack.v2' }
+        });
+
+        expect(endpoint.admissionEvents).toEqual([expect.objectContaining({ kind: 'admission-outcome', outcome: 'rejected' })]);
+    });
+
+    it('takes a data message under an id of the form pages make, naming its own sender or none', async () => {
+        const endpoint = createReceivingEndpoint();
+        const message = createReceivedMessage();
+        const ids = [crypto.randomUUID(), `${crypto.randomUUID()}.peer-1`, `${crypto.randomUUID()}.peer-2`, 'message-1'];
+
+        for (const msgId of ids) {
+            await endpoint.wire.receive({ ...message, id: { ...message.id, msgId } });
+        }
+
+        await expect.poll(() => endpoint.delivered).toEqual(ids.slice(0, 2));
+        expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toHaveLength(2);
+    });
+
     it('answers a heartbeat ping without admitting it as an AL message', async () => {
         const endpoint = createReceivingEndpoint();
         const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -327,7 +353,7 @@ describe('RTC receiver admission of data-channel messages', () => {
             reason: 'admitted'
         }));
         serverNow = 10_000_100;
-        const expired = { ...live, id: { ...live.id, msgId: 'expired-at-boundary' } };
+        const expired = { ...live, id: { ...live.id, msgId: `${crypto.randomUUID()}.peer-1` } };
 
         await endpoint.wire.receive(expired);
 

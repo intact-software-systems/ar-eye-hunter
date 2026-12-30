@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    drawInQuickWorld,
-    holdWorldSave,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, drawInQuickWorld, worldFile } from './studio-controls.ts';
 
 test('a resident swims, then walks ashore without losing its identity or its neighbour offline', async ({ page, context }) => {
     await page.goto('/');
@@ -14,7 +10,8 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     await drawInQuickWorld(page, 'Archipelago');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place in world',
             'Land',
@@ -92,9 +89,10 @@ test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', a
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -122,6 +120,22 @@ test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', a
     }
     const land = button(page, 'Choose land');
     await expect(land).toBeVisible({ timeout: 1500 });
+    await button(page, 'Test as is').click();
+    await expect(page.getByText('Test only', { exact: true })).toBeVisible();
+    const next = page.getByText('To keep it, go Back → Choose land → Move here');
+    for (const [width, height] of [[1366, 768], [820, 1180], [390, 844], [844, 390], [320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({ path: test.info().outputPath('test-walk-' + width + '.jpg') });
+        await expect.soft(next).toBeInViewport({ ratio: .98, timeout: 500 });
+        await expect(button(page, 'Back')).toBeInViewport({ ratio: .98 });
+        if (height <= 390) {
+            const tips = button(page, 'Show controls');
+            const top = (await tips.boundingBox())!.y;
+            const bottom = await next.evaluate((cue) => cue.parentElement!.getBoundingClientRect().bottom);
+            expect.soft(bottom, 'Tips clear of test controls at ' + width).toBeLessThanOrEqual(top);
+        }
+    }
+    await button(page, 'Back').click();
     for (const [width, height] of [[320, 568], [568, 320], [390, 844]]) {
         await page.setViewportSize({ width, height });
         await expect(land).toBeInViewport({ ratio: .98 });

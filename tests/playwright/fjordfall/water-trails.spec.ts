@@ -5,12 +5,8 @@ import {
 } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import {
-    advanceFrames,
-    button,
-    changePlaySpeed,
-    picture
-} from './studio-controls.ts';
+import { advanceFrames } from './rendering-checks.ts';
+import { button, changePlaySpeed, picture } from './studio-controls.ts';
 
 interface WakePhoto {
     readonly png: string;

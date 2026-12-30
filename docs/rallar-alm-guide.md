@@ -52,7 +52,7 @@ ALM waits on.
 | Carrier `rtc-with-ws-fallback`                                        | The send starts on RTC and moves to WS on a fallback trigger. A receiver that gets both copies hands its application one.                                                                                                                                                                                                                                         | `fallback-within-deadline` (smoke), `receipt-exhausted-fallback`, `unicast-fallback`, `cross-carrier-duplicate-rtc-then-ws`.                                                                                                                                      | [Carriers](./rallar-alm-limits.md#carriers)                         |
 | Purpose `command`                                                     | At-least-once, a `receiver` receipt, volatile, 30 s, unless a send option overrides it (`AL_CHANNEL_SEND_DEFAULTS`). A send with no logical audience asks no receipt.                                                                                                                                                                                             | `ws-unicast-receipt`: the harness opens a `command` channel for a send to a peer.                                                                                                                                                                                 | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Purpose `notification`                                                | At-least-once, an `all-logical-recipients` receipt, volatile, 30 s, unless a send option overrides it. A send with no logical audience asks no receipt.                                                                                                                                                                                                           | `delivery-baseline` (smoke), `aggregated-receipt`.                                                                                                                                                                                                                | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
-| Purpose `live`                                                        | Best-effort, no receipt, volatile, 1 s, paced before admission; each value is the newest of its stream. A lost value is never sent again.                                                                                                                                                                                                                         | `paced-latest`, `paced-newest-n` and `paced-expiry`, all smoke.                                                                                                                                                                                                   | [Capacity](./rallar-alm-limits.md#capacity)                         |
+| Purpose `live`                                                        | Best-effort, no receipt, volatile, 1 s, paced before admission; each value is the newest of its stream. A lost value is never sent again. A sender whose channel declares `onNoneKept` is told of a player that keeps none of its values because they come too late ([limits](./rallar-alm-limits.md#carriers)).                                                  | `paced-latest`, `paced-newest-n` and `paced-expiry`, all smoke. `onNoneKept`: unit tests and the browser sessions of [D1432](./decisions/alm/d1432.md); no lane cell.                                                                                             | [Capacity](./rallar-alm-limits.md#capacity)                         |
 | Audiences: unicast, room, principal, fixed list                       | A room audience resolves to the room's live sessions at the sender's room snapshot. A principal or a list narrows it and never widens it. A unicast (`peerId`) reaches one session.                                                                                                                                                                               | `ws-unicast-receipt`, `delivery-baseline`, `principal-delivery`, `fixed-list-delivery`.                                                                                                                                                                           | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Receipts `none`, `receiver`, `all-logical-recipients`, `group-leader` | See [Receipts](#receipts).                                                                                                                                                                                                                                                                                                                                        | `seeded-loss-unreceipted-stream` (`none`), `ws-unicast-receipt`, `aggregated-receipt`, `missing-recipient-retry`, `leader-confirms`, `no-leader-refused`.                                                                                                         | [Receipts](./rallar-alm-limits.md#receipts)                         |
 | Durability `volatile`, `local-checkpoint`                             | `volatile` keeps the send in memory. `local-checkpoint` checkpoints it to IndexedDB about once a second and on hide. `local-outbox` and `local-inbox` are [preview](#preview-capabilities).                                                                                                                                                                       | `volatile-default` (smoke), `checkpoint-recovery`, `flush-on-hide`.                                                                                                                                                                                               | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
@@ -74,13 +74,10 @@ The `world` broadcast is under [Preview capabilities](#preview-capabilities).
 The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits page's
 [Outside 1.0](./rallar-alm-limits.md#outside-10) section says what stays outside.
 
-1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
-unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
-signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
-across a fallback hand-over and close T1, and the `full` scope is a required gate over every carrier
-(#1109 for `ws`, [D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). Still open: the
-limits page's Blocker for 1.0, the first hosted load rung; the hosted row of the upgrade rule's
-rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
+ALM is 1.0 since 2026-12-29: "Yes, 1.0 is ready" ([D1463](./decisions/alm/d1463.md)). The entry says how each criterion was
+met. The `full` scope is a required gate over every carrier (#1109 for `ws`,
+[D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). What was tested on the real servers, and for how many
+players to plan, is in the limits page's [Capacity](./rallar-alm-limits.md#capacity).
 
 ## Delivery is at-least-once
 
@@ -95,6 +92,10 @@ be lost for up to about a second if the page is ended. For a message that must s
 ended, use `local-outbox` and wait until its handle reads `admittedDurable: true`. Until then it can be
 lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
 [limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
+A stored message can still be given up before its `ttlMs` ends: when the connection is dead and the page has not noticed,
+a send with a receipt over WS ends about 8 s after it was sent, and after a reload no handle tells the application so
+([limits page](rallar-alm-limits.md#receipts); [API reference](rallar-api-reference.md#replies)).
 
 ### What the page already drops
 
@@ -168,7 +169,7 @@ notified.
 
 This narrows repeats; it does not replace the at-least-once contract. The tab remembers the last
 4,096 messages it notified, per login session and in memory only
-(`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). A message it forgot, a copy in another tab, a copy after
+(`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). RTC signals the page took count among them ([D1424](decisions/alm/d1424.md#d1424)). A message it forgot, a copy in another tab, a copy after
 a reload and a copy after a login as another session run the listeners again. An app that wants a
 retry after its listener failed does it inside the listener.
 

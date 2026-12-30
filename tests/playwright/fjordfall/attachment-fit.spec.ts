@@ -4,12 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    hasDrawingAndWater,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test.beforeEach(async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -71,7 +67,8 @@ async function checkWingControls(page: Page, state: 'editing' | 'paired') {
 test('the wing hint leaves room for the original drawing reminder when editing', async ({ page }) => {
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place in world',
             'Place',
@@ -89,7 +86,7 @@ test('the wing hint leaves room for the original drawing reminder when editing',
 });
 
 test('pairing uses the picture edges while Front places one wing on the painted face', async ({ page }) => {
-    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine', 'Wing']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts', 'Combine', 'Wing']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Combine drawings' });
@@ -180,7 +177,7 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
 });
 
 test('equip a trout with wings and wheels offline', async ({ page, browserName }) => {
-    for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts']) {
         await button(page, name).click();
     }
     await picture(page, 'parts');
@@ -263,7 +260,7 @@ test('equip a trout with wings and wheels offline', async ({ page, browserName }
 });
 
 test('a rejected wheel design explains the failure next to Keep without scrolling', async ({ page }) => {
-    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Wheels']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts', 'Wheels']) {
         await button(page, name).click();
     }
     await page.setViewportSize({ width: 480, height: 320 });

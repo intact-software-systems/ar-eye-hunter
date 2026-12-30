@@ -31,6 +31,7 @@ import {
 import { importEcdsaP256PublicKey } from '@shared/signature/ecdsa-p256-signature.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import {
     createAvailablePublicationCryptoFixture,
     ROOM_PUBLICATION_KEY,
@@ -811,7 +812,7 @@ function createGrantedUnicast(ack: 'none' | 'receiver' = 'receiver', toPeerId = 
 
 /** A frame of the `feed` track at `seq`. */
 function toFeedFrame(message: ALMessage, seq: number): ALMessage {
-    return { ...message, id: { ...message.id, msgId: `${message.id.msgId}-${seq}` }, ordering: { orderingKey: 'feed', epoch: 1, seq } };
+    return { ...message, id: { ...message.id, msgId: newALMessageId(message.id.senderId) }, ordering: { orderingKey: 'feed', epoch: 1, seq } };
 }
 
 /** A granted room multicast its sender keeps in the local outbox, so a carrier gap holds it for a dequeue. */

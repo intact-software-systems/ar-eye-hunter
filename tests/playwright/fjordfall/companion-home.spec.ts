@@ -19,7 +19,7 @@ async function build(page: Page) {
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',
@@ -79,7 +79,8 @@ test('decorate both sides, visit another world and come back to the same house',
     expect(home.objects).toHaveLength(1);
     expect(JSON.stringify(home)).not.toContain('Lantern');
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const away = (await worldFile(page)).world;
     for (const name of ['Close', 'Enter world', 'My companion', 'Decorate house']) {

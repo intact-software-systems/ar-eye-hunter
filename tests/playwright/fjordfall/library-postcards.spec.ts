@@ -81,10 +81,10 @@ test('opening Play from the empty album keeps a gripped parcel', async ({ page }
 
 test('visiting Play through the editor album keeps a working drawing', async ({ page }) => {
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Saved', 'Postcards', 'Open Play']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Saved', 'Postcards', 'Open Play']) {
         await button(page, step).click();
     }
     await button(page, 'Edit world').click();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
 });

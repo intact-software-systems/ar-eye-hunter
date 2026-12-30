@@ -10,6 +10,11 @@ export default defineConfig({
     testDir: './browser',
     outputDir: '../../tmp/rallar-table-playwright',
     workers: 1,
+    // The game night tests take more than half of the suite's time, so the release gate divides them by themselves.
+    projects: [
+        { name: 'game-night', testMatch: '**/game-night/**/*.spec.ts' },
+        { name: 'everything-else', testIgnore: '**/game-night/**' }
+    ],
     use: {
         baseURL,
         actionTimeout: 12000,

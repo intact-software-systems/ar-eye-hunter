@@ -6,12 +6,13 @@ import { button, worldFile } from './studio-controls.ts';
 test('try two bodies on the same drawing, cancel and undo without changing its paint', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, step).click();
     }
     const original = (await worldFile(page)).world;
     await page.keyboard.press('Escape');
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Shape family').click({ timeout: 2500 });
     const dialog = page.getByRole('dialog', { name: 'Shape family' });
     const choice = dialog.getByLabel('Body style');
@@ -48,7 +49,7 @@ test('spin a painted line into an open vase and place it', async ({ page }) => {
     await page.mouse.down();
     await page.mouse.move(x, y + 12 * step);
     await page.mouse.up();
-    for (const name of ['Make 3D', 'Shape', 'Shape family']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit details', 'Shape family']) {
         await button(page, name).click();
     }
     await page.getByLabel('Body style').selectOption('Spin a profile', { timeout: 3000 });
@@ -73,6 +74,7 @@ test('open the heart mug above the rounded base without filling its handle', asy
     await drawRecipe(page, 'mug');
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Shape family').click();
     await page.getByLabel('Body style').selectOption('Vessel');
     const box = (await page.getByLabel('Mark blocks').boundingBox())!;

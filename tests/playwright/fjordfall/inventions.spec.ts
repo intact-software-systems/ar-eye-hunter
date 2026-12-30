@@ -1,21 +1,15 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    drawBoot,
-    drawSquare,
-    hasDrawingAndWater,
-    holdWorldSave,
-    picture,
-    place,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { hasDrawingAndWater } from './rendering-checks.ts';
+import { button, drawBoot, drawSquare, picture, place, worldFile } from './studio-controls.ts';
 
 test('attach a saved trout to a boot and play with the invention as one creation', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
     await button(page, 'More tools').click();
@@ -52,7 +46,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await expect(selectedPart).toHaveText('Creation 1');
     await button(page, 'Redo').click();
     await expect(selectedPart).toHaveText('Creation 1 (2)');
-    await button(page, 'Try it').click();
+    await button(page, 'Test as is').click();
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
     await button(page, 'Place in world').click();
@@ -92,7 +86,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
 
 test('Combine starts with the other saved drawing even when both are named Creation 1', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Saved', 'Save draft']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Saved', 'Save draft']) {
         await button(page, name).click();
     }
     await expect(page.getByRole('heading', { name: 'Favorites' })).toBeVisible();
@@ -133,7 +127,7 @@ const drawingHint = /your own drawing.*My library.*world/i;
 
 test('Combine waits for a successful search before explaining how to add a drawing', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -154,7 +148,7 @@ test('Combine waits for a successful search before explaining how to add a drawi
 test('cancel both kit and saved drawing previews without attaching a part', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts', 'Combine']) {
         await button(page, name).click();
     }
     const source = page.getByLabel('Copy from');
@@ -189,7 +183,7 @@ test('cancel both kit and saved drawing previews without attaching a part', asyn
     if (await button(page, 'Clear').isVisible()) {
         await button(page, 'Clear').click();
     }
-    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine', 'Full', 'Left']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Parts', 'Combine', 'Full', 'Left']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog');
@@ -258,7 +252,7 @@ test('use a kit door on a first drawing and keep its hinge after reloading', asy
 
 test('redo after a trial restores the selected wing and its clip controls', async ({ page }) => {
     await page.goto('/');
-    for (const label of ['Start drawing', 'Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+    for (const label of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Parts', 'Combine']) {
         await button(page, label).click();
     }
     await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
@@ -271,7 +265,7 @@ test('redo after a trial restores the selected wing and its clip controls', asyn
     const blocks = page.getByText(/\d+ blocks selected/);
     await expect(blocks).toHaveText(/[1-9]\d* blocks selected/);
     const count = await blocks.innerText();
-    for (const label of ['Try it', 'Interact with Creation 1', 'Back']) {
+    for (const label of ['Test as is', 'Interact with Creation 1', 'Back']) {
         await button(page, label).click();
     }
     await expect(selection).toHaveValue(wing);
@@ -287,11 +281,11 @@ test('redo after a trial restores the selected wing and its clip controls', asyn
 
 test('testing the hinge keeps the whole fish visible and the wing in reach', async ({ page }) => {
     await page.goto('/#studio');
-    for (const label of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+    for (const label of ['Ideas', 'Use starter', 'Make 3D', 'Parts', 'Combine']) {
         await button(page, label).click();
     }
     await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
-    for (const label of ['Front', 'Test pivot', 'Attach part', 'Try it']) {
+    for (const label of ['Front', 'Test pivot', 'Attach part', 'Test as is']) {
         await button(page, label).click();
     }
     const interact = button(page, 'Interact with Creation 1');

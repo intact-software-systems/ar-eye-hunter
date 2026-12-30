@@ -100,7 +100,7 @@ describes the family, and manifest 25 with it. Its section
 
 Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
 rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
-has not run hosted. Like the first rung it carries no topology key, and the owner
+has run hosted since 2026-12-27 ([D1392](decisions/alm/d962-onwards.md#d1392)). Like the first rung it carries no topology key, and the owner
 of each room checks its own room.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
@@ -472,6 +472,21 @@ For the control server, also:
 ```text
 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN   # its admin token, for reading runs and issuing the agents' run tokens
 ```
+
+### What a run of manifest 07 or 09 changes on the live API
+
+Both set a topology key, so the run rolls the API out. Read from the scripts and from the logs of two runs (43382453664 of
+2026-11-13 and 51073243189 of 2026-12-22):
+
+- **The API is down for about 8 seconds.** All three replicas stop at once, the page is published, the migrations run and the
+  replicas start again. Every WebSocket session drops and reconnects.
+- **`RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE` becomes 51** and the other three topology keys are removed. While it is 51, every room of
+  16 to 50 active sessions on that API is planned as a tree where it would have been a mesh. Smaller rooms do not change. Not
+  verified: whether a live room reaches 16 sessions.
+- **The key stays until the next rollout.** What clears it: a push to `main` that rolls the API out; `Deploy Hetzner Controller`
+  with `apply_topology` true and the four values empty; or a run of a small manifest without a topology key, such as 01. Each is
+  another restart. A push that changes no code of the API leaves the key.
+- **50 users and one group stay in the store.** Give the run a `room_id` of its own: with it the run users are new ones.
 
 ## Remote Execution
 

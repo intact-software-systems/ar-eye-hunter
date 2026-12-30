@@ -5,7 +5,7 @@ import { button, drawSquare, picture } from './studio-controls.ts';
 async function arrive(page: Page) {
     await drawSquare(page);
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Step ashore in new Archipelago').click();
     await expect(button(page, 'Edit world')).toBeVisible();
     await expect(button(page, 'Make it hop')).toBeInViewport({ ratio: 1, timeout: 3000 });

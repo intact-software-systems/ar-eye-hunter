@@ -842,6 +842,7 @@ it('capture dependency fix1 consumes explicit browser session, request ID, clock
         eventHistory: { mode: 'full' } as const,
         routineBrowserDiagnostics: 'enabled' as const,
         rallarRuntime: undefined,
+        isOwnAddress: () => false,
         fetch: async (request: RequestInfo | URL, init?: RequestInit) => {
             fetchCalls.push({ input: request, init });
             return new Response(JSON.stringify({ ticket: 'fixture-ticket', sessionId: 'owned-session' }));
@@ -898,6 +899,7 @@ it('capture dependency fix1 keeps explicit unavailable fetch unavailable despite
         eventHistory: { mode: 'full' } as const,
         routineBrowserDiagnostics: 'enabled' as const,
         rallarRuntime: undefined,
+        isOwnAddress: () => false,
         fetch: undefined,
         webSocketFactory: undefined,
         defaultWsOpenTimeoutMs: 500,

@@ -10,7 +10,8 @@ test('explore without editing tools then return at the same vehicle', async ({ p
     await page.setViewportSize({ width: 390, height: 780 });
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     for (const name of ['Drive', 'Keep ability', 'Enter world', 'Play menu']) {
         await button(page, name).click();
