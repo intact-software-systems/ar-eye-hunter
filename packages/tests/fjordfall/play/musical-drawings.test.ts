@@ -25,9 +25,10 @@ it('an interaction sends one complete tune through the world and frame validator
     const frame = play.advance(1 / 60, { ...idleInput, interact: true });
     expect(frame.sounds).toEqual(['Song GEC']);
     expect(play.advance(1 / 60, idleInput).sounds).toEqual([]);
-    const packet = { epoch: 7, recipient: 'guest', seq: 1, data: { kind: 'frame', round: 3, frame } };
+    const { tick, players, poses, sounds } = frame;
+    const packet = { epoch: 7, recipient: '', seq: 1, data: { kind: 'snapshot', round: 3, tick, players, poses, sounds, views: [] } };
     expect(isTransmission(JSON.parse(JSON.stringify(packet)))).toBe(true);
-    expect(isTransmission({ ...packet, data: { ...packet.data, frame: { ...frame, sounds: ['Song GECG'] } } })).toBe(false);
+    expect(isTransmission({ ...packet, data: { ...packet.data, sounds: ['Song GECG'] } })).toBe(false);
 });
 
 it('rejects incomplete tunes, arbitrary pitches and long scores', () => {

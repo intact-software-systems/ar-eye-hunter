@@ -5,9 +5,11 @@ import {
     vi
 } from 'vitest';
 
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
-import { isTransmission, type Command, type Signal } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
+import { isTransmission, type Command, type Signal, type Snapshot } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
@@ -37,7 +39,37 @@ class TestLink {
     }
 }
 
-it('only the host simulates, sends personal frames and delivers transient cues once between samples', () => {
+function snapshotFor(scene: typeof world): Snapshot {
+    const link = new TestLink();
+    const host = new RoomPlay(scene, identity, { round: 3, link });
+    host.signal('guest', move);
+    host.advance(0, idleInput);
+    return readSnapshot(link.signals[0].data);
+}
+
+function readSnapshot(data: Signal): Snapshot {
+    if (data.kind !== 'snapshot') {
+        throw new Error('Expected a snapshot, received ' + data.kind + '.');
+    }
+    return data;
+}
+
+// The room pulse takes the live stream's own small allowance, so play has to fit in the sender's shared rate.
+it.each([2, 3, 4, 5, 16])('hands the room channel no more play a second than the server takes from one sender with %i players', (players) => {
+    const link = new TestLink();
+    const host = new RoomPlay(empty, identity, { round: 3, link, capacity: 16 });
+    const seconds = 10;
+    for (let i = 0; i < seconds / tick; i++) {
+        for (let guest = 1; guest < players; guest++) {
+            host.signal('guest' + guest, move);
+        }
+        host.advance(tick, idleInput);
+    }
+    expect(link.signals.length).toBeGreaterThan(0);
+    expect(link.signals.length / seconds).toBeLessThanOrEqual(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender.sendRate.perSecond);
+});
+
+it('only the host simulates, sends one snapshot to the room and delivers transient cues once between samples', () => {
     const outbound = new TestLink();
     const inbound = new TestLink();
     const host = new RoomPlay(world, identity, { round: 3, link: outbound });
@@ -49,7 +81,7 @@ it('only the host simulates, sends personal frames and delivers transient cues o
     expect(own?.occupied).toBeUndefined();
     expect(own?.players).toEqual([]);
     const first = outbound.signals[0];
-    expect(first.to).toBe('guest');
+    expect(first.to).toBeUndefined();
     guest.signal('host', first.data);
     expect(guest.advance(tick, { ...idleInput, honk: true })?.occupied).toBe('fish');
     host.command('guest', inbound.commands[1]);
@@ -149,37 +181,37 @@ it('bounds movement updates and sends action edges independently of the frame ca
 it('fences foreign frames and drops cues from an expired frame before recovery', () => {
     vi.useFakeTimers();
     const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: new TestLink() });
-    const frame = new RoomPlay(world, identity, { round: 3, link: new TestLink() }).advance(0, idleInput)!;
-    guest.signal('other', { kind: 'frame', round: 3, frame });
-    guest.signal('host', { kind: 'frame', round: 2, frame });
+    const snapshot = snapshotFor(world);
+    guest.signal('other', snapshot);
+    guest.signal('host', { ...snapshot, round: 2 });
     expect(guest.advance(tick, idleInput)).toBeUndefined();
-    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Horn'] } });
+    guest.signal('host', { ...snapshot, sounds: ['Horn'] });
     vi.advanceTimersByTime(5000);
     expect(guest.advance(tick, idleInput)).toBeUndefined();
-    guest.signal('host', { kind: 'frame', round: 3, frame });
+    guest.signal('host', snapshot);
     expect(guest.advance(tick, idleInput)?.sounds).toEqual([]);
 });
 
 it('shows the frame received just before rendering resumes without old sound cues', () => {
     vi.useFakeTimers();
     const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: new TestLink() });
-    const frame = new RoomPlay(world, identity, { round: 3, link: new TestLink() }).advance(0, idleInput)!;
-    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Horn'] } });
+    const snapshot = snapshotFor(world);
+    guest.signal('host', { ...snapshot, sounds: ['Horn'] });
     vi.advanceTimersByTime(2000);
-    guest.signal('host', { kind: 'frame', round: 3, frame });
+    guest.signal('host', snapshot);
     vi.advanceTimersByTime(2000);
-    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Bell'] } });
+    guest.signal('host', { ...snapshot, sounds: ['Bell'] });
     expect(guest.advance(4, idleInput)?.sounds).toEqual(['Bell']);
 });
 
-it('keeps personalized frames within the four-player protocol while a departed connection times out', () => {
+it('keeps guest views within four seats while a departed connection times out', () => {
     const link = new TestLink();
     const host = new RoomPlay(world, identity, { round: 3, link });
     for (const id of ['a', 'b', 'c', 'replacement']) {
         host.signal(id, move);
     }
     expect(host.advance(tick, idleInput)?.players).toHaveLength(3);
-    expect(link.signals.map((signal) => signal.to)).toEqual(['a', 'b', 'c']);
+    expect(readSnapshot(link.signals[0].data).views.map((view) => view.id)).toEqual(['a', 'b', 'c']);
     host.command('b', { kind: 'depart', round: 3 });
     host.signal('replacement', move);
     expect(host.advance(.1, idleInput)?.players.map((player) => player.id)).toEqual(['a', 'c', 'replacement']);
@@ -203,8 +235,7 @@ it('preserves two distinct action edges while the host renders faster than the s
 it('keeps a refused action visible despite later successful movement updates', async () => {
     const link: RoomPlay.Link = { send: async () => {}, command: async () => ({ status: 'failed' }) };
     const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link });
-    const frame = new RoomPlay(world, identity, { round: 3, link }).advance(0, idleInput)!;
-    guest.signal('host', { kind: 'frame', round: 3, frame });
+    guest.signal('host', snapshotFor(world));
     guest.advance(tick, { ...idleInput, interact: true });
     await Promise.resolve();
     expect(guest.advance(.1, idleInput)?.message).toContain('refused');
@@ -280,7 +311,7 @@ it('expires unpublished host sounds before sending a resumed frame', () => {
     host.signal('guest', move);
     host.advance(3, idleInput);
     expect(link.signals).toHaveLength(2);
-    expect(link.signals[1].data).toMatchObject({ kind: 'frame', frame: { sounds: [] } });
+    expect(link.signals[1].data).toMatchObject({ kind: 'snapshot', sounds: [] });
 });
 
 it('admits sixteen including host, excludes a seventeenth and freezes on pause', () => {
@@ -342,7 +373,7 @@ it('paces distant poses, reconstructs them between sends and recovers from packe
     guest.signal('host', first);
     host.advance(.06, idleInput);
     const second = link.signals[1].data;
-    expect(second).toMatchObject({ kind: 'frame', retained: ['far'] });
+    expect(second).toMatchObject({ kind: 'snapshot', retained: ['far'] });
     guest.signal('host', second);
     expect(guest.advance(tick, idleInput)?.poses.map((p) => p.id).sort()).toEqual(['far', 'fish']);
     const late = new RoomPlay(scene, { ...identity, own: 'guest' }, { round: 3, link });
@@ -390,10 +421,10 @@ it('publishes a valid scoreboard after more than sixteen guests take turns in tw
         play.advance(.05, idleInput);
         play.command(id, { kind: 'depart', round: 3 });
     }
-    const { data, to } = link.signals.at(-1)!;
-    expect(to).toBe('visitor16');
-    expect(isTransmission({ epoch: 7, seq: 17, recipient: to, data })).toBe(true);
-    expect(data.kind === 'frame' && data.frame.game?.scores.map((score) => score.name)).toEqual(['host', 'visitor16']);
+    const data = readSnapshot(link.signals.at(-1)!.data);
+    expect(isTransmission({ epoch: 7, seq: 17, recipient: '', data })).toBe(true);
+    expect(data.views.map((view) => view.id)).toEqual(['visitor16']);
+    expect(data.views[0].game?.scores.map((score) => score.name)).toEqual(['host', 'visitor16']);
 });
 
 it('discards queued spectator actions on promotion', () => {
@@ -408,17 +439,14 @@ it('discards queued spectator actions on promotion', () => {
     expect(host.advance(tick, idleInput)?.prompt).toBe('Drive Trout');
 });
 
-it.each([1, 5])('only sends camera pose when a guest uses the chase view among %i guests', (count) => {
+it('only sends camera pose when a guest uses the chase view', () => {
     const link = new TestLink();
-    const host = new RoomPlay(empty, identity, { round: 3, link, capacity: 16 });
-    for (let i = 1; i <= count; i++) {
-        host.signal('guest' + i, move);
-    }
-    host.command('guest1', { ...enter, interact: false, camera: true });
+    const host = new RoomPlay(empty, identity, { round: 3, link });
+    host.command('guest', { ...enter, interact: false, camera: true });
     host.advance(tick, idleInput);
-    const { data, to } = link.signals[0];
-    const camera = data.kind === 'snapshot' ? data.views.find(({ id }) => id === 'guest1')?.camera : data.kind === 'frame' ? data.frame.camera : undefined;
-    expect(camera?.yaw).toBeGreaterThan(0);
+    const data = readSnapshot(link.signals[0].data);
+    const { camera } = data.views[0];
+    expect(camera.yaw).toBeGreaterThan(0);
     expect(camera).not.toHaveProperty('heading');
-    expect(isTransmission({ epoch: 7, recipient: to ?? '', seq: 1, data })).toBe(true);
+    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
 });

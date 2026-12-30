@@ -97,8 +97,7 @@ export type Signal =
         strafe: number;
         lookX: number;
         lookY: number;
-    }
-    | { kind: 'frame'; round: number; frame: PlayFrame; retained?: readonly string[]; };
+    };
 export interface Transmission {
     readonly epoch: number;
     readonly recipient: string;
@@ -136,50 +135,45 @@ const aspect = { type: 'number', exclusiveMinimum: 0, maximum: 10000 };
 const axis = { type: 'number', minimum: -1, maximum: 1 };
 const number = { type: 'number', minimum: -1000000, maximum: 1000000 };
 const position = { x: number, z: number, yaw: number };
-const frameFields = {
-    tick: seq,
-    game: fields({
-        scores: { type: 'array', maxItems: 16, items: fields({ name: id, points: seq }) },
-        result: { type: 'string', maxLength: 2200 },
-        seconds: seq,
-        instruction: { type: 'string', maxLength: 180 },
-        place: seq,
-        progress: id,
-        inventory: { type: 'array', maxItems: 64, items: id }
-    }),
-    players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, y: number, id }) },
-    camera: fields({ ...position, y: number, pitch: number }),
-    poses: {
-        type: 'array',
-        maxItems: 64,
-        items: fields({
-            ...position,
-            id,
-            y: number,
-            rx: number,
-            rz: number,
-            lit: flag,
-            animations: { type: 'array', maxItems: 64, items: fields({ id, start: seq }) }
-        })
+const view = fields(
+    {
+        id,
+        game: fields({
+            scores: { type: 'array', maxItems: 16, items: fields({ name: id, points: seq }) },
+            result: { type: 'string', maxLength: 2200 },
+            seconds: seq,
+            instruction: { type: 'string', maxLength: 180 },
+            place: seq,
+            progress: id,
+            inventory: { type: 'array', maxItems: 64, items: id }
+        }),
+        camera: fields({ ...position, y: number, pitch: number }),
+        occupied: id,
+        prompt: id,
+        speed: number,
+        message: id
     },
-    occupied: id,
-    prompt: id,
-    speed: number,
-    message: id,
-    sounds: { type: 'array', maxItems: maxSounds, items: { enum: sounds } }
-};
-const frame = fields(frameFields, 'occupied', 'game');
-const { tick, players, poses, sounds: cues, ...view } = frameFields;
-const retained = { type: 'array', items: id, maxItems: 64, uniqueItems: true };
+    'occupied',
+    'game'
+);
+const pose = fields({
+    ...position,
+    id,
+    y: number,
+    rx: number,
+    rz: number,
+    lit: flag,
+    animations: { type: 'array', maxItems: 64, items: fields({ id, start: seq }) }
+});
 const snapshot = fields({
     kind: { const: 'snapshot' },
     round: seq,
-    tick,
-    players: { ...players, maxItems: 16 },
-    poses,
-    retained,
-    sounds: cues,
-    views: { type: 'array', maxItems: maxGuests, items: fields({ id, ...view }, 'occupied', 'game') }
+    tick: seq,
+    players: { type: 'array', maxItems: maxGuests + 1, items: fields({ ...position, y: number, id }) },
+    poses: { type: 'array', maxItems: 64, items: pose },
+    retained: { type: 'array', items: id, maxItems: 64, uniqueItems: true },
+    sounds: { type: 'array', maxItems: maxSounds, items: { enum: sounds } },
+    views: { type: 'array', maxItems: maxGuests, items: view }
 }, 'retained');
 function quickMessage(kind: 'quick' | 'announcement') {
     const common = { kind: { const: kind }, round: seq, ...(kind === 'announcement' ? { sender: lease } : {}) };
@@ -263,8 +257,7 @@ export const isTransmission = validator.compile<Transmission>(fields({
                 lookX: number,
                 lookY: number,
                 lift: axis
-            }, 'lift'),
-            fields({ kind: { const: 'frame' }, round: seq, frame, retained }, 'retained')
+            }, 'lift')
         ]
     }
 }));

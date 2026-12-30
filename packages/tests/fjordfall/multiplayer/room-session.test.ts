@@ -766,6 +766,27 @@ it.each([true, false])('gives queued host packets one turn after a stalled play 
     }
 });
 
+it.each([
+    ['the host', false],
+    ['another guest', true]
+])('takes play snapshots from %s, without any pulse, as offline %s', async (sender, offline) => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, true);
+    const guest = await joining;
+    try {
+        for (let tick = 0; tick < 16; tick++) {
+            guest.signal(sender === 'the host' ? 'host' : 'other', { kind: 'snapshot', round: 3, tick, players: [], poses: [], sounds: [], views: [] });
+            await vi.advanceTimersByTimeAsync(500);
+        }
+        expect(guest.offline).toBe(offline);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
 const cheek = { id: 'fish', block: 22555, face: 5 };
 const aim = { kind: 'cursor', round: 0, revision: 1, hit: cheek, stamp: 0 } as const;
 
