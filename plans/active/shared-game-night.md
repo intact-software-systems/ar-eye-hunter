@@ -119,14 +119,14 @@ Read each row as work that can overlap. Phase numbers belong to their own
 plans. Start a task when its prerequisites hold, even if unrelated work in
 an earlier wave is unfinished. Reassess the next two slices after each proof.
 
-| Wave | Game Night and Cards                                                          | Party                                  | Arena                                     |
-| ---- | ----------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------- |
-| 1    | Verify foundation phases 1–2 in Table.     Prepare Hearts rules and hand UI. | Prepare Trivia rules and phone UI.     | Build Games and Apps together in phase 1. |
-| 2    | Run Game Night 3 alongside Cards 1–3. Cards proves Game Night 4.              | Run 1–2 on the existing room APIs.     | Run 2 with Relic Hunters.                 |
-| 3    | Deliver Game Night 5 and Cards 4 together using Table as host.                | Prove 3 on six phones and a TV.        | Run 3 through the owning game.            |
-| 4    | Reuse the proven launch in Game Night 6. Supply Hearts listings in Cards 5.   | Supply Trivia listings in 5.           | Integrate each ready source in 4.         |
-| 5    | Evaluate Cards 6.                                                             | Integrate 4 with the independent host. | Prove 5 with one approved exhibition.     |
-| 6    | No additional dependency.                                                     | Evaluate 6.                            | Evaluate 6 and 7 independently.           |
+| Wave | Game Night and Cards                                                        | Party                                  | Arena                                     |
+| ---- | --------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------- |
+| 1    | Verify foundation phases 1–2 in Table. Prepare Hearts rules and hand UI.    | Prepare Trivia rules and phone UI.     | Build Games and Apps together in phase 1. |
+| 2    | Run Game Night 3 alongside Cards 1–3. Cards proves Game Night 4.            | Run 1–2 on the existing room APIs.     | Run 2 with Relic Hunters.                 |
+| 3    | Deliver Game Night 5 and Cards 4 together using Table as host.              | Prove 3 on six phones and a TV.        | Run 3 through the owning game.            |
+| 4    | Reuse the proven launch in Game Night 6. Supply Hearts listings in Cards 5. | Supply Trivia listings in 5.           | Integrate each ready source in 4.         |
+| 5    | Evaluate Cards 6.                                                           | Integrate 4 with the independent host. | Prove 5 with one approved exhibition.     |
+| 6    | No additional dependency.                                                   | Evaluate 6.                            | Evaluate 6 and 7 independently.           |
 
 **Critical path.** After phases 1–2, verify mixed courts in Table in
 phase 3 while Cards proves standalone Hearts for phase 4. Both proofs
