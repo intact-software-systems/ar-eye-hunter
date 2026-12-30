@@ -255,9 +255,10 @@ function toReceiptPlace(journal: Journal, key: string, session: string, atMs: nu
 /**
  * Which player each copy of a first try is for: its place in the plan, which is the same for every message of a sender.
  * A place's copies left before every arrival at its player, so a player whose message arrived without that copy
- * having left is not its player, and a player found for one place is no other's; places that this does not settle are refused.
+ * having left is not its player, and a player found for one place is no other's. Undefined when this does not settle
+ * every place, as on a network where every copy arrives at once; what the tries were charged for is then not said.
  */
-function toHopSessions(messages: readonly Message[]): ReadonlyMap<string, string> {
+function toHopSessions(messages: readonly Message[]): ReadonlyMap<string, string> | undefined {
     const sessions = new Map<string, string>();
     for (const [sender, sent] of Map.groupBy(messages, ({ sender }) => sender)) {
         const players = sent[0]!.receivers.map(({ session }) => session);
@@ -281,7 +282,7 @@ function toHopSessions(messages: readonly Message[]): ReadonlyMap<string, string
                 !places.some((other) => sessions.get(`${sender}|${other}`) === session)
             );
             if (free.length !== 1) {
-                throw new Error(`The copies at place ${place} of ${sender} fit ${free.length} players.`);
+                return undefined;
             }
             sessions.set(`${sender}|${place}`, free[0]!);
         }
@@ -302,7 +303,7 @@ function firstCopies(claims: readonly Claim[]): readonly Readonly<{ place: strin
 function toCharges(
     { sender, claims, receivers }: Message,
     failedAtMs: number | undefined,
-    hopSessions: ReadonlyMap<string, string>
+    hopSessions: ReadonlyMap<string, string> | undefined
 ): readonly string[] {
     const hintIds = new Set(
         claims.map(({ effectId }) => effectId)
@@ -312,6 +313,9 @@ function toCharges(
         .map((id) => Math.min(...claims.filter(({ effectId }) => effectId === id).map(({ atMs }) => atMs)))
         .concat(failedAtMs ?? [])
         .toSorted((a, b) => a - b);
+    if (hopSessions === undefined) {
+        return chargedAtMs.map(() => 'copiesNotSettled');
+    }
     const hops = new Map(firstCopies(claims).map(({ place, hop }) => [hopSessions.get(`${sender}|${place}`)!, hop]));
     return chargedAtMs.map((atMs, index) => {
         const owed = receivers.filter(({ confirmedAtMs }) => confirmedAtMs > atMs)
