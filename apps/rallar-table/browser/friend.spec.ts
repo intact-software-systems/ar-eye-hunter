@@ -340,7 +340,7 @@ test('the friends library hosts a private multiplayer table and restores the sav
     await page.getByRole('button', { name: 'Ready' }).click({ timeout: 30000 });
     await expect(page.getByText(/1 of 3 ready/)).toBeVisible({ timeout: 30000 });
     await expect(page.getByText('Invite players')).toBeVisible();
-    await page.getByRole('button', { name: 'Game library' }).click();
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Game library' }).click()]);
     await expect(friends).toBeVisible({ timeout: 30000 });
     await friends.click();
     await expect(signedIn).toHaveText(name, { useInnerText: true, timeout: 20000 });
