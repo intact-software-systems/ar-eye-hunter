@@ -11,9 +11,7 @@ import type { StateEventListQuery } from '../state-event-listing.ts';
 export namespace StateEventRetention {
     export type Table = 'client' | 'group';
 
-    /** A heartbeat renews a presence and says nothing new; everything else is history. */
-    export type EventClass = 'heartbeat' | 'history';
-
+    /** A `session-heartbeat` renews a presence and says nothing new; every other event is history. */
     export interface Limits {
         readonly historyMs: number;
         readonly heartbeatMs: number;
@@ -25,7 +23,7 @@ export namespace StateEventRetention {
         readonly observedAtEpochMs: number;
     }
 
-    /** An event that occurred before its class's cutoff is past its kept time. */
+    /** An event that occurred before its cutoff is past its kept time. */
     export interface Cutoffs {
         readonly historyEpochMs: number;
         readonly heartbeatEpochMs: number;
@@ -45,55 +43,52 @@ export namespace StateEventRetention {
 /** The receipt of a command names its event, so an event outlives the longest receipt by at least this. */
 export const STATE_EVENT_RETENTION_MARGIN_MS = 24 * 60 * 60 * 1_000;
 
-const GROUP_EVENT_CLASSES: Readonly<Record<GroupEventType, StateEventRetention.EventClass>> = {
-    'group-created': 'history',
-    'group-updated': 'history',
-    'group-activation-status-changed': 'history',
-    'group-archived': 'history',
-    'group-deleted': 'history',
-    'member-invited': 'history',
-    'member-admission-requested': 'history',
-    'member-joined': 'history',
-    'member-left': 'history',
-    'member-removed': 'history',
-    'member-banned': 'history',
-    'member-unbanned': 'history',
-    'member-role-changed': 'history',
-    'ownership-transferred': 'history',
-    'publication-grant-changed': 'history',
-    'session-connected': 'history',
-    'session-heartbeat': 'heartbeat',
-    'session-draining': 'history',
-    'session-disconnected': 'history'
+export const STATE_EVENT_HEARTBEAT_TYPE = 'session-heartbeat';
+
+/** A record, not a list, so that a new event type does not compile until it is named here. */
+const GROUP_HISTORY_EVENT_TYPES: Readonly<Record<Exclude<GroupEventType, typeof STATE_EVENT_HEARTBEAT_TYPE>, true>> = {
+    'group-created': true,
+    'group-updated': true,
+    'group-activation-status-changed': true,
+    'group-archived': true,
+    'group-deleted': true,
+    'member-invited': true,
+    'member-admission-requested': true,
+    'member-joined': true,
+    'member-left': true,
+    'member-removed': true,
+    'member-banned': true,
+    'member-unbanned': true,
+    'member-role-changed': true,
+    'ownership-transferred': true,
+    'publication-grant-changed': true,
+    'session-connected': true,
+    'session-draining': true,
+    'session-disconnected': true
 };
 
-const CLIENT_EVENT_CLASSES: Readonly<Record<ClientEventType, StateEventRetention.EventClass>> = {
-    'principal-created': 'history',
-    'principal-updated': 'history',
-    'principal-disabled': 'history',
-    'principal-deleted': 'history',
-    'instance-registered': 'history',
-    'instance-updated': 'history',
-    'instance-revoked': 'history',
-    'session-authenticated': 'history',
-    'session-connected': 'history',
-    'session-heartbeat': 'heartbeat',
-    'session-disconnected': 'history',
-    'session-expired': 'history'
+const CLIENT_HISTORY_EVENT_TYPES: Readonly<Record<Exclude<ClientEventType, typeof STATE_EVENT_HEARTBEAT_TYPE>, true>> =
+    {
+        'principal-created': true,
+        'principal-updated': true,
+        'principal-disabled': true,
+        'principal-deleted': true,
+        'instance-registered': true,
+        'instance-updated': true,
+        'instance-revoked': true,
+        'session-authenticated': true,
+        'session-connected': true,
+        'session-disconnected': true,
+        'session-expired': true
+    };
+
+const HISTORY_EVENT_TYPES_BY_TABLE: Readonly<Record<StateEventRetention.Table, ReadonlySet<string>>> = {
+    client: new Set(Object.keys(CLIENT_HISTORY_EVENT_TYPES)),
+    group: new Set(Object.keys(GROUP_HISTORY_EVENT_TYPES))
 };
 
-const EVENT_CLASSES_BY_TABLE: Readonly<
-    Record<StateEventRetention.Table, ReadonlyMap<string, StateEventRetention.EventClass>>
-> = {
-    client: new Map(Object.entries(CLIENT_EVENT_CLASSES)),
-    group: new Map(Object.entries(GROUP_EVENT_CLASSES))
-};
-
-export function getStateEventTypes(
-    table: StateEventRetention.Table,
-    eventClass: StateEventRetention.EventClass
-): readonly string[] {
-    return [...EVENT_CLASSES_BY_TABLE[table]].filter(([, value]) => value === eventClass).map(([type]) => type);
+export function getHistoryEventTypes(table: StateEventRetention.Table): readonly string[] {
+    return [...HISTORY_EVENT_TYPES_BY_TABLE[table]];
 }
 
 export function computeStateEventCutoffs(
@@ -111,14 +106,11 @@ export function isStateEventPastKeptTime(
     event: Pick<StateEventRetention.StoredEvent, 'eventType' | 'occurredAtEpochMs'>,
     cutoffs: StateEventRetention.Cutoffs
 ): boolean {
-    switch (EVENT_CLASSES_BY_TABLE[table].get(event.eventType)) {
-        case 'heartbeat':
-            return event.occurredAtEpochMs < cutoffs.heartbeatEpochMs;
-        case 'history':
-            return event.occurredAtEpochMs < cutoffs.historyEpochMs;
-        case undefined:
-            return false;
+    if (event.eventType === STATE_EVENT_HEARTBEAT_TYPE) {
+        return event.occurredAtEpochMs < cutoffs.heartbeatEpochMs;
     }
+    return HISTORY_EVENT_TYPES_BY_TABLE[table].has(event.eventType) &&
+        event.occurredAtEpochMs < cutoffs.historyEpochMs;
 }
 
 /** A page that asks for heartbeats alone is judged by their shorter kept time, every other page by history's. */
@@ -130,7 +122,7 @@ export function isStateEventCursorExpired(
         return false;
     }
     const asksHeartbeatsOnly = query.eventTypes !== undefined && query.eventTypes.length > 0 &&
-        query.eventTypes.every((type) => type === 'session-heartbeat');
+        query.eventTypes.every((type) => type === STATE_EVENT_HEARTBEAT_TYPE);
     return query.after.occurredAtEpochMs < (asksHeartbeatsOnly ? cutoffs.heartbeatEpochMs : cutoffs.historyEpochMs);
 }
 

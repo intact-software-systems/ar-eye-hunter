@@ -1,9 +1,11 @@
 # Cleaning up old stored data
 
-Status: evidence and proposal. No cleanup is built. How long history is kept is the maintainer's choice: see
-[the question](#question-for-the-maintainer). D1472 is reserved for the answer and has no record yet.
+Status: slices 1 and 2 are built. The maintainer chose 90 days, and 2 days for renewals
+([D1472](../../docs/decisions/alm/d1472.md)). Next is slice 3, planned after slice 1 has run for a while.
 
 ## Problem
+
+This section and the evidence below describe the servers before slice 1.
 
 Finished commands and expired state are removed by themselves. The history of rooms and players is not. Two tables grow with every
 minute of play and are never emptied, and one of them grows much faster than expected: a room game that renews its presence each
@@ -166,17 +168,42 @@ Tournament results name a person too. Whether they are kept without a name needs
 
 ## Slices
 
-| Slice                                | Accepted when                                                                                                                                       | Tests                                                                                                                                                                                                                                           |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Room and player events            | both tables stop growing past their kept time, on three processes, and a repeated command inside R still gets its first answer                      | pure compute and validate at each limit's edge; PostgreSQL: a page, a second run, two runs at once, a rollback; start-up refusal; a black-box recipe on three processes with one short kept time; the medium-scale gate; query plan of the page |
-| 2. The page says that history is cut | a cursor older than the kept time gets a named answer                                                                                               | route test, OpenAPI contract, the cursor-paging recipe                                                                                                                                                                                          |
-| 3. Whole documents and idle guests   | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
-| 4. Delete a person's data            | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
+| Slice                              | Accepted when                                                                                                                                       | Tests                                                                                                                                                                                                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Room and player events (built)  | both tables stop growing past their kept time, on three processes, and a repeated command inside R still gets its first answer                      | pure compute and validate at each limit's edge; PostgreSQL: a page, a second run, two runs at once, a rollback; start-up refusal; a black-box recipe on three processes with one short kept time; the medium-scale gate; query plan of the page |
+| 2. The page says it is cut (built) | a cursor older than the kept time gets a named answer                                                                                               | route test, OpenAPI contract, the cursor-paging recipe                                                                                                                                                                                          |
+| 3. Whole documents and idle guests | a removed room's document, layout rows and guests without a room are gone; an erased document's content is gone; a late edit does not bring it back | erase and retirement on PostgreSQL, late append, catch-up of a removed document                                                                                                                                                                 |
+| 4. Delete a person's data          | after the command and R, no row in any table holds the person's name or account id, except what the maintainer chose to keep                        | a search of every table for the ids before and after                                                                                                                                                                                            |
 
-Slice 1 waits for the answer below, and changes the sentence in [the product description](../../docs/product.md) that evidence keeps its existing lifetime.
 Slices 3 and 4 are outlines. They are planned after slice 1 has run for a while.
 
+### What slices 1 and 2 built
+
+- The command, its rules and its SQL are in `packages/shared-server/rallar-system/state-events/retention/`. The API starts the timer beside the one for archived rooms.
+- The limits are `RALLAR_STATE_EVENT_HISTORY_RETENTION_MS` (90 days) and `RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS` (2 days). The API does not start when one is less than a day longer than R.
+- An event page whose cursor is older than the kept time answers 410 with `state-event-cursor-expired`. A page that asks for renewals alone is judged by their 2 days.
+  Any other page is judged by the 90 days, so a page of all types does not say that renewals between 2 and 90 days old are gone.
+- A new event type does not compile until it is named as history.
+
+### Building the index on a live table
+
+The migration builds both indexes with a plain `create index`. Reads go on, and writes to that table wait until it is done.
+At 2.4 million room events (2.7 GB) on a busy development machine:
+
+| Way                         | Build | Longest wait of a write |
+| --------------------------- | ----: | ----------------------: |
+| `create index` (used)       | 3.7 s |                   3.7 s |
+| `create index concurrently` | 4.3 s |                  0.03 s |
+
+The time grows with the table, so a server's own row count decides how long room and player commands wait during the update.
+The plain way was kept because it either succeeds or leaves nothing behind; a concurrent build that fails leaves an invalid index that someone must remove by hand.
+**Before the merge, count the rows of both tables.** At about ten million rows, by the same rate, the wait nears the API's statement timeout of 20 s, and the concurrent way is the better one.
+
+The index is 113 MB at that size. A page is found in 1 to 6 ms with a backlog and in 0.1 ms with nothing due, and 1,000 rows are removed in 16 ms.
+
 ## Question for the maintainer
+
+Asked on a decision card and answered on 2026-12-30: **90 days**. The options as the plan put them:
 
 "How long should the servers keep the history of rooms and players: who joined, left, was removed or connected, and when? Players' games, rooms, friends, results and shared
 drawings are not touched. In each option the renewals that say only 'still here' go after 2 days; they were 96% of the rows."

@@ -97,6 +97,14 @@ makes them, `scripts/hosted-rallar/controller/rallar-replica-link.sh`. A link li
 expects the link mode of `RALLAR_BB_REPLICA_LINK_MODE`, which the runner sets for the servers it starts; for a server
 of your own with links, set it to `mutual-tls`.
 
+- `npm run test:api-v1:black-box:postgres:state-event-retention` runs
+  [the removal of old room and player events](./cluster-proofs/api-v1-state-event-retention-proof.mts). Three
+  processes with every worker on start with the shortest allowed kept time, 25 hours, and 1,500 expired rows are
+  written straight into each event table. The proof requires that 1,000 go with one minute's command and 500 with the
+  next, one stored result for each table and minute, that the room's own events stay, that a repeated create gets its
+  first answer, and that each process answers a cursor in the removed part with `410`. One run takes about two
+  and a half minutes. No CI lane runs it.
+
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
   live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender relays

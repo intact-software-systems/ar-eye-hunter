@@ -4,7 +4,7 @@ import {
     type StateEventDeletion,
     type StateEventRetentionRead
 } from './compute-state-event-retention.ts';
-import { getStateEventTypes, type StateEventRetention } from './state-event-retention.ts';
+import { getHistoryEventTypes, STATE_EVENT_HEARTBEAT_TYPE, type StateEventRetention } from './state-event-retention.ts';
 
 interface ExpiredStateEventRow {
     readonly application_id: string;
@@ -15,7 +15,10 @@ interface ExpiredStateEventRow {
     readonly occurred_at_epoch_ms: number | string;
 }
 
-/** History comes first in a page, so a backlog of heartbeats cannot hold it back. */
+/**
+ * History comes first in a page, so a backlog of heartbeats cannot hold it back. The heartbeats are read in the
+ * order of the retention index: without that, a large backlog makes PostgreSQL read the table from its start.
+ */
 export class PSqlStateEventRetentionRepository {
     private readonly sql: PSqlSql;
 
@@ -56,13 +59,15 @@ export class PSqlStateEventRetentionRepository {
         return await this.sql<ExpiredStateEventRow[]>`
             (select application_id, workspace_key, group_id as owner_id, event_id, event_type, occurred_at_epoch_ms
              from group_state_events
-             where event_type = any(${getStateEventTypes('group', 'history')}::text[])
+             where event_type = any(${getHistoryEventTypes('group')}::text[])
                and occurred_at_epoch_ms < ${cutoffs.historyEpochMs})
             union all
             (select application_id, workspace_key, group_id as owner_id, event_id, event_type, occurred_at_epoch_ms
              from group_state_events
-             where event_type = any(${getStateEventTypes('group', 'heartbeat')}::text[])
-               and occurred_at_epoch_ms < ${cutoffs.heartbeatEpochMs})
+             where event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+               and occurred_at_epoch_ms < ${cutoffs.heartbeatEpochMs}
+             order by occurred_at_epoch_ms
+             limit ${STATE_EVENT_RETENTION_PAGE_SIZE})
             limit ${STATE_EVENT_RETENTION_PAGE_SIZE}
         `;
     }
@@ -73,13 +78,15 @@ export class PSqlStateEventRetentionRepository {
         return await this.sql<ExpiredStateEventRow[]>`
             (select application_id, workspace_key, principal_id as owner_id, event_id, event_type, occurred_at_epoch_ms
              from client_state_events
-             where event_type = any(${getStateEventTypes('client', 'history')}::text[])
+             where event_type = any(${getHistoryEventTypes('client')}::text[])
                and occurred_at_epoch_ms < ${cutoffs.historyEpochMs})
             union all
             (select application_id, workspace_key, principal_id as owner_id, event_id, event_type, occurred_at_epoch_ms
              from client_state_events
-             where event_type = any(${getStateEventTypes('client', 'heartbeat')}::text[])
-               and occurred_at_epoch_ms < ${cutoffs.heartbeatEpochMs})
+             where event_type = ${STATE_EVENT_HEARTBEAT_TYPE}
+               and occurred_at_epoch_ms < ${cutoffs.heartbeatEpochMs}
+             order by occurred_at_epoch_ms
+             limit ${STATE_EVENT_RETENTION_PAGE_SIZE})
             limit ${STATE_EVENT_RETENTION_PAGE_SIZE}
         `;
     }
