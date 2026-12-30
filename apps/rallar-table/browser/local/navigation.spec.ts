@@ -233,9 +233,74 @@ test('a valid alert remains available without interrupting play or Back', async 
             offerRevision: 1
         };
         location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString();
+        // A busy page lets a return to the match overtake hashchange, which reads the alert from the address.
+        const busyUntil = performance.now() + 100;
+        while (performance.now() < busyUntil);
     });
     await expect(page.getByRole('button', { name: /Open table alert/ })).toBeVisible();
     await expect(page).toHaveURL('/');
     await page.goBack();
     await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused();
+});
+
+for (const moment of ['popstate', 'hashchange']) {
+    test(`Leave settles on setup when chosen at ${moment} of an arriving fragment`, async ({ page }) => {
+        await setup(page);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
+        const leave = page.getByRole('button', { name: 'Leave', exact: true });
+        await leave.evaluate((button: HTMLButtonElement, moment) => {
+            addEventListener(moment, () => button.click(), { once: true });
+            location.hash = '#unrecognized';
+        }, moment);
+
+        await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+        const laterMoves = await page.evaluate(async () => {
+            let moves = 0;
+            addEventListener('popstate', () => moves++);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return moves;
+        });
+        expect(laterMoves).toBe(0);
+        await expect(page.getByLabel('Player 1')).toBeVisible();
+    });
+}
+
+for (const control of ['Back', 'Game library']) {
+    test(`Leave stays available when ${control} opens the prompt over an arriving fragment`, async ({ page }) => {
+        await setup(page);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await page.getByRole('button', { name: control, exact: true }).evaluate((button: HTMLButtonElement) => {
+            function leave() {
+                const buttons = Array.from(document.querySelectorAll('button'));
+                buttons.find((button) => button.textContent === 'Leave')!.click();
+            }
+            // The page starts its return to the match between these two hashchange listeners.
+            addEventListener('hashchange', () => button.click(), { once: true });
+            addEventListener('popstate', () => addEventListener('hashchange', leave, { once: true }), { once: true });
+            location.hash = '#unrecognized';
+        });
+
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Resign', exact: true })).toBeHidden();
+    });
+}
+
+test('Forward to a fragment from the opening address returns to the match', async ({ page }) => {
+    await page.goto('/previous');
+    await page.goto('/#foo');
+    await page.getByRole('button', { name: /Four in a Row/ }).click();
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.evaluate(() => {
+        location.hash = '#other';
+        location.hash = '#foo';
+    });
+    const readScreen = () => page.evaluate(() => history.state?.tableLocal?.screen);
+    await expect.poll(readScreen).toBe('playing');
+    await page.evaluate(() => {
+        history.go(2);
+        return new Promise<void>((resolve) => addEventListener('popstate', () => resolve(), { once: true }));
+    });
+    await expect.poll(readScreen).toBe('playing');
 });

@@ -391,7 +391,8 @@
             "processLocal": true,
             "losses": {
               "lostParks": "integer",
-              "droppedIdentityConflictNacks": "integer"
+              "droppedIdentityConflictNacks": "integer",
+              "droppedUnreachableListNacks": "integer"
             }
           },
           "caches": {

@@ -7,8 +7,8 @@ import {
 } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
-import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { isRoomScopedALMessage, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALAckPayload, decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALAckPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -40,6 +40,11 @@ const SERVER_ID = 'server';
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
 const ROOM = { ...SCOPE, groupId: 'room-1' };
 
+/** Whether the room authority's view is current: a room message is kept for admission while it is not. */
+interface RoomView {
+    inSync: boolean;
+}
+
 interface ControlInstance {
     readonly service: WsQueueBoxServerService;
     readonly engine: InboxOutboxEngine;
@@ -52,15 +57,21 @@ interface ControlInstanceInput {
     readonly isClaimHeld: (() => boolean) | undefined;
     /** The instance's end of the cluster bus; undefined, a single instance. */
     readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
+    readonly roomView: RoomView;
+    readonly parkLosses: ALInboundParkLosses;
 }
 
 interface ControlClusterFixture {
+    readonly roomView: RoomView;
+    /** What either instance lost. */
+    readonly parkLosses: ALInboundParkLosses;
     /** The instance holding Alice's socket; Alice's message arrives here. */
     readonly owner: ControlInstance;
     /** An instance of the same deployment without Alice's socket, sharing every queue and store. */
     readonly other: ControlInstance | undefined;
     readonly alice: SimulatedWebSocket;
     readonly outbox: InMemoryQueueBox;
+    readonly inboundWork: InMemoryQueueBox;
     /** Lets the owner's inbound work claim rows; until then only the other instance can. */
     readonly releaseOwnerClaims: () => void;
 }
@@ -137,6 +148,44 @@ describe('WS server control sends across instances', () => {
         await runRounds([fixture.owner], 3);
         expect(await readOutboxAckRows(fixture.outbox)).toEqual([]);
         expect(readAcks(fixture.alice)).toEqual([]);
+    });
+});
+
+describe('the NACK of a kept room send whose replay finds nobody it names', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is sent live only for a receipted list: with no socket of its sender here it is dropped and counted, writing no row (D1433)', async () => {
+        const fixture = await createControlClusterFixture({ cluster: true, holdOwnerClaims: true });
+
+        await replayKeptSend(fixture, fixture.other!, { mode: 'broadcast', scope: 'room', groupRef: ROOM, recipientPeerIds: ['gone'] });
+
+        expect(await readOutboxRows(fixture.outbox, AL_CONTROL_NACK_TYPE_ID)).toEqual([]);
+        expect(fixture.parkLosses.getDroppedUnreachableListNacks()).toBe(1);
+        expect(fixture.parkLosses.getDroppedIdentityConflictNacks()).toBe(0);
+        expect(readNackReasons(fixture.alice)).toEqual(['not-yet-in-sync']);
+    });
+
+    it('still reaches the sender of a unicast on another instance through its outbox row', async () => {
+        const fixture = await createControlClusterFixture({ cluster: true, holdOwnerClaims: true });
+
+        await replayKeptSend(fixture, fixture.other!, { mode: 'unicast', toPeerId: 'gone', groupRef: ROOM });
+
+        expect(await readOutboxRows(fixture.outbox, AL_CONTROL_NACK_TYPE_ID)).toHaveLength(1);
+        await expect.poll(async () => {
+            await runRounds([fixture.other!], 1);
+            return readNackReasons(fixture.alice);
+        }).toEqual(['not-yet-in-sync', 'unauthorized']);
+        expect(fixture.parkLosses.getDroppedUnreachableListNacks()).toBe(0);
+    });
+
+    it('reaches the sender of a list live from the instance that holds its socket (D1433)', async () => {
+        const fixture = await createControlClusterFixture({ cluster: true });
+
+        await replayKeptSend(fixture, fixture.owner, { mode: 'broadcast', scope: 'room', groupRef: ROOM, recipientPeerIds: ['gone'] });
+
+        expect(readNackReasons(fixture.alice)).toEqual(['not-yet-in-sync', 'unauthorized']);
+        expect(await readOutboxRows(fixture.outbox, AL_CONTROL_NACK_TYPE_ID)).toEqual([]);
+        expect(fixture.parkLosses.getDroppedUnreachableListNacks()).toBe(0);
     });
 });
 
@@ -300,15 +349,18 @@ async function createControlClusterFixture(
 ): Promise<ControlClusterFixture> {
     const nowMs = Date.now;
     const outbox = new InMemoryQueueBox(new Map());
+    const inboundWork = new InMemoryQueueBox();
     const stores: SharedStores = {
         outbox,
-        inbound: createInMemoryALAdmissionState(new InMemoryQueueBox()),
+        inbound: createInMemoryALAdmissionState(inboundWork),
         outbound: createDefaultInMemoryALOutboundRuntimeStores({
             nowMs,
             decodePrepared: decodeWsQueueBoxServerPreparedMessage,
             outboundBackend: new InMemoryAdmissionBackend(createInMemoryALAdmissionState(outbox), nowMs)
         })
     };
+    const roomView: RoomView = { inSync: true };
+    const parkLosses = new ALInboundParkLosses();
     const alice = new SimulatedWebSocket('ws://alice');
     await alice.open();
     let ownerClaimsHeld = options.holdOwnerClaims === true;
@@ -320,21 +372,25 @@ async function createControlClusterFixture(
         stores,
         connections: [new ConnectionContext({ id: 'a', socket: alice })],
         isClaimHeld: () => ownerClaimsHeld,
+        roomView,
+        parkLosses,
         publisher: bus === undefined
             ? undefined
             : createQueueBoxPubSubOutboxPublisher({ bridge: bus, channel: 'ws', publisherId: 'instance-0' })
     });
     if (bus === undefined) {
-        return { owner, other: undefined, alice, outbox, releaseOwnerClaims };
+        return { owner, other: undefined, alice, outbox, inboundWork, roomView, parkLosses, releaseOwnerClaims };
     }
     const other = createControlInstance({
         stores,
         connections: [],
         isClaimHeld: undefined,
+        roomView,
+        parkLosses,
         publisher: createQueueBoxPubSubOutboxPublisher({ bridge: bus, channel: 'ws', publisherId: 'instance-1' })
     });
     await installTestClusterBridges([owner, other]);
-    return { owner, other, alice, outbox, releaseOwnerClaims };
+    return { owner, other, alice, outbox, inboundWork, roomView, parkLosses, releaseOwnerClaims };
 }
 
 /** The same shared work queue, which reserves nothing for this instance while `isHeld()` is true. */
@@ -357,7 +413,7 @@ function holdWorkQueueClaims(shared: InMemoryQueueBox, isHeld: (() => boolean) |
 }
 
 function createControlInstance(input: ControlInstanceInput): ControlInstance {
-    const { stores, connections, isClaimHeld, publisher } = input;
+    const { stores, connections, isClaimHeld, publisher, roomView, parkLosses } = input;
     const socket = new JsonWebSocketServer();
     for (const connection of connections) {
         attachTestWebSocket(socket, connection);
@@ -366,6 +422,7 @@ function createControlInstance(input: ControlInstanceInput): ControlInstance {
     const engine = new InboxOutboxEngine();
     const service = createDefaultWsQueueBoxServerService({
         clusterPublisher: publisher?.publish,
+        parkLosses,
         inboundVolatileStores: undefined,
         outbox: stores.outbox,
         socket,
@@ -398,10 +455,14 @@ function createControlInstance(input: ControlInstanceInput): ControlInstance {
     });
     service.authorizeInboundMessagesWith({
         sendNacks: true,
-        authorize: async (message) =>
-            isRoomScopedALMessage(message)
+        authorize: async (message) => {
+            if (!isRoomScopedALMessage(message)) {
+                return { authorized: true };
+            }
+            return roomView.inSync
                 ? { authorized: true, roomAudience: { recipientPeerIds: ['a'], snapshotVersion: 1 } }
-                : { authorized: true }
+                : { authorized: false, reason: 'not-yet-in-sync', logMessage: 'The room view is behind the message', sendNack: true };
+        }
     });
     // Every instance runs the router; a message addressed to the server has no fanout.
     service.onAnyInboxMessageDo('router', { onMessage: async () => {} });
@@ -431,17 +492,33 @@ async function installTestClusterBridges(instances: readonly ControlInstance[]):
 }
 
 async function admitServerAddressedMessage(fixture: ControlClusterFixture): Promise<void> {
+    const message = roomCommand('to-server', { mode: 'unicast', toPeerId: SERVER_ID, groupRef: ROOM });
+    const admitted = await fixture.owner.service.acceptIncomingMessage(message, 'a');
+    expect(admitted.right?.kind).toBe('admitted');
+}
+
+/** Alice's send the room view was behind on, kept, then replayed to its refusal by `replaying` once the view caught up. */
+async function replayKeptSend(fixture: ControlClusterFixture, replaying: ControlInstance, targets: ALTargets): Promise<void> {
+    fixture.roomView.inSync = false;
+    const kept = await fixture.owner.service.acceptIncomingMessage(roomCommand('kept', targets), 'a');
+    expect(kept.right?.kind).toBe('pending-admission');
+    fixture.roomView.inSync = true;
+    await expect.poll(async () => {
+        await replaying.engine.runOnce();
+        return (await fixture.inboundWork.getItem((await fixture.inboundWork.getAllKeys())[0]!))?.status;
+    }, { timeout: 5_000 }).toBe('COMPLETED');
+}
+
+function roomCommand(msgId: string, targets: ALTargets): ALMessage {
     const nowMs = Date.now();
-    const message: ALMessage = {
-        id: { v: 4, msgId: 'to-server', ts: nowMs, senderId: 'a', traceId: 'trace-ws-queue-box-server-control-delivery' },
-        route: { topicId: 'room.command', resourceId: 'to-server', contextId: ROOM.groupId },
-        targets: { mode: 'unicast', toPeerId: SERVER_ID, groupRef: ROOM },
+    return {
+        id: { v: 4, msgId, ts: nowMs, senderId: 'a', traceId: 'trace-ws-queue-box-server-control-delivery' },
+        route: { topicId: 'room.command', resourceId: msgId, contextId: ROOM.groupId },
+        targets,
         constraints: { expiresAtMs: nowMs + 30_000 },
         delivery: { reliability: 'at-least-once', ack: 'receiver' },
         payload: { typeId: 'command.v1', contentType: 'application/json', resource: '{}' }
     };
-    const admitted = await fixture.owner.service.acceptIncomingMessage(message, 'a');
-    expect(admitted.right?.kind).toBe('admitted');
 }
 
 async function runRounds(instances: readonly ControlInstance[], rounds: number): Promise<void> {
@@ -459,12 +536,23 @@ function readAcks(socket: SimulatedWebSocket): readonly ALAckPayload[] {
         .map((message) => decodeALAckPayload(JSON.parse(message.payload.resource)));
 }
 
-/** The outbox rows that carry a server ACK, as the cluster publication would find them. */
+function readNackReasons(socket: SimulatedWebSocket): readonly string[] {
+    return socket.sent
+        .map((frame) => decodePersistedALMessage(frame))
+        .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
+        .map((message) => decodeALNackPayload(JSON.parse(message.payload.resource)).reason);
+}
+
 async function readOutboxAckRows(outbox: InMemoryQueueBox): Promise<readonly ResourceEntry[]> {
+    return await readOutboxRows(outbox, AL_CONTROL_ACK_TYPE_ID);
+}
+
+/** The outbox rows that carry a server control of `typeId`, as the cluster publication would find them. */
+async function readOutboxRows(outbox: InMemoryQueueBox, typeId: string): Promise<readonly ResourceEntry[]> {
     const entries = await Promise.all((await outbox.getAllKeys()).map((key) => outbox.getItem(key)));
     return entries.flatMap((entry) =>
         entry?.typeId === EnqueuedType.WS_OUTBOX &&
-            decodePersistedALMessage(entry.resource).payload.typeId === AL_CONTROL_ACK_TYPE_ID
+            decodePersistedALMessage(entry.resource).payload.typeId === typeId
             ? [entry]
             : []
     );
