@@ -642,3 +642,15 @@ for (const timing of ['before', 'after']) {
         await page.clock.resume();
     });
 }
+
+test('a small gap puffs up offline and keeps my open pencil line', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await stroke(page, [...pear.slice(0, -1), [-.065, -.235]]);
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible({ timeout: 3500 });
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const body = await draft(page);
+    expect(body.raw[0].x - body.raw.at(-1)!.x).toBeGreaterThan(.35);
+    expect(body.outline.length).toBeGreaterThan(10);
+});

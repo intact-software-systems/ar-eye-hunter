@@ -4,6 +4,7 @@ import { button, element } from '../elements.ts';
 import type { Drag } from '../gesture.ts';
 import type { Creature, Limb } from '../sketchbook.ts';
 import type { Studio } from '../studio.ts';
+import { steadyStroke } from './assist.ts';
 import { pullAt } from './pulls.ts';
 
 export class Sculpt {
@@ -29,11 +30,11 @@ export class Sculpt {
                 const visible = points.length > 256
                     ? Array.from({ length: 256 }, (_, i) => points[Math.round(i * (points.length - 1) / 255)])
                     : points;
-                this.studio.preview(addPart(current, { ...limb, radius, points: visible }));
+                this.studio.preview(addPart(current, { ...limb, radius, points: steadyStroke(visible) }));
             },
             end: (_, moved) => {
                 if (moved) {
-                    this.studio.commit(addPart(current, { ...limb, radius, points }));
+                    this.studio.commit(addPart(current, { ...limb, radius, points: steadyStroke(points) }));
                 }
                 else {
                     this.studio.select(undefined, root);

@@ -1,6 +1,7 @@
 import type { Point, Point3 } from './clay.ts';
 import { near } from './drawing.ts';
 import { button, element } from './elements.ts';
+import { outlineGap } from './play/assist.ts';
 import { awake, isEye } from './play/eyes.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
@@ -62,7 +63,7 @@ export function trace(stage: Stage, points: readonly Point[], colour: string) {
     trace.setAttribute('points', path.map((p) => p.x + ',' + p.y).join(' '));
     trace.setAttribute('stroke', colour);
     const join = element('join');
-    if (path.length > 3 && near(path[0], path[path.length - 1], Math.max(.24 * stage.unit, 18))) {
+    if (path.length > 3 && near(path[0], path[path.length - 1], outlineGap(path, Math.max(.24 * stage.unit, 18)))) {
         join.setAttribute('stroke', colour);
         join.setAttribute('x1', String(path[0].x));
         join.setAttribute('y1', String(path[0].y));

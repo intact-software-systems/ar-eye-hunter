@@ -1,4 +1,5 @@
-import { bend, outlineFrom, type Point, type Point3 } from './clay.ts';
+import { bend, type Point, type Point3 } from './clay.ts';
+import { assistedOutline } from './play/assist.ts';
 import { drawingLimits } from './sketchbook.ts';
 import type { Creature, Limb } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
@@ -29,7 +30,7 @@ export function pullOutline(raw: readonly Point[], start: Point, end: Point) {
 }
 
 export function inflate(path: readonly Point[], colour: string, tolerance: number): Creature {
-    const outline = outlineFrom(path, tolerance) ?? [];
+    const outline = assistedOutline(path, tolerance) ?? [];
     return { raw: path, outline, colour, fullness: 1, parts: [] };
 }
 
