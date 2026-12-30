@@ -17,9 +17,9 @@ const relay = {
 it.each(
     [
         ['local-send', 'ok', 1],
-        ['cluster-notice', 'ok', 0],
-        ['cluster-notice', 'ok', 1],
-        ['cluster-notice', 'error', 0],
+        ['link-send', 'ok', 0],
+        ['link-send', 'ok', 1],
+        ['link-send', 'error', 0],
         ['undelivered', 'ok', 0]
     ] as const
 )('keeps %s %s with %i local sends without disclosing signal contents', (operation, status, sentCount) => {
@@ -44,8 +44,6 @@ it('discards malformed or inconsistent relay observations', () => {
         { ...relay, details: { ...relay.details, sentCount: 0.5 } },
         { ...relay, details: { ...relay.details, sentCount: 0 } },
         { ...relay, details: { ...relay.details, socketSendMs: -1 } },
-        { ...relay, operation: 'cluster-notice', details: { ...relay.details, publicationMs: null } },
-        { ...relay, details: { ...relay.details, publicationMs: 1 } },
         { ...relay, operation: 'undelivered' },
         { ...relay, status: 'error' }
     ];
@@ -55,7 +53,6 @@ it('discards malformed or inconsistent relay observations', () => {
 });
 
 const identity = { senderId: 'origin', msgId: 'ice-1', publisherId: 'replica-A' };
-const queue = { ...relay, component: 'rtc-signaling-queue', operation: 'dequeued', details: { ...identity, queueAgeMs: 30, expiresAtMs: 30000 } };
 const receiver = {
     ...relay,
     component: 'rtc-signaling-receiver',
@@ -63,50 +60,18 @@ const receiver = {
     details: { ...identity, receiverId: 'replica-B', sentCount: 1, socketGenerationStartedAtEpochMs: 100 }
 };
 
-it('preserves queue age, expiry and destination socket evidence without ICE or SDP payloads', () => {
+it('preserves expiry and destination socket evidence without ICE or SDP payloads', () => {
     const expired = { ...relay, operation: 'expired-before-dispatch', details: { ...relay.details, recipientCount: 0, sentCount: 0 } };
-    for (const row of [queue, receiver, expired]) {
+    for (const row of [receiver, expired]) {
         const safe = toSafeApiTimingRecord(JSON.stringify({ ...row, details: { ...row.details, candidate: 'private', sdp: 'private' } }));
         expect(safe?.details).toEqual(row.details);
     }
 });
 
-it('discards malformed or partial query timings', () => {
-    const sample = { ...relay.details, socketSendMs: 0, queryCount: 1, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    for (
-        const invalid of [
-            { queryCount: 0 },
-            { queryCount: 1.5 },
-            { queryPreSendMs: -1 },
-            { queryResponseMs: 'private' },
-            { queryCompletionMs: undefined },
-            { roomReadQueryCount: 0, roomReadMs: 1 },
-            { roomReadQueryCount: 1 },
-            { roomReadMs: 1 },
-            { roomReadQueryCount: 1, roomReadMs: -1 }
-        ]
-    ) {
-        expect(toSafeApiTimingRecord(JSON.stringify({ ...relay, details: { ...sample, ...invalid } }))).toBeUndefined();
-    }
-    // Nothing is read for a signal that expired first.
-    const read = { recipientCount: 0, sentCount: 0, roomReadQueryCount: 1, roomReadMs: 1 };
-    const expired = { ...relay, operation: 'expired-before-dispatch', details: { ...relay.details, ...read } };
-    expect(toSafeApiTimingRecord(JSON.stringify(expired))).toBeUndefined();
-});
-
-it('keeps the queries of a relay\'s room read apart from its other queries', () => {
-    const other = { queryCount: 1, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    for (const queries of [{}, other]) {
-        const details = { ...relay.details, ...queries, roomReadQueryCount: 2, roomReadMs: 3 };
-        expect(toSafeApiTimingRecord(JSON.stringify({ ...relay, details }))?.details).toEqual(details);
-    }
-});
-
-it('rejects malformed queue and receiver evidence', () => {
+it('rejects malformed receiver evidence', () => {
     for (
         const row of [
-            { ...queue, details: { ...queue.details, queueAgeMs: -1 } },
-            { ...queue, operation: 'unknown' },
+            { ...receiver, operation: 'unknown' },
             { ...receiver, details: { ...receiver.details, receiverId: 'invalid id' } },
             { ...receiver, details: { ...receiver.details, sentCount: 0 } },
             { ...receiver, details: { ...receiver.details, socketGenerationStartedAtEpochMs: -1 } }

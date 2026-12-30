@@ -114,10 +114,43 @@ first: to compare before and after a change, copy that folder away before the se
     most of what it receives is not match traffic.
 - In the idle room one of the two members sends the RTT reports, and not the same one in every run. Compare the
   "all members" rows there.
-- A window fails when a page's WebSocket closed, opened or was replaced inside it.
+- A window fails when a page's WebSocket closed, opened or was replaced inside it. The moving Town window also fails when
+  a player did not walk through it, when more than four live frames left RTC, or when the round no longer played at its end.
+- Both players walk back and forth in the moving Town window. Until 2026-12-28 each held one key: in the run that read their
+  positions, the guest stood at a wall after 2 s of the 20 and the host after 8. That gave a guest 584 to 616 B a match frame,
+  against 614 to 640 B walking. Do not compare the two.
 - RTC frames, the guest booking watch's notices and TLS overhead are not counted.
 - The figures name topics and types only. No recorded frame is written.
 - Set `WIRE_METER_CHROMIUM` to use an installed Chromium instead of Playwright's own.
+
+### The wire budgets
+
+`npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts`. Today that is
+one: all that a moving Grumpy Town guest receives over the WebSocket is at most 700 B on the wire for each match frame
+(RW26). It plays the moving Town window three times, without the window of standing still and without the servers of the
+idle room, takes about two and a half minutes, writes `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is
+**within**.
+
+- **Exceeded**: at least one run was above the limit. A median would hide it, and the limit already stands above the highest
+  run it was set from. Lost compression shows here, with the wire figure near the one before compression.
+- **Not measured**: a run gave no figure to trust, and no run was above the limit. That is never a pass. A run gives none when
+  it failed, when fewer than 7 or more than 15 match frames came a second, when it was above the limit at fewer than 8 a second,
+  or when the proxy counted more than 3% less than the recorded frames compress to. The report still gives the figures of its
+  window. The same traffic reads higher at a slower pace, so from 7 a second a figure within the limit counts.
+- Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
+  frames took unchanged traffic down to 480 to 500 B a frame.
+- The figure depends on the pace: a frame alone is 415 to 445 B compressed, and everything else 1,800 to 2,070 B a second
+  however many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
+  and the total a second. Read them before you say what grew.
+- Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
+  lower (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
+- The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
+  replaces it, and the report then names that value.
+- It does not see HTTP, RTC, what the players send, or a room of more than two.
+
+`.github/workflows/wire-budget-observation.yml` runs it once a day on `main` and on dispatch. It turns red unless every
+budget is within, and no pull request or deployment waits for it. An annotation on the run's page tells exceeded from not
+measured, and the run keeps the figure files for 14 days.
 
 ## Prerequisites
 

@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 describe('createBrowserWebSocketQueueBox', () => {
-    it('releases an in-flight inbound claim when calibration ends during its consumer', async () => {
+    it('releases an in-flight inbound claim when calibration ends during the first of its consumers', async () => {
         vi.setSystemTime(10_000_000);
         let calibrated = true;
         const nowEpochMs = (): number => {
@@ -122,12 +122,13 @@ describe('createBrowserWebSocketQueueBox', () => {
             workNowEpochMs: () => 10_000_000,
             checkpointStores: resolveWsClientCheckpointStores()
         });
-        service.onInboxMessageDo('chat.message.v1', {
+        service.onAllInboxMessagesDo({
             onMessage: async () => {
                 started.resolve();
                 await finish.promise;
             }
         });
+        service.onAnyInboxMessageDo('later', { onMessage: async () => {} });
         expect((await service.acceptIncomingMessage(serverClockMessage('server', clientData.sessionId))).right)
             .toMatchObject({ kind: 'admitted' });
         await started.promise;
@@ -434,7 +435,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         const service = await initialized;
         onTestFinished(() => service.close(1000, 'test-finished'));
         const received: string[] = [];
-        service.onInboxMessageDo('chat.message.v1', {
+        service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 received.push(message.id.msgId);
             }
@@ -674,7 +675,7 @@ function resolveWsClientCheckpointStores(): ALCheckpointOutboundRuntimeStores<AL
 
 function collectChatArrivals(service: WsQueueBoxClientService): readonly string[] {
     const received: string[] = [];
-    service.onInboxMessageDo('chat.message.v1', {
+    service.onAllInboxMessagesDo({
         onMessage: async (message) => {
             received.push(message.id.msgId);
         }

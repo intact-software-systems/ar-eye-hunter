@@ -18,6 +18,7 @@ vi.mock('../../../../scripts/prepare-game-assets/create-game-asset-plugin.ts', (
 const APPS = [
     'ar-eye-hunter-v1',
     'dropworks',
+    'fjordfall',
     'grumpy-town',
     'rallar-black-box',
     'rallar-black-box-headless',

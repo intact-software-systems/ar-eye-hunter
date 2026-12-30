@@ -8,7 +8,7 @@ export function createLocalLibrary() {
     const setup = rallar.setup({
         applicationId: 'fjordfall',
         workspaceId: 'default',
-        apiBaseUrl: location.origin,
+        apiBaseUrl: import.meta.env.VITE_RALLAR_API_BASE_URL || location.origin,
         start: { restoreSession: false, connect: false, refreshRooms: false, refreshPeople: false }
     });
     return new WorldLibrary({

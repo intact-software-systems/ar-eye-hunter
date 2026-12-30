@@ -44,6 +44,12 @@ Bringing to life	wake-drawing.spec.ts
 Bringing to life	walking-teapot.spec.ts
 Bringing to life	watch-and-learn.spec.ts
 Bringing to life	what-if.spec.ts
+Bringing to life	anything-anywhere.spec.ts
+Bringing to life	movement-switch.spec.ts
+Bringing to life	quick-swim.spec.ts
+Bringing to life	resident-cove.spec.ts
+Bringing to life	resident-powers.spec.ts
+Bringing to life	swimmer-trial.spec.ts
 Adventures	adventure-companion.spec.ts
 Adventures	adventure-return.spec.ts
 Adventures	adventures.spec.ts
@@ -88,6 +94,8 @@ Personal work	then-and-now.spec.ts
 Personal work	turntable.spec.ts
 Personal work	variation-family.spec.ts
 Personal work	wake-postcard.spec.ts
+Personal work	five-residents.spec.ts
+Personal work	swimmer-identity.spec.ts
 Playing	ambient-wildlife.spec.ts
 Playing	badge-photo.spec.ts
 Playing	cabin-life.spec.ts
@@ -136,6 +144,9 @@ Playing	wear.spec.ts
 Playing	weather.spec.ts
 Playing	weather-surfaces.spec.ts
 Playing	wilderness.spec.ts
+Playing	play-selection.spec.ts
+Playing	private-course.spec.ts
+Playing	swim-directions.spec.ts
 Making	animate.spec.ts
 Making	appearance.spec.ts
 Making	bend-part.spec.ts
@@ -180,6 +191,8 @@ Making	show-stage.spec.ts
 Making	smooth-surface.spec.ts
 Making	soft-join.spec.ts
 Making	space.spec.ts
+Making	spatial-drawing.spec.ts
+Making	spatial-input.spec.ts
 Making	studio.spec.ts
 Making	studio-details.spec.ts
 Making	surprise.spec.ts
@@ -191,8 +204,13 @@ Making	touch.spec.ts
 Making	toy-studio.spec.ts
 Making	try-shapes.spec.ts
 Making	workshop.spec.ts
+Making	workshop-clarity.spec.ts
 Making	workshop-reveal.spec.ts
 Making	wrap.spec.ts
+Making	workshop-fit.spec.ts
+Making	workshop-paint.spec.ts
+Making	workshop-return.spec.ts
+Making	workshop-subject.spec.ts
 Arrival	arrivals.spec.ts
 Arrival	borrow-landmark.spec.ts
 Arrival	choice.spec.ts
@@ -225,9 +243,11 @@ Arrival	workspace-layout.spec.ts
 Arrival	world-favourites.spec.ts
 Arrival	world-map.spec.ts
 Arrival	world-navigation.spec.ts
+Arrival	home-panel-back.spec.ts
 Building	attach.spec.ts
 Building	attachment-fit.spec.ts
 Building	basket-wave.spec.ts
+Building	build-companion.spec.ts
 Building	build-intents.spec.ts
 Building	build-selection.spec.ts
 Building	delivery-line.spec.ts
@@ -244,6 +264,7 @@ Building	quiet-build.spec.ts
 Building	repeat.spec.ts
 Building	rule-reuse.spec.ts
 Building	rule-steps.spec.ts
+Building	selection-visibility.spec.ts
 Building	signal-draft.spec.ts
 Building	singing-cove.spec.ts
 Building	teach-joint.spec.ts
@@ -251,6 +272,7 @@ Building	terrain.spec.ts
 Building	variables.spec.ts
 Building	walk-inside.spec.ts
 Building	world-effects.spec.ts
+Building	desktop.spec.ts
 System states	backup.spec.ts
 System states	fullscreen.spec.ts
 System states	interrupted-swim.spec.ts
@@ -263,6 +285,8 @@ System states	studio-feedback.spec.ts
 System states	workshop-recovery.spec.ts
 System states	world-file-recovery.spec.ts
 System states	worth-showing-performance.spec.ts
+System states	rotation.spec.ts
+Placement	creation-flow.spec.ts
 Placement	creation-journey.spec.ts
 Placement	direct-placement.spec.ts
 Placement	find-spot.spec.ts
@@ -279,6 +303,10 @@ Placement	step-ashore.spec.ts
 Placement	visit-creation.spec.ts
 Placement	water-destination.spec.ts
 Placement	workshop-destination.spec.ts
+Placement	placement-adjustments.spec.ts
+Placement	relocate-resident.spec.ts
+Placement	return-to-placement.spec.ts
+Placement	shallows.spec.ts
 Shared worlds	draw-together.spec.ts
 Shared worlds	favourite-exchange.spec.ts
 Shared worlds	invitation.spec.ts
@@ -287,3 +315,4 @@ Shared worlds	local-wifi.spec.ts
 Shared worlds	pairing.spec.ts
 Shared worlds	post.spec.ts
 Shared worlds	profile.spec.ts
+Shared worlds	multiplayer.spec.ts

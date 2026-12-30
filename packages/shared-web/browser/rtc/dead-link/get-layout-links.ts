@@ -1,5 +1,6 @@
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
-import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
+import { isHeldUntilNamedLayoutArrives } from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupService } from '@shared/services/web-rtc-group-service.ts';
@@ -31,11 +32,16 @@ export function getLayoutLinks(sources: LayoutLinkSources): LayoutLinks {
     return {
         links: groups.flatMap((group) => getRoomLayoutLinks(group, sources)),
         groupKeysWithoutLayout: new Set(
-            groups.map((group) => group.groupRef)
-                .filter((groupRef) => readOverlayForGroup(ledger.acceptedOverlayCache, groupRef) === undefined)
-                .map(toWebRtcGroupKey)
+            groups.filter((group) => !isLayoutInForce(group, ledger)).map((group) => toWebRtcGroupKey(group.groupRef))
         )
     };
+}
+
+/** A layout the page only holds until the one its room names arrives is dropped by its neighbours already. */
+function isLayoutInForce(group: WebRtcGroupService, ledger: LayoutLinkSources['ledger']): boolean {
+    const overlay = readOverlayForGroup(ledger.acceptedOverlayCache, group.groupRef);
+    const room = group.readGroup();
+    return overlay !== undefined && (room === undefined || !isHeldUntilNamedLayoutArrives(overlay, room.group));
 }
 
 function getRoomLayoutLinks(
@@ -43,9 +49,12 @@ function getRoomLayoutLinks(
     { ledger, connections }: LayoutLinkSources
 ): readonly LayoutLink[] {
     const snapshot = group.readGroup();
-    const stays = new Map(snapshot?.activeSessions.map((session) => [session.sessionId, toStay(session)]));
+    const stays = toRoomStays(snapshot?.activeSessions ?? []);
     const ownStay = stays.get(ledger.localSessionId);
-    if (ownStay === undefined || snapshot?.group.memberPolicy.transports === 'ws-only') {
+    if (
+        ownStay === undefined || !isLayoutInForce(group, ledger) ||
+        snapshot?.group.memberPolicy.transports === 'ws-only'
+    ) {
         return [];
     }
     const waitingPeerIds = ledger.getWaitingDialPeerIds();
@@ -66,9 +75,4 @@ function getLane(peer: WebRtcConnectionService.Peer | undefined): LayoutLink['la
         return 'open';
     }
     return peer?.channel.hasFallenBack() ? 'fallen-back' : 'not-open';
-}
-
-/** One stay of a session in the room, as the server tells it from the next under the same session id. */
-function toStay({ generationId, generationVersion }: GroupPresenceSession): string {
-    return `${generationId}/${generationVersion}`;
 }

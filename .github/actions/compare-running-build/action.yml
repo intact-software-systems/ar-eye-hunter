@@ -1,0 +1,74 @@
+name: Compare the running build
+description: >-
+  Decide whether servers need a rollout to bring them to a commit on main. They do when the code they run changed since
+  the build they state, or when they state no commit on main. The whole history is checked out first.
+inputs:
+  servers:
+    description: The servers in words, for the reason.
+    required: true
+  build-urls:
+    description: Public addresses that state the running commit as build.id, separated by spaces.
+    required: true
+  server-paths:
+    description: Git pathspecs of what the servers run or are rolled out with, one per line.
+    required: true
+  commit:
+    description: The full commit on main to compare with.
+    required: true
+  leave-to-newer-commit:
+    description: >-
+      Whether to leave the rollout to a newer commit on main. Only for a workflow in which every push to main gets a run
+      that compares again, except one that changes performance-observations alone or that GitHub was told to skip.
+    default: 'false'
+outputs:
+  run_rollout:
+    description: Whether the servers need a rollout, true or false.
+    value: ${{ steps.compare.outputs.run_rollout }}
+  reason:
+    description: Why, in one sentence.
+    value: ${{ steps.compare.outputs.reason }}
+runs:
+  using: composite
+  steps:
+    - name: Compare the commits
+      id: compare
+      shell: bash
+      env:
+        SERVERS: ${{ inputs.servers }}
+        BUILD_URLS: ${{ inputs.build-urls }}
+        SERVER_PATHS: ${{ inputs.server-paths }}
+        COMMIT: ${{ inputs.commit }}
+        LEAVE_TO_NEWER_COMMIT: ${{ inputs.leave-to-newer-commit }}
+      run: |
+        set -euo pipefail
+        # The checkout leaves origin/main at this run's commit, so a newer running build would not count as on main.
+        git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
+        mapfile -t server_paths <<< "${SERVER_PATHS%$'\n'}"
+        newer_commit=''
+        if [[ "${LEAVE_TO_NEWER_COMMIT}" == true ]]; then
+          newer_commit="$(git rev-list -1 "${COMMIT}..origin/main" -- . ':(exclude)performance-observations')"
+        fi
+        run_rollout=false
+        reason="No code ${SERVERS} run changed."
+        for url in ${BUILD_URLS}; do
+          host="$(cut -d/ -f3 <<< "${url}")"
+          running="$(curl -fsS --max-time 10 --retry 3 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
+          printf -- '- Running on %s: `%s`\n' "${host}" "${running}" >> "${GITHUB_STEP_SUMMARY}"
+          if ! git merge-base --is-ancestor "${running}" origin/main 2>/dev/null; then
+            run_rollout=true
+            reason="${host} does not state a commit on main."
+          elif [[ "${running}" != "${COMMIT}" ]] && git merge-base --is-ancestor "${COMMIT}" "${running}"; then
+            run_rollout=false
+            reason="${host} runs a newer commit."
+            break
+          elif ! git diff --quiet "${running}" "${COMMIT}" -- "${server_paths[@]}"; then
+            run_rollout=true
+            reason="Code ${SERVERS} run changed."
+          fi
+        done
+        if [[ "${run_rollout}" == true && -n "${newer_commit}" ]]; then
+          run_rollout=false
+          reason="Left to the run of a newer commit on main, ${newer_commit}. If that run failed or was cancelled, run all its jobs again. If it has none, start this workflow by hand."
+        fi
+        printf 'run_rollout=%s\nreason=%s\n' "${run_rollout}" "${reason}" >> "${GITHUB_OUTPUT}"
+        printf '\nUpdate to `%s`: %s. %s\n\n' "${COMMIT}" "${run_rollout}" "${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"

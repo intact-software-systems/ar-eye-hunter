@@ -247,9 +247,11 @@ describe('heartbeat lease renewal classification', () => {
 describe('presence lease bound', () => {
     const DAY_MS = 86_400_000;
     const FAR_FUTURE_EPOCH_MS = 365 * DAY_MS;
+    // The longest a renewal-free session is admitted: the presence lease cap (five minutes).
+    const LEASE_CAP_MS = 5 * 60 * 1_000;
     // The lane attempted the command five seconds after its ingress.
     const facts: GroupMutationFacts = { ...createMutationFacts(), attemptAtEpochMs: 7_000 };
-    const longestExpiresAtEpochMs = 7_000 + DAY_MS;
+    const longestExpiresAtEpochMs = 7_000 + LEASE_CAP_MS;
 
     it.each(
         [
@@ -267,7 +269,7 @@ describe('presence lease bound', () => {
                 longestExpiresAtEpochMs
             ]
         ] as const
-    )('lets a session stay present at most 24 hours after the attempt: %s', (_case, read, command, expiresAtEpochMs) => {
+    )('lets a session stay present at most the lease cap after the attempt: %s', (_case, read, command, expiresAtEpochMs) => {
         const computed = requireWrite(computeGroupMutation({ command, read, facts }));
 
         expect(computed.guard.value).toMatchObject({ status: 'active', expiresAtEpochMs });
@@ -381,6 +383,47 @@ describe('presence drain', () => {
 
         expect(() => computeGroupMutation({ command: drain(), read, facts: createMutationFacts() }))
             .toThrow('Group presence session not found: alice-session');
+    });
+
+    describe('a disconnect of a presence that is gone', () => {
+        const disconnect = () =>
+            createMutationCommand({
+                operation: 'disconnectPresence',
+                sessionId: 'alice-session',
+                input: {
+                    actorPrincipalId: 'alice',
+                    actorSessionId: 'alice-session',
+                    reason: 'left',
+                    principalId: 'alice',
+                    generationId: 'generation-1',
+                    generationVersion: null,
+                    observedExpiresAtEpochMs: null,
+                    disconnectedAtEpochMs: null,
+                    lastHeartbeatAtEpochMs: null,
+                    expiresAtEpochMs: null
+                }
+            });
+        const gone = (): GroupMutationRead => ({ ...createHeartbeatRead(), targetPresence: null });
+
+        it('changes nothing for a member, and publishes nothing', () => {
+            const computed = computeGroupMutation({ command: disconnect(), read: gone(), facts: createMutationFacts() });
+
+            expect(computed).toMatchObject({ outcome: 'no-op', receipt: { eventId: null, outboxIds: [], rejection: null } });
+        });
+
+        it('is refused as before for one who has no membership', () => {
+            const read: GroupMutationRead = { ...gone(), actorMember: null, actorMemberEntry: null, targetMember: null, targetMemberEntry: null };
+
+            expect(() => computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() })).toThrow(
+                'Group presence session not found: alice-session'
+            );
+        });
+
+        it('leaves a presence alone that came back since, under its own generation', () => {
+            const read = withStoredSession(createHeartbeatRead(), presenceFor('alice', 'alice-session', 'generation-2'));
+
+            expect(computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() }).outcome).toBe('no-op');
+        });
     });
 
     it('keeps the drain instant across a heartbeat', () => {

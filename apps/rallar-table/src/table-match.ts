@@ -54,16 +54,22 @@ export function playTurn<P extends TurnState<number>, A>(
     };
 }
 export const resignationReason = 'Resignation';
-export function resign<P extends TurnState<number>>(match: Match<P>, seat: number, count = 2): Match<P> {
+export function resign<P extends TurnState<number>>(
+    match: Match<P>,
+    seat: number,
+    players: number | readonly string[] = 2
+): Match<P> {
     if (match.result) {
         return match;
     }
+    const count = typeof players === 'number' ? players : players.length;
+    const name = typeof players === 'number' ? 'Player ' + (seat + 1) : players[seat];
     return {
         ...match,
         revision: match.revision + 1,
         result: {
             winner: count > 2 ? 'draw' : seat === 0 ? 1 : 0,
-            reason: count > 2 ? 'Player ' + (seat + 1) + ' resigned. No winner.' : resignationReason
+            reason: count > 2 ? name + ' resigned. No winner.' : resignationReason
         }
     };
 }
@@ -71,7 +77,9 @@ export function resign<P extends TurnState<number>>(match: Match<P>, seat: numbe
 export interface BoardProps<P extends TurnState<number>, A, S extends number = Seat> {
     readonly position: P;
     readonly seat: S;
+    readonly orientation?: Seat;
     readonly disabled: boolean;
     readonly ended: boolean;
+    readonly onActionPending?: (pending: boolean) => void;
     readonly onTurn: (action: A) => void;
 }

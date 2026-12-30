@@ -244,6 +244,7 @@ proofs; do not expand a Markdown-only change into unrelated local suites.
 - Click and type through the visible workflow a human would operate.
 - Verify the state the user cares about plus hidden browser state when the bug is state-related.
 - For popups, auth, storage, realtime, downloads, or navigation, assert URL cleanup, localStorage/sessionStorage, requests, visible status, session IDs, connected agents, or artifacts.
+- Before handoff, run the browser lanes that a change affects with the command and the `env` of their gate job. A setting such as `RALLAR_BROWSER_TIMING` changes what the test fixtures do.
 
 ```bash
 npx playwright test --config apps/rallar-black-box/playwright.config.ts tests/playwright/rallar-black-box/control-foundation-local-smoke.spec.ts

@@ -226,8 +226,8 @@ export interface ALInboundMessageReadDto {
     readonly controlOwners: ALInboundControlOwnerIndex | undefined;
     readonly plan: ALMessageHandlingPlan;
     /**
-     * The next hops a parent's repeat of this message is passed down to when it keeps no relay row: where it would go
-     * were it new, on a lane that forwards a retried copy; none on any other lane.
+     * The next hops a parent's repeat of this message is passed down to
+     * (`resolveALInboundRetriedCopyNextHopPeerIds`), on a lane that forwards a retried copy; none on any other lane.
      */
     readonly retriedCopyNextHopPeerIds: readonly string[];
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;

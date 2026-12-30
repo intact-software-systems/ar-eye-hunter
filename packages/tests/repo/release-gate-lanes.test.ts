@@ -105,6 +105,7 @@ describe('Release Gate lanes', () => {
             'test:api-v1:black-box:postgres:ordering',
             'test:api-v1:black-box:postgres:group-delta',
             'test:api-v1:black-box:postgres:auth-logout',
+            'test:api-v1:black-box:postgres:rtc-signals',
             'test:api-v1:black-box:postgres:session-ownership:short'
         ]));
         for (
@@ -226,6 +227,8 @@ describe('Release Gate lanes', () => {
             'Upload group delta proof artifacts',
             'Run auth logout cluster proof',
             'Upload auth logout proof artifacts',
+            'Run RTC signal cluster proof',
+            'Upload RTC signal proof artifacts',
             'Run session ownership proof without the scenarios that wait out a lease',
             'Upload session ownership proof artifacts',
             'Run Postgres full-stack smoke tests'

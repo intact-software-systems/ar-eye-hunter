@@ -59,7 +59,8 @@ test.describe('reduced motion and missing lighthouse model', () => {
         await page.getByLabel('Graphics quality').selectOption('Medium');
         await button(page, 'Close').click();
         await button(page, 'Start drawing').click();
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Build').click();
         await button(page, 'Games').click();

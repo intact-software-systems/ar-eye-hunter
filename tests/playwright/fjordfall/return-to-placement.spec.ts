@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-import { button, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -14,9 +18,10 @@ for (const action of ['Move again', 'Edit creation']) {
     test(action + ' returns to the placed creation until I request tools', async ({ page }) => {
         const saved = page.getByText(/lives here · Saved/);
         const original = await saved.innerText();
-        for (const exit of ['Cancel', 'Escape', 'Back one stage', 'Browser Back']) {
+        const cancel = action === 'Move again' ? 'Cancel' : 'Discard edits';
+        for (const exit of [cancel, 'Escape', 'Back one stage', 'Browser Back']) {
             await button(page, action).press('Enter');
-            await expect(button(page, 'Cancel')).toBeVisible();
+            await expect(button(page, cancel)).toBeVisible();
             if (exit === 'Escape') {
                 await page.keyboard.press('Escape');
             }
@@ -32,7 +37,7 @@ for (const action of ['Move again', 'Edit creation']) {
         }
         await button(page, 'Build tools').click();
         await button(page, action === 'Move again' ? 'Reposition' : action).click();
-        await button(page, 'Cancel').click();
+        await button(page, cancel).click();
         await expect(button(page, 'Reposition')).toBeVisible();
     });
 }
@@ -49,7 +54,7 @@ test('Back keeps my changed draft available without announcing another placement
     await expect(name).toHaveValue('Little trout');
 });
 
-for (const step of ['Move again', 'Edit creation', 'Try it', 'Save as new']) {
+for (const step of ['Move again', 'Edit creation', 'Test as is', 'Save as new']) {
     test('Cancel after ' + step + ' restores the same resident and the control that opened it', async ({ page }) => {
         const original = (await worldFile(page)).world.objects;
         expect(original).toHaveLength(1);
@@ -68,8 +73,8 @@ for (const step of ['Move again', 'Edit creation', 'Try it', 'Save as new']) {
             const name = page.getByLabel('Object name');
             await name.fill('Trial trout');
             await name.press('Enter');
-            if (step === 'Try it') {
-                await button(page, 'Try it').click();
+            if (step === 'Test as is') {
+                await button(page, 'Test as is').click();
                 await button(page, 'Back').click();
             }
             else if (step === 'Save as new') {
@@ -78,7 +83,7 @@ for (const step of ['Move again', 'Edit creation', 'Try it', 'Save as new']) {
             }
             await expect(name).toHaveValue('Trial trout');
         }
-        await button(page, 'Cancel').click();
+        await button(page, step === 'Move again' ? 'Cancel' : 'Discard edits').click();
         await expect(opener).toBeFocused({ timeout: 2500 });
         await expect(page.getByText(/lives here · Saved/)).toBeVisible();
         expect((await worldFile(page)).world.objects).toEqual(original);

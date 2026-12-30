@@ -190,7 +190,7 @@ export class BrowserRealtimeSendRuntime {
             roomRef,
             peerIds: authority.transportState === 'halted'
                 ? []
-                : (explicitPeerIds ?? authority.peerIds).filter((peerId) => authority.peerIds.includes(peerId))
+                : (explicitPeerIds ?? authority.sendPeerIds).filter((peerId) => authority.sendPeerIds.includes(peerId))
         };
     }
 
@@ -199,7 +199,7 @@ export class BrowserRealtimeSendRuntime {
             return true;
         }
         const authority = this.input.resolveRoomTransportTarget(target.roomRef);
-        return authority.transportState !== 'halted' && authority.peerIds.includes(peerId);
+        return authority.transportState !== 'halted' && authority.sendPeerIds.includes(peerId);
     }
 }
 

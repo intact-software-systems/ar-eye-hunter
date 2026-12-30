@@ -54,14 +54,17 @@ contracts use mandatory fields by default.
 
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod` for the default production snapshot. It keeps
 PostgreSQL and PostgreSQL pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state-read
-authorization, Metered TURN, and the explicit black-box operator-token issuer while enabling public
-registration and the bundled `admin`, `user`, `guest`, `test`, `test2`, `alice`, `bob`, and `charlie`
-logins. Bundled identities are ordinary users: configured administrator and operator client IDs must
-not overlap them.
+authorization, Metered TURN, and the explicit black-box operator-token issuer. A new account needs
+the invitation code or an administrator, and the server accepts no bundled demo login and no session of
+a bundled client ([hosted accounts](../../docs/hosted-accounts.md)). It starts without an administrator;
+`AUTH_ADMIN_CLIENT_IDS` names one, and neither that list nor the operator list may hold a bundled identity.
 
-Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for admin-only registration, disabled static
-clients, and forced production hardening. Both profiles require a stable
+Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for forced production hardening: it does not start
+without a named administrator, Metered TURN and exact HTTPS origins. Both profiles require a stable
 `RALLAR_AUTH_CREDENTIAL_SECRET` of at least 32 characters and keep secrets outside committed JSON.
+Set the six `RALLAR_REPLICA_LINK_*` variables, also for one process: both profiles use PostgreSQL
+pub/sub, and the server does not start without them
+([Replica Links](../../docs/environment-variables.md#replica-links)). The hosted deploy scripts set them.
 API-v1 reads the selected profile, allowlisted overrides, and environment-only secrets once,
 validates the complete object, freezes it, and injects its owned sections into runtime consumers.
 There is no environment-name alias or separate hardening reader.

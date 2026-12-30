@@ -8,14 +8,13 @@ inputs:
     description: User to connect as.
     required: true
   settings-file:
-    description: File on the runner with the rollout's RALLAR_* assignments, one shell assignment per line. No secrets.
+    description: File on the runner with the rollout's RALLAR_* assignments, one shell assignment per line. It can hold the invitation code, so only its owner reads it and the host removes it.
     required: true
 runs:
   using: composite
   steps:
-    # tee keeps reading when the connection is lost or the run is cancelled; without that, the rollout would die at its
-    # next line of output and could leave the services stopped. The rollout ends by printing the services' own log
-    # lines, and a public repository's workflow logs are public, so that part stays in the file on the host.
+    # The requested commit can be older than the script that keeps the services' log lines private, so that one comes
+    # from this action's own commit.
     - name: Run the rollout
       shell: bash
       env:
@@ -26,18 +25,17 @@ runs:
         set -euo pipefail
         chmod 600 "${SETTINGS_FILE}"
         scp -i ~/.ssh/hetzner "${SETTINGS_FILE}" "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller-rollout.env"
+        scp -i ~/.ssh/hetzner "${GITHUB_ACTION_PATH}/../../../scripts/hosted-rallar/controller/rallar-public-rollout.sh" \
+          "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
         ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
           bash -s <<'REMOTE'
         set -euo pipefail
         trap 'rm -f "${HOME}/rallar-controller-rollout.env"' EXIT
-        rollout_log="${HOME}/rallar-controller-rollout.log"
-        install -m 0600 /dev/null "${rollout_log}"
         cd "${HOME}/rallar-controller"
         set -a
         # shellcheck disable=SC1091
         source "${HOME}/rallar-controller-rollout.env"
         set +a
-        ./08-rollout-controller.sh 2>&1 |
-          tee --output-error=warn-nopipe "${rollout_log}" |
-          sed -u '/^==> Service status$/,$d'
+        source ./rallar-public-rollout.sh
+        run_rallar_public_rollout
         REMOTE

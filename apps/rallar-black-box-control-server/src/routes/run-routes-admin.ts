@@ -9,11 +9,9 @@ import type { ControlSnapshotPersistence } from '../control-snapshot-persistence
 import type { ControlHttpRejection, ControlHttpResponses } from '../http/control-http-responses.ts';
 import type { ControlHttpSecurity } from '../http/control-http-security.ts';
 import type { ControlRequestBodyReader } from '../http/control-request-body.ts';
-import type { BrowserCommandDestinationPolicy } from '../validate-browser-command-destination.ts';
 import {
     decodeBulkCommandRequest,
     toBulkCommandInputs,
-    toDestinationAdmittedRequest,
     type BulkCommandRequest
 } from './command-request-codec.ts';
 import {
@@ -32,7 +30,6 @@ export interface RunAdminRouteDependencies {
     >;
     readonly security: Pick<ControlHttpSecurity, 'authorizeAdminRequest'>;
     readonly requestBody: ControlRequestBodyReader;
-    readonly commandDestinations: BrowserCommandDestinationPolicy;
     readonly runTokenTtlMs: number;
     readonly now: () => number;
     readonly agentSockets: Pick<ControlAgentSockets, 'closeRun' | 'sendDispatchableCommands'>;
@@ -139,10 +136,7 @@ async function enqueueBulkCommandsRoute(
         return responses.rejection(ADMIN_TOKEN_REJECTION);
     }
 
-    const enqueued = (await readAdmittedBulkRequest(request, dependencies)).flatMap<
-        ControlHttpRejection,
-        BulkCommandsEnqueued
-    >(
+    const enqueued = (await readBulkRequest(request, dependencies)).flatMap<ControlHttpRejection, BulkCommandsEnqueued>(
         toRejected,
         (bulkRequest) => enqueueBulkCommands(runId, bulkRequest, dependencies)
     );
@@ -182,18 +176,14 @@ async function issueAgentTokenRoute(
     return saved ? responses.json(token, 201) : responses.rejection(RUN_NOT_SAVED);
 }
 
-async function readAdmittedBulkRequest(
+async function readBulkRequest(
     request: Request,
-    { commandDestinations, requestBody }: Pick<RunAdminRouteDependencies, 'commandDestinations' | 'requestBody'>
+    { requestBody }: Pick<RunAdminRouteDependencies, 'requestBody'>
 ): Promise<Either<ControlHttpRejection, BulkCommandRequest>> {
     return (await requestBody.readJsonBody(request))
         .flatMap<ControlHttpRejection, BulkCommandRequest>(
             toRejected,
             (body) => decodeBulkCommandRequest(body).mapLeft(toBadRequestRejection)
-        )
-        .flatMap<ControlHttpRejection, BulkCommandRequest>(
-            toRejected,
-            (bulkRequest) => toDestinationAdmittedRequest(bulkRequest, commandDestinations)
         );
 }
 

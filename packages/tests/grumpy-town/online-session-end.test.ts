@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { rallar, type RallarWsLifecycleEvent } from '@shared-web/browser/rallar.ts';
+import { rallar, type RallarRoomState, type RallarWsLifecycleEvent } from '@shared-web/browser/rallar.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 
@@ -42,21 +42,21 @@ function openOnlinePage(): OnlineSession {
     return online;
 }
 
-describe('a server that no longer accepts the session of an online page', () => {
-    beforeEach(() => {
-        configureTestCacheRepositories();
-        rallar.configure({ apiBaseUrl: API_BASE_URL });
-        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ ...ACCOUNT, sessionId: crypto.randomUUID() }));
-        vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
-    });
-    afterEach(async () => {
-        vi.restoreAllMocks();
-        await rallar.auth.endLocalSession();
-        resetAuthSessionStorage();
-        localStorage.clear();
-        vi.unstubAllGlobals();
-    });
+beforeEach(() => {
+    configureTestCacheRepositories();
+    rallar.configure({ apiBaseUrl: API_BASE_URL });
+    localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ ...ACCOUNT, sessionId: crypto.randomUUID() }));
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
+});
+afterEach(async () => {
+    vi.restoreAllMocks();
+    await rallar.auth.endLocalSession();
+    resetAuthSessionStorage();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+});
 
+describe('a server that no longer accepts the session of an online page', () => {
     it('is told as the end of the session when the player creates a town', async () => {
         const online = openOnlinePage();
         await online.createTown();
@@ -155,15 +155,14 @@ describe('a server that no longer accepts the session of an online page', () => 
         const online = openOnlinePage();
         vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
         await online.start();
-        const connects = vi.spyOn(rallar, 'start').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
+        vi.spyOn(rallar, 'start').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
         for (const [listener] of lifecycle.mock.calls) {
             listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
         }
         await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
-        const second = new ApiHttpError('POST', '/presence', 404, 'Gone');
-        connects.mockRejectedValue(second);
         online.reconnect();
-        await vi.waitFor(() => expect(online.getState().connection).toEqual({ kind: 'lost', error: second }));
+        expect(online.getState().connection.kind).toBe('returning');
+        await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
 
         const signedIn = rallar.session();
         await rallar.auth.endLocalSession();
@@ -219,5 +218,99 @@ describe('a server that no longer accepts the session of an online page', () => 
         const online = openOnlinePage();
         await online.authenticate({ username: 'anna', password: 'wrong' }, request === 'register');
         expect(online.getState().error).toBe(told);
+    });
+});
+
+describe('a registered player who leaves the town without a connection', () => {
+    const MARKET = { ...GRUMPY_TOWN_SCOPE, groupId: 'market' };
+    const inMarket: RallarRoomState = { rooms: [], currentRoomRef: MARKET, shownRoom: undefined, members: [] };
+
+    /** Offline in the market; `answer` is what the server says once it hears of the leave. */
+    async function openPageInMarket(answer: () => void) {
+        const requested: string[] = [];
+        const online = openOnlinePage();
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined, roomState: inMarket });
+        await online.start();
+        vi.spyOn(rallar, 'session').mockReturnValue({ ...ACCOUNT, sessionId: 'online' });
+        const connects = vi.spyOn(rallar, 'start').mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.spyOn(rallar.rooms, 'selected').mockImplementation(() => requested.includes('left') ? undefined : MARKET);
+        vi.spyOn(rallar.rooms, 'state').mockReturnValue(inMarket);
+        const readTown = rallar.rooms.session(MARKET);
+        vi.spyOn(rallar.rooms, 'session').mockReturnValue(readTown);
+        vi.spyOn(readTown, 'refresh').mockImplementation(async () => {
+            answer();
+            requested.push('left');
+            throw new ApiHttpError('GET', '/groups/market', 404, 'Gone');
+        });
+        vi.spyOn(rallar.rooms, 'join').mockImplementation(async (room) => {
+            requested.push(`enter ${typeof room === 'object' && 'groupId' in room ? room.groupId : ''}`);
+            throw new TypeError('Failed to fetch');
+        });
+        vi.spyOn(rallar.rooms, 'createAndSwitch').mockImplementation(async () => {
+            requested.push('create');
+            throw new TypeError('Failed to fetch');
+        });
+        return { online, requested, connects };
+    }
+
+    it.each(['joins', 'creates'])('is out of it at once, and the server hears of it before the player %s another', async (choice) => {
+        const { online, requested } = await openPageInMarket(() => {});
+        expect(online.getState().rooms.currentRoomRef).toEqual(MARKET);
+        await online.leaveTown();
+        expect(online.selectedTown()).toBeUndefined();
+        expect(online.getState()).toMatchObject({ busy: false, error: '', ownsTown: false });
+        expect(online.getState().rooms.currentRoomRef).toBeUndefined();
+
+        if (choice === 'creates') {
+            // A platform that gave up its connection names no town any more.
+            vi.spyOn(rallar.rooms, 'selected').mockReturnValue(undefined);
+            vi.spyOn(rallar.rooms, 'state').mockReturnValue({ rooms: [], shownRoom: undefined, members: [] });
+        }
+        await (choice === 'joins' ? online.joinTown('harbour') : online.createTown());
+        expect(requested).toEqual(['left', choice === 'joins' ? 'enter harbour' : 'create']);
+    });
+
+    it('reads why the server refused, in the town again', async () => {
+        const closing = JSON.stringify({ error: 'The town is closing.', code: 'room-closing', message: 'The town is closing.' });
+        const { online, connects } = await openPageInMarket(() => {
+            throw new ApiHttpError('GET', '/groups/market', 409, closing);
+        });
+        vi.spyOn(rallar.ws, 'status').mockReturnValue({ ...rallar.ws.status(), isOpen: false });
+        await online.leaveTown();
+        vi.spyOn(rallar.ws, 'status').mockReturnValue({ ...rallar.ws.status(), isOpen: true });
+        connects.mockResolvedValue({ connected: true, session: undefined });
+        online.reconnect();
+        await vi.waitFor(() => expect(online.getState().error).toBe('The town is closing.'));
+        expect(online.selectedTown()).toEqual(MARKET);
+    });
+});
+
+it('asks for an invitation code only once the server wants one for a new account, and sends it with no sign-in', async () => {
+    await rallar.auth.endLocalSession();
+    const online = openOnlinePage();
+    const account = { username: 'bea', password: 'password', invitationCode: 'summer-party-2027' };
+    const sent: object[] = [];
+    vi.spyOn(rallar.auth, 'login').mockImplementation(async (request) => {
+        sent.push(request);
+        throw createRefusedSignIn({ request: 'login', status: 401, message: 'Unauthorized', retryAfterMs: null });
+    });
+    await online.authenticate(account, false);
+    expect(online.getState().asksInvitationCode).toBe(false);
+
+    vi.spyOn(rallar.auth, 'registerAndLogin').mockImplementation(async (request) => {
+        sent.push(request);
+        throw createRefusedSignIn({
+            request: 'register',
+            status: 403,
+            message: 'Forbidden',
+            retryAfterMs: null,
+            code: 'invitation-code-required'
+        });
+    });
+    await online.authenticate(account, true);
+    expect(sent).toEqual([{ username: 'bea', password: 'password' }, { ...account, displayName: 'bea' }]);
+    expect(online.getState()).toMatchObject({
+        asksInvitationCode: true,
+        error: 'A new account needs an invitation code. Ask the person who invited you.'
     });
 });

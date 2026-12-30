@@ -17,6 +17,14 @@
     box-shadow: inset 0 -3px var(--mint);
 }
 .power-change { grid-template-columns: 1fr 2fr; }
+/* Until Switch is confirmed, the draft and its save actions still use the old movement. */
+.workshop-panel:has(.power-change) > .workshop-actions,
+.build .inspector:has(.spot-tools .power-change) > .placement-actions,
+.placement-tools > .spot-tools:has(.power-change) ~ *,
+.spot-tools:has(.power-change) > .placement-back,
+:is(.workshop-tools, .spot-tools) > .power-change ~ * {
+    display: none;
+}
 .power-change > span, .power-picker > small { grid-column: 1 / -1; }
 .power-change:has(> small) {
     grid-template-columns: 1fr 2fr 2fr;
@@ -41,8 +49,8 @@
     line-height: 1.15;
 }
 
-/* Four 44px rows share 184px below the workshop header and tray controls. */
-@media (orientation: landscape) and (max-height: 440px) {
+/* Keep More powers visible below the movement choices on short screens. */
+@media (orientation: landscape) and (max-height: 440px), (orientation: portrait) and (max-height: 700px) {
     .workshop-panel .workshop-tools:has(.suggested-flight) {
         padding-block: 0;
         gap: 2px;
@@ -53,6 +61,18 @@
     }
     .workshop-tools .more-powers > button,
     .workshop-tools .suggested-flight { padding-block: 0; }
+}
+@media (orientation: landscape) and (max-height: 440px) and (min-width: 560px) {
+    .workshop-tools .power-picker {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 2px;
+    }
+    .workshop-tools .power-picker > .power-hint {
+        grid-column: span 5;
+        align-self: center;
+        font-size: 13px;
+        line-height: 1.1;
+    }
 }
 
 .studio.build .spot-options button.current-powers, .build button.current-powers {

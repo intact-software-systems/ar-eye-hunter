@@ -431,29 +431,6 @@ describe('RTC signaling evidence correlation', () => {
         });
     });
 
-    it('retains local commit zeros while invalid identities vocabulary and legal numeric overflow remain null', () => {
-        const history = toNotificationHistory(
-            '{"name":"commit","agentId":"agent-a","atEpochMs":120,"value":{"topic":"rallar.browser.alm.outbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"commit-phases","senderId":"","msgId":false,"typeId":"rtc-signaling","lane":"private-state","origin":"private-origin","commitOutcome":"private-outcome","readDurationMs":0,"readOperationCount":1e400,"commitDurationMs":-1,"route":{"token":"private-token"},"payload":{"candidate":"private-candidate"},"error":"private-error"}}}}'
-        );
-        expect(history).toMatchObject({
-            observed: { malformedRows: 0, retainedRows: 1 },
-            events: [{
-                eventId: 'commit',
-                senderId: null,
-                msgId: null,
-                typeId: 'rtc-signaling',
-                lane: null,
-                origin: null,
-                commitOutcome: null,
-                readDurationMs: 0,
-                readOperationCount: null,
-                commitDurationMs: null,
-                observation: 'local-admission-store-commit-not-network-delivery'
-            }]
-        });
-        expect(JSON.stringify(history)).not.toContain('private-');
-    });
-
     it('uses exact durable and volatile lane ownership while excluding foreign workers agents subjects and non-null claim types', () => {
         const history = toNotificationHistory([
             toSignalingRow(admittedSignal, 'admission'),
@@ -687,7 +664,6 @@ describe('actual RTC consumer evidence', () => {
         msgId: 'signal',
         typeId: 'rtc-signaling',
         carrier: 'ws',
-        selection: 'exact-type',
         outcome: 'returned',
         beganAtMs: 0,
         settledAtMs: 5
@@ -729,7 +705,6 @@ describe('actual RTC consumer evidence', () => {
                 lane: null,
                 effectId: null,
                 attempts: null,
-                selection: 'exact-type',
                 outcome: 'returned',
                 beganAtMs: 0,
                 settledAtMs: 5,
@@ -738,19 +713,17 @@ describe('actual RTC consumer evidence', () => {
         ]);
     });
 
-    it.each(['returned', 'retry', 'threw', 'not-invoked'])('retains literal %s with no arbitrary content', (outcome) => {
-        const selection = outcome === 'not-invoked' ? 'absent' : 'exact-type';
+    it.each(['returned', 'threw'])('retains literal %s with no arbitrary content', (outcome) => {
         const history = toNotificationHistory(
             toSignalingRow({
                 ...consumer,
-                selection,
                 outcome,
                 error: 'private-sentinel',
                 route: { credential: 'private-sentinel' },
                 signal: { sdp: 'private-sentinel' }
             })
         );
-        expect(history).toMatchObject({ events: [{ selection, outcome }] });
+        expect(history).toMatchObject({ events: [{ outcome }] });
         expect(JSON.stringify(history)).not.toContain('private-sentinel');
     });
 
@@ -760,13 +733,12 @@ describe('actual RTC consumer evidence', () => {
             msgId: 'm'.repeat(257),
             beganAtMs: false,
             settledAtMs: null,
-            selection: 'private-sentinel',
             outcome: 'private-sentinel',
             workerId: 'invented',
             attempts: 99
         });
         expect(toNotificationHistory(jsonl)).toMatchObject({
-            events: [{ msgId: null, workerId: null, attempts: null, selection: null, outcome: null, beganAtMs: null, settledAtMs: null }]
+            events: [{ msgId: null, workerId: null, attempts: null, outcome: null, beganAtMs: null, settledAtMs: null }]
         });
         expect(toNotificationHistory(toSignalingRow({ ...decision, workerId: null, effectId: false, attempts: 0, atEpochMs: -1 }))).toMatchObject({
             events: [{ workerId: null, effectId: null, attempts: 0, producerAtEpochMs: null }]

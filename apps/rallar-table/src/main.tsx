@@ -7,15 +7,21 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import type { catalogue } from './catalogue.ts';
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
-import { gameNightNavigation, type GameNightScreen } from './game-night/game-night-navigation.ts';
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { GameLibrary } from './library/game-library.tsx';
-import type { SavedSetup } from './library/library-preferences.ts';
+import { LocalPath } from './local/local-navigation.ts';
+import {
+    LeaveDialog,
+    useLocalPath,
+    type TableSelection
+} from './local/use-local-path.tsx';
 import './table.css';
 
 const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
@@ -31,28 +37,14 @@ const partiesEnabled = enabled && tableRollout.parties;
 const showDisplay = enabled && tableRollout.showStandings;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
+takeAccountInvitationCode();
 const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
 if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);
 }
 const incoming = gameNightNavigation.takeInvitation();
 
-type Selection =
-    | GameNightScreen
-    | { readonly mode: 'scan'; }
-    | {
-        readonly mode: 'setup';
-        readonly previous?: SavedSetup;
-        readonly game: typeof catalogue[number];
-    }
-    | {
-        readonly mode: 'friend';
-        readonly friends?: boolean;
-        readonly game?: typeof catalogue[number];
-        readonly link: string;
-    };
-
-function invitationScreen(link: string): Selection {
+function invitationScreen(link: string): TableSelection {
     const fragment = URL.parse(link)?.hash;
     if (fragment?.startsWith('#rallar-pair?')) {
         return { mode: 'pair', link };
@@ -65,27 +57,28 @@ function invitationScreen(link: string): Selection {
 
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
-    const [current, setCurrent] = useState<Selection | undefined>(() =>
+    const [other, setOther] = useState<TableSelection | undefined>(() =>
         incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, nearbyEnabled, partiesEnabled)
     );
-    const open = useCallback(() => setCurrent({ mode: 'night', link: '' }), []);
-    useLayoutEffect(() => {
-        function openInvitation() {
-            if (!enabled) {
-                // The alerts listener is inactive, but still scrub incoming fragments.
-                gameNightNavigation.takeAlert();
-            }
-            const invitation = gameNightNavigation.takeInvitation();
-            const next = invitation && invitationScreen(invitation);
-            if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
-                setCurrent(next);
-            }
+    const { current, setCurrent, navigation } = useLocalPath(other, setOther);
+    const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
+    function openInvitation() {
+        if (!enabled) {
+            // The alerts listener is inactive, but still scrub incoming fragments.
+            gameNightNavigation.takeAlert();
         }
+        const invitation = gameNightNavigation.takeInvitation();
+        const next = invitation && invitationScreen(invitation);
+        if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
+            setCurrent(next);
+        }
+    }
+    useLayoutEffect(() => {
         window.addEventListener('hashchange', openInvitation);
         return () => window.removeEventListener('hashchange', openInvitation);
     }, [current]);
     function leave() {
-        setCurrent(undefined);
+        setOther(undefined);
     }
     return (
         <>
@@ -99,7 +92,15 @@ function RallarTable() {
             </header>
             <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
                 <Suspense fallback={<p role="status">Loading table…</p>}>
-                    <Screen visits={visits} current={current} setCurrent={setCurrent} leave={leave} />
+                    <LocalPath.Provider value={navigation}>
+                        <Screen
+                            visits={visits}
+                            current={current}
+                            setCurrent={setCurrent}
+                            leave={navigation?.library ?? leave}
+                        />
+                        {navigation?.overlay === 'leave' && <LeaveDialog navigation={navigation} />}
+                    </LocalPath.Provider>
                 </Suspense>
             </TableAlertsOpened>
         </>
@@ -107,9 +108,9 @@ function RallarTable() {
 }
 
 interface ScreenProps {
-    readonly current: Selection | undefined;
+    readonly current: TableSelection | undefined;
     readonly visits: readonly string[];
-    setCurrent(selection: Selection): void;
+    setCurrent(selection: TableSelection): void;
     leave(): void;
 }
 

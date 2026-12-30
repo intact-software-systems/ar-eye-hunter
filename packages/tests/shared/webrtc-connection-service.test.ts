@@ -244,7 +244,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         expect(runtime.createdConnections).toHaveLength(1);
     });
 
-    it.each([false, 'deny', { decision: 'deny', reason: 'not-desired' }] satisfies WebRtcConnectionService.PeerCreationDecision[])(
+    it.each([false, 'deny'] satisfies WebRtcConnectionService.InboundPeerCreationDecision[])(
         'denies inbound creation without attempts for policy %j',
         async (decision) => {
             const fixture = createFixture(budgetInput(), { ...UNGATED_TEST_PEER_ADMISSION, decideInbound: () => decision });
@@ -255,19 +255,15 @@ describe('WebRtcConnectionService signaling and creation', () => {
         }
     );
 
-    it('requests durable retry while inbound peer admission is transient', async () => {
+    it('creates no peer and spends no attempt while inbound peer admission is transient', async () => {
         const fixture = createFixture(budgetInput(), {
             ...UNGATED_TEST_PEER_ADMISSION,
-            decideInbound: () => ({
-                decision: 'retry',
-                reason: 'stage-layout-mismatch'
-            })
+            decideInbound: () => 'retry'
         });
         await fixture.service.connectSignaler();
 
-        const result = await fixture.receive(offer());
+        await fixture.receive(offer());
 
-        expect(result).toBe('retry');
         expect(runtime.createdConnections).toHaveLength(0);
         expect(fixture.service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
     });
@@ -733,6 +729,88 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(runtime.createdConnections).toHaveLength(2);
         expect(staleNative.connectionState).toBe('closed');
         expect(staleNative.channels).toHaveLength(2);
+    });
+
+    describe('a page that came back (D1423)', () => {
+        function announcement(peerId: string, connectionGeneration: number): QRtcSignalingMessage {
+            return {
+                channel: QRtcSignalingChannel.RtcSignal,
+                type: QRtcSignalingMsgType.Signal,
+                fromId: peerId,
+                toId: 'a-self',
+                sessionId: peerId,
+                token: 'private-peer-token',
+                signalType: QRtcSignalingType.IceCandidate,
+                connectionGeneration,
+                payload: { description: null, candidate: { candidate: '' } }
+            };
+        }
+
+        /** The offering page's side of a link whose offer the peer's connection of generation 5 answered. */
+        async function linkOfferedPeer(fixture: NativeRtcConnectionFixture) {
+            fixture.service.ensurePeerConnectionStarted('0-peer');
+            const native = fixture.nativePeer('0-peer');
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+            const sent = fixture.sentSignals.find(({ signalType }) => signalType === 'Offer');
+            await fixture.receive({
+                ...announcement('0-peer', 5),
+                signalType: QRtcSignalingType.Answer,
+                offerId: sent?.signalType === 'Offer' ? sent.offerId : '',
+                payload: { description: { type: 'answer', sdp: 'private-answer-sdp' }, candidate: null }
+            });
+            native.setConnected();
+            return native;
+        }
+
+        it('says so once for each connection it dials as the page that gives way', async () => {
+            const { service, sentSignals } = createFixture();
+            service.ensurePeerConnectionStarted('z-peer');
+            service.ensurePeerConnectionStarted('z-peer');
+            await vi.waitFor(() => expect(sentSignals).toHaveLength(1));
+            service.disconnectPeer('z-peer');
+            service.ensurePeerConnectionStarted('z-peer');
+            await vi.waitFor(() => expect(sentSignals).toHaveLength(2));
+
+            const [first, second] = sentSignals;
+            expect(sentSignals.map(({ signalType }) => signalType)).toEqual(['IceCandidate', 'IceCandidate']);
+            expect(second.connectionGeneration).toBeGreaterThan(first.connectionGeneration);
+        });
+
+        it('says nothing when an offer started its connection, for the offering page knows of it', async () => {
+            const fixture = createFixture();
+            await fixture.service.connectSignaler();
+            await fixture.receive(offer());
+
+            expect(fixture.sentSignals.map(({ signalType }) => signalType)).toEqual(['Answer']);
+        });
+
+        it('says nothing when it dials as the page that offers', async () => {
+            const { service, sentSignals } = createFixture();
+            service.ensurePeerConnectionStarted('0-peer');
+            await Promise.resolve();
+
+            expect(sentSignals.filter(({ signalType }) => signalType === 'IceCandidate')).toEqual([]);
+        });
+
+        it('is dialled again at once by the page that stayed, on a fresh connection', async () => {
+            const fixture = createFixture();
+            await fixture.service.connectSignaler();
+            const native = await linkOfferedPeer(fixture);
+            fixture.service.onRtcPeerLifecycleDo('redial', {
+                onCreated: () => {},
+                onDeleted: () => {
+                    fixture.service.removeRtcPeerLifecycleById('redial');
+                    fixture.service.ensurePeerConnectionStarted('0-peer');
+                }
+            });
+            await fixture.receive(announcement('0-peer', 9));
+
+            expect(native.connectionState).toBe('closed');
+            expect(runtime.createdConnections).toHaveLength(2);
+            await fixture.receive(announcement('0-peer', 8));
+            await fixture.receive(announcement('0-peer', 9));
+            expect(runtime.createdConnections).toHaveLength(2);
+        });
     });
 
     describe('an association that reads closed below an open channel (D1421)', () => {
@@ -1359,7 +1437,6 @@ async function withClockService(
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: FIRST_CONNECTION_GENERATION,
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };
     const service = new WebRtcConnectionService(signaler, input, dependencies);

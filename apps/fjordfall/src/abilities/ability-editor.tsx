@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import {
     useContext,
+    useId,
     useLayoutEffect,
     useRef,
     useState
@@ -25,6 +26,7 @@ import {
     abilities,
     abilityConflict,
     abilityLabel,
+    controlsMotion,
     isTravelControl,
     setAbility,
     type Ability,
@@ -42,7 +44,7 @@ const help: Record<Ability, string> = {
     Float: 'Sail across water.',
     'Light up': 'Switch a coloured light on and off.',
     'Play sound': 'Play a sound when someone uses this creation.',
-    Bounce: 'Launch players on contact. To move the creation up and down, choose Bring to life → Bob.',
+    Bounce: 'Launch players on contact. To move the creation up and down, choose Play in world → Bob.',
     'Open and close': 'Lift this creation to let someone through.',
     Follow: 'Follow the nearest player.',
     Move: 'Travel between points on a path.',
@@ -104,7 +106,6 @@ export function AbilityEditor(focus: AbilityFocus) {
                     <ChevronRight />
                 </button>
             </div>
-            <small>Scroll for more abilities ↓</small>
             <AbilityGrid item={item} choose={select} />
             <PortalPicker {...focus} />
         </>
@@ -116,26 +117,32 @@ interface GridProps {
 }
 function AbilityGrid({ item, choose }: GridProps) {
     const goal = useContext(ChallengeGoalContext);
+    const label = useId();
     return (
-        <div className="ability-grid">
-            {abilities.map((ability) => {
-                const active = !!item.abilities?.enabled.includes(ability);
-                return (
-                    <button
-                        key={ability}
-                        aria-current={goal === ability ? 'step' : undefined}
-                        ref={goal === ability ? revealStep : undefined}
-                        aria-label={abilityLabel(ability)}
-                        aria-pressed={active}
-                        onClick={() => choose({ name: ability, item })}
-                    >
-                        <AbilityIcon name={ability} />
-                        {abilityLabel(ability)}
-                        {active && <Check className="check" />}
-                    </button>
-                );
-            })}
-        </div>
+        <>
+            <small>
+                <span id={label}>Ability settings for this creation</span> ↓
+            </small>
+            <div className="ability-grid" role="group" aria-labelledby={label}>
+                {abilities.map((ability) => {
+                    const active = !!item.abilities?.enabled.includes(ability);
+                    return (
+                        <button
+                            key={ability}
+                            aria-current={goal === ability ? 'step' : undefined}
+                            ref={goal === ability ? revealStep : undefined}
+                            aria-label={abilityLabel(ability)}
+                            aria-pressed={active}
+                            onClick={() => choose({ name: ability, item })}
+                        >
+                            <AbilityIcon name={ability} />
+                            {abilityLabel(ability)}
+                            {active && <Check className="check" />}
+                        </button>
+                    );
+                })}
+            </div>
+        </>
     );
 }
 
@@ -168,10 +175,14 @@ function Settings(props: SettingsProps) {
     function patch(values: Partial<AbilitySettings>) {
         change({ ...draft, abilities: { ...settings, ...values } });
     }
-    const destinations = studio.snapshot().world.objects.filter((other) => other.id !== item.id);
+    const view = studio.snapshot();
+    const destinations = view.world.objects.filter((other) => other.id !== item.id);
     const missingRoute = name === 'Move' && !settings.route.length;
     const missingTarget = name === 'Teleport' && !destinations.some((other) => other.id === settings.destination);
+    const switchingSwimmer = item.swim && controlsMotion(name) && view.mode === 'Build' &&
+        !studio.room && !view.world.game && !view.pending;
     const conflict = abilityConflict(draft) ||
+        (switchingSwimmer && 'To switch from Swim, choose Edit creation → Powers → ' + name + '.') ||
         (missingRoute && 'Add a point to tell your creation where to go.') ||
         (missingTarget &&
             (destinations.length

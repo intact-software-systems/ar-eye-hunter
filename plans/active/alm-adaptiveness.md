@@ -2,7 +2,7 @@
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
 changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
-[1.0 readiness plan](./alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
+[1.0 readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
 (section 5.8). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement
@@ -75,6 +75,10 @@ and the maintainer's answer.
    - "Selected slices in 1.0": pull the slices that reduce a stated 1.0 limit into the 1.0 work,
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
+   - One exception, ruled on 2026-12-28 ([D1432](../../docs/decisions/alm/d1432.md)): the report that tells a sender of a
+     player that keeps none of its `live` values changes behaviour and lands before 1.0. The maintainer: "I think we
+     should put it in to main as soon as possible. We can always rerun the tests at any moment." It opens the way for no
+     other slice.
 
 Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
 
@@ -226,6 +230,21 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
   measurement and adds nothing for applications. The profile's two recovery figures are the
   session's and the orchestrator's definitions, not part of this ruling.
 
+Asked on 2026-12-26 by the plan's orchestrator. Recorded as D1383. It amends ruling 3 for the lifetime of `live` alone.
+The scenario, in the maintainer's words: "An app configures time-to-live on live messages to be 250 milliseconds. However,
+let's say there is a group of 5 an none of them can receive any data due to them being further away latency wise. This can
+be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achieve some qos."
+
+12. **Live messages that arrive too late because the players are far away.** "Do you want A, B or C, as the rule we
+    test before building anything?"
+
+- "A (recommended): ALM may extend their lifetime, only up to a limit the app has set. Without a limit, nothing changes."
+- "B: ALM extends it automatically for all live messages, up to a limit Rallar sets."
+- "C: never extend it; only tell the app that its messages arrive too late."
+- Answer: **"A: App sets a limit"**. It was the rule to test, not a mechanism. The one tried did not pass and is not built (section 6,
+  "What three trials found"). Whether such a rule could land before ALM 1.0 was open at the time; the maintainer's words of 2026-12-28 in
+  [D1378](../../docs/decisions/alm/d1378.md#d1378) answer it.
+
 ## 3. Principles
 
 1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
@@ -233,7 +252,8 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
    deadline is never moved, in either direction. One mechanism may end a send before its deadline:
    a send the estimate says cannot arrive in time ends `expired` at the sender (section 5.3). That
    ends the attempt early; it does not change the deadline, and its cost is a send ended that would
-   have arrived, which the benefit gate counts (section 7).
+   have arrived, which the benefit gate counts (section 7). By ruling 12 the lifetime of `live` may be extended up to a limit the
+   app sets; nothing does that today.
 2. **A figure is a target inside bounds** (ruling 1). Each adaptive figure has a target (what the
    developer configured, or the platform default), a floor and a ceiling. The effective value never
    leaves the bounds. A developer can pin a figure, and a pinned figure is exactly today's
@@ -242,7 +262,9 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
    requested policy from the effective one (`ALQosPolicyRequest` and `ALQosEffectivePolicy` in
    [`al-policy.ts`](../../packages/shared/al-contracts/al-policy.ts)). Adaptive values are computed
    by each node from its own observations. This agrees with the ruling of 2026-11-28, "Limits are
-   contract, figures are configuration". Section 5.5 states which nodes adapt.
+   contract, figures are configuration". Section 5.5 states which nodes adapt. One message departs
+   from it: a receiver's `none-kept` report carries `lateByMs`, how far past its deadline a value
+   came ([D1432](../../docs/decisions/alm/d1432.md)). Only the application reads it.
 4. **The effective value is fixed at admission and stated.** A message's adapted figures are
    decided once, when it is admitted, recorded with it, and reported as a normalization note. A
    stored message replays with the figures it was admitted with, and a test injects the clock and
@@ -672,30 +694,47 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   valid setting never starves the same recipients or streams for good or reports a delivery that did
   not happen.
 - Part 1, refusals: only what cannot work on any network or in any room. A refusal changes the public
-  surface, so its list goes to the maintainer before it merges.
+  surface, so its list goes to the maintainer before it merges. The maintainer answered "A: Refuse all eight" on
+  2026-12-26 (D1384), and six of them are refused at the call; the two on `semantic-key` fall away, because 1.0 ships
+  without it (D1388). A receipt timeout of 0 is not among them: D64 gives it a
+  meaning.
 - Part 2, defects, each reproduced by a failing test first: the skew of `random-k`, and the `live` streams served first
   every time. The receipts under `semantic-key` were listed here too; the maintainer ruled "A: Keep and document" (D1382).
 - Result of part 2, 2026-12-26 (D1381, D1382): `random-k` and the `live` streams are repaired. The `live` fault was wider
   than the table: it also met more than 64 streams, and `ws`, where the page does not learn what the server refused. Over
   36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on `ws`, where a stream can still wait minutes in
   other settings. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
-  limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
+  limits page.
+- Added to part 1 on 2026-12-26, asked on its own and refused at the call: a `peerId` on `sendRtc`, which sent to the whole
+  room (D1402).
+- Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
+  1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
+     every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone
+     else skipped, it still reads `acknowledged`.
+  2. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
+     2026-12-26.
+  3. Evidence first: on `ws`, a command that the server handled can read `expired`, because its receipt waits for players
+     who are never sent it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
 - Open against section 5.3: a doomed send ends `expired` before it is sent. With a lifetime below the
   route's delay that rule guarantees that nothing arrives, so it can only apply once the lifetime the
   app allows is used up.
-- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane.
+- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane, which runs in
+  the gate at each pull request's handoff.
 
 ### Later outcomes, after 1.0
+
+The report of D1432 is the one behaviour change that lands before 1.0 (ruling 4's exception). It adapts nothing by
+itself: it tells the application, which sets the lifetime.
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
 benefit gate, and the order follows what slice 2 measures. A mechanism that touches `rtc` delivery
 also needs a severe point with at least 5 players before its benefit gate, because the baseline's
 three do not exercise the dead-link repair (slice 2).
 
-**Slice 3 does not start without a new decision of the maintainer, taken with the baseline's numbers.** Asked
+**Slice 3 started with a new decision of the maintainer, taken with the baseline's numbers** (D1378, D1379, 2026-12-26). Asked
 on 2026-12-25 whether this work is on the right path, and told that no slice so far improves ALM and that
 adaptive behaviour is not shown to help (D262 found no gain for an adaptive retry), the maintainer answered:
 "finish 1358 and the baseline, then we decide on slice 3" (D1356). Between the baseline and that decision a
@@ -727,6 +766,18 @@ not show. The weaknesses it looks for:
   measured rate, was not shown to help. The report judges that one plain
   correction comes first: once an uplink is full, what has a fallback goes over the server and stays there, 60 s at first. It changes what `rtc` with fallback means, can hold a server path that carries almost nothing, and can be tripped by a page that stalls, so it is the maintainer's to decide. The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
   back by itself.
+- **What three trials found.** All three are finished, and none of their code is on `main`.
+  - **The first switch to the server while an upload is full** (D1378, [comparison](../../playground/alm/alm-server-path-hold-comparison.md)). It brings `live` in time from 35 % to 96 % with three
+    players, but it starts on a good network and misses more `command` copies while the weak player's connection to the server is silent, so it broke its rules. With 7 players it shows no clear gain for the weak player.
+    Always using the server broke a rule too. AR Eye Hunter reaches 100 % on 1.25 Mbit/s by sending less, without a platform change, at the price of about 4 positions a second and not 8.
+    On 1.0 Mbit/s it fitted only on a busy machine that sent below the full rate (96 %): at the full rate it needs about 127 of 125 kB a second (calculated), and five runs of another session without painting gave 51 to 87 %. A second form, for `live` alone, is on trial in [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514).
+  - **A `live` lifetime that stretches to the app's limit** (D1383, [report](../../playground/alm/alm-live-lifetime-trial.md)). The scenario is real, and today's default of 1,000 ms repairs it over `ws`. The stretching rule
+    does too, but is worse than that fixed lifetime with a full uplink. Over `rtc` at 350 ms no lifetime repairs it. The report also argues against ending a doomed `live` send early (section 5.3).
+  - **Sending less when every route is bad** (D1379, [report](../../playground/alm/alm-shed-trial.md)). Nothing adaptive was shown to help, as in D262: every part that won is a fixed figure. In a room of 3 a later resend and refusing by waiting time
+    raised the weak player's `command`s in time by 17 points over `ws` and 46 with fallback, with a limit at the server as well by 44 and 53. The price over `ws`: 3 to 5 % of its own `notification`s arrive in time, 58 to 68 % today.
+    In some conditions healthy players lose `live`, and in a room of 8 with fallback some `command`s. The later resend with the server's limit alone gave 23.5 points over `ws` at no price found, in the one condition it was run in, and 9.4 with fallback, below the 10 asked for. Over `ws` the connection was lost in every judged run.
+    In a room of 8 over `rtc` a weak player harms the healthy ones first; no repair of the lane passed, and a mesh from 5 players failed too. With the judged mix, a path of 160 kbit/s is full without any `live` past 17 sending players at most (calculated).
+    Followed up: a room that stays online in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` given up while it has time, from the severe baseline, is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -805,7 +856,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
-- **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
+- **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks
 
@@ -848,12 +899,24 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
 10. What moves an ACK timeout up. Slice 1's latency is censored at the timeout in force: a resend
     ends sampling, so a path slower than the timeout gives no sample, and the loss that then
     rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
-    which signal raises the timeout, and whether a settlement must name more first.
+    which signal raises the timeout, and whether a settlement must name more first. The report of D1379 names a second form for `ws` that
+    needs no signal: no second copy into a socket on which the first is unanswered.
+11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379).
+12. Does section 1 keep "a room stays online" as a promise? The trial of D1379 did not show it.
+13. May two repairs of the measuring go in? Each changes one existing test, so each waits for the maintainer. They are commits on the
+    branch of [#1415](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415), found by the trial of D1379:
+    - "RTC: a page goes on probing a peer that stays silent" ([`90a9e5b1c`](https://github.com/intact-software-systems/ar-eye-hunter/commit/90a9e5b1cf0e9205ad6a46cd3ac99566a93eb897), its test corrected in [`630e6545e`](https://github.com/intact-software-systems/ar-eye-hunter/commit/630e6545e9738ab27723faa62f3b2f6c29678642)). Today a page never probes a
+      peer again after five pings without an answer, also when the link is good again. It would report each silence once and go on. It takes away the last line of "reports a missing peer after exactly the
+      configured unanswered ping threshold" in `webrtc-heartbeat.test.ts`, that no further ping leaves.
+    - "RTC: a page measures the links of the layout in use" ([`43d354d3f`](https://github.com/intact-software-systems/ar-eye-hunter/commit/43d354d3fb1c28652cde925dc979e5c322f1b00f)). Once a layout is accepted, a page picks the peers it measures by a hash over the whole room, so in rooms of more than 6 many links
+      are never measured: 71 % are measured at 8 players, 17 % at 30 (calculated). It would read the accepted layout. It changes "notifies with final desired and canonical degree-limited RTT peers" in
+      `webrtc-group-manager.test.ts`: the limit goes from 1 to 2, and the expected peer is the layout's neighbour. It also makes `plannedOverlayCache` of the exported peer ledger private. Not to go in without a change of the
+      planner's weight for a link nobody measured: with both repairs and today's weight the planner did clearly worse at 8 players.
 
 ## 10. Boundaries
 
 - Not a 1.0 mode, and no 1.0 exit criterion waits on it.
-- No promise is weakened, automatically or by declaration (ruling 3).
+- No promise is weakened, automatically or by declaration (ruling 3), but for the lifetime of `live` up to a limit the app sets (ruling 12).
 - No change to clocks or deadlines across devices; [shared time](./rallar-shared-time.md) owns
   them.
 - No change to `rallar.realtime`, which is not ALM, or to Rallar Motion, whose estimator is

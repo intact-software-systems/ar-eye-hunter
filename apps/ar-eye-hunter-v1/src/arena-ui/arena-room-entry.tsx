@@ -6,6 +6,7 @@ import {
     type FormEvent
 } from 'react';
 
+import { ARENA_PLAYER_LIMIT } from '../game/arena-contracts.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import {
     ARENA_ROOM_SCOPE,
@@ -45,7 +46,12 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
         <section className="panel stack" aria-label="Shared room entry">
             <h3>Enter a shared arena</h3>
             <ActiveGuestAttendance session={arena.session} rooms={arena.rooms} entry={arenaRoomEntry} />
-            <SessionSeriesPanel key={arena.session?.sessionId} scope={ARENA_ROOM_SCOPE} session={arena.session} />
+            <SessionSeriesPanel
+                key={arena.session?.sessionId}
+                scope={ARENA_ROOM_SCOPE}
+                session={arena.session}
+                maxPlayers={ARENA_PLAYER_LIMIT}
+            />
             {(!arena.session || arena.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
                 <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={arenaRoomEntry} />
             )}

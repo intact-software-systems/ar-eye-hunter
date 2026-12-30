@@ -31,11 +31,26 @@ describe('PR-scoped validation reuse workflow', () => {
         expect(upload).toMatchObject({
             uses: 'actions/upload-artifact@v7',
             with: {
-                name: 'validation-evidence-v2',
-                path: '.artifacts/validation-evidence/validation-evidence-v2.json',
+                name: 'validation-evidence-v3',
+                path: '.artifacts/validation-evidence/validation-evidence-v3.json',
                 'retention-days': 7
             }
         });
+    });
+
+    it('records the lanes of the selection that both gates ran, and only when each of them succeeded', () => {
+        const { jobs } = readWorkflow();
+        const publication = jobs['publish-validation-evidence'];
+        const create = publication.steps.find((step: Record<string, any>) => step.name === 'Create validation evidence');
+
+        expect(create.run).toContain(`--lanes '${jobs['release-gate'].with.lanes}'`);
+        expect(jobs['games-release-gate'].with.lanes).toBe(jobs['release-gate'].with.lanes);
+        expect(publication.needs).toEqual(expect.arrayContaining(['lane-selection', 'release-gate', 'games-release-result']));
+        expect(publication.if).toContain('needs.lane-selection.result == \'success\'');
+        expect(publication.if).toContain('needs.release-gate.result == \'success\'');
+        expect(publication.if).toContain(
+            '(needs.games-release-result.outputs.result == \'success\' || needs.games-release-result.outputs.result == \'skipped\')'
+        );
     });
 
     it('routes archive-only changes to RTC integrity and skips broad product validation', () => {

@@ -18,13 +18,11 @@ import { toOverlayInfoForSession } from '@shared/api/overlay-topology.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
-import { resolveRtcReplacedLayoutContext } from '@shared/multicast/room-authority/resolve-rtc-replaced-layout-context.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import {
     findAcceptedOverlayById,
     findPlannedOverlayById,
     readableAcceptedOverlayCache,
-    readableLayoutTransitionsCache,
     readablePlannedOverlayCache,
     removeAcceptedOverlayById,
     removePlannedOverlayById,
@@ -474,24 +472,24 @@ describe('group topology read-through', () => {
         expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
     });
 
-    it('keeps routing over the replaced layout while the room state names one that never arrived and the read states a later one', async () => {
+    it('keeps routing over the held layout while the room state names one that never arrived and the read states a later one', async () => {
         const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
-        const replaced = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+        const held = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
         const named = createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 2 }, 1);
         const accepted = createTopologySnapshot(room, { groupRevision: 3, presenceRevision: 3 }, 1);
-        setAcceptedOverlayById(replaced.overlayId, toOverlayInfoForSession(replaced, 'session-a'));
+        setAcceptedOverlayById(held.overlayId, toOverlayInfoForSession(held, 'session-a'));
         nameAcceptedLayout(room, named);
         const current = withAcceptedLayout(room, named);
         groupStateSnapshotsRepository.setGroupStateSnapshot(current);
-        expect(readReplacedLayoutRevision(current, replaced.overlayId)).toEqual(replaced.sourceGroupStateCausalRevision);
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(held.sourceGroupStateCausalRevision);
 
         await readThroughAccepted(current, null, accepted);
 
-        expect(readReplacedLayoutRevision(current, replaced.overlayId)).toEqual(replaced.sourceGroupStateCausalRevision);
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(held.sourceGroupStateCausalRevision);
 
         nameAcceptedLayout(room, accepted);
 
-        expect(findAcceptedOverlayById(replaced.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
     });
 
     it.each(['none', 'the held one'] as const)(
@@ -652,23 +650,9 @@ function holdAcceptedLayout(room: GroupSnapshot, layout: RallarOverlayTopologySn
 function nameAcceptedLayout(room: GroupSnapshot, layout: RallarOverlayTopologySnapshot): void {
     reconcileGroupSnapshotAcceptedLayout({
         snapshot: withAcceptedLayout(room, layout),
-        localSessionId: 'session-a',
         overlayId: layout.overlayId,
         repositories: defaultRepositoryManager
     });
-}
-
-/** The layout that the session's own sends still go over while its accepted slot is empty. */
-function readReplacedLayoutRevision(room: GroupSnapshot, overlayId: string): GroupStateCausalRevision | undefined {
-    const transitions = readableLayoutTransitionsCache().read(overlayId) ?? [];
-    return resolveRtcReplacedLayoutContext({
-        overlayId,
-        room,
-        overlay: readableAcceptedOverlayCache().read(overlayId),
-        layoutChanges: { transitions, replacedLayoutOverlapMs: 15_000, planned: null },
-        connectedPeerIds: [],
-        nowMs: transitions[0]?.replacedAtEpochMs ?? 0
-    })?.overlay.sourceGroupStateCausalRevision;
 }
 
 async function readThroughAccepted(

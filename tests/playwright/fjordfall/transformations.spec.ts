@@ -15,12 +15,11 @@ test('transform a driving boot in place and land it again', async ({ page }) => 
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Drive',
             'Berry',
             'Wings and wheels',
-            'Choose world',
-            'Fjordfall · 0 objects',
+            'Copy here',
             'Start driving'
         ]
     ) {
@@ -55,21 +54,22 @@ test('keep a flying trout with wheels as one reversible edit', async ({ page }) 
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Fly',
             'Wings and wheels',
-            'Keep for later',
+            'Save design',
             'Undo',
-            'Bring to life',
+            'Play in world',
             'Fly'
         ]
     ) {
         await button(page, name).click();
     }
     await expect(button(page, 'Wings and wheels')).toBeVisible();
-    for (const name of ['Cancel', 'Redo', 'Bring to life', 'Fly']) {
+    for (const name of ['Cancel', 'Redo', 'Play in world', 'Fly']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/Wings and wheels · Take flight/)).toBeVisible();

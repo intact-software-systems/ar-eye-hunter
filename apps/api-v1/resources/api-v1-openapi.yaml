@@ -13,10 +13,14 @@ info:
     Production deployments select the exact immutable profile with
     `RALLAR_API_CONFIGURATION_PROFILE=prod`. It uses PostgreSQL and PostgreSQL
     pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state read
-    authorization, public registration, bundled ordinary users, Metered TURN
-    credentials, and an explicit black-box operator-token issuer. Select
-    `prod-hardened` for admin-only registration, disabled static clients, and
-    forced production hardening.
+    authorization, Metered TURN credentials, and an explicit black-box
+    operator-token issuer. A new account there needs the invitation code or an
+    administrator, and the server accepts no bundled demo login and no session
+    of a bundled client. Select `prod-hardened` for forced production
+    hardening, which refuses to start without a named administrator.
+
+    A JSON body has at most 1,000 levels of arrays and objects. A body of more levels is answered
+    with 400 and the code `json-too-many-levels`.
 
 servers:
   - url: http://localhost:8080
@@ -156,6 +160,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Matchmaking]
@@ -183,6 +189,8 @@ paths:
         '400':
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/requests/{requestId}:
     post:
@@ -256,6 +264,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '429':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}/requests/{requestId}:
     post:
       tags: [Matchmaking]
@@ -325,6 +335,8 @@ paths:
         '400':
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/friends/requests/{requestId}:
     post:
@@ -447,9 +459,14 @@ paths:
       description: |
         Creates a runtime-backed user that can subsequently authenticate with
         `/api/auth/login`. Deployments can require an admin auth session for
-        this endpoint with `AUTH_REGISTRATION_MODE=admin`. In production,
-        disable bundled demo users with `AUTH_STATIC_CLIENTS_MODE=disabled` and
-        configure `AUTH_ADMIN_CLIENT_IDS` with real runtime admin client IDs.
+        this endpoint with `AUTH_REGISTRATION_MODE=admin`, as the
+        `prod-hardened` profile does, or an invitation code with
+        `AUTH_REGISTRATION_MODE=invitation`, as the `prod` profile does. A
+        registration without a valid code is then refused with 403 and the code
+        `invitation-code-required`, `invitation-code-refused` or, when the server
+        has no code, `registration-closed`; an admin auth session needs none.
+        `AUTH_ADMIN_CLIENT_IDS` names the admin clients; a bundled demo user
+        cannot be one in production.
       requestBody:
         required: true
         content:
@@ -685,6 +702,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/ws/{sessionId}:
     get:
       tags: [WebRTC]
@@ -786,6 +805,8 @@ paths:
                   $ref: '#/components/schemas/ClientSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}:
     get:
       tags: [Client State]
@@ -855,6 +876,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/events:
     get:
       tags: [Client State]
@@ -881,6 +904,8 @@ paths:
                   $ref: '#/components/schemas/ClientEvent'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/events/page:
     get:
       tags: [Client State]
@@ -910,6 +935,8 @@ paths:
                 $ref: '#/components/schemas/ClientEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/principal/requests/{requestId}:
     put:
       tags: [Client State]
@@ -998,7 +1025,7 @@ paths:
 
         A websocket this connect replaces is not closed, and its later close
         does not end the new connection. The new connection stays active until
-        a disconnect names it or it expires, by default 24 hours after its last
+        a disconnect names it or it expires, by default 5 minutes after its last
         heartbeat when the request gives no expiry.
       security:
         - bearerAuth: []
@@ -1134,6 +1161,8 @@ paths:
                   $ref: '#/components/schemas/GroupSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-directory:
     get:
       tags: [Group State]
@@ -1279,6 +1308,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1438,6 +1469,8 @@ paths:
                   - { $ref: '#/components/schemas/RoomEventView' }
                   - { type: 'null' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/organizer:
     get:
       tags: [Group State]
@@ -1458,6 +1491,8 @@ paths:
               schema: { $ref: '#/components/schemas/RoomEventOrganizerView' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
     post:
       tags: [Group State]
@@ -1495,6 +1530,8 @@ paths:
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1982,6 +2019,7 @@ paths:
                         expiresAtEpochMs: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/requests/{requestId}:
     post:
       tags: [Group State]
@@ -2186,6 +2224,8 @@ paths:
           description: Invitation unavailable
           headers:
             x-request-id: { $ref: '#/components/headers/XRequestId' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/guests/requests/{requestId}:
     post:
       tags: [Group State]
@@ -2320,6 +2360,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/requests/{requestId}:
     post:
       tags:
@@ -2407,6 +2449,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/dates/{ordinal}/host:
     get:
       tags:
@@ -2450,6 +2494,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-sessions:
     get:
       tags: [Group State]
@@ -2483,6 +2529,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session:
     get:
       tags: [Group State]
@@ -2511,6 +2559,8 @@ paths:
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/preview:
     post:
@@ -2546,6 +2596,8 @@ paths:
         '404': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/requests/{requestId}:
     post:
       tags: [Group State]
@@ -2677,6 +2729,8 @@ paths:
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves/requests/{requestId}:
     post:
@@ -3303,7 +3357,7 @@ paths:
               $ref: '#/components/schemas/UnbanGroupMemberRequest'
       responses:
         '200':
-          description: Updated group snapshot after unbanning the member.
+          description: Group snapshot after the request. A member who is not banned stays as they are.
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
@@ -3474,6 +3528,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/lifecycle/plan/requests/{requestId}:
     post:
       tags: [Group State]
@@ -3863,6 +3919,8 @@ paths:
                   $ref: '#/components/schemas/GroupEvent'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page:
     get:
       tags: [Group State]
@@ -3892,6 +3950,8 @@ paths:
                 $ref: '#/components/schemas/GroupEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{principalId}/requests/{requestId}:
     put:
       tags: [Group State]
@@ -4090,8 +4150,9 @@ paths:
       description: >
         A caller who is not an active member may still disconnect; its answer holds its own row only (see
         `GroupSnapshot`). An unknown group is refused `400` `group-mutation-rejected`
-        ("Group not found"), and a session with no presence row in the group
-        `400` `group-mutation-rejected` ("Group presence session not found").
+        ("Group not found"). A session with no presence row in the group, such as one whose lease has ended,
+        changes nothing for an active member and for one who has left, and is refused
+        `400` `group-mutation-rejected` ("Group presence session not found") for any other.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -4252,6 +4313,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/stats/summary:
     get:
       tags: [SPA Statistics]
@@ -4289,6 +4352,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/stats:
     get:
       tags: [SPA Statistics]
@@ -4327,6 +4392,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/stats/me/realtime:
     get:
       tags: [SPA Statistics]
@@ -4362,6 +4429,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/graphs/global:
     get:
       tags: [Graph]
@@ -4387,6 +4456,8 @@ paths:
                 $ref: '#/components/schemas/GraphDiagnosticReadResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/graphs/latest:
     get:
       tags: [Graph]
@@ -4417,6 +4488,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology:
     get:
       tags: [Topology]
@@ -4445,6 +4518,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config:
     get:
       tags: [Topology]
@@ -4473,6 +4548,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config/requests/{requestId}:
     put:
       tags: [Topology]
@@ -4572,6 +4649,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/override/requests/{requestId}:
     put:
       tags: [Topology]
@@ -4741,6 +4820,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CrdtRouteErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/list:
     post:
       parameters:
@@ -4771,6 +4852,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/integrity:
     post:
       parameters:
@@ -4801,6 +4884,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/debug-export:
     post:
       parameters:
@@ -4831,6 +4916,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/backup-export:
     post:
       parameters:
@@ -4861,6 +4948,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/rebuild-projection/requests/{requestId}:
     post:
       parameters:
@@ -5011,6 +5100,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/queues:
     get:
       parameters:
@@ -5035,6 +5126,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/realtime:
     get:
       parameters:
@@ -5059,6 +5152,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -5109,6 +5204,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology-work/{outboxId}:
     get:
       tags: [Admin Operations]
@@ -5161,6 +5258,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology-plans:
     get:
       tags: [Admin Operations]
@@ -5216,6 +5315,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/state:
     get:
       parameters:
@@ -5240,6 +5341,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/state/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -5266,6 +5369,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt:
     get:
       parameters:
@@ -5290,6 +5395,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -5316,6 +5423,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/system:
     get:
       parameters:
@@ -5340,6 +5449,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/metrics/reset:
     post:
       parameters:
@@ -5370,6 +5481,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/topology/recompute/requests/{requestId}:
     post:
       parameters:
@@ -5463,6 +5576,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/debug-export:
     post:
       parameters:
@@ -5494,6 +5609,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/compact/requests/{requestId}:
     post:
       parameters:
@@ -5622,6 +5739,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/group:
     post:
       parameters:
@@ -5654,6 +5773,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/request:
     post:
       parameters:
@@ -5684,6 +5805,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/crdt-document:
     post:
       parameters:
@@ -5716,6 +5839,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/queue-item:
     post:
       parameters:
@@ -5746,6 +5871,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/openapi.json:
     get:
       parameters:
@@ -5837,6 +5964,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/tournaments/apps/{applicationId}/workspaces/{workspaceId}/tournaments/{tournamentId}:
     get:
       tags: [Tournaments]
@@ -5862,6 +5991,8 @@ paths:
                 $ref: '#/components/schemas/TournamentSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/tournaments/apps/{applicationId}/workspaces/{workspaceId}/tournaments/{tournamentId}/requests/{requestId}:
     post:
       tags: [Tournaments]
@@ -6138,6 +6269,15 @@ components:
             $ref: '#/components/schemas/ApiMutationFailure'
     BadRequest:
       description: Request is invalid.
+      headers:
+        x-request-id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    DatabaseUnavailable:
+      description: The server cannot reach its database. The same request can succeed later.
       headers:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
@@ -7466,16 +7606,17 @@ components:
             replicaLinks:
               type: object
               description: >-
-                This API process's links to the other API processes. The links carry no traffic yet. Process-local:
-                each process answers for its own links only.
-              required: [mode, links, refusals, proofRefusals, processLocal]
+                This API process's links to the other API processes, which carry RTC signals and the notices
+                that a session has moved. Process-local: each process answers for its own links only.
+              required: [mode, links, refusals, proofRefusals, notices, processLocal]
               properties:
                 mode:
                   type: string
                   enum: [disabled, mutual-tls]
                   description: >-
-                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings: the process
-                    then listens for no links, dials none, and `links` is empty.
+                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which it may
+                    only where the process reaches no other through PostgreSQL: the process then listens for no
+                    links, dials none, and `links` is empty.
                 links:
                   type: array
                   description: >-
@@ -7536,6 +7677,110 @@ components:
                   additionalProperties:
                     type: integer
                     minimum: 0
+                notices:
+                  type: object
+                  description: >-
+                    What became of the notices this process sent the others about sessions that move, since it started:
+                    one for each link. A claim also goes as a PostgreSQL NOTIFY; a release goes only back the way its
+                    claim came. A claim that nobody answers is repeated, which makes good a dropped claim or release.
+                  required: [sent, dropped]
+                  properties:
+                    sent:
+                      type: integer
+                      minimum: 0
+                    dropped:
+                      type: object
+                      description: >-
+                        By reason: the link was down, or its peer had not answered for too many bytes.
+                      required: [link-down, link-full]
+                      additionalProperties:
+                        type: integer
+                        minimum: 0
+                processLocal:
+                  type: boolean
+        - type: object
+          required: [rtcSignals]
+          properties:
+            rtcSignals:
+              type: object
+              description: >-
+                What became of the RTC signals (offers, answers and ICE candidates) this API process took, since it
+                started. Process-local and counted in memory: a restart resets it.
+              required: [counts, processLocal]
+              properties:
+                counts:
+                  type: object
+                  required: [accepted, received, written, forwarded, notHere, dropped, waiting, lateRoomReads]
+                  properties:
+                    accepted:
+                      type: integer
+                      minimum: 0
+                      description: Signals from this process's own connections.
+                    received:
+                      type: integer
+                      minimum: 0
+                      description: Signals from the links.
+                    written:
+                      type: integer
+                      minimum: 0
+                      description: Signals, from either, written to a recipient's socket here.
+                    forwarded:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Copies sent over a link. A signal whose recipient is not connected here is sent over every
+                        link, so one signal in a deployment of three processes counts twice.
+                    notHere:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Copies from a link whose recipient is not connected here either: every process but one
+                        counts each forwarded signal so.
+                    dropped:
+                      type: object
+                      description: >-
+                        Signals this process ended, by reason; none is tried again. `link-down`, `link-full` and
+                        `too-large` count one per link, so a signal another link still carried may be counted.
+                        `expired` also counts a signal whose room could not be read before its deadline, and `not-members`
+                        one whose sender or recipient is no current member of the room it names.
+                        `recipient-not-here` counts a signal whose recipient is not here while there is no link.
+                        `not-written` counts a signal whose recipient's connection is here and did not get it: its socket is closing
+                        or over its byte bound, its login expired, or it belongs to another scope.
+                      required:
+                        - expired
+                        - not-members
+                        - lease-not-valid
+                        - not-written
+                        - recipient-not-here
+                        - link-down
+                        - link-full
+                        - too-large
+                        - pair-full
+                        - process-full
+                        - invalid
+                        - failed
+                      additionalProperties:
+                        type: integer
+                        minimum: 0
+                    waiting:
+                      type: object
+                      description: >-
+                        What waits in this process at the moment of the read, for a read of its room or behind another
+                        signal of its sender to its recipient, and the memory that takes. Not counted since the start.
+                      required: [signals, bytes]
+                      properties:
+                        signals:
+                          type: integer
+                          minimum: 0
+                        bytes:
+                          type: integer
+                          minimum: 0
+                    lateRoomReads:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Room reads whose answer came a second or more after they were sent to the database, so that it
+                        let no signal pass and the room was read again.
                 processLocal:
                   type: boolean
 
@@ -8221,7 +8466,7 @@ components:
             signal:
               type: integer
               minimum: 0
-              description: For an exempt signal (a relay-only signal, best-effort and acknowledged by no one).
+              description: For an RTC signal, which the sender gate exempts at every size.
 
     AdminOperationsAlmCapacityLongestKeys:
       type: object
@@ -9208,11 +9453,11 @@ components:
           minimum: 0
           maximum: 15000
           description: >-
-            How long, in milliseconds, an RTC browser keeps admitting copies over the edges of a server layout after a
-            newer server layout replaces it. It forwards over those edges only for the first half of this bound,
+            How long, in milliseconds, an RTC browser at least keeps admitting copies over the edges of a server layout
+            after a newer server layout replaces it. It forwards over those edges for the first half of this bound,
             rounded down to a whole millisecond (so a bound of 1 forwards never), and a copy is not refused when two
-            browsers applied the promotion up to that half apart. The overlap ends at this bound or when the replaced
-            layout's connection closes, whichever comes first; 0 disables it. A browser reads it once per connect and
+            browsers applied the promotion up to that half apart. Both last longer while a browser of the room says that
+            no newer layout works there yet. An edge ends at once when its connection closes; 0 disables the overlap. A browser reads it once per connect and
             refuses a body without it.
           example: 15000
         wsTopicPolicy:
@@ -9350,6 +9595,9 @@ components:
           type: string
         displayName:
           type: string
+        invitationCode:
+          type: string
+          description: Needed when `AUTH_REGISTRATION_MODE` is `invitation`.
 
     LoginResponse:
       type: object
@@ -11162,7 +11410,9 @@ components:
           enum: [manager, any-member, server-auto]
           description: >-
             Who may issue the application-facing group-authority commands. One
-            policy governs all of them; server-auto denies every principal.
+            policy governs all of them. any-member admits only an active owner
+            or admin (its name is wider than its rule); manager admits a
+            resolved lifecycle manager; server-auto denies every principal.
         manager:
           type: object
           properties:
@@ -11748,10 +11998,13 @@ components:
           type: string
         slug:
           type: string
+          maxLength: 128
         displayName:
           type: string
+          maxLength: 256
         description:
           type: string
+          maxLength: 4096
         kind:
           type: string
           enum: [party, room, team, custom]
@@ -12012,10 +12265,13 @@ components:
               maximum: 8640000000000000
         slug:
           type: string
+          maxLength: 128
         displayName:
           type: string
+          maxLength: 256
         description:
           type: string
+          maxLength: 4096
         kind:
           type: string
           enum: [party, room, team, custom]
@@ -12323,8 +12579,8 @@ components:
           format: int64
           description: |
             When the session stops being present without another heartbeat, at
-            most 24 hours after the server's own time; a later value is
-            shortened to that. Omitted, the lease is those 24 hours.
+            most 5 minutes after the server's own time; a later value is
+            shortened to that. Omitted, the lease is those 5 minutes.
         reason:
           type: string
     HeartbeatGroupPresenceSessionRequest:
@@ -12345,7 +12601,7 @@ components:
           format: int64
           description: |
             When the session stops being present without another heartbeat, at
-            most 24 hours after the server's own time; a later value is
+            most 5 minutes after the server's own time; a later value is
             shortened to that. Omitted, the stored value stays, within the
             same limit.
         reason:

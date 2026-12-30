@@ -1,5 +1,7 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/client-state/connection-holder/postgres/create-p-sql-newer-ws-connection-reader.ts';
+import type { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
+import { createReplicaLinkSessionRouteNoticeTransport } from '@shared-server/rallar-system/websocket/session-route/create-replica-link-session-route-notice-transport.ts';
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
@@ -22,6 +24,7 @@ export interface CreateApiV1SessionRouteHandoverInput {
     readonly database: PSqlSql;
     readonly mode: ApiV1DatabaseConfiguration['pubSub'];
     readonly notification: ApiV1DatabaseNotificationPort | null;
+    readonly links: Pick<ReplicaLinkService, 'sendNotice' | 'onNoticeDo'>;
     readonly isOwnLeaseValid: () => boolean;
     readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink;
 }
@@ -38,7 +41,9 @@ export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHa
         timers: createDefaultBackgroundTimers(),
         nowMs,
         onDeliveryRefused: () => input.deliveryDiagnostics({ kind: 'unicast-refused-lease-lapsed' }),
-        onFailure: (error) => console.error('Session route handover failed:', error)
+        onFailure: (error) => console.error('Session route handover failed:', error),
+        onPublishedAgain: (failedCount) =>
+            console.log(`Session route notices are published by NOTIFY again; ${failedCount} were not.`)
     });
 }
 
@@ -53,7 +58,8 @@ function createApiV1SessionRouteCluster(
         throw new TypeError('PostgreSQL session route notices require the database notification port.');
     }
     return {
-        transport: createPostgresSessionRouteNoticeTransport(input.notification),
+        links: createReplicaLinkSessionRouteNoticeTransport(input.links),
+        notify: createPostgresSessionRouteNoticeTransport(input.notification),
         channel: API_V1_SESSION_ROUTE_CHANNEL,
         sessionHolders: createApiV1WsSessionHolderReader(input.database),
         leases: createApiV1WsConnectionHolderLeases(input.database),

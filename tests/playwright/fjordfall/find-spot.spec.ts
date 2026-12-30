@@ -10,7 +10,8 @@ import {
 
 test('compare nearby placement surfaces, recover a missing surface and place once', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await placementPrecision(page);
@@ -51,7 +52,8 @@ test('find water for an arbitrary drawing in Archipelago', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Water').click({ timeout: 2500 });
@@ -71,9 +73,10 @@ test('a missing surface still blocks a valid old spot with tools closed and afte
         const step of [
             'Choose world',
             'Blank world',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring into my world',
+            'Choose spot',
             'Water',
             'More tools',
             'Hide tools'
@@ -106,7 +109,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'More tools', 'Hide tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
@@ -125,4 +128,49 @@ test('a dry island offers a water visit without moving an existing creation to a
     const { world } = await worldFile(page);
     expect(world.id).toEqual(original.id);
     expect(world.objects.map((item) => item.id)).toEqual(original.objects.map((item) => item.id));
+});
+
+test('check the proposed swimming home against the rock before placing', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'Undo adjustment']) {
+        await button(page, action).click();
+    }
+    // Shallow water beside the split rock on this tablet, near the lower edge of the stage.
+    if (hasTouch) {
+        await page.touchscreen.tap(495, 1112);
+    }
+    else {
+        await page.mouse.click(495, 1112);
+    }
+    await button(page, 'Swim').click();
+    await button(page, 'Try nearby water').click();
+    await picture(page, 'tablet-corrected');
+    await expect(page.getByText('7.1 m from Big rock by the shell')).toBeInViewport({ ratio: .99, timeout: 2500 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await placementPrecision(page);
+    for (const [name, value] of [['X', '-8.3'], ['Z', '25.7']]) {
+        await page.getByRole('spinbutton', { name, exact: true }).fill(value);
+    }
+    await button(page, 'Hide tools').click();
+    await expect(page.getByText('10.1 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
+    await page.setViewportSize({ width: 844, height: 390 });
+    const suggestion = button(page, 'Closer to Big rock by the shell');
+    await expect(suggestion).toBeInViewport({ ratio: .99, timeout: 2500 });
+    await suggestion.click();
+    await expect(page.getByText('Home · 6.8 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
+    const next = button(page, 'Next water spot');
+    await next.click();
+    await button(page, 'Undo adjustment').click();
+    await suggestion.click();
+    await expect(page.getByText('No closer spot. Home · 6.8 m from Big rock by the shell')).toBeVisible();
+    await expect(next).toBeVisible();
+    await button(page, 'Undo adjustment').click();
+    await expect(page.getByText('Home · 10.1 m from Big rock by the shell')).toBeVisible();
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ x: -8.3, z: 25.7 }]);
 });

@@ -6,7 +6,7 @@ import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 
 import { drainUntil } from '../../shared/advance-until.ts';
 import { ORIGIN_ROOM, readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
-import type { ConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
+import { openConnectedRtcPage, type ConnectedRtcPage } from '../connection/connected-rtc-page-fixture.ts';
 import {
     changeRoomPresence,
     createFrame,
@@ -16,6 +16,7 @@ import {
     createReceiptedFrame,
     createRoom,
     CURRENT,
+    EARLIER,
     FRAME_TYPE_ID,
     HELD,
     isFrame,
@@ -25,13 +26,43 @@ import {
     ORIGIN_AT_PAGE,
     readAcceptedLayoutRevision,
     receiveRoom,
+    REPLACED_LAYOUT_OVERLAP_MS,
+    replaceLayoutPastOverlap,
     REPLACING,
-    settle
+    settle,
+    type LayoutTree
 } from './rtc-frame-between-layouts-fixture.ts';
 
-/** The page `y` is the neighbour of the author `a`, and `d` hangs below it; its room names a layout it has not received. */
-async function openPageBetweenLayouts(openPeerIds: readonly string[] = ['a', 'd']): Promise<ConnectedRtcPage> {
-    const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds });
+/** The page `y` is the neighbour of the author `a`, and `d` hangs below `b`. */
+const D_ELSEWHERE: LayoutTree = { a: ['g', 'y'], b: ['d', 'g'], d: ['b'], g: ['a', 'b'], y: ['a'] };
+
+/** The page joined a room that had accepted no layout yet, and had planned the first one. */
+async function openPageWithoutLayout(openPeerIds: readonly string[]): Promise<ConnectedRtcPage> {
+    const room = createRoom(HELD, HELD);
+    return await openConnectedRtcPage({
+        sessionId: 'y',
+        room: {
+            snapshot: { ...room, group: { ...room.group, acceptedLayoutIdentity: null } },
+            planned: createLayout(HELD, ORIGIN_AT_PAGE),
+            accepted: null,
+            isLayoutReadable: true,
+            roomReadAnswered: Promise.resolve()
+        },
+        openPeerIds,
+        replacedLayoutOverlapMs: REPLACED_LAYOUT_OVERLAP_MS,
+        typeId: FRAME_TYPE_ID
+    });
+}
+
+/** The page holds a layout that hangs `d` elsewhere; the connection to `d`, its neighbour before, is still open. */
+async function openPageWithDElsewhere(openPeerIds: readonly string[]): Promise<ConnectedRtcPage> {
+    const page = await openPage({ revision: EARLIER, tree: ORIGIN_AT_PAGE, openPeerIds });
+    await replaceLayoutPastOverlap(page, D_ELSEWHERE);
+    return page;
+}
+
+/** The room names a layout the page has not received, in which `d` hangs below the page. */
+async function nameLayout(page: ConnectedRtcPage): Promise<void> {
     const layout = createLayout(REPLACING, ORIGIN_AT_PAGE);
     page.server.state = {
         snapshot: createRoom(CURRENT, REPLACING),
@@ -41,8 +72,6 @@ async function openPageBetweenLayouts(openPeerIds: readonly string[] = ['a', 'd'
         roomReadAnswered: Promise.resolve()
     };
     await receiveRoom(page);
-    expect(readAcceptedLayoutRevision()).toBeUndefined();
-    return page;
 }
 
 async function receiveNamedLayout(page: ConnectedRtcPage): Promise<void> {
@@ -94,18 +123,28 @@ function readAckStatuses(page: ConnectedRtcPage): readonly string[] {
 
 const toSeqs = (messages: readonly ALMessage[]): readonly (number | undefined)[] => messages.filter(isFrame).map((message) => message.ordering?.seq);
 
-describe('a frame that comes straight from its author while the page lacks the layout its room names', () => {
-    beforeEach(() => {
-        // The server clock runs on `performance`; fake-indexeddb completes its requests on `setImmediate`, which stays real.
-        vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-    });
+beforeEach(() => {
+    // The server clock runs on `performance`; fake-indexeddb completes its requests on `setImmediate`, which stays real.
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+});
 
-    afterEach(() => {
-        vi.restoreAllMocks();
-        vi.unstubAllGlobals();
-        vi.useRealTimers();
-    });
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+describe.each([
+    { held: 'has no layout yet', openHolding: openPageWithoutLayout, heldRevision: undefined },
+    { held: 'holds one that hangs the page behind elsewhere', openHolding: openPageWithDElsewhere, heldRevision: HELD }
+])('a frame straight from its author at a page that lacks the layout its room names and $held', ({ openHolding, heldRevision }) => {
+    async function openPageBetweenLayouts(openPeerIds: readonly string[] = ['a', 'd']): Promise<ConnectedRtcPage> {
+        const page = await openHolding(openPeerIds);
+        await nameLayout(page);
+        expect(readAcceptedLayoutRevision()).toEqual(heldRevision);
+        return page;
+    }
 
     it('is handed to the app at once and passed on once when the layout arrives', async () => {
         const [frame] = await createOriginFrames([createFrame('frame-1')]);
@@ -159,19 +198,25 @@ describe('a frame that comes straight from its author while the page lacks the l
         expect(readCopies(page.readSent('d'), frame!)).toBe(1);
     });
 
-    it.each(['hop', 'subtree'] as const)('is acknowledged for its %s only once the page has passed it on', async (algo) => {
+    it.each(['hop', 'subtree'] as const)('is passed on once when it asks for a %s receipt', async (algo) => {
         const [frame] = await createOriginFrames([createHopCountedFrame(algo)]);
         const page = await openPageBetweenLayouts();
 
         page.startReceive(frame!, 'a');
         await settle();
-        const acknowledgedBeforeLayout = readAckStatuses(page);
         await receiveNamedLayout(page);
 
-        expect(acknowledgedBeforeLayout).toEqual([]);
-        if (algo === 'hop') {
-            expect(readAckStatuses(page)).not.toEqual([]);
-        }
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
+    it('is passed on once under a hop receipt when the layout arrives while it is being admitted', async () => {
+        const [frame] = await createOriginFrames([createHopCountedFrame('hop')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await receiveNamedLayout(page);
+
         expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
             .toEqual({ delivered: 1, passedOn: 1 });
     });
@@ -237,7 +282,7 @@ describe('a frame that comes straight from its author while the page lacks the l
         expect(readCopies(page.readSent('d'), frame!)).toBe(1);
     });
 
-    it('waits again when the room names yet another layout before its turn came', async () => {
+    it('is passed on once when the room names yet another layout before its turn came', async () => {
         const frames = await createOriginFrames(Array.from({ length: 12 }, (_, index) => createFrame(`frame-${index}`)));
         const page = await openPageBetweenLayouts();
         frames.forEach((frame) => page.startReceive(frame, 'a'));
@@ -254,30 +299,13 @@ describe('a frame that comes straight from its author while the page lacks the l
         page.server.state = { ...page.server.state, snapshot: createRoom({ groupRevision: 23, presenceRevision: 16 }, LATER), planned: next, accepted: next };
         // Within this task, so before another frame's turn: a room sent over the WebSocket is taken in over several.
         await acceptAuthoritativeGroupStateSnapshot(page.server.state.snapshot, ORIGIN_ROOM);
-        expect(readAcceptedLayoutRevision()).toBeUndefined();
+        expect(readAcceptedLayoutRevision()).toEqual(REPLACING);
         await settle();
         await page.receiveLayout(next);
         await settle();
 
         expect(new Set(page.readSent('d').filter(isFrame).map((message) => message.id.msgId))).toEqual(new Set(frames.map((frame) => frame.id.msgId)));
         expect(page.delivered).toHaveLength(frames.length);
-    });
-
-    it('is passed on once by a page that is leaving and still routes over the layout it holds', async () => {
-        const [frame] = await createOriginFrames([createFrame('frame-1')]);
-        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
-        const room = createRoom(CURRENT, REPLACING);
-        const activeSessions = room.activeSessions.map((session) => session.sessionId === 'y' ? { ...session, drainingAtEpochMs: Date.now() } : session);
-        page.server.state = { ...page.server.state, snapshot: { ...room, activeSessions }, isLayoutReadable: false };
-        await receiveRoom(page);
-        expect(readAcceptedLayoutRevision()).toEqual(HELD);
-
-        page.startReceive(frame!, 'a');
-        await settle();
-        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
-        await receiveNamedLayout(page);
-
-        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
     });
 
     it.each(['none', 'hop', 'subtree'] as const)('is shown at once when it is meant for this page alone, with the receipt %s', async (algo) => {
@@ -313,8 +341,8 @@ describe('a frame that comes straight from its author while the page lacks the l
     });
 
     it('is not passed on once it expired', async () => {
-        const [frame] = await createOriginFrames([createFrame('frame-1', { ttlMs: LAYOUT_DELAY_MS })]);
         const page = await openPageBetweenLayouts();
+        const [frame] = await createOriginFrames([createFrame('frame-1', { ttlMs: LAYOUT_DELAY_MS })]);
 
         page.startReceive(frame!, 'a');
         await settle();
@@ -322,5 +350,44 @@ describe('a frame that comes straight from its author while the page lacks the l
 
         expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
             .toEqual({ delivered: 1, passedOn: 0 });
+    });
+});
+
+describe('a frame straight from its author at a page that has no layout yet', () => {
+    it.each(['hop', 'subtree'] as const)('is acknowledged for its %s only once the page has passed it on', async (algo) => {
+        const [frame] = await createOriginFrames([createHopCountedFrame(algo)]);
+        const page = await openPageWithoutLayout(['a', 'd']);
+        await nameLayout(page);
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        const acknowledgedBeforeLayout = readAckStatuses(page);
+        await receiveNamedLayout(page);
+
+        expect(acknowledgedBeforeLayout).toEqual([]);
+        if (algo === 'hop') {
+            expect(readAckStatuses(page)).not.toEqual([]);
+        }
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+});
+
+describe('a frame straight from its author at a page that is leaving', () => {
+    it('is passed on once over the layout the page holds', async () => {
+        const [frame] = await createOriginFrames([createFrame('frame-1')]);
+        const page = await openPage({ revision: HELD, tree: ORIGIN_AT_PAGE, openPeerIds: ['a', 'd'] });
+        const room = createRoom(CURRENT, REPLACING);
+        const activeSessions = room.activeSessions.map((session) => session.sessionId === 'y' ? { ...session, drainingAtEpochMs: Date.now() } : session);
+        page.server.state = { ...page.server.state, snapshot: { ...room, activeSessions }, isLayoutReadable: false };
+        await receiveRoom(page);
+        expect(readAcceptedLayoutRevision()).toEqual(HELD);
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
+        await receiveNamedLayout(page);
+
+        expect(readCopies(page.readSent('d'), frame!)).toBe(1);
     });
 });

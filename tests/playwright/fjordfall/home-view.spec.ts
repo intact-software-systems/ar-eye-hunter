@@ -12,7 +12,17 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    for (const name of ['Wake up', 'Save to album', 'Back to editing', 'Keep movement', 'Place in world', 'Place']) {
+    for (
+        const name of [
+            'More tools',
+            'Pose',
+            'Save to album',
+            'Back to editing',
+            'Keep movement',
+            'Choose spot',
+            'Place here'
+        ]
+    ) {
         await button(page, name).click();
     }
     const { world } = await worldFile(page);
@@ -37,7 +47,8 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await resume.click();
     expect((await worldFile(page)).world).toEqual(world);
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Worlds').click();
     const title = page.getByRole('textbox', { name: 'Name', exact: true });
     await title.fill(world.name);
@@ -49,15 +60,16 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await context.setOffline(true);
     await page.reload();
     const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
-    await expect(projects).toHaveCount(2);
-    await expect(projects.last().getByAltText('Home portrait')).toBeVisible();
-    await expect(projects.first().getByAltText('Home portrait')).toHaveCount(0);
+    await expect(projects).toHaveCount(1);
+    await expect(projects.getByAltText('Home portrait')).toBeVisible();
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
     await expect(resume).not.toContainText(landmark);
     await picture(page, 'namesakes');
     for (
         const name of [
             'Continue',
-            'Wake up',
+            'More tools',
+            'Pose',
             'My Fjordfall Album',
             'Delete postcard',
             'Confirm delete',
@@ -69,7 +81,7 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     ) {
         await button(page, name).click();
     }
-    await projects.last().click();
+    await projects.click();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await expect(resume).toContainText(landmark);
@@ -82,14 +94,63 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await expect(resume).not.toContainText(landmark);
 });
 
+test('Continue shows the unfinished trout instead of the world portrait and landmark', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colour #cc4144').click();
+    await page.getByLabel('Drawing canvas').click();
+    for (
+        const name of [
+            'More tools',
+            'Pose',
+            'Save to album',
+            'Back to editing',
+            'Keep movement',
+            'Choose spot',
+            'Place here',
+            'Home screen',
+            'My view of home',
+            'Creation 1',
+            'Postcard 1',
+            'Use on Continue'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const resume = button(page, 'Continue');
+    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    for (const name of ['Continue', 'Draw another', 'Ideas', 'Use starter', 'Make 3D']) {
+        await button(page, name).click();
+    }
+    const title = page.getByLabel('Object name', { exact: true });
+    await title.fill('Ripple');
+    await title.blur();
+    await button(page, 'Choose spot').click();
+    await button(page, 'Home screen').click();
+    await page.reload();
+    await expect(button(page, 'My view of home')).toBeEnabled();
+    await expect(resume).toHaveAccessibleDescription('Choose spot · Fjordfall · Ripple');
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2500 });
+    await resume.click();
+    await expect(page.getByText('Place Ripple')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Home screen').click();
+    await expect(button(page, 'My view of home')).toBeEnabled();
+    await expect.soft(resume).toHaveAccessibleDescription('Workshop · Fjordfall · Ripple');
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible();
+    await resume.click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
+});
+
 test('a missing landmark falls back to the world and a fresh choice', async ({ page }) => {
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Place in world',
-            'Place',
+            'Choose spot',
+            'Place here',
             'Worlds',
             'Home',
             'My view of home',
@@ -127,7 +188,7 @@ test('an unavailable album cannot erase a portrait while changing the landmark',
         };
     });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Worlds', 'Home', 'My view of home']) {
+    for (const name of ['Ideas', 'Use starter', 'Worlds', 'Home', 'My view of home']) {
         await button(page, name).click();
     }
     await expect(page.getByRole('alert')).toContainText('Cannot access this album');
@@ -140,8 +201,10 @@ test('opening the editor retries a portrait the home screen could not load', asy
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
-            'Wake up',
+            'Ideas',
+            'Use starter',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Back to drawing',
@@ -155,7 +218,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
         await button(page, name).click();
     }
     const resume = button(page, 'Continue');
-    await expect(resume.getByAltText('Home portrait')).toBeVisible();
+    await expect.soft(resume).toContainText('Your drawing', { timeout: 2000 });
+    await expect.soft(resume.locator('svg path[fill="#f56726"]')).toBeVisible({ timeout: 2000 });
     await page.addInitScript(() => {
         const open = IDBFactory.prototype.open;
         IDBFactory.prototype.open = function (name, version) {
@@ -170,5 +234,10 @@ test('opening the editor retries a portrait the home screen could not load', asy
     await button(page, 'My view of home').click();
     await expect(button(page, 'Postcard 1')).toHaveAttribute('aria-pressed', 'true', { timeout: 2500 });
     await button(page, 'Use on Continue').click();
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
+    await resume.click();
+    for (const name of ['Make 3D', 'Choose spot', 'Place here', 'Home screen']) {
+        await button(page, name).click();
+    }
     await expect(resume.getByAltText('Home portrait')).toBeVisible();
 });

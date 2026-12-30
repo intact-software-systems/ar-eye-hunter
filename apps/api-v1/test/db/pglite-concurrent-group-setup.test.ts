@@ -150,7 +150,6 @@ function createGroupSetupMutation(sql: PGliteSql): ApiV1MutationRuntime {
     const completion = defaults.appInbox.completionWait;
     return createApiV1MutationRuntime({
         database: sql,
-        endingReadDatabase: sql,
         serviceId: 'pglite-ordinary-setup',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'group-setup-test-secret'.repeat(2),
@@ -175,6 +174,7 @@ function createGroupSetupMutation(sql: PGliteSql): ApiV1MutationRuntime {
         groupFormationRecomputeDebounceMs: defaults.topology.recompute.formationDebounceMs,
         groupFormationRecomputeMaxWaitMs: defaults.topology.recompute.formationMaxWaitMs,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() },
         appInboxCompletionNotices: undefined

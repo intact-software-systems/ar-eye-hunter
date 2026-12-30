@@ -7,15 +7,14 @@ on:
         description: 'Exact Git revision to validate'
         required: true
         type: string
-      run_other_games:
-        description: 'Run the existing game builds, server checks and room tests'
+      lanes:
+        description: 'JSON array of the lanes to run'
         required: true
-        type: boolean
-      run_fjordfall:
-        description: 'Run the Fjordfall browser tests'
-        required: false
-        default: true
-        type: boolean
+        type: string
+      game_rooms:
+        description: 'JSON array of the e2e-game-rooms lanes to run'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -28,8 +27,8 @@ env:
 
 jobs:
   checks-games:
-    if: ${{ inputs.run_other_games }}
     name: Game static checks and builds
+    if: ${{ contains(inputs.lanes, '"checks-games"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -60,8 +59,8 @@ jobs:
           (cd apps/relic-hunter-server-v1 && bunx tsc -p tsconfig.json --noEmit)
 
   bun-games:
-    if: ${{ inputs.run_other_games }}
     name: Game Bun tests
+    if: ${{ contains(inputs.lanes, '"bun-games"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -85,7 +84,7 @@ jobs:
 
   fjordfall-smoke:
     name: Fjordfall smoke (${{ matrix.shard }}/${{ strategy.job-total }})
-    if: ${{ inputs.run_fjordfall }}
+    if: ${{ contains(inputs.lanes, '"fjordfall-smoke"') }}
     runs-on: ubuntu-latest
     # The full suite runs nightly in fjordfall-browser-observation.yml.
     timeout-minutes: 30
@@ -130,7 +129,7 @@ jobs:
 
   fjordfall-multiplayer:
     name: Fjordfall multiplayer
-    if: ${{ inputs.run_fjordfall }}
+    if: ${{ contains(inputs.lanes, '"fjordfall-multiplayer"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -154,30 +153,48 @@ jobs:
           FJORDFALL_CHROMIUM_RENDERER: mesa
         run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
 
+  # Its failures upload no evidence: browser snapshots can hold private invitation links.
+  e2e-rallar-table:
+    name: Browser tests (Rallar Table ${{ matrix.project }} ${{ matrix.shard }}/2)
+    if: ${{ contains(inputs.lanes, '"e2e-rallar-table"') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each part needs its own API and browser. Playwright divides a project by the number of its tests.
+        project: [game-night, everything-else]
+        shard: [1, 2]
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      - name: Run Rallar Table browser tests
+        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+
   e2e-game-rooms:
-    if: ${{ inputs.run_other_games }}
-    name: Browser tests (game rooms ${{ matrix.lane }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    name: Browser tests (game rooms ${{ matrix.lane }})
+    if: ${{ inputs.game_rooms != '[]' }}
     runs-on: ubuntu-latest
     # Keep independent journeys inside the 30-minute budget; combined Relic full-stack tests took 26 minutes.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        lane:
-          - 'dropworks'
-          - 'ar-eye'
-          - 'relic'
-          - 'relic-continuity'
-          - 'move-together'
-          - 'matchmaking'
-          - 'ar-eye-tournaments'
-          - 'relic-tournaments'
-          - 'grumpy-town'
-        # Each Table shard needs its own API and browser. Keep the lane name for the artifact exclusions below.
-        include:
-          - { lane: rallar-table, shard: '1/3' }
-          - { lane: rallar-table, shard: '2/3' }
-          - { lane: rallar-table, shard: '3/3' }
+        lane: ${{ fromJSON(inputs.game_rooms) }}
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -196,16 +213,12 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
-        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'rallar-table' && matrix.lane != 'grumpy-town' }}
+        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
         run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1 --trace=retain-on-failure
-
-      - name: Run Rallar Table browser tests
-        if: ${{ matrix.lane == 'rallar-table' }}
-        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}
 
       - name: Run Grumpy Town shared round browser tests
         if: ${{ matrix.lane == 'grumpy-town' }}
@@ -395,7 +408,7 @@ jobs:
           retention-days: 7
 
       - name: Upload room journey observations
-        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'rallar-table' && matrix.lane != 'grumpy-town' }}
+        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
@@ -426,7 +439,7 @@ jobs:
             tests/playwright/relic-hunters/turn-reset.spec.ts --trace=retain-on-failure --workers=1
 
       - name: Upload game room failure evidence
-        if: ${{ (failure() || steps.grumpy-town-observation.outcome == 'failure') && matrix.lane != 'rallar-table' }}
+        if: ${{ failure() || steps.grumpy-town-observation.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-browser-failures-${{ matrix.lane }}

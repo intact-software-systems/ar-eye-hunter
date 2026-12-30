@@ -26,6 +26,7 @@ import { validateGroupMetadataInput } from './validate-group-metadata-input.ts';
 import { ACTOR_INPUT_KEYS } from './group-mutation-request-validation.ts';
 import {
     validateCreationPublicationGrants,
+    validateGroupCommandTexts,
     validateGroupMutationOperationInput
 } from './validate-group-mutation-operation-input.ts';
 
@@ -121,9 +122,13 @@ function assertAggregateOperationInput(
         if (typeof input.maxSpectators === 'number' && input.maxSpectators > 64) {
             throw new TypeError('Group maxSpectators must be at most 64');
         }
-        const metadataIssues = [...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock), ...validateGroupLobbyInput(operation, input.roomLobby)];
-        if (metadataIssues.length > 0) {
-            throw metadataIssues[0];
+        const issues = [
+            ...validateGroupCommandTexts(input),
+            ...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock),
+            ...validateGroupLobbyInput(operation, input.roomLobby)
+        ];
+        if (issues.length > 0) {
+            throw issues[0];
         }
         if (input.directoryListing !== undefined) {
             requireOneOf(input.directoryListing, ['listed', 'unlisted'], 'Group directoryListing');
@@ -159,9 +164,7 @@ function assertAggregateOperationInput(
 }
 
 function assertCreateGroupInput(input: JsonWireObject): void {
-    assertNullableString(input, 'slug');
     requireNonEmptyString(input.displayName, 'Group displayName');
-    assertNullableString(input, 'description');
     requireOneOf(input.kind, ['party', 'room', 'team', 'custom'], 'Group kind');
     requireOneOf(input.joinMode, ['invite-only', 'code', 'open'], 'Group joinMode');
     assertNullableInteger(input, 'maxMembers', true);
@@ -182,9 +185,6 @@ function assertCreateGroupInput(input: JsonWireObject): void {
 function assertUpdateGroupInput(input: JsonWireObject): void {
     assertOptionalRoomCheckpointSave(input.roomCheckpoint);
     assertGuestInvitationVerifier(input.guestInvitationVerifier);
-    assertNullableString(input, 'slug');
-    assertNullableString(input, 'displayName');
-    assertNullableString(input, 'description');
     if (input.kind !== null) {
         requireOneOf(input.kind, ['party', 'room', 'team', 'custom'], 'Group kind');
     }

@@ -13,6 +13,7 @@ interface HeartbeatRuntime {
     readonly channel: SimulatedNativeRtcDataChannel;
     readonly reports: PingResult[];
     readonly missedPeers: string[];
+    startReporting(): void;
 }
 
 describe('WebRtcHeartbeatService', () => {
@@ -38,6 +39,68 @@ describe('WebRtcHeartbeatService', () => {
         expect(runtime.missedPeers).toEqual([]);
         await vi.advanceTimersByTimeAsync(5);
         expect(runtime.missedPeers).toEqual(['peer-1']);
+    });
+
+    it.each([
+        // Less than 10 ms away from the reported 20 ms.
+        { answers: [20, 20, 20, 29, 29, 21], reports: [20, 20, 20, 21] },
+        // Less than a quarter away from the reported 200 ms.
+        { answers: [200, 200, 200, 249, 249, 201], reports: [200, 200, 200, 201] }
+    ])('reports the first three answers and then every third while they stay alike: $answers', async (steady) => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, steady.answers);
+        expect(toRoundTrips(runtime)).toEqual(steady.reports);
+        expect(runtime.reports.map(({ version }) => version)).toEqual([2, 3, 4, 5]);
+    });
+
+    it.each([
+        { change: 'slower', changed: [50, 51] },
+        { change: 'faster', changed: [30, 29] }
+    ])('reports a $change round trip at the second answer in a row that shows it', async ({ changed }) => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [40, 40, 40, changed[0]]);
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40]);
+        await answerEach(runtime, [changed[1]]);
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40, changed[1]]);
+    });
+
+    it('does not take two changed answers with an unchanged one between them for a change', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [40, 40, 40]);
+        for (const lateRttMs of [90, 40, 90]) {
+            await receiveAnswer(runtime, lateRttMs);
+        }
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40]);
+    });
+
+    it('reports the next answer once three pings went out since the last report, answered or not', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [40, 40, 40]);
+        await vi.advanceTimersByTimeAsync(10);
+        await answerEach(runtime, [41]);
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40, 41]);
+    });
+
+    it('reports the first answer again after reporting was stopped and started', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [40, 40, 40]);
+        runtime.service.stopReporting();
+        runtime.startReporting();
+        await answerEach(runtime, [41]);
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40, 41]);
+    });
+
+    it('reports a round trip under half a millisecond as 1 ms, the least that the server accepts', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [0.3]);
+        expect(toRoundTrips(runtime)).toEqual([1]);
+    });
+
+    it('counts an answer that is not reported as an answer', async () => {
+        const runtime = await createHeartbeatRuntime(2);
+        await answerEach(runtime, Array.from({ length: 9 }, () => 40));
+        expect(runtime.reports).toHaveLength(5);
+        expect(runtime.missedPeers).toEqual([]);
     });
 
     it('reports a missing peer after exactly the configured unanswered ping threshold', async () => {
@@ -72,6 +135,22 @@ describe('WebRtcHeartbeatService', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 });
+
+async function answerEach(runtime: HeartbeatRuntime, rttsMs: readonly number[]): Promise<void> {
+    for (const rttMs of rttsMs) {
+        await vi.advanceTimersByTimeAsync(5);
+        await receiveAnswer(runtime, rttMs);
+    }
+}
+
+async function receiveAnswer({ channel }: HeartbeatRuntime, rttMs: number): Promise<void> {
+    vi.spyOn(performance, 'now').mockReturnValue(1_000 + rttMs);
+    await channel.receive('{"type":"ping","pingType":"pong","ts":1000}');
+}
+
+function toRoundTrips({ reports }: HeartbeatRuntime): number[] {
+    return reports.map(({ rttMsecs }) => rttMsecs);
+}
 
 async function createHeartbeatRuntime(maxMissedPings: number): Promise<HeartbeatRuntime> {
     vi.useFakeTimers();
@@ -113,13 +192,15 @@ async function createHeartbeatRuntime(maxMissedPings: number): Promise<Heartbeat
         fixture.dispose();
         native.dispose();
     });
-    service.start({
-        onHeartbeat: async (report) => {
-            reports.push(report);
-        },
-        onMissedHeartbeat: async (peerId) => {
-            missedPeers.push(peerId);
-        }
-    });
-    return { service, channel, reports, missedPeers };
+    const startReporting = (): void =>
+        service.start({
+            onHeartbeat: async (report) => {
+                reports.push(report);
+            },
+            onMissedHeartbeat: async (peerId) => {
+                missedPeers.push(peerId);
+            }
+        });
+    startReporting();
+    return { service, channel, reports, missedPeers, startReporting };
 }

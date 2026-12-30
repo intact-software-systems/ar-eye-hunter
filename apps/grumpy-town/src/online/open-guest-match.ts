@@ -59,6 +59,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     const match = new OnlineMatch({
         root,
         browser: rallar,
+        selectedTown: () => rallar.rooms.selected(),
         pageReload: townPageReload,
         onLeave: leave,
         onSolo: leave,

@@ -1,9 +1,6 @@
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '../al-contracts/al-contract.ts';
-import {
-    hasALDeliveryDurableWork,
-    type ALDeliveryAdmissionVerdict
-} from '../alm/delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
+import { validateALMessageResourceLimits } from '../al-contracts/al-message-resource-limits.ts';
+import type { ALDeliveryAdmissionVerdict } from '../alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupRef } from '../api/group-types.ts';
 import { toError } from '../resilience/to-error.ts';
 import { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
@@ -15,15 +12,10 @@ import {
 } from './qrtc-signaling-contracts.ts';
 import { recordRtcSignalTransport, type RtcSignalingDiagnostics } from './rtc-signaling-diagnostics.ts';
 
-/** What one admission of a signaling message means for the peer that is waiting on it. */
-type SignalAdmissionOutcome = 'accepted' | 'retryable' | 'terminal';
+/** How long a signal may travel: the server and the receiving page drop one that is older. */
+const SIGNAL_LIFETIME_MS = 30_000;
 
-/**
- * How long a rejected signal waits before its one re-send. The gates that produce a retryable status
- * -- a rate limit, a tripped dequeue circuit, a route that is not up yet -- clear on their own; this
- * is long enough for that and short enough to stay well inside a peer's readiness budget.
- */
-const SIGNAL_ADMISSION_RETRY_DELAY_MS = 250;
+type SignalRefusal = Extract<ALDeliveryAdmissionVerdict, { kind: 'unroutable' | 'refused' | 'failed'; }>;
 
 export namespace WsRtcSignalingTransportUsingWsQBox {
     export interface Dependencies {
@@ -33,8 +25,6 @@ export namespace WsRtcSignalingTransportUsingWsQBox {
          * allows dialing the peer. Undefined when none does, and the signal is then not sent.
          */
         readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
-        /** Absent when nothing drains the outbox on a wake. */
-        readonly wakeOutbox?: () => void;
     }
 }
 
@@ -59,7 +49,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     connect(input: QRtcSignalingTransportInput): Promise<void> {
         this.signalingDiagnostics = input.signalingDiagnostics;
         this.registerSocketLifecycle(input);
-        this.registerInboxReceiver(input);
+        this.registerReceiver(input);
         return this.qbox.socket.connect();
     }
 
@@ -95,30 +85,19 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
         );
     }
 
-    private registerInboxReceiver(input: QRtcSignalingTransportInput): void {
-        this.qbox.onInboxMessageDo(
-            this.typeId,
-            {
-                onMessage: async (message) => {
-                    try {
-                        return await input.callbacks.onMessage(input.sessionId, input.token, message);
-                    }
-                    catch (error) {
-                        console.error('Error in onMessage handler', toError(error));
-                    }
-                }
-            }
-        );
+    private registerReceiver(input: QRtcSignalingTransportInput): void {
+        this.qbox.onDirectMessageDo(this.typeId, {
+            onMessage: (message) => input.callbacks.onMessage(input.sessionId, input.token, message)
+        });
     }
 
     /**
-     * A rejected signal is re-admitted once, as the same message. Re-admitting the same message id is
-     * idempotent, and a status that will never clear is thrown immediately instead. Each call is a new
-     * message, so a signal that its owner sends again passes the receiver's duplicate check, and it names
-     * the room that allows dialing the peer when it is sent.
+     * Writes the signal to the socket in the calling turn, or fails there: nothing stores it, waits for the socket or
+     * tries it again. Each call is a new message, so a signal that its owner sends again passes the receiver's
+     * duplicate check, and it names the room that allows dialing the peer when it is sent.
      *
      * A signal names its room, and the server relays it only between current members of that room (D1256): a signal
-     * for a peer that no room of the connection's application and workspace allows dialing is never admitted.
+     * for a peer that no room of the connection's application and workspace allows dialing is never sent.
      */
     async send(payload: QRtcSignalingMessage): Promise<void> {
         const room = this.dependencies.resolveSignalRoom(payload.toId);
@@ -133,31 +112,26 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
                 toPeerId: payload.toId,
                 typeId: this.typeId,
                 resource: payload,
-                options: { groupRef: room }
+                options: { groupRef: room, ttlMs: SIGNAL_LIFETIME_MS }
             }
         );
-        const admitted = await this.admitSignal(message, payload);
-        if (toSignalAdmissionOutcome(admitted.verdict) === 'accepted') {
-            return;
-        }
-        if (toSignalAdmissionOutcome(admitted.verdict) === 'terminal') {
-            throw toSignalAdmissionError(admitted);
-        }
-        await pauseFor(SIGNAL_ADMISSION_RETRY_DELAY_MS);
-        const readmitted = await this.admitSignal(message, payload);
-        if (toSignalAdmissionOutcome(readmitted.verdict) !== 'accepted') {
-            throw toSignalAdmissionError(readmitted);
+        const refusal = this.writeSignal(message, payload);
+        if (refusal) {
+            throw new QRtcSignalingAdmissionError(refusal, message.id.msgId, refusal.detail);
         }
     }
 
-    private async admitSignal(message: ALMessage, payload: QRtcSignalingMessage): Promise<ALOutboundEnqueueResult> {
+    private writeSignal(message: ALMessage, payload: QRtcSignalingMessage): SignalRefusal | undefined {
         const diagnostics = this.signalingDiagnostics;
         if (diagnostics) {
             recordRtcSignalTransport(diagnostics, payload, { disposition: 'submission', id: message.id });
         }
-        let result: ALOutboundEnqueueResult;
+        let refusal: SignalRefusal | undefined;
         try {
-            result = await this.qbox.enqueueOutboxIfAbsent(message);
+            const oversized = validateALMessageResourceLimits(message).at(0);
+            refusal = oversized
+                ? { kind: 'failed', detail: oversized.message }
+                : toSignalRefusal(this.qbox.sendLive(message));
         }
         catch (error) {
             if (diagnostics) {
@@ -168,44 +142,21 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
         if (diagnostics) {
             recordRtcSignalTransport(diagnostics, payload, {
                 disposition: 'admission',
-                admission: result.verdict.kind,
+                admission: refusal?.kind ?? 'admitted',
                 id: message.id
             });
         }
-        if (hasALDeliveryDurableWork(result.verdict)) {
-            this.dependencies.wakeOutbox?.();
-        }
-        return result;
+        return refusal;
     }
 }
 
-function toSignalAdmissionOutcome(verdict: ALDeliveryAdmissionVerdict): SignalAdmissionOutcome {
-    switch (verdict.kind) {
-        case 'admitted':
-        case 'duplicate':
-        case 'pending':
-            return 'accepted';
-        case 'unroutable':
-        case 'deferred':
-            return 'retryable';
-        case 'refused':
-        case 'superseded':
-        case 'expired':
-        case 'skipped':
-        case 'storage-unavailable':
-        case 'failed':
-            return 'terminal';
+function toSignalRefusal(sent: WsQueueBoxClientService.LiveSendResult): SignalRefusal | undefined {
+    switch (sent) {
+        case 'sent':
+            return undefined;
+        case 'socket-closed':
+            return { kind: 'unroutable', reason: 'no-route', detail: 'The WebSocket is not open' };
+        case 'congested':
+            return { kind: 'refused', reason: 'congested', detail: 'The WebSocket is backpressured' };
     }
-}
-
-function toSignalAdmissionError(result: ALOutboundEnqueueResult): Error {
-    return new QRtcSignalingAdmissionError(
-        result.verdict,
-        result.message.id.msgId,
-        result.reason ?? `Signaling admission returned ${result.verdict.kind}`
-    );
-}
-
-function pauseFor(delayMs: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, delayMs));
 }

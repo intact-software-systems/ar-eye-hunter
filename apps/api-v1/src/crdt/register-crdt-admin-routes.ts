@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import type { Context, Hono } from 'hono';
 
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
@@ -268,7 +269,10 @@ async function withAdminError<TResult>(
     }
     catch (caught) {
         const error = toError(caught);
-        return context.json({ ok: false, error: error.message }, readErrorStatus(error));
+        const databaseFailure = toDatabaseFailureResponse({
+            json: (failure, status) => Response.json({ ok: false, ...failure }, { status })
+        }, error);
+        return databaseFailure ?? context.json({ ok: false, error: error.message }, readErrorStatus(error));
     }
 }
 

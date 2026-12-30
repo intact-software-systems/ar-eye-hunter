@@ -25,20 +25,14 @@ if [[ "${1:-}" == --inspect-query ]]; then
 fi
 
 if [[ "${1:-}" != --inside ]]; then
-	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory deploy-api-on-control-host \
-		deploy-control-success deploy-games-success \
-		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-install-fail rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
-		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
-		rollout-public-api-cors rollout-public-control-cors rollout-public-spa-origin rollout-public-syntax; do
-		docker run --rm --network none --user root \
-			--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
-			-e "TEST_SCENARIO=${scenario}" postgres:16 \
-			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
-				echo "The scenario ${scenario} failed." >&2
-				exit 1
-			}
-	done
-	echo 'deployAndRolloutLifecycle=passed stopFailureFence=passed configPreflight=passed migrationFailureFence=passed publicPreservation=passed'
+	scenario="${1:?Name the scenario to run.}"
+	docker run --rm --network none --user root \
+		--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
+		-e "TEST_SCENARIO=${scenario}" postgres:16 \
+		bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
+			echo "The scenario ${scenario} failed." >&2
+			exit 1
+		}
 	exit 0
 fi
 
@@ -71,7 +65,7 @@ if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
-	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/api-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
@@ -94,6 +88,10 @@ cat >/fixture/bin/record-command <<'EOF'
 set -Eeuo pipefail
 name="$(basename "$0")"
 printf '%s %s\n' "${name}" "$*" >>/fixture/commands.log
+if [[ -n "${RALLAR_BLACK_BOX_INVITATION_CODE:-}" ]]; then
+	echo "The rollout gave ${name} the invitation code." >&2
+	exit 1
+fi
 case "${name}" in
 	systemctl)
 		if [[ "$1" == show ]]; then
@@ -111,7 +109,9 @@ case "${name}" in
 		if [[ "${TEST_SCENARIO}" == *-configuration-refused ]]; then exit 1; fi
 		;;
 	runuser)
-		if [[ "$2" == postgres ]]; then
+		if [[ "$*" == *'SHOW archive_mode' ]]; then
+			if grep -qF 'restart postgresql@' /fixture/commands.log; then printf 'on\n'; else printf 'off\n'; fi
+		elif [[ "$2" == postgres ]]; then
 			sql="$(cat)"
 			if [[ "${sql}" == *'CREATE ROLE'* ]]; then
 				printf 'postgres-sql create-role\n' >>/fixture/commands.log
@@ -139,6 +139,11 @@ case "${name}" in
 		fi
 		;;
 	dpkg-query) printf 'installed' ;;
+	pgbackrest) printf 'pgBackRest 2.60.2\n' ;;
+	pg_lsclusters)
+		[[ "${TEST_SCENARIO}" != rollout-database-backup-two-clusters ]] || printf '17 main 5433 down postgres /var/lib/postgresql/17/main /var/log/postgresql/postgresql-17-main.log\n'
+		printf '16 main 5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log\n'
+		;;
 	curl)
 		while (($#)); do
 			case "$1" in
@@ -155,7 +160,7 @@ case "${name}" in
 esac
 EOF
 chmod 0755 /fixture/bin/record-command
-for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
+for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl pgbackrest pg_lsclusters; do
 	ln -s record-command "/fixture/bin/${command}"
 done
 
@@ -233,6 +238,15 @@ if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
 	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
 fi
 
+if [[ "${TEST_SCENARIO}" == *-database-backup* ]]; then
+	mkdir -p /etc/postgresql/16/main/conf.d /var/lib/postgresql/16/main
+	printf 'RALLAR_BACKUP_%s\n' S3_ENDPOINT=s3.example.test S3_REGION=test S3_BUCKET=backups S3_ACCESS_KEY=access \
+		S3_SECRET_KEY=never-print ENCRYPTION_KEY=never-print-this-synthetic-encryption-key >/etc/rallar/database-backup.env
+fi
+if [[ "${TEST_SCENARIO}" == rollout-database-backup-refused ]]; then
+	sed -i '/ENCRYPTION_KEY/d' /etc/rallar/database-backup.env
+fi
+
 # A build that nothing uses any more.
 unused_build="/fixture/releases/$(printf 'b%.0s' {1..40})-unused"
 mkdir -p "${unused_build}/apps"
@@ -256,6 +270,7 @@ esac
 units_before="$(ls /etc/systemd/system)"
 
 case "${TEST_SCENARIO}" in
+rollout-invitation-code-refused) export RALLAR_BLACK_BOX_INVITATION_CODE=$'winter-party-2028\nPORT=1' ;;
 deploy-control-success) export RALLAR_CONTROLLER_ROLE=control ;;
 deploy-games-success) export RALLAR_CONTROLLER_ROLE=games ;;
 esac
@@ -314,22 +329,34 @@ rollout-success)
 	grep -Fqx 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000' /etc/rallar/api-v1.env
 	grep -Fqx 'RALLAR_TIMING_LOGS=0' /etc/rallar/api-v1.env
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
+	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 bash "${script}" >>/fixture/output.log 2>&1
+	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
+	if grep -Fq winter-party-2028 /fixture/output.log /fixture/commands.log; then
+		echo 'The rollout printed the invitation code.' >&2
+		exit 1
+	fi
 	;;
 deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
-deploy-initial | deploy-control-success)
+deploy-initial | deploy-control-success | deploy-database-backup | rollout-database-backup)
 	bash "${script}" >/fixture/output.log 2>&1
 	;;
 deploy-games-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	cp /fixture/commands.log /fixture/first-deploy-commands.log
-	printf 'RALLAR_WS_COMPRESSION=shared\n' >>/etc/rallar/relic-hunter-server-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/relic-hunter-server-v1.env
 	bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
-	if grep -q '^RALLAR_WS_COMPRESSION=' /etc/rallar/ar-eye-hunter-server-v1.env; then
-		echo 'One game server took the compression setting of the other.' >&2
+	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	if grep -Eq '^(RALLAR_WS_COMPRESSION|AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE)=' /etc/rallar/ar-eye-hunter-server-v1.env; then
+		echo 'One game server took what was set by hand on the other.' >&2
 		exit 1
 	fi
 	mv /fixture/first-deploy-commands.log /fixture/commands.log
@@ -404,6 +431,27 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 		[[ -s /fixture/readiness.json ]]
 	fi
 	[[ ! -e /etc/rallar/api-v1.store-failure ]]
+	grep -Fq '"state":"not-configured"' /var/lib/rallar-database-backup/status.json
+	[[ "${commands}" != *'postgresql@16-main.service'* && ! -e /etc/systemd/system/rallar-database-backup.service ]]
+	;;
+deploy-database-backup | rollout-database-backup)
+	assert_before 'systemctl stop rallar-api-v1.service' 'systemctl restart postgresql@16-main.service'
+	assert_before 'systemctl restart postgresql@16-main.service' 'runuser -u rallar -- bunx prisma migrate deploy'
+	assert_before 'runuser -u rallar -- bunx prisma migrate deploy' 'systemctl enable --now rallar-api-v1.service'
+	grep -Fqx 'archive_mode = on' /etc/postgresql/16/main/conf.d/rallar-database-backup.conf
+	[[ "$(stat -c '%a %U %G' /etc/pgbackrest/pgbackrest.conf)" == '640 root postgres' ]]
+	if grep -q never-print /fixture/output.log; then
+		echo 'A backup secret reached the output.' >&2
+		exit 1
+	fi
+	;;
+rollout-database-backup-two-clusters)
+	grep -Fq 'Expected exactly one PostgreSQL cluster on this server.' /fixture/output.log
+	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]
+	;;
+rollout-database-backup-refused)
+	grep -Fq 'The database backup settings need RALLAR_BACKUP_ENCRYPTION_KEY.' /fixture/output.log
+	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]
 	;;
 deploy-stop-api-fail | deploy-still-active)
 	[[ "${commands}" != *'prisma migrate deploy'* && "${commands}" != *'systemctl enable --now rallar-api-v1.service'* ]]
@@ -460,7 +508,7 @@ rollout-public-*)
 	grep -Fq 'public settings' /fixture/output.log
 	[[ ! -e /fixture/readiness.json ]]
 	;;
-deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-install-fail)
+deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-invitation-code-refused | rollout-install-fail)
 	if [[ "${TEST_SCENARIO}" == rollout-* ]]; then
 		grep -Fqx 'WorkingDirectory=/fixture/checkout/apps/api-v1' /etc/systemd/system/rallar-api-v1.service
 	fi

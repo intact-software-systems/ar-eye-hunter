@@ -1,6 +1,7 @@
 import { cameraDepth } from '../../terrain/swimming-water.ts';
-import { coveWaterLevel } from '../../world/cove.ts';
+import { coveWaterDepth, coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
+import { projectedRadius } from '../../world/geometry/footprint.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { PlayFrame, PlayInput } from '../solo-play.ts';
 import { covePitch, coveYaw } from '../travel/compute-chase-offset.ts';
@@ -18,6 +19,15 @@ export interface Steering {
     readonly input: PlayInput;
     readonly ashore?: boolean;
 }
+
+export interface ShoreView {
+    readonly mode: 'Shore';
+    readonly body: PlayObject;
+    readonly yaw: number;
+    readonly landmark?: never;
+}
+
+const coveShorePitch = -1.03;
 
 export function swimmerControls(
     view: SwimmerView | undefined,
@@ -42,10 +52,38 @@ export function computeFinLength({ width, height, depth }: Pick<PlayObject['boun
     return Math.max(width, height, depth) * .24;
 }
 
-interface ShoreView {
-    readonly mode: 'Shore';
-    readonly body: PlayObject;
-    readonly landmark?: never;
+// Choose once at arrival so passing swimmers cannot flip the camera during a visit.
+export function createShoreView(body: PlayObject, objects: readonly PlayObject[]): ShoreView {
+    if (body.floor !== coveWaterLevel) {
+        return { mode: 'Shore', body, yaw: 0 };
+    }
+    const { x, z } = body.box;
+    const yaw = coveYaw(z);
+    const side = Math.cos(yaw);
+    const opposite = { x, z: z - side * body.bounds.height };
+    if (!coveWaterDepth(opposite, .1, .1)) {
+        return { mode: 'Shore', body, yaw };
+    }
+    let blocked = false;
+    for (const other of objects) {
+        if (
+            other === body || !other.item.swim || other.broken ||
+            Math.abs(other.box.x - x) > projectedRadius(other.box, 0)
+        ) {
+            continue;
+        }
+        const offset = (other.box.z - z) * side;
+        const gap = Math.abs(offset) - projectedRadius(other.box, Math.PI / 2);
+        const sightLine = body.elevation + body.bounds.y - gap * Math.tan(coveShorePitch);
+        if (other.deck < sightLine) {
+            continue;
+        }
+        if (offset < 0) {
+            return { mode: 'Shore', body, yaw };
+        }
+        blocked = true;
+    }
+    return { mode: 'Shore', body, yaw: blocked ? Math.PI - yaw : yaw };
 }
 
 export function swimmerFrame(
@@ -62,7 +100,7 @@ export function swimmerFrame(
         return frame;
     }
     const heading = view.mode === 'Become' ? fish.yaw + Math.PI / 2 : undefined;
-    let yaw = heading ?? 0;
+    let yaw = view.mode === 'Shore' ? view.yaw : heading ?? 0;
     // Free steering needs both the painted side and the water ahead. Guided routes frame their own target.
     if (view.mode === 'Become' && !view.landmark) {
         yaw -= Math.PI / 5;
@@ -81,9 +119,6 @@ export function swimmerFrame(
     const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2 + tail;
     const shore = view.mode === 'Shore';
     const cove = view.body.floor === coveWaterLevel;
-    if (shore && cove) {
-        yaw = coveYaw(item.z);
-    }
     const drift = shore ? Math.min(cove ? radius * .15 : radius, item.speed * 1.5) : 0;
     const distance = Math.max(view.landmark ? 13 : 3, (radius + drift) / Math.sin(halfAngle));
     // Keep the shore shot still while the swimmer is near home. Follow centres every movement.
@@ -91,7 +126,7 @@ export function swimmerFrame(
     const fraction = drift ? Math.min(1, drift / displacement) : 0;
     const x = fish.x + (item.x - fish.x) * fraction;
     const z = fish.z + (item.z - fish.z) * fraction;
-    const desired = shore ? (cove ? -1.03 : -.82) : -.48;
+    const desired = shore ? (cove ? coveShorePitch : -.82) : -.48;
     const pitch = cove ? covePitch({ x, z, yaw, distance, desired }) : desired;
     const reach = distance * Math.cos(pitch);
     const camera = {

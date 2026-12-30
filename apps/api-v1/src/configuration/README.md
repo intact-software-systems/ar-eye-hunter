@@ -20,7 +20,7 @@ defaults-config.json
 
 The selector is `RALLAR_API_CONFIGURATION_PROFILE`. Absence selects `dev`; the only accepted values
 are the exact, case-sensitive strings `dev`, `prod`, `prod-hardened`, and `prod-in-memory`. `prod`
-uses production infrastructure with public registration and bundled ordinary users.
+uses production infrastructure; a new account needs the invitation code or an administrator, and the bundled demo logins are off (D1469).
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
@@ -36,7 +36,7 @@ setting has no effect on PGlite or separately run migrations.
 The limit applies to each read or write, including time spent waiting on
 database locks. It excludes waiting for a pool connection. Each statement in
 a transaction has its own limit. PostgreSQL enforces it, so a silent server
-does not. The client also ends the reads of a room's current state at this
+does not. The client also ends the room reads that RTC signals wait for at this
 limit, or after 20 seconds when it is disabled; a server that does not answer
 the cancel ends them 5 seconds later. Time spent waiting for a pool connection
 counts for these reads. A cancelled statement raises SQLSTATE `57014`. Roll
@@ -87,11 +87,12 @@ peer ID. Route both transports to the named node when using this setting.
 ## Replaced-layout overlap
 
 `publicApi.rtcReplacedLayoutOverlapMs` (default 15 000, range 0 to 15 000) is how long an RTC browser
-keeps admitting copies over the layout a promotion replaced. It forwards over that layout only for the
+at least keeps admitting copies over the layout a promotion replaced. It forwards over that layout for the
 first half of the bound, rounded down to a whole millisecond (so `1` forwards never), and two browsers
-that applied the promotion up to that half apart refuse no copy of each other's. It is one value per
+that applied the promotion up to that half apart refuse no copy of each other's. Both last longer while a
+page of the room says that no newer layout works there yet (D1439). It is one value per
 server, not per group, and it has no environment override: set it in a profile source. The ceiling is
-the browser's 15 s connection grace, because the overlap ends when the old connection closes. `0` keeps
+the browser's 15 s connection grace, because the overlap ends when the old connection closes; a page that needs the old layout prolongs both. `0` keeps
 routing on the accepted layout alone.
 
 ## Environment allowlist
@@ -126,7 +127,12 @@ maps server secrets. The notes below explain selected settings. See the
   from the checkout each rollout starts.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
-  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
+  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`. `RALLAR_DB_PUBSUB=postgres`, which `prod` and `prod-hardened` set,
+  requires the replica links below.
+- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
+  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
+  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`. All six, or with `local` or `disabled`
+  pub/sub none (`decodeReplicaLink`); a missing one is the issue `incomplete-replica-link` and stops the start.
 - Authentication: `AUTH_REGISTRATION_MODE`, `AUTH_ADMIN_CLIENT_IDS`,
   `AUTH_STATIC_CLIENTS_MODE`, `RALLAR_LOGIN_IP_RATE_LIMIT`,
   `RALLAR_LOGIN_USER_RATE_LIMIT`, `RALLAR_REGISTRATION_IP_RATE_LIMIT`,
@@ -263,7 +269,8 @@ peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observe
 Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
 address is uncertain.
 
-The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
+also match the previous hour's key, so a host stays visible until its next renewal.
 A shared network address only helps find a gathering. Joining still requires admission.
 
 ## Configuration ownership

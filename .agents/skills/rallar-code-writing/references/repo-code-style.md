@@ -397,7 +397,7 @@ allowed. Do not introduce local abbreviations such as `svc`, `mgr`, `cfg`,
 Do not introduce historical implementation names such as `task10-*` or
 `*-correction-17`. When the owning feature is migrated, rename existing test
 files for the behavior or invariant they prove. This remains a human review
-rule because tests are excluded from the default production checker.
+rule because no checker rule detects historical names.
 
 `mod.ts` is a package compatibility boundary. Do not add nested barrels to
 shorten imports. Internal code imports the owning file directly; public
@@ -462,6 +462,11 @@ builders, which already satisfy them more often than production functions do
 function target would demand splitting one cohesive suite across files, which
 is the cognitive overhead this standard's first principle rejects. File metrics
 govern the suite; the function thresholds govern the helpers it calls.
+
+The checker reports `function.length` for a named function above 60 lines; the
+tiers below that are for the reviewer. Feature-branch CI blocks such a function
+in production code when it is new or has grown since the merge base. An approved
+exception passes up to its approved length.
 
 Route handlers retain the stricter `<=30`-line target. Split route modules by
 business action, normally `*-read.ts`, `*-write.ts`, and `*-admin.ts`. Shared

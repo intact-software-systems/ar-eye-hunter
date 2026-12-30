@@ -1,4 +1,5 @@
 import { load } from 'js-yaml';
+import { createHash } from 'node:crypto';
 import {
     chmod,
     mkdir,
@@ -156,7 +157,10 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
     const stream = (await Promise.all(streamed.map((name) => readFile(path.join(controllerDir, name), 'utf8')))).join('\n');
     const script = path.join(fixture, 'stream.sh');
     await writeFile(script, stream);
+    await mkdir(path.join(fixture, '123'));
+    await writeFile(path.join(fixture, '123/environ'), 'OTHER=never-print\0');
     const environment = {
+        RALLAR_PROC_ROOT: fixture,
         PATH: `${bin}:${process.env.PATH}`,
         LANG: 'C',
         LC_ALL: 'C',
@@ -182,6 +186,16 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
 }
 
 describe('hosted operator inspect', () => {
+    it('fingerprints only the live CRDT policy override for each API replica', async (context) => {
+        const fixture = await inspect(context);
+        const policy = '[{"documentType":"private-type","rollout":"disabled"}]';
+        await writeFile(path.join(fixture.fixture, '123/environ'), 'OTHER=never-print\0RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON=' + policy + '\0');
+        const { stdout } = await fixture.run();
+        const digest = createHash('sha256').update(policy).digest('hex');
+        expect(Object.values(JSON.parse(stdout).processes.crdtPolicySha256)).toEqual([digest, digest, digest]);
+        expect(stdout).not.toMatch(/never-print|private-type/);
+    });
+
     it('streams allowlisted evidence with secret-file precedence and no mutation', async (context) => {
         const fixture = await inspect(context);
         await writeFile(
@@ -231,6 +245,7 @@ describe('hosted operator inspect', () => {
         // Every API replica is described by its own unit; no field speaks for replica 1 alone.
         const apiReplicas = ['rallar-api-v1.service', 'rallar-api-v1-2.service', 'rallar-api-v1-3.service'];
         expect(evidence.processes).toEqual({
+            crdtPolicySha256: Object.fromEntries(apiReplicas.map((unit) => [unit, null])),
             apiReplicas: Object.fromEntries(apiReplicas.map((unit) => [unit, true])),
             control: 'not-local',
             headless: 'not-local'
@@ -548,7 +563,8 @@ describe('hosted controller workflow restoration', () => {
             RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT_INPUT: '',
             RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE_INPUT: '',
             RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE_INPUT: '',
-            RALLAR_RTC_TOPOLOGY_MESH_PARAM_K_INPUT: ''
+            RALLAR_RTC_TOPOLOGY_MESH_PARAM_K_INPUT: '',
+            RALLAR_BLACK_BOX_INVITATION_CODE: 'summer-party-2027'
         };
         async function execute(applyTopology: string, values: Record<string, string> = {}) {
             await runOwnedTestProcess(context, {
@@ -563,9 +579,11 @@ describe('hosted controller workflow restoration', () => {
         }
         const normal = await execute('false', { RALLAR_REPO_REF: 'main' });
         expect(normal).toContain('RALLAR_API_SERVER_TIMING=0');
+        expect(normal).toContain('RALLAR_BLACK_BOX_INVITATION_CODE=summer-party-2027\n');
         expect(normal).not.toContain('RALLAR_RTC_TOPOLOGY_');
         const preserved = await execute('false', { RALLAR_PRESERVE_PUBLIC_SETTINGS: 'true' });
         expect(preserved).toContain('RALLAR_PRESERVE_PUBLIC_SETTINGS=1\n');
+        expect(preserved).toContain('RALLAR_BLACK_BOX_INVITATION_CODE=summer-party-2027\n');
         expect(preserved).not.toMatch(
             /^(RALLAR_BLACK_BOX_(?:SPA_URL|CONTROL_URL|ALLOWED_ORIGINS|ROOM_ID|AGENT_PREFIX|AGENT_COUNT|APPLICATION_ID|WORKSPACE_ID)|RALLAR_API_(?:BASE_URL|CORS_ORIGINS))=/mu
         );

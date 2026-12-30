@@ -4,6 +4,7 @@ import { Participant, step } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import { resolveSpawn } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
+import { createShoreView } from '../swimming/swimmer-view.ts';
 import { frameArrival } from '../travel/participant-camera.ts';
 import { verticalFovDegrees } from '../visibility.ts';
 import { moveCompanion } from './move-companion.ts';
@@ -57,7 +58,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
     if (visit === 'nearby' || (visit && !space.terrain && body.item.swim)) {
         player.aspect = aspect;
         if (body.item.swim) {
-            session.shoreSubject = body;
+            session.shoreView = createShoreView(body, session.objects);
         }
         else {
             frameArrival(player, space);

@@ -10,6 +10,7 @@ export function isRuntimeStateReadBatchKeySelected(
         case 'prefix':
         case 'prefix-containing':
         case 'prefix-expiring-after':
+        case 'prefix-expiring-within':
             return key.startsWith(selector.keyPrefix);
         case 'prefix-suffix':
             // The prefix and the suffix must not share characters, matching the SQL length bound.

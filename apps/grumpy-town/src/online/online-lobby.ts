@@ -1,5 +1,6 @@
 import './online.css';
 
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { requirePracticeElement } from '../practice-controls.ts';
@@ -30,6 +31,7 @@ export class OnlineLobby {
         this.match = new OnlineMatch({
             root,
             browser: rallar,
+            selectedTown: () => this.session.selectedTown(),
             pageReload: townPageReload,
             onLeave: () => {
                 void this.session.leaveTown();
@@ -66,10 +68,18 @@ export class OnlineLobby {
             this.signedIn = signedIn;
             account.innerHTML = signedIn
                 ? '<button data-action="logout">Sign out</button>'
-                : `<form id="sign-in"><label>Username<input name="username" autocomplete="username" required maxlength="64"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><div class="button-row"><button class="primary" name="intent" value="login">Sign in</button><button name="intent" value="register">Create account</button></div></form>`;
+                : `<form id="sign-in"><label>Username<input name="username" autocomplete="username" required maxlength="64"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label id="invitation-code" hidden>Invitation code, for a new account<input name="invitationCode" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="128"></label><div class="button-row"><button class="primary" name="intent" value="login">Sign in</button><button name="intent" value="register">Create account</button></div></form>`;
+            const code = account.querySelector<HTMLInputElement>('[name=invitationCode]');
+            if (code) {
+                code.value = takeAccountInvitationCode();
+            }
         }
         for (const button of account.querySelectorAll('button')) {
             button.disabled = state.busy;
+        }
+        const invitationCode = account.querySelector<HTMLElement>('#invitation-code');
+        if (invitationCode) {
+            invitationCode.hidden = !state.asksInvitationCode && !takeAccountInvitationCode();
         }
         requirePracticeElement(this.root, '#lobby-panels').hidden = !signedIn;
         if (signedIn) {
@@ -94,7 +104,8 @@ export class OnlineLobby {
             const register = event.submitter instanceof HTMLButtonElement && event.submitter.value === 'register';
             void this.session.authenticate({
                 username: String(fields.get('username')).trim(),
-                password: String(fields.get('password'))
+                password: String(fields.get('password')),
+                invitationCode: String(fields.get('invitationCode')).trim()
             }, register);
         }
         if (form.id === 'join-town') {

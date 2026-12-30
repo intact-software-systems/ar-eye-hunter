@@ -44,6 +44,7 @@ function runCreate(options) {
             runId: Number(requiredOption(options, '--run-id')),
             runAttempt: Number(requiredOption(options, '--run-attempt')),
             head: requiredOption(options, '--head'),
+            lanes: readLanes(requiredOption(options, '--lanes')),
             completedAt: requiredOption(options, '--completed-at')
         }
     });
@@ -108,10 +109,19 @@ function readSelectionSources(options, githubIdentity) {
     };
 }
 
+function readLanes(source) {
+    try {
+        return JSON.parse(source);
+    }
+    catch {
+        throw new Error('lanes must be a JSON list');
+    }
+}
+
 function readArtifact(artifactRoot, runId) {
     try {
         return readFileSync(
-            path.join(artifactRoot, String(runId), 'validation-evidence-v2.json'),
+            path.join(artifactRoot, String(runId), 'validation-evidence-v3.json'),
             'utf8'
         );
     }

@@ -39,13 +39,14 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
-import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict, type ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { toNotReady } from './browser-message-resumed-hand-over-fixture.ts';
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -133,6 +134,91 @@ describe('typed message fallback identity', () => {
         const publicKey = await subtle.importKey('jwk', keyPair.publicJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
         expect((await verifyALPublicationProof({ subtle, publicKey, message: copy })).right).toBe(copy);
         expect(decodeALMessageValue(JSON.parse(JSON.stringify(copy))).left).toBeUndefined();
+    });
+
+    // The page saves a stored message on each carrier apart, so one that dies between the two saves hands it over again whole:
+    // the copy its WS store then holds must be the same.
+    it.each(
+        [
+            { durability: 'volatile', mode: 'receiver', named: ['c'] },
+            { durability: 'local-checkpoint', mode: 'receiver', named: ['b', 'c'] },
+            { durability: 'local-outbox', mode: 'receiver', named: ['b', 'c'] },
+            { durability: 'local-inbox', mode: 'receiver', named: ['b', 'c'] },
+            // Under a hop receipt b confirmed as a next hop, and says nothing of whom it relays for.
+            { durability: 'volatile', mode: 'hop', named: ['b', 'c'] }
+        ] as const
+    )('hands WS a $durability send that b confirmed by a $mode receipt for $named', async ({ durability, mode, named }) => {
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined
+            }),
+            durability
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        const receipt = { msgId: handle.msgId, traceId: handle.traceId, carrier: 'rtc' as const, atMs: Date.now(), mode };
+        fixture.settlements.rtc({
+            ...receipt,
+            kind: 'acknowledgement',
+            confirmedHopPeerIds: ['b'],
+            unconfirmedHopPeerIds: ['c'],
+            expectedRecipientPeerIds: ['b', 'c'],
+            confirmedRecipientPeerIds: ['b'],
+            unconfirmedRecipientPeerIds: ['c'],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: [],
+            complete: false
+        });
+        fixture.settlements.rtc({
+            ...receipt,
+            kind: 'receipt-exhausted',
+            confirmedPeerIds: ['b'],
+            refusedPeerIds: [],
+            unconfirmedPeerIds: ['c'],
+            outsideAudiencePeerIds: [],
+            cause: 'budget',
+            detail: 'Receipt budget elapsed.'
+        });
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
+    });
+
+    // The rule asks who has confirmed, and not why the RTC leg ended: here three attempts were not ready.
+    // A page loaded again keeps its session and loses what it had in memory, so what the page before it confirmed says nothing.
+    it.each([
+        { page: 'is the one of the send', atSend: ['b@1', 'c@1'], atHandOver: ['b@1', 'c@1'], named: ['c'] },
+        { page: 'came back under a new stay', atSend: ['b@1', 'c@1'], atHandOver: ['b@2', 'c@1'], named: ['b', 'c'] },
+        { page: 'left and is not back', atSend: ['b@1', 'c@1'], atHandOver: ['c@1'], named: ['c'] },
+        { page: 'was not known to the sender at the send', atSend: ['c@1'], atHandOver: ['b@1', 'c@1'], named: ['b', 'c'] },
+        { page: 'is in a room this page holds no more', atSend: ['b@1', 'c@1'], atHandOver: undefined, named: ['b', 'c'] }
+    ])('hands WS a send that b confirmed for $named when the page of b $page', async ({ atSend, atHandOver, named }) => {
+        let presences: readonly string[] | undefined = atSend;
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined
+            }),
+            readRoomSessions: () => presences?.map(toPresenceSession)
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        fixture.settlements.rtc(toReceiptOfB(handle));
+        presences = atHandOver;
+        for (const attemptId of ['1', '2', '3']) {
+            fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
+        }
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-ready' });
+        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
     });
 
     it.each(['rtc-with-ws-fallback', 'ws-then-rtc'] as const)(
@@ -453,10 +539,10 @@ describe('typed message fallback identity', () => {
         expect(fixture.attempts[0].message.constraints?.expiresAtMs).toBe(Date.parse('2026-01-01T00:00:00Z') + 60_000);
     });
 
-    it('does not submit a message whose explicit deadline has already elapsed', async () => {
+    it('refuses a message whose lifetime is 0 at the call', async () => {
         const fixture = createChannel({ firstVerdict: ADMITTED_VERDICT });
-        const result = await fixture.channel.send({ action: 'ready' }, { ttlMs: 0 });
-        expect((await result.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('expired');
+        await expect(fixture.channel.send({ action: 'ready' }, { ttlMs: 0 }))
+            .rejects.toMatchObject({ issues: [{ path: '$.ttlMs', code: 'expires-at-once' }] });
         expect(fixture.attempts).toEqual([]);
     });
 
@@ -652,6 +738,8 @@ interface ChannelInput {
     readonly durability?: ALDurabilityAlgo;
     readonly onStorageUnavailable?: RallarStorageUnavailablePolicy;
     readonly firstDurationMs?: number;
+    /** The room as the page sees it; absent, nobody is in it. */
+    readonly readRoomSessions?: () => readonly GroupPresenceSession[] | undefined;
     readonly selectedLifetimeMs?: number;
     readonly firstPlanner?: (message: ALMessage) => ALOutboundDispatchPlan<never>;
     /** The first carrier's signer of a first admission; absent, it commits the frame as read. */
@@ -673,6 +761,49 @@ interface ChannelFixture {
     readonly attempts: readonly ChannelAttempt[];
     readonly settlements: BrowserDeliverySettlements.Carriers;
     readonly channel: RallarTypedMessageChannel<{ action: string; }>;
+}
+
+/** RTC's receipt over b and c, of which b has confirmed. */
+function toReceiptOfB({ msgId, traceId }: { readonly msgId: string; readonly traceId: string; }): ALDeliverySettlement {
+    return {
+        kind: 'acknowledgement',
+        msgId,
+        traceId,
+        carrier: 'rtc',
+        atMs: Date.now(),
+        mode: 'receiver',
+        confirmedHopPeerIds: ['b'],
+        unconfirmedHopPeerIds: ['c'],
+        expectedRecipientPeerIds: ['b', 'c'],
+        confirmedRecipientPeerIds: ['b'],
+        unconfirmedRecipientPeerIds: ['c'],
+        refusedRecipientPeerIds: [],
+        outsideAudienceRecipientPeerIds: [],
+        complete: false
+    };
+}
+
+/** The presence `session@stay` names. */
+function toPresenceSession(presence: string): GroupPresenceSession {
+    const [sessionId, stay] = presence.split('@') as [string, string];
+    return {
+        applicationId: 'app',
+        workspaceId: 'workspace',
+        groupId: 'room-1',
+        sessionId,
+        principalId: sessionId,
+        generationId: `page-${stay}`,
+        generationVersion: Number(stay),
+        connectionGenerationId: `socket-${stay}`,
+        publicationKey: null,
+        drainingAtEpochMs: null,
+        connectedAtEpochMs: Number(stay),
+        lastHeartbeatAtEpochMs: Number(stay),
+        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    };
 }
 
 function createChannel(input: ChannelInput): ChannelFixture {
@@ -719,6 +850,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
+            readRoomSessions: input.readRoomSessions ?? (() => []),
             readPublicationPermissions: () => undefined
         }),
         inputValidator,
@@ -741,7 +873,8 @@ function createChannel(input: ChannelInput): ChannelFixture {
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        edgeOrder: { declareEdgeOrder: () => {} }
+        edgeOrder: { declareEdgeOrder: () => {} },
+        noneKeptLosses: { declare: () => {} }
     });
     return {
         originalRoom: admission.originalRoom,

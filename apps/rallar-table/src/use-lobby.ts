@@ -4,10 +4,11 @@ import {
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { needsInvitationCode } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import {
-    accessFailure,
     authenticate,
     createTable,
     joinTable,
@@ -20,7 +21,7 @@ export function useLobby() {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
-    const { lifetime, pending, current } = useLobbySession(setUser, setBusy, setError);
+    const { lifetime, pending, current } = useLobbySession({ setUser, setBusy, setError, setTable });
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');
@@ -58,13 +59,28 @@ export function useLobby() {
         );
     }
 
+    const account = useAccountEntry({ run, setUser, setError });
+    return { user, busy, error, table, enter, ...account, clearError: () => setError('') };
+}
+
+interface AccountEntryPort {
+    run(action: (signal: AbortSignal) => Promise<void>, message: string): void;
+    setUser(user: string | undefined): void;
+    setError(error: string): void;
+}
+
+function useAccountEntry({ run, setUser, setError }: AccountEntryPort) {
+    const [asksInvitationCode, setAsksInvitationCode] = useState(false);
+
     function login(form: FormData, register: boolean) {
         run(async (signal) => {
-            const username = await authenticate(form, register, signal);
+            const { left, right } = await authenticate(form, register, signal);
             if (!signal.aborted) {
-                setUser(username);
+                setError(left?.message ?? '');
+                setAsksInvitationCode((asked) => asked || (left !== undefined && needsInvitationCode(left)));
+                setUser(right);
             }
-        }, 'Check your username and password or try another username.');
+        }, 'Signed in, but the connection failed. Try again.');
     }
 
     function signOut() {
@@ -75,5 +91,17 @@ export function useLobby() {
             }
         }, 'Sign out failed.');
     }
-    return { user, busy, error, table, enter, login, signOut, clearError: () => setError('') };
+    return { asksInvitationCode, login, signOut };
+}
+
+function accessFailure(error: Error, fallback: string) {
+    if (error instanceof ApiHttpError) {
+        if (error.policyError?.code === 'group-full') {
+            return 'This table is full.';
+        }
+        if (error.status === 404 || error.status === 410) {
+            return 'This table has closed or expired.';
+        }
+    }
+    return fallback;
 }

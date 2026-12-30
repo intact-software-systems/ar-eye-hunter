@@ -1,5 +1,7 @@
+import { MapPinHouse } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { heightAboveTreetop } from '../../play/exploration-map.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { PlayControls } from '../play-session.tsx';
@@ -33,6 +35,18 @@ const saveMessages = {
     Saving: 'Saving…'
 };
 
+function LiftOff({ controller }: { controller?: boolean; }) {
+    if (controller) {
+        return <strong>Hold RB to lift off, then push the left stick forward{' · '}</strong>;
+    }
+    return (
+        <>
+            <strong className="keyboard-directions">Hold R to lift off, then W to fly forward{' · '}</strong>
+            <strong className="stick-directions">Hold Up to lift off, then push the stick forward</strong>
+        </>
+    );
+}
+
 function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
     const { studio } = controls.props;
     const view = studio.snapshot();
@@ -44,7 +58,13 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
     const hint = saved ? issue || location : saveMessages[status];
     return (
         <div className="home-spot">
-            <small role="status" aria-label={item.name}>{hint} · {world.name}</small>
+            <small role="status" aria-label={item.name}>
+                {saved && !issue && !accepted && !away && heightAboveTreetop(world, item) === 0 && (
+                    <LiftOff controller={controls.session.hud.controller} />
+                )}
+                {hint} ·{' '}
+                {saved && away && !accepted && !issue && item.swim ? 'Keep here saves this spot as home' : world.name}
+            </small>
             {accepted && saved
                 ? (
                     <>
@@ -69,7 +89,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
                             ? <KeepNearby distance={distance} disabled={disabled} keep={() => choose(true)} />
                             : (
                                 <button className="primary" disabled={disabled} onClick={() => choose(true)}>
-                                    Keep here
+                                    <MapPinHouse aria-hidden="true" size={16} /> Keep here
                                 </button>
                             )}
                         <button disabled={disabled} onClick={() => choose(false)}>Return home</button>

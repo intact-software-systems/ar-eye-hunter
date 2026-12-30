@@ -22,7 +22,8 @@ test('start drawing from a walk, place a creation and return to the avatar', asy
     await expect(quick).toBeFocused();
     await quick.click();
     await button(page, 'Draw a creation').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await placementPrecision(page);
@@ -51,7 +52,8 @@ test('start terrain work at the spot ahead and resume walking', async ({ page })
 
 test('preview a library copy ahead, cancel and retry without losing the original', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Enter world').click();
     for (const action of ['Cancel', 'Place']) {

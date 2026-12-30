@@ -5,6 +5,7 @@ import {
     AL_CONTROL_REPAIR_TYPE_ID,
     isALControlTypeId
 } from '../al-contracts/al-control-type-ids.ts';
+import { toALMessageIdOfSender } from '../al-contracts/message-id/al-message-id.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../api/api-json-value.ts';
 import {
     isSeededTransportFaultAction,
@@ -222,9 +223,14 @@ function toRewrittenFrame(serialized: string, rewrite: TransportFaultRewrite): s
     if (rewrite.kind === 'strip-proof') {
         return JSON.stringify(unsigned);
     }
+    const id = isApiJsonObject(unsigned.id) ? unsigned.id : {};
     const forged = {
         ...unsigned,
-        id: { ...(isApiJsonObject(unsigned.id) ? unsigned.id : {}), senderId: rewrite.senderId }
+        id: {
+            ...id,
+            ...(typeof id.msgId === 'string' ? { msgId: toALMessageIdOfSender(id.msgId, rewrite.senderId) } : {}),
+            senderId: rewrite.senderId
+        }
     };
     if (rewrite.kind === 'forge-unsigned-sender') {
         return JSON.stringify(forged);

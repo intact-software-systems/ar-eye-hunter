@@ -1,4 +1,4 @@
-import { readFreePort } from './read-free-port.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 
 const API_ROOT = new URL('../..', import.meta.url).pathname;
 

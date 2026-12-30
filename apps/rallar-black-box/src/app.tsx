@@ -1,4 +1,5 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { activateRallarBlackBoxAgentSession } from './app/activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
@@ -162,7 +163,7 @@ function AppExperience() {
         })()
             .catch((error) => {
                 if (!cancelled) {
-                    setAuthError(authErrorMessage(error));
+                    setAuthError(authErrorMessage(toError(error)));
                 }
             })
             .finally(() => {
@@ -193,7 +194,7 @@ function AppExperience() {
             });
         }
         catch (error) {
-            setAuthError(authErrorMessage(error));
+            setAuthError(authErrorMessage(toError(error)));
         }
         finally {
             setAuthBusy(false);

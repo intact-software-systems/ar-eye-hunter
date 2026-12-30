@@ -16,6 +16,7 @@ const lobby = vi.hoisted((): { state: OnlineSession.State | undefined; render: (
 vi.mock('../../../apps/grumpy-town/src/online/online-session.ts', () => ({
     OnlineSession: class {
         getState = () => lobby.state;
+        selectedTown = () => undefined;
         onChange(listener: () => void): () => void {
             lobby.render = listener;
             listener();
@@ -35,6 +36,7 @@ function lobbyState(username: string | undefined, resourceError: string | null):
         username,
         ownsTown: false,
         invitation: null,
+        asksInvitationCode: false,
         connected: true,
         connection: { kind: 'steady' },
         busy: false,

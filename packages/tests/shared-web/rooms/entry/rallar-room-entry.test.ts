@@ -337,6 +337,54 @@ describe('pending room entry lifecycle', () => {
         expect(browser.requests).toHaveLength(1);
     });
 
+    it.each(
+        [
+            {
+                participation: 'preserve',
+                refusal: 'Player capacity has been reached.',
+                message: 'This room is full. Choose another one or start your own.'
+            },
+            {
+                participation: 'spectator',
+                refusal: 'Spectator capacity has been reached.',
+                message: 'This room has no free place to watch. Choose another room.'
+            }
+        ] as const
+    )('names the places that are taken for $participation and enters once one is free', async ({ participation, refusal, message }) => {
+        const destination = { ...DESTINATION, participation };
+        const browser = new EntryBrowser();
+        browser.authenticate();
+        const denial = { code: 'group-full', message: refusal, details: null };
+        browser.respond = async () => {
+            throw new ApiHttpError(
+                'POST',
+                '/join',
+                403,
+                JSON.stringify({
+                    type: 'api-mutation-failure',
+                    version: 'canonical.v2',
+                    code: denial.code,
+                    status: 403,
+                    message: denial.message,
+                    issues: null,
+                    denial,
+                    retry: null
+                })
+            );
+        };
+        const entry = browser.createEntry();
+        entry.start();
+        entry.enter(destination);
+
+        expect(await entry.resume()).toMatchObject({
+            status: 'failed',
+            destination,
+            failure: { kind: 'denied', message }
+        });
+        browser.respond = async (roomRef) => roomSnapshot(roomRef);
+        expect((await entry.resume()).status).toBe('entered');
+    });
+
     it.each([
         { status: 429, message: 'The server is taking no more entries right now. Wait a moment and retry.' },
         { status: 408, message: 'Could not enter the room. Check your connection and retry.' }

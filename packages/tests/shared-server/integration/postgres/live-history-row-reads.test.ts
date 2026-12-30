@@ -246,6 +246,7 @@ describe('Postgres reads of live history rows', () => {
                 includeLifecyclePolicy: false,
                 includeSessionReservations: false,
                 includeGroupCheckpoint: false,
+                includeLapsedPresenceSessions: false,
                 sessionIntentPrincipalId: null,
                 includeGroupSnapshot: true,
                 authSessionId: null,

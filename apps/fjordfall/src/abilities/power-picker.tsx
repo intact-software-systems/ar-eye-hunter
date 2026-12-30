@@ -5,6 +5,11 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
+    ChangeMovement,
+    type SwimReturn,
+    type SwitchChoice
+} from './change-movement.tsx';
+import {
     currentMovements,
     movementPowers,
     proposePower,
@@ -19,23 +24,13 @@ interface PowerPickerProps {
     readonly onEditSwim: () => void;
 }
 
-interface SwimReturn {
-    readonly personality: string;
-    readonly preview: () => void;
-}
-
 interface MovementOptionsProps {
+    readonly canUndoSwitch: boolean;
     readonly swimReturn?: SwimReturn;
     readonly world: FjordWorld;
     readonly item: WorldObject;
     readonly apply: (candidate: WorldObject) => void;
     readonly onEditSwim: () => void;
-}
-
-interface SwitchChoice {
-    readonly source: WorldObject;
-    readonly power: MovementPower;
-    readonly candidate: WorldObject;
 }
 
 export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
@@ -45,6 +40,7 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
     const previous = studio.previousSwimmer;
     return (
         <MovementOptions
+            canUndoSwitch
             world={studio.snapshot().world}
             item={item}
             apply={studio.update}
@@ -59,7 +55,7 @@ export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
     );
 }
 
-export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: MovementOptionsProps) {
+export function MovementOptions({ world, item, apply, onEditSwim, swimReturn, canUndoSwitch }: MovementOptionsProps) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
     const [returnFocus, focus] = useState<MovementPower>();
@@ -90,8 +86,28 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
             confirm(undefined);
             apply(choice.candidate);
         };
-        return <ChangeMovement choice={choice} current={current} back={back} change={change} swimReturn={swimReturn} />;
+        return (
+            <ChangeMovement
+                choice={choice}
+                current={current}
+                back={back}
+                change={change}
+                swimReturn={swimReturn}
+                canUndoSwitch={canUndoSwitch}
+            />
+        );
     }
+    return <MovementButtons current={current} issue={issue} returnFocus={returnFocus} choose={choose} />;
+}
+
+interface MovementButtonsProps {
+    readonly current: readonly string[];
+    readonly issue: string;
+    readonly returnFocus: MovementPower | undefined;
+    readonly choose: (power: MovementPower) => void;
+}
+
+function MovementButtons({ current, issue, returnFocus, choose }: MovementButtonsProps) {
     return (
         <div className="power-picker" role="group" aria-label="Movement">
             {current.some((name) => !movementPowers.some((power) => power === name)) && (
@@ -108,110 +124,35 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
                     {power}
                 </button>
             ))}
+            {current.includes('Stay') && !issue && (
+                <small className="power-hint">
+                    Walk, Crawl and Drive need land. Swim and Float need water. Fly includes wings. Size stays the same.
+                </small>
+            )}
             {issue && <small role="alert">{issue}</small>}
         </div>
     );
 }
 
-interface ChangeMovementProps {
-    readonly choice: SwitchChoice;
-    readonly current: readonly string[];
-    readonly back: () => void;
-    readonly change: () => void;
-    readonly swimReturn: SwimReturn | undefined;
-}
-
-function ChangeMovement({ choice, current, back, change, swimReturn }: ChangeMovementProps) {
-    const returning = choice.power === 'Swim' && swimReturn;
-    return (
-        <div className="power-change" role="group" aria-label="Change movement">
-            <span>{switchQuestion(choice, current)}</span>
-            {returning && (
-                <small>
-                    {choice.candidate.travelDesign?.gait && 'Legs stay. '}
-                    Restore your {swimReturn.personality} swim or choose new water.
-                </small>
-            )}
-            <button data-creation-back="step" autoFocus onClick={back}>Back</button>
-            {returning
-                ? (
-                    <>
-                        <button className="primary" onClick={swimReturn.preview}>Preview previous home</button>
-                        <button onClick={change}>New swim settings</button>
-                    </>
-                )
-                : <button className="primary" onClick={change}>Switch to {choice.power}</button>}
-        </div>
-    );
-}
-
-function switchQuestion({ source, candidate, power }: SwitchChoice, current: readonly string[]) {
-    const previous = current.filter((name) => name !== 'Drive rule');
-    const question = previous.length
-        ? 'Replace ' + previous.join(' and ') + ' with ' + power + '?'
-        : 'Add ' + power + '?';
-    const { abilities, behavior, swim, travelDesign } = source;
-    const lost: string[] = [];
-    if (abilities?.route.length && !candidate.abilities?.route.length) {
-        lost.push('movement path');
-    }
-    if (abilities?.rideable) {
-        lost.push('rider setting');
-    }
-    if (abilities?.moveNearby) {
-        lost.push('nearby trigger');
-    }
-    if (behavior) {
-        lost.push(behavior.kind + ' settings');
-        if (behavior.route.length) {
-            lost.push('patrol path');
-        }
-    }
-    if (swim) {
-        if (swim.route.length) {
-            lost.push('swim path');
-        }
-        lost.push(swim.personality + ' personality');
-        if (swim.schedule) {
-            lost.push('rest schedule');
-        }
-        if (swim.homeDepth !== undefined) {
-            lost.push('home depth');
-        }
-        if (swim.mode === 'Stay nearby') {
-            lost.push('nearby range');
-        }
-    }
-    if (travelDesign?.wheels && !candidate.travelDesign?.wheels) {
-        lost.push('wheels');
-    }
-    if (travelDesign?.gait && !candidate.travelDesign?.gait) {
-        lost.push('legs');
-    }
-    const removed = lost.length ? ' Removes ' + lost.join(', ') + '.' : '';
-    const kept = current.includes('Drive rule') ? ' The Drive rule stays.' : '';
-    return question + removed + kept;
-}
-
 interface PowersButtonProps {
+    readonly suggestMotion?: boolean;
     readonly item: WorldObject;
     readonly disabled: boolean;
     readonly open: () => void;
 }
 
-export function PowersButton({ item, disabled, open }: PowersButtonProps) {
+export function PowersButton({ item, disabled, open, suggestMotion }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
-    const still = movement === 'Stay';
     return (
         <button
-            className="current-powers"
+            className={suggestMotion ? 'current-powers primary' : 'current-powers'}
             aria-label="Powers"
-            aria-description={still ? 'Stay. Choose Fly, Walk or other powers.' : movement}
+            aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{still ? 'Stay → Fly…' : movement}</span>
+            <span>{suggestMotion ? 'To steer' : movement}</span>
         </button>
     );
 }

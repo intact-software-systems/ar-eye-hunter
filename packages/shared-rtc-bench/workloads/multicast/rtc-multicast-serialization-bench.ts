@@ -359,7 +359,6 @@ function createConnectionService(peerIds: readonly string[]): RtcMulticastConnec
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_RTC_BENCHMARK_PEER_ADMISSION
     });
     const dispose = (): void => {

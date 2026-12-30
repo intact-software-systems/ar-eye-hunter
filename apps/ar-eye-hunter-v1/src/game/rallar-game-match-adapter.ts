@@ -72,7 +72,6 @@ export interface ArenaRallarGameMatchConfig {
     readonly onSnapshot?: RallarGameEnvelopeListener<ArenaSnapshot>;
     readonly onEvent?: RallarGameEnvelopeListener<GameRealtimeMessage>;
     readonly onLive?: RallarGameEnvelopeListener<ArenaDirectorPoseFrame>;
-    readonly onSyncRequest?: RallarGameEnvelopeListener<object>;
 }
 
 export function createArenaRallarGameMatch(
@@ -102,8 +101,7 @@ export function createArenaRallarGameMatch(
         onSnapshot: config.onSnapshot,
         onEvent: config.onEvent,
         livePublication: ARENA_POSE_FRAME_PUBLICATION,
-        onLive: config.onLive,
-        onSyncRequest: config.onSyncRequest
+        onLive: config.onLive
     });
 }
 

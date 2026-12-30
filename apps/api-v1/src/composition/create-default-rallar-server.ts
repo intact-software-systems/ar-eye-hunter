@@ -31,7 +31,6 @@ import { createCrdtAdminMutations, type CrdtAdminMutations } from '../crdt/creat
 import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts';
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
-import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
 import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
@@ -162,10 +161,6 @@ function createDefaultApiV1SystemInstallers(
         crdtPolicies: configuration.crdt.documentTypePolicies,
         grantedWsTopics: configuration.grantedWsTopics,
         roomScopedWsTopics: configuration.roomScopedWsTopics,
-        livePublication: wsOptions.livePublication,
-        rtcQueryTiming: configuration.database.mode === 'postgres' && systemTiming
-            ? startPostgresQueryTiming(runtime.backgroundTasks)
-            : undefined,
         timing: systemTiming
     });
 }
@@ -241,8 +236,9 @@ function createConfiguredApiV1Runtime(
 
     return createApiV1Runtime({
         database,
-        endingReadDatabase: input.databaseLifecycle.endingReadDatabase,
+        readDated: input.databaseLifecycle.readDated,
         databasePubSubMode: configuration.database.pubSub,
+        databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
         serviceId: myServerId,
         publisherStreamId: myRtcTopologyStreamId,
@@ -289,6 +285,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
+    | 'refusedClientIds'
     | 'rtcTopologyOptions'
     | 'rttRefinementGateConfig'
     | 'crdtPolicies'
@@ -315,6 +312,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         topologyDelivery: configuration.topology.delivery,
         replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
+        refusedClientIds: configuration.authentication.refusedClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
         crdtPolicies: configuration.crdt.documentTypePolicies
@@ -389,6 +387,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAlmDeliveredMarkers'
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
+    | 'readRtcSignalCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -412,7 +411,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
-        readReplicaLinks: runtime.readReplicaLinks
+        readReplicaLinks: runtime.readReplicaLinks,
+        readRtcSignalCounts: runtime.readRtcSignalCounts
     };
 }
 
@@ -715,6 +715,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             adminClientIds: configuration.authentication.adminClientIds,
             agentSessionTicketTtlMs: configuration.authentication.agentSessionTicketTtlMs,
             rateLimits: configuration.authentication.rateLimits,
+            registrationInvitationCode: configuration.authentication.registrationInvitationCode,
             registrationMode: configuration.authentication.registrationMode,
             sessionTtlMs: configuration.authentication.sessionTtlMs,
             staticClients: configuration.authentication.staticClients,

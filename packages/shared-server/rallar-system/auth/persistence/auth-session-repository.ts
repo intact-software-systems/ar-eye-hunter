@@ -13,8 +13,8 @@ import type { PersistedAgentSessionTicket, PersistedWebSocketTicket } from './pe
 export class AuthSessionRepository extends AuthSessionPersistence {
     private readonly tickets: AuthTicketPersistence;
 
-    constructor(repository: RuntimeStateRepositoryLike) {
-        super(repository);
+    constructor(repository: RuntimeStateRepositoryLike, refusedClientIds: readonly string[] = []) {
+        super(repository, refusedClientIds);
         this.tickets = new AuthTicketPersistence(
             repository,
             async (sessionId) => await this.findBySessionId(sessionId)

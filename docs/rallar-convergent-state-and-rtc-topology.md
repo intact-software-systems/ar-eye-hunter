@@ -619,14 +619,14 @@ connection service, and the service takes that admission at construction; it has
 no startup phase. Before a room names a peer the admission answers an inbound
 offer with `retry` (`deny` at a full cap with no early peer and no edge retained
 from a replaced layout to close) and an
-outbound dial with `deny`, both under the reason `stage-layout-mismatch`, and a
+outbound dial with `deny` and the reason `stage-layout-mismatch`, and a
 layout adoption releases the held offers it now admits. Only the side that
 answers holds them: the side that sends the offers drops a refused signal and
 makes its own offer when it connects (D1334). Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
 peers can process subsequent signaling even when new-peer admission is denied;
-an offer waits, under the same reason, while no room of the connection's
+an offer waits while no room of the connection's
 application and workspace allows dialing its peer, because the answer names that
 room.
 Replacement first tears down the unusable owner, then applies current admission
@@ -697,6 +697,18 @@ collide, waits for that offer and answers it. Its own microphone or camera goes
 into the answer when the offer has a line for it, and otherwise into its own
 next offer. Only a page that made a data channel itself is exempt
 ([D1422](decisions/alm/d1422.md)). Later offers can still collide.
+
+The page that gives way announces itself each time it dials: one empty ICE
+candidate that names no media section, with the generation of its connection
+([D1423](decisions/alm/d1423.md)). An offering page that is linked to an earlier
+connection of that page reports its connection closed with the termination
+issuer `superseded-remote`, and the group manager dials again. Otherwise it
+would learn of a crash only when the browser and our timers give the old link
+up, after about 13 s. An announcement at or below the mark, or before there is
+a mark, changes nothing. It is never held and never given to the browser. A
+connection that an offer started announces nothing. An announcement is sent
+once; if it is lost, the old way remains. In a trace it counts as an ICE
+candidate sent and received that is never applied.
 
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then

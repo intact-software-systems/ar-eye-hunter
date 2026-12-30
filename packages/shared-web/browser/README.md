@@ -411,9 +411,16 @@ Message ownership is concentrated under [`messages/`](./messages/):
   [`browser-message-input-validator.ts`](./messages/browser-message-input-validator.ts) against the trace grammar
   (1 to 128 characters of `[A-Za-z0-9_-]`, refused as `$.traceId` before anything is queued); absent, the envelope
   builder mints one per send. The fallback, the post-admission hand-over, repair and checkpoint restore re-send that
-  envelope, so they keep its trace. `RallarMessageHandle.traceId` is read from the envelope when the delivery
+  envelope, the hand-over perhaps for fewer recipients (D1440), so they keep its trace. `RallarMessageHandle.traceId` is read from the envelope when the delivery
   registry opens the observation, and `RallarMessage.traceId` from the received envelope. `sendReply` copies the
   request's trace into the reply ([`to-browser-reply-send-input.ts`](./messages/reply/to-browser-reply-send-input.ts)).
+- A live channel's `onNoneKept` is owned in
+  [`messages/none-kept/browser-none-kept-losses.ts`](./messages/none-kept/browser-none-kept-losses.ts). It keeps the
+  callback of each topic and type, which a receiver's report names, and nothing of the values sent: the report itself says
+  how far past its deadline the refused value came. `BrowserTypedMessageChannels` declares it, and the
+  `none-kept-losses` lifecycle participant attaches each connect. On the receiving side the connect's WS client owns the one reporter
+  ([`ALNoneKeptReporter`](../../shared/alm/inbound/none-kept/al-none-kept-reporter.ts)); the RTC receiver tells it what it
+  decided through `onDataAdmission` (`initialise-browser-middleware.ts`).
 - Edge order is owned in [`messages/edge-order/`](./messages/edge-order/). A room channel declared
   `order: 'edge'` hands one sender page's messages to this page's listeners in the order that page called `send`,
   whichever carrier each came over. No hop orders them: the messages travel as unordered messages and the two ends
@@ -601,7 +608,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
     `qos.supersedence` that is not latest-wins with a `supersedenceKey` and no `replacesMsgId`; a
     `qos.durability` other than `volatile`; and the `ws-then-rtc` strategy. After the connect: a `peerId` that is the server's.
   - **Limits.** Both ends must declare the channel: a receiver that did not is given the wrapped payload in
-    arrival order, and a receiver that did drops a message without a stamp. The declaration, and with it
+    no promised order, and a receiver that did drops a message without a stamp. The declaration, and with it
     `onOrderGap`, is per topic and type on a page, for every room; a gap report names its room and its stream, and
     a stream is kept per channel, sender and room, so one stream id in two rooms is two streams. A hole is closed
     by a later message that states it: when the sender sends nothing more, a receiver waits for a missing message until

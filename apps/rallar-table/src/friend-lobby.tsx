@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { playerCounts } from './catalogue.ts';
-import { PlayerCount } from './game-setup.tsx';
-import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
+import { playerCounts } from './catalogue.ts';
+import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { PlayerCount } from './party/player-count.tsx';
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
@@ -31,13 +33,13 @@ export function FriendLobby(props: LobbyProps) {
 }
 
 function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const { user, busy, error, table, enter, login, signOut, clearError } = useLobby();
+    const { user, busy, error, asksInvitationCode, table, enter, login, signOut, clearError } = useLobby();
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();
     const link = editedLink ?? props.link;
     const invitation = link ? readInvitation(link) : undefined;
     const selected = table?.game ?? invitation?.game ?? props.game;
-    if (ready && table) {
+    if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (
@@ -60,47 +62,38 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
-                {user
-                    ? (
-                        <>
-                            <div className="account">
-                                Signed in as {user}
-                                {!table && (
-                                    <button
-                                        className="link"
-                                        onClick={signOut}
-                                    >
-                                        Sign out
-                                    </button>
-                                )}
-                            </div>
-                            {table
-                                ? <Waiting table={table} ready={() => setReady(true)} />
-                                : (
-                                    props.friends
-                                        ? null
-                                        : (
-                                            <ChooseTable
-                                                game={props.game}
-                                                link={editedLink ?? (invitation ? props.link : '')}
-                                                editLink={(value) => {
-                                                    clearError();
-                                                    setEditedLink(value);
-                                                }}
-                                                enter={enter}
-                                            />
-                                        )
-                                )}
-                        </>
-                    )
-                    : <Account login={login} />}
+                {!user && <Account login={login} asksInvitationCode={asksInvitationCode} />}
+                {user && (
+                    <div className="account">
+                        Signed in as {user}
+                        {!table && <button className="link" onClick={signOut}>Sign out</button>}
+                    </div>
+                )}
+                {user && table && <Waiting table={table} ready={() => setReady(true)} />}
+                {user && !table && !props.friends && (
+                    <ChooseTable
+                        game={props.game}
+                        link={editedLink ?? (invitation ? props.link : '')}
+                        editLink={(value) => {
+                            clearError();
+                            setEditedLink(value);
+                        }}
+                        enter={enter}
+                    />
+                )}
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
     );
 }
 
-function Account({ login }: { readonly login: (form: FormData, register: boolean) => void; }) {
+interface AccountProps {
+    readonly login: (form: FormData, register: boolean) => void;
+    readonly asksInvitationCode: boolean;
+}
+
+function Account({ login, asksInvitationCode }: AccountProps) {
+    const linkedCode = takeAccountInvitationCode();
     return (
         <form
             onSubmit={(event) => {
@@ -117,6 +110,19 @@ function Account({ login }: { readonly login: (form: FormData, register: boolean
             <label>
                 Password<input name="password" type="password" autoComplete="current-password" required />
             </label>
+            {(asksInvitationCode || linkedCode) && (
+                <label>
+                    Invitation code, for a new account<input
+                        name="invitationCode"
+                        defaultValue={linkedCode}
+                        maxLength={128}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                    />
+                </label>
+            )}
             <button className="primary">Sign in</button>
             <button value="register">Create account</button>
         </form>
