@@ -3,7 +3,7 @@
 ### TN3
 
 - Date: 2026-12-27
-- Status: In force
+- Status: In force; amended by TN5
 - Question: "What should happen when a player leaves a tournament match that is under way, A (it runs on) or B (it
   pauses)?"
 - Options:

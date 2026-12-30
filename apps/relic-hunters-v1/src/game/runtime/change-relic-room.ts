@@ -3,6 +3,7 @@ import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { RelicExpeditionParticipation } from './relic-expedition-participation.ts';
+import { toUnfinishedExpeditionRefusal } from './unfinished-expedition-refusal.ts';
 
 /** One entry checks at most three rooms, R to S to T, before the session has none; a further move is churning. */
 const MAX_FOLLOWED_ROOM_MOVES = 2;
@@ -29,7 +30,8 @@ type RoomCheckState = 'current' | 'current-room-moved' | 'session-changed';
 
 type RoomCheckOutcome<T> =
     | { readonly kind: 'changed'; readonly result: T; }
-    | { readonly kind: 'current-room-moved' | 'session-changed' | 'unfinished-participation'; };
+    | { readonly kind: 'current-room-moved' | 'session-changed'; }
+    | { readonly kind: 'unfinished-participation'; readonly refusal: string; };
 
 /**
  * A second tab must not implicitly leave a hunter whose Join was committed after this tab's last snapshot.
@@ -69,7 +71,7 @@ export async function changeRelicRoom<T>(
             throw new Error(ROOM_ENTRY_CHANGED);
         }
         if (outcome.kind === 'unfinished-participation') {
-            throw new Error('Use Leave expedition before entering or watching another expedition.');
+            throw new Error(outcome.refusal);
         }
     }
 }
@@ -90,7 +92,7 @@ async function changeFromCheckedRoom<T>(check: RoomCheck, change: () => Promise<
         roomId !== check.destinationRoomId &&
         hasUnfinishedRelicParticipation(snapshot, relicPlayerId(snapshot?.tournament?.binding ?? null, session))
     ) {
-        return { kind: 'unfinished-participation' };
+        return { kind: 'unfinished-participation', refusal: toUnfinishedExpeditionRefusal(snapshot) };
     }
     return { kind: 'changed', result: await change() };
 }

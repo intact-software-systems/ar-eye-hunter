@@ -1,3 +1,4 @@
+import { TOURNAMENT_LEAVE_NOTICE } from '@shared-react/tournament-panel.tsx';
 import { toGroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import { countOnlineGroupPlayers, isGroupSpectator } from '@shared/api/group-spectating.ts';
@@ -61,6 +62,9 @@ export function ArenaRoomList({ arena }: ArenaRoomListProps) {
                         {arena.leaving ? 'Leaving…' : 'Leave arena'}
                     </button>
                 </div>
+            )}
+            {arena.roomId && arena.tournament.snapshot?.status === 'playing' && !arena.spectating && (
+                <p className="muted">{TOURNAMENT_LEAVE_NOTICE}</p>
             )}
             <ArenaLatencyPreference arena={arena} />
             <div className="room-list">

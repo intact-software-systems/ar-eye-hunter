@@ -1,4 +1,3 @@
-import { startRelicTournament } from '@relic-hunters/src/tournament-expedition.ts';
 import {
     describe,
     expect,
@@ -33,6 +32,7 @@ import { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import type { RelicWsCommandDelivery } from '../src/game/send-relic-ws-command.ts';
 import {
     createRuntime,
+    playingTournamentSnapshot,
     RelicRuntimeBackend,
     relicSnapshot,
     stateFor
@@ -68,21 +68,7 @@ describe('RelicHuntersRuntime', () => {
         const backend = new RelicRuntimeBackend();
         const peerSnapshots = vi.spyOn(backend, 'publishRtcSnapshot');
         const actor = backend.session!;
-        const snapshot = {
-            ...toPublicRelicSnapshot(startRelicTournament('room-1', [actor.clientId, 'opponent'], 20)),
-            tournament: {
-                status: 'playing' as const,
-                binding: {
-                    tournamentRef: { applicationId: 'rallar-server', workspaceId: 'default', tournamentId: 'cup' },
-                    slot: 'semifinal-1' as const,
-                    attemptId: 'attempt',
-                    gameId: 'room-1',
-                    roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'room-1' },
-                    rulesId: 'relic-native-10-rounds-v1',
-                    principalIds: [actor.clientId, 'opponent'] as const
-                }
-            }
-        };
+        const snapshot = playingTournamentSnapshot('room-1', actor.clientId);
         backend.deliverSnapshot(snapshot);
         const runtime = createRuntime(backend);
         await runtime.start();
@@ -95,12 +81,66 @@ describe('RelicHuntersRuntime', () => {
         await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('ready'));
         expect(runtime.getState().playerId).toBe(actor.clientId);
         expect(runtime.getState().snapshot?.tournament).toEqual(snapshot.tournament);
+    });
+
+    it.each(['playing', 'cancelled'] as const)('leaves the room of a %s tournament match and sends the game no command', async (status) => {
+        const backend = new RelicRuntimeBackend();
+        const match = playingTournamentSnapshot('room-1', backend.session!.clientId);
+        backend.deliverSnapshot({ ...match, tournament: { ...match.tournament!, status } });
+        const runtime = createRuntime(backend);
+        await runtime.start();
+
         await runtime.getState().leaveRoom();
-        expect(runtime.getState().roomId).toBe('room-1');
-        expect(runtime.getState().error).toContain('Withdraw from the tournament bracket');
-        backend.deliverSnapshot({ ...snapshot, tournament: { ...snapshot.tournament, status: 'cancelled' } });
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        expect(backend.commands).toEqual([]);
+    });
+
+    it('leaves the room of a playing tournament match while the game cannot be read', async () => {
+        const backend = new RelicRuntimeBackend();
+        backend.deliverSnapshot(playingTournamentSnapshot('room-1', backend.session!.clientId));
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.fetchSnapshot = async () => {
+            throw new Error('Failed to load expedition: 503');
+        };
+
         await runtime.getState().leaveRoom();
-        expect(runtime.getState().roomId).toBeUndefined();
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+    });
+
+    it('no longer shows a refused room change once the competitor has left the match', async () => {
+        const backend = new RelicRuntimeBackend();
+        backend.deliverSnapshot(playingTournamentSnapshot('room-1', backend.session!.clientId));
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        await runtime.getState().createRoom();
+
+        await runtime.getState().leaveRoom();
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined, connectionState: 'ready' });
+        expect(runtime.getState().diagnostics.lastError).toBeUndefined();
+    });
+
+    it('names Leave room to a competitor who creates or enters another room during a match', async () => {
+        const backend = new RelicRuntimeBackend();
+        backend.deliverSnapshot(playingTournamentSnapshot('room-1', backend.session!.clientId));
+        const runtime = createRuntime(backend);
+        await runtime.start();
+
+        await runtime.getState().createRoom();
+        expect(runtime.getState().error).toBe('Use Leave room before creating another room.');
+        await runtime.getState().joinRoom('room-2');
+        expect(runtime.getState().error).toBe('Use Leave room before entering or watching another expedition.');
+        await runtime.getState().refreshRooms();
+        backend.roomEntry.enter({
+            intent: 'join',
+            roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'room-2' },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        expect(runtime.getState()).toMatchObject({
+            roomId: 'room-1',
+            error: 'Use Leave room before entering or watching another expedition.'
+        });
     });
 
     it('cleans up every auth subscription after a listener stops and restarts startup', async () => {
@@ -1294,7 +1334,7 @@ describe('RelicHuntersRuntime', () => {
         expect(runtime.getState().diagnostics.commandInFlight).toBeUndefined();
     });
 
-    it('waits for durable admission before allowing departure, even with a WebSocket server', async () => {
+    it('leaves only after its durable admission, even with a WebSocket server', async () => {
         const backend = new RelicRuntimeBackend();
         backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const admitted = Promise.withResolvers<RelicPublicSnapshot>();
@@ -1306,14 +1346,18 @@ describe('RelicHuntersRuntime', () => {
         const runtime = createRuntime(backend);
         await runtime.start();
         const joining = runtime.getState().joinExpedition();
-        await runtime.getState().leaveRoom();
+        const leaving = runtime.getState().leaveRoom();
         await runtime.getState().startExpedition();
         expect(await runtime.getState().createRoom('open')).toBeUndefined();
         expect(backend.roomState().currentRoomId).toBe('room-1');
         await vi.waitFor(() => expect(requests).toEqual(['join-expedition']));
         expect(backend.commands).toEqual([]);
-        admitted.resolve(relicSnapshot('room-1', 25));
+        const game = relicSnapshot('room-1', 25);
+        backend.fetchSnapshot = async () => game;
+        admitted.resolve(game);
         await joining;
+        await leaving;
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
     });
 
     it('reconciles an uncertain admission with the same request before withdrawing and leaving', async () => {

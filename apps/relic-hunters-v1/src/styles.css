@@ -681,6 +681,11 @@ label {
     grid-template-columns: repeat(2, 1fr);
 }
 
+.button-grid > p {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .segmented {
     grid-template-columns: repeat(3, 1fr);
 }
