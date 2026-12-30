@@ -5525,7 +5525,7 @@ paths:
       tags: [Admin Operations]
       summary: Block an account
       description: >-
-        The account cannot sign in, all its sessions end and its open connections close. The account of an administrator is refused. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        The account cannot sign in, all its sessions end and its open connections close. The account of an administrator is refused with 409, and a caller who is no administrator with 403. To remove a guest, close the room. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -5563,7 +5563,7 @@ paths:
       tags: [Admin Operations]
       summary: Unblock an account
       description: >-
-        The account can sign in again. Its earlier sessions stay ended. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
+        The account can sign in again. Its earlier sessions stay ended. The account of an administrator is refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -5598,7 +5598,9 @@ paths:
       tags: [Admin Operations]
       summary: Close one room
       description: >-
-        Archives a temporary or a lasting room: every presence in it ends and nobody can join it again.
+        Archives this room only, temporary or lasting. Every presence in it ends and nobody can join it again.
+        Its members stay listed. A temporary room is deleted 7 days later, and then answers 404. The other rooms
+        of an event, and a tournament with a match in the room, go on.
         Requires a platform admin auth session from `AUTH_ADMIN_CLIENT_IDS`.
       security:
         - bearerAuth: []

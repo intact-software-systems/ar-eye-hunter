@@ -250,10 +250,12 @@ test.describe('operator room inspection through visible controls', () => {
         await signInOperator(page, 'admin', 'admin');
 
         await page.getByText('Block or unblock an account', { exact: true }).click();
-        await page.getByLabel('Account username', { exact: true }).fill(username);
-        await expect(page.getByRole('button', { name: 'Block account', exact: true })).toBeDisabled();
-        await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
-        await page.getByRole('button', { name: 'Block account', exact: true }).click();
+        await blockAccount(page, 'admin');
+        await expect(page.getByRole('alert')).toHaveText(
+            'The request failed: An administrator account cannot be blocked or unblocked'
+        );
+        await blockAccount(page, username);
+        await expect(page.getByRole('alert')).toHaveCount(0);
         await expect(page.getByText(`${username} is blocked. Sessions ended: 1.`)).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('blocked-account.png'), fullPage: true });
         expect(await login()).toBe(401);
@@ -266,7 +268,7 @@ test.describe('operator room inspection through visible controls', () => {
         const session = await readBrowserAuthSession(page);
         await createPrivateRoom({ request, session, applicationId, workspaceId });
         await selectPrivateRoom(page, applicationId, workspaceId);
-        await page.getByLabel('Everyone leaves this room, and it cannot be opened again.').check();
+        await page.getByLabel('Closes this room only. Everyone leaves it, and it cannot be opened again.').check();
         await page.getByRole('button', { name: 'Close room', exact: true }).click();
         await expect(page.getByText('Room closed: private-room. Nobody can join it again.')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Close room', exact: true })).toHaveCount(0);
@@ -280,6 +282,14 @@ async function signInOperator(page: Page, username: string, password: string): P
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByText('Room operations and recovery', { exact: true }).click({ timeout: 15_000 });
+}
+
+async function blockAccount(page: Page, username: string): Promise<void> {
+    const block = page.getByRole('button', { name: 'Block account', exact: true });
+    await page.getByLabel('Account username', { exact: true }).fill(username);
+    await expect(block).toBeDisabled();
+    await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
+    await block.click();
 }
 
 interface CreatePrivateRoomInput {

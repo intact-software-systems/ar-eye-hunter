@@ -26,7 +26,7 @@ export function validateAuthAccountAccess(
             toAuthMutationValidationIssue(
                 'command.target',
                 'An administrator account cannot be blocked or unblocked',
-                403
+                409
             )
         );
     }

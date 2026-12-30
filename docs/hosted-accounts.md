@@ -95,9 +95,11 @@ An administrator can do both from a phone, in the browser console:
 3. To block an account, open **Block or unblock an account**, type its username, confirm and choose **Block account**.
    The account is signed out everywhere and cannot sign in until **Unblock account**.
 4. To close a room, open **Room operations and recovery**, enter its application and workspace, choose **Find rooms**
-   and the room, confirm and choose **Close room**. Everyone leaves it, and it cannot be opened again.
+   and the room, confirm and choose **Close room**. This closes this room only: everyone leaves it, and it cannot be
+   opened again. The other rooms of an event go on, and so does a tournament. The match of the closed room stops: when
+   one of its two players withdraws the other one goes through, or the organizer cancels the tournament.
 
-An administrator's own account cannot be blocked. A guest has no account to block; close the room instead.
+An administrator's own account cannot be blocked. To remove a guest, close the room.
 
 ## Replace the code
 

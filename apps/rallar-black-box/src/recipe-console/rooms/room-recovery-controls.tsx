@@ -61,7 +61,7 @@ function CloseRoom({ owner, disabled }: Pick<GlobalMaintenanceProps, 'owner' | '
                     disabled={disabled}
                     checked={confirmed}
                     onChange={(event) => setConfirmed(event.target.checked)}
-                />Everyone leaves this room, and it cannot be opened again.
+                />Closes this room only. Everyone leaves it, and it cannot be opened again.
             </label>
             <button
                 type="button"

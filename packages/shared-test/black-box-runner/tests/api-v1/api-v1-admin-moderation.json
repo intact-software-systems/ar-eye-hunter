@@ -615,6 +615,31 @@
       }
     },
     {
+      "name": "anAdministratorAccountIsRefusedAsTheTarget",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/block/requests/bb-moderation-block-an-admin-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "clientId": "{adminClientId}"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 409
+        }
+      }
+    },
+    {
       "name": "administratorBlocksThePlayer",
       "type": "http",
       "connection": "api",

@@ -4806,9 +4806,9 @@ Write routes are intentionally narrow:
   topology recompute path used by group topology management.
 - `POST /api/admin/operations/accounts/block/requests/:requestId` and
   `/api/admin/operations/accounts/unblock/requests/:requestId` take an account's username or client id. A block ends all
-  its sessions and refuses its sign-in; an administrator's account is refused.
+  its sessions and refuses its sign-in; an administrator's account is refused with 409.
 - `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
-  archives a room, temporary or lasting: everyone leaves it and nobody can join it again.
+  archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`
   requires a caller request ID and defaults to dry-run.
   Real execution deletes only expired rows for supported categories. App-data

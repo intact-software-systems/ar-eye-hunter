@@ -99,9 +99,10 @@ describe('blocking and unblocking an account', () => {
         const world = await createAccountWorld();
         const player = await world.login('player', 'login-1');
 
-        expect((await world.setAccess(blockOf('operator'))).left?.status).toBe(403);
+        expect((await world.setAccess(blockOf('operator'))).left?.status).toBe(409);
         expect((await world.setAccess(blockOf('nobody'))).left?.status).toBe(404);
         expect((await world.setAccess({ ...blockOf('neighbour'), administrator: player })).left?.status).toBe(403);
+        expect((await world.setAccess({ ...blockOf('operator'), requestId: 'by-player', administrator: player })).left?.status).toBe(403);
         expect((await world.account('neighbour')).status).toBe('active');
     });
 
