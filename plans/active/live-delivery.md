@@ -794,10 +794,12 @@ Steps, each its own pull request, a test red first:
    chain. A closed socket reads `failed`, `no-route`, in the calling turn. All three kinds, as on the
    server ([D1270](../../docs/decisions/alm/d1270.md#d1270)); ruled by the maintainer on 2026-12-28.
    Built ([D1427](../../docs/decisions/alm/d1427.md#d1427)); see "Step 2, as it is built" below.
+   Merged on 2026-12-30 (`3186fe442`).
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
    is held is kept until the peer is admitted or the candidate ends.
    Built for RTC signals ([D1424](../../docs/decisions/alm/d1424.md#d1424)); see "Step 3, as it is built" below.
+   Merged (`fd638060e`) and live since 2026-12-29.
 4. The application event, once its questions below are answered: on an immediate topic the
    router writes first and runs the handler without awaiting it (D1251). The direct path keeps no receipt, no order and
    no stored copy, so it must refuse a message that asks for a receipt, an order or durability.
@@ -1704,7 +1706,7 @@ the figures behind each bound.
   For RTC signals that holds on the server now: busy connections delay a burst by the wait of one or two room reads and lose
   nothing, where three processes lost nine of ten signals before. What still ties a signal to the database is that
   one read, because the room list in memory can name a session that has left. Steps 2 and 3 have since taken a signal out
-  of the browser's outbox and inbox; every other live message still takes them (step 4).
+  of the browser's outbox and inbox, and step 4 a message sent as fast; every other live message still takes them.
 
 **A reconnect of the whole room, 2026-12-27.** Three processes, all connections of the room are gone for 25 s and come back at
 the same moment. Every pair came up again: the last of 150 members' after 13 to 18 s (three runs), of 200 members' after 19 to
@@ -1779,7 +1781,7 @@ Every pair and link of the completed runs came up on both sides. Without a fault
 in the median; at the offer it was 2.1 s and 2.2 s, because the server drops the signals of a page that is not back in its room.
 
 A step back: no RTC signal passes an inbox or outbox any more, from the page that sends it to the page that takes it. Application
-events still do (step 4).
+events still do, unless they are sent as fast (step 4).
 
 Open after this step: a camera switched on while the socket is closed for 5 s is seen by the other player after about
 14 s (14.3 to 14.8 s), before this step and after it. The offer that is made meanwhile, or the copy sent at the reopen before
@@ -1807,7 +1809,7 @@ In a pair the offer reached the native connection 3.0 ms after its socket messag
 that dial at once it was 10 ms where it was 205 ms. The time until a room is ready hardly changed (3.8 s, 3.9 s before),
 because it is the join and the room layout that take it. Every pair and every link came up on both sides.
 
-A step back: the recipient's inbox is out of the path of a signal. Application events still take the inbox on both sides (step 4), and can use the same direct hand-over.
+A step back: the recipient's inbox is out of the path of a signal. Application events still take the inbox on both sides, unless they are sent as fast: those use the same direct hand-over (step 4).
 
 #### Step 4, as it is built
 
