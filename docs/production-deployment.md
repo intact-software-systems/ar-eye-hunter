@@ -119,7 +119,9 @@ PostgreSQL database, AppInbox, queue workers and replica links. The
 separate **Deploy Hetzner Games** workflow still owns the other game servers.
 
 The controller sets `RALLAR_HOSTED_GAMES=installed`. Only reviewed adapters
-present in the build can run. The first release is Checkers through Game
+present in the build can run. With no adapters the ordinary API starts
+without game handlers. Explicit names must be installed. The planned
+releases are Checkers through Game
 Night, standalone Hearts and standalone Trivia. No local API entry point,
 practice fixture or public listing is enabled. A comma-separated subset of
 `checkers,hearts,trivia` limits the handlers. Set `off` to withdraw them.

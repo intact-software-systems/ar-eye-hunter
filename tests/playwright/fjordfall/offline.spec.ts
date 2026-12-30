@@ -7,7 +7,10 @@ import {
 } from './studio-controls.ts';
 
 test('reopen offline, round a striped fish with an open tail and edit it after release', async ({ page, context, hasTouch }) => {
+    await context.route('**/index.html', (route) => route.fulfill({ status: 307, headers: { location: '/' } }));
     await page.goto('/');
+    await expect(button(page, 'Start drawing')).toBeVisible();
+    await page.reload();
     await expect(button(page, 'Start drawing')).toBeVisible();
     await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active))
         .toBe(true);
@@ -18,8 +21,8 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
             )
         )).flat()
     );
-    expect(files).toContain('/index.html');
-    expect(files.every((file) => file === '/index.html' || file.startsWith('/assets/'))).toBe(true);
+    expect(files).toContain('/');
+    expect(files.every((file) => file === '/' || file.startsWith('/assets/'))).toBe(true);
     await page.close();
     await context.setOffline(true);
     const game = await context.newPage();
@@ -66,6 +69,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
     await stroke([[34, 26], [34, 38]]);
     await picture(game, 'outline');
     await button(game, 'Make 3D').click();
+    await button(game, 'More shapes').click();
     await expect(button(game, 'Soft')).toHaveAttribute('aria-pressed', 'true');
     await picture(game, 'suggestion');
     const canvas = game.getByLabel('Creation workshop', { exact: true });
@@ -113,7 +117,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
     for (
         const name of [
             'Use shape',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

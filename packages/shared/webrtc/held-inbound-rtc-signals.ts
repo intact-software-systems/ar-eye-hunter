@@ -1,102 +1,164 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import {
+    AL_MESSAGE_RESOURCE_LIMITS,
+    computeALMessageEnvelopeBytes
+} from '../al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageExpireAtMs } from '../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import { LatestRepository } from '../cache/LatestRepository.ts';
+import {
+    AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS,
+    AL_VOLATILE_SESSION_LIMITS
+} from '../alm/volatile-budget/al-volatile-session-budget.ts';
+import type { Timers } from '../resilience/timers.ts';
 import { toError } from '../resilience/to-error.ts';
+import { MAX_HELD_RTC_ICE_CANDIDATES } from './flush-rtc-ice-candidate-queue.ts';
 import type { QRtcSignalingMessage } from './qrtc-signaling-contracts.ts';
 
-/** Past this many held signals the oldest is forgotten; it still arrives on its own retry schedule. */
+/** Past this many held signals of all peers together a new one is dropped. */
 export const MAX_HELD_INBOUND_RTC_SIGNALS = 256;
 
+/** How long a held signal waits at most once its peer is admitted by a change that names no release. */
+export const HELD_INBOUND_RTC_SIGNAL_RECHECK_MS = 1_000;
+
 export namespace HeldInboundRtcSignals {
-    /** A signal the inbound creation policy answered `retry` for, with the reason it gave. */
-    export interface Held {
+    /** A signal of a peer the page does not take yet. */
+    export interface Signal {
         readonly envelope: ALMessage;
         readonly signal: QRtcSignalingMessage;
-        readonly reason: string;
     }
 
     export interface Dependencies {
-        readonly nowEpochMs: () => number;
-        /** Answers the envelopes whose retained delivery it brought due; a row claimed meanwhile is not among them. */
-        readonly writeRetainedSignalsDueNow: (envelopes: readonly ALMessage[]) => Promise<readonly ALMessage[]>;
+        /** Elapsed time, which ends a hold and looks at the holds again. */
+        readonly timers: Timers;
+        /** The server's time a signal's deadline is judged by; undefined while none is known. */
+        readonly readServerExpiryEpochMs: () => number | undefined;
+        /** Whether a delivery would take the signal now; asking changes nothing. */
+        readonly isAdmittedNow: (signal: QRtcSignalingMessage) => boolean;
+        readonly receive: (held: Signal) => Promise<void>;
     }
 }
 
+interface HeldSignal extends HeldInboundRtcSignals.Signal {
+    readonly bytes: number;
+    readonly expireAtMs: number;
+}
+
 /**
- * The inbound signals that wait out a retry their creation policy asked for, so a change that clears
- * the reason can bring them due at once. Each lives until the transport delivers it again, its own
- * deadline passes, or newer holds push it past the cap.
+ * The inbound signals of peers this page does not take yet, in the order they arrived. Nothing else keeps them: each
+ * is handed on once its peer is admitted, or is gone at its own deadline.
  */
 export class HeldInboundRtcSignals {
-    private readonly held = new LatestRepository<string, HeldInboundRtcSignals.Held>({
-        maxEntries: MAX_HELD_INBOUND_RTC_SIGNALS
-    });
+    private readonly held = new Set<HeldSignal>();
     private readonly dependencies: HeldInboundRtcSignals.Dependencies;
+    private cancelRecheck: (() => void) | undefined;
+    private closed = false;
 
     constructor(dependencies: HeldInboundRtcSignals.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    hold(held: HeldInboundRtcSignals.Held): void {
-        this.held.acceptAt({
-            key: toHeldInboundSignalKey(held.envelope),
-            value: held,
-            nowEpochMs: this.dependencies.nowEpochMs(),
-            expireAtEpochMs: resolveALMessageExpireAtMs(held.envelope)
-        });
-    }
-
-    /** A delivery of `envelope` decides it again, so a hold for it is moot until that delivery holds it anew. */
-    forget(envelope: ALMessage): void {
-        this.held.delete(toHeldInboundSignalKey(envelope));
+    /** Every answer but `held` means that the signal was dropped. */
+    hold({ envelope, signal }: HeldInboundRtcSignals.Signal): 'held' | 'over-limit' | 'closed' {
+        if (this.closed) {
+            return 'closed';
+        }
+        this.deleteExpired();
+        const bytes = computeALMessageEnvelopeBytes(envelope).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+        if (!this.hasRoomFor(signal.fromId, bytes)) {
+            return 'over-limit';
+        }
+        this.held.add({ envelope, signal, bytes, expireAtMs: this.toExpireAtMs(envelope) });
+        this.startRecheck();
+        return 'held';
     }
 
     /**
-     * Brings the signals held for `reason` that `isAdmittedNow` admits due at once instead of after
-     * their retry delay; the delivery still decides each one. Holds of another reason, still refused,
-     * or whose row the transport did not bring due wait for their own retry.
+     * Hands on, oldest first, every held signal whose peer is admitted when its turn comes. One that is handed on can
+     * change what admits the next, and can end here again.
      */
-    async writeDueNow(reason: string, isAdmittedNow: (signal: QRtcSignalingMessage) => boolean): Promise<void> {
-        const heldKeys = [...this.held.entriesView()]
-            .filter(([, held]) => held.peek()?.reason === reason)
-            .map(([key]) => key);
-        if (heldKeys.length === 0) {
-            return;
+    releaseAdmitted(): void {
+        this.deleteExpired();
+        this.releaseEach([...this.held]);
+    }
+
+    /** `releaseAdmitted` for the signals of `peerId` alone; every other peer's stay held. */
+    releaseAdmittedOf(peerId: string): void {
+        this.deleteExpired();
+        this.releaseEach([...this.held].filter((held) => held.signal.fromId === peerId));
+    }
+
+    /** Drops what is held, and holds nothing from now on. */
+    close(): void {
+        this.closed = true;
+        this.held.clear();
+        this.stopRecheckWhenEmpty();
+    }
+
+    private releaseEach(oldestFirst: readonly HeldSignal[]): void {
+        for (const held of oldestFirst) {
+            this.releaseIfAdmitted(held);
         }
-        const nowEpochMs = this.dependencies.nowEpochMs();
-        const admitted = new Map<string, HeldInboundRtcSignals.Held>();
-        for (const key of heldKeys) {
-            const held = this.held.readAt(key, nowEpochMs);
-            if (held !== undefined && isAdmittedNow(held.signal)) {
-                admitted.set(key, held);
+        this.stopRecheckWhenEmpty();
+    }
+
+    private releaseIfAdmitted(held: HeldSignal): void {
+        try {
+            if (this.dependencies.isAdmittedNow(held.signal) && this.held.delete(held)) {
+                void this.dependencies.receive(held).catch((caught) => logReleaseFailure(toError(caught)));
             }
         }
-        if (admitted.size === 0) {
-            return;
+        catch (caught) {
+            logReleaseFailure(toError(caught));
         }
-        for (const envelope of await this.writeAdmittedDueNow([...admitted.values()])) {
-            const key = toHeldInboundSignalKey(envelope);
-            const written = admitted.get(key);
-            if (written !== undefined && this.held.peek(key) === written) {
-                this.held.delete(key);
+    }
+
+    private hasRoomFor(peerId: string, bytes: number): boolean {
+        let heldBytes = bytes;
+        let heldOfPeer = 0;
+        for (const held of this.held) {
+            heldBytes += held.bytes;
+            heldOfPeer += held.signal.fromId === peerId ? 1 : 0;
+        }
+        return this.held.size < MAX_HELD_INBOUND_RTC_SIGNALS &&
+            heldOfPeer < MAX_HELD_RTC_ICE_CANDIDATES &&
+            heldBytes <= AL_VOLATILE_SESSION_LIMITS.maxBytes;
+    }
+
+    /** The signal's own deadline, and never past the longest time an arrival counts in a session's memory. */
+    private toExpireAtMs(envelope: ALMessage): number {
+        const deadlineAtMs = resolveALMessageExpireAtMs(envelope) ?? Infinity;
+        const remainingMs = deadlineAtMs - (this.dependencies.readServerExpiryEpochMs() ?? -Infinity);
+        return this.dependencies.timers.nowMs() +
+            Math.min(remainingMs, AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS);
+    }
+
+    private deleteExpired(): void {
+        const nowMs = this.dependencies.timers.nowMs();
+        for (const held of this.held) {
+            if (held.expireAtMs <= nowMs) {
+                this.held.delete(held);
             }
         }
     }
 
-    private async writeAdmittedDueNow(
-        admitted: readonly HeldInboundRtcSignals.Held[]
-    ): Promise<readonly ALMessage[]> {
-        try {
-            return await this.dependencies.writeRetainedSignalsDueNow(admitted.map((held) => held.envelope));
-        }
-        catch (caught) {
-            console.error('Failed to bring held inbound RTC signals due', toError(caught));
-            return [];
+    // Not every admission is announced: a slot freed by a peer no room dials starts no reconcile pass.
+    private startRecheck(): void {
+        this.cancelRecheck ??= this.dependencies.timers.schedule(() => {
+            this.cancelRecheck = undefined;
+            this.releaseAdmitted();
+            if (this.held.size > 0) {
+                this.startRecheck();
+            }
+        }, HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
+    }
+
+    private stopRecheckWhenEmpty(): void {
+        if (this.held.size === 0) {
+            this.cancelRecheck?.();
+            this.cancelRecheck = undefined;
         }
     }
 }
 
-/** A message id is unique per sender only, so a hold is keyed by both, as ALM keys its own rows. */
-function toHeldInboundSignalKey(envelope: ALMessage): string {
-    return JSON.stringify([envelope.id.senderId, envelope.id.msgId]);
+function logReleaseFailure(failure: Error): void {
+    console.error('A held inbound RTC signal failed', failure);
 }

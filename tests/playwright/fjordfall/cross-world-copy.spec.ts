@@ -1,17 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('place a workshop creation in another local world via My library', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
@@ -24,7 +20,7 @@ test('place a workshop creation in another local world via My library', async ({
     await button(page, 'Save creation').click();
     await expect(button(page, 'Place a copy')).toBeVisible();
     await button(page, 'New world').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await button(page, 'Worlds').click();
     if (!await button(page, 'Save world').isVisible()) {
         await library.click();
@@ -38,7 +34,8 @@ test('place a workshop creation in another local world via My library', async ({
 
 test('edit an autosaved layered model in a new world without changing the original', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Duplicate layer').click();
@@ -61,7 +58,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     const original = page.getByRole('article').filter({ hasText: 'River marker' });
     await expect(original).toBeVisible();
     await button(page, 'New world').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await button(page, 'Worlds').click();
     if (!await button(page, 'Save world').isVisible()) {
         await library.click();
@@ -96,7 +93,8 @@ test('edit an autosaved layered model in a new world without changing the origin
 for (const action of ['Keep as version', 'Save draft']) {
     test(`reuse the autosaved design after ${action} without duplicating the saved version`, async ({ page }) => {
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Worlds').click();
@@ -147,7 +145,8 @@ for (const action of ['Keep as version', 'Save draft']) {
 
 test('keep the same autosaved design in two tabs without duplicating versions', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
@@ -169,7 +168,8 @@ test('keep the same autosaved design in two tabs without duplicating versions', 
 
 test('wait for the working drafts above Save creation before accepting a tap', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.evaluate(holdWorldSave, false);
@@ -187,7 +187,8 @@ test('wait for the working drafts above Save creation before accepting a tap', a
 
 test('retrying an autosave read pauses Save creation and preserves the library name', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

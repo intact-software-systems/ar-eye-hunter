@@ -1,4 +1,5 @@
 import type { PlayFrame, SoloFrame } from '../../../play/solo-play.ts';
+import { cabinPineAt } from '../../../terrain/archipelago-shore.ts';
 import { cameraDepth } from '../../../terrain/swimming-water.ts';
 import type { Display, Playback } from '../../use-play-session.ts';
 
@@ -75,4 +76,15 @@ export function shoreInvitation({ sandbox, shore, session }: Playback) {
         }
         invitation.dismiss();
     };
+}
+
+export function updateNavigation(display: Display, frame: PlayFrame, { session, sandbox, play, world }: Playback) {
+    const { input } = session;
+    const walker = sandbox?.walkingPosition();
+    if (sandbox || (!play && input.navigation.target)) {
+        display.directions = input.navigation.update(frame, walker, sandbox ? input.view : undefined);
+    }
+    if (walker && !input.view && !world.game && !display.directions && !display.prompt && !display.shore) {
+        display.message ||= cabinPineAt(world.terrain, walker) ?? '';
+    }
 }

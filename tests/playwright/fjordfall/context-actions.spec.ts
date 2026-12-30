@@ -9,10 +9,11 @@ import {
 } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
 });
-test('use the highlighted creation by keyboard or touch', async ({ page }) => {
+test('use the highlighted creation by keyboard or touch and resume driving it from Home', async ({ page }) => {
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();
     await button(page, 'Enter world').click();
@@ -30,6 +31,11 @@ test('use the highlighted creation by keyboard or touch', async ({ page }) => {
     await menu.getByRole('button', { name: 'Drive Creation 1' }).click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await expect(actions).toBeHidden();
+    await button(page, 'Home screen').click();
+    const resume = button(page, 'Continue');
+    await expect.soft(resume).toHaveAccessibleDescription('Resume · Fjordfall · Creation 1', { timeout: 2000 });
+    await resume.click();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
 });
 test('guide and edit a plain creation and resume walking', async ({ page }) => {
     await button(page, 'Enter world').click();

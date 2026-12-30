@@ -496,7 +496,7 @@ async function openOperationsPanel(page: Page): Promise<void> {
 }
 
 roomBrowserTest(
-    'watches a live arena, keeps the role after reload, promotes explicitly and leaves',
+    'refuses an extra player by row and link, watches a live arena, keeps the role after reload, promotes explicitly and leaves',
     async ({ page: host, guest: watcher }, testInfo) => {
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local full-stack server.');
         const hostOperations = await openOperations(host, '/');
@@ -506,6 +506,7 @@ roomBrowserTest(
         );
         await hostOperations.getByRole('button', { name: 'New Arena', exact: true }).click();
         const created = await creation;
+        expect((await created.json()).group.maxMembers).toBe(16);
         const link = hostOperations.getByLabel('Room link', { exact: true });
         await expect(link).toHaveValue(/#rallar-room\?/);
         const roomName = await hostOperations.locator('.room-row.active span').innerText();
@@ -540,7 +541,7 @@ roomBrowserTest(
         await setSpectatingArenaCapacity(host, created, 1);
         const watcherErrors: string[] = [];
         watcher.on('pageerror', (error) => void watcherErrors.push(error.message));
-        const full = watcherOperations.getByText('This arena is full. Choose another one or start your own.', {
+        const full = watcherOperations.getByText('This room is full. Choose another one or start your own.', {
             exact: true
         });
         await row.click();
@@ -548,6 +549,15 @@ roomBrowserTest(
         await expect(full).toBeVisible();
         await expect(row).toContainText('Full');
         await expect(row).toBeDisabled();
+        const shareLink = new URL(await link.inputValue());
+        await watcher.evaluate((hash) => {
+            window.location.hash = hash;
+        }, shareLink.hash);
+        const roomEntry = watcherOperations.getByRole('region', { name: 'Shared room entry', exact: true });
+        await expect(roomEntry.getByRole('alert')).toHaveText(
+            'This room is full. Choose another one or start your own.'
+        );
+        await watcher.screenshot({ path: testInfo.outputPath('full-arena-by-link.png'), fullPage: true });
         await watcherOperations.getByRole('button', { name: `Watch ${roomName}`, exact: true }).click();
         const canvas = watcher.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-participation', 'spectator');

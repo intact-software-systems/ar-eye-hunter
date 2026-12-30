@@ -19,7 +19,7 @@ it('opens the public season invitation without signing in and offers a distinct 
     const container = document.createElement('div');
     const root = createRoot(container);
     try {
-        await act(async () => root.render(createElement(SessionSeriesPanel, { scope, session: undefined })));
+        await act(async () => root.render(createElement(SessionSeriesPanel, { scope, session: undefined, maxPlayers: 16 })));
         await expect.poll(() => container.textContent).toContain('Club Saturdays');
         const links = [...container.querySelectorAll('a')];
         expect(links.map(link => new URLSearchParams(new URL(link.href).hash.split('?')[1]).get('groupId'))).toEqual(['week-0', 'week-2']);
@@ -36,7 +36,18 @@ it('leaves the rest of the app available when an invitation contains an invalid 
     const container = document.createElement('div');
     const root = createRoot(container);
     try {
-        await act(async () => root.render(createElement(SessionSeriesPanel, { scope: { applicationId: 'game', workspaceId: 'club' }, session: undefined })));
+        await act(async () => root.render(createElement(SessionSeriesPanel, { scope: { applicationId: 'game', workspaceId: 'club' }, session: undefined, maxPlayers: 16 })));
         await expect.poll(() => container.querySelector('[role="alert"]')?.textContent).toBe('Invalid weekly series invitation.');
+    } finally { await act(async () => root.unmount()); }
+});
+
+it.each([16, 64])('lets a host choose up to the %i seats per date that the app allows', async (maxPlayers) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        const session = { clientId: 'host', sessionId: 'host-session', username: 'Host', accessToken: 'token', expiresAtEpochMs: 4_000_000_000_000 };
+        await act(async () => root.render(createElement(SessionSeriesPanel, { scope: { applicationId: 'game', workspaceId: 'club' }, session, maxPlayers })));
+        await act(async () => container.querySelector('button')?.click());
+        expect(container.querySelector<HTMLInputElement>('input[name="capacity"]')?.max).toBe(String(maxPlayers));
     } finally { await act(async () => root.unmount()); }
 });

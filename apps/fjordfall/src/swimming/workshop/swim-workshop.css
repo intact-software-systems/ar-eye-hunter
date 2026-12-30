@@ -30,6 +30,8 @@ dialog.swim-workshop {
     background: #135b74;
     border-radius: 12px;
 }
+.saving-drawing { display: grid; place-items: center; }
+.saving-drawing > svg { width: 75%; height: 75%; position: absolute; }
 .swim-window button {
     position: absolute;
     bottom: 10px;

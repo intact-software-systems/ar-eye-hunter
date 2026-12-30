@@ -446,6 +446,7 @@ it.each(['before', 'after'] as const)('observes a losing operation rejected %s a
 function createContext(): RallarBlackBoxTestCommandContext {
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime();
     return {
+        fromControlServer: false,
         state: () => runtime.state(),
         config: () => undefined,
         recordEvent: () => {},

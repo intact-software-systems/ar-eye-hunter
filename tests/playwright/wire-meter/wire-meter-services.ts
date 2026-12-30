@@ -8,6 +8,9 @@ export const ROOM_API: WireMeterApi = { advertisedPort: 18110, listenPort: 18111
 export const TOWN_API: WireMeterApi = { advertisedPort: 18084, listenPort: 18114 };
 export const TOWN_PAGE_ORIGIN = 'http://127.0.0.1:5182';
 export const WIRE_FIGURES_DIRECTORY = 'tmp/perf/wire-meter';
+export const WIRE_BUDGET_REPORT_NAME = 'budget-report.md';
+/** Set to 1, a run measures only the windows that a budget names, and starts only the servers they need. */
+export const BUDGET_WORKLOADS_ONLY = 'WIRE_METER_BUDGET_WORKLOADS_ONLY';
 
 /** The full-stack helpers read where their servers are from these names. */
 export const ROOM_ENVIRONMENT = {
@@ -19,4 +22,8 @@ export const ROOM_ENVIRONMENT = {
 
 export function toApiBaseUrl({ advertisedPort }: WireMeterApi): string {
     return `http://localhost:${advertisedPort}`;
+}
+
+export function isBudgetWorkloadsOnly(): boolean {
+    return process.env[BUDGET_WORKLOADS_ONLY] === '1';
 }

@@ -21,8 +21,18 @@ export interface OutlineProps {
 export function OutlineTools({ studio, preview }: OutlineProps) {
     const { choice, blocked, repair, regions, previous } = preview;
     const { draftSource } = studio.snapshot();
+    const [expanded, expand] = useState(false);
+    const tools = useRef<HTMLDivElement>(null);
     const openings = useRef<HTMLDivElement>(null);
     const adjustable = !!draftSource && canAdjustOutlineDepth(draftSource);
+    function toggleShapes() {
+        tools.current?.scrollTo(0, 0);
+        expand(!expanded);
+    }
+    function openRegions() {
+        openings.current?.querySelector('select')?.focus({ preventScroll: true });
+        openings.current?.scrollIntoView({ block: 'start' });
+    }
     const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
     if (preview.polish) {
         return <ToyChoices studio={studio} preview={preview} polish={preview.polish} />;
@@ -39,24 +49,11 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     }
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
-            <ProfileActions studio={studio} preview={preview} adjustable={adjustable} />
-            <div className="workshop-tools">
-                <strong role="status">
-                    {blocked
-                        ? 'Preview copy · ' + blocked
-                        : 'Body depth · Surface stays ' + (preview.model.surface ?? 'Blocky')}
-                </strong>
-                {!blocked && <small>Preview · Drag to turn your model</small>}
-                <Profiles studio={studio} preview={preview} />
-                <AngleComparison
-                    studio={studio}
-                    preview={preview}
-                    adjustable={adjustable}
-                    open={() => openings.current?.scrollIntoView({ block: 'start' })}
-                />
-                {adjustable && canPolishPreview(preview) && (
-                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
-                )}
+            <ProfileActions studio={studio} preview={preview} expanded={expanded} toggle={toggleShapes} />
+            <div className="workshop-tools" ref={tools}>
+                {expanded && <Profiles studio={studio} preview={preview} adjustable={adjustable} />}
+                <OutlineSummary preview={preview} open={openRegions} />
+                <AngleComparison studio={studio} preview={preview} adjustable={adjustable} />
                 <DepthOptions studio={studio} preview={preview} adjustable={adjustable} />
                 {(regions.length > 0 || repair) && (
                     <div ref={openings}>
@@ -74,12 +71,32 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
     );
 }
 
-interface AngleComparisonProps extends OutlineProps {
-    readonly adjustable: boolean;
+interface OutlineSummaryProps {
+    readonly preview: OutlinePreview;
     readonly open: () => void;
 }
 
-function AngleComparison({ studio, preview, adjustable, open }: AngleComparisonProps) {
+function OutlineSummary({ preview, open }: OutlineSummaryProps) {
+    const { blocked, choice, regions, model } = preview;
+    const autoFilled = choice.profile !== 'Blocky' && regions.some((region) => !choice.open.includes(region.id));
+    return (
+        <div className="outline-summary">
+            <div>
+                <strong role="status">
+                    {blocked
+                        ? 'Preview copy · ' + blocked
+                        : 'Body depth · Surface stays ' + (model.surface ?? 'Blocky')}
+                </strong>
+                {!blocked && (
+                    <small>{autoFilled ? 'Auto-filled · Edit in Openings' : 'Preview · Drag to turn your model'}</small>
+                )}
+            </div>
+            {!!regions.length && <button onClick={open}>Openings</button>}
+        </div>
+    );
+}
+
+function AngleComparison({ studio, preview, adjustable }: OutlineProps & { readonly adjustable: boolean; }) {
     const selected = preview.options.find((option) => option.profile === preview.choice.profile)!;
     const option = selected.cutawayRow === undefined ? selected : { ...selected, cutawayRow: undefined };
     return (
@@ -89,26 +106,33 @@ function AngleComparison({ studio, preview, adjustable, open }: AngleComparisonP
                 <small>Front · Side</small>
             </div>
             {adjustable && <button onClick={() => studio.outline('round')}>Round depth</button>}
-            {!!preview.regions.length && <button onClick={open}>Openings</button>}
         </div>
     );
 }
 
-function Profiles({ studio, preview }: OutlineProps) {
+function Profiles({ studio, preview, adjustable }: OutlineProps & { readonly adjustable: boolean; }) {
     return (
-        <div className="outline-profiles">
-            {preview.options.map((option) => (
-                <button
-                    key={option.profile}
-                    aria-label={option.profile}
-                    aria-pressed={preview.choice.profile === option.profile}
-                    onClick={() => studio.outline({ profile: option.profile })}
-                >
-                    <ProfileThumbnail option={option} />
-                    {option.profile}
-                </button>
-            ))}
-        </div>
+        <>
+            <div className="outline-profiles">
+                {preview.options.map((option) => (
+                    <button
+                        key={option.profile}
+                        aria-label={option.profile}
+                        aria-pressed={preview.choice.profile === option.profile}
+                        onClick={() => studio.outline({ profile: option.profile })}
+                    >
+                        <ProfileThumbnail option={option} />
+                        {option.profile}
+                    </button>
+                ))}
+            </div>
+            {adjustable && canPolishPreview(preview) && (
+                <div className="row">
+                    <button onClick={() => studio.outline('try shapes')}>Change shape</button>
+                    <button onClick={() => studio.outline('polish')}>Clay or plush</button>
+                </div>
+            )}
+        </>
     );
 }
 
@@ -226,14 +250,17 @@ function RegionControls({ studio, preview, region, select }: RegionProps) {
     );
 }
 
-function ProfileActions({ studio, preview, adjustable }: OutlineProps & { readonly adjustable: boolean; }) {
+interface ProfileActionsProps extends OutlineProps {
+    readonly expanded: boolean;
+    readonly toggle: () => void;
+}
+
+function ProfileActions({ studio, preview, expanded, toggle }: ProfileActionsProps) {
     const { blocked, joined } = preview;
     return (
         <div className="row">
             <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
-            {adjustable && canPolishPreview(preview) && (
-                <button onClick={() => studio.outline('polish')}>Polish 3D</button>
-            )}
+            <button aria-expanded={expanded} onClick={toggle}>More shapes</button>
             <button className="primary" disabled={!!blocked} onClick={() => studio.outline('accept')}>
                 {joined ? 'Use joined shape' : 'Use shape'}
             </button>

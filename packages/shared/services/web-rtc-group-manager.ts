@@ -401,7 +401,7 @@ export class WebRtcGroupManager {
 
     async notifyOverlayTopologyChanged(): Promise<void> {
         this.ledger.invalidatePeerOwners();
-        await Promise.all([this.reconcileAllGroups(), this.options.onOverlayAdopted()]);
+        await this.reconcileAllGroups();
     }
 
     private rttReportingCandidatePeerIds(degreeLimit: number): readonly PeerId[] {

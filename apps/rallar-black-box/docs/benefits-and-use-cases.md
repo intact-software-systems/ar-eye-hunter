@@ -109,7 +109,7 @@ Remote browser control is risky. The implementation already includes important h
 - command allowlists
 - rate limits
 - request size limits
-- destination allowlists
+- commands that reach only the servers the page was built with
 - redaction
 - origin and TLS enforcement options
 - reset cleanup

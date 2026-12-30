@@ -8,7 +8,15 @@ test('turn a single saved drawing offline, choose lighting and keep a private po
     await page.goto('/');
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
     for (
-        const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Home screen', 'My library', 'Keep as version']
+        const action of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Home screen',
+            'My library',
+            'Keep as version'
+        ]
     ) {
         await button(page, action).click();
     }

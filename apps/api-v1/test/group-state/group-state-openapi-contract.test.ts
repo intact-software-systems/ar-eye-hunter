@@ -1,3 +1,4 @@
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
@@ -511,4 +512,37 @@ test('event views document a nullable expired offer with a mandatory numeric dea
         { type: 'null' }
     ]);
     assert.ok(components.schemas.EventCourtOffer.required?.includes('deadline'));
+});
+
+test('the published event view accepts private queue and evening progress only in their documented shapes', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const { components } = await response.json() as OpenApiDocument;
+    const accepts = new Ajv2020({ strict: false }).compile({ components, $ref: '#/components/schemas/RoomEventView' });
+    const view = {
+        lobby: { applicationId: 'night', workspaceId: 'default', groupId: 'evening' },
+        principalId: 'player',
+        isOrganizer: false,
+        revision: 3,
+        closesAt: 1000,
+        closed: false,
+        courts: [{ groupId: 'board', activity: 'checkers', capacity: 2, occurrence: 1, availableSeats: 0 }],
+        queue: null,
+        proposals: [],
+        offer: null,
+        handover: null,
+        lastExpiredOffer: null
+    };
+    const progress = {
+        ...view,
+        queue: { id: 'party', players: ['player'], activity: 'checkers' },
+        queuePosition: 1,
+        eveningPoints: 0,
+        eveningStanding: { rank: 2, tied: true, participants: 3 }
+    };
+    assert.ok(accepts(view));
+    assert.ok(accepts(progress), JSON.stringify(accepts.errors));
+    assert.ok(!accepts({ ...progress, queuePosition: 0 }));
+    assert.ok(!accepts({ ...progress, eveningPoints: -1 }));
+    assert.ok(!accepts({ ...progress, eveningStanding: { rank: 1, participants: 3 } }));
+    assert.ok(!accepts({ ...progress, eveningStanding: { ...progress.eveningStanding, players: [] } }));
 });

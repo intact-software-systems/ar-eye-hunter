@@ -22,6 +22,11 @@ const edit = {
     scarfInk: 4
 } as const;
 
+it('explains why a thin wall cannot be recessed without sending the player to a missing tool', () => {
+    const next = computeShapePatch(bell(1), undefined, edit);
+    expect(next).toBe('Pick a thicker spot so the recess leaves a back wall.');
+});
+
 it('scoops a tapered recess into the right face with a rim on both sides', () => {
     const original = bell(12);
     const next = computeShapePatch(original, undefined, edit);

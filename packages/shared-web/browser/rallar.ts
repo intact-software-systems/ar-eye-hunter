@@ -128,6 +128,7 @@ export type {
     RallarListPeopleEventsOptions,
     RallarListRoomEventsInput,
     RallarListRoomEventsOptions,
+    RallarLiveNoneKept,
     RallarMediaSourceAttachOptions,
     RallarMediaSourceController,
     RallarMediaSourceHandle,

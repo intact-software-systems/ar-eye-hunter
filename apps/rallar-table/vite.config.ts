@@ -7,6 +7,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
+
 import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
 
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
@@ -15,6 +17,7 @@ export default defineConfig({
     plugins: [react(), {
         name: 'table-play',
         configureServer(server) {
+            proxyPageSettings(server, target);
             attachTournamentStorage(server.httpServer, target);
             server.middlewares.use('/src/install/table-worker.ts', (_request, response, next) => {
                 response.setHeader('Service-Worker-Allowed', '/');
@@ -22,6 +25,7 @@ export default defineConfig({
             });
         },
         configurePreviewServer(server) {
+            proxyPageSettings(server, target);
             attachTournamentStorage(server.httpServer, target);
         }
     }, {

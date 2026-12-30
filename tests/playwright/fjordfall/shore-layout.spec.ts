@@ -5,11 +5,11 @@ import { button, picture } from './studio-controls.ts';
 
 test('the shore invitation stays clear of the drawing and play controls after a hop', async ({ page }) => {
     await meet(page, 'Pebble');
-    for (const action of ['Close', 'Edit world', 'Worlds', 'New world', 'Try the trout']) {
+    for (const action of ['Close', 'Edit world', 'Worlds', 'New world', 'Ideas', 'Use starter']) {
         await button(page, action).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
-    for (const action of ['Make 3D', 'Bring to life', 'Step ashore in new Archipelago', 'Make it hop']) {
+    for (const action of ['Make 3D', 'Play in world', 'Step ashore in new Archipelago', 'Make it hop']) {
         await button(page, action).click();
     }
     await expect(page.getByText('Hop! 1')).toBeVisible();

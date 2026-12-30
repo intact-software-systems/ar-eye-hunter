@@ -60,6 +60,11 @@ describe('private games on the controller API', () => {
     });
 
     it('refuses incompatible private game configuration before opening a database', async () => {
+        const { games } = await read();
+        if (!games.length) {
+            await expect(read({ RALLAR_HOSTED_GAMES: 'checkers' })).rejects.toThrow('distinct installed games');
+            return;
+        }
         await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
         await expect(read({ CORS_ORIGINS: 'https://example.test' })).rejects.toThrow('Worker origin');
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
