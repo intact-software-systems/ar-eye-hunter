@@ -6,6 +6,7 @@ import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
+import { catchRim } from './play/catch-rim.ts';
 import { awake, isEye, wake } from './play/eyes.ts';
 import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
@@ -230,8 +231,8 @@ export class Studio implements CanvasActions {
         if (grip) {
             return this.pull(start, current);
         }
-        const hit = this.stage.contact(start);
-        if (!hit || this.turning) {
+        const hit = this.turning ? undefined : this.stage.contact(start) ?? catchRim(this.stage, start);
+        if (!hit) {
             let last = start;
             return {
                 move: (point) => {
@@ -259,7 +260,9 @@ export class Studio implements CanvasActions {
             };
         }
         const sculpt = new Sculpt(this);
-        return hit.part ? sculpt.grab(hit.part, start, hit.at) : sculpt.draw(start, current, hit.at);
+        return hit.part
+            ? sculpt.grab(hit.part, start, hit.at)
+            : sculpt.draw(this.stage.screen(hit.at), current, hit.at);
     }
     select(part?: Limb, dot?: Point3) {
         this.selected = part;
@@ -267,13 +270,14 @@ export class Studio implements CanvasActions {
         this.dot = dot;
         this.refresh();
     }
-    preview(body: Creature) {
+    preview(body: Creature | (() => Creature)) {
         cancelAnimationFrame(this.rendering);
         this.rendering = requestAnimationFrame(() => {
             this.rendering = 0;
-            this.stage.show(body);
+            const next = typeof body === 'function' ? body() : body;
+            this.stage.show(next);
             if (!button('grip').hidden) {
-                this.positionGrip(body);
+                this.positionGrip(next);
             }
         });
     }

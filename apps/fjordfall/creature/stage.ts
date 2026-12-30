@@ -114,6 +114,7 @@ export class Stage {
     show(creature: Creature, ghost?: Limb) {
         this.puppet.reset();
         this.puppet.group.updateMatrixWorld();
+        const shaping = this.drawing?.raw === creature.raw && !!this.outline?.length && !!creature.outline.length;
         this.drawing = creature;
         if (this.outline !== creature.outline) {
             this.outline = creature.outline;
@@ -122,19 +123,25 @@ export class Stage {
             }
             this.skin = undefined;
             this.body = undefined;
-            this.center.set(0, 0, 0);
+            if (!shaping) {
+                this.center.set(0, 0, 0);
+            }
             if (creature.outline.length) {
                 this.body = new ClayBody(creature.outline, 1);
                 const geometry = this.body.geometry;
                 geometry.computeBoundingBox();
-                geometry.boundingBox!.getCenter(this.center);
+                if (!shaping) {
+                    geometry.boundingBox!.getCenter(this.center);
+                }
                 this.skin = new THREE.Mesh(
                     geometry,
                     new THREE.MeshStandardMaterial({ color: creature.colour, roughness: .69 })
                 );
                 this.model.add(this.skin);
             }
-            this.front();
+            if (!shaping) {
+                this.front();
+            }
         }
         if (this.skin) {
             this.skin.scale.z = creature.fullness;

@@ -5,6 +5,7 @@ import type { Drag } from '../gesture.ts';
 import type { Creature, Limb } from '../sketchbook.ts';
 import type { Studio } from '../studio.ts';
 import { steadyStroke } from './assist.ts';
+import { press } from './press.ts';
 import { pullAt } from './pulls.ts';
 
 export class Sculpt {
@@ -23,6 +24,7 @@ export class Sculpt {
         mark.setAttribute('visibility', 'visible');
         button('grip').hidden = true;
         return {
+            hold: () => press(this.studio, start, { at }),
             move: (point) => {
                 points.push(extend({ stage: this.studio.stage, root, start, point }));
                 const reach = Math.hypot(point.x - start.x, point.y - start.y) / this.studio.stage.unit;

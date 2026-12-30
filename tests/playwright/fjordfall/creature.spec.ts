@@ -654,3 +654,102 @@ test('a small gap puffs up offline and keeps my open pencil line', async ({ page
     expect(body.raw[0].x - body.raw.at(-1)!.x).toBeGreaterThan(.35);
     expect(body.outline.length).toBeGreaterThan(10);
 });
+
+async function holdClay(page: Page, x: number, hint: string) {
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing drawing area');
+    }
+    const size = Math.min(box.width, box.height);
+    const at = box.x + box.width / 2 + x * size;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(at, y);
+    await page.mouse.down();
+    await expect(page.getByText(hint, { exact: true })).toBeVisible({ timeout: 3000 });
+    await page.mouse.move(at + size * .12, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+}
+
+test('hold the belly to pull clay with its markings and undo in one step', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    await stroke(page, pear);
+    await stroke(page, [[-.13, 0], [-.36, .04]]);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const before = await draft(page);
+    await holdClay(page, .15, 'Pull or push the body');
+    const pulled = await draft(page);
+    expect(pulled.raw).toEqual(before.raw);
+    expect(pulled.parts).toHaveLength(1);
+    expect(Math.max(...pulled.outline.map((p) => p.x))).toBeGreaterThan(
+        Math.max(...before.outline.map((p) => p.x)) + .18
+    );
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+    expect(await draft(page)).toEqual(pulled);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(await draft(page)).toEqual(before);
+});
+
+test('starting just beside the rim catches the clay while empty space still turns', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const before = await draft(page);
+    const box = await page.locator('canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing canvas');
+    }
+    const size = Math.min(box.width, box.height);
+    const edge = before.outline.reduce((right, p) => p.x > right.x ? p : right);
+    const x = edge.x / 6 + 4 / size;
+    const y = -edge.y / 6;
+    await stroke(page, [[x, y], [.37, y]]);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible({ timeout: 3000 });
+    await stroke(page, [[-.4, -.1], [-.34, .06]]);
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const [arm] = (await draft(page)).parts;
+    expect(arm.points[0].x).toBeLessThanOrEqual(edge.x);
+    expect(arm.points.at(-1)!.x).toBeCloseTo(.37 * 6, 1);
+});
+
+test('cancelling a held clay pull leaves no mark or history entry', async ({ page, hasTouch, browserName }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const original = await draft(page);
+    const box = await page.getByLabel('Drawing canvas').boundingBox();
+    if (!box) {
+        throw new Error('Missing canvas');
+    }
+    const session = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
+    const size = Math.min(box.width, box.height);
+    const x = box.x + box.width / 2 - .15 * size;
+    const y = box.y + box.height / 2;
+    if (session) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    }
+    else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+    }
+    await expect(page.getByText('Pull or push the body')).toBeVisible();
+    if (session) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 45, y }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        await session.detach();
+    }
+    else {
+        await page.mouse.move(x - 45, y);
+        await page.keyboard.press('Escape');
+        await page.mouse.up();
+    }
+    await expect(page.getByText('Pull or push the body')).toBeHidden();
+    expect(await draft(page)).toEqual(original);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});

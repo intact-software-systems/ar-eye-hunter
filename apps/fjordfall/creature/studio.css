@@ -532,3 +532,14 @@ footer {
         }
     }
 }
+#rootMark.holding {
+    r: 23px;
+    stroke: #156055;
+    fill: #fff5ab36;
+    stroke-width: 3;
+    stroke-dasharray: 8 4;
+    filter: drop-shadow(0 1px 2px white);
+}
+#paper {
+    -webkit-touch-callout: none;
+}

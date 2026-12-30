@@ -51,7 +51,7 @@ export function outlineFrom(points: readonly Point[], tolerance: number): Point[
     return smooth.map(({ x, y }) => ({ x, y }));
 }
 
-function crosses(path: readonly THREE.Vector2[]): boolean {
+export function crosses(path: readonly Point[]): boolean {
     for (const [i, a] of path.entries()) {
         const b = path[(i + 1) % path.length];
         for (let j = i + 2; j < path.length; j++) {

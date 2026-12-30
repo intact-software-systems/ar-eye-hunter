@@ -92,6 +92,7 @@ export function display(view: Display) {
     const body = current.outline.length > 0;
     const count = current.parts.length;
     element('rootMark').setAttribute('visibility', 'hidden');
+    element('rootMark').classList.remove('holding');
     element('welcome').hidden = !!current.raw.length || view.guided;
     element('actions').hidden = compare || view.guided || view.suggesting;
     button('help').hidden = false;
@@ -146,10 +147,10 @@ function hint(view: Display) {
         return 'Tap an eye to play · Drag to add a leg';
     }
     if (!view.gripVisible) {
-        return 'Draw from the body · Drag outside to turn';
+        return 'Drag outside to turn · Hold clay to reshape';
     }
     if (view.selected?.points.length === 1) {
         return 'Tap the body to add another dot';
     }
-    return view.selected ? 'Drag the ear or leg to bend it' : 'Drag from the body to make an ear';
+    return view.selected ? 'Drag the ear or leg to bend it' : 'Drag to draw · Hold to reshape';
 }

@@ -53,6 +53,7 @@ function bindPointers(canvas: HTMLCanvasElement, gestures: Gestures) {
     }
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('click', outside, true);
+    paper.oncontextmenu = (event) => event.preventDefault();
     paper.onpointerdown = (event) => {
         if (event.button !== 0 || event.target !== canvas && event.target !== button('grip')) {
             return;

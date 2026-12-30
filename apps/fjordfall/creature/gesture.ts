@@ -1,6 +1,7 @@
 import type { Point } from './clay.ts';
 
 export interface Drag {
+    hold?(): Drag;
     move(point: Point): void;
     end(point: Point, moved: boolean): void;
 }
@@ -23,6 +24,7 @@ export class Gestures {
     private start?: Point;
     private moving = false;
     private drag?: Drag;
+    private waiting?: ReturnType<typeof setTimeout>;
     private readonly actions: CanvasActions;
     constructor(actions: CanvasActions) {
         this.actions = actions;
@@ -34,8 +36,15 @@ export class Gestures {
             this.moving = false;
             this.start = point;
             this.drag = this.actions.begin(point, grip);
+            const hold = this.drag.hold;
+            if (hold && id >= 0) {
+                this.waiting = setTimeout(() => {
+                    this.drag = hold();
+                }, 420);
+            }
         }
         else if (this.drag) {
+            clearTimeout(this.waiting);
             this.drag = undefined;
             this.actions.cancel();
         }
@@ -57,6 +66,7 @@ export class Gestures {
         else if (this.drag && this.start) {
             this.moving ||= distance(point, this.start) > 5;
             if (this.moving) {
+                clearTimeout(this.waiting);
                 this.drag.move(point);
             }
         }
@@ -67,6 +77,7 @@ export class Gestures {
             return;
         }
         this.move(id, point);
+        clearTimeout(this.waiting);
         this.active.delete(id);
         const drag = this.drag;
         this.drag = undefined;
@@ -74,6 +85,7 @@ export class Gestures {
     }
 
     cancel() {
+        clearTimeout(this.waiting);
         this.active.clear();
         this.drag = undefined;
         this.actions.cancel();
