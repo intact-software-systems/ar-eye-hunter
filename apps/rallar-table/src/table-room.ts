@@ -198,7 +198,10 @@ export async function openPrivateTable(entry: TemporaryGameEntry, signal: AbortS
 }
 
 export async function leaveTable(table: TableRoom) {
-    if (table.creator && !table.temporary) {
+    if (table.temporary) {
+        await rallar.disconnect();
+    }
+    else if (table.creator) {
         await rallar.rooms.archive(table.room.roomRef);
     }
     else {
