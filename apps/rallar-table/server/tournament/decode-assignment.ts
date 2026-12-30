@@ -5,7 +5,12 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
-import { gameFor, physicalStatus, type PhysicalReport } from '../../src/tournament/cup.ts';
+import { labels } from '../../src/black-hole/black-hole.ts';
+import {
+    gameFor,
+    physicalStatus,
+    type PhysicalReport
+} from '../../src/tournament/cup.ts';
 import { isComplete } from '../../src/tournament/draw.ts';
 import { computeRoundTurn, createRoundMatch } from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
@@ -89,13 +94,24 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     let play = createRoundMatch(game, id);
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
-        const action = game === 'checkers' ? move.split('–') : Number(move) - 1;
+        const action = toAction(game, move);
         play = computeRoundTurn(play, { seat: play.match.position.side, id, revision, action });
         if (play.match.result || play.match.revision !== revision + 1) {
             throw new TypeError('Invalid active match history');
         }
     }
     return play;
+}
+
+function toAction(game: Cup['game'], move: string) {
+    switch (game) {
+        case 'black-hole':
+            return labels.indexOf(move.split(' · ')[1]);
+        case 'checkers':
+            return move.split('–');
+        case 'four-in-a-row':
+            return Number(move) - 1;
+    }
 }
 
 function decodeReport(value: unknown, players: readonly [number, number], roster: Roster): PhysicalReport {

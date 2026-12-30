@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { PairDisplay } from '../game-night/display/pair-display.tsx';
 import { Bracket } from './bracket.tsx';
 import { Competition } from './competition.tsx';
+import type { CupState } from './cup.ts';
 import { MatchCalls } from './match-calls.tsx';
 import { Registration } from './registration.tsx';
 import { ReuseRoster } from './reuse-roster.tsx';
@@ -12,6 +13,7 @@ import { useTournament, type TournamentActions } from './use-tournament.ts';
 import './tournament.css';
 
 interface TournamentNightProps {
+    readonly game: CupState['game'];
     readonly lobbyId: string;
     readonly organizer: boolean;
     readonly name: string;
@@ -19,7 +21,7 @@ interface TournamentNightProps {
     back(): void;
 }
 
-export function TournamentNight({ lobbyId, organizer, name, back, invitationSecret }: TournamentNightProps) {
+export function TournamentNight({ game, lobbyId, organizer, name, back, invitationSecret }: TournamentNightProps) {
     const { view, busy, error, offline, submit } = useTournament(lobbyId);
     return (
         <section className="tournament" aria-label="Tournament Night">
@@ -46,7 +48,7 @@ export function TournamentNight({ lobbyId, organizer, name, back, invitationSecr
                         invitationSecret={invitationSecret}
                     />
                 )}
-                {view && <Competition view={view} organizer={organizer} submit={submit} />}
+                {view && <Competition game={game} view={view} organizer={organizer} submit={submit} />}
                 {view && <Bracket view={view} organizer={organizer} submit={submit} />}
                 {view && organizer && <ReuseRoster view={view} submit={submit} />}
                 {view && !view.cup && <Registration view={view} organizer={organizer} name={name} submit={submit} />}

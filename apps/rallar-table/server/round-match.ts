@@ -1,12 +1,13 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { battleship } from '../src/battleship/battleship.ts';
+import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
 import {
-    timedGame,
+    supportsTurnClock,
     timeExpired,
     type NightGame,
     type PublicPositions,
@@ -49,6 +50,8 @@ interface RoundDecision {
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'black-hole':
+            return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
             return { game, match: createMatch(checkers, id) };
         case 'hex':
@@ -66,10 +69,8 @@ export function computeRoundAction(
     play: RoundMatch,
     { seat, paused, action, turnDeadline, now }: RoundAction
 ): RoundDecision {
-    if (play.game === timedGame && turnDeadline !== undefined && now >= turnDeadline) {
-        const { game, match } = play;
-        const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
-        return { play: { game, match: { ...match, revision: match.revision + 1, result } }, interrupted: false };
+    if (supportsTurnClock(play.game) && turnDeadline !== undefined && now >= turnDeadline) {
+        return { play: expireTurn(play), interrupted: false };
     }
     const unchanged = { play, interrupted: false };
     if (seat === null || !isApiJsonObject(action)) {
@@ -83,6 +84,12 @@ export function computeRoundAction(
         return unchanged;
     }
     return { play: computeRoundTurn(play, { id, revision, seat, action: action.action }), interrupted: false };
+}
+
+function expireTurn<Play extends RoundMatch>(play: Play): Play {
+    const { match } = play;
+    const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
+    return { ...play, match: { ...match, revision: match.revision + 1, result } };
 }
 
 export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
@@ -108,6 +115,10 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): Ro
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'black-hole':
+            return blackHole.isAction(action)
+                ? { game, match: playTurn(blackHole.rules(2), match, { ...turn, action }) }
+                : play;
         case 'checkers':
             return isPath(action) ? { game, match: playTurn(checkers, match, { ...turn, action }) } : play;
         case 'hex':

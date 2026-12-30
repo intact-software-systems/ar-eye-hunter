@@ -14,8 +14,13 @@ import { TableAlerts } from './alerts/table-alerts.tsx';
 import { Court } from './court.tsx';
 import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { useCourts } from './lobby/use-courts.ts';
-import { activityNames, type NightGame } from './round.ts';
+import {
+    changesHosting,
+    useCourts,
+    type PendingAction
+} from './lobby/use-courts.ts';
+import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
+import type { NightGame } from './round.ts';
 import { Seating } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
 import { isCourtGame } from './table-layout.ts';
@@ -95,6 +100,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
+                game={game}
                 key={view.lobby.groupId + ':' + view.principalId + ':' + view.isOrganizer}
                 lobbyId={view.lobby.groupId}
                 organizer={view.isOrganizer}

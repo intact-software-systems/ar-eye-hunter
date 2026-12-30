@@ -23,7 +23,7 @@ export type CupCommand =
 
 export interface CupState {
     readonly mixedGames: boolean;
-    readonly game: 'four-in-a-row' | 'checkers';
+    readonly game: 'four-in-a-row' | 'checkers' | 'black-hole';
     readonly tableCount: number;
     readonly draw: Draw;
 }
@@ -53,13 +53,17 @@ export interface AssignmentView extends CupAssignment {
 export function gameFor(cup: CupState, match: DrawMatch) {
     const rounds = [...new Set(cup.draw.matches.map((entry) => entry.round))];
     if (cup.mixedGames && rounds.indexOf(match.round) % 2 === 1) {
-        return cup.game === 'checkers' ? 'four-in-a-row' : 'checkers';
+        return alternateGame(cup.game);
     }
     return cup.game;
 }
 
+export function alternateGame(game: CupState['game']) {
+    return game === 'checkers' ? 'four-in-a-row' : 'checkers';
+}
+
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return game === 'four-in-a-row' || game === 'checkers';
+    return game === 'four-in-a-row' || game === 'checkers' || game === 'black-hole';
 }
 
 export function physicalStatus({ reports: [first, second] }: PhysicalReport) {

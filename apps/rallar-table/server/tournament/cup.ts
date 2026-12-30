@@ -50,7 +50,7 @@ interface DigitalAction {
 
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
     if (!isCupGame(game)) {
-        return Either.ofLeft('Choose Four in a Row or Checkers.');
+        return Either.ofLeft('Choose Black Hole, Four in a Row or Checkers.');
     }
     if (!tables.includes(tableCount)) {
         return Either.ofLeft('Choose one or two tables.');

@@ -1,5 +1,6 @@
 import { battleship } from '../src/battleship/battleship.ts';
 import * as Battleship from '../src/battleship/choose-turn.ts';
+import * as BlackHole from '../src/black-hole/choose-turn.ts';
 import * as Checkers from '../src/checkers/choose-turn.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
@@ -25,6 +26,8 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number) {
     switch (game) {
+        case 'black-hole':
+            return BlackHole.chooseTurn(match.position, 'Easy', random());
         case 'checkers':
             return Checkers.chooseTurn(match.position, 'Easy', random());
         case 'hex':

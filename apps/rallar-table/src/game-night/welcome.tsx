@@ -15,7 +15,8 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     nightGames,
-    timedGame,
+    nightTitle,
+    supportsTurnClock,
     turnSeconds
 } from './round.ts';
 import { courtGames, isCourtGame } from './table-layout.ts';
@@ -30,20 +31,24 @@ interface AdmissionForm {
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
-const hostGames = Object.entries(nightGames).filter(([id]) =>
-    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
-);
-
-interface AdmissionFieldsProps {
-    readonly entry: WelcomeProps<'host' | 'join'>['entry'];
-    readonly busy: boolean;
-}
-
-interface SecondTableFieldsProps {
-    readonly busy: boolean;
-    readonly first: string;
-    readonly second: string;
-    setSecond(game: string): void;
+function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
+    const match = gameNightNavigation.match;
+    const game = match ? matchedNight.game : form.get('game');
+    if (!isNightGame(game)) {
+        return 'Choose an available game.';
+    }
+    const timed = match ? matchedNight.timed : supportsTurnClock(game) && form.has('timed');
+    if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
+        return 'Please shorten your display name to fit the game title.';
+    }
+    const layout = match
+        ? matchedNight.layout
+        : form.has('computer')
+        ? 'mixed'
+        : form.has('twoTables')
+        ? 'double'
+        : 'single';
+    return { match, game, displayName, layout, timed };
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
@@ -148,10 +153,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     Game<select
                         name="game"
                         disabled={busy}
-                        onChange={(event) => {
-                            setFirst(event.target.value);
-                            setSecond('');
-                        }}
+                        onChange={(event) => setCanTime(supportsTurnClock(event.target.value))}
                     >
                         {hostGames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>

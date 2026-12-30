@@ -4,6 +4,8 @@ import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
+import { BlackHoleBoard } from '../black-hole/black-hole-board.tsx';
+import * as BlackHole from '../black-hole/black-hole.ts';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers-game.tsx';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
@@ -13,7 +15,12 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
-import { nightGames, timeExpired, type RoundView } from './round.ts';
+import {
+    nightGames,
+    timeExpired,
+    type RoundView
+} from './round.ts';
+import { useCountdown } from './use-countdown.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
@@ -21,6 +28,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'black-hole': BlackHole.colours,
     checkers: Checkers.colours,
     battleship: battleship.colours(2),
     hex: Hex.colours,
@@ -181,6 +189,8 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'black-hole':
+            return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':
             return <CheckersBoard {...controls} position={view.match.position} />;
         case 'hex':

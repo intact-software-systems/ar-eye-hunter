@@ -1,9 +1,8 @@
-import { gameFor } from './cup.ts';
+import { gameFor, type CupState } from './cup.ts';
 import type { TournamentView } from './roster.ts';
 
-function minutesFor(game: 'checkers' | 'four-in-a-row') {
-    return game === 'checkers' ? 15 : 5;
-}
+const minutesFor = { checkers: 15, 'four-in-a-row': 5, 'black-hole': 10 } satisfies Record<CupState['game'], number>;
+
 export function estimateFinish({ preview, entrants, stations }: TournamentView) {
     if (!preview) {
         return '';
@@ -14,7 +13,7 @@ export function estimateFinish({ preview, entrants, stations }: TournamentView) 
     }
     const sharedSlots = new Set<number>();
     let duration = 0;
-    const minutes = minutesFor(preview.game);
+    const durations = new Set<number>();
     for (const round of new Set(preview.draw.matches.map((match) => match.round))) {
         const matches = preview.draw.matches.filter((match) => match.round === round);
         let needsStation = 0;
@@ -26,12 +25,14 @@ export function estimateFinish({ preview, entrants, stations }: TournamentView) 
                 needsStation++;
             }
         }
-        duration += minutesFor(gameFor(preview, matches[0])) * Math.max(
+        const minutes = minutesFor[gameFor(preview, matches[0])];
+        durations.add(minutes);
+        duration += minutes * Math.max(
             Math.ceil(matches.length / preview.tableCount),
             Math.ceil(needsStation / Math.max(stations.length, 1))
         );
     }
-    const pace = preview.mixedGames ? '5 or 15' : minutes;
+    const pace = [...durations].sort((a, b) => a - b).join(' or ');
     return 'Estimated finish · about ' + duration + ' minutes from start at ' + pace +
         ' minutes per match, allowing for shared stations.';
 }
