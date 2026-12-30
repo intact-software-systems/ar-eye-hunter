@@ -41,7 +41,7 @@ Copies missed in each run. D1, seeds 1 to 18, A: 18, 8, 11, 24, 11, 5, 14, 5, 24
 1 to 10, A: 188, 97, 209, 247, 175, 92, 167, 152, 197, 162; B: 140, 106, 132, 99, 107, 78, 149, 83, 71, 103.
 
 [The figures run by run](result-values.json), by place, figure and build, seed or block 1 first, from the tables of the recomputation. For H2, D3 and D4 the first run is given and, under a name of its own, the mean of both runs of each seed.
-The raw files are not kept in the repository, so a figure that is not there cannot be computed later.
+The raw files are not kept in the repository, so a figure that is not there cannot be computed later. At D2 the recomputation counts one copy fewer missed with B, in block 2: it arrived within 30 s of its send, but not of the time at which it was due.
 
 ## The limits
 
