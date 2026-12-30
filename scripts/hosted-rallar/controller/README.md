@@ -1049,9 +1049,8 @@ from the deploy or rollout environment, else keep the VM's value, else generate
 `hosted-operator-<random>`. To use the Recipes tab's brokered operator token,
 set your own operator client id once and register that user once.
 
-Under `prod` no bundled demo login works and only an administrator makes accounts (D1468). To name the
-administrator, put `AUTH_ADMIN_CLIENT_IDS=<client id>` in `/etc/rallar/api-v1.env` and restart the API;
-deploys and rollouts keep the line. `POST /api/auth/login` answers with the account's `clientId`.
+Under `prod` no bundled demo login works, and a new account needs an invitation code. How to set and replace the
+code and name the administrator is in [Accounts on the hosted servers](../../../docs/hosted-accounts.md).
 
 Do not convert this hosted controller into the hardened public API-v1 or
 Relic deployment by accumulating overrides. Those targets use the platform
@@ -1549,6 +1548,9 @@ RALLAR_BLACK_BOX_PASSWORD
 the dispatch inputs `rallar_black_box_username` and `rallar_black_box_password`
 are provided for the run. For `action=start`, the workflow fails before opening
 SSH if neither inputs nor production secrets provide both values.
+
+With registration on, the secret `RALLAR_BLACK_BOX_INVITATION_CODE` must hold the server's
+[invitation code](../../../docs/hosted-accounts.md).
 
 GitHub secrets for the control server:
 

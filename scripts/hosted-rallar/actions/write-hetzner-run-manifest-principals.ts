@@ -11,7 +11,7 @@ import {
     decodeNonBlankText,
     decodeRecord
 } from '../../../packages/shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
-import type { LoginRequest } from '../../../packages/shared/api/api-config.ts';
+import type { RegisterRequest } from '../../../packages/shared/api/api-config.ts';
 import { toApiMutationRequestPath } from '../../../packages/shared/api/mutation/api-mutation-request.ts';
 import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { toError } from '../../../packages/shared/resilience/to-error.ts';
@@ -27,6 +27,8 @@ export interface HetznerRunManifestPrincipalsInput {
     readonly apiBaseUrl: string;
     readonly roomId: string;
     readonly password: string;
+    /** Empty for a server whose registration is open. */
+    readonly invitationCode: string;
 }
 
 interface AuthAnswer {
@@ -57,7 +59,11 @@ export async function writeHetznerRunManifestPrincipals(
         const username = readWorkerUsername(agentId, input.roomId);
         const principal = username.right === undefined
             ? username
-            : await readAgentPrincipal(input.apiBaseUrl, { username: username.right, password: input.password });
+            : await readAgentPrincipal(input.apiBaseUrl, {
+                username: username.right,
+                password: input.password,
+                invitationCode: input.invitationCode
+            });
         if (principal.right === undefined) {
             return Either.ofLeft(`Agent ${agentId}: ${principal.left}`);
         }
@@ -70,20 +76,22 @@ export async function writeHetznerRunManifestPrincipals(
 /** The principal of the credential's user: the API signs in a user that it does not register. */
 export async function readAgentPrincipal(
     apiBaseUrl: string,
-    credential: LoginRequest
+    account: RegisterRequest
 ): Promise<Either<string, string>> {
     try {
-        const registered = await writeAuthRequest(apiBaseUrl, '/api/auth/register', credential);
+        const registered = await writeAuthRequest(apiBaseUrl, '/api/auth/register', account);
         if (![401, 403, 409].includes(registered.status)) {
             return toPrincipal(registered, 201, 'the API answered its registration');
         }
-        const signedIn = await writeAuthRequest(apiBaseUrl, '/api/auth/login', credential);
+        const { username, password } = account;
+        const signedIn = await writeAuthRequest(apiBaseUrl, '/api/auth/login', { username, password });
         return toPrincipal(
             signedIn,
             200,
             registered.status === 409
                 ? 'its user exists, but the API answered its login'
-                : `the API refused its registration with HTTP ${registered.status} and answered its login`
+                : 'RALLAR_BLACK_BOX_INVITATION_CODE must hold the current invitation code: the API refused its ' +
+                    `registration with HTTP ${registered.status} and answered its login`
         );
     }
     catch (error) {
@@ -134,7 +142,7 @@ function readWorkerUsername(agentId: string, roomId: string): Either<string, str
 async function writeAuthRequest(
     apiBaseUrl: string,
     mutationPath: string,
-    credential: LoginRequest
+    credential: RegisterRequest
 ): Promise<AuthAnswer> {
     const requestPath = toApiMutationRequestPath(mutationPath, `run-principals-${randomUUID()}`);
     const response = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}${requestPath}`, {
@@ -174,7 +182,8 @@ async function main(): Promise<void> {
         agentSource: values['agent-source'],
         apiBaseUrl: values['api-base-url'],
         roomId: values['room-id'],
-        password: process.env.RALLAR_BLACK_BOX_PASSWORD ?? ''
+        password: process.env.RALLAR_BLACK_BOX_PASSWORD ?? '',
+        invitationCode: process.env.RALLAR_BLACK_BOX_INVITATION_CODE ?? ''
     });
     outcome.fold((failure) => {
         throw new Error(failure);

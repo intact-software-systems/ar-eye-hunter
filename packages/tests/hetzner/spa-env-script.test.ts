@@ -276,12 +276,16 @@ ar-eye.example.test {
     it('keeps what an operator set by hand while normalizing the API environment', async (context) => {
         const fixture = await createEnvironmentFixture(context);
         const envFile = path.join(fixture, 'api-v1.env');
-        await writeFile(envFile, 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7,client-8\nPORT=8080\n');
+        await writeFile(
+            envFile,
+            'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7,client-8\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\nPORT=8080\n'
+        );
 
         await runRolloutEnvironmentOperation('normalize-api-environment', envFile);
         expect(await readFile(envFile, 'utf8')).toBe([
             'RALLAR_WS_COMPRESSION=shared',
             'AUTH_ADMIN_CLIENT_IDS=client-7,client-8',
+            'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
             ''

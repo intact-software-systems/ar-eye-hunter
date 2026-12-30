@@ -249,6 +249,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ (inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
           PILOT_MODE: ${{ (inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') && 'mixed-rtc-cli' || 'mixed-rtc' }}
           RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
+          RALLAR_BLACK_BOX_INVITATION_CODE: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
           HETZNER_HOST: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_HOST || '' }}
           HETZNER_USER: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_USER || '' }}
         run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT" "$SHARD"
@@ -598,6 +599,7 @@ jobs:
           RALLAR_API_BASE_URL: ${{ inputs.api_base_url }}
           RALLAR_BLACK_BOX_RUN_ID: ${{ needs.plan.outputs.run_id }}
           RALLAR_BLACK_BOX_AGENT_COUNT: ${{ matrix.shard.agent_count }}
+          RALLAR_BLACK_BOX_INVITATION_CODE: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
         run: |
           set -euo pipefail
           # The recipe's sign-in then logs in only: one password derivation per agent instead of two.

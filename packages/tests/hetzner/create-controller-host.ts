@@ -66,6 +66,7 @@ export interface ControllerHost {
     readonly addProcess: (id: number, workDir: string) => Promise<void>;
     /** Merges a build with this name; a build without the check is one from before the servers could be asked. */
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
+    readonly restart: (check: ControllerRun['check']) => Promise<OwnedTestProcessOutcome>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
     /** Starts the headless workers of this host, as a workflow does after a rollout, or as another role by mistake. */
     /** The worker's environment file, and the files beside it. */
@@ -221,6 +222,14 @@ export async function createControllerHost(context: TestContext, role: Controlle
                         RALLAR_WAIT_FOR_HEADLESS_WORKERS: '0'
                     }
                 }
+            });
+        },
+        restart: async (check) => {
+            await writeFile(at('commands.log'), '');
+            return await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: [path.join(controllerDirectory, '06-restart-controller.sh')],
+                options: { cwd: directory, env: { ...environment, CHECK: check } }
             });
         },
         rollOut: async (run) => {

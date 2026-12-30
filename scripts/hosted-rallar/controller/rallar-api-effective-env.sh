@@ -56,7 +56,7 @@ read_rallar_hand_set_assignments() {
 	local env_file="$1"
 	local key value status
 	[[ -e "${env_file}" || -L "${env_file}" ]] || return 0
-	for key in RALLAR_WS_COMPRESSION AUTH_ADMIN_CLIENT_IDS; do
+	for key in RALLAR_WS_COMPRESSION AUTH_ADMIN_CLIENT_IDS AUTH_REGISTRATION_INVITATION_CODE; do
 		if value="$(read_rallar_api_file_value "${env_file}" "${key}")"; then
 			printf '%s=%s\n' "${key}" "${value}"
 		else

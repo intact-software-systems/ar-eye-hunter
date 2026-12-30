@@ -20,6 +20,7 @@ interface AuthRequest {
     readonly operation: 'register' | 'login';
     readonly username: string;
     readonly password: string;
+    readonly invitationCode?: string;
 }
 
 /** A stand-in for the API's two auth routes, which keeps the users it registers. */
@@ -62,6 +63,7 @@ const GRANTED_MANIFEST_PATH = path.join(MANIFESTS, '25-publication-workload-gran
 const SMOKE_MANIFEST_PATH = path.join(MANIFESTS, '03-rtc-smoke-2-agent.json');
 const ROOM_ID = 'hetzner-headless-room';
 const PASSWORD = 'never-shown-password';
+const INVITATION_CODE = 'never-shown-code';
 const PRINCIPAL_STEP = 'Read agent principals';
 const MATERIALIZE_STEP = 'Materialize run manifest';
 
@@ -102,9 +104,9 @@ async function answerAuthRequest(
     for await (const chunk of request) {
         chunks.push(chunk);
     }
-    const { username, password } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const { username, password, invitationCode } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const operation = route?.[1] as AuthRequest['operation'];
-    api.requests.push({ operation, username, password });
+    api.requests.push({ operation, username, password, ...(invitationCode === undefined ? {} : { invitationCode }) });
     const known = api.passwordByUsername.get(username);
     const answer = (status: number, body: object) => {
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -168,7 +170,7 @@ async function runRunnerSteps(context: TestContext, input: RunnerStepsInput): Pr
                 env: {
                     ...environment,
                     ...(step.name === PRINCIPAL_STEP
-                        ? { RALLAR_BLACK_BOX_PASSWORD: input.password ?? PASSWORD }
+                        ? { RALLAR_BLACK_BOX_PASSWORD: input.password ?? PASSWORD, RALLAR_BLACK_BOX_INVITATION_CODE: INVITATION_CODE }
                         : { PRINCIPALS_PATH: /^principals_path=(.*)$/m.exec(outputs)?.[1] ?? '' })
                 }
             }
@@ -217,7 +219,12 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         const outcome = await runRunnerSteps(context, { directory, apiBaseUrl: `${api.baseUrl}/`, operatorPhase });
         const usernames = ['controller-02', 'controller-03', 'controller-04'].map(readWorkerUsername);
 
-        expect(api.requests).toEqual(usernames.map((username) => ({ operation: 'register', username, password: PASSWORD })));
+        expect(api.requests).toEqual(usernames.map((username) => ({
+            operation: 'register',
+            username,
+            password: PASSWORD,
+            invitationCode: INVITATION_CODE
+        })));
         for (const username of usernames) {
             expect(outcome.manifestText).toContain(`/groups/${ROOM_ID}/publication-grants/client-of-${username}/grant/`);
         }
@@ -258,7 +265,8 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         await expectRefused(
             context,
             { apiBaseUrl: api.baseUrl },
-            'Agent controller-02: the API refused its registration with HTTP 403 and answered its login with HTTP 401.'
+            'Agent controller-02: RALLAR_BLACK_BOX_INVITATION_CODE must hold the current invitation code: the API refused its ' +
+                'registration with HTTP 403 and answered its login with HTTP 401.'
         );
     });
 
@@ -346,7 +354,8 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         const principalStep = steps.find(({ name }) => name === PRINCIPAL_STEP);
         expect(principalStep?.env).toMatchObject({
             RALLAR_API_BASE_URL: '${{ inputs.api_base_url }}',
-            RALLAR_BLACK_BOX_PASSWORD: '${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}'
+            RALLAR_BLACK_BOX_PASSWORD: '${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}',
+            RALLAR_BLACK_BOX_INVITATION_CODE: '${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}'
         });
         const materializeStep = steps.find(({ name }) => name === MATERIALIZE_STEP);
         expect(materializeStep?.env).toMatchObject({ PRINCIPALS_PATH: '${{ steps.agent_principals.outputs.principals_path }}' });

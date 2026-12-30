@@ -65,7 +65,7 @@ if [[ "${TEST_SCENARIO}" == rollout-success ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=3600000\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == rollout-success ]]; then
-	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\n' >>/etc/rallar/api-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/api-v1.env
 fi
 if [[ "${TEST_SCENARIO}" == rollout-metered-preserve ]]; then
 	printf 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS=86400000\n' >>/etc/rallar/api-v1.env
@@ -309,11 +309,13 @@ rollout-success)
 	grep -Fqx 'RALLAR_TIMING_LOGS=0' /etc/rallar/api-v1.env
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
 deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
 deploy-initial | deploy-control-success)
 	bash "${script}" >/fixture/output.log 2>&1
@@ -321,11 +323,12 @@ deploy-initial | deploy-control-success)
 deploy-games-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	cp /fixture/commands.log /fixture/first-deploy-commands.log
-	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\n' >>/etc/rallar/relic-hunter-server-v1.env
+	printf 'RALLAR_WS_COMPRESSION=shared\nAUTH_ADMIN_CLIENT_IDS=client-7\nAUTH_REGISTRATION_INVITATION_CODE=summer-party-2027\n' >>/etc/rallar/relic-hunter-server-v1.env
 	bash "${script}" >>/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
-	if grep -Eq '^(RALLAR_WS_COMPRESSION|AUTH_ADMIN_CLIENT_IDS)=' /etc/rallar/ar-eye-hunter-server-v1.env; then
+	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/relic-hunter-server-v1.env)" == 1 ]]
+	if grep -Eq '^(RALLAR_WS_COMPRESSION|AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE)=' /etc/rallar/ar-eye-hunter-server-v1.env; then
 		echo 'One game server took what was set by hand on the other.' >&2
 		exit 1
 	fi

@@ -75,8 +75,8 @@ write_rallar_headless_worker_registered_agent_credentials() {
 	done
 }
 
-# Gives every agent an env file names an account, so that the agents' pages only log in. An account that exists is left
-# as it is, and needs no server that takes new ones.
+# Gives every agent an env file names an account, so that the agents' pages only log in and never hold the invitation
+# code (D1469). An account that exists is left as it is, and needs no code.
 register_rallar_headless_worker_agents() (
 	set -euo pipefail
 	# shellcheck disable=SC1090
@@ -94,7 +94,9 @@ register_rallar_headless_worker_agents() (
 		fi
 		credentials="$(AGENT_USERNAME="${username}" AGENT_PASSWORD="${!password_key-}" jq -nc \
 			'{username: env.AGENT_USERNAME, password: env.AGENT_PASSWORD}')"
-		if ! status="$(write_rallar_agent_auth_request register "${username}" "${response_file}" <<<"${credentials}")"; then
+		if ! status="$(INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE-}" jq -c \
+			'if env.INVITATION_CODE == "" then . else .invitationCode = env.INVITATION_CODE end' <<<"${credentials}" |
+			write_rallar_agent_auth_request register "${username}" "${response_file}")"; then
 			echo "Registering ${username} failed before an HTTP response." >&2
 			exit 1
 		fi
@@ -106,6 +108,7 @@ register_rallar_headless_worker_agents() (
 			login_status="$(write_rallar_agent_auth_request login "${username}" /dev/null <<<"${credentials}")" || login_status=none
 			if [[ "${login_status}" != 200 ]]; then
 				echo "Registering ${username} returned HTTP ${status}, and it has no account with this password." >&2
+				echo "The secret RALLAR_BLACK_BOX_INVITATION_CODE must hold the server's current invitation code." >&2
 				exit 1
 			fi
 			echo "${username} has an account."
@@ -155,7 +158,7 @@ EOF_ENV
 		RALLAR_BLACK_BOX_TRANSPORT RALLAR_BLACK_BOX_STATS_INTERVAL_MS
 		RALLAR_BLACK_BOX_HEARTBEAT_INTERVAL_MS RALLAR_APPLICATION_ID
 		RALLAR_BLACK_BOX_APPLICATION_ID RALLAR_WORKSPACE_ID
-		RALLAR_BLACK_BOX_WORKSPACE_ID RALLAR_BLACK_BOX_REGISTER
+		RALLAR_BLACK_BOX_WORKSPACE_ID
 		RALLAR_BLACK_BOX_RESTORE_SESSION RALLAR_BLACK_BOX_LOGOUT_ON_CLOSE
 		RALLAR_BLACK_BOX_LEAVE_ROOM_ON_CLOSE RALLAR_BLACK_BOX_HEADLESS_ENTRY
 		RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL RALLAR_BLACK_BOX_BROWSER_ENGINE
