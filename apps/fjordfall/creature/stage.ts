@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ClayBody, tailGeometry, type Point, type Point3 } from './clay.ts';
+import { isEye } from './play/eyes.ts';
+import { eyeMesh, makeSmile, releaseTree } from './play/face.ts';
 import { softLimb } from './play/pulls.ts';
 import type { Creature, Limb } from './sketchbook.ts';
 
@@ -17,6 +19,9 @@ function vector(p: Point3) {
 }
 
 function makePart(part: Limb): PartMesh {
+    if (isEye(part)) {
+        return { part, mesh: eyeMesh(part) };
+    }
     const dot = part.points.length === 1;
     const geometry = dot
         ? new THREE.SphereGeometry(part.radius, 24, 16)
@@ -30,12 +35,6 @@ function makePart(part: Limb): PartMesh {
     return { part, mesh };
 }
 
-function release(mesh: PartMesh['mesh']) {
-    mesh.removeFromParent();
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-}
-
 export class Stage {
     private readonly renderer: THREE.WebGLRenderer;
     private readonly camera = new THREE.OrthographicCamera(-3, 3, 3, -3, .1, 200);
@@ -45,6 +44,8 @@ export class Stage {
     private body?: ClayBody;
     private outline?: readonly Point[];
     private skin?: PartMesh['mesh'];
+    private smile?: THREE.Mesh;
+    private eyes: Limb[] = [];
     private center = new THREE.Vector3();
     private width = 1;
     private height = 1;
@@ -131,7 +132,7 @@ export class Stage {
         if (this.outline !== creature.outline) {
             this.outline = creature.outline;
             if (this.skin) {
-                release(this.skin);
+                releaseTree(this.skin);
             }
             this.skin = undefined;
             this.body = undefined;
@@ -152,13 +153,14 @@ export class Stage {
         if (this.skin) {
             this.skin.scale.z = creature.fullness;
         }
+        this.expression(creature);
         const keep = new Set<string>();
         for (const part of ghost ? [...creature.parts, ghost] : creature.parts) {
             keep.add(part.id);
             let entry = this.parts.get(part.id);
             if (!entry || entry.part !== part) {
                 if (entry) {
-                    release(entry.mesh);
+                    releaseTree(entry.mesh);
                 }
                 entry = makePart(part);
                 this.parts.set(part.id, entry);
@@ -168,16 +170,32 @@ export class Stage {
             material.opacity = part === ghost ? .45 : 1;
             material.transparent = part === ghost;
             material.depthWrite = part !== ghost;
-            entry.mesh.position.z = part.points[0].z * (creature.fullness - 1);
+            entry.mesh.position.z = part.points[0].z * (creature.fullness - (isEye(part) ? 0 : 1));
         }
         for (const [id, entry] of this.parts) {
             if (!keep.has(id)) {
-                release(entry.mesh);
+                releaseTree(entry.mesh);
                 this.parts.delete(id);
             }
         }
         this.model.updateMatrixWorld();
         this.draw();
+    }
+    private expression(creature: Creature) {
+        const eyes = creature.parts.filter(isEye);
+        if (this.eyes.length !== eyes.length || eyes.some((p, i) => p !== this.eyes[i])) {
+            this.eyes = eyes;
+            if (this.smile) {
+                releaseTree(this.smile);
+            }
+            this.smile = eyes.length === 2 && this.body ? makeSmile(this.body, eyes) : undefined;
+            if (this.smile) {
+                this.model.add(this.smile);
+            }
+        }
+        if (this.smile) {
+            this.smile.scale.z = creature.fullness;
+        }
     }
     get shell() {
         return this.body;
@@ -233,10 +251,13 @@ export class Stage {
     dispose() {
         cancelAnimationFrame(this.frame);
         for (const { mesh } of this.parts.values()) {
-            release(mesh);
+            releaseTree(mesh);
         }
         if (this.skin) {
-            release(this.skin);
+            releaseTree(this.skin);
+        }
+        if (this.smile) {
+            releaseTree(this.smile);
         }
         this.renderer.dispose();
     }

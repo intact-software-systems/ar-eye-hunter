@@ -464,3 +464,26 @@ footer {
         gap: 4px;
     }
 }
+#life {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    translate: -50% 0;
+    background: #16594f;
+    color: white;
+    border-color: #124d44;
+    box-shadow:
+        0 3px 0 #0c3936,
+        0 7px 16px #14473929;
+    font-weight: 750;
+}
+#life svg {
+    color: #ffe183;
+}
+@media (min-aspect-ratio: 6/5), (max-height: 640px) {
+    #life {
+        left: auto;
+        right: 0;
+        translate: none;
+    }
+}

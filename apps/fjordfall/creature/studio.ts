@@ -6,6 +6,7 @@ import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
+import { awake, wake } from './play/eyes.ts';
 import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
@@ -37,6 +38,7 @@ export class Studio implements CanvasActions {
             this.stage.front();
             this.lesson.open();
         };
+        button('life').onclick = () => this.play();
         button('sparkle').onclick = () => this.suggest();
         button('keep').onclick = () => {
             if (this.ghost) {
@@ -71,6 +73,20 @@ export class Studio implements CanvasActions {
         };
     }
 
+    private play() {
+        const body = this.book.current;
+        if (!this.stage.shell || awake(body)) {
+            return;
+        }
+        const friend = wake(body, this.stage.shell);
+        if (typeof friend === 'string') {
+            this.message = friend;
+            this.refresh();
+            return;
+        }
+        this.stage.front();
+        this.commit(friend);
+    }
     private suggest() {
         if (!this.selected || !this.stage.shell) {
             return;

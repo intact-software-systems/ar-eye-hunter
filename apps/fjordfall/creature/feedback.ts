@@ -1,6 +1,7 @@
 import type { Point, Point3 } from './clay.ts';
 import { near } from './drawing.ts';
 import { button, element } from './elements.ts';
+import { awake, isEye } from './play/eyes.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
 
@@ -103,6 +104,8 @@ export function display(view: Display) {
     button('undo').disabled = !view.book.canUndo || compare;
     button('redo').disabled = !view.book.canRedo || compare;
     const editing = !compare && !view.guided && !view.suggesting;
+    button('life').hidden = !body || !editing || view.turning;
+    element('call').textContent = awake(current) ? 'Hop!' : 'Wake up';
     button('fresh').hidden = !editing || !current.raw.length;
     button('original').hidden = !body || !editing || view.book.hasFinish;
     button('restore').hidden = !view.book.hasFinish || !editing;
@@ -137,11 +140,14 @@ function hint(view: Display) {
     if (view.dot) {
         return 'Tap Add dot or draw another line';
     }
+    if (awake(body) && (!view.selected || isEye(view.selected))) {
+        return 'Tap an eye to play · Pull out a leg';
+    }
     if (!view.gripVisible) {
         return 'Draw from the body · Drag outside to turn';
     }
     if (view.selected?.points.length === 1) {
         return 'Tap the body to add another dot';
     }
-    return view.selected ? 'Drag the tip to bend it' : 'Pull ↕ to puff · Draw from the body';
+    return view.selected ? 'Drag anywhere on the limb to bend it' : 'Drag from the body to make an ear';
 }

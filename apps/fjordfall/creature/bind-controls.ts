@@ -47,7 +47,7 @@ function bindPointers(canvas: HTMLCanvasElement, gestures: Gestures) {
         return { x: event.clientX - box.left, y: event.clientY - box.top };
     }
     function outside(event: Event) {
-        if (!paper.contains(event.target as Node) && gestures.busy) {
+        if (gestures.busy && (!paper.contains(event.target as Node) || button('life').contains(event.target as Node))) {
             cancel();
         }
     }

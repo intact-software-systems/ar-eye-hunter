@@ -501,3 +501,29 @@ test('tap the paper to see the whole face without changing the drawing', async (
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
 });
+
+test('wake a sculpted creature offline and undo both eyes together', async ({ page, context }) => {
+    await page.goto(studio);
+    await expect(page.getByText('Ready offline')).toBeVisible();
+    await context.setOffline(true);
+    const wake = page.getByRole('button', { name: 'Wake up' });
+    await expect(wake).toBeHidden();
+    await stroke(page, pear);
+    await stroke(page, tail);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const original = await draft(page);
+    await wake.click({ timeout: 3000 });
+    const hop = page.getByRole('button', { name: 'Hop!' });
+    await expect(hop).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Bend tip' })).toBeHidden();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const friend = await draft(page);
+    expect(friend.parts).toHaveLength(3);
+    expect(friend.parts[0]).toEqual(original.parts[0]);
+    await page.reload();
+    await expect(hop).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(wake).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(await draft(page)).toEqual(original);
+});
