@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import postgres from 'postgres';
 
-import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { runManagedClusterProof, type ManagedClusterProof } from './run-managed-cluster-proof.mts';
+import { ApiV1RtcTopologyProofApi, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { runManagedClusterProof, type ManagedClusterProof } from '../run-managed-cluster-proof.mts';
 
 const HOUR_MS = 60 * 60 * 1_000;
 /** The shortest kept time the API starts with: an hour of receipts and the day's margin. */

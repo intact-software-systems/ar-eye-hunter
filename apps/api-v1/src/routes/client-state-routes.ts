@@ -13,7 +13,8 @@ import {
     type StateEventListQuery
 } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import type { ClientEvent, ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
-import { Hono } from 'hono';
+import { toError } from '@shared/resilience/to-error.ts';
+import { Hono, type Context } from 'hono';
 import { authorizationDenied } from '../services/request-auth-service.ts';
 import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-expired-state-event-cursor-response.ts';
 import {
@@ -157,33 +158,32 @@ export function registerClientStateRoutes(
 
     app.get(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/clients/:principalId/events/page',
-        async (c) => {
-            try {
-                const principalId = c.req.param('principalId');
-                await assertCanReadClientState(c.req, deps, principalId);
-
-                const query = readStateEventListQuery(new URL(c.req.raw.url).searchParams);
-                const cutoffs = computeStateEventCutoffs(deps.stateEventRetention, deps.nowEpochMs());
-                if (isStateEventCursorExpired(query, cutoffs)) {
-                    return toExpiredStateEventCursorResponse(c);
-                }
-                return c.json(
-                    await deps.clientStateService.listEventPage(
-                        { ...readClientStateRouteScope(c), principalId },
-                        toKeptStateEventPageQuery(query, cutoffs)
-                    )
-                );
-            }
-            catch (error) {
-                return toClientStateRouteErrorResponse(
-                    c,
-                    error instanceof Error ? error : new Error(String(error))
-                );
-            }
-        }
+        (context) => readClientEventPage(context, deps)
     );
 
     registerClientStateMutationRoutes(app, deps);
+}
+
+async function readClientEventPage(context: Context, deps: ClientStateRouteDependencies): Promise<Response> {
+    try {
+        const principalId = context.req.param('principalId');
+        await assertCanReadClientState(context.req, deps, principalId);
+
+        const query = readStateEventListQuery(new URL(context.req.raw.url).searchParams);
+        const cutoffs = computeStateEventCutoffs(deps.stateEventRetention, deps.nowEpochMs());
+        if (isStateEventCursorExpired(query, cutoffs)) {
+            return toExpiredStateEventCursorResponse(context);
+        }
+        return context.json(
+            await deps.clientStateService.listEventPage(
+                { ...readClientStateRouteScope(context), principalId },
+                toKeptStateEventPageQuery(query, cutoffs)
+            )
+        );
+    }
+    catch (error) {
+        return toClientStateRouteErrorResponse(context, toError(error));
+    }
 }
 
 async function listRecentClientEventsForArrayRoute(

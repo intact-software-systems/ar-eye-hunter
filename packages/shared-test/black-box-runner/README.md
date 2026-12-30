@@ -98,7 +98,7 @@ expects the link mode of `RALLAR_BB_REPLICA_LINK_MODE`, which the runner sets fo
 of your own with links, set it to `mutual-tls`.
 
 - `npm run test:api-v1:black-box:postgres:state-event-retention` runs
-  [the removal of old room and player events](./cluster-proofs/api-v1-state-event-retention-proof.mts). Three
+  [the removal of old room and player events](./cluster-proofs/state-event-retention/api-v1-state-event-retention-proof.mts). Three
   processes with every worker on start with the shortest allowed kept time, 25 hours, and 1,500 expired rows are
   written straight into each event table. The proof requires that 1,000 go with one minute's command and 500 with the
   next, one stored result for each table and minute, that the room's own events stay, that a repeated create gets its
