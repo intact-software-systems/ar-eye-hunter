@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,14 +30,19 @@ it('keeps game IDs scoped to their owners without launch actions even with no su
     const directory = mkdtempSync(join(tmpdir(), 'arena-'));
     onTestFinished(() => rmSync(directory, { recursive: true }));
     const games = readPublicGames({ directory, apps, unavailable: [], withdrawn: [] });
+    for (const file of ['hearts.webp', 'trivia.webp']) {
+        expect(readFileSync(join(directory, file)).toString('ascii', 8, 12)).toBe('WEBP');
+    }
     expect(games.find((game) => game.gameKey === 'rallar-cards/hearts')).toEqual({
         title: 'Hearts',
+        artwork: '/hearts.webp',
         app: 'Rallar Cards',
         gameKey: 'rallar-cards/hearts',
         description: expect.stringMatching(/Maximum 4 players.*lowest score/)
     });
     expect(games.find((game) => game.gameKey === 'rallar-party/trivia')).toEqual({
         title: 'Trivia',
+        artwork: '/trivia.webp',
         app: 'Rallar Party',
         gameKey: 'rallar-party/trivia',
         description: expect.stringMatching(/Maximum 6 players.*correct answer/)

@@ -14,6 +14,7 @@ import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { collectPartyOfferIssues, decodeApiV1Parties } from './decode-api-v1-parties.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
@@ -32,7 +33,6 @@ import type {
     ApiV1IceConfiguration,
     ApiV1ObservabilityConfiguration,
     ApiV1OperatorTokenConfiguration,
-    ApiV1PartiesConfiguration,
     ApiV1PGliteEvidenceConfiguration,
     ApiV1PublicApiConfiguration,
     ApiV1ReplicaLinkConfiguration,
@@ -118,7 +118,7 @@ export function decodeApiV1Configuration(
         friends: decodeFriends(decoder),
         matchmaking: decodeApiV1Matchmaking(decoder),
         tournaments: decodeApiV1Tournaments(decoder),
-        parties: decodeParties(decoder),
+        parties: decodeApiV1Parties(decoder),
         topology: decodeTopology(decoder),
         appInbox: decodeAppInbox(decoder),
         ice: decodeIce(decoder, secrets),
@@ -136,16 +136,7 @@ export function decodeApiV1Configuration(
         productionHardening: configuration.profile.productionHardening,
         bundledClientIds: bundledClients.map((client) => client.clientId)
     });
-    if (
-        configuration.parties.testOffers &&
-        (configuration.profile.name !== 'dev' || !configuration.stateApi.strictReadAuthorization)
-    ) {
-        decoder.invariant(
-            'parties.testOffers',
-            'unsafe-party-offers',
-            'Test party offers require the dev profile and strict state reads.'
-        );
-    }
+    collectPartyOfferIssues(decoder, configuration);
     decoder.throwIfIssues();
     return configuration;
 }
@@ -806,18 +797,6 @@ function decodeFriends(decoder: ApiV1ConfigurationValueDecoder): ApiV1FriendsCon
         rateLimit: {
             windowMs: decoder.integer('friends.rateLimit.windowMs', 1, 3_600_000),
             requests: decoder.replicaLimitShare('friends.rateLimit.requests', 1, 10_000)
-        }
-    };
-}
-
-function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesConfiguration {
-    return {
-        testOffers: decoder.boolean('parties.testOffers'),
-        maxInvitations: decoder.integer('parties.maxInvitations', 1, 256),
-        invitationLifetimeMs: decoder.integer('parties.invitationLifetimeMs', 1000, 86400000),
-        rateLimit: {
-            windowMs: decoder.integer('parties.rateLimit.windowMs', 1, 3600000),
-            requests: decoder.replicaLimitShare('parties.rateLimit.requests', 1, 10000)
         }
     };
 }

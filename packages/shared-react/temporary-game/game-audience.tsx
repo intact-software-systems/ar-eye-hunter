@@ -77,28 +77,7 @@ function AudienceSettings(props: AudienceRead) {
 }
 
 function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceControlsProps) {
-    const [error, setError] = useState('');
-    const [pending, setPending] = useState(false);
-    const attempt = useRef<AbortController | undefined>(undefined);
-    useEffect(() => () => attempt.current?.abort(), []);
-    function submit(intent: GamePublicationIntent, account?: AuthSession) {
-        if (pending || rallar.session()?.sessionId !== guest.sessionId) {
-            return;
-        }
-        const controller = new AbortController();
-        attempt.current = controller;
-        setPending(true);
-        setError('');
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
-        void writeGamePublication({ path, guest, intent, account, signal }).catch(() =>
-            'No confirmation. Check the current audience before retrying.'
-        ).then((message) => {
-            if (!controller.signal.aborted) {
-                setPending(false);
-                setError(message ?? '');
-            }
-        });
-    }
+    const { pending, error, submit } = useAudienceSubmission(path, guest);
     return (
         <fieldset
             disabled={pending}
@@ -141,6 +120,32 @@ function AudienceControls({ seat, settings, gameTitle, path, guest }: AudienceCo
             {settings && error && <p role="alert">{error}</p>}
         </fieldset>
     );
+}
+
+function useAudienceSubmission(path: string, guest: AuthSession) {
+    const [error, setError] = useState('');
+    const [pending, setPending] = useState(false);
+    const attempt = useRef<AbortController | undefined>(undefined);
+    useEffect(() => () => attempt.current?.abort(), []);
+    function submit(intent: GamePublicationIntent, account?: AuthSession) {
+        if (pending || rallar.session()?.sessionId !== guest.sessionId) {
+            return;
+        }
+        const controller = new AbortController();
+        attempt.current = controller;
+        setPending(true);
+        setError('');
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+        void writeGamePublication({ path, guest, intent, account, signal }).catch(() =>
+            'No confirmation. Check the current audience before retrying.'
+        ).then((message) => {
+            if (!controller.signal.aborted) {
+                setPending(false);
+                setError(message ?? '');
+            }
+        });
+    }
+    return { pending, error, submit };
 }
 
 function ConfirmedChoices({ settings, submit }: PlayerChoicesProps) {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { TemporaryGameFeed, type TemporaryGameObservation } from '@shared-web/game/temporary-game-feed.ts';
@@ -10,6 +10,7 @@ import {
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
+import { CatalogueCard, CatalogueHeading } from '../game-catalogue/game-catalogue.tsx';
 import { GameAudience } from './game-audience.tsx';
 import { GameInvitations, InvitationPreview, privateHostingNotice } from './game-invitations.tsx';
 import { PublicGameViewer } from './public-game-viewer.tsx';
@@ -23,7 +24,21 @@ export interface TemporaryGamePlay<T> {
     readonly pending: boolean;
 }
 
+interface GuestCatalogue {
+    readonly title: string;
+    readonly host: {
+        readonly image: string;
+        readonly category: string;
+        readonly title: string;
+        readonly description: string;
+    };
+    readonly rules: ReactNode;
+    readonly actions?: ReactNode;
+    readonly otherGames?: ReactNode;
+}
+
 export interface TemporaryGameProps<T> {
+    readonly catalogue?: GuestCatalogue;
     readonly court?: Extract<TemporaryGameEntry, { kind: 'court'; }>;
     readonly gameTitle?: string;
     readonly renderPublic?: (view: object) => ReactNode;
@@ -68,41 +83,81 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
         props.court ?? readSavedRoom(props.scope)
     );
     const [error, setError] = useState('');
+    const field = useRef<HTMLInputElement>(null);
     const invitation = readTemporaryGameLink(link, location.href, props.scope);
     if (entry) {
         return <GameSession {...props} entry={entry} />;
     }
+    const { catalogue, hostLabel } = props;
+    const host = () => setEntry({ kind: 'host', capacity: props.capacity });
     return (
-        <main className="game-entry">
-            {!invitation && (
-                <>
-                    <button onClick={() => setEntry({ kind: 'host', capacity: props.capacity })}>
-                        {props.hostLabel}
-                    </button>
-                    <p>{privateHostingNotice} Only people with your invitation can join.</p>
-                </>
-            )}
-            <label>
-                Private invitation
-                <input
-                    type="url"
-                    autoComplete="off"
-                    value={link}
-                    onChange={(event) => {
-                        setLink(event.target.value);
-                        setError('');
-                    }}
+        <main className={catalogue && !invitation ? 'catalogue-page' : 'game-entry'}>
+            {!invitation && catalogue && (
+                <GuestLibrary
+                    catalogue={catalogue}
+                    hostLabel={hostLabel}
+                    host={host}
+                    join={() => field.current?.focus()}
                 />
-            </label>
-            {invitation && <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />}
-            <button
-                onClick={() =>
-                    invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
-            >
-                {invitation?.kind === 'watch' ? 'Watch' : 'Join game'}
-            </button>
-            {error && <p role="alert">{error}</p>}
+            )}
+            <div className="guest-invitation">
+                {!invitation && !catalogue && <button onClick={host}>{hostLabel}</button>}
+                {!invitation && <p>{privateHostingNotice} Only people with your invitation can join.</p>}
+                <label>
+                    Private invitation
+                    <input
+                        ref={field}
+                        type="url"
+                        autoComplete="off"
+                        value={link}
+                        onChange={(event) => {
+                            setLink(event.target.value);
+                            setError('');
+                        }}
+                    />
+                </label>
+                {invitation && (
+                    <InvitationPreview publication={!!props.renderPublic} invitation={invitation} key={link} />
+                )}
+                <button
+                    onClick={() =>
+                        invitation ? setEntry(invitation) : setError('Enter a private invitation for this game.')}
+                >
+                    {invitation?.kind === 'watch' ? 'Watch' : 'Join game'}
+                </button>
+                {error && <p role="alert">{error}</p>}
+            </div>
         </main>
+    );
+}
+
+interface GuestLibraryProps {
+    readonly catalogue: GuestCatalogue;
+    readonly hostLabel: string;
+    host(): void;
+    join(): void;
+}
+
+function GuestLibrary({ catalogue, hostLabel, host, join }: GuestLibraryProps) {
+    const rules = useRef<HTMLDialogElement>(null);
+    return (
+        <>
+            <CatalogueHeading title={catalogue.title}>
+                <button onClick={join}>Join with link</button>
+                <button onClick={() => rules.current?.showModal()}>How to play</button>
+                {catalogue.actions}
+            </CatalogueHeading>
+            <dialog ref={rules} className="catalogue-rules" aria-label="How to play">
+                {catalogue.rules}
+                <form method="dialog">
+                    <button>Close</button>
+                </form>
+            </dialog>
+            <div className="catalogue-grid">
+                <CatalogueCard {...catalogue.host} action={hostLabel} aria-label={hostLabel} onClick={host} />
+                {catalogue.otherGames}
+            </div>
+        </>
     );
 }
 

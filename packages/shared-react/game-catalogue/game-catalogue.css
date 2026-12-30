@@ -154,6 +154,7 @@
 }
 
 .catalogue-caption .catalogue-action {
+    align-items: center;
     display: inline-flex;
     gap: 1em;
     color: inherit;
@@ -230,4 +231,14 @@
     .catalogue-cover > img {
         transition: none;
     }
+}
+
+.catalogue-action::after {
+    content: '';
+    width: .7em;
+    height: .7em;
+    background: linear-gradient(135deg, transparent 43%, currentColor 44% 56%, transparent 57%);
+    border-top: .12em solid;
+    border-right: .12em solid;
+    box-sizing: border-box;
 }
