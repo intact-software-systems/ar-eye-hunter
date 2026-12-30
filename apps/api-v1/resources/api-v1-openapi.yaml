@@ -1599,7 +1599,13 @@ paths:
                   required: [code, offer]
                   properties:
                     code: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                    offer: { $ref: '#/components/schemas/EventCourtOffer' }
+                    offer:
+                      allOf:
+                        - { $ref: '#/components/schemas/EventCourtOffer' }
+                        - type: object
+                          properties:
+                            deadline: { type: 'null' }
+                      unevaluatedProperties: false
                 - title: Redeem
                   type: object
                   additionalProperties: false
