@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+import { reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 for (const variant of ['Classic', 'Tactical']) {
     const name = 'Stigespill ' + variant;

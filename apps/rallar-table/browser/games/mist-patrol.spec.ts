@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+import { reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
 

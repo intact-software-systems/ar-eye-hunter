@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { play, reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+import { play, reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 const game = [
     'A1',

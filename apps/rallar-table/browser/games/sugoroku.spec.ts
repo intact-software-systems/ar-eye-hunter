@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+import { reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 test('Sugoroku shows the die before choosing and each Expert worker plays both phases offline', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });

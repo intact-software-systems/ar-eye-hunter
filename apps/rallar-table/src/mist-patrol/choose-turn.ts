@@ -51,7 +51,7 @@ function computePriority({ board }: View, { from, to, scout }: Move, level: Diff
 
 // Only assign roles consistent with visible markers. Duplicate assignments for
 // absent units have equal multiplicity and therefore do not bias the score.
-function computeScenarios(view: View) {
+function computeScenarios(view: View): readonly Position[] {
     const positions: Position[] = [];
     for (const order of deployments) {
         let index = 0;

@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import { reconnect } from './players.ts';
-import { startParty } from './start-party.ts';
+import { reconnect } from '../players.ts';
+import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
 test('Signal Runs previews and undoes on a narrow keyboard or touch board and runs offline', async ({ page }) => {
