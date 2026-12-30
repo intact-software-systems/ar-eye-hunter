@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 export async function host(page: Page) {
     await page.goto('/');
+    await expect(page.getByText(/Host with a temporary account/)).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.getByLabel('Display name').fill('Alex');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
 }

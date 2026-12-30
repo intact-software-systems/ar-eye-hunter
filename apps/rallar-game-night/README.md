@@ -16,7 +16,7 @@ invitation with a second browser profile. Both players choose Checkers.
 Additional guests can queue. Table owns the board and result. Return to
 Game Night to collect the result and release the court for another round.
 
-No registration is required. Use the same browser profile to reconnect.
+Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
 host’s device and enter the code. The read-only display shows court
 occupancy, round and result status. Portraits on the TV represent occupied
