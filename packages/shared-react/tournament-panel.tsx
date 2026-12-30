@@ -7,6 +7,10 @@ import type { Tournament, TournamentMatch } from '@shared/api/tournaments/tourna
 import { useEffect, useState } from 'react';
 import { TournamentCatalogPanel } from './tournament-catalog-panel.tsx';
 
+/** Beside the button with which a competitor leaves the room of a match being played (TN3, TN5). */
+export const TOURNAMENT_LEAVE_NOTICE =
+    'If you leave, the match goes on without you, and you can come back from the bracket while it runs. To give it up, withdraw from the tournament.';
+
 export interface TournamentPanelProps {
     readonly scope: StateScope;
     readonly catalog: RallarTournamentCatalog;

@@ -58,6 +58,10 @@ export class FakeWorkshopRoom {
     givesUpSave: (drawing: RoomCheckpoint.Save['value']) => boolean = () => false;
     /** The one read the server never answers. */
     unanswered: FakeWorkshopRoom.Read | undefined = undefined;
+    /** The session of every checkpoint read the server got. */
+    readonly checkpointReads: string[] = [];
+    /** What a checkpoint read waits for before its answer; a rejection loses the answer. */
+    beforeCheckpointAnswer: () => Promise<void> = () => Promise.resolve();
     /** Sessions the room's snapshot leaves out for a while, as after a missed presence renewal. */
     readonly absent = new Set<string>();
     /** When set, no device stores another unsent edit: the write fails with this message. */
@@ -169,7 +173,9 @@ export class FakeWorkshopRoom {
                 return this.writeCheckpoint(seat, save);
             },
             readCheckpoint: async (_room, options) => {
+                this.checkpointReads.push(sessionId);
                 await this.answerRead('checkpoint', options?.signal);
+                await this.beforeCheckpointAnswer();
                 return this.checkpoint;
             },
             readDirector: async (_room, options) => {

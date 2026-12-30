@@ -23,7 +23,8 @@ async function apply(page: Page) {
 }
 test('pin and restore personal shortcuts without changing a drawing or resetting its history', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     const pins = page.getByRole('group', { name: 'Pinned tools' });
     await expect(pins).toHaveCount(0);
     await openEditorSettings(page);
@@ -43,13 +44,13 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await button(page, 'Close').click();
     await expect(button(page, 'Shortcut 1 Live 3D')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Undo').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await expect(button(page, 'Shortcut 1 Live 3D')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Hide preview')).toBeVisible();
     await button(page, 'Redo').click();
     await button(page, 'More tools').click();
     await expect(button(page, 'Clear')).toBeVisible();
-    await expect(button(page, 'Try the trout')).toHaveCount(0);
+    await expect(button(page, 'Draw mine')).toHaveCount(0);
     await expect(page.getByLabel('Rotate drawing in 3D')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
@@ -68,7 +69,8 @@ test('sculpt and animate with pins, ignoring keys inside fields and dialogs', as
     await advanced(page, 'Sculptor');
     await apply(page);
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shortcut 1 Raise').click();
     await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
@@ -97,7 +99,8 @@ test('use the build preset and suspend shortcuts during placement', async ({ pag
     await advanced(page, 'Game designer');
     await apply(page);
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await expect(page.getByRole('group', { name: 'Pinned tools' })).toHaveCount(0);
@@ -202,13 +205,14 @@ test('show changed pins as custom and allow restoring the original preset in one
 
 test('returning from the model editor keeps the default build layout closed', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Build').click();
     await button(page, 'Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
     await button(page, 'Create').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await button(page, 'Build').click();
     await expect(button(page, 'Games')).toBeVisible({ timeout: 1500 });
     await expect(button(page, 'Create game')).toHaveCount(0);
@@ -218,7 +222,8 @@ test('explorer can select, clear and reselect an object without starting placeme
     await openEditorSettings(page);
     await advanced(page, 'Explorer');
     await apply(page);
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
@@ -260,7 +265,8 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
         await advanced(page, 'Sculptor');
         await apply(page);
         await button(page, 'Start drawing').click();
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await button(page, 'Make 3D').click();
 
         const categories = ['Shape', 'Paint', 'Parts', 'Powers'];
@@ -280,7 +286,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
                 'Shortcut 2 Carve',
                 'Shortcut 3 Smooth',
                 'Place in world',
-                'Bring to life'
+                'Play in world'
             ];
             for (const name of names) {
                 const reachable = await button(page, name).evaluate((node) => {

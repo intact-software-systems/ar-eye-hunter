@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 for (const subject of ['new drawing', 'plain resident']) {
     test('choose swimming on a ' + subject + ' without leaving the workshop', async ({ page }) => {
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
             await button(page, name).click();
         }
         if (subject === 'plain resident') {
@@ -28,7 +28,7 @@ for (const subject of ['new drawing', 'plain resident']) {
 
 test('tap active Swim to change a private drawing on dry land without saving a trial home', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers', 'Swim', 'Swim']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers', 'Swim', 'Swim']) {
         await button(page, name).click();
     }
     const settings = page.getByRole('dialog', { name: 'Edit swimming' });
@@ -51,7 +51,7 @@ test('tap active Swim to change a private drawing on dry land without saving a t
 
 test('keep effects, animation and music together below movement with a way back to the model', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const extras = page.getByRole('group', { name: 'More powers' });

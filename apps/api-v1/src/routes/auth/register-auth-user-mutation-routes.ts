@@ -9,10 +9,11 @@ import type { ApiMutationFailureJsonObject } from '@shared/api/mutation/api-muta
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
 import * as apiLoginService from '../../services/api-login-service.ts';
-import { authenticationRequired, authorizationDenied } from '../../services/request-auth-service.ts';
+import { authenticationRequired } from '../../services/request-auth-service.ts';
 import { toApiMutationFailureResponse, toApiMutationRateLimitResponse } from '../api-mutation-route-failure.ts';
 import type { ConfigRouteDependencies } from '../config-route.ts';
 import { readAuthMutationRequest, requireAuthMutationResult, toJsonResponse } from './auth-mutation-route-support.ts';
+import { requireRegistrationAuthority } from './require-registration-authority.ts';
 
 interface AuthUserRouteRateLimitPolicies {
     readonly loginIp: RateLimiterPolicy;
@@ -191,31 +192,23 @@ async function registerUserResponse(
 async function registerUserThroughAppInbox(
     input: RegisterUserThroughAppInboxInput
 ): Promise<Response> {
-    await requireRegistrationAdminIfNeeded(input.context.req, input.dependencies);
+    const { invitationCode, ...request } = input.request;
+    await requireRegistrationAuthority({
+        req: input.context.req,
+        invitationCode,
+        dependencies: input.dependencies
+    });
     return toJsonResponse<RegisterResponse>(
         requireAuthMutationResult(
             await input.dependencies.appAuthInbox.registerUser({
                 requestId: input.requestId,
                 traceId: input.traceId,
-                request: input.request,
+                request,
                 staticClients: input.dependencies.authentication.staticClients
             })
         ),
         201
     );
-}
-
-async function requireRegistrationAdminIfNeeded(
-    req: { header(name: string): string | undefined; },
-    dependencies: ConfigRouteDependencies
-): Promise<void> {
-    if (dependencies.authentication.registrationMode !== 'admin') {
-        return;
-    }
-    const authSession = await dependencies.requireApiAuthSession(req);
-    if (!dependencies.authentication.adminClientIds.includes(authSession.clientId)) {
-        throw authorizationDenied('Forbidden: admin auth session required to register users');
-    }
 }
 
 function readLoginRequest(body: ApiMutationFailureJsonObject): LoginRequest {
@@ -226,14 +219,18 @@ function readLoginRequest(body: ApiMutationFailureJsonObject): LoginRequest {
 }
 
 function readRegisterRequest(body: ApiMutationFailureJsonObject): RegisterRequest {
-    const displayName = body.displayName;
+    const { displayName, invitationCode } = body;
     if (displayName !== undefined && typeof displayName !== 'string') {
         throw new TypeError('displayName must be a string');
+    }
+    if (invitationCode !== undefined && typeof invitationCode !== 'string') {
+        throw new TypeError('invitationCode must be a string');
     }
     return {
         username: readAuthRequestString(body, 'username'),
         password: readAuthRequestString(body, 'password'),
-        ...(displayName === undefined ? {} : { displayName })
+        ...(displayName === undefined ? {} : { displayName }),
+        ...(invitationCode === undefined ? {} : { invitationCode })
     };
 }
 

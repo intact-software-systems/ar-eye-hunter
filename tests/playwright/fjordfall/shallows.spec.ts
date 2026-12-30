@@ -17,7 +17,7 @@ test('Keep here in shallow water offers a nearby home that survives reopening', 
     for (
         const label of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

@@ -293,9 +293,11 @@ browser entry owner and a host-sharing example are documented in
 
 ## Watching games
 
-AR Eye Hunter and Relic Hunters offer Watch alongside player entry. New rooms allow 16 spectators
-in addition to player capacity. Existing rooms enable watching only when their owner configures
-spectator capacity. Code protection, invitations, bans, room expiry, and removal apply to watchers.
+AR Eye Hunter and Relic Hunters offer Watch alongside player entry. A new AR Eye arena takes at
+most 16 players. New Arena, a new Relic room and a scheduled session also allow 16 spectators, who do not
+take a player's place. The dates of a weekly series allow none.
+Existing rooms enable watching only when their owner configures spectator capacity. Code protection,
+invitations, bans, room expiry, and removal apply to watchers.
 Directory counts distinguish players and spectators, so a full player room can still be watched.
 
 Watching creates an active spectator membership and live presence, without a gameplay participant.
@@ -327,7 +329,7 @@ remain visible until accepted start. Reset and the old start controls cannot byp
 Both games offer four-account tournaments with two registration-order semifinals and a final.
 The organizer creates and shares the bracket; each player registers explicitly. The organizer
 schedules each match, both competitors check in, and the organizer starts at or after its scheduled
-time. Enter match opens the admitted room without removing earlier room memberships. The bracket
+time. Enter tournament match opens the admitted room without removing earlier room memberships. The bracket
 and accepted results survive reload and account sessions.
 
 The game server decides native scores: AR Eye runs a one-minute arena match; Relic runs ten rounds.
@@ -341,7 +343,11 @@ settings controls cannot change an active tournament or rewrite its accepted res
 The no-show grace defaults to ten minutes and is configurable per game. After the deadline, only a
 checked-in opponent may advance, including when the other entrant withdrew. Neither checking in
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
-an explicit withdrawal. Cancellation stops unfinished play and keeps completed evidence available.
+an explicit withdrawal. While a match is played, its room keeps both seats for the two competitors
+and stays open. A match also runs on to its result, a tie included, when a competitor leaves its
+room or chooses to watch; that competitor can do nothing in it until they join again as a player,
+which "Enter tournament match" in the bracket does while the match runs. Leaving is no withdrawal.
+Cancellation stops unfinished play and keeps completed evidence available.
 
 ## Guest-hosted events
 
@@ -579,8 +585,8 @@ Shared packages are the reusable surface. Apps are consumers.
   `playground/alm/alm-improvement-plan.md`) is delivered; from Release 9 it
   followed the publication QoS and pub/sub addendum,
   `playground/alm/alm-publication-qos-addendum.md`. The product contract is
-  `playground/alm/alm-complete-product-description.md`. What remains before
-  ALM 1.0 is in `plans/active/alm-v1-production-readiness.md`. An application
+  `playground/alm/alm-complete-product-description.md`. ALM is 1.0 since 2026-12-29
+  ([D1463](./decisions/alm/d1463.md)); what may follow is in `plans/backlog.md`. An application
   developer starts at the [ALM Developer Guide](./rallar-alm-guide.md) and the
   [ALM Limits](./rallar-alm-limits.md); an operator at the
   [ALM Operations Runbook](./rallar-alm-operations-runbook.md) and the

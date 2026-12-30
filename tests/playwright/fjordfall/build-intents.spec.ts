@@ -63,7 +63,8 @@ test('find the working belt and return from a parcel rule to the same list', asy
 
 test('choose a Build intent and return to that list from the editor', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Deselect')).toBeInViewport();
     await button(page, 'Deselect').click();
@@ -93,7 +94,8 @@ test('choose a Build intent and return to that list from the editor', async ({ p
 for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Make a copy']]) {
     test('return to ' + intent + ' after cancelling ' + action, async ({ page }) => {
         await page.goto('/#studio');
-        await button(page, 'Try the trout').click();
+        await button(page, 'Ideas').click();
+        await button(page, 'Use starter').click();
         await place(page);
         await button(page, 'Deselect').click();
         await button(page, intent).click();
@@ -113,13 +115,14 @@ for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Make a
 
 test('return to the same keyboard selection among repeated names', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Scatter').click();
     await page.getByRole('combobox', { name: 'Copies' }).selectOption('24');
     await page.getByRole('combobox', { name: 'Radius' }).selectOption('24');
-    await page.getByLabel('Repeat preview').click();
+    await page.getByLabel('Copy preview').click();
     await page.getByRole('button', { name: /Place \d+ copies/ }).click();
     await button(page, 'Done selecting').click();
     await button(page, 'Deselect').click();

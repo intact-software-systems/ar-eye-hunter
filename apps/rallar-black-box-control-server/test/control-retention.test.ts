@@ -120,6 +120,28 @@ test('the automatic sweep removes only completed runs past the cap and never a l
     assertJsonEquals(service.applyCompletedRunRetention(undefined), []);
 });
 
+test('age never removes a completed run, only the number of completed runs does', () => {
+    const service = createRallarBlackBoxControlService(toControlServiceInput({ now: () => 365 * 24 * 60 * 60_000 }));
+    service.restoreSnapshot({
+        runs: [completedRun(controlRun('completed-old', 1_000, false)), controlRun('unended-old', 1_000, false)],
+        distributedRuns: [],
+        fleetReports: []
+    });
+
+    assertJsonEquals(service.removeUnendedRuns(), ['unended-old']);
+    assertJsonEquals(service.applyCompletedRunRetention(5), []);
+});
+
+test('age removes a run that never ended with its distributed runs and their fleet reports', () => {
+    const service = createRallarBlackBoxControlService(toControlServiceInput({ now: () => 365 * 24 * 60 * 60_000 }));
+    service.restoreSnapshot(retentionSnapshot());
+
+    assertJsonEquals(service.removeUnendedRuns(), ['run-old', 'run-new']);
+    const left = service.snapshotForPersistence();
+    assertJsonEquals(left.distributedRuns, []);
+    assertJsonEquals(left.fleetReports?.map((report) => report.distributedRunId), ['orphan-report']);
+});
+
 const EMPTY_ROLLUP_SUMMARY: ControlDistributedRunSnapshot['rollup']['summary'] = {
     participants: 0,
     readyParticipants: 0,

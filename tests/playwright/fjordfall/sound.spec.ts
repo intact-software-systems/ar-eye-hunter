@@ -9,7 +9,7 @@ import { openEditorSettings } from './worlds-controls.ts';
 
 test('hear feedback after Make 3D and a successful release but never on a rejected drawing', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').waitFor();
+    await button(page, 'Draw mine').waitFor();
     const notes = await page.evaluateHandle(() => {
         const notes: number[] = [];
         const start = OscillatorNode.prototype.start;
@@ -23,10 +23,11 @@ test('hear feedback after Make 3D and a successful release but never on a reject
     await button(page, 'Make 3D').click();
     await expect(page.getByText('Draw a shape before making it 3D.')).toBeVisible();
     expect(await count()).toBe(0);
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect.poll(count, { timeout: 2000 }).toBeGreaterThan(0);
-    for (const name of ['Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const name of ['Play in world', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, name).click();
     }
     const before = await count();
@@ -72,7 +73,8 @@ test('auditioning an ability while muted offers an explicit way to turn sound ba
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Play sound').click();
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Chime');

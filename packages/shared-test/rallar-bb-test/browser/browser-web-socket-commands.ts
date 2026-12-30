@@ -57,15 +57,23 @@ export namespace BrowserWebSocketCommands {
         readonly url: string;
         readonly socket: RallarBlackBoxBrowserWebSocket;
     }
+
+    /** The page's sockets, the same whoever opened them. */
+    export interface OpenSockets {
+        readonly webSockets: Map<string, RallarBlackBoxBrowserWebSocket>;
+        readonly disposers: Map<string, ReadonlyArray<() => void>>;
+    }
 }
 
 export class BrowserWebSocketCommands {
-    private readonly webSockets = new Map<string, RallarBlackBoxBrowserWebSocket>();
-    private readonly webSocketDisposers = new Map<string, ReadonlyArray<() => void>>();
+    private readonly webSockets: BrowserWebSocketCommands.OpenSockets['webSockets'];
+    private readonly webSocketDisposers: BrowserWebSocketCommands.OpenSockets['disposers'];
     private readonly environment: BrowserCommandEnvironment;
 
-    constructor(environment: BrowserCommandEnvironment) {
+    constructor(environment: BrowserCommandEnvironment, openSockets: BrowserWebSocketCommands.OpenSockets) {
         this.environment = environment;
+        this.webSockets = openSockets.webSockets;
+        this.webSocketDisposers = openSockets.disposers;
     }
 
     async openWebSocket(

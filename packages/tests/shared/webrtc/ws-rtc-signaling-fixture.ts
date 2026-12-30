@@ -1,5 +1,6 @@
 import { onTestFinished } from 'vitest';
 
+import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort, type TransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -14,13 +15,19 @@ export function createSignalingQueueBox(
     sessionId = 'session-1',
     faultPort: TransportFaultPort = createPassThroughTransportFaultPort()
 ): WsQueueBoxClientService {
+    const handOvers = new AtMostOnceRuns<string>({ maxKeys: 4_096 });
     const service = createDefaultWsQueueBoxClientService({
         onOrderingSkip: () => {},
         qosProvider: {},
         socket: new JsonWebSocketClient('ws://test', faultPort),
         outbox: new InMemoryQueueBox(new Map()),
         sessionId,
-        serverPeerId: 'server'
+        serverPeerId: 'server',
+        // The tab's record of what it handed on, as the browser passes it.
+        appHandOvers: {
+            noteHanded: ({ senderId, msgId }) => handOvers.note(`${senderId} ${msgId}`),
+            isHanded: ({ senderId, msgId }) => handOvers.isKnown(`${senderId} ${msgId}`)
+        }
     }).enableDefaultCallbacks();
     onTestFinished(() => service.close(1000, 'test-finished'));
     return service;

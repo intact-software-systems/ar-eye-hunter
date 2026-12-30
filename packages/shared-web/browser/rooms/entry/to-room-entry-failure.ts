@@ -6,7 +6,11 @@ import type { RallarRoomEntry } from './rallar-room-entry.ts';
 import { decodeRoomEntryDestination } from './room-entry-validation.ts';
 
 /** What the player is told when a room did not let them in; `roomRef` is null when the server chose the room. */
-export function toRoomEntryFailure(error: Error, roomRef: GroupRef | null): RallarRoomEntry.Failure {
+export function toRoomEntryFailure(
+    error: Error,
+    roomRef: GroupRef | null,
+    participation: RallarRoomEntry.Destination['participation']
+): RallarRoomEntry.Failure {
     if (
         'joinedRoom' in error && error.joinedRoom && typeof error.joinedRoom === 'object' &&
         'group' in error.joinedRoom
@@ -33,6 +37,16 @@ export function toRoomEntryFailure(error: Error, roomRef: GroupRef | null): Rall
         return {
             kind: 'transport',
             message: 'The server is taking no more entries right now. Wait a moment and retry.',
+            admittedRoom: null,
+            cause: error
+        };
+    }
+    if (error instanceof ApiHttpError && error.mutationFailure?.code === 'group-full') {
+        return {
+            kind: 'denied',
+            message: participation === 'spectator'
+                ? 'This room has no free place to watch. Choose another room.'
+                : 'This room is full. Choose another one or start your own.',
             admittedRoom: null,
             cause: error
         };

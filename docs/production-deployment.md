@@ -3,8 +3,12 @@
 Production deployments run from `main`. Feature branches use **Branch Release
 Gate** for repository validation and deploy nothing.
 
-Server hosting is on Hetzner across three controller VMs. The API server is rolled
-out with the **Deploy Hetzner Controller** workflow. The game servers are updated
+Server hosting is on Hetzner across three controller VMs. The API server is updated
+by **Run Hetzner Supported Distributed Manifests** at each push to `main` that
+changes its code or selects a test there (see
+[The automatic update of the API](../scripts/hosted-rallar/controller/README.md#the-automatic-update-of-the-api));
+it does not wait for the Release Gate of `main`. **Deploy Hetzner Controller** rolls
+it out by hand. The game servers are updated
 by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
 live and which can be started by hand. The black-box control server is updated by
 **Deploy Hetzner Control Server**, by hand. The
@@ -105,6 +109,8 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
-   **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
-   run's `Games server` jobs are green or skipped.
+3. The API follows by itself when its code changed: read the notice **What this run
+   did** of that commit's **Run Hetzner Supported Distributed Manifests**. Roll the
+   control server out from that exact commit SHA with **Deploy Hetzner Control
+   Server**. The game servers follow by themselves when their code changed: confirm
+   that the run's `Games server` jobs are green or skipped.

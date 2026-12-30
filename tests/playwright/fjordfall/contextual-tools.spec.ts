@@ -13,7 +13,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
         test.beforeEach(async ({ page }) => {
             await page.goto('/');
             await button(page, 'Start drawing').click();
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
         });
 
         test('draw with a wider brush beside colour without moving Make 3D', async ({ page }) => {

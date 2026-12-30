@@ -45,7 +45,7 @@ function busyShore() {
 }
 
 // Browser dispatch and paint opportunities, not hardware touch latency or GPU presentations.
-async function response(page: Page, label: 'Wake up' | 'Turn right' | 'Map') {
+async function response(page: Page, label: 'Pose' | 'Turn right' | 'Map') {
     const control = button(page, label);
     const result = await control.evaluateHandle((node, action) => {
         let down = 0;
@@ -57,7 +57,7 @@ async function response(page: Page, label: 'Wake up' | 'Turn right' | 'Map') {
         node.addEventListener('click', (event) => {
             requestAnimationFrame(function observe () {
                 if (
-                    action === 'Wake up' && sample.downToPaper < 0 &&
+                    action === 'Pose' && sample.downToPaper < 0 &&
                     document.querySelector('dialog[open] .wake-paper svg')?.getClientRects().length
                 ) {
                     sample.downToPaper = performance.now() - down;
@@ -83,7 +83,7 @@ async function response(page: Page, label: 'Wake up' | 'Turn right' | 'Map') {
     const { downToPaper, ...data } = await result.jsonValue();
     await result.dispose();
     expect(data.dispatch).toBeGreaterThanOrEqual(0);
-    if (label === 'Wake up') {
+    if (label === 'Pose') {
         expect(downToPaper).toBeGreaterThanOrEqual(0);
         return { label, downToPaper, ...data };
     }
@@ -174,7 +174,8 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
             await button(page, 'Start drawing').click();
             await button(page, 'Draw mine').click();
             await drawBoot(page);
-            const wakeTap = await response(page, 'Wake up');
+            await button(page, 'More tools').click();
+            const wakeTap = await response(page, 'Pose');
             await expect(page.getByLabel('Bob preview')).toBeVisible();
             const wake = await cadence(page);
             await button(page, 'Pause preview').click();

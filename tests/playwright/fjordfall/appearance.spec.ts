@@ -53,7 +53,7 @@ test('light menus and high contrast tools follow the player without recolouring 
     await expect(paint).toHaveCSS('color', 'rgb(255, 239, 76)');
     await expect(paint).toHaveCSS('outline-width', '4px');
     await expect(swatch).toHaveCSS('background-color', ink);
-    await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
     await picture(page, 'contrast-create');
     const file = await worldFile(page);
     expect(file.world.sketch.grid.filter(Boolean)).toHaveLength(1);
@@ -85,11 +85,12 @@ test('keep the light theme readable from the trout workshop through release and 
     await expect(page.getByText('Theme saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await picture(page, 'light-create');
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Swim').click();
     await button(page, 'Pause preview').click();
     await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(247, 251, 255)');

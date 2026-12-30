@@ -20,7 +20,7 @@ defaults-config.json
 
 The selector is `RALLAR_API_CONFIGURATION_PROFILE`. Absence selects `dev`; the only accepted values
 are the exact, case-sensitive strings `dev`, `prod`, `prod-hardened`, and `prod-in-memory`. `prod`
-uses production infrastructure with public registration and bundled ordinary users.
+uses production infrastructure; a new account needs the invitation code or an administrator, and the bundled demo logins are off (D1469).
 `prod-hardened` always enables production hardening, admin-only registration, and disabled static
 clients. Hardening is owned only by the selected profile.
 
@@ -269,7 +269,8 @@ peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observe
 Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
 address is uncertain.
 
-The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+The network lookup rotates on the UTC hour. For one lease lifetime after that, searches and join requests
+also match the previous hour's key, so a host stays visible until its next renewal.
 A shared network address only helps find a gathering. Joining still requires admission.
 
 ## Configuration ownership

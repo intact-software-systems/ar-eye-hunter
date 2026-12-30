@@ -144,7 +144,6 @@ const existingWorkerValues = {
     RALLAR_BLACK_BOX_APPLICATION_ID: 'worker-application',
     RALLAR_WORKSPACE_ID: 'base-workspace',
     RALLAR_BLACK_BOX_WORKSPACE_ID: 'worker-workspace',
-    RALLAR_BLACK_BOX_REGISTER: 'false',
     RALLAR_BLACK_BOX_RESTORE_SESSION: 'false',
     RALLAR_BLACK_BOX_LOGOUT_ON_CLOSE: 'true',
     RALLAR_BLACK_BOX_LEAVE_ROOM_ON_CLOSE: 'true',
@@ -499,6 +498,9 @@ describe('Hetzner runner headless agent principals', () => {
         });
         expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_USERNAME');
         expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_PASSWORD');
+        // The host registers the users before the worker starts, so no page registers or holds the invitation code.
+        expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_REGISTER');
+        expect(worker).not.toHaveProperty('RALLAR_BLACK_BOX_INVITATION_CODE');
     });
 
     it('signs every agent in as the shared operator user when registration is off', async (context) => {
@@ -721,6 +723,7 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'steps.manifest_defaults.outputs.rtc_topology_mesh_param_k': '2',
         'secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN': 'synthetic-control-token',
         'secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN': '',
+        'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': 'summer-party-2027',
         'vars.RALLAR_BLACK_BOX_AGENT_START_INDEX': '8',
         'needs.plan.outputs.run_id': 'actions-run',
         'needs.plan.outputs.distributed_run_id': 'dist-actions-run',

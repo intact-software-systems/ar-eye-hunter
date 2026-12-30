@@ -39,6 +39,8 @@ const PEER_FRAMES = 64;
 const ROOM_FRAMES = 128;
 const PEER_KIB = 1024;
 const ROOM_KIB = 2048;
+/** How long a room is not read again after a read of it failed. */
+const FAILED_READ_PAUSE_MS = 250;
 /** What all the frames that wait at a page may hold. */
 const PAGE_FRAMES = 256;
 
@@ -76,6 +78,7 @@ describe('the frames refused for want of their room\'s layout', () => {
         await acceptLayout(ORIGIN_ROOM, 1);
 
         expect(order).toEqual(['1', '2', '3']);
+        await fixture.advance(FAILED_READ_PAUSE_MS);
         expect(fixture.scheduledCount()).toBe(0);
     });
 
@@ -321,11 +324,10 @@ describe('the frames refused for want of their room\'s layout', () => {
     it('that the app has stay when one that arrives does not fit even without them', async () => {
         const fixture = createWaits();
         await acceptRoom(1, 1);
-        fixture.wait('c', createFrames(PEER_KIB / 32 - 1, 32));
-        fixture.wait('d', createFrames(PEER_KIB / 32 - 1, 32));
+        fixture.wait('b', createFrames(PEER_KIB / 32 - 2, 32));
         const shown = createFrames(4).map((frame) => readAnswer(judgeShown(fixture.refresh, frame)));
 
-        const [large] = fixture.wait('b', createFrames(1, PEER_KIB - 8));
+        const [large] = fixture.wait('b', createFrames(1, 120));
         await settle();
 
         expect(large!.answer).toBe('given-up');
@@ -343,28 +345,98 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(neighbour!.answer).toBe('waiting');
     });
 
-    it('keep to one room\'s count, and one neighbour\'s frames never displace another\'s', async () => {
+    it('share a full room\'s places fairly between its neighbours', async () => {
         const fixture = createWaits();
         const first = fixture.wait('b', createFrames(PEER_FRAMES));
         const second = fixture.wait('c', createFrames(ROOM_FRAMES - PEER_FRAMES));
-        const [past] = fixture.wait('e', [createFrame('past')]);
-        const [other] = fixture.wait('d', [createFrame('other', { roomRef: OTHER_ROOM })]);
+        const others = fixture.wait('d', createFrames(PEER_FRAMES));
+        const [other] = fixture.wait('e', [createFrame('other', { roomRef: OTHER_ROOM })]);
         await settle();
 
-        expect([countAnswers(first).givenUp, countAnswers(second).givenUp]).toEqual([0, 0]);
-        expect(past!.answer).toBe('given-up');
+        expect([first, second, others].map((frames) => countAnswers(frames).waiting)).toEqual([43, 43, 42]);
+        expect(first.slice(0, 43).every(({ answer }) => answer === 'waiting')).toBe(true);
         expect(other!.answer).toBe('waiting');
+    });
+
+    it('that the app has keep their neighbour\'s fair share of a full room', async () => {
+        const fixture = createWaits();
+        await acceptRoom(1, 1);
+        const shown = createFrames(4).map((frame) => readAnswer(judgeShown(fixture.refresh, frame)));
+
+        const others = ['c', 'd'].map((peerId) => fixture.wait(peerId, createFrames(PEER_FRAMES)));
+        await settle();
+
+        expect(await Promise.all(shown)).toEqual(shown.map(() => 'waiting'));
+        expect(others.map((frames) => countAnswers(frames).waiting)).toEqual([62, 62]);
+    });
+
+    it('make room in a full room with the oldest the app has, whichever neighbour\'s arrives', async () => {
+        const fixture = createWaits();
+        await acceptRoom(1, 1);
+        const lacking = fixture.wait('b', createFrames(PEER_FRAMES - 2));
+        const shown = createFrames(2).map((frame) => readAnswer(judgeShown(fixture.refresh, frame)));
+        fixture.wait('c', createFrames(PEER_FRAMES));
+
+        const [arriving] = fixture.wait('d', createFrames(1));
+        await settle();
+
+        expect(await Promise.all(shown)).toEqual(['given-up', 'waiting']);
+        expect(countAnswers(lacking).givenUp).toBe(0);
+        expect(arriving!.answer).toBe('waiting');
+    });
+
+    it('make room in a full room with the one that came last, also after an earlier one was refused again', async () => {
+        const fixture = createWaits();
+        const [first, ...later] = createFrames(PEER_FRAMES);
+        fixture.wait('b', [first!, ...later]);
+        await acceptRoom(1);
+        await fixture.advance(0);
+        const laterAgain = fixture.wait('b', later);
+        const [firstAgain] = fixture.wait('b', [first!]);
+        fixture.wait('c', createFrames(PEER_FRAMES));
+
+        fixture.wait('d', createFrames(1));
+        await settle();
+
+        expect([firstAgain!.answer, laterAgain.at(-1)!.answer]).toEqual(['waiting', 'given-up']);
+    });
+
+    it('make room for bytes with those of the neighbour that holds the most bytes', async () => {
+        const fixture = createWaits();
+        const small = fixture.wait('b', createFrames(PEER_FRAMES));
+        const large = ['c', 'd'].map((peerId) => fixture.wait(peerId, createFrames(30, 32)));
+
+        const [arriving] = fixture.wait('e', createFrames(1, 120));
+        await settle();
+
+        expect(countAnswers(small).givenUp).toBe(0);
+        expect(large.map((frames) => countAnswers(frames).givenUp)).toEqual([2, 1]);
+        expect(arriving!.answer).toBe('waiting');
+    });
+
+    it('cause the next read of their room 250 ms after one that failed', async () => {
+        const fixture = createWaits();
+        fixture.wait('b', createFrames(1));
+        await settle();
+        fixture.wait('b', createFrames(1));
+
+        await fixture.advance(FAILED_READ_PAUSE_MS - 1);
+        expect(fixture.roomReads).toHaveLength(1);
+        await fixture.advance(1);
+
+        expect(fixture.roomReads).toHaveLength(2);
     });
 
     it('keep to one room\'s bytes', async () => {
         const fixture = createWaits();
         const kept = ['b', 'c'].flatMap((peerId) => fixture.wait(peerId, createFrames(ROOM_KIB / 64 - 1, 32)));
         const [filling] = fixture.wait('d', createFrames(1, 8));
+        expect(countAnswers(kept).givenUp).toBe(0);
         const [past] = fixture.wait('d', createFrames(1, 32));
         await settle();
 
-        expect(countAnswers(kept).givenUp).toBe(0);
-        expect([filling!.answer, past!.answer]).toEqual(['waiting', 'given-up']);
+        expect(countAnswers(kept).givenUp).toBe(1);
+        expect([filling!.answer, past!.answer]).toEqual(['waiting', 'waiting']);
     });
 
     it('make room for later frames once they are admitted again', async () => {
@@ -388,8 +460,8 @@ describe('the frames refused for want of their room\'s layout', () => {
         const [past] = fixture.wait('f', [createFrame('past')]);
         await settle();
 
-        expect(countAnswers(kept)).toEqual({ waiting: PAGE_FRAMES, givenUp: 0 });
-        expect(past!.answer).toBe('given-up');
+        expect(countAnswers(kept)).toEqual({ waiting: PAGE_FRAMES - 1, givenUp: 1 });
+        expect(past!.answer).toBe('waiting');
     });
 
     it.each(
@@ -516,9 +588,25 @@ describe('the frames refused for want of their room\'s layout', () => {
 
         fixture.refresh.removePeer('b');
         await settle();
+        await fixture.advance(FAILED_READ_PAUSE_MS);
+        await fixture.advance(FAILED_READ_PAUSE_MS);
 
         expect([removed!.answer, kept!.answer]).toEqual(['given-up', 'waiting']);
         expect(fixture.scheduledCount()).toBe(1);
+    });
+
+    it('are given up on dispose between a read that failed and the next, which does not come', async () => {
+        const fixture = createWaits();
+        const [frame] = fixture.wait('b', [createFrame('1')]);
+        await settle();
+        const [later] = fixture.wait('b', [createFrame('2')]);
+
+        fixture.refresh.dispose();
+        await fixture.advance(FAILED_READ_PAUSE_MS);
+
+        expect([frame!.answer, later!.answer]).toEqual(['given-up', 'given-up']);
+        expect(fixture.scheduledCount()).toBe(0);
+        expect(fixture.roomReads).toHaveLength(1);
     });
 
     it('are given up on dispose, and stay given up at a later layout', async () => {

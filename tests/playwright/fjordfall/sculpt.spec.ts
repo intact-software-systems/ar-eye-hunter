@@ -34,7 +34,7 @@ async function front(page: Page) {
     await page.mouse.up();
     await button(page, 'Fill').click();
     await page.mouse.click(x, y);
-    for (const name of ['Make 3D', 'Camera', 'Front', 'Done', 'Shape', 'Sculpt']) {
+    for (const name of ['Make 3D', 'Camera', 'Front', 'Done', 'Shape', 'Edit details', 'Sculpt']) {
         await button(page, name).click();
     }
     await picture(page, 'tools');
@@ -89,6 +89,7 @@ test('pull a local snout and undo an entire drag', async ({ page }) => {
     await picture(page, 'after');
     await button(page, 'Shape').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     await picture(page, 'views');
     await expect(page.getByText('1400 blocks', { exact: true })).toBeVisible();

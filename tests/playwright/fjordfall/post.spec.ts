@@ -12,7 +12,7 @@ async function meetCourier(page: Page) {
             'My friends',
             'Make another friend',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend'
         ]
     ) {

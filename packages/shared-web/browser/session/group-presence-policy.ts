@@ -8,7 +8,7 @@ import type { ApiMiddleware } from '../rallar-connection-facade.ts';
  * room's director, from the answers to its own renewals, so it must renew more often than the shortest lease ends.
  */
 export interface RallarGroupPresencePolicy {
-    /** The server shortens a lease over 24 hours to that, so a room must be renewed within 24 hours. */
+    /** The server shortens a lease over 5 minutes to that, so a room must be renewed within 5 minutes. */
     readonly leaseMs: number;
     readonly renewalIntervalMs: number;
     /** Shared deadline for the entire renewal attempt; nested requests inherit its cancellation. */

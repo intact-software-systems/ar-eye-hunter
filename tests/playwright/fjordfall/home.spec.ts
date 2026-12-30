@@ -1,12 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    loseGraphicsContext,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext } from './rendering-checks.ts';
+import { button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
@@ -22,7 +17,8 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
     await expect(page.getByRole('img', { name: 'Fjordfall lagoon' })).toHaveJSProperty('complete', true);
     await picture(page, 'home');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
@@ -42,7 +38,7 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
 
 test('recognise and resume a pending placement offline in one tap', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Worlds', 'Home']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Worlds', 'Home']) {
         await button(page, name).click();
     }
     await page.evaluate(async () => {
@@ -53,8 +49,8 @@ test('recognise and resume a pending placement offline in one tap', async ({ pag
     const resume = button(page, 'Continue');
     await expect(resume).toBeInViewport({ ratio: 1 });
     await picture(page, 'resume-placement');
-    const cue = resume.getByText('Place preview', { exact: true });
-    await expect(resume).toHaveAccessibleDescription('Place preview · Fjordfall · Creation 1');
+    const cue = resume.getByText('Choose spot', { exact: true });
+    await expect(resume).toHaveAccessibleDescription('Choose spot · Fjordfall · Creation 1');
     await expect(button(page, 'Open Fjordfall')).toHaveCount(0);
     await expect(cue).toBeVisible();
     const labelColour = await resume.evaluate((element) => getComputedStyle(element).color);
@@ -70,7 +66,7 @@ test('recognise and resume a pending placement offline in one tap', async ({ pag
 
 test('Home identifies the placed resident and resumes a move without placing a copy', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Move again')).toBeEnabled();
@@ -110,7 +106,7 @@ test('choose an island world before creating and see the project on Home', async
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await expect(button(page, 'Open Archipelago')).toHaveCount(0);
@@ -186,7 +182,7 @@ test('graphics loss in the demo still lets a player leave and resume drawing', a
     await expect(page.getByText(/Graphics paused/)).toBeVisible();
     await button(page, 'Back home').click();
     await button(page, 'Start drawing').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
 });
 
 test('distinguish two projects made from the same landscape', async ({ page }) => {
@@ -221,7 +217,7 @@ test('compare illustrated landscapes before starting and recognise a saved world
     const saved = button(page, 'Archipelago · 0 objects');
     await expect(saved.getByRole('img')).toBeVisible();
     await saved.click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
 });
 
 test('design a new world in a live preview and keep the previous world', async ({ page }) => {
@@ -264,7 +260,7 @@ test('design a new world in a live preview and keep the previous world', async (
     await expect(survey).toHaveAttribute('aria-busy', 'false', { timeout: 12000 });
     await picture(page, 'world-design');
     await button(page, 'Create world').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.terrain).toMatchObject({
         landscape: 'Archipelago',
@@ -385,7 +381,7 @@ test('preview daylight without changing the starting time, then edit the cycle i
     }
     await expect(page.getByLabel('Time of day')).toHaveValue('Day');
     await button(page, 'Create world').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     expect((await worldFile(page)).world.terrain).toMatchObject({ night: false, dayCycleMinutes: 2 });
     await button(page, 'Close').click();
     await button(page, 'Build').click();
@@ -461,11 +457,23 @@ test('Play opens the world catalogue directly', async ({ page }) => {
 test('three recent projects fit beside lagoon shortcuts in both orientations', async ({ page, hasTouch }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
-    for (const name of ['New world', 'Home screen', 'New world', 'Try the trout', 'Make 3D', 'Shape', 'Home screen']) {
+    for (
+        const name of [
+            'New world',
+            'Home screen',
+            'New world',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Home screen'
+        ]
+    ) {
         await button(page, name).click();
     }
     const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
@@ -520,13 +528,14 @@ test('empty library leads straight to Draw and settings link to offline scenery'
     const draw = page.getByRole('dialog').getByRole('button', { name: 'Draw', exact: true });
     await expect(draw).toBeInViewport({ ratio: 1, timeout: 1800 });
     await draw.click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
 });
 
 test('Draw new keeps the current world and offers the unfinished drawing on return', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     const original = (await worldFile(page)).world;
     await button(page, 'Home').click();
     await button(page, 'Draw new').click();
@@ -544,7 +553,7 @@ test('Draw new keeps the current world and offers the unfinished drawing on retu
 
 test('a fresh visit leaves steering while Continue resumes it', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();
@@ -561,7 +570,7 @@ test('a fresh visit leaves steering while Continue resumes it', async ({ page })
 
 test('a folded workshop and an empty Build resume through Continue alone', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Home screen']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Home screen']) {
         await button(page, name).click();
     }
     const resume = button(page, 'Continue');

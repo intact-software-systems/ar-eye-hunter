@@ -399,7 +399,7 @@ WebSocket open and send:
   "kind": "ws.open",
   "commandId": "ws-open-1",
   "connection": "control",
-  "url": "wss://control.example.invalid/runs/demo-run"
+  "url": "{config.wsBaseUrl}/runs/demo-run"
 }
 ```
 
@@ -528,9 +528,9 @@ Before commands execute:
 - the browser control client validates protocol version, run ID, agent ID, command ID, and command shape
 - the control server validates REST-enqueued command shape
 - the control server can restrict allowed command kinds
-- HTTP and WebSocket destinations can be restricted by host or origin
+- the page uses only the servers it was built with: its API, and for a WebSocket the control server as well
 - request payload size can be capped
 - run tokens can be required
 
-Do not enable broad remote control against untrusted inputs without command allowlists, destination allowlists, tokens,
-and TLS/origin policy.
+Do not enable broad remote control against untrusted inputs without command allowlists, tokens, and TLS/origin
+policy.

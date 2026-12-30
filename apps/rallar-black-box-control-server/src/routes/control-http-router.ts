@@ -11,7 +11,6 @@ import { isProtectedControlReadPath, type ControlHttpSecurity } from '../http/co
 import type { ControlRequestBodyReader } from '../http/control-request-body.ts';
 import type { RetentionPlanTokenAdapter } from '../retention-plan-token.ts';
 import type { ControlCompletedRunArchive } from '../run-completion/control-run-completion.ts';
-import type { BrowserCommandDestinationPolicy } from '../validate-browser-command-destination.ts';
 import { routeAgentWriteRequest } from './agent-routes-write.ts';
 import { ADMIN_TOKEN_REJECTION, toNotFoundRejection } from './control-route-errors.ts';
 import { isReadRequest } from './control-route-requests.ts';
@@ -35,7 +34,6 @@ export interface ControlHttpRouteDependencies {
     readonly completedRuns: Pick<ControlCompletedRunArchive, 'readRun'>;
     readonly persistence: Pick<ControlSnapshotPersistence, 'persist' | 'persistNow' | 'saveRun'>;
     readonly retentionPlanTokens: RetentionPlanTokenAdapter;
-    readonly commandDestinations: BrowserCommandDestinationPolicy;
     readonly retentionMaxRuns: number;
     readonly runTokenTtlMs: number;
     readonly now: () => number;

@@ -487,12 +487,6 @@
     "queueWriteCallers packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts#ALInboundGapRenewal.renew": {
       "class": "downstream-work"
     },
-    "queueWriteCallers packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.writeRetainedDeliveryDueNow": {
-      "class": "transport-direct",
-      "stores": ["alm-inbound-admission"],
-      "count": 1,
-      "methods": ["replaceIfObserved"]
-    },
     "queueWriteCallers packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts#claimALInboundOrderedSuccessor": {
       "class": "downstream-work"
     },

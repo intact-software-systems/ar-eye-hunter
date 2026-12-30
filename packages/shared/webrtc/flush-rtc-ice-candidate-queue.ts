@@ -33,7 +33,8 @@ export interface RtcHeldIceCandidateRelease {
     readonly superseded: readonly QRtcIceCandidateSignal[];
 }
 
-const MAX_HELD_RTC_ICE_CANDIDATES = 64;
+/** The candidates one connection holds for a description that has not arrived. */
+export const MAX_HELD_RTC_ICE_CANDIDATES = 64;
 
 export async function flushRtcIceCandidateQueue(input: FlushRtcIceCandidateQueueInput): Promise<void> {
     const queuedCandidates = input.queue.splice(0);

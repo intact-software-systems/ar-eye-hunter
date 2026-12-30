@@ -8,7 +8,8 @@ import {
 
 test('hide and restore play hints with the correct controls after switching view', async ({ page }, info) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Enter world').click();
     const show = button(page, 'Show controls');
@@ -45,7 +46,8 @@ test('hide and restore play hints with the correct controls after switching view
 test('desktop movement help follows available space until the player chooses', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'Coarse pointers start compact at every width.');
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Enter world').click();
 

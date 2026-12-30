@@ -14,7 +14,7 @@ test('undo and redo a traced stroke across reloads without exporting history', a
     await page.reload();
     await expect(button(page, 'Undo')).toBeEnabled({ timeout: 3000 });
     await button(page, 'Undo').click();
-    await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Draw mine')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Redo').click();

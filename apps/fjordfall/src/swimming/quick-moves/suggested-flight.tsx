@@ -27,10 +27,10 @@ export function SuggestedFlight(props: QuickMovesProps) {
             onClick={() => void releaseCreation(studio, flight)}
         >
             <span className="flight-title">
-                <span role="img" aria-label="Flight preview">
+                <span role="img" aria-label="Drawing">
                     <Thumbnail item={flight.source} fit />
                 </span>
-                Fly copy
+                Save &amp; fly copy
             </span>
             <small>in {flight.destination.name}</small>
         </button>

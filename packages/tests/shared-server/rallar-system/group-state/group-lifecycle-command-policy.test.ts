@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { canCommandGroupLifecycleTransition } from '@shared-server/rallar-system/group-state/policy/group-lifecycle-policy.ts';
+import {
+    canCommandGroupAuthority,
+    canCommandGroupLifecycleTransition
+} from '@shared-server/rallar-system/group-state/policy/group-lifecycle-policy.ts';
 import { resolveGroupLifecyclePolicyPreset } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupLifecycleTransition } from '@shared/api/group-lifecycle/group-lifecycle-transitions.ts';
@@ -76,14 +79,47 @@ const MATCH = resolveGroupLifecyclePolicyPreset('match');
 const DROP_IN = resolveGroupLifecyclePolicyPreset('drop-in-social');
 
 describe('canCommandGroupLifecycleTransition', () => {
-    it('lets any active member start establishment under any-member', () => {
-        const result = command({
-            overrides: { lifecycleState: 'forming' },
-            members: [member('alice', 'owner'), member('bob', 'member')],
-            actorPrincipalId: 'bob',
-            policy: OPTIMISTIC
+    it('denies a plain member and allows the owner to command lifecycle under any-member', () => {
+        const members = [member('alice', 'owner'), member('bob', 'member')];
+        const forming: Partial<Group> = { lifecycleState: 'forming' };
+        expect(command({ overrides: forming, members, actorPrincipalId: 'bob', policy: OPTIMISTIC })).toMatchObject({
+            allowed: false,
+            code: 'forbidden-role'
         });
-        expect(result).toEqual({ allowed: true });
+        expect(command({ overrides: forming, members, actorPrincipalId: 'alice', policy: OPTIMISTIC })).toEqual({
+            allowed: true
+        });
+    });
+
+    it('lets an admin but not a plain member command lifecycle under any-member', () => {
+        const members = [member('alice', 'owner'), member('carol', 'admin'), member('bob', 'member')];
+        const forming: Partial<Group> = { lifecycleState: 'forming' };
+        expect(command({ overrides: forming, members, actorPrincipalId: 'carol', policy: OPTIMISTIC })).toEqual({
+            allowed: true
+        });
+        expect(command({ overrides: forming, members, actorPrincipalId: 'bob', policy: OPTIMISTIC })).toMatchObject({
+            allowed: false,
+            code: 'forbidden-role'
+        });
+    });
+
+    it('gates the transport authority (pause/resume) to owner/admin under any-member', () => {
+        const members = [member('alice', 'owner'), member('bob', 'member')];
+        const snap = snapshot({ lifecycleState: 'active' }, members);
+        const pauseByMember = canCommandGroupAuthority({
+            snapshot: snap,
+            actor: { principalId: 'bob' },
+            policy: OPTIMISTIC,
+            activeMemberPrincipalIds: ['alice', 'bob']
+        });
+        const pauseByOwner = canCommandGroupAuthority({
+            snapshot: snap,
+            actor: { principalId: 'alice' },
+            policy: OPTIMISTIC,
+            activeMemberPrincipalIds: ['alice', 'bob']
+        });
+        expect(pauseByMember).toMatchObject({ allowed: false, code: 'forbidden-role' });
+        expect(pauseByOwner).toEqual({ allowed: true });
     });
 
     it('requires an active membership before any policy question', () => {

@@ -65,6 +65,27 @@ describe('RTC RTT receipt cleanup ownership', () => {
         ).resolves.toBeDefined();
     });
 
+    it('names the cause of each receipt it kept, with its count', async () => {
+        const { runtime, repository, receipt, expireAtEpochMs } = await createReceiptHarness({ nowOffsetFromExpiry: 1 });
+        const write = async (key: string) =>
+            await runtime.upsert({
+                namespace: RTC_RTT_RECEIPTS_NAMESPACE,
+                key,
+                value: JSON.stringify(receipt),
+                expireAtTimestamp: expireAtEpochMs
+            });
+        await write('not-its-own-id-1');
+        await write('not-its-own-id-2');
+        runtime.beforeConditionalWrite = async (_operation, _namespace, key) => {
+            await write(key);
+        };
+
+        await expect(cleanupExpiredRtcRttReceipts(repository)).rejects.toThrow(
+            'RTC RTT receipt cleanup kept 3 receipts after removing 0 ' +
+                '(2 RtcTopologyRepositoryInvariantCorruptionError, 1 RuntimeStateWriteConflictError)'
+        );
+    });
+
     it('protects the receipt namespace from generic runtime expiry', () => {
         expect(RTC_RTT_PROTECTED_RUNTIME_STATE_NAMESPACES).toContain(RTC_RTT_RECEIPTS_NAMESPACE);
     });

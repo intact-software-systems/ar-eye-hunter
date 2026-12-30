@@ -10,8 +10,8 @@ import {
     computeVolume,
     MAX_DEPTH
 } from '../../drawing/extrusion.ts';
-import type { SpaceGuide } from '../../drawing/sculpt/space-guide.ts';
-import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space-stroke.ts';
+import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space/grid-stroke.ts';
+import type { SpaceGuide } from '../../drawing/sculpt/space/space-guide.ts';
 import { ProjectionCanvas } from '../../layers/projection/projection-canvas.tsx';
 import { focusTool } from '../../parts/selection-draft.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
@@ -27,7 +27,7 @@ export function DrawInSpace({ studio, item }: RuleFocus) {
     const [base, open] = useState<WorldObject>();
     return (
         <>
-            <button onClick={() => open(item)}>Draw in space</button>
+            <button onClick={() => open(item)}>Draw on a grid</button>
             {base && <SpaceDialog studio={studio} item={base} close={() => open(undefined)} />}
         </>
     );
@@ -40,10 +40,10 @@ function SpaceDialog(props: ShapeDialogProps) {
     const plane = useDrawingPlane(props);
     const { drawing, stroke, error, guide } = plane;
     return (
-        <dialog className="space-dialog" aria-label="Draw in space" ref={ref} onCancel={close}>
+        <dialog className="space-dialog" aria-label="Draw on a grid" ref={ref} onCancel={close}>
             {guide ? <DrawPath {...props} plane={plane} guide={guide} /> : (
                 <>
-                    <strong>Draw in space</strong>
+                    <strong>Draw on a grid</strong>
                     <div className="space-anchor">
                         <ProjectionCanvas
                             side="Anchor"
@@ -108,7 +108,7 @@ function PlaneActions({ guide, plane }: DrawPathProps) {
                     set(undefined);
                 }}
             >
-                Change anchor
+                Move start point
             </button>
             {(['Up', 'Across'] as const).map((axis) => (
                 <button
@@ -192,7 +192,32 @@ interface PlaneProps {
     readonly stroke: (points: number[]) => void;
     readonly preview: (points: readonly number[] | undefined) => void;
 }
+function useAcrossGrid({ axis, width, height, blocks, anchor }: SpaceGuide) {
+    // The canvas binds a gesture to these blocks. Only the inks change during a stroke.
+    return useMemo(() => {
+        if (axis !== 'Across') {
+            return;
+        }
+        // Display left to right while storing the path in depth-first order.
+        const toPath = (cell: number) => cell % height * width + Math.floor(cell / height);
+        return {
+            toPath,
+            start: anchor % width * height + Math.floor(anchor / width),
+            blocks: blocks.map((_, i) => blocks[toPath(i)])
+        };
+    }, [axis, width, height, blocks, anchor]);
+}
+
 function DepthPlane({ controls, guide, stroke, preview, section, choose, dragging }: PlaneProps) {
+    const across = useAcrossGrid(guide);
+    const view = across
+        ? {
+            width: guide.height,
+            height: guide.width,
+            blocks: across.blocks,
+            inks: guide.inks.map((_, i) => guide.inks[across.toPath(i)])
+        }
+        : guide;
     const palette = ['#19344b', '#244662', '#7793a7', '#ffca56', '#62f8cf'].map((colour) => ({
         ...guide.item.sketch.palette[0],
         colour
@@ -200,7 +225,7 @@ function DepthPlane({ controls, guide, stroke, preview, section, choose, draggin
     return (
         <div className="space-plane">
             <strong>
-                {controls && !dragging ? controls : 'Back → Toward you '}
+                {controls && !dragging ? controls : across ? 'Back ↓ Front' : 'Back → Front'}
                 <select
                     aria-label="Stroke shape"
                     value={section}
@@ -217,15 +242,15 @@ function DepthPlane({ controls, guide, stroke, preview, section, choose, draggin
                     key={guide.axis}
                     side="Depth"
                     trace
-                    start={guide.anchor}
-                    view={guide}
+                    start={across?.start ?? guide.anchor}
+                    view={view}
                     palette={palette}
-                    apply={stroke}
-                    preview={preview}
+                    apply={across ? (points) => stroke(points.map(across.toPath)) : stroke}
+                    preview={across ? (points) => preview(points?.map(across.toPath)) : preview}
                 />
             </div>
             <small>
-                {guide.axis === 'Up' ? '↑ Up · Down ↓' : '↑ Left · Right ↓'} · Anchor {guide.anchor % MAX_DEPTH + 1}
+                {across ? 'Left → Right' : '↑ Up · Down ↓'}
             </small>
         </div>
     );
@@ -238,15 +263,16 @@ function SpaceHint({ guide, blocks }: { guide: SpaceGuide; blocks?: readonly num
         return (
             <small role="status">
                 {blocks.length} new {blocks.length === 1 ? 'block' : 'blocks'} · Out to{' '}
-                {depth}. Apply uses the anchor colour. Redraw to replace.
+                {depth}. Uses the starting colour. Redraw to replace.
             </small>
         );
     }
     return (
         <small role="status">
             {remaining
-                ? remaining + ' steps out. Drag right from gold or use Space, arrows and Enter.'
-                : 'Full depth. Draw along an edge or reduce Depth first.'}
+                ? remaining + ' steps out. Drag ' + (guide.axis === 'Up' ? 'right' : 'down') +
+                    ' from gold or use Space, arrows and Enter.'
+                : 'Full depth. Draw along an edge or reduce thickness first.'}
         </small>
     );
 }
