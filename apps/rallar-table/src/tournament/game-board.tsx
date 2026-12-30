@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
 import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
+import { History } from '../game-table.tsx';
 import {
     equipmentLabel,
     type AssignmentView,
@@ -63,6 +64,7 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
                             send={seat === null ? undefined : send}
                         />
                     </div>
+                    <History match={match} />
                 </>
             )}
         </section>

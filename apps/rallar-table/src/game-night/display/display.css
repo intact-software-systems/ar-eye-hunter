@@ -69,5 +69,5 @@
     display: none;
 }
 .wall-display :is(.television, .cup-tv) .stigespill {
-    max-width: 45vh;
+    max-width: 40vh;
 }

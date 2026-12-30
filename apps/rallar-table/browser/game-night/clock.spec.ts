@@ -147,8 +147,13 @@ test('Stigespill Tactical shows the same timed choice on both phones and TV', as
     await expect(guest.getByText('Your turn')).toBeVisible();
     await expect(turnClock(guest)).toBeVisible();
     await expect(tv.getByText('Blue to move')).toBeVisible();
+    const move = await host.getByRole('list', { name: 'Moves' }).getByRole('listitem').last().innerText();
+    await expect(tv.getByText(move)).toBeInViewport({ ratio: 1 });
     await expect(television).toBeInViewport({ ratio: 1 });
     await guest.getByRole('button', { name: 'Roll die' }).click();
+    await expect(tv.getByText(/Blue rolled [1-6]/)).toBeVisible();
+    await expect(tv.getByText(move)).toBeInViewport({ ratio: 1 });
+    await expect(television).toBeInViewport({ ratio: 1 });
     await guest.getByRole('button', { name: /Pawn 1 →/ }).click();
     await expect(host.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveCount(4);
     await Promise.all([guest.close(), tv.close()]);

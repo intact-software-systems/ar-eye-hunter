@@ -47,14 +47,14 @@ export function turnLabel({ game, seat, match, paused, interrupted }: RoundView)
     if (!match) {
         return 'Waiting for opponent';
     }
-    if (match.result) {
-        const winner = match.result.winner;
-        if (winner === 'draw') {
-            return 'Draw';
-        }
-        if (seat === null) {
-            return sides[game][winner] + ' won';
-        }
+    const winner = match.result?.winner;
+    if (winner === 'draw') {
+        return 'Draw';
+    }
+    if (winner !== undefined && seat === null) {
+        return sides[game][winner] + ' won';
+    }
+    if (winner !== undefined) {
         return seat === winner ? 'You won' : 'You lost';
     }
     if (paused) {
@@ -99,16 +99,12 @@ function TurnClock({ deadline }: { readonly deadline: number; }) {
 
 function RoundStatus({ round, mode }: RoundStatusProps) {
     const { view, status, retry } = round;
-    const seat = view?.seat;
+    const player = view?.seat != null ? 'You · ' + sides[view.game][view.seat] : 'Player';
     const label = status === 'online' ? view && turnLabel(view) : connectionLabels[status];
     return (
         <>
             <div className="round-status" role="status">
-                <span>
-                    {mode === 'play'
-                        ? (view && seat != null ? 'You · ' + sides[view.game][seat] : 'Player')
-                        : 'Watching'}
-                </span>
+                <span>{mode === 'play' ? player : 'Watching'}</span>
                 <strong>{label}</strong>
             </div>
             {view?.turnDeadline !== undefined && <TurnClock key={view.turnDeadline} deadline={view.turnDeadline} />}
@@ -194,13 +190,17 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
         case 'stigespill':
-        case 'stigespill-tactical':
+        case 'stigespill-tactical': {
+            const { history, position } = view.match;
+            const lastMove = history.at(position.choosing ? -2 : -1);
             return (
                 <div style={{ width: '100%', display: 'grid', justifyItems: 'center' }}>
-                    {view.match.position.result && <p>{view.match.position.result.reason}</p>}
-                    <StigespillBoard {...controls} position={view.match.position} />
+                    {position.result && <p>{position.result.reason}</p>}
+                    {seat === null && lastMove && <span>{lastMove}</span>}
+                    <StigespillBoard {...controls} position={position} />
                 </div>
             );
+        }
         case 'black-hole':
             return <BlackHoleBoard {...controls} position={view.match.position} />;
         case 'checkers':

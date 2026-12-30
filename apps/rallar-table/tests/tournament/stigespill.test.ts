@@ -7,11 +7,13 @@ import {
     vi
 } from 'vitest';
 
+import { computeRoundTurn, toVisibleMatch } from '../../server/round-match.ts';
 import { computeCup, toCupView, type CupAccess } from '../../server/tournament/cup.ts';
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { toTournamentView } from '../../server/tournament/to-tournament-view.ts';
 import { RoundBoard } from '../../src/game-night/round-table.tsx';
 import { estimateFinish } from '../../src/tournament/estimate-finish.ts';
+import { GameBoard } from '../../src/tournament/game-board.tsx';
 
 const entrants = [1, 2, 3, 4].map((id) => ({
     id,
@@ -107,3 +109,29 @@ for (const [game, minutes] of [['stigespill', 70], ['stigespill-tactical', 110]]
         expect(persisted.cup).toEqual({ game, draw: cup.draw, tableCount: 1, mixedGames: false, assignments: [] });
     });
 }
+
+test('the station records a forced pass and TV keeps it visible during the next Tactical choice', () => {
+    const position = { side: 0, pawns: [[98, 100], [0, 1]], die: 1, last: 1, choosing: false } as const;
+    const match = { id: '4/1/1', history: ['Blue rolled 1', 'Blue pawn 2 · 0 → 1'], revision: 2, position };
+    const pass = computeRoundTurn({ game: storage.game, match }, { id: match.id, revision: 2, seat: 0, action: -1 }, () => 4);
+    const publicView = { seat: null, paused: false, interrupted: false, ready: 2 } as const;
+    const assignment = {
+        ...slot,
+        players: [1, 2],
+        table: 1,
+        station: 1,
+        physical: null,
+        ready: [0, 1],
+        allowed: [0, 1],
+        view: { ...toVisibleMatch(storage.game, pass, 1), ...publicView, seat: 1 }
+    } as const;
+    const station = renderToStaticMarkup(createElement(GameBoard, { assignment, labels: ['Ari', 'Bo'], submit() {} }));
+    expect.soft(station).toContain('Blue pawn 2 · 0 → 1');
+    expect.soft(station).toContain('Red rolled 4 · Pass');
+    const broadcast = renderToStaticMarkup(createElement(RoundBoard, { view: { ...toVisibleMatch(storage.game, pass, null), ...publicView }, ended: false }));
+    expect.soft(broadcast).toContain('Red rolled 4 · Pass');
+    const choice = computeRoundTurn(pass, { id: match.id, revision: 3, seat: 1, action: -1 }, () => 5);
+    const pending = renderToStaticMarkup(createElement(RoundBoard, { view: { ...toVisibleMatch(storage.game, choice, null), ...publicView }, ended: false }));
+    expect.soft(pending).toContain('Red rolled 4 · Pass');
+    expect(pending.match(/Blue rolled 5/g)).toHaveLength(1);
+});
