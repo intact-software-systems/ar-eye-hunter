@@ -43,10 +43,12 @@ on:
 permissions:
   contents: read
 
-# A live run and the hosted recipes would disturb each other, so they wait for one another.
+# A live run, the hosted recipes and the rollouts would disturb each other, so they wait for one another. Without
+# `queue: max` a run that joins the queue cancels the one that waits there.
 concurrency:
   group: ${{ inputs.target == 'live' && 'hetzner-production-distributed-recipe' || 'fifty-players-rehearsal' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   plan:

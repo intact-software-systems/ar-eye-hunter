@@ -12,6 +12,7 @@ const SHOWN_WITHIN_MS = 15_000;
  * Dropworks drop runs until its pieces rest.
  */
 const LONGEST_PAUSE_MS = 60_000;
+const MACHINE_PLACE = /^\d+\/\d+$/u;
 const TIME_WITH_ZONE = /(?:Z|[+-]\d\d:\d\d)$/u;
 
 /** What this machine was asked to do. */
@@ -52,6 +53,9 @@ export function parsePlayArguments(words: readonly string[]): PlayCommand {
     const players = Number(values.players);
     if (target === 'live' && players > MOST_LIVE_PLAYERS) {
         throw new Error(`A live run has at most ${MOST_LIVE_PLAYERS} players, not ${players}.`);
+    }
+    if (!MACHINE_PLACE.test(values.machine)) {
+        throw new Error(`--machine is a place among the machines, such as 2/16: ${values.machine}.`);
     }
     const [machine, machineCount] = values.machine.split('/').map(Number);
     if (machineCount > 1 && !values['start-at']) {

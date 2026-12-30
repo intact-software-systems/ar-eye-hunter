@@ -24,6 +24,7 @@ import { toPlayReport } from './to-play-report.ts';
 const OUTPUT_DIRECTORY = 'tmp/perf/fifty-players';
 /** The pages that take longest to load come first, while the machine still has little to draw. */
 const GATHER_ORDER: readonly PlayedGame[] = ['fjordfall', 'dropworks', 'grumpy-town', 'rallar-table'];
+const READY_TOO_LATE = 'the machine was ready only after the start, so it did not play';
 const MACHINE_FILE = /^machine-\d+-of-\d+\.json$/u;
 
 const command = parsePlayArguments(process.argv.slice(2));
@@ -35,20 +36,20 @@ else {
 }
 
 type PlayOrder = Extract<PlayCommand, { kind: 'play'; }>;
+type PlayedRooms = Pick<MachineRun, 'rooms' | 'processorLoad'>;
 
 async function playOnThisMachine(command: PlayOrder): Promise<void> {
-    const { plan, machine, machineCount } = command;
+    const { plan, machine, machineCount, startAtEpochMs } = command;
     const rooms = computeMachineRooms(computePlayerRooms(plan.players), { machine, machineCount });
     await rm(OUTPUT_DIRECTORY, { recursive: true, force: true });
     await rm(LOST_ROOM_PICTURES, { recursive: true, force: true });
     await mkdir(OUTPUT_DIRECTORY, { recursive: true });
-    await using _servers = plan.target === 'local' ? await startLocalServers() : undefined;
-    const gathered = await gatherRooms(rooms, command);
-    if (command.startAtEpochMs !== null) {
-        await sleep(Math.max(0, command.startAtEpochMs - plan.longestPauseMs - Date.now()));
-    }
-    const ready = await Promise.all(gathered.map((room) => prepareFirstTurn(room, plan)));
-    const run: MachineRun = { machine, machineCount, plan, ...await playRooms(ready, command) };
+    // A machine that begins too late cannot play any more, so it opens nothing on the target.
+    const beginsLate = computeWindowStart({ startAtEpochMs, readyAtEpochMs: Date.now() }) === undefined;
+    const played = beginsLate
+        ? await playRooms(rooms.map((room) => ({ room, seats: [], failure: READY_TOO_LATE })), command)
+        : await gatherAndPlayRooms(rooms, command);
+    const run: MachineRun = { machine, machineCount, plan, ...played };
     await writeFile(
         path.join(OUTPUT_DIRECTORY, `machine-${machine}-of-${machineCount}.json`),
         JSON.stringify(run, null, 2)
@@ -57,6 +58,17 @@ async function playOnThisMachine(command: PlayOrder): Promise<void> {
     if (machineCount === 1 && plan.target === 'local') {
         await reportVerdict();
     }
+}
+
+async function gatherAndPlayRooms(rooms: readonly PlayerRoom[], command: PlayOrder): Promise<PlayedRooms> {
+    const { plan, startAtEpochMs } = command;
+    await using _servers = plan.target === 'local' ? await startLocalServers() : undefined;
+    const gathered = await gatherRooms(rooms, command);
+    if (startAtEpochMs !== null) {
+        await sleep(Math.max(0, startAtEpochMs - plan.longestPauseMs - Date.now()));
+    }
+    const ready = await Promise.all(gathered.map((room) => prepareFirstTurn(room, plan)));
+    return await playRooms(ready, command);
 }
 
 /** One room after another, so that the players of a machine do not all open their pages in the same moment. */
@@ -78,13 +90,12 @@ async function gatherRooms(rooms: readonly PlayerRoom[], { plan }: PlayOrder): P
 async function playRooms(
     ready: readonly ReadyRoom[],
     { plan, startAtEpochMs }: PlayOrder
-): Promise<Pick<MachineRun, 'rooms' | 'processorLoad'>> {
+): Promise<PlayedRooms> {
     const readyAtEpochMs = Date.now();
     const fromEpochMs = computeWindowStart({ startAtEpochMs, readyAtEpochMs });
     const stopMeasuring = measureProcessorLoad();
     if (fromEpochMs === undefined) {
-        const reason = 'the machine was ready only after the start, so it did not play';
-        const rooms = await Promise.all(ready.map((room) => closeUnplayedRoom(room, room.failure ?? reason)));
+        const rooms = await Promise.all(ready.map((room) => closeUnplayedRoom(room, room.failure ?? READY_TOO_LATE)));
         return { rooms, processorLoad: stopMeasuring() };
     }
     await sleep(fromEpochMs - readyAtEpochMs);

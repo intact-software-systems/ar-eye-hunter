@@ -29,7 +29,7 @@ live machine, exits 0 once its file is written, whatever the file says: only the
    guests; those of Rallar Table and Fjordfall make an account. Where the server asks for an invitation code,
    `RALLAR_BLACK_BOX_INVITATION_CODE` holds it.
 3. Each room prepares its first action in the last minute before the start, and all play in the same window. A machine
-   that is ready only after the start does not play, and its file says so. One player acts, and the time runs until the last of the others' pages shows it:
+   that is ready only after the start does not play, and its file says so. One that begins after the start opens nothing. One player acts, and the time runs until the last of the others' pages shows it:
 
    | Game         | Action                                               | Over and over                                 |
    | ------------ | ---------------------------------------------------- | --------------------------------------------- |
@@ -62,13 +62,15 @@ of 4 each, lost the second.
 
 `.github/workflows/fifty-players.yml` divides the players over runners and joins their files. It starts only by hand. A
 rehearsal gives every runner servers of its own, so it proves the division and the verdict, and not one server under all
-the players.
+the players. To repeat a rehearsal, re-run all its jobs: the failed ones alone would keep the start that has passed.
 
 ## A live run
 
 **Only with the maintainer's approval of that one run**; a second attempt of the same run is refused. Everyone can read
 this repository's runs, so no live figure appears there: each runner uploads its file and log encrypted, and whoever
-started the run joins them. Make a key for this run, and give only the certificate to the workflow, as `result_certificate`:
+started the run joins them. A machine's step lasts until a minute after the window, also when its room was lost at once.
+What everyone can still see is the size of an encrypted file, a machine that ended early since it began after the whole
+window, and a red step where the test itself broke down before it wrote its file. Make a key for this run, and give only the certificate to the workflow, as `result_certificate`:
 
 ```sh
 umask 077 && mkdir -p tmp/live-result && cd tmp/live-result

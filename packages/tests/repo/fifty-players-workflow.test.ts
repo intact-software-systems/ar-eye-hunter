@@ -1,6 +1,6 @@
 import { load } from 'js-yaml';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ interface WorkflowJob {
 
 interface WorkflowDocument {
     readonly on: Readonly<Record<string, object | null>>;
+    readonly concurrency: Readonly<Record<string, string | boolean>>;
     readonly jobs: Readonly<Record<'plan' | 'rehearsal' | 'live' | 'verdict', WorkflowJob>>;
 }
 
@@ -68,6 +69,38 @@ function planMachines(inputs: Readonly<Record<string, string>>): Readonly<{ stat
         }
     });
     return { status, output: status === 0 ? readFileSync(outputFile, 'utf8') : '' };
+}
+
+/** Runs the playing step's own script as the runner does, with an `npm` that says something and a `sleep` that ends at once. */
+function playMachine(
+    { target, startAt, npmStatus }: Readonly<{ target: string; startAt: string; npmStatus: number; }>
+): Readonly<{ status: number | null; shown: string; log: string; sleptSeconds: number; }> {
+    const commands = path.join(workingDirectory, 'bin');
+    const sleeps = path.join(workingDirectory, 'sleeps');
+    const log = path.join(workingDirectory, 'tmp/fifty-players-live.log');
+    mkdirSync(commands, { recursive: true });
+    writeFileSync(path.join(commands, 'npm'), `#!/bin/sh\necho figures\necho reasons >&2\nexit ${npmStatus}\n`, { mode: 0o755 });
+    writeFileSync(path.join(commands, 'sleep'), `#!/bin/sh\necho "$1" >'${sleeps}'\n`, { mode: 0o755 });
+    const script = playAction.runs.steps.find(({ name }) => name === 'Play the rooms of this machine')?.run ?? '';
+    const { status, stdout, stderr } = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+        cwd: workingDirectory,
+        env: {
+            PATH: `${commands}:${process.env.PATH}`,
+            PLAY_TARGET: target,
+            PLAY_TARGET_WORDS: '',
+            PLAY_PLAYERS: '50',
+            PLAY_SECONDS: '600',
+            PLAY_START_AT: startAt,
+            PLAY_MACHINE: '1/16'
+        },
+        encoding: 'utf8'
+    });
+    return {
+        status,
+        shown: stdout + stderr,
+        log: existsSync(log) ? readFileSync(log, 'utf8') : '',
+        sleptSeconds: existsSync(sleeps) ? Number(readFileSync(sleeps, 'utf8')) : 0
+    };
 }
 
 /** A throwaway key and the certificate that a person would give to the run. */
@@ -130,16 +163,43 @@ describe('fifty players workflow', () => {
         expect(existsSync(encrypted)).toBe(false);
     });
 
-    it('uploads a live result only encrypted, and shows its log to nobody', () => {
+    it('uploads a live result only encrypted', () => {
         const uploads = playAction.runs.steps.filter((step) => step.with?.path !== undefined);
         expect(uploads.map((step) => [step.if, step.with?.path])).toEqual([
             ['${{ always() && inputs.target == \'local\' }}', 'tmp/perf/fifty-players'],
             ['${{ always() && inputs.target == \'live\' }}', 'tmp/fifty-players-encrypted']
         ]);
-        const play = playAction.runs.steps.find(({ run }) => run?.includes('npm run perf:fifty-players'));
-        expect(play?.run).toContain('if [ "$PLAY_TARGET" = live ]; then');
-        expect(play?.run).toContain('exec >tmp/fifty-players-live.log 2>&1');
         expect(workflow.jobs.verdict.if).toContain('inputs.target == \'local\'');
+    });
+
+    it.each([0, 1])('shows nobody how a live machine went when it ends with %i', (npmStatus) => {
+        const startAt = new Date(Date.now() + 60_000).toISOString();
+        const { status, shown, log, sleptSeconds } = playMachine({ target: 'live', startAt, npmStatus });
+        expect({ status, shown }).toEqual({ status: npmStatus, shown: '' });
+        expect(log).toContain('figures');
+        expect(log).toContain('reasons');
+        expect(sleptSeconds, 'the step lasts beyond the window, though its room was lost at once').toBeGreaterThan(650);
+    });
+
+    it('ends a live machine at once when the whole window has passed', () => {
+        const { status, sleptSeconds } = playMachine({ target: 'live', startAt: '2026-01-01T00:00:00Z', npmStatus: 0 });
+        expect({ status, sleptSeconds }).toEqual({ status: 0, sleptSeconds: 0 });
+    });
+
+    it('shows how a rehearsal went, and ends it with its command', () => {
+        const startAt = new Date(Date.now() + 60_000).toISOString();
+        const { status, shown, sleptSeconds } = playMachine({ target: 'local', startAt, npmStatus: 1 });
+        expect(status).toBe(1);
+        expect(shown).toContain('figures');
+        expect(sleptSeconds).toBe(0);
+    });
+
+    it('waits in the queue of the hosted recipes and rollouts, and cancels none of them', () => {
+        expect(workflow.concurrency).toEqual({
+            group: '${{ inputs.target == \'live\' && \'hetzner-production-distributed-recipe\' || \'fifty-players-rehearsal\' }}',
+            'cancel-in-progress': false,
+            queue: 'max'
+        });
     });
 
     it('gives a secret and the production environment to the live machines only', () => {

@@ -24,6 +24,10 @@ describe('parsePlayArguments', () => {
         expect(() => parsePlayArguments(['--machine', '2/7'])).toThrow('--start-at');
     });
 
+    it.each(['1/3/4', '2', '/2'])('refuses the machine %s', (place) => {
+        expect(() => parsePlayArguments(['--machine', place, '--start-at', '2027-01-31T18:00:00Z'])).toThrow('2/16');
+    });
+
     it('refuses the deployed games unless the maintainer approved this run', () => {
         expect(() => parsePlayArguments(['--target', 'live'])).toThrow('--maintainer-approved-live-run');
         expect(parsePlayArguments(['--target', 'live', '--maintainer-approved-live-run']))

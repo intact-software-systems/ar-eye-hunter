@@ -51,15 +51,24 @@ runs:
         PLAY_MACHINE: ${{ inputs.machine }}/${{ inputs.machine-count }}
         RALLAR_BLACK_BOX_INVITATION_CODE: ${{ inputs.account-invitation-code }}
       # The target's words are none or one flag, and none must not become an empty word.
-      # Everyone can read this log, and how a live run went is for the maintainer alone.
+      # Everyone can read this log and how long the step took, and how a live run went is for the maintainer alone. So a
+      # live step says nothing, and lasts until a minute after the window even when its room was lost at once.
       run: |
         if [ "$PLAY_TARGET" = live ]; then
           mkdir -p tmp
           exec >tmp/fifty-players-live.log 2>&1
         fi
         read -ra target_words <<<"$PLAY_TARGET_WORDS"
+        status=0
         npm run perf:fifty-players -- --target "$PLAY_TARGET" "${target_words[@]}" --players "$PLAY_PLAYERS" \
-          --play-seconds "$PLAY_SECONDS" --start-at "$PLAY_START_AT" --machine "$PLAY_MACHINE"
+          --play-seconds "$PLAY_SECONDS" --start-at "$PLAY_START_AT" --machine "$PLAY_MACHINE" || status=$?
+        if [ "$PLAY_TARGET" = live ]; then
+          remaining=$(($(date -d "$PLAY_START_AT" +%s) + PLAY_SECONDS + 60 - $(date +%s)))
+          if [ "$remaining" -gt 0 ]; then
+            sleep "$remaining"
+          fi
+        fi
+        exit "$status"
 
     # The file holds times, counts and reasons, and no account, invitation, room code or address.
     - name: Keep the file of this machine
