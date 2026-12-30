@@ -1,5 +1,5 @@
 import { publicRoot } from '../../scripts/public-apps/public-root.ts';
-import { readPublicApps } from '../../scripts/public-apps/read-public-apps.ts';
+import { readPublicApps, type PublicApp } from '../../scripts/public-apps/read-public-apps.ts';
 import type { WebTarget } from '../../scripts/public-apps/read-web-targets.ts';
 
 // Arena is already open. The separately hosted console is for operators only.
@@ -12,7 +12,16 @@ const excluded = new Set([
     'rallar-arena'
 ]);
 
-export function readAppCatalog(targets: readonly WebTarget[], withdrawn: readonly string[], tableDirectory?: URL) {
+interface AppCatalog {
+    readonly entries: readonly PublicApp[];
+    readonly unclassified: readonly string[];
+}
+
+export function readAppCatalog(
+    targets: readonly WebTarget[],
+    withdrawn: readonly string[],
+    tableDirectory?: URL
+): AppCatalog {
     const available = targets.filter(({ app }) => !excluded.has(app) && !withdrawn.includes(app));
     const entries = readPublicApps(available.map(({ app }) => app), tableDirectory);
     const unclassified: string[] = [];
