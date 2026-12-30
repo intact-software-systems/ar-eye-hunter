@@ -44,6 +44,24 @@ describe('several confirmations in one frame', () => {
         expect(bundles.flatMap(toConfirmationsOfFrame)).toEqual(frames);
     });
 
+    it('go apart when a field is only named in another order, or lies deeper', () => {
+        const frames = [
+            toFrame('b', { extra: { one: 1, two: 2 } }),
+            toFrame('c', { extra: { two: 2, one: 1 } }),
+            toFrame('d', { extra: { two: 2 } })
+        ];
+        const bundles = toConfirmationBundles(frames);
+
+        expect(bundles).toHaveLength(3);
+        expect(bundles.flatMap(toConfirmationsOfFrame)).toEqual(frames);
+    });
+
+    it('fill no frame with more than one message may list', () => {
+        const frames = Array.from({ length: 300 }, (_, index) => toFrame(`p${index}`));
+
+        expect(toConfirmationBundles(frames).map((bundle) => toConfirmationsOfFrame(bundle).length)).toEqual([256, 44]);
+    });
+
     it('fill no frame past the size that one message may have', () => {
         const frames = Array.from({ length: 30 }, (_, index) => toFrame(`p${index}`, { filler: `${index}`.repeat(5_000) }));
         const bundles = toConfirmationBundles(frames);

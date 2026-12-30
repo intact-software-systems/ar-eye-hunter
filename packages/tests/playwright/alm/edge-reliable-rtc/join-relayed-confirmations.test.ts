@@ -3,10 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { joinRelayedConfirmations } from '../../../../../tests/playwright/alm/edge-reliable-rtc/page/join-relayed-confirmations.ts';
 
 const SELF = 'relay';
+/** Whose message is confirmed. */
+const ORIGIN = 'origin';
 
 function toFrame(sender: string, typeId = 'edge.trial.confirmation.v1'): string {
-    return JSON.stringify({ id: { msgId: `m-${sender}`, senderId: sender }, payload: { typeId, resource: '{}' } });
+    return JSON.stringify({
+        id: { msgId: `m-${sender}`, senderId: sender },
+        payload: { typeId, resource: '{}' },
+        targets: { mode: 'multicast', recipientPeerIds: [ORIGIN], snapshotVersion: 1 }
+    });
 }
+
+const toData = (sender: string) => toFrame(sender, 'edge.trial.data.v1');
 
 /** A page whose clock the test moves, with data channels that keep what is written to them. */
 function openPage() {
@@ -15,7 +23,20 @@ function openPage() {
     class Channel {
         readonly written: { readonly atMs: number; readonly text: string; }[] = [];
         readyState = 'open';
-        onmessage: ((event: { readonly data: string; }) => void) | null = null;
+        private listener: RTCDataChannel['onmessage'] = null;
+
+        // As a browser's channel has it: on the prototype, and only what is set there hears anything.
+        get onmessage(): RTCDataChannel['onmessage'] {
+            return this.listener;
+        }
+
+        set onmessage(listener: RTCDataChannel['onmessage']) {
+            this.listener = listener;
+        }
+
+        arrive(data: string): void {
+            this.listener?.call(this as unknown as RTCDataChannel, new MessageEvent('message', { data }));
+        }
 
         send(text: string): void {
             if (this.readyState !== 'open') {
@@ -24,12 +45,6 @@ function openPage() {
             this.written.push({ atMs: nowMs, text });
         }
     }
-    // An own field would hide what the page puts on the prototype, as no browser's does.
-    const open = () => {
-        const channel = new Channel();
-        Reflect.deleteProperty(channel, 'onmessage');
-        return channel;
-    };
     joinRelayedConfirmations({
         channels: Channel.prototype as unknown as RTCDataChannel,
         readSelfSessionId: () => SELF,
@@ -37,7 +52,7 @@ function openPage() {
         schedule: (delayMs, run) => timers.push({ atMs: nowMs + delayMs, run })
     });
     return {
-        open,
+        open: () => new Channel(),
         advanceTo: (atMs: number) => {
             for (nowMs; nowMs <= atMs; nowMs += 1) {
                 const due = timers.filter((timer) => timer.atMs <= nowMs);
@@ -55,7 +70,7 @@ function toGiven(page: ReturnType<typeof openPage>, texts: readonly string[]): r
     const given: string[] = [];
     const channel = page.open();
     channel.onmessage = ({ data }) => given.push(data);
-    texts.forEach((data) => channel.onmessage!(new MessageEvent('message', { data })));
+    texts.forEach((data) => channel.arrive(data));
     return given;
 }
 
@@ -92,12 +107,50 @@ describe('a relay that joins confirmations', () => {
         const channel = page.open();
         page.advanceTo(1_003);
         channel.send(toFrame('b'));
-        channel.send(toFrame('c', 'edge.trial.data.v1'));
+        channel.send(toData('c'));
 
-        expect(channel.written.map(({ text }) => text)).toEqual([toFrame('c', 'edge.trial.data.v1')]);
+        expect(channel.written.map(({ text }) => text)).toEqual([toData('c')]);
     });
 
-    it('sends its own confirmation at once, unless others leave for that neighbour anyway', () => {
+    it('lets its own wait too when it passed the message on, since those behind it answer next', () => {
+        const page = openPage();
+        const [up, down] = [page.open(), page.open()];
+        page.advanceTo(1_003);
+        down.send(toData(ORIGIN));
+        up.send(toFrame(SELF));
+        page.advanceTo(1_010);
+        up.send(toFrame('b'));
+        page.advanceTo(1_030);
+
+        expect(up.written).toHaveLength(1);
+        expect(toGiven(page, up.written.map(({ text }) => text))).toEqual([toFrame(SELF), toFrame('b')]);
+        // The next message may find it a leaf.
+        up.send(toFrame(SELF));
+        expect(up.written).toHaveLength(2);
+    });
+
+    it('takes neither its own message nor one of another sender for a sign that others answer behind it', () => {
+        const page = openPage();
+        const [up, down] = [page.open(), page.open()];
+        page.advanceTo(1_003);
+        down.send(toData(SELF));
+        down.send(toData('somebody'));
+        up.send(toFrame(SELF));
+
+        expect(up.written).toHaveLength(1);
+    });
+
+    it('waits for no further mark when the clock is on one', () => {
+        const page = openPage();
+        const channel = page.open();
+        page.advanceTo(1_025);
+        channel.send(toFrame('b'));
+        page.advanceTo(1_026);
+
+        expect(channel.written).toHaveLength(1);
+    });
+
+    it('sends its own confirmation at once as a leaf, unless others leave for that neighbour anyway', () => {
         const page = openPage();
         const channel = page.open();
         page.advanceTo(1_003);

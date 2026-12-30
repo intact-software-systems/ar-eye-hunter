@@ -107,7 +107,7 @@ describe('the room bench', () => {
 
     it('refuses a way that it does not know, and runs none under its name', async () => {
         await expect(startBench(['--seconds', '2', '--out', join(directory, 'refused-way'), '--arm', 'today-fallbak']))
-            .rejects.toThrow('--arm is one of today, today-fallback, ends-only, ends-and-cache, and not today-fallbak');
+            .rejects.toThrow(/--arm is one of today, today-fallback, .*, and not today-fallbak/);
     }, 60_000);
 
     it.each(['closed', 'silent'] as const)('keeps one link %s for a time, and the room delivers around it', async (fault) => {

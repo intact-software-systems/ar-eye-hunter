@@ -1,9 +1,13 @@
-import { EDGE_TRIAL_CONFIRMATION_TYPE_ID } from '../edge-trial-contract.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { resolveALFrozenMulticastAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+
+import { EDGE_TRIAL_CONFIRMATION_TYPE_ID, EDGE_TRIAL_DATA_TYPE_ID } from '../edge-trial-contract.ts';
 import { toConfirmationBundles, toConfirmationsOfFrame } from './confirmation-bundle.ts';
 
-/** As the relays of the bundling trial wait (`AL_INBOUND_RTC_ACK_MARK_MS`): until the next mark of the clock. */
+/** As a relay of the bundling trial waits (`AL_INBOUND_RTC_ACK_MARK_MS`): until the next mark of the clock. */
 const MARK_MS = 25;
 const CONFIRMATION = `"typeId":"${EDGE_TRIAL_CONFIRMATION_TYPE_ID}"`;
+const DATA = `"typeId":"${EDGE_TRIAL_DATA_TYPE_ID}"`;
 
 export interface JoinRelayedConfirmationsInput {
     /** The prototype of the page's data channels. */
@@ -14,10 +18,10 @@ export interface JoinRelayedConfirmationsInput {
 }
 
 /**
- * Lets a page that passes confirmations on hold those for one neighbour until the next mark and send them in one frame,
- * and takes such frames apart where they arrive. It stands between Rallar and the data channel, so both ends of the
- * ledger and each signature are as without it. What it holds when a link closes or the page goes is lost, and the
- * sender's resend asks for it again.
+ * Lets a relay hold the confirmations for one neighbour until the next mark and send them in one frame, its own among
+ * them, and takes such frames apart where they arrive. A leaf's own does not wait: nobody answers behind it. It stands
+ * between Rallar and the data channel, so both ends of the ledger and each signature are as without it. What it holds
+ * when a link closes or the page goes is lost, and the sender's resend asks for it again.
  */
 export function joinRelayedConfirmations(input: JoinRelayedConfirmationsInput): void {
     joinSent(input);
@@ -26,6 +30,8 @@ export function joinRelayedConfirmations(input: JoinRelayedConfirmationsInput): 
 
 function joinSent({ channels, readSelfSessionId, nowMs, schedule }: JoinRelayedConfirmationsInput): void {
     const heldByChannel = new Map<RTCDataChannel, string[]>();
+    /** Whose messages the page passed on since it last confirmed to them. */
+    const relayedSenderIds = new Set<string>();
     const { send } = channels;
     const sendHeld = (channel: RTCDataChannel): void => {
         const held = heldByChannel.get(channel)!;
@@ -34,26 +40,38 @@ function joinSent({ channels, readSelfSessionId, nowMs, schedule }: JoinRelayedC
             toConfirmationBundles(held).forEach((frame) => Reflect.apply(send, channel, [frame]));
         }
     };
+    /** Whether the frame is to go at once; notes on the way whose message the page passes on. */
+    const goesNow = (frame: string): boolean => {
+        const isData = frame.includes(DATA);
+        if (!isData && !frame.includes(CONFIRMATION)) {
+            return true;
+        }
+        const message: ALMessage = JSON.parse(frame);
+        const isOwn = message.id.senderId === readSelfSessionId();
+        if (isData) {
+            if (!isOwn) {
+                relayedSenderIds.add(message.id.senderId);
+            }
+            return true;
+        }
+        const answered = (message.targets && resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds) ?? [];
+        return isOwn && answered.filter((senderId) => relayedSenderIds.delete(senderId)).length === 0;
+    };
     channels.send = function (this: RTCDataChannel, frame: string | ArrayBuffer) {
-        const held = heldByChannel.get(this);
         const isConfirmation = typeof frame === 'string' && frame.includes(CONFIRMATION);
-        if (
-            this.readyState !== 'open' || !isConfirmation || (held === undefined && isOwn(frame, readSelfSessionId()))
-        ) {
+        const isDue = typeof frame !== 'string' || goesNow(frame);
+        const held = isConfirmation ? heldByChannel.get(this) : undefined;
+        if (this.readyState !== 'open' || (isDue && held === undefined)) {
             Reflect.apply(send, this, [frame]);
         }
         else if (held !== undefined) {
-            held.push(frame);
+            held.push(frame as string);
         }
         else {
-            heldByChannel.set(this, [frame]);
-            schedule(MARK_MS - nowMs() % MARK_MS, () => sendHeld(this));
+            heldByChannel.set(this, [frame as string]);
+            schedule((MARK_MS - nowMs() % MARK_MS) % MARK_MS, () => sendHeld(this));
         }
     } as RTCDataChannel['send'];
-}
-
-function isOwn(frame: string, selfSessionId: string): boolean {
-    return (JSON.parse(frame) as { readonly id: { readonly senderId: string; }; }).id.senderId === selfSessionId;
 }
 
 /** Rallar listens by the channel's `onmessage`, so each message of a frame is told there by itself. */
