@@ -1,5 +1,6 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { validWidths } from './play/widths.ts';
 
 import type { Point, Point3 } from './clay.ts';
 
@@ -7,6 +8,7 @@ export interface Limb {
     readonly id: string;
     readonly colour: string;
     readonly radius: number;
+    readonly widths?: readonly number[];
     readonly points: readonly Point3[];
 }
 
@@ -176,6 +178,9 @@ function isLimb(value: unknown): value is Limb {
         return false;
     }
     if (typeof value.radius !== 'number' || !(value.radius > 0 && value.radius <= 1)) {
+        return false;
+    }
+    if (!validWidths(value.widths)) {
         return false;
     }
     const points = value.points;

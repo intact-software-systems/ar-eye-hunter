@@ -135,3 +135,17 @@ it('starts fresh after history fills without losing a finish or trapping a new l
     reopened.restoreFinish();
     expect(reopened.current).toEqual(finish);
 });
+
+it('restores local limb thickness and rejects incomplete or unbounded samples', () => {
+    const book = new Sketchbook();
+    const widths = Array.from({ length: 9 }, (_, i) => .1 + i * .04);
+    const limb = { ...finish.parts[0], points: [...finish.parts[0].points, { x: 1, y: 1, z: .173 }], widths };
+    book.commit({ ...body, parts: [limb] });
+    const saved = book.toRecord();
+    expect(Sketchbook.fromRecord(saved).current.parts[0]).toEqual(limb);
+    for (const invalid of [[], widths.slice(1), [...widths, 1], widths.map(() => NaN), widths.map(() => 2)]) {
+        const broken = new Sketchbook();
+        broken.commit({ ...body, parts: [{ ...limb, widths: invalid }] });
+        expect(() => Sketchbook.fromRecord(broken.toRecord())).toThrow();
+    }
+});
