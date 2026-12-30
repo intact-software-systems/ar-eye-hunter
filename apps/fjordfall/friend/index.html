@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#89dfdd">
+    <title>My First Friend · Fjordfall</title>
+  </head>
+  <body>
+    <div id="workshop" hidden></div>
+    <section id="island" aria-label="Fjordfall">
+      <canvas
+        tabindex="0"
+        id="shore"
+        aria-label="Island playground"
+        aria-describedby="prompt"
+      ></canvas>
+      <div id="reaction" hidden aria-hidden="true"></div>
+      <div class="mast">
+        <span>Fjordfall</span>
+        <h1>My First Friend</h1>
+      </div>
+      <div id="connection" role="status">Getting ready…</div>
+      <div id="prompt" role="status">Tap the sand to walk</div>
+      <div class="dock">
+        <button id="play" hidden>Play fetch</button>
+        <button id="create" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 21l1-6L16 3q2-2 4 0l1 1q2 2 0 4L9 20zM14 5l5 5M4 15l5 5" />
+          </svg>
+          <span>Draw a friend</span>
+        </button>
+      </div>
+    </section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+#island {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 49% 45%,#97f4ce 0%,#56d8d1 45%,#2fbbca 72%,#1d9dc0 100%);
+    color: #103e4a;
+    user-select: none;
+    -webkit-user-select:none;
+}
+#island:before {
+    content:"";
+    position:absolute;
+    inset:-40px;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='383' height='226' viewBox='0 0 383 226'%3E%3Cg fill='none' stroke-linecap='round' stroke='white' stroke-width='3' opacity='.35'%3E%3Cpath d='M32 45q11 5 22 0t22 0m-25 9h12M227 119q9 4 18 0t18 0m6 0h5M130 190h12m5 0h19M312 35h16M83 136h16'/%3E%3C/g%3E%3Cg fill='%230887ae' opacity='.13'%3E%3Cellipse cx='199' cy='64' rx='26' ry='4'/%3E%3Cellipse cx='181' cy='71' rx='11' ry='2'/%3E%3Cellipse cx='54' cy='176' rx='22' ry='3'/%3E%3Cellipse cx='320' cy='183' rx='31' ry='4'/%3E%3C/g%3E%3Cg fill='white' opacity='.76'%3E%3Cpath d='M139 93q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8M335 160q1 5 6 6-5 1-6 6-1-5-6-6 5-1 6-6'/%3E%3Ccircle cx='295' cy='76' r='2'/%3E%3Ccircle cx='85' cy='208' r='2.5'/%3E%3Ccircle cx='79' cy='203' r='1.2'/%3E%3C/g%3E%3C/svg%3E");
+}
+#shore {inset:0;cursor:pointer;}
+.mast,#connection,#prompt,.dock {position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;}
+.mast,#connection,#prompt,#reaction {pointer-events:none;}
+.mast {top:max(3.7%,env(safe-area-inset-top));text-align:center;}
+.mast span {font-weight:900;font-size:clamp(12px,1.7vh,17px);text-transform:uppercase;letter-spacing:.29em;display:flex;align-items:center;justify-content:center;gap:12px;}
+.mast span:before,.mast span:after {content:"";width:38px;height:3px;background:currentColor;border-radius:100%;}
+.mast h1 {font:900 clamp(35px,min(9.8vw,7vh),78px)/1.1 Georgia,serif;letter-spacing:-.04em;color:#fff8dc;margin:4px 0 0;text-shadow:0 3px #155765,0 5px 12px #1c63777d;paint-order:stroke fill;-webkit-text-stroke:.075em #155765;}
+#connection {bottom:max(9px,env(safe-area-inset-bottom));font-size:12px;font-weight:800;}
+#prompt {bottom:calc(max(35px,env(safe-area-inset-bottom) + 25px) + 70px);font-weight:750;text-align:center;}
+.dock {bottom:max(35px,env(safe-area-inset-bottom) + 25px);display:flex;gap:10px;}
+.dock button {background:#fff9e6;border:2px solid #194958;border-radius:40px;box-shadow:0 4px #194958,0 9px 18px #15617a52;font-size:clamp(15px,2.3vh,20px);font-weight:800;height:56px;padding:0 24px;white-space:nowrap;}
+.dock #create,#play:not([hidden]) {background:linear-gradient(#ffe78c,#ffbd40);color:#49330e;}
+#play:not([hidden])+#create {background:#fff9e6;color:#194958;}
+#create svg {width:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
+#home {margin-right:auto;}
+#reaction {position:absolute;transform:translate(-50%,-50%);font-size:clamp(24px,4vh,47px);color:#ffcf2c;filter:drop-shadow(0 2px 1px #bd6430);line-height:1;paint-order:stroke fill;-webkit-text-stroke:4px #fff;}
+#reaction:before {content:"✦";}
+#reaction.heart:before {content:"♥";color:#fb526a;}
+@media (prefers-reduced-motion:no-preference){
+    #reaction {animation:bob 1.4s ease-in-out infinite alternate;}
+    #island:before {animation:drift 8s ease-in-out infinite alternate;}
+    #workshop,#island {animation:arrive .28s ease-out;}
+    @keyframes bob {to {translate:0 -7px;}}
+    @keyframes drift {to {translate:20px 6px;}}
+    @keyframes arrive {from {opacity:.25;}}
+}
+@media(max-width:500px) {
+    .mast {top:max(9%,env(safe-area-inset-top));}
+    .dock button {padding-inline:14px;font-size:16px;}
+    #home {width:44px;font-size:0;gap:0;padding:0;}
+    #home:before {content:"←";font-size:24px;}
+}
+@media(max-width:355px){
+    .dock button {padding-inline:10px;}
+    .mast h1 {font-size:31px;}
+    #create svg {display:none;}
+}
+@media(max-height:530px) and (orientation:landscape){
+    .mast {left:max(12px,env(safe-area-inset-left));transform:none;top:14px;}
+    .mast h1 {font-size:clamp(19px,3.4vw,30px);}
+    .mast span {font-size:10px;}
+    .mast span:before,.mast span:after {width:15px;}
+    .dock,#prompt {right:max(12px,env(safe-area-inset-right));left:auto;transform:none;}
+    .dock {bottom:max(15px,env(safe-area-inset-bottom));flex-direction:column;gap:9px;}
+    .dock button {height:44px;font-size:14px;padding-inline:12px;}
+    #prompt {top:14px;bottom:auto;font-size:13px;}
+    #connection {left:max(12px,env(safe-area-inset-left));transform:none;}
+}
+#reaction:not(.heart) {
+    display:grid;
+    place-items:center;
+    width:48px;
+    height:48px;
+    cursor:pointer;
+    pointer-events:auto;
+}
