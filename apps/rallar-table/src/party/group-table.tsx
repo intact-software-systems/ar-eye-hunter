@@ -1,4 +1,5 @@
 import type { TableRoom } from '../table-room.ts';
+import { ReconnectFailed } from './reconnect-failed.tsx';
 import { useTableConnection } from './use-table-connection.ts';
 
 export interface EndedTable {
@@ -23,6 +24,7 @@ export function GroupTable(props: GroupTableProps) {
                 <p role="status">
                     {props.table.resuming || connection.offline ? 'Reconnecting…' : 'Connecting to table…'}
                 </p>
+                {connection.failed && <ReconnectFailed />}
                 {connection.offline && <button onClick={connection.reconnect}>Reconnect</button>}
             </main>
         );

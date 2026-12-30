@@ -69,7 +69,6 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
     expect.soft(await history.evaluate((list) => list.scrollTop)).toBe(0);
     await guest.context().setOffline(false);
-    await guest.getByRole('button', { name: 'Reconnect' }).click();
     for (const page of [host, guest]) {
         await expect(page.getByRole('button', { name: /^b2 ivory/ })).toHaveCount(1);
         await expect(page.getByRole('listitem')).toHaveText([...opening, jump].map((path) => path.join('–')));
