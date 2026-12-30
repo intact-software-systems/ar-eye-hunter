@@ -1075,7 +1075,7 @@ describe('the room a connect\'s RTC signals name', () => {
         onTestFinished(() => nativeRuntime.dispose());
         const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope }, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
-        const sent = vi.spyOn(webSocketQueueBox, 'enqueueOutboxIfAbsent');
+        const sent = vi.spyOn(webSocketQueueBox, 'sendLive');
         const ownRoom = { ...(scope ?? defaultStateScope()), groupId: 'own-room' };
         await enterRoom(webRtcGroupManager, { ...ownRoom, workspaceId: 'other', groupId: 'other-room' }, ['room-peer', 'other-peer']);
         await enterRoom(webRtcGroupManager, ownRoom, ['room-peer']);

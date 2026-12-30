@@ -208,6 +208,10 @@ if bool_enabled "${RALLAR_WRITE_HEADLESS_ENV}"; then
 	validate_worker_env
 	install -d -m 0700 -o root -g root "$(dirname "${ENV_FILE}")"
 	write_rallar_headless_worker_env_file "${new_env_file}"
+	if rallar_headless_worker_registers_agents; then
+		echo "==> Registering the agents' users"
+		register_rallar_headless_worker_agents "${new_env_file}"
+	fi
 else
 	load_env_file
 	validate_required_value RALLAR_BLACK_BOX_CONTROL_URL

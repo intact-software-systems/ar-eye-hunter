@@ -83,6 +83,7 @@ export function createApiV1RuntimeTestInput(
         topologyReplay: { mode: 'disabled', queueWorkers: 'disabled' },
         topologyDelivery: TEST_TOPOLOGY_DELIVERY,
         adminClientIds: ['admin'],
+        refusedClientIds: [],
         rtcTopologyOptions: { rttReplanMinimumLayoutAgeMs: 15000 },
         rttRefinementGateConfig: { minIntervalMs: 0, vivaldiDeltaThresholdMs: 0 },
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],

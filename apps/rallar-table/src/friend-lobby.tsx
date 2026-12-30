@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
 import { playerCounts } from './catalogue.ts';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
@@ -31,7 +33,7 @@ export function FriendLobby(props: LobbyProps) {
 }
 
 function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const { user, busy, error, table, enter, login, signOut, clearError } = useLobby();
+    const { user, busy, error, asksInvitationCode, table, enter, login, signOut, clearError } = useLobby();
     const [ready, setReady] = useState(false);
     const [editedLink, setEditedLink] = useState<string>();
     const link = editedLink ?? props.link;
@@ -60,7 +62,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
-                {!user && <Account login={login} />}
+                {!user && <Account login={login} asksInvitationCode={asksInvitationCode} />}
                 {user && (
                     <div className="account">
                         Signed in as {user}
@@ -85,7 +87,13 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     );
 }
 
-function Account({ login }: { readonly login: (form: FormData, register: boolean) => void; }) {
+interface AccountProps {
+    readonly login: (form: FormData, register: boolean) => void;
+    readonly asksInvitationCode: boolean;
+}
+
+function Account({ login, asksInvitationCode }: AccountProps) {
+    const linkedCode = takeAccountInvitationCode();
     return (
         <form
             onSubmit={(event) => {
@@ -102,6 +110,19 @@ function Account({ login }: { readonly login: (form: FormData, register: boolean
             <label>
                 Password<input name="password" type="password" autoComplete="current-password" required />
             </label>
+            {(asksInvitationCode || linkedCode) && (
+                <label>
+                    Invitation code, for a new account<input
+                        name="invitationCode"
+                        defaultValue={linkedCode}
+                        maxLength={128}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                    />
+                </label>
+            )}
             <button className="primary">Sign in</button>
             <button value="register">Create account</button>
         </form>

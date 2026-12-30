@@ -5,12 +5,14 @@ import { readFile } from 'node:fs/promises';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 
 import { ApiV1ConfigurationError } from '../../src/configuration/api-v1-configuration-error.ts';
+import type { ApiV1Configuration } from '../../src/configuration/api-v1-configuration.ts';
 import type { ApiV1ConfigurationSourceValue } from '../../src/configuration/decode-api-v1-configuration-source.ts';
 import {
     readApiV1Configuration,
     toApiV1ConfigurationStartupSummary,
     type ReadApiV1ConfigurationInput
 } from '../../src/configuration/read-api-v1-configuration.ts';
+import { reportApiV1Configuration } from '../../src/configuration/report-api-v1-configuration.ts';
 import { toApiV1PublicConfiguration } from '../../src/configuration/to-api-v1-public-configuration.ts';
 import { toApiAppInboxServiceOptions } from '../../src/services/timing-service.ts';
 import {
@@ -228,7 +230,7 @@ test('configuration reader applies exact leaf precedence and ignores unrelated e
     );
 });
 
-test('configuration reader loads static clients for convenient production and disables them for hardening', async () => {
+test('configuration reader loads the bundled logins for local work and accepts none in production', async () => {
     let staticClientReads = 0;
     const devInput = readerInput(validConfigurationEnvironment());
     const configuration = await readApiV1Configuration({
@@ -250,12 +252,9 @@ test('configuration reader loads static clients for convenient production and di
         readerInput(validConfigurationEnvironment('prod'))
     );
     assert.equal(prodConfiguration.profile.productionHardening, false);
-    assert.equal(prodConfiguration.authentication.registrationMode, 'public');
-    assert.equal(prodConfiguration.authentication.staticClientsMode, 'demo');
-    assert.deepEqual(
-        prodConfiguration.authentication.staticClients.map((client) => client.clientId),
-        ['admin', 'user', 'guest', 'test', 'test2', 'alice', 'bob', 'charlie']
-    );
+    assert.equal(prodConfiguration.authentication.registrationMode, 'invitation');
+    assert.equal(prodConfiguration.authentication.staticClientsMode, 'disabled');
+    assert.deepEqual(prodConfiguration.authentication.staticClients, []);
 
     const hardenedConfiguration = await readApiV1Configuration(
         readerInput(validConfigurationEnvironment('prod-hardened'))
@@ -264,6 +263,45 @@ test('configuration reader loads static clients for convenient production and di
     assert.equal(hardenedConfiguration.authentication.registrationMode, 'admin');
     assert.equal(hardenedConfiguration.authentication.staticClientsMode, 'disabled');
     assert.deepEqual(hardenedConfiguration.authentication.staticClients, []);
+});
+
+test('production starts without an administrator and takes the one the environment names', async () => {
+    const { AUTH_ADMIN_CLIENT_IDS: _named, ...unnamed } = validConfigurationEnvironment('prod');
+    assert.deepEqual((await readApiV1Configuration(readerInput(unnamed))).authentication.adminClientIds, []);
+
+    const configuration = await readApiV1Configuration(readerInput({ ...unnamed, AUTH_ADMIN_CLIENT_IDS: 'client-7' }));
+    assert.deepEqual(configuration.authentication.adminClientIds, ['client-7']);
+});
+
+test('production is closed to new accounts until the environment holds a usable invitation code', async () => {
+    const environment = validConfigurationEnvironment('prod');
+    const read = (code: string) => readerInput({ ...environment, AUTH_REGISTRATION_INVITATION_CODE: code });
+    const report = (configuration: ApiV1Configuration) => {
+        const lines: string[] = [];
+        reportApiV1Configuration(configuration, {
+            log: (line: string) => lines.push(line),
+            warn: (line: string) => lines.push(line)
+        });
+        return lines.join('\n');
+    };
+    const closed = await readApiV1Configuration(readerInput(environment));
+    assert.equal(closed.authentication.registrationInvitationCode, null);
+    assert.equal(report(closed).includes('"registration-closed"'), true);
+
+    const configured = await readApiV1Configuration(read('summer-party-2027'));
+    assert.equal(configured.authentication.registrationInvitationCode, 'summer-party-2027');
+    assert.equal(report(configured).includes('registration-closed'), false);
+    assert.equal(report(configured).includes('summer-party-2027'), false);
+
+    for (const unusable of ['', 'short-code', 'summer party 2027', 'summer#party&2027']) {
+        const error = await captureConfigurationError(read(unusable));
+        assert.deepEqual(
+            error.issues.map((issue) => issue.environmentName),
+            ['AUTH_REGISTRATION_INVITATION_CODE'],
+            unusable
+        );
+        assert.equal(unusable !== '' && JSON.stringify([error.message, error.issues]).includes(unusable), false);
+    }
 });
 
 test('convenient production keeps bundled users outside privileged identity lists', async () => {

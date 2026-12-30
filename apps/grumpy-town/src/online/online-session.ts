@@ -1,13 +1,13 @@
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
 import { toRequestFailureMessage, toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
-import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { needsInvitationCode, toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState, RallarStartResult } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
-import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
+import type { AuthSession, RegisterRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -35,6 +35,8 @@ export namespace OnlineSession {
         readonly connection: TownConnection.State;
         readonly busy: boolean;
         readonly error: string;
+        /** The server refused a new account without an invitation code, or with one it does not take. */
+        readonly asksInvitationCode: boolean;
         readonly rooms: RallarRoomState;
         readonly entry: RallarRoomEntry.State;
         readonly matchmaking: AuthenticatedResource.State<MatchmakingSnapshot>;
@@ -57,6 +59,7 @@ export class OnlineSession {
     private invitation: { groupId: string; owner: string; link: URL; } | undefined;
     private invitationTimeout: ReturnType<typeof setTimeout> | undefined;
     private error = '';
+    private asksInvitationCode = false;
     private busy = false;
     private connected = false;
     private readonly recovery: AccountTownRecovery;
@@ -104,6 +107,7 @@ export class OnlineSession {
             connection: this.recovery.getState(),
             busy: this.busy || (!this.connected && this.recovery.connection.isReturning()),
             error: this.error,
+            asksInvitationCode: this.asksInvitationCode,
             rooms,
             entry: this.entry.getState(),
             matchmaking: this.matchmaking.getState(),
@@ -148,15 +152,17 @@ export class OnlineSession {
         this.recovery.connection.reconnect();
     }
 
-    async authenticate(credentials: LoginRequest, register: boolean): Promise<void> {
+    async authenticate(account: RegisterRequest, register: boolean): Promise<void> {
         // A refused password says nothing about a session the browser still stores.
         await this.runAs(undefined, async () => {
             const options = { signal: this.lifetime.signal };
             const signedIn = register
-                ? this.browser.auth.registerAndLogin({ ...credentials, displayName: credentials.username }, options)
-                : this.browser.auth.login(credentials, options);
+                ? this.browser.auth.registerAndLogin({ ...account, displayName: account.username }, options)
+                : this.browser.auth.login({ username: account.username, password: account.password }, options);
             await signedIn.catch((error) => {
-                throw toSignInFailure(toError(error));
+                const failure = toSignInFailure(toError(error));
+                this.asksInvitationCode ||= needsInvitationCode(failure);
+                throw failure;
             });
             if (this.lifetime.signal.aborted) {
                 return;

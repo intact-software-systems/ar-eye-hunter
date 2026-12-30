@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
 import { StudioHeader } from './controls/actions/studio-header.tsx';
 import { StudioNotice } from './controls/actions/studio-notice.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
@@ -203,6 +205,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
     );
 }
 
+takeAccountInvitationCode();
 const library = createLocalLibrary();
 const studio = new Studio({ library, nextId: () => crypto.randomUUID() });
 const audio = new SoundBank();

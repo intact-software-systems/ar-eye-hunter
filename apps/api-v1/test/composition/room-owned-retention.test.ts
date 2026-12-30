@@ -147,6 +147,7 @@ function createRetentionRuntime(database: PSqlSql, now: () => number): ApiV1Muta
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         adminClientIds: [],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() },
         appInboxCompletionNotices: undefined

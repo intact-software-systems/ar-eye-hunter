@@ -2508,6 +2508,26 @@
       "description": "An anonymous /api/config read states the WS topic policy: the defaults and the runner's granted outbox topic."
     },
     {
+      "id": "api-v1-registration-invitation-code",
+      "recipe": "tests/api-v1/api-v1-registration-invitation-code.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": ["api-v1-black-box", "api-v1-black-box-recipes"],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-registration-invitation-code",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "The open server registers an account that brings an invitation code it does not need, and refuses a code that is no text."
+    },
+    {
       "id": "api-v1-ice-config",
       "recipe": "tests/api-v1/api-v1-ice-config.json",
       "category": "api-v1-black-box",

@@ -37,6 +37,7 @@ export function createConfigRouteTestDependencies(
                 registrationUsername: 5,
                 webSocketTicket: 30
             },
+            registrationInvitationCode: null,
             registrationMode: 'public',
             sessionTtlMs: 2_592_000_000,
             staticClients: [],
