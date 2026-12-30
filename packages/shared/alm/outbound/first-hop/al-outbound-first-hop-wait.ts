@@ -35,6 +35,8 @@ export namespace ALOutboundFirstHopWait {
         readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
         readonly clock: ALOutboundMessageRuntime.Clock;
         readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
+        /** Whether the hop may still answer the copy it was handed; undefined where the carrier cannot tell. */
+        readonly isHopAnswerAwaited: ((msgId: string) => boolean) | undefined;
         /** The lane's guarded emitter: where a wait whose retries ran out states its receipt exhausted. */
         readonly settlements: ALOutboundSettlementEmitter;
     }
@@ -58,7 +60,7 @@ export namespace ALOutboundFirstHopWait {
 /**
  * The sender's wait for its own hop to first answer for a receipted send: at each silent deadline it writes the send
  * again under a new attempt identity, within the send's own receipt budget, and charges nothing while the frame is
- * still queued. It ends when the hop answers: a receipt in any phase, a terminal NACK or a relay's refusal of the
+ * still queued, or handed over and its answer still awaited. It ends when the hop answers: a receipt in any phase, a terminal NACK or a relay's refusal of the
  * send, or the hop's `not-yet-in-sync`, which retains the send and states nothing. It also ends when its retries run
  * out, stating `receipt-exhausted`, and when its message ends. A resend is two commits, each fenced on the message's
  * version: the wait's next attempt and its timer, on the sender's version too, then the dispatch that writes the frame,
@@ -73,7 +75,7 @@ export class ALOutboundFirstHopWait<TPrepared> {
     }
 
     async retry(msgId: string): Promise<void> {
-        const { admissionStore, clock, planOutgoingMessage } = this.dependencies;
+        const { admissionStore, clock, planOutgoingMessage, isHopAnswerAwaited } = this.dependencies;
         const read = await admissionStore.readRepairMessage(msgId, planOutgoingMessage);
         const wait = read.firstHopWait;
         const nowMs = clock.nowMs();
@@ -83,10 +85,11 @@ export class ALOutboundFirstHopWait<TPrepared> {
             messageLive: live !== undefined,
             messageSuperseded: read.superseded,
             attemptHeld: wait !== undefined && live !== undefined &&
-                await readALOutboundSendAttemptHeld(admissionStore, {
-                    ...wait,
-                    preparedMessages: live.plan.preparedMessages
-                }),
+                (isHopAnswerAwaited?.(msgId) === true ||
+                    await readALOutboundSendAttemptHeld(admissionStore, {
+                        ...wait,
+                        preparedMessages: live.plan.preparedMessages
+                    })),
             replanRefusal: live && resolveALOutboundReplanRefusalSettlement(
                 live.msg,
                 toALOutboundAdmissionVerdict(live.plan),

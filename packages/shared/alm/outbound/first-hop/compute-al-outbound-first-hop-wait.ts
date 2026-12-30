@@ -29,7 +29,7 @@ export interface ComputeALOutboundFirstHopTimeoutInput {
     readonly messageSuperseded: boolean;
     /**
      * The attempt the wait stands on is planned with at least one copy, and every copy is still queued for its
-     * carrier.
+     * carrier, or its copy was handed over and the hop's answer is still awaited.
      */
     readonly attemptHeld: boolean;
     /** The settlement a re-plan the carrier refuses for good states; undefined when the re-plan may still send. */

@@ -8,6 +8,7 @@ import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { SESSION_INVALIDATION_CLOSE } from '../../websocket/is-session-invalidation-close.ts';
 import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
+import { readFullConnectionTrialServerSwitches } from '../full-connection-trial-switches.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
 import {
@@ -15,6 +16,7 @@ import {
     type WsQueueBoxServerRecipientCopies
 } from './scope/to-ws-queue-box-server-recipient-copies.ts';
 import { validateLiveSendAuthority } from './scope/validate-live-send-authority.ts';
+import { WsQueueBoxServerConnectionBacklog } from './ws-queue-box-server-connection-backlog.ts';
 import type {
     WsServerInboundConnectionScopeReader,
     WsServerLiveSendFailure,
@@ -61,6 +63,8 @@ export namespace WsQueueBoxServerLiveDelivery {
     }
 
     export interface SendInput {
+        /** The message whose copies are never written twice into one backlog; undefined on a send to one named peer. */
+        readonly backlogMessage: ALMessage | undefined;
         /** Each recipient's encoded copy, by connection. */
         readonly encodedByConnectionId: ReadonlyMap<string, EncodedJsonWebSocketMessage>;
         readonly recipients: readonly WsServerResolvedRecipient[];
@@ -88,6 +92,7 @@ export class WsQueueBoxServerLiveDelivery {
     readonly #targetResolution: WsQueueBoxServerTargetResolution;
     readonly #deliveryReporting: WsQueueBoxServerDeliveryReporting;
     readonly #recipientSelection: WsQueueBoxServerRecipientSelection;
+    readonly #backlog = new WsQueueBoxServerConnectionBacklog(readFullConnectionTrialServerSwitches());
 
     constructor(dependencies: WsQueueBoxServerLiveDelivery.Dependencies) {
         this.#socket = dependencies.socket;
@@ -168,8 +173,12 @@ export class WsQueueBoxServerLiveDelivery {
             return encodingFailureResult(message, recipients, encoded.left);
         }
         const encodedByConnectionId = encoded.right!;
-        const eligible = this.resolveAcceptingRecipients(sent, encodedByConnectionId);
+        const eligible = this.withoutFullConnections(
+            message,
+            this.resolveAcceptingRecipients(sent, encodedByConnectionId)
+        );
         const sendAttempt = this.sendEncodedToRecipients({
+            backlogMessage: message,
             encodedByConnectionId,
             invalidatedSessionId: input.sessionInvalidation?.sessionId,
             recipients: eligible,
@@ -220,6 +229,17 @@ export class WsQueueBoxServerLiveDelivery {
         });
     }
 
+    /** A live value is not written to a connection that already holds much unsent; its sender is not told. */
+    private withoutFullConnections(
+        message: ALMessage,
+        recipients: readonly WsServerResolvedRecipient[]
+    ): readonly WsServerResolvedRecipient[] {
+        return recipients.filter(({ connectionId }) => {
+            const connection = this.#socket.connections.get(connectionId);
+            return connection === undefined || !this.#backlog.refusesLiveValue(connection, message);
+        });
+    }
+
     private readGenerations(recipients: readonly WsServerResolvedRecipient[]): ReadonlyMap<string, string | undefined> {
         return new Map(recipients.map((recipient) => [
             recipient.connectionId,
@@ -267,6 +287,7 @@ export class WsQueueBoxServerLiveDelivery {
         }
         const encodedByConnectionId = new Map(recipients.map((recipient) => [recipient.connectionId, encodedMessage]));
         return this.sendEncodedToRecipients({
+            backlogMessage: undefined,
             encodedByConnectionId,
             invalidatedSessionId: undefined,
             recipients: this.resolveAcceptingRecipients(recipients, encodedByConnectionId),
@@ -320,11 +341,17 @@ export class WsQueueBoxServerLiveDelivery {
             ) {
                 continue;
             }
-            const failure = this.writeRecipient(
-                recipient,
-                input.encodedByConnectionId.get(recipient.connectionId)!,
-                input.writes
-            );
+            const failure = input.backlogMessage === undefined
+                ? this.writeRecipient(
+                    recipient,
+                    input.encodedByConnectionId.get(recipient.connectionId)!,
+                    input.writes
+                )
+                : this.writeUnlessWaiting(
+                    recipient,
+                    input.encodedByConnectionId.get(recipient.connectionId)!,
+                    input.backlogMessage
+                );
             if (failure === undefined) {
                 sentCount += 1;
             }
@@ -333,6 +360,23 @@ export class WsQueueBoxServerLiveDelivery {
             }
         }
         return { sentCount, failures, expired: false };
+    }
+
+    /** A copy that still waits in the connection counts as sent: a second one would only arrive behind it. */
+    private writeUnlessWaiting(
+        recipient: WsServerResolvedRecipient,
+        encoded: EncodedJsonWebSocketMessage,
+        message: ALMessage
+    ): WsServerLiveSendFailure | undefined {
+        const connection = this.#socket.connections.get(recipient.connectionId);
+        if (connection !== undefined && this.#backlog.holdsCopy(connection, message)) {
+            return undefined;
+        }
+        const failure = this.writeEncoded(recipient, encoded, undefined);
+        if (connection !== undefined && failure === undefined) {
+            this.#backlog.recordWritten(connection, message);
+        }
+        return failure;
     }
 
     /** Why the native call threw, if it did; a send that collects writes is handed what the call did. */

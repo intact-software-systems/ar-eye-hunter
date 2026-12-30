@@ -3,6 +3,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { AL_WS_CLIENT_CAPABILITIES, toALCarrierQosInputProvider } from '../al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../al-contracts/al-control-type-ids.ts';
+import { decodeALControlMessage } from '../al-contracts/al-control.ts';
 import {
     decodeALMessageValue,
     decodePersistedALMessage,
@@ -77,6 +78,7 @@ import {
 } from '../transport-faults/transport-fault-port.ts';
 import type { JsonWebSocketClient } from '../websocket/json-web-socket-client.ts';
 import { WsClientReconnect } from '../websocket/ws-client-reconnect.ts';
+import { isPageSecondCopyHeldByTrial } from './full-connection-trial-switches.ts';
 import type { InboxOutboxEngine } from './inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type {
@@ -87,6 +89,7 @@ import type {
 import { toWsQueueBoxClientDispatchPlan } from './ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 import { WsQueueBoxClientDirectMessages } from './ws-queue-box-client/ws-queue-box-client-direct-messages.ts';
 import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
+import { WsQueueBoxClientUnansweredSends } from './ws-queue-box-client/ws-queue-box-client-unanswered-sends.ts';
 
 /** The bytes the browser socket may hold unsent before this session's own sends wait (D184). */
 export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
@@ -247,6 +250,7 @@ export class WsQueueBoxClientService {
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     /** The messages `enqueueHandedOverIfAbsent` is admitting now: each is planned at stage `hand-over`. */
     private readonly handedOverMsgIds = new Set<string>();
+    private readonly unansweredSends = new WsQueueBoxClientUnansweredSends();
     private closed = false;
 
     private readonly reconnectOwner: WsClientReconnect;
@@ -305,6 +309,7 @@ export class WsQueueBoxClientService {
                 afterDequeueAdmission: undefined,
                 planRepairMessage: undefined,
                 hopPeerIds: this.serverPeerId === undefined ? undefined : [this.serverPeerId],
+                isHopAnswerAwaited: (msgId) => this.isServerAnswerAwaited(msgId),
                 sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                     await this.sendPreparedMessage(prepared, lifecycle)
             }
@@ -340,6 +345,7 @@ export class WsQueueBoxClientService {
                     await this.handoffControlMessages(msgs);
                 },
                 onControlMessage: async (msg) => {
+                    this.recordServerRefusal(msg);
                     const admitted = await acceptWsQueueBoxClientControlMessage(this.outboundRuntime, msg);
                     return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
                         ? admitted
@@ -753,6 +759,7 @@ export class WsQueueBoxClientService {
         }
         if (this.onOutboxMessageCallbacks.size === 0) {
             this.socket.sendAsJsonString(entry.resource);
+            this.recordHandedToSocket(lifecycle.canonicalMessage);
             return { status: 'sent', submissionAttempted: true };
         }
 
@@ -763,7 +770,33 @@ export class WsQueueBoxClientService {
             }
             await callback.onMessage(entry, this.socket, lifecycle);
         }
+        this.recordHandedToSocket(lifecycle.canonicalMessage);
         return { status: 'sent', submissionAttempted: true };
+    }
+
+    private recordHandedToSocket(message: ALMessage): void {
+        if (this.socket.ws !== undefined) {
+            this.unansweredSends.recordSent({
+                msgId: message.id.msgId,
+                socket: this.socket.ws,
+                nowMs: this.dependencies.outboundRuntime.clock.nowMs()
+            });
+        }
+    }
+
+    private recordServerRefusal(message: ALMessage): void {
+        const control = decodeALControlMessage(message).right;
+        if (control?.type === 'nack') {
+            this.unansweredSends.recordRefused(control.payload.msgId);
+        }
+    }
+
+    private isServerAnswerAwaited(msgId: string): boolean {
+        return isPageSecondCopyHeldByTrial() && this.unansweredSends.isAwaited({
+            msgId,
+            socket: this.socket.ws,
+            nowMs: this.dependencies.outboundRuntime.clock.nowMs()
+        });
     }
 
     /** A scripted fault holds the socket backpressured, or it holds at or above its watermark (D184). */

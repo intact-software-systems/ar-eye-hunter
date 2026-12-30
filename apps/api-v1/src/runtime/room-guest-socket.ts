@@ -86,6 +86,7 @@ export class RoomGuestSocket {
             get readyState() {
                 return socket.readyState;
             },
+            getUnsentBytes: () => socket.getUnsentBytes?.() ?? 0,
             close: (code, reason) => socket.close(code, reason),
             acceptsOutbound: (text) => {
                 const frame = readFrame(text);

@@ -946,6 +946,7 @@ function createALOutboundLaneFirstHopWait<TPrepared>(
         dispatchAdmission,
         clock: input.runtime.clock,
         planOutgoingMessage: input.runtime.planOutgoingMessage,
+        isHopAnswerAwaited: input.runtime.isHopAnswerAwaited,
         settlements
     });
 }

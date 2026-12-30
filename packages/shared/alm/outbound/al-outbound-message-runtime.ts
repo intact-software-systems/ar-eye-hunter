@@ -766,6 +766,11 @@ export namespace ALOutboundMessageRuntime {
          * its own repairs; the WS server is the hop), so only a plan's tracked next hops are the sender's own.
          */
         readonly hopPeerIds?: readonly string[];
+        /**
+         * Whether a copy handed to the fixed hop's connection may still be on its way there, unanswered: a first-hop
+         * deadline then sends no second copy. Absent, the composition cannot tell, and every silent deadline sends one.
+         */
+        readonly isHopAnswerAwaited?: (msgId: string) => boolean;
         /** How this owner knows who spoke a recipient's control: its carrier, or the recipient's own signature. */
         readonly recipientAuthentication: ALOutboundRecipientAuthentication;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;

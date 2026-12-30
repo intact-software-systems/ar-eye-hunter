@@ -50,6 +50,8 @@ export namespace ConnectionContext {
          * asks it before any authority decides the message, and any other `onMessageDo` callback must ask it itself.
          */
         acceptsInbound?(message: ALMessage): Promise<boolean>;
+        /** The bytes the runtime took and has not handed to the network; absent where the runtime does not say. */
+        getUnsentBytes?(): number;
         send(text: string): number;
         close(code?: number, reason?: string): void;
     }
