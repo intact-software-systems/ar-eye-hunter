@@ -241,6 +241,9 @@ export class ReplicaLink {
     }
 
     private readFrame(connection: number, text: string): void {
+        if (this.heartbeat?.endWhenSilent() === true) {
+            return;
+        }
         const maxFrameBytes = this.phase === 'up' ? REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES : REPLICA_LINK_MAX_FRAME_BYTES;
         const frame = text.length > maxFrameBytes ? undefined : decodeReplicaLinkFrame(text);
         if (this.phase === 'awaiting-answer' && frame !== undefined) {

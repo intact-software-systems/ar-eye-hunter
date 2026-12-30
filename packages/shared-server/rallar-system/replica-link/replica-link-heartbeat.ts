@@ -13,7 +13,7 @@ export namespace ReplicaLinkHeartbeat {
         readonly firstPing: 'now' | 'after-interval';
         /** A ping also leaves once this many bytes were sent since the last one, so that a busy link is answered for sooner. */
         readonly pingAfterBytes: number;
-        /** Called once, when nothing was heard from the peer for the heartbeat timeout. */
+        /** Ends the link and stops this heartbeat; called when nothing was heard from the peer for the heartbeat timeout. */
         readonly onSilent: () => void;
     }
 }
@@ -95,6 +95,18 @@ export class ReplicaLinkHeartbeat {
         this.unanswered.recordAnswered(answered.sentBytes);
     }
 
+    /**
+     * Calls `onSilent` and answers true when the peer has been silent for the timeout. The link asks before it takes a
+     * frame: after a standstill of this process the waiting frames can be read before the silence check runs (D1488).
+     */
+    endWhenSilent(): boolean {
+        const isSilent = this.computeRemainingMs() <= 0;
+        if (isSilent) {
+            this.input.onSilent();
+        }
+        return isSilent;
+    }
+
     stop(): void {
         this.stopPings?.();
         this.cancelSilenceCheck?.();
@@ -108,13 +120,13 @@ export class ReplicaLinkHeartbeat {
 
     /** One pending check at a time, always for the moment the peer would have been silent for the timeout. */
     private checkSilence(): void {
-        const { timers, timing } = this.input;
-        const remainingMs = this.lastHeardAtMs + timing.heartbeatTimeoutMs - timers.nowMs();
-        if (remainingMs > 0) {
-            this.cancelSilenceCheck = timers.schedule(() => this.checkSilence(), remainingMs);
+        if (!this.endWhenSilent()) {
+            this.cancelSilenceCheck = this.input.timers.schedule(() => this.checkSilence(), this.computeRemainingMs());
         }
-        else {
-            this.input.onSilent();
-        }
+    }
+
+    /** How long the peer may still be silent. */
+    private computeRemainingMs(): number {
+        return this.lastHeardAtMs + this.input.timing.heartbeatTimeoutMs - this.input.timers.nowMs();
     }
 }

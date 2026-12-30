@@ -1838,25 +1838,26 @@ its receipts, its retries and its order.
 
 #### Step 5, as it is built
 
-For fast messages, in the two cluster proofs that signals already had. No server code changed: a fast message takes the
-delivery, the fence and the links of a signal. The proofs send all three kinds through the same scenarios: a signal, a fast
+For fast messages, in the two cluster proofs that signals already had. A fast message takes the delivery, the fence and the
+links of a signal. The proofs send all three kinds through the same scenarios: a signal, a fast
 message to one member and one to the whole room.
 
-| Case                                                          | Proved by                                                                                                                                                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The recipient on each process, and moved under traffic        | `rtc-signals`: whole, once, in order; during the move on one of the two sockets, never twice on one.                                                                               |
-| A process frozen, killed, stopped                             | `rtc-signals`: every message is counted for each link as sent or dropped, others do not wait, and nothing sent while the link was down arrives when the frozen process runs again. |
-| A removed member                                              | `rtc-signals`: one second after the answer it gets and sends nothing more; the others are served. For signals one process alone had this (`rtc-signal-room-members.test.ts`).      |
-| A new connection or another process, a lease lapsed, a logout | `session-ownership`: every scenario sends five of each kind in a batch, and its streams mix them.                                                                                  |
-| Links down while both processes run                           | `session-ownership`, `lost-notices`: counted on each link, on no socket, also not once the links are up again. New for signals too.                                                |
+| Case                                                          | Proved by                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The recipient on each process, and moved under traffic        | `rtc-signals`: whole, once, in order; during the move on one of the two sockets, never twice on one.                                                                                                                                                                                                                                                                                                                                                                      |
+| A process frozen, killed, stopped                             | `rtc-signals`: every message is counted for each link as sent or dropped, others do not wait, and nothing sent while a process is frozen arrives when it runs again.                                                                                                                                                                                                                                                                                                      |
+| A removed member                                              | `rtc-signals`: one second after the answer it gets and sends nothing more; the others are served. For signals one process alone had this (`rtc-signal-room-members.test.ts`).                                                                                                                                                                                                                                                                                             |
+| A new connection or another process, a lease lapsed, a logout | `session-ownership`: every scenario sends five of each kind in a batch, and its streams mix them. For a lapsed lease the cluster shows the outcome: the process closes its sockets before a message meets the fence. The fence itself is held by unit tests (`fast-message-delivery.test.ts`, "is dropped while the lease of its process is not valid"; `rtc-signal-delivery.test.ts`, "is dropped on arrival when the recipient's process does not hold a valid lease"). |
+| Links down while both processes run                           | `session-ownership`, `lost-notices`: counted on each link, on no socket, also not once the links are up again. New for signals too.                                                                                                                                                                                                                                                                                                                                       |
 
 Not repeated here, because the tests of steps 1 and 4 hold it: the fence itself, one frame for each process, the bounds of a
 link, expiry on the way, and that nothing is stored. The fast messages stay within the 20 a second a sender may send.
 
-Found, and open: what a link took in the last second before it is down can wait in the frozen process's own socket, signals
-and fast messages alike. When that process runs again it may deliver it, once, in order and before its deadline: in 3 of 17
-local runs with a freeze of 4 s it did, with all that was sent in the first second; in the others the process ended its link
-first. The sender's process has counted it as sent. Whether the process should drop it is not decided.
+Found and repaired ([D1488](../../docs/decisions/alm/d1488.md#d1488)): what a link took in the last second before it is down
+waited in the frozen process's own socket, signals, fast messages and session notices alike. In 3 of 28 local runs with a freeze of 4 s that
+process delivered it when it ran again; in the others its timer ended the link first. Now a link that heard nothing for the
+heartbeat timeout is down whichever comes first. The sender's process has counted such a message as sent; what shows is the link's
+`heartbeat-timeout`.
 
 ### Still open
 
