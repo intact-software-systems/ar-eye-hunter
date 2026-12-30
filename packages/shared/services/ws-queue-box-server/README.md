@@ -126,6 +126,14 @@ sends nobody itself and each instance's send re-checks, as before. A repair of a
 frozen-audience row whose audience no re-check judged resends to nobody, with or
 without a cluster publisher, and reports nothing.
 
+## A copy whose connection is not open
+
+A server without a cluster publisher stores one copy per socket at the dequeue, and any server stores one per
+recipient of a repair. When the copy's connection is not open at the send, a socket whose upgrade was admitted
+here is waited for 50 ms at a time. Any other connection ended, or another process of the same database holds it,
+and no process can tell which: the copy is tried again, uncharged, after a thirtieth of its age, and ends after about
+six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
+
 ## Private receipt evidence
 
 [`WsQueueBoxServerReceiptObservation`](./ws-queue-box-server-receipt-observation.ts)
@@ -771,7 +779,14 @@ sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
 the sender on this instance it is dropped and counted, never handed to the
 cluster outbox, so it writes no row. A hand-off that fails is counted the same
 way, and the refusal stands. The admin realtime read reports it as
-`almInbound.losses.droppedIdentityConflictNacks`.
+`almInbound.losses.droppedIdentityConflictNacks`. The NACK of a receipted list
+that names nobody in the room is live only in the same way (D1433). The server
+refuses such a list after the sender gate and before it writes anything
+([`WsQueueBoxServerUnreachableListRefusal`](./ingress/ws-queue-box-server-unreachable-list-refusal.ts));
+only a list judged so reads the stores, to keep one it admitted before.
+A NACK that finds no socket is counted as
+`almInbound.losses.droppedUnreachableListNacks`; a unicast's refusal still goes to
+the cluster outbox.
 
 ## Two steps before a final outbox row
 

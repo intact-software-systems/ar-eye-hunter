@@ -1,3 +1,4 @@
+import { isALReceiptedListSend } from '../../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
@@ -17,7 +18,6 @@ import type { WsQueueBoxServerSenderCapacity } from '../capacity/ws-queue-box-se
 import type { WsQueueBoxServerInboundAuthority } from '../ws-queue-box-server-inbound-authority.ts';
 import type { WsQueueBoxServerReceiptAggregation } from '../ws-queue-box-server-receipt-aggregation.ts';
 import {
-    recordWsQueueBoxServerReceiptObservation,
     toWsQueueBoxServerReceiptAckFacts,
     toWsQueueBoxServerReceiptBusinessFacts,
     type WsQueueBoxServerReceiptAckFacts,
@@ -25,6 +25,7 @@ import {
     type WsQueueBoxServerReceiptObserver,
     type WsQueueBoxServerReceiptSocketFacts
 } from '../ws-queue-box-server-receipt-observation.ts';
+import { recordWsQueueBoxServerSocketDecision } from './record-ws-queue-box-server-socket-decision.ts';
 import type { WsQueueBoxServerCapacityNack } from './ws-queue-box-server-capacity-nack.ts';
 import type { WsQueueBoxServerNoneKeptReports } from './ws-queue-box-server-none-kept-reports.ts';
 
@@ -193,7 +194,14 @@ export class WsQueueBoxServerSocketIngress {
             }
             : undefined;
         const decision = await this.acceptDecodedMessage(decoded, connectionId, frame);
-        return subject === undefined ? decision.result : this.recordSocketDecision(subject, decision);
+        return subject === undefined
+            ? decision.result
+            : recordWsQueueBoxServerSocketDecision({
+                receiptObserver: this.#receiptObserver,
+                serverPeerId: this.#serverPeerId,
+                subject,
+                decision
+            });
     }
 
     private async acceptDecodedMessage(
@@ -275,21 +283,8 @@ export class WsQueueBoxServerSocketIngress {
         frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
         const current = this.#inboundAuthority.resolveAuthorizedSocketAdmission(candidate, connectionId);
-        if (current.kind === 'refused') {
-            return {
-                result: await this.#inboundAuthority.rejectIncomingMessage(current.message, current.refusal),
-                socketFacts: current.socketFacts,
-                currentnessRejection: undefined,
-                roomNackReason: undefined
-            };
-        }
-        if (current.kind === 'finished') {
-            return {
-                result: current.result,
-                socketFacts: current.socketFacts,
-                currentnessRejection: current.currentnessRejection,
-                roomNackReason: undefined
-            };
+        if (current.kind !== 'authorized') {
+            return await this.toUnadmittedDecision(current);
         }
         const refusal = this.admitSenderCapacity({
             message: current.value.message,
@@ -299,12 +294,37 @@ export class WsQueueBoxServerSocketIngress {
         if (refusal !== undefined) {
             return toCapacityDecision(refusal, current.value.socketFacts);
         }
+        const admission = isALReceiptedListSend(current.value.message)
+            ? await this.#inboundAuthority.readListAdmission(candidate, connectionId)
+            : current;
+        if (admission.kind !== 'authorized') {
+            return await this.toUnadmittedDecision(admission);
+        }
         return {
-            result: await this.admitAuthorizedMessage(current.value),
-            socketFacts: current.value.socketFacts,
+            result: await this.admitAuthorizedMessage(admission.value),
+            socketFacts: admission.value.socketFacts,
             currentnessRejection: undefined,
             roomNackReason: undefined
         };
+    }
+
+    private async toUnadmittedDecision(
+        decision: Exclude<WsQueueBoxServerInboundAuthority.AdmissionDecision, { kind: 'authorized'; }>
+    ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
+        const { socketFacts } = decision;
+        return decision.kind === 'refused'
+            ? {
+                result: await this.#inboundAuthority.rejectIncomingMessage(decision.message, decision.refusal),
+                socketFacts,
+                currentnessRejection: undefined,
+                roomNackReason: undefined
+            }
+            : {
+                result: decision.result,
+                socketFacts,
+                currentnessRejection: decision.currentnessRejection,
+                roomNackReason: decision.roomNackReason
+            };
     }
 
     private async admitAuthorizedMessage(
@@ -372,69 +392,6 @@ export class WsQueueBoxServerSocketIngress {
             this.#capacityNack.sendSenderMessageNack(send);
         }
         return refusal;
-    }
-
-    private recordSocketDecision(
-        subject: WsQueueBoxServerSocketIngress.SocketSubject,
-        decision: WsQueueBoxServerSocketIngress.SocketDecision
-    ): Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance> {
-        const outcome = decision.result.left !== undefined ? 'rejected' : decision.result.right?.kind;
-        this.recordCurrentnessAckRejection(subject, decision);
-        if (subject.ackFacts !== undefined && outcome !== undefined) {
-            recordWsQueueBoxServerReceiptObservation(this.#receiptObserver, {
-                ...subject.ackFacts,
-                kind: 'socket-decision',
-                serverPeerId: this.#serverPeerId,
-                connectionId: subject.connectionId,
-                fromPeerId: decision.socketFacts?.fromPeerId,
-                authenticatedScope: decision.socketFacts?.authenticatedScope,
-                scopeDisposition: decision.socketFacts?.scopeDisposition ?? 'unobserved',
-                scopeAtEpochMs: decision.socketFacts?.scopeAtEpochMs,
-                outcome,
-                rejectionCode: decision.result.left?.code,
-                handled: decision.result.right?.kind === 'control' ? decision.result.right.handled : undefined
-            });
-        }
-        if (subject.businessFacts !== undefined && outcome !== undefined && outcome !== 'control') {
-            recordWsQueueBoxServerReceiptObservation(this.#receiptObserver, {
-                ...subject.businessFacts,
-                kind: 'business-socket-decision',
-                ...(decision.roomNackReason && { roomNackReason: decision.roomNackReason }),
-                ...(decision.currentnessRejection && { currentnessRejection: decision.currentnessRejection }),
-                serverPeerId: this.#serverPeerId,
-                connectionId: subject.connectionId,
-                fromPeerId: decision.socketFacts?.fromPeerId,
-                authenticatedScope: decision.socketFacts?.authenticatedScope,
-                scopeDisposition: decision.socketFacts?.scopeDisposition ?? 'unobserved',
-                outcome,
-                rejectionCode: decision.result.left?.code,
-                notAdmittedReason: decision.result.right?.kind === 'not-admitted'
-                    ? decision.result.right.reason
-                    : undefined
-            });
-        }
-        return decision.result;
-    }
-
-    private recordCurrentnessAckRejection(
-        { ackFacts, connectionId }: WsQueueBoxServerSocketIngress.SocketSubject,
-        { currentnessRejection }: WsQueueBoxServerSocketIngress.SocketDecision
-    ): void {
-        if (this.#receiptObserver === undefined || currentnessRejection === undefined || ackFacts === undefined) {
-            return;
-        }
-        recordWsQueueBoxServerReceiptObservation(this.#receiptObserver, {
-            kind: 'ack-rejection',
-            serverPeerId: this.#serverPeerId,
-            controlMsgId: ackFacts.controlMsgId,
-            controlSenderId: ackFacts.controlSenderId,
-            controlCreatedAtEpochMs: ackFacts.controlCreatedAtEpochMs,
-            traceId: ackFacts.traceId,
-            rejectionCode: 'unauthorized',
-            owner: 'inbound-authority',
-            connectionId,
-            ...currentnessRejection
-        });
     }
 }
 
