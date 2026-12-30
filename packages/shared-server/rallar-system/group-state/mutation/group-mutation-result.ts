@@ -157,19 +157,7 @@ export function computeGroupMutationWriteResult(
         (guard.kind === 'group' ? guard.value : requireGroup(read, command.aggregateRef).value);
     const presenceRevision = read.presenceSummary?.value.causalRevision.presenceRevision ?? 0;
     const causalRevision = { groupRevision: group.snapshotVersion, presenceRevision };
-    const event = input.eventType === null
-        ? null
-        : toGroupMutationEvent({
-            eventType: input.eventType,
-            group,
-            causalRevision,
-            command,
-            facts,
-            members: input.members,
-            publicationGrantEffects: input.publicationGrantEffects,
-            directorPresenceChanged: input.directorPresenceGroup !== undefined &&
-                input.directorPresenceGroup.snapshotVersion !== read.group?.value.snapshotVersion
-        });
+    const event = computeMutationEvent(input, group, causalRevision);
     const sessionEffects = computeGroupSessionMembershipEffects(input, group);
     const sessionReservationWrite = input.sessionReservationWrite ?? sessionEffects.sessionReservationWrite;
     const lobby = computeGroupLobbyMutation(
@@ -198,10 +186,10 @@ export function computeGroupMutationWriteResult(
     });
     const guestTransportSession = issuedGroupGuestTransport(input);
     const computed: GroupMutationDomainWrite = {
+        ...toGivenDomainWrites(input),
         ...(guestTransportSession && { guestTransportSession }),
         outcome: 'write',
         viewProvenance: [...scheduled.viewProvenance, ...lobby.provenance, ...standbyLobby.provenance],
-        ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         directorAuthorityFences: directorAuthorityFences(command, read, group),
         lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
         sessionIntentEffects: [
@@ -209,15 +197,31 @@ export function computeGroupMutationWriteResult(
             ...standby.effects
         ],
         sessionReservationWrite,
+        event,
+        receipt,
+        idempotency: toGroupMutationIdempotency(command, facts, receipt),
+        outboxWrites
+    };
+    const standbyReleases = [standby.sourceRelease, standbyLobby.sourceRelease].filter((release) =>
+        release !== undefined
+    );
+    return {
+        ...computed,
+        ...(standbyReleases.length > 0 ? { standbyReleases } : {}),
+        retiredStandbyObservations: standby.retiredStandbyObservations,
+        persistence: computeGroupMutationPersistence(computed, facts, read)
+    };
+}
+
+/** The writes the operation decided itself, with null for each one it left out. */
+function toGivenDomainWrites(input: GroupMutationWriteInput) {
+    return {
+        ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         checkpointWrite: input.checkpointWrite ?? null,
         guard: input.guard,
         members: input.members,
         initialPresenceSummary: input.initialPresenceSummary,
         presenceAdmission: input.presenceAdmission ?? null,
-        event,
-        receipt,
-        idempotency: toGroupMutationIdempotency(command, facts, receipt),
-        outboxWrites,
         lifecyclePolicy: input.lifecyclePolicy,
         acceptedLayoutPromotion: input.acceptedLayoutPromotion ?? null,
         plannedLayoutFence: input.plannedLayoutFence ?? null,
@@ -225,19 +229,29 @@ export function computeGroupMutationWriteResult(
         connectTriggerLatchEffect: input.connectTriggerLatchEffect ?? null,
         publicationGrantEffects: input.publicationGrantEffects,
         subscriptionEffects: input.subscriptionEffects
-    };
-    return {
-        ...computed,
-        ...(standby.sourceRelease || standbyLobby.sourceRelease
-            ? {
-                standbyReleases: [standby.sourceRelease, standbyLobby.sourceRelease].filter((release) =>
-                    release !== undefined
-                )
-            }
-            : {}),
-        retiredStandbyObservations: standby.retiredStandbyObservations,
-        persistence: computeGroupMutationPersistence(computed, facts, read)
-    };
+    } satisfies Partial<GroupMutationDomainWrite>;
+}
+
+function computeMutationEvent(
+    { command, directorPresenceGroup, eventType, facts, members, publicationGrantEffects, read }:
+        GroupMutationWriteInput,
+    group: Group,
+    causalRevision: GroupStateCausalRevision
+): GroupMutationDomainWrite['event'] {
+    if (eventType === null) {
+        return null;
+    }
+    return toGroupMutationEvent({
+        eventType,
+        group,
+        causalRevision,
+        command,
+        facts,
+        members,
+        publicationGrantEffects,
+        directorPresenceChanged: directorPresenceGroup !== undefined &&
+            directorPresenceGroup.snapshotVersion !== read.group?.value.snapshotVersion
+    });
 }
 
 function toGroupMutationIdempotency(
