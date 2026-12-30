@@ -229,7 +229,7 @@ it('drops a new signal at the limit of all peers together, until one that is hel
 
 it('drops a new signal past the bytes a session keeps in memory', () => {
     const fixture = createHeldSignalsFixture();
-    const sdpCharacters = 60_000;
+    const sdpCharacters = 60_500;
     let kept = 0;
     while (kept < MAX_HELD_INBOUND_RTC_SIGNALS && fixture.hold(`peer-${kept}`, 'offer', { sdpCharacters }) === 'held') {
         kept += 1;

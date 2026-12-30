@@ -1479,6 +1479,8 @@ own.
 `sendRtc`, `sendWs`, `onRtc` and `onWs`. A `RallarMessageHandle` exposes
 `msgId`, `typeId`, `traceId`, `corrId`, `replyToMsgId`, `lifecycle()`,
 `onEvent(listener)`, `wait(options?)`, `awaitReply(options)` and `cancel()`.
+A `msgId` is a random part and the sender it belongs to, `<uuid>.<senderId>`; compare it whole
+([D1475](decisions/alm/d1475.md#d1475)).
 
 Selectors can be a `typeId` string or `{ topicId, typeId }`.
 

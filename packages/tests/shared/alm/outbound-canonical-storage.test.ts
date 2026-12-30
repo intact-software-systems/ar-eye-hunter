@@ -322,7 +322,8 @@ describe('canonical outbound payload storage', () => {
             supersedenceTrackTtlMs: 60_000,
             retention: normalizeALRuntimeStoreRetention()
         });
-        const first = createOutboundMessage('same-message-id');
+        const original = createOutboundMessage('same-message-id');
+        const first = { ...original, id: { ...original.id, msgId: crypto.randomUUID() } };
         const second = { ...first, id: { ...first.id, senderId: 'different-sender' } };
         const firstAdmission = await readOutboundTestAdmission({
             store: store,

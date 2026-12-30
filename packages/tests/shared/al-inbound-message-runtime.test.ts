@@ -261,14 +261,13 @@ describe('ALInboundMessageRuntime', () => {
                 }
             }
         });
-        const first = createSenderScopedDedupMessage('peer-1', 'first');
+        const msgId = crypto.randomUUID();
+        const firstOriginal = createSenderScopedDedupMessage('peer-1', 'first');
+        const first = { ...firstOriginal, id: { ...firstOriginal.id, msgId } };
         const secondOriginal = createSenderScopedDedupMessage('peer-2', 'second');
         const second = {
             ...secondOriginal,
-            id: {
-                ...secondOriginal.id,
-                msgId: first.id.msgId
-            }
+            id: { ...secondOriginal.id, msgId }
         };
 
         const firstAdmission = runtime.admitIncomingMessage(first, {
