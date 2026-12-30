@@ -18,6 +18,8 @@ const games = [
     /Backgammon/,
     /Mancala/,
     /Ludo/,
+    /Stigespill Classic/,
+    /Stigespill Tactical/,
     /Chinese Checkers/,
     /Battleship/,
     /Dominoes/,

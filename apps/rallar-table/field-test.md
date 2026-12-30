@@ -216,6 +216,19 @@ loans and zero duplicate advances. Check an opted-in notification on a real phon
 Tournament Night open. Record whether a tap opens the correct board with readiness still
 unconfirmed. Browser automation cannot assess room-distance readability or OS delivery.
 
+## Check a Stigespill race
+
+Use two phones to start **Stigespill Tactical** with a Friend invitation. Check the
+variant on both phones. Roll, then disconnect the active phone before selecting a pawn.
+Reconnect within a minute. Compare the roll and both available destinations with the
+original screen. Choose a pawn and verify one move on each phone. After the result, vote
+to switch to **Stigespill Classic** and check that a roll now moves the pawn automatically.
+
+Try both variants with four named players on Same Screen. Switch off networking.
+Zoom and pan the board. Compare the move list with any climb, slide or shared square.
+Check that a roll and a pawn choice use a single handover in Pass and play, and that
+the last player starts the rematch.
+
 ## Same Screen on a shared device
 
 Record the device, OS, browser version, installed or browser mode, game, player

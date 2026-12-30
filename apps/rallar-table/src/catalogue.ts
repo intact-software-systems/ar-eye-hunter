@@ -1,6 +1,5 @@
 import { lazy } from 'react';
 
-import { publicDescription as checkers } from '../public-description.ts';
 import {
     backgammonGame,
     chessGame,
@@ -22,7 +21,8 @@ import {
     go19Game,
     goGame,
     goGames,
-    ludoGame
+    ludoGame,
+    stigespillGames
 } from './party/games.ts';
 
 export const catalogue = [
@@ -195,6 +195,7 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
     goEntry(go19Game),
+    ...stigespillGames.map(stigespillEntry),
     {
         ...blackHoleGame,
         name: 'Black Hole',
@@ -226,4 +227,20 @@ function goEntry(game: typeof goGames[number]) {
 
 export function playerCounts(game: typeof catalogue[number]): readonly number[] {
     return 'counts' in game ? game.counts : [2];
+}
+
+function stigespillEntry(game: typeof stigespillGames[number]) {
+    const classic = game.pawns === 1;
+    return {
+        ...game,
+        image: '/stigespill.svg',
+        category: 'Race',
+        duration: classic ? '5–10 min' : '10–20 min',
+        objective: classic
+            ? 'Climb to 100 with equal odds at every level.'
+            : 'Choose which pawn to move and get both to 100.',
+        help: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).StigespillHelp })),
+        load: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).setupFor(game.id) })),
+        friend: lazy(async () => ({ default: (await import('./stigespill/stigespill-game.tsx')).FriendMatch }))
+    };
 }

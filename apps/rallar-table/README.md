@@ -10,6 +10,17 @@ a Rallar account or server. Open **How to play** for the rules.
 Black Hole, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
 leaves openings for practice. Expert searches more replies before choosing a move.
 
+**Stigespill Classic** and **Stigespill Tactical** each support two to four players.
+Roll once, starting from 0. Follow the numbers and take one ladder up or slide down
+when you land on its start. Pawns may share any square. Land exactly on 100 to finish.
+If every pawn would overshoot, you stay put and pass automatically.
+
+Classic moves your only pawn for you. All five levels use the same fair die, with identical
+odds. Tactical lets you choose one of two pawns after each roll. Bring both home to win.
+Beginner favours smaller gains and Expert estimates which move takes fewer turns to finish.
+The referee keeps the roll while you choose, including when a friend reconnects.
+Each variant has its own invitations, favorites and recent setup.
+
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
@@ -63,7 +74,7 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-For Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+For both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
