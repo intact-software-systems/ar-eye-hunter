@@ -101,4 +101,11 @@ N is proposed only if all of this holds:
 
 **The range:** measured at 3 and 7 players. A star up to 4 players, a tree from 5 and a mesh from 16 behave differently; anything said for 2 to 200 beyond these sizes is calculation and marked as such.
 
-**The database.** This writes outside AppInbox, as the first form does. The rows a second are counted again in the runs at 240 kbit/s. What the same messages would cost through AppInbox is measured with an existing AppInbox mutation, which is named here before its run.
+**The database.** This writes outside AppInbox, as the first form does. The rows a second are counted again in the runs at 240 kbit/s. What the same messages would cost through AppInbox is measured with an existing AppInbox mutation, named here before its run.
+
+**The mutation: a CRDT append** (`rallar.crdt.update.v1`, through `AppCrdtInboxService`). It is the nearest there is: it arrives over the page's socket, is stored through AppInbox and is given to the room over the server. It does more than a `live` message needs, since it
+keeps the document's history. So its rows are split by table: those of AppInbox and its outbox, which any mutation there writes, and those of the document.
+
+- Two senders, 5 messages a second each, about 3 kB each, on a good network, 60 s; rooms of 3 and 7; three seeds, the ways in turn. Ways: nothing sent; `live` always over the server; the append, one document for each sender.
+- Reported: rows inserted, updated and deleted for each message, by table, the server's CPU time for each message, each less what a room costs that sends nothing; and the age of the copies.
+- No mark decides here. The figures go to the maintainer with the question on the writes outside AppInbox.
