@@ -75,14 +75,14 @@ export class Studio implements CanvasActions {
         };
     }
 
-    private hop() {
+    private playJump(motion: 'wake' | 'hop') {
         this.stage.frameForPlay();
         this.gripVisible = false;
         this.dot = undefined;
         this.selected = undefined;
         this.message = '';
         this.refresh();
-        this.stage.puppet.hop();
+        this.stage.puppet.start(motion);
         const cheer = element('cheer');
         cheer.hidden = false;
         this.cheer = window.setTimeout(() => cheer.hidden = true, 1100);
@@ -90,7 +90,7 @@ export class Studio implements CanvasActions {
     private play() {
         const body = this.book.current;
         if (awake(body)) {
-            this.hop();
+            this.playJump('hop');
             return;
         }
         if (!this.stage.shell) {
@@ -104,7 +104,7 @@ export class Studio implements CanvasActions {
         }
         this.stage.front();
         this.commit(friend);
-        this.hop();
+        this.playJump('wake');
     }
     private suggest() {
         if (!this.selected || !this.stage.shell) {
@@ -145,6 +145,10 @@ export class Studio implements CanvasActions {
             return;
         }
         this.edit(() => this.book.commit(next));
+        if (next.outline.length && !awake(next)) {
+            // Selection and grip updates may redraw the resting mesh before this gesture returns.
+            queueMicrotask(() => this.stage.puppet.start('settle'));
+        }
     }
     private positionGrip(body: Creature) {
         positionGrip({
@@ -252,7 +256,7 @@ export class Studio implements CanvasActions {
                 move: () => {},
                 end: (_, moved) => {
                     if (!moved) {
-                        this.hop();
+                        this.playJump('hop');
                     }
                 }
             };

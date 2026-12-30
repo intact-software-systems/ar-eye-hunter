@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+
 import { element } from '../elements.ts';
-import { pose } from './pose.ts';
+import { type Motion, pose } from './pose.ts';
 
 export class Puppet {
     readonly group = new THREE.Group();
@@ -10,6 +11,9 @@ export class Puppet {
     private eyes: THREE.Mesh[] = [];
     private readonly anchor = new THREE.Vector3();
     private height = 0;
+    private readonly size = new THREE.Vector2();
+    private motion: Motion = 'hop';
+    private readonly glints = new WakeGlints();
     private started = 0;
     private frame = 0;
     private idle = 0;
@@ -53,6 +57,7 @@ export class Puppet {
         this.anchor.y = bounds.min.y;
         const size = bounds.getSize(new THREE.Vector3());
         this.height = size.y;
+        this.size.set(size.x * unit, size.y * unit);
         const screen = this.anchor.clone().project(camera);
         this.shadow.style.left = (screen.x + 1) * 50 + '%';
         this.shadow.style.top = (1 - screen.y) * 50 + '%';
@@ -66,23 +71,29 @@ export class Puppet {
         this.eyes = eyes;
         this.reset();
     }
-    hop() {
+    start(motion: Motion) {
         this.stop();
+        this.motion = motion;
         this.started = performance.now();
+        if (motion === 'wake' && !this.reduced.matches && !document.hidden) {
+            this.glints.show(this.shadow);
+        }
         this.tick();
     }
     readonly reset = () => {
         this.stop();
+        this.motion = 'hop';
         this.started = performance.now() - 1100;
         this.tick();
     };
     private readonly tick = () => {
         const elapsed = performance.now() - this.started;
-        const active = this.eyes.length === 2 && !this.reduced.matches && !document.hidden;
-        const { lift, stretch, tilt, open, gaze } = pose(elapsed, !active);
-        const jumping = elapsed < 1000 && active;
+        const settling = this.motion === 'settle';
+        const active = (settling || this.eyes.length === 2) && !this.reduced.matches && !document.hidden;
+        const { lift, stretch, tilt, open, gaze } = pose(elapsed, !active, this.motion);
+        const moving = active && elapsed < (settling ? 420 : 950);
         if (
-            jumping || this.group.scale.y !== 1 || this.group.position.y !== 0 || open !== this.lastOpen ||
+            moving || this.group.scale.y !== 1 || this.group.position.y !== 0 || open !== this.lastOpen ||
             gaze !== this.lastGaze
         ) {
             this.group.rotation.z = tilt;
@@ -99,14 +110,24 @@ export class Puppet {
             this.lastGaze = gaze;
             this.draw();
         }
-        if (jumping) {
+        if (moving) {
+            if (this.motion === 'wake') {
+                this.glints.draw(elapsed, this.size);
+            }
             this.frame = requestAnimationFrame(this.tick);
         }
-        else if (active) {
-            this.idle = window.setTimeout(this.tick, 42);
+        else {
+            if (this.motion === 'wake') {
+                this.glints.hide();
+                this.motion = 'hop';
+            }
+            if (active && !settling) {
+                this.idle = window.setTimeout(this.tick, 42);
+            }
         }
     };
-    stop() {
+    private stop() {
+        this.glints.hide();
         cancelAnimationFrame(this.frame);
         clearTimeout(this.idle);
     }
@@ -114,5 +135,43 @@ export class Puppet {
         this.stop();
         this.reduced.removeEventListener('change', this.reset);
         document.removeEventListener('visibilitychange', this.reset);
+    }
+}
+
+class WakeGlints {
+    private readonly burst = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    private readonly stars = Array.from({ length: 6 }, (_, i) => {
+        const star = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        star.classList.add('wake-glint');
+        star.setAttribute('d', 'M0 -16 Q2 -2 12 0 Q2 2 0 16 Q-2 2 -12 0 Q-2 -2 0 -16Z');
+        star.setAttribute('fill', i % 2 ? '#ffe07b' : '#fff7b8');
+        star.setAttribute('stroke', '#e99032');
+        star.setAttribute('stroke-width', '1.6');
+        star.setAttribute('stroke-linejoin', 'round');
+        this.burst.append(star);
+        return star;
+    });
+
+    show(shadow: HTMLElement) {
+        this.burst.style.transform = 'translate(' + shadow.style.left + ', ' + shadow.style.top + ')';
+        element('ink').append(this.burst);
+    }
+
+    draw(elapsed: number, size: THREE.Vector2) {
+        for (const [i, star] of this.stars.entries()) {
+            const side = i % 2 ? 1 : -1;
+            const row = Math.floor(i / 2);
+            const progress = THREE.MathUtils.clamp((elapsed - 120 - i * 28) / 680, 0, 1);
+            const spread = 1 - (1 - progress) ** 3;
+            const x = side * ((.3 + .23 * spread) * size.x + 22 * spread - (row - 1) ** 2 * 12);
+            const y = -(.25 + .27 * row + .23 * spread) * size.y - spread * (i % 2 ? 18 : 4);
+            const scale = Math.sin(progress * Math.PI) * (row === 1 ? 1.25 : .8);
+            const angle = side * (progress - .5) * 55;
+            star.setAttribute('transform', `translate(${x} ${y}) rotate(${angle}) scale(${scale})`);
+        }
+    }
+
+    hide() {
+        this.burst.remove();
     }
 }
