@@ -377,7 +377,9 @@ above when devices are available.
   until timeout. Check the winner, release and try untimed Table 2 with
   Easy. Compare separate standings.
 - On Tournament Night, play on phones and repeat at a station. Confirm both
-  seats, deploy, reload and require Ready before showing the active patrol.
+  seats and deploy. Only on the shared station, reload and check that
+  **Ready for turn** appears before the active patrol is visible.
+  Verify the patrol stays hidden until the player taps the button.
   Restart the referee during the phone game and check positions and public
   history. If the referee restarts during a station game, pair the station again
   and replay the call. Leave Blue
