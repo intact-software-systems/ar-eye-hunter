@@ -74,7 +74,7 @@ First written and committed on 2026-12-30 before any product code (a822c4a55). A
 | R + S | The earlier trial's way: a receipt is awaited 10 s, not 2 s, by the option an application already has, with S. **For reference only; it is never chosen here** |
 
 **N at the server.** The server remembers which receipted messages it wrote to a connection and are still in its queue of unsent bytes. A second copy of one of them is not written, and counts as sent: like today, it uses up one of the server's three tries. A copy whose bytes have left is forgotten, so the memory holds no more than what waits.
-What the operating system still holds is not seen.
+What the operating system still holds is not seen. A copy may be held back some time after it has left, never before: a write that also empties the socket hides bytes from the count. On a real path at 160 kbit/s 22 % of the writes did, and it was 2.1 s at the median, 3.6 s at most; the larger that share, the longer.
 
 **N at the page.** Today a page that hears nothing from the server for 2 s sends the message again, three times at most. Under N the try is not made and not charged while the WebSocket the copy was handed to is still the open one, no refusal came, and less than 10 s have
 passed. So the three cases which D1379's report names are handled: a refused send and a send on a lost connection go again at the next 2 s mark, as today; and so does one that the server refused without a word, once it has answered anything that was sent later. One that is never answered, with nothing later answered either, goes again after about 10 s.
