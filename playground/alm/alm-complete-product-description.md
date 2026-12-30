@@ -1653,12 +1653,10 @@ by release.
 1. The same scenario suite runs over RTC and WS and produces equivalent logical
    admission, ordering, reliability, ACK, repair, expiry, and terminal outcomes.
 
-   **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
+   **Met.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
-   the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
+   and `full` scopes are required over every carrier (D702, D794, D1236). The 3 proofs of the carrier matrix that were `unproven` on 2026-11-27, each for a sender that left before it sent, are closed since #1173; none is left (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.
@@ -1703,7 +1701,7 @@ by release.
    (`packages/tests/shared/alm/al-indexeddb-operation-counts.test.ts`). The durable send's
    `al-admission` pin is 11 since #869, one above the 10 that D87 recorded; the maintainer
    accepted 11 as the budget on 2026-11-28 ("Accept 11 with a decision row", recorded as A2 of
-   `plans/active/alm-v1-production-readiness.md`). Stated beside it: no store orders RESERVED rows by
+   [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md)). Stated beside it: no store orders RESERVED rows by
    lease end, so past one page a lapsed lease is advertised late (`plans/backlog.md`); and "do
    not grow with unrelated messages" rests on the bounded reads, with no pin of its own.
 6. Room multicast requires matching server-provided room authority, preserves

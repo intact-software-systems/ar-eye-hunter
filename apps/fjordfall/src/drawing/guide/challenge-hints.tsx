@@ -61,7 +61,7 @@ export function placementLabel(studio: Studio, action: 'Place' | 'Place in world
         return action;
     }
     if (action === 'Place in world') {
-        return 'Place preview';
+        return 'Choose spot';
     }
     return studio.snapshot().placement === 'move' ? 'Move here' : 'Place here';
 }
@@ -74,7 +74,7 @@ export function ChallengeHints(
     const { mode } = view;
     function instructions(entry: Adventure) {
         if (entry.name === 'Fish' && mode === 'Create') {
-            return 'Bring to life → Swim → This world';
+            return 'Play in world → Swim → This world';
         }
         if (entry.name !== 'Collaboration' || !studio.room) {
             return entry.steps;

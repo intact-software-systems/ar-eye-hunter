@@ -14,8 +14,8 @@ names and configuration paths without reporting secret values.
 ## API-v1 Production
 
 - Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened`.
-  The `prod` profile keeps public registration and bundled demo clients and
-  enforces none of the hardening invariants, so this step is a manual
+  The `prod` profile turns open registration and the bundled demo clients off
+  but enforces none of the hardening invariants, so this step is a manual
   responsibility, not a deploy gate.
 - Keep the profile-owned PostgreSQL, PostgreSQL pub/sub, strict read auth,
   admin-only registration, disabled static clients, Metered ICE, HTTPS/WSS
@@ -76,6 +76,12 @@ in-memory sessions and runtime state.
   (`VITE_RALLAR_API_BASE_URL`, `VITE_RALLAR_CONTROL_URL`); it uses no others.
 - Set `RALLAR_BLACK_BOX_STORAGE_DIR` and a positive
   `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`.
+
+## Hosted Servers
+
+- Set up the [database backups](./database-backup-runbook.md) and practise one restore. The status output of each server
+  with a database says `healthy`.
+- Set up the [alerts](./hosted-server-alerts-runbook.md) on each server and prove one message on a phone.
 
 ## Secret Hygiene
 

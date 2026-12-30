@@ -32,8 +32,14 @@ export namespace ReturnToPlay {
         readonly play: SoloPlay;
         readonly adventure: boolean;
         readonly subject: string | undefined;
+        readonly occupied: string | undefined;
         readonly swimmer: SwimmerView | undefined;
         readonly progress: string | undefined;
+    }
+
+    export interface ResumeCue {
+        readonly label: string;
+        readonly item: WorldObject | undefined;
     }
 }
 
@@ -57,12 +63,17 @@ export class ReturnToPlay {
         this.clear();
         this.suspended = session;
     }
-    resumeCue(world: FjordWorld) {
-        if (this.suspended?.world !== world) {
+    resumeCue(world: FjordWorld): ReturnToPlay.ResumeCue | undefined {
+        const session = this.suspended;
+        if (session?.world !== world) {
             return;
         }
-        const stage = this.suspended.progress?.match(/^Quest (\d+) \/ (\d+)/);
-        return stage ? 'Resume ' + stage[1] + '/' + stage[2] : 'Resume';
+        const stage = session.progress?.match(/^Quest (\d+) \/ (\d+)/);
+        const target = session.adventure ? session.subject : session.occupied ?? session.subject;
+        return {
+            label: stage ? 'Resume ' + stage[1] + '/' + stage[2] : 'Resume',
+            item: world.objects.find((item) => item.id === target)
+        };
     }
     takeSession(world: FjordWorld) {
         const session = this.suspended;

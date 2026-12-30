@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { deviceAlbum, type Postcard } from '../controls/album/device-album.ts';
 import { usePostcardUrl } from '../controls/album/use-postcard-url.ts';
+import { targetLabel } from '../rules/rule-sentence.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
@@ -199,6 +200,7 @@ function CoverChoices({ name, world, cards, landmark, mark, portrait, pick, mess
     return (
         <div className="cover-choices" inert={busy}>
             <p>{name} · Only on this device</p>
+            <small>Continue shows your work first. This cover identifies the world.</small>
             <strong>Landmark</strong>
             <div className="view-options">
                 <button aria-pressed={!landmark} onClick={() => mark(undefined)}>Automatic</button>
@@ -209,7 +211,7 @@ function CoverChoices({ name, world, cards, landmark, mark, portrait, pick, mess
                         onClick={() => mark(item)}
                     >
                         <Thumbnail item={item} fit />
-                        {item.name}
+                        {targetLabel(item.id, item, world.objects)}
                     </button>
                 ))}
             </div>

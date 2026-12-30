@@ -66,6 +66,7 @@ export interface ControllerHost {
     readonly addProcess: (id: number, workDir: string) => Promise<void>;
     /** Merges a build with this name; a build without the check is one from before the servers could be asked. */
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
+    readonly restart: (check: ControllerRun['check']) => Promise<OwnedTestProcessOutcome>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
     /** Starts the headless workers of this host, as a workflow does after a rollout, or as another role by mistake. */
     /** The worker's environment file, and the files beside it. */
@@ -180,7 +181,10 @@ export async function createControllerHost(context: TestContext, role: Controlle
         RALLAR_ROLLOUT_TMP_DIR: at('tmp'),
         RALLAR_ROLLOUT_NPM_CACHE_DIR: at('npm-cache'),
         RALLAR_ROLLOUT_NPM_LOG_DIR: at('npm-logs'),
-        RALLAR_DEPLOYMENT_READINESS_PATH: at('readiness.json')
+        RALLAR_DEPLOYMENT_READINESS_PATH: at('readiness.json'),
+        RALLAR_DATABASE_BACKUP_ENV_FILE: at('env/database-backup.env'),
+        RALLAR_DATABASE_BACKUP_STATE_DIR: at('database-backup'),
+        RALLAR_DATABASE_BACKUP_POSTGRES_DIR: at('postgresql')
     };
     const readRunningBuildDir = async () => {
         const unit = await readFile(at(`units/${Object.keys(APPS_BY_SERVICE[role])[0]}`), 'utf8');
@@ -221,6 +225,14 @@ export async function createControllerHost(context: TestContext, role: Controlle
                         RALLAR_WAIT_FOR_HEADLESS_WORKERS: '0'
                     }
                 }
+            });
+        },
+        restart: async (check) => {
+            await writeFile(at('commands.log'), '');
+            return await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: [path.join(controllerDirectory, '06-restart-controller.sh')],
+                options: { cwd: directory, env: { ...environment, CHECK: check } }
             });
         },
         rollOut: async (run) => {

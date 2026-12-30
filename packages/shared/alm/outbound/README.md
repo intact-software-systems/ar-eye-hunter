@@ -1573,14 +1573,17 @@ and `subtree` the hop lists are the classes, so a hop's completion alone states 
 `duplicate`, states nothing. A WS
 client names no hop; at the WS server each recipient session is its own hop, complete once confirmed.
 
-An RTT heartbeat is not one of these entries.
-[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes it
-straight to an open socket -- the same bytes `enqueueOutboxIfAbsent` sends today -- with no
-admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing; a lost
-heartbeat costs nothing because the next one, latest-value telemetry, simply replaces it.
+An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among these entries.
+[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes each
+straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
+that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
+admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
+that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
+when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
-never delays an RTT heartbeat; that is acceptable only because the heartbeat is latest-value
-telemetry that no conformance scenario holds or asserts on.
+delays none of the three; no conformance scenario holds or asserts on them.
 
 ### Addressed sends on RTC
 
@@ -1690,7 +1693,7 @@ its oldest admission and the ordering tracks of its own ordered sends. An outbou
 deadline; an inbound one at the earlier of its deadline and 30 s after its arrival
 (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6), because the inbound deadline is the sender's clock
 and choice. Controls, receipts, acknowledgements, repairs, retransmissions and relay forwards are not counted, and
-neither is a message whose sender named no deadline (RTC signalling). An outbound data admission is refused
+neither is a message whose sender named no deadline. An outbound data admission is refused
 `capacity` when it would pass one of four limits (D179): `AL_VOLATILE_SESSION_MAX_ADMISSIONS` (1 000) admissions,
 `AL_VOLATILE_SESSION_MAX_BYTES` (4 MiB) of envelopes, a deadline further than `AL_VOLATILE_SESSION_MAX_AGE_MS`
 (5 minutes) from now, or a new ordering track while `AL_VOLATILE_SESSION_MAX_TRACKS` (64) are counted. The count and

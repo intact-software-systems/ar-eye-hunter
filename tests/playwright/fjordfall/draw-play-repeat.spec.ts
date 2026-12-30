@@ -7,13 +7,8 @@ import {
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { drawRecipe } from './drawings/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    picture,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
     for (const label of labels) {
@@ -52,7 +47,7 @@ async function draw(page: Page, name: 'fish' | 'bird' | 'house') {
 
 async function undoPlacement(page: Page) {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here');
     await expect(button(page, 'Draw another')).toBeVisible();
     await tap(page, 'Undo');
     await expect(button(page, 'Saved')).toBeVisible();
@@ -100,7 +95,7 @@ for (const compact of [false, true]) {
             }
             await tap(page, 'Start drawing');
             await draw(page, 'fish');
-            await tap(page, 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Keep here');
+            await tap(page, 'Play in world', 'Swim', 'Choose world', 'Archipelago', 'Keep here');
             await expect(page.getByText('Lives here · Archipelago')).toBeVisible();
             await expect(button(page, 'Keep here')).toBeHidden();
             await page.keyboard.down('w');
@@ -118,7 +113,7 @@ for (const compact of [false, true]) {
                 await page.setViewportSize({ width: 568, height: 320 });
             }
             await draw(page, 'bird');
-            await tap(page, 'Bring to life', 'Fly', 'Preview here', 'Fly above swimmer');
+            await tap(page, 'Play in world', 'Fly', 'Copy here', 'Fly above swimmer');
             if (compact) {
                 await tap(page, 'Position');
                 await expect(page.getByText(/Preview · Archipelago · Air/)).toHaveText(
@@ -146,7 +141,7 @@ for (const compact of [false, true]) {
                 await page.setViewportSize({ width: 320, height: 568 });
             }
             await draw(page, 'house');
-            await tap(page, 'Place preview', 'Bank near swimmer', 'Rotate', 'Rotate');
+            await tap(page, 'Choose spot', 'Bank near swimmer', 'Rotate', 'Rotate');
             await picture(page, 'bank');
             await tap(page, 'Place here');
             await expect(button(page, 'Draw another')).toBeVisible();
@@ -212,7 +207,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     await page.goto('/');
     await tap(page, 'Start drawing');
     await draw(page, 'house');
-    await tap(page, 'Place preview');
+    await tap(page, 'Choose spot');
     await expect(button(page, 'Preview')).toBeVisible();
     await expect(button(page, 'Saved')).toHaveCount(0);
     await expect(page.locator('.placement-world').getByText('Fjordfall')).toBeVisible();
@@ -233,7 +228,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
 
 test('a failed archive keeps the intended pose through an offline interruption', async ({ page, context }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Rotate', 'Air');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Rotate', 'Air');
     await expect(button(page, 'Preview')).toBeVisible();
     await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
@@ -262,7 +257,7 @@ test('a failed archive keeps the intended pose through an offline interruption',
 
 test('the placed world card visits the fish while Continue keeps the unfinished drawing', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now');
     await expect(button(page, 'Dive')).toBeVisible();
     await tap(page, 'Home screen', 'Draw new', 'Draw mine');
     await drawRecipe(page, 'fourth', [[4, 'Brush', [23, 21, 41, 41]]]);
@@ -289,9 +284,10 @@ test('the visit stays disabled during a save while Continue remains available fo
     await tap(
         page,
         'Start drawing',
-        'Try the trout',
+        'Ideas',
+        'Use starter',
         'Make 3D',
-        'Bring to life',
+        'Play in world',
         'Swim',
         'Choose world',
         'Archipelago',
@@ -320,7 +316,7 @@ test('the visit stays disabled during a save while Continue remains available fo
 test('the current world still identifies a friend’s home when offering Play', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Fly');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Make a friend', 'Fly');
     await tap(page, 'Here · Fjordfall', 'My companion', 'Send home', 'Close', 'Home screen', 'Draw new', 'Home screen');
     const visit = button(page, 'Open Fjordfall');
     await expect(visit).toContainText('Friend’s home');
@@ -331,11 +327,11 @@ test('the current world still identifies a friend’s home when offering Play', 
 
 test('the current card visits the pictured flyer alongside the swimmer without placing another copy', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now');
+    await tap(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim now');
     await expect(button(page, 'Dive')).toBeVisible();
     await tap(page, 'Draw');
     await draw(page, 'bird');
-    await tap(page, 'Bring to life', 'Fly now');
+    await tap(page, 'Play in world', 'Fly now');
     await expect(button(page, 'Ascend')).toBeVisible();
     await tap(page, 'Home screen', 'Draw new', 'Home screen', 'Open Fjordfall');
     await expect(button(page, 'Ascend')).toBeVisible();

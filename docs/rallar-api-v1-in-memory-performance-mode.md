@@ -88,5 +88,4 @@ Detailed browser coverage and artifact notes live in
 - Configuration is restart-only. Change the selector or an override, then
   restart the process.
 - Use the `prod` profile for public API-v1 and Relic deployments, or
-  `prod-hardened` for admin-only registration, disabled demo clients, and
-  enforced production hardening.
+  `prod-hardened` for enforced production hardening.

@@ -34,7 +34,8 @@ test('save a terrain stroke and undo it', async ({ page }) => {
 
 test('preview terrain without editing the world and keep creations through replacement and undo', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Deselect').click();
     await button(page, 'Nature').click();
@@ -104,9 +105,10 @@ test('explain a stranded swimmer in the terrain preview and allow cancellation',
         const action of [
             'Choose world',
             'Blank world',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim in new Archipelago'
         ]
     ) {

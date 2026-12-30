@@ -1,9 +1,9 @@
-import { hasUnfinishedRelicParticipation } from '@relic-hunters/mod.ts';
 import { RoomMovePanel } from '@shared-react/room-move-panel.tsx';
 import type { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RELIC_ROOM_SCOPE } from '../relic-hunters-browser.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { resolveRelicMoveBlocker } from './resolve-relic-move-blocker.ts';
 
 interface RelicRoomMoveProps {
     readonly party: RallarParty;
@@ -11,11 +11,6 @@ interface RelicRoomMoveProps {
 }
 
 export function RelicRoomMove({ game, party }: RelicRoomMoveProps) {
-    const blockedReason = game.participation === 'spectator'
-        ? 'Spectators stay. Join as player before proposing or confirming a move.'
-        : hasUnfinishedRelicParticipation(game.snapshot, game.playerId)
-        ? 'Finish or explicitly Leave expedition before confirming a move.'
-        : null;
     return (
         <RoomMovePanel
             party={party}
@@ -27,7 +22,7 @@ export function RelicRoomMove({ game, party }: RelicRoomMoveProps) {
             rooms={game.rooms}
             destinations={game.directory.entries}
             connected={game.diagnostics.middlewareConnected}
-            blockedReason={blockedReason}
+            blockedReason={resolveRelicMoveBlocker(game)}
             serverClock={game.serverClock}
         />
     );

@@ -46,7 +46,7 @@ import * as groupStateSnapshotsRepository from '@shared/repository/group-state-s
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -209,7 +209,6 @@ export interface InitialiseRtcConnectionServiceInput {
     readonly creationEpochMs: () => number;
     readonly readServerExpiryEpochMs: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
     readonly webSocketQueueBox: WsQueueBoxClientService;
-    readonly qboxEngine: InboxOutboxEngine;
     readonly clientData: ClientInfo;
     readonly iceCandidates: IceConfig;
     readonly dataChannelName: string;
@@ -238,8 +237,7 @@ export async function initialiseRtcConnectionService(
         input.rtcSignalingTopicId,
         {
             creationEpochMs: input.creationEpochMs,
-            resolveSignalRoom: input.resolveSignalRoom,
-            wakeOutbox: () => input.qboxEngine.wake()
+            resolveSignalRoom: input.resolveSignalRoom
         }
     );
     // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
@@ -258,9 +256,8 @@ export async function initialiseRtcConnectionService(
         nowEpochMs,
         readServerExpiryEpochMs: input.readServerExpiryEpochMs,
         firstConnectionGeneration,
-        timers: createDefaultTimers(),
+        timers: createDefaultElapsedTimers(),
         signalingDiagnostics: capture.diagnostics,
-        writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission
     };
     try {

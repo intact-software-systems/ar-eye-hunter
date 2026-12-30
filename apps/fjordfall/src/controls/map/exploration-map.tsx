@@ -104,11 +104,6 @@ function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelP
     const { area, selected, outside, mark, updatePin, state } = selection;
     const { here } = snapshot;
 
-    function guide() {
-        navigation.target = selected;
-        close();
-    }
-
     return (
         <dialog className="exploration-map" aria-label="Exploration map" ref={dialog} onCancel={close}>
             <div className="row">
@@ -148,7 +143,8 @@ function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelP
                     selected={outside ? undefined : selected}
                     swim={swim}
                     report={report}
-                    guide={guide}
+                    navigation={navigation}
+                    close={close}
                 />
             </div>
         </dialog>
@@ -159,14 +155,22 @@ interface MapTravelProps {
     readonly selected: Waypoint | undefined;
     readonly swim: ExplorationMapProps['swim'];
     readonly report: (failure: { point: Waypoint; message: string; }) => void;
-    readonly guide: () => void;
+    readonly navigation: Navigation;
+    readonly close: () => void;
 }
 
-function MapTravel({ selected, swim, report, guide }: MapTravelProps) {
+function MapTravel({ selected, swim, report, navigation, close }: MapTravelProps) {
+    const canSwim = swim && selected && !selected.object;
+
+    function guide() {
+        navigation.target = selected && { ...selected, swamNearby: false };
+        close();
+    }
+
     return (
         <div className="map-travel">
-            <button className="primary" disabled={!selected} onClick={guide}>Guide me</button>
-            {swim && selected && !selected.object && (
+            <button className={canSwim ? undefined : 'primary'} disabled={!selected} onClick={guide}>Guide me</button>
+            {canSwim && (
                 <button
                     className="primary"
                     onClick={() => {
@@ -175,7 +179,8 @@ function MapTravel({ selected, swim, report, guide }: MapTravelProps) {
                             report({ point: selected, message });
                             return;
                         }
-                        guide();
+                        navigation.target = { ...selected, swamNearby: true };
+                        close();
                     }}
                 >
                     Swim nearby

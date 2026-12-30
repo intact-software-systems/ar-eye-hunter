@@ -7,10 +7,10 @@ import { REPLICA_LINK_MAX_FRAME_BYTES, REPLICA_LINK_PROTOCOL_VERSION } from '@sh
 import type { ReplicaLinkCredential } from '@shared-server/rallar-system/replica-link/replica-link-identity-port.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-replica-link-socket-port.ts';
-import { readFreePort } from './read-free-port.ts';
 import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
 
 /** The dialing end, which these tests play by hand, and the accepting end, a real service over the real socket port. */

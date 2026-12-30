@@ -18,7 +18,6 @@ import {
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import {
-    createBrowserRtcHeldOfferReleases,
     createBrowserRtcPeerAdmission
 } from '@shared-web/browser/connection/create-browser-rtc-peer-admission.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
@@ -54,7 +53,6 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
-import type { WebRtcGroupManagerOptions } from '@shared/services/webrtc-group-manager-contracts.ts';
 import {
     createDefaultWsQueueBoxClientService,
     WsQueueBoxClientService
@@ -65,6 +63,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { newALMessageId } from '@shared/al-contracts/message-id/al-message-id.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { captureOutboundWorkRunnable } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
@@ -107,12 +106,6 @@ describe('browser RTC runtime composition', () => {
         expect(service.knownPeerIds()).toEqual([]);
         expect(startup.nativeRuntime.createdConnections).toHaveLength(0);
         expect(service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
         if (mode !== 'off') {
             expect(startup.signalingEvents).toContainEqual(expect.objectContaining({ kind: 'service-signal-route', disposition: 'policy-retry' }));
         }
@@ -134,19 +127,13 @@ describe('browser RTC runtime composition', () => {
         ]);
     });
 
-    it('answers an offer that arrives during startup with a retry that creates no peer and spends no attempt, and admits it once a room names its sender', async () => {
+    it('holds an offer that arrives during startup, which creates no peer and spends no attempt, and admits it once a room names its sender', async () => {
         const startup = await startRtcRuntimeWithStartupOffer('off');
         const service = startup.initialized.webRtcConnectionService;
 
         expect(service.knownPeerIds()).toEqual([]);
         expect(startup.nativeRuntime.createdConnections).toHaveLength(0);
         expect(service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
 
         await nameStartupPeerInRoom(startup);
 
@@ -156,25 +143,23 @@ describe('browser RTC runtime composition', () => {
         ]);
     });
 
-    it('brings an offer held during startup due at the first adoption of a layout that names its sender', async () => {
+    it.each([
+        { change: 'set 10 minutes back', clockChangeMs: -600_000, heldMs: 31_000, answeredCount: 0 },
+        { change: 'set a minute forward', clockChangeMs: 60_000, heldMs: 1_000, answeredCount: 1 }
+    ])('keeps an offer for its own time when the device\'s clock is $change', async ({ clockChangeMs, heldMs, answeredCount }) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         const startup = await startRtcRuntimeWithStartupOffer('off');
-        const service = startup.initialized.webRtcConnectionService;
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
-        const manager = await joinStartupRoom(startup, createBrowserRtcHeldOfferReleases(service));
-        const writeDueNow = vi.spyOn(startup.queueBox, 'writeRetainedInboxMessagesDueNow');
 
-        publishStartupPeerLayout(startup);
-        await manager.notifyOverlayTopologyChanged();
+        vi.setSystemTime(Date.now() + clockChangeMs);
+        await vi.advanceTimersByTimeAsync(heldMs);
+        await nameStartupPeerInRoom(startup);
+        await vi.advanceTimersByTimeAsync(0);
 
-        expect(writeDueNow).toHaveBeenCalledWith([
-            expect.objectContaining({ id: expect.objectContaining({ msgId: startup.offerMsgId }) })
-        ]);
-        await vi.waitFor(() => expect(service.knownPeerIds()).toEqual(['startup-peer']));
+        const answered = startup.nativeRuntime.createdConnections.filter((native) => native.receivedDescriptions.length > 0);
+        expect(answered).toHaveLength(answeredCount);
     });
 
     it('disposes only diagnostic scope when the original signaling connection rejects', async () => {
@@ -196,7 +181,6 @@ describe('browser RTC runtime composition', () => {
             creationEpochMs: Date.now,
             readServerExpiryEpochMs: Date.now,
             webSocketQueueBox: queueBox,
-            qboxEngine: new InboxOutboxEngine(),
             clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
             iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
             dataChannelName: 'test',
@@ -520,25 +504,27 @@ describe('browser RTC runtime composition', () => {
         });
         receiver.setRttReportingPeerIds([]);
         receiver.addPeer(fixture.service.readPeer('accepted-peer')!);
+        const liveMsgId = newALMessageId('accepted-peer');
+        const expiredMsgId = newALMessageId('accepted-peer');
         const incoming: ALMessage = {
             ...message,
-            id: { ...message.id, msgId: 'incoming-clock-live', senderId: 'accepted-peer' },
+            id: { ...message.id, msgId: liveMsgId, senderId: 'accepted-peer' },
             targets: { mode: 'unicast', toPeerId: 'self' }
         };
         const native = fixture.nativePeer('accepted-peer').channels[0]!;
         await native.receive(JSON.stringify(incoming));
-        await expect.poll(() => received).toEqual(['incoming-clock-live']);
+        await expect.poll(() => received).toEqual([liveMsgId]);
 
         serverNow = createdAt + 100;
         expect((await manager.enqueueIfAbsent({ ...message, id: { ...message.id, msgId: crypto.randomUUID() } })).verdict)
             .toMatchObject({ kind: 'expired' });
-        await native.receive(JSON.stringify({ ...incoming, id: { ...incoming.id, msgId: 'incoming-clock-expired' } }));
+        await native.receive(JSON.stringify({ ...incoming, id: { ...incoming.id, msgId: expiredMsgId } }));
         await expect.poll(() => events).toContainEqual(expect.objectContaining({
-            msgId: 'incoming-clock-expired',
+            msgId: expiredMsgId,
             outcome: 'rejected',
             reason: 'expired'
         }));
-        expect(received).toEqual(['incoming-clock-live']);
+        expect(received).toEqual([liveMsgId]);
     });
 
     it('counts a volatile send against the session budget the overlay is handed (C3)', async () => {
@@ -732,11 +718,6 @@ function createKeyedRoomSnapshot(sessionIds: readonly string[]): GroupSnapshot {
     };
 }
 
-const IGNORED_HELD_OFFER_RELEASES: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'> = {
-    onOverlayAdopted: async () => {},
-    onReconcilePassEnded: () => {}
-};
-
 interface StartupRtcRuntime {
     readonly queueBox: WsQueueBoxClientService;
     readonly offerMsgId: string;
@@ -779,7 +760,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
         creationEpochMs: Date.now,
         readServerExpiryEpochMs: Date.now,
         webSocketQueueBox: queueBox,
-        qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
         iceCandidates: { iceServers: [], expiresAtEpochMs: 60_000 },
         dataChannelName: 'test',
@@ -841,29 +821,22 @@ function publishStartupPeerLayout(startup: StartupRtcRuntime): void {
 }
 
 /** Publishes the startup room and gives it to a group manager over the startup's ledger. */
-async function joinStartupRoom(
-    startup: StartupRtcRuntime,
-    heldOfferReleases: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'>
-): Promise<WebRtcGroupManager> {
+async function joinStartupRoom(startup: StartupRtcRuntime): Promise<WebRtcGroupManager> {
     groupStateSnapshotsRepository.setGroupStateSnapshot(startup.room);
-    const manager = new WebRtcGroupManager(
-        startup.initialized.webRtcConnectionService,
-        startup.groupPeerLedger,
-        { ...heldOfferReleases, timers: createDefaultTimers() }
-    );
+    const { webRtcConnectionService } = startup.initialized;
+    const manager = new WebRtcGroupManager(webRtcConnectionService, startup.groupPeerLedger, {
+        onReconcilePassEnded: () => webRtcConnectionService.releaseHeldInboundSignals(),
+        timers: createDefaultTimers()
+    });
     await startup.groupPeerLedger.getOrCreate(startup.room.group).acceptGroupUpdate(startup.room);
     return manager;
 }
 
-/**
- * Publishes a room whose accepted layout names `startup-peer` to the startup's group peer ledger, then runs the
- * release the browser's adoption of that layout runs, so the offer held for it is due at once and its admission
- * waits on no retry delay.
- */
+/** Publishes a room, then has the browser adopt its accepted layout, which names `startup-peer`. */
 async function nameStartupPeerInRoom(startup: StartupRtcRuntime): Promise<void> {
+    const manager = await joinStartupRoom(startup);
     publishStartupPeerLayout(startup);
-    await joinStartupRoom(startup, IGNORED_HELD_OFFER_RELEASES);
-    await createBrowserRtcHeldOfferReleases(startup.initialized.webRtcConnectionService).onOverlayAdopted();
+    await manager.notifyOverlayTopologyChanged();
 }
 
 /** A native peer connection to `peerId` whose channels are open, torn down with the test. */

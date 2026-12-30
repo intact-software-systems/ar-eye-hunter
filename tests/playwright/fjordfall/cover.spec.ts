@@ -7,8 +7,10 @@ test('choose a full postcard after turning the phone without hunting for nested 
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
-            'Wake up',
+            'Ideas',
+            'Use starter',
+            'More tools',
+            'Pose',
             'Save to album',
             'Back to editing',
             'Back to drawing',

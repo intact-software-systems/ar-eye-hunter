@@ -18,7 +18,8 @@ async function paint(page: Page) {
 
 test('mix magic paints, undo together and see both finishes after a visit', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Paint').click();
     await paint(page);
@@ -65,7 +66,8 @@ test('preview a hand-drawn boot with motion off and cancel without changing it',
 
 test('protect locked drawing colours in Magic paint and Surface effects', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Lock layer').click();

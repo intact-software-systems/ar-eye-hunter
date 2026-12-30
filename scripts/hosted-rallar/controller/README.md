@@ -244,10 +244,20 @@ tables a run grows, before and after it, in
 leaves the run's result alone. The fields are in
 [the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).
 
-Show the role's service status, memory, and recent logs:
+Show the role's service status, the state of the alerts, memory, and recent logs:
 
 ```sh
 ./07-status-controller.sh
+```
+
+Set up the alerts of a server once, on each server. It asks for the two addresses, keeps them in
+`/etc/rallar/alerts.secrets.env`, and sends a test message. A rollout then keeps the alerts current; a server
+without that file stays without alerts, and the status says `not configured`. The
+[alerts runbook](../../../docs/hosted-server-alerts-runbook.md) has the accounts to make first, the limits, and
+what to do for each message:
+
+```sh
+./24-configure-alerts.sh
 ```
 
 For a read-only hosted preflight, dispatch the existing **Deploy Hetzner
@@ -431,6 +441,13 @@ configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
 
+## Database Backups
+
+With `/etc/rallar/database-backup.env` on the server, a deploy and a rollout set up a continuous, encrypted copy of its
+PostgreSQL to S3-compatible storage; without that file they copy nothing. `23-restore-database.sh` restores it, also onto
+a new server. The [database backup runbook](../../../docs/database-backup-runbook.md) has the setup, the status, the
+restore and the files to keep off the server.
+
 ## Changing the Node.js Major
 
 `01-install-runtime.sh` installs the Node.js major that the repository's `.nvmrc`
@@ -540,7 +557,8 @@ It performs:
     failure file when it succeeds.
 11. Refresh the role's Caddy reverse-proxy config, start the role's services,
     reload Caddy, and run the role's local/public health checks.
-12. Print the role's service status and recent logs.
+12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
+13. Print the role's service status and recent logs.
 ```
 
 The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
@@ -795,8 +813,10 @@ If credentials are provided, the smoke script also verifies login, CORS headers,
 WS ticket creation, and the public `wss://.../api/ws/{sessionId}` upgrade:
 
 ```sh
-RALLAR_SMOKE_USERNAME=alice RALLAR_SMOKE_PASSWORD=secret ./03-smoke-controller.sh
+RALLAR_SMOKE_USERNAME=<name> RALLAR_SMOKE_PASSWORD=<password> ./03-smoke-controller.sh
 ```
+
+Use an account made on this server; [the hosted accounts page](../../../docs/hosted-accounts.md) says how to make one.
 
 Override the paths of the clone and of the builds:
 
@@ -1048,6 +1068,9 @@ bundled demo identities. The scripts take `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`
 from the deploy or rollout environment, else keep the VM's value, else generate
 `hosted-operator-<random>`. To use the Recipes tab's brokered operator token,
 set your own operator client id once and register that user once.
+
+Under `prod` no bundled demo login works, and a new account needs an invitation code. How to set and replace the
+code and name the administrator is in [Accounts on the hosted servers](../../../docs/hosted-accounts.md).
 
 Do not convert this hosted controller into the hardened public API-v1 or
 Relic deployment by accumulating overrides. Those targets use the platform
@@ -1546,6 +1569,9 @@ the dispatch inputs `rallar_black_box_username` and `rallar_black_box_password`
 are provided for the run. For `action=start`, the workflow fails before opening
 SSH if neither inputs nor production secrets provide both values.
 
+With registration on, the secret `RALLAR_BLACK_BOX_INVITATION_CODE` must hold the server's
+[invitation code](../../../docs/hosted-accounts.md).
+
 GitHub secrets for the control server:
 
 ```text
@@ -1962,8 +1988,17 @@ Replica link authority and certificate (api, games):
   /etc/rallar/replica-link-ca/
   /etc/rallar-replica-link/
 
+Database backup settings, and what is written from them (api, games):
+  /etc/rallar/database-backup.env
+  /etc/pgbackrest/pgbackrest.conf
+  /etc/postgresql/16/main/conf.d/rallar-database-backup.conf
+
 Caddy config (per role):
   /etc/caddy/Caddyfile
+
+Alerts (every role, once configured):
+  /etc/rallar/alerts.secrets.env
+  /usr/local/lib/rallar-alerts/
 ```
 
 Systemd services (per role):
@@ -1976,6 +2011,9 @@ control /etc/systemd/system/rallar-black-box-control.service
         /etc/systemd/system/rallar-black-box-headless-worker.service
 games   /etc/systemd/system/rallar-relic-hunter-server-v1.service
         /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
+backups /etc/systemd/system/rallar-database-backup.{service,timer}
+        /etc/systemd/system/rallar-database-backup-status.{service,timer}
+all     /etc/systemd/system/rallar-alerts.service, once configured
 ```
 
 Data and cache:
@@ -1983,6 +2021,12 @@ Data and cache:
 ```text
 Control server persisted runs (control):
   /var/lib/rallar-black-box-control
+
+State of the database backups (api, games):
+  /var/lib/rallar-database-backup/status.json
+
+Open faults and undelivered messages of the alerts:
+  /var/lib/rallar-alerts
 ```
 
 Useful inspection commands on the VM:

@@ -191,6 +191,8 @@ Making	show-stage.spec.ts
 Making	smooth-surface.spec.ts
 Making	soft-join.spec.ts
 Making	space.spec.ts
+Making	spatial-drawing.spec.ts
+Making	spatial-input.spec.ts
 Making	studio.spec.ts
 Making	studio-details.spec.ts
 Making	surprise.spec.ts
@@ -202,6 +204,7 @@ Making	touch.spec.ts
 Making	toy-studio.spec.ts
 Making	try-shapes.spec.ts
 Making	workshop.spec.ts
+Making	workshop-clarity.spec.ts
 Making	workshop-reveal.spec.ts
 Making	wrap.spec.ts
 Making	workshop-fit.spec.ts
@@ -244,6 +247,7 @@ Arrival	home-panel-back.spec.ts
 Building	attach.spec.ts
 Building	attachment-fit.spec.ts
 Building	basket-wave.spec.ts
+Building	build-companion.spec.ts
 Building	build-intents.spec.ts
 Building	build-selection.spec.ts
 Building	delivery-line.spec.ts
@@ -282,6 +286,7 @@ System states	workshop-recovery.spec.ts
 System states	world-file-recovery.spec.ts
 System states	worth-showing-performance.spec.ts
 System states	rotation.spec.ts
+Placement	creation-flow.spec.ts
 Placement	creation-journey.spec.ts
 Placement	direct-placement.spec.ts
 Placement	find-spot.spec.ts

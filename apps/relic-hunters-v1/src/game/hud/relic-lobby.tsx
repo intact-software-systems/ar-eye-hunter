@@ -1,5 +1,6 @@
 import { hasRelicRematchParticipation } from '@relic-hunters/src/relic-rematch.ts';
 import { RoomModerationPanel } from '@shared-react/room-moderation-panel.tsx';
+import { TOURNAMENT_LEAVE_NOTICE } from '@shared-react/tournament-panel.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import {
     isRallarGamePlayer,
@@ -217,7 +218,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
         <div className="button-grid">
             {game.snapshot?.tournament && (game.snapshot.tournament.status === 'cancelled'
                 ? <p role="alert">This tournament match was cancelled. Return to the bracket or leave this room.</p>
-                : <p>Tournament match. Withdraw from the bracket to concede; reconnecting keeps your hunter.</p>)}
+                : <p>{unfinished ? TOURNAMENT_LEAVE_NOTICE : 'Tournament match.'}</p>)}
             {game.participation === 'spectator' && <RelicSpectatorPromotion game={game} full={full} />}
             {game.snapshot?.tournament == null && (unfinished || preparing) && (
                 <>
@@ -250,9 +251,14 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
             >
                 Leave room
             </button>
-            <small>
-                Leave room removes you from the room in every tab. Leave expedition keeps room membership.
-            </small>
+            {leaving
+                ? <small role="status">Leaving…</small>
+                : (
+                    <small>
+                        Leave room removes you from the room in every tab.
+                        {game.snapshot?.tournament == null && ' Leave expedition keeps room membership.'}
+                    </small>
+                )}
         </div>
     );
 }

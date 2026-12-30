@@ -9,9 +9,10 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
         for (
             const name of [
                 'Start drawing',
-                'Try the trout',
+                'Ideas',
+                'Use starter',
                 'Make 3D',
-                'Bring to life',
+                'Play in world',
                 'Make a friend',
                 movement === 'Visiting' ? 'Ground' : movement,
                 ...(movement === 'Swim' ? ['Archipelago', 'Meet companion'] : ['Here · Fjordfall'])
@@ -20,7 +21,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
             await button(page, name).click();
         }
         if (movement === 'Visiting') {
-            for (const name of ['Edit world', 'Worlds', 'New world', 'Try the trout', 'Enter world']) {
+            for (const name of ['Edit world', 'Worlds', 'New world', 'Ideas', 'Use starter', 'Enter world']) {
                 await button(page, name).click();
             }
         }

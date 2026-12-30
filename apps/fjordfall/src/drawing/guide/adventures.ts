@@ -11,7 +11,7 @@ export const adventures = [
     {
         name: 'Fish',
         goal: 'Bring a trout to life in an island lagoon.',
-        steps: 'Make 3D → Bring to life → Swim → Choose world → This world → Release fish'
+        steps: 'Make 3D → Play in world → Swim → Choose world → This world → Release fish'
     },
     {
         name: 'Island',

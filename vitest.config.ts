@@ -14,6 +14,7 @@ const SUITE_TESTS = [
     'apps/relic-hunters-v1/tests/**/*.test.ts'
 ];
 const EXCLUDED_TESTS = [
+    'packages/tests/hetzner/live-alerts/**',
     'packages/tests/shared-server/integration/**',
     'packages/tests/shared-test/scenario-black-box-rtc-config.test.ts',
     'packages/tests/shared-test/rtc-client-provider/**'

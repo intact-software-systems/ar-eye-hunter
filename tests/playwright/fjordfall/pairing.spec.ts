@@ -234,7 +234,8 @@ test('a cancelled receiver leaves a short bounded wait and a file recovery optio
 test('send just a trout creation and place it without sending the source world', async ({ page, other }) => {
     await openLibrary(other);
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

@@ -87,7 +87,7 @@ interface StrokeShapeProps extends BrushSettings {
 function PaintTools({ studio, brush, choose }: StrokeShapeProps) {
     const wrap = brush.shape === 'Wrap';
     const fill = brush.shape === 'Fill';
-    const gesture = fill ? 'Tap to fill matching colour.' : 'Drag on the model to paint.';
+    const gesture = fill ? 'Tap to fill matching colour.' : 'Drag to paint the surface.';
     return (
         <>
             <div className="paint-settings" role="group" aria-label="Paint strokes">
