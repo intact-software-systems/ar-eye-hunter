@@ -63,7 +63,7 @@ export function InstallTable() {
         <>
             <button type="button" onClick={() => dialog.current?.showModal()}>Install Rallar Table</button>
             <dialog ref={dialog} className="install-table" aria-labelledby="install-title">
-                <span className="logo" aria-hidden="true" />
+                <span className="catalogue-logo" aria-hidden="true" />
                 <h2 id="install-title">Install Rallar Table</h2>
                 {choice.install
                     ? <button type="button" className="primary" onClick={choice.install}>Install app</button>
