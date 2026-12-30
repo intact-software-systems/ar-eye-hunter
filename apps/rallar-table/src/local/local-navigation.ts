@@ -138,14 +138,7 @@ export class LocalNavigation {
         }
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
-            // Fragments add a history stop outside the local path, even after their URL is scrubbed.
-            if (this.browser.location.hash) {
-                // Alerts are read from the address at hashchange. Returning before then would lose them.
-                this.browser.addEventListener('hashchange', this.leaveFragment, { once: true });
-            }
-            else {
-                this.leaveFragment();
-            }
+            this.returnToLocalPath();
             return;
         }
         const position = historyPosition(target);
@@ -193,6 +186,17 @@ export class LocalNavigation {
         }
         this.display(target);
     };
+
+    /** Fragments add a history stop outside the local path, even after their URL is scrubbed. */
+    private returnToLocalPath() {
+        if (this.browser.location.hash) {
+            // Alerts are read from the address at hashchange. Returning before then would lose them.
+            this.browser.addEventListener('hashchange', this.leaveFragment, { once: true });
+        }
+        else {
+            this.leaveFragment();
+        }
+    }
 
     private leaveFragment = () => {
         if (this.screen !== 'library') {
