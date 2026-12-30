@@ -386,6 +386,8 @@ async function draft(page: Page) {
 }
 
 test('a coloured rear stroke and changed fullness survive offline restart', async ({ page, context, browserName, hasTouch }) => {
+    // Compare both resting silhouettes, independent of the brief squash after a fresh stroke.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const draw = hasTouch && browserName === 'chromium' ? touchStroke : stroke;
     await page.goto(studio);
     await expect(page.getByText('Ready offline')).toBeVisible();
@@ -756,6 +758,7 @@ test('cancelling a held clay pull leaves no mark or history entry', async ({ pag
 });
 
 test('hold a leg to thicken just one spot without bending or moving it', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(studio);
     await expect(page.getByText('Ready offline')).toBeVisible();
     await context.setOffline(true);
