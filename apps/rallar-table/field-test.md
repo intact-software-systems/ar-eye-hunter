@@ -336,3 +336,27 @@ above when devices are available.
 - On phones, resume a tournament after a referee restart. Compare the
   committed routes, rack counts and scores. Finish by going out or passing
   around an empty supply. Confirm a tied knockout swaps the replay seats.
+
+## Mist Patrol
+
+- On a narrow phone, start Computer on each side. Use **Change formation**,
+  zoom, Space and Enter. Go offline after loading and deploy. Check three
+  question marks opposite your patrol. Select a unit and verify dashed
+  targets. Try a scout within two steps and check the public reveal.
+- On Tabletop, Couch and Pass and play use two names. Change a formation
+  and switch apps. Require Ready before returning, after every move and
+  after rotating the seats on rematch.
+- Join a Friend table from its QR or pasted link. Use different formations.
+  Disconnect and reconnect. Check your own formation survives and the
+  other stays hidden. Resign, vote on a rematch and agree to switch games.
+- Pair a TV for timed Game Night. Toggle formations and watch the clock
+  continue. Deploy and check the next player gets 30 seconds. Disconnect
+  until timeout. Check the winner, release and try untimed Table 2 with
+  Easy. Compare separate standings.
+- On Tournament Night, play on phones and repeat at a station. Confirm both
+  seats, deploy, reload and require Ready before showing the active patrol.
+  Restart the referee and check positions and public history. Leave Blue
+  moving B5 to B4 and back as Red walks A1 to A3 and C1 to C3. Verify the
+  win waits for Blue’s reply. Inspect the TV for the public finish, with
+  no undisclosed identities. Use a trusted station and avoid recording
+  private payloads or invitation details.

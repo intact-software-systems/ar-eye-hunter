@@ -24,6 +24,7 @@ export type CupCommand =
 export interface CupState {
     readonly mixedGames: boolean;
     readonly game:
+        | 'mist-patrol'
         | 'signal-runs'
         | 'harbor-tiles'
         | 'sugoroku'
@@ -72,7 +73,8 @@ export function alternateGame(game: CupState['game']) {
 }
 
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' || game === 'four-in-a-row' ||
+    return game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
+        game === 'four-in-a-row' ||
         game === 'checkers' ||
         game === 'black-hole' ||
         game === 'stigespill' ||

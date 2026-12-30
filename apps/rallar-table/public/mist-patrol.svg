@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="Twin lanterns above a misty mountain pass">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#102e43"/><stop offset=".6" stop-color="#60a698"/><stop offset="1" stop-color="#fce2a0"/>
+  </linearGradient>
+  <radialGradient id="light"><stop stop-color="#fffbb9"/><stop offset=".26" stop-color="#ffd56e" stop-opacity=".68"/><stop offset="1" stop-color="#ffc86b" stop-opacity="0"/></radialGradient>
+  <g id="watch">
+   <path d="M-34 109 -17 0H17L34 109Z" fill="#102a39"/>
+   <path d="M2 4H17L32 104H2" fill="#27505a"/>
+   <circle cy="-12" r="85" fill="url(#light)"/>
+   <path d="M-23 1V-29L0-51L23-29V1Z" fill="#fff6a8" stroke="#102a39" stroke-width="6"/>
+   <path d="M-34-27 0-58 34-27ZM-35 0H35V8H-35Z" fill="#102a39"/>
+   <path d="M0-29V0" stroke="#102a39" stroke-width="5"/>
+  </g>
+ </defs>
+ <path fill="url(#sky)" d="M0 0H480V320H0Z"/>
+ <circle cx="251" cy="91" r="54" fill="#ffebba"/>
+ <path d="M0 95 82 140 155 65 249 151 287 110 344 156 427 72 480 88V320H0" fill="#407275"/>
+ <path d="M0 161 118 103 238 190 329 140 378 165 480 125V320H0" fill="#225560"/>
+ <path d="M0 178Q189 140 316 181L480 138V235L0 221Z" fill="#b2dcce" opacity=".55"/>
+ <use href="#watch" x="117" y="140"/>
+ <use href="#watch" x="364" y="140"/>
+ <path d="M0 178 153 213 231 262 333 215 480 175V320H0" fill="#14343e"/>
+ <path d="M0 254Q98 224 269 263T480 242V320H0" fill="#7eb5ae"/>
+ <path d="M0 295Q147 252 286 290T480 269V320H0" fill="#235563"/>
+ <g fill="#112f3b" stroke="#ffe9b4" stroke-width="5">
+  <circle cx="176" cy="257" r="26" fill="#b64244"/>
+  <circle cx="304" cy="257" r="26" fill="#1d608a"/>
+  <circle cx="240" cy="240" r="32"/>
+ </g>
+ <path d="m160 250 16 5 16-5-16 19Zm128 8q8-11 16 0t16 0" fill="#fff7d1" stroke="#fff7d1" stroke-width="4"/>
+ <path d="M229 233a11 11 0 1 1 17 9q-6 2-6 8m0 5v5" stroke="#fff7d1" stroke-width="6" fill="none"/>
+</svg>

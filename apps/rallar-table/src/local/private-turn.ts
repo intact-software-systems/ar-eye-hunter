@@ -9,6 +9,7 @@ import {
 import { flushSync } from 'react-dom';
 
 import type { Tile } from '../dominoes/dominoes.ts';
+import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import { battleshipGame, dominoesGame } from '../party/games.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 
@@ -30,7 +31,8 @@ export function usePrivateDraft() {
 }
 
 export function isPrivateGame(id: string) {
-    return id === signalRunsMetadata.id || id === battleshipGame.id || id === dominoesGame.id;
+    return id === mistPatrolMetadata.id || id === signalRunsMetadata.id || id === battleshipGame.id ||
+        id === dominoesGame.id;
 }
 
 export function usePrivateCover(privateTurn: boolean, cover: () => void) {

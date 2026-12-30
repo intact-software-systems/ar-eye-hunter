@@ -31,6 +31,34 @@ and Expert compares expected turns, including rests. Every level uses the same d
 Game Night and Tournament Night use two seats. The Game Night clock covers both
 the roll and the choice. Reconnect to finish the same roll before time runs out.
 
+**Mist Patrol** is a two-player contest for two beacons in a foggy valley.
+Red starts on row 1 and Blue on row 5. Choose **Change formation** to cycle
+through the six arrangements of Lark, Reed and Tide. **Deploy patrol** locks
+your choice. Your opponent sees question marks until a unit is revealed.
+An open circle marks a unit known only to you. A filled circle means everyone
+knows its identity.
+
+Tap a unit or press Space or Enter. Step one square up, down, left or right,
+or choose **Scout** and reveal one hidden rival within two such steps. Scouting
+works through other units and uses the entire turn. Step onto a rival to reveal
+both units and contest the square. Lark beats Reed, Reed beats Tide and Tide
+beats Lark. The winner occupies the square and the loser leaves. Equal units
+both leave, except on a beacon where the defender stays.
+
+Occupy both gold stars at A3 and C3 until your next turn to win. If neither
+patrol has two units left, draw. Otherwise eliminating the last rival also
+wins. Dusk ends the game in a draw after 20 rounds if nobody has won.
+Computer opponents see only their own patrol and public markers. Beginner
+picks any legal move. Expert weighs possible rival formations and replies.
+
+On Game Night the optional 30-second clock includes each deployment.
+Previewing formations or choosing a unit leaves the deadline unchanged.
+Spectators and paired TVs see only markers, public reveals and public moves.
+For a shared Tournament Night station, hand it over before **Ready for turn**.
+The station receives the active seat’s view and covers it between turns.
+The referee replays private orders after a tournament restart and checks
+the entire position before resuming.
+
 **Signal Runs** is a private tile game for two to four players. Each colour, marked
 A–D, has one signal of each number 1–7. Take five apiece and leave the rest
 face down. Red starts. Make a run of three or more consecutive numbers of
@@ -122,7 +150,7 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-For Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+For Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
@@ -375,7 +403,7 @@ shows Hearts points separately and has no combined ranking.
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
 the two human places at Table 1 first. A third player can choose **Play against
 computer** or decline before play begins. The computer uses Easy difficulty.
-It sees only its own Battleship or Signal Runs view. Later guests can watch or wait for a
+It sees only its own Mist Patrol, Battleship or Signal Runs view. Later guests can watch or wait for a
 place. Releasing either table leaves the other game alone.
 
 ## Standings and TV view
@@ -437,8 +465,8 @@ has loaded, play can continue offline.
 device to the named player and wait for them to press **Ready**. Where
 available, **Face the active player** rotates the board after Ready.
 
-In Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
-a player's fleet or hand. Ask everyone else to look away. A shared TV cannot
+In Mist Patrol, Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
+a player’s patrol, fleet or hand. Ask everyone else to look away. A shared TV cannot
 prevent someone from watching. For more privacy, pass a handheld device.
 
 **Rematch** moves everyone one seat forward. Choose **Stay** to cancel an
@@ -472,7 +500,7 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Signal Runs and Checkers. These are
+The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Mist Patrol, Signal Runs and Checkers. These are
 planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.

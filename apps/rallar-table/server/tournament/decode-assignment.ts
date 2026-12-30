@@ -98,12 +98,25 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     ) {
         throw new TypeError('Invalid tournament match');
     }
+    let orders: readonly string[] = [];
+    if (game === 'mist-patrol') {
+        const saved = requireRecord(match.position, 'Patrol').orders;
+        if (
+            !Array.isArray(saved) || saved.length !== history.length ||
+            !saved.every((order) => typeof order === 'string')
+        ) {
+            throw new TypeError('Invalid patrol orders');
+        }
+        orders = saved;
+    }
     let play: RoundMatch = game === 'signal-runs'
         ? decodeSignalMatch(match.position, id)
         : createRoundMatch(game, id);
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
-        const action = toRecordedAction(game, move);
+        const action = game === 'mist-patrol'
+            ? orders[revision]
+            : toRecordedAction(game, move);
         play = computeRoundTurn(
             play,
             { seat: play.match.position.side, id, revision, action },

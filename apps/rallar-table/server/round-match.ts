@@ -14,6 +14,7 @@ import {
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
@@ -35,17 +36,21 @@ import {
 import type { RoundAccess } from './verify-round.ts';
 
 const harborRules = createHarborTiles([0, 1] as const);
+const patrolRules = MistPatrol.mistPatrol.rules(2);
 const signalRules = createSignalRuns([0, 1] as const);
 const navalRules = battleship.rules(2);
 export type RoundMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'mist-patrol'; readonly match: Match<MistPatrol.Position>; }
     | { readonly game: 'signal-runs'; readonly match: Match<ReturnType<typeof signalRules.initial>>; }
     | { readonly game: 'battleship'; readonly match: Match<ReturnType<typeof navalRules.initial>>; };
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'mist-patrol':
+            return { game, match: createMatch(patrolRules, id) };
         case 'signal-runs':
             return { game, match: createMatch(signalRules, id) };
         case 'harbor-tiles':
@@ -95,6 +100,10 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'mist-patrol':
+            return MistPatrol.mistPatrol.isAction(action)
+                ? { game, match: playTurn(patrolRules, match, { ...turn, action }) }
+                : play;
         case 'signal-runs':
             return signalRuns.isAction(action)
                 ? { game, match: playTurn(signalRules, match, { ...turn, action }) }
@@ -139,6 +148,13 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, rol
 export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, seat: Seat | null): VisibleMatch {
     if (!play) {
         return { game };
+    }
+    if (play.game === 'mist-patrol') {
+        const { match } = play;
+        return {
+            game: play.game,
+            match: { ...match, position: MistPatrol.toView(match.position, match.result ? null : seat) }
+        };
     }
     if (play.game === 'signal-runs') {
         const { match } = play;

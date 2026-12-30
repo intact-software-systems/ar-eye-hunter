@@ -19,6 +19,7 @@ const games = {
     Sugoroku: [2, 3, 4],
     'Harbor Tiles': [2, 3, 4],
     'Signal Runs': [2, 3, 4],
+    'Mist Patrol': [2],
     'Chinese Checkers': [2, 3, 4, 6],
     Battleship: [2],
     Dominoes: [2],
@@ -55,7 +56,9 @@ for (const [game, counts] of Object.entries(games)) {
                     await page.getByRole('button', { name: layout, exact: true }).tap();
                     await page.getByRole('button', { name: /Start game/ }).tap();
 
-                    if (game === 'Signal Runs' || game === 'Battleship' || game === 'Dominoes') {
+                    if (
+                        game === 'Mist Patrol' || game === 'Signal Runs' || game === 'Battleship' || game === 'Dominoes'
+                    ) {
                         await page.getByRole('button', { name: /^Ready/ }).tap();
                     }
                     await expect(page.getByRole('status')).toContainText(/Player [12]’s turn/);

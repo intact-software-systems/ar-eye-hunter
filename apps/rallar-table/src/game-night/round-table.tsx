@@ -16,6 +16,8 @@ import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
 import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
+import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
+import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
@@ -35,6 +37,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'mist-patrol': MistPatrol.colours,
     'signal-runs': SignalRuns.colours,
     'harbor-tiles': HarborTiles.colours,
     sugoroku: Sugoroku.colours,
@@ -197,6 +200,14 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'mist-patrol':
+            return (
+                <MistPatrolBoard
+                    {...controls}
+                    position={view.match.position}
+                    lastMove={seat === null ? view.match.history.at(-1) : undefined}
+                />
+            );
         case 'signal-runs':
             return (
                 <SignalRunsBoard

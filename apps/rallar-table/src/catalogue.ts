@@ -13,6 +13,7 @@ import {
     xiangqiGame
 } from './games.ts';
 import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
+import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
 import {
     battleshipGame,
     blackHoleGame,
@@ -198,6 +199,16 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
     goEntry(go19Game),
+    {
+        ...mistPatrolMetadata,
+        image: '/mist-patrol.svg',
+        category: 'Strategy',
+        duration: '5–15 min',
+        objective: 'Scout hidden patrols and hold both beacons for a full round.',
+        help: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolHelp })),
+        load: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).MistPatrolGame })),
+        friend: lazy(async () => ({ default: (await import('./mist-patrol/mist-patrol-game.tsx')).FriendMatch }))
+    },
     {
         ...signalRunsMetadata,
         image: '/signal-runs.svg',

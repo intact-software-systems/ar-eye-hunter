@@ -5,6 +5,8 @@ import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
+import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
+import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import {
     stigespillGames,
     sugorokuGame
@@ -34,6 +36,7 @@ export const nightGames = {
     battleship: 'Battleship',
     'black-hole': 'Black Hole',
     stigespill: stigespillGames[0].name,
+    'mist-patrol': mistPatrolMetadata.name,
     'signal-runs': signalRunsMetadata.name,
     'harbor-tiles': harborTilesMetadata.name,
     sugoroku: sugorokuGame.name,
@@ -41,7 +44,7 @@ export const nightGames = {
     hex: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
-} satisfies Record<keyof PublicPositions | 'battleship' | 'signal-runs', string>;
+} satisfies Record<keyof PublicPositions | 'battleship' | 'signal-runs' | 'mist-patrol', string>;
 export type NightGame = keyof typeof nightGames;
 
 export function isNightGame(value: unknown): value is NightGame {
@@ -52,7 +55,8 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
 export function supportsTurnClock(game: string) {
-    return game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' || game === 'four-in-a-row' ||
+    return game === 'mist-patrol' || game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' ||
+        game === 'four-in-a-row' ||
         game === 'black-hole' ||
         game === 'stigespill' ||
         game === 'stigespill-tactical';
@@ -100,6 +104,7 @@ export type VisibleMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
     | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
     | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
 

@@ -2,7 +2,7 @@ import { labels } from '../../src/black-hole/black-hole.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
 import type { Cup } from './cup.ts';
 
-export function toRecordedAction(game: Cup['game'], move: string) {
+export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol'>, move: string) {
     switch (game) {
         case 'signal-runs':
             if (move.endsWith(' drew a tile')) {

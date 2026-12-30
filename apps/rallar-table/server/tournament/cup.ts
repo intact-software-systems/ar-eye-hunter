@@ -56,6 +56,7 @@ interface DigitalAction {
 }
 
 const gamesWithFinalBoards: readonly NightGame[] = [
+    'mist-patrol',
     'signal-runs',
     'harbor-tiles',
     'sugoroku',
@@ -67,7 +68,7 @@ const gamesWithFinalBoards: readonly NightGame[] = [
 export function createCup(roster: Roster, game: NightGame, tableCount: number): Either<string, Cup> {
     if (!isCupGame(game)) {
         return Either.ofLeft(
-            'Choose Signal Runs, Harbor Tiles, Sugoroku, Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.'
+            'Choose Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, Black Hole, Stigespill Classic, Stigespill Tactical, Four in a Row or Checkers.'
         );
     }
     if (!tables.includes(tableCount)) {

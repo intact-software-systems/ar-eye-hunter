@@ -5,6 +5,8 @@ import * as Checkers from '../src/checkers/choose-turn.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
 import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
+import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
+import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as SignalRuns from '../src/signal-runs/choose-turn.ts';
 import { signalRuns } from '../src/signal-runs/signal-runs.ts';
@@ -31,6 +33,8 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number) {
     switch (game) {
+        case 'mist-patrol':
+            return MistPatrol.chooseTurn(mistPatrol.view(match.position, 1), 'Easy', random());
         case 'signal-runs':
             return SignalRuns.chooseTurn(signalRuns.view(match.position, 1), 'Easy', random());
         case 'harbor-tiles':

@@ -23,6 +23,7 @@ interface RoundDecision {
 }
 
 const strictTurnGames: readonly NightGame[] = [
+    'mist-patrol',
     'signal-runs',
     'harbor-tiles',
     'sugoroku',

@@ -5,6 +5,7 @@ import {
     reversiGame
 } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
+import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import {
     blackHoleGame,
     stigespillGames,
@@ -21,6 +22,7 @@ const qualifiedGames = new Set<string>([
     reversiGame.id,
     blackHoleGame.id,
     harborTilesMetadata.id,
+    mistPatrolMetadata.id,
     signalRunsMetadata.id,
     sugorokuGame.id,
     ...stigespillGames.map((game) => game.id)
