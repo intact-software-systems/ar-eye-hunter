@@ -6,12 +6,8 @@ import {
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 async function library(page: Page) {
     await page.goto('/#studio');
@@ -205,7 +201,7 @@ async function saveDeeperTroutRevision(page: Page) {
 test('release a revised draft and review the current version without duplicating the design', async ({ page }) => {
     await saveDeeperTroutRevision(page);
     for (
-        const action of ['Close', 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Release fish', 'Edit world']
+        const action of ['Close', 'Play in world', 'Swim', 'Choose world', 'Archipelago', 'Release fish', 'Edit world']
     ) {
         await button(page, action).click();
     }
@@ -256,7 +252,7 @@ test('review a released fish in My creations after reload', async ({ page }) => 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -286,7 +282,7 @@ test('retry a failed release without losing the chosen swim settings', async ({ 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Stay nearby',
             'Choose world',
@@ -313,7 +309,7 @@ test('retry a failed release without losing the chosen swim settings', async ({ 
     await button(page, 'Release fish').click();
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     await expect(workshop.getByText(/storage/i)).toBeVisible();
     await expect(workshop.getByText(/Archipelago · Stay nearby/)).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event('restore-storage')));
@@ -354,7 +350,7 @@ test('warn about missing rule targets before releasing a swimmer', async ({ page
     });
     await page.getByRole('article').filter({ hasText: 'Linked actions' }).getByRole('button', { name: 'Edit a copy' })
         .click();
-    for (const action of ['Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const action of ['Play in world', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Release fish')).toBeEnabled();

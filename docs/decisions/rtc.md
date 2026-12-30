@@ -60,7 +60,7 @@ This list is closed. A new decision has a file of its own in `docs/decisions/rtc
   `packages/tests/shared/services/web-rtc-connection-service-failed-offer-release.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`
 - Source: [PR #1204](https://github.com/intact-software-systems/ar-eye-hunter/pull/1204);
-  `plans/active/alm-v1-production-readiness.md`, the refused local offer note.
+  [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), the refused local offer note.
 
 ### RTC3
 

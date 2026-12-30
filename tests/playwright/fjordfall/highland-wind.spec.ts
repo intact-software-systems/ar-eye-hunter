@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { advanceFrames, button } from './studio-controls.ts';
+import { advanceFrames } from './rendering-checks.ts';
+import { button } from './studio-controls.ts';
 
 // Count the berry cloth and golden seed heads between the controls, independent of antialiasing.
 async function hillside(page: Page, name: string) {

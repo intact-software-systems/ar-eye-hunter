@@ -9,9 +9,9 @@ home. The test for every tool is whether you can still recognise your own pig.
 
 To try this pig, choose **Soft** and keep the curl open.
 Leave depth at six so there is space to grow. Choose **Use shape**, then
-**Camera → Front → Done**. In **Shape → Sculpt**, choose
+**Camera → Front → Done**. In **Shape → Edit details → Sculpt**, choose
 **Pull**, size seven and strength four. Tap between and below the eyes.
-Paint the tip, then choose **Bring to life → Fly → Aqua**. For this photo
+Paint the tip, then choose **Play in world → Fly → Aqua**. For this photo
 we set **Back** as the travel direction before choosing Fly so the snout
 faces the chase camera. Choose **Front** instead to fly nose first.
 
@@ -26,12 +26,12 @@ can happen when a creation leaves the workshop.
 
 Drag the background to orbit even when a brush is active. Pinch to zoom,
 pan with two fingers or choose a camera angle. **Shape**, **Paint**,
-**Parts** and **Actions** each open their own tray. **Place in world** works
-for a still object. **Bring to life** opens movement choices.
+**Parts** and **Powers** each open their own tray. **Choose spot** works
+for a still object. **Play in world** opens movement choices.
 
 ### 2 · Decide what an outline means
 
-A circle could be a ball or a hoop. In Preview shape,
+A circle could be a ball or a hoop. In Edit outline,
 compare the original outline with a solid body. Choose **Keep open** for the
 handle of a cup. Preview a join if a one-pixel gap prevents filling. Cancel
 to leave the drawing alone. When reshaping risks existing detail, compare
@@ -63,7 +63,7 @@ away from your drawing hand. Check tiny marks after shrinking a selection.
 
 Pull a snout, push it back, puff a cheek or smooth a ridge. Mirror the
 brush footprint to make matching ears.
-**Shape → Reshape** works through the drawing. Stretch and bend a tail,
+**Shape → Edit details → Stretch** works through the drawing. Stretch and bend a tail,
 pinch a waist, cut a slice, punch a handle
 or draw one with Join. Check the preview before applying.
 
@@ -93,10 +93,15 @@ along one edge to bring both sides in. Freehand cuts survive widening.
 
 **Paint → Wrap** carries a stripe over the back of a fish
 while leaving the far side alone.
-Use the arrow keys and Enter in **Shape → Edit six views → Face** for
+Use the arrow keys and Enter in **Shape → Edit details → Edit six views → Face** for
 precise paint on one side.
 
-**Shape → Draw in space** is optional. Pick a block, then draw away from
+To add a whisker, choose **Shape → Draw in 3D**. Drag from the cheek
+with **Pencil**. Choose **Turn**, drag to the other cheek, switch back
+to **Pencil** and draw again. **Undo** removes one whisker. **Apply**
+keeps the changes together.
+
+For precise bends, choose **Shape → Edit details → Draw on a grid**. Pick a block, then draw away from
 the gold anchor in the depth guide. Use Up to curl a handle and Across to
 spread a wing. Check the proposed blocks
 in mint. The finished stroke takes the colour you picked. Compare the
@@ -107,9 +112,9 @@ an edge with empty space or reduce depth before starting.
 ## What to look for during play
 
 Start with a blank canvas and ask a player to make a flying pig. Can they
-turn it, change its snout, correct a hole and find Actions without help? Watch
+turn it, change its snout, correct a hole and find **Play in world** without help? Watch
 for the moment they recognise their drawing, where their hand covers the
-preview, and whether they want to make another creature. For Draw in space,
+preview, and whether they want to make another creature. For Draw on a grid,
 ask where they expect the tip to appear before they lift their finger.
 Keep observations anonymous and leave artwork private.
 

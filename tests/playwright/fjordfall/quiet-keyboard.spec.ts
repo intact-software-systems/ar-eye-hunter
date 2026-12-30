@@ -26,7 +26,7 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
         await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
         await expect(button(page, category)).toBeFocused();
     }
-    const preview = button(page, 'Place preview');
+    const preview = button(page, 'Choose spot');
     await expect(preview).toBeInViewport({ ratio: .98 });
     await preview.press('Enter');
     await button(page, 'Air').press('Enter');

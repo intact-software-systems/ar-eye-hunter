@@ -12,7 +12,7 @@ test('fly above the lagoon and return to the avatar before following a fish', as
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',

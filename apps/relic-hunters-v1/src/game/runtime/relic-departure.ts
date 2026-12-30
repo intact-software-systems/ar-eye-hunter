@@ -27,10 +27,12 @@ export namespace RelicDeparture {
         isInRoom(attempt: RelicHuntersRuntime.Attempt): boolean;
         /** Ends the connection and starts the way back. */
         startReturn(): void;
+        /** Settles once the latest command has ended. */
+        commandEnded(): Promise<void>;
         showLeft(): void;
         showCommand(commandInFlight: string | undefined): void;
         showFailure(error: Error): void;
-        showWithdrawn(): void;
+        showReady(): void;
         acceptWithdrawal(snapshot: RelicPublicSnapshot, roomId: string): void;
         adoptRoom(): void;
         applyEntry(): void;
@@ -51,6 +53,7 @@ export class RelicDeparture {
     private readonly page: RelicDeparture.Page;
     private readonly departures = new SingleFlight<string, void>();
     private leaving: string | undefined;
+    private connectionEnd = Promise.withResolvers<void>();
     private readonly untoldLeave: UntoldRelicLeave;
 
     public constructor({ deps, participation, untoldLeave, page }: RelicDeparture.Input) {
@@ -67,6 +70,8 @@ export class RelicDeparture {
 
     public connectionEnded(): void {
         this.leaving = undefined;
+        this.connectionEnd.resolve();
+        this.connectionEnd = Promise.withResolvers();
     }
 
     public async leaveRoom(): Promise<void> {
@@ -74,6 +79,7 @@ export class RelicDeparture {
         await this.depart(true);
     }
 
+    /** Takes nobody out of a tournament match, which only the bracket's withdrawal ends. */
     public leaveExpedition(): Promise<void> {
         return this.depart(false);
     }
@@ -110,14 +116,15 @@ export class RelicDeparture {
     }
 
     private async finishDeparture(attempt: AttemptInRoom, leaveRoom: boolean): Promise<void> {
-        if (this.page.connection().diagnostics.commandInFlight) {
-            this.page.showFailure(new Error('Wait for the current expedition command before leaving.'));
-            return;
-        }
+        const isCommandInFlight = this.page.connection().diagnostics.commandInFlight !== undefined;
         this.leaving = leaveRoom ? attempt.roomId : undefined;
         this.page.showCommand(LEAVE_IN_FLIGHT);
         try {
-            const finished = await this.departWithLock(attempt, leaveRoom);
+            if (isCommandInFlight) {
+                // What the player sent before leaving still counts. A connection that ended takes no answer any more.
+                await Promise.race([this.page.commandEnded(), this.connectionEnd.promise]);
+            }
+            const finished = this.page.isInRoom(attempt) && await this.departWithLock(attempt, leaveRoom);
             if (leaveRoom && !finished) {
                 this.keepInterruptedLeave(attempt, undefined);
             }
@@ -177,12 +184,20 @@ export class RelicDeparture {
         }
     }
 
-    /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */
+    /**
+     * Membership may be removed only after the game authority confirms withdrawal, not after WS admission. Leaving a
+     * tournament match withdraws nobody (TN5).
+     */
     private async withdraw(attempt: AttemptInRoom): Promise<void> {
-        if (this.page.connection().participation !== 'player') {
+        const shown = this.page.connection();
+        if (shown.participation !== 'player') {
             return;
         }
-        if (!this.page.connection().snapshot) {
+        if (shown.snapshot?.tournament) {
+            this.page.showReady();
+            return;
+        }
+        if (!shown.snapshot) {
             throw new Error('Expedition state is not ready. Refresh before leaving.');
         }
         const withdrawn = await this.participation.withdraw(attempt, () => this.page.isInRoom(attempt));
@@ -200,7 +215,7 @@ export class RelicDeparture {
         ) {
             throw new Error('Expedition changed while leaving. Stay in the room and try again.');
         }
-        this.page.showWithdrawn();
+        this.page.showReady();
     }
 }
 

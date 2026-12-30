@@ -23,6 +23,7 @@ import type { Surface } from './find-spot.ts';
 interface Clearance {
     readonly members: readonly WorldObject[];
     readonly clearAhead: number;
+    readonly clearBehind?: number;
     readonly depth: number;
 }
 
@@ -59,7 +60,7 @@ interface ClearanceCheck {
 export function createClearanceCheck(
     world: FjordWorld,
     surface: Surface,
-    { members, clearAhead, depth }: Clearance
+    { members, clearAhead, clearBehind = 0, depth }: Clearance
 ): ClearanceCheck {
     const [pending] = members;
     const { fits, occupied } = createSiteSurvey(world, surface, members);
@@ -67,7 +68,7 @@ export function createClearanceCheck(
     const shore = clearAhead > 0 && surface === 'Land' && !world.game &&
         hasShellBank(world.terrain, world.objects.map((item) => ({ item })));
     const shapes = members.map((item) => ({
-        box: computeTravelBounds(item, clearAhead),
+        box: computeTravelBounds(item, clearAhead, clearBehind),
         clearance: item.swim ? swimHomeClearance(item) : undefined
     }));
 
@@ -137,7 +138,9 @@ function fitsCove(box: Footprint, surface: Surface) {
     return surface === 'Air';
 }
 
-function computeTravelBounds(item: WorldObject, metres: number): Footprint {
+function computeTravelBounds(item: WorldObject, ahead: number, behind: number): Footprint {
+    const metres = ahead + behind;
+    const offset = (ahead - behind) / 2;
     const box = computeFootprint(item);
     if (!metres) {
         return box;
@@ -145,8 +148,8 @@ function computeTravelBounds(item: WorldObject, metres: number): Footprint {
     const yaw = box.yaw + item.forward * Math.PI / 2;
     return {
         ...box,
-        x: box.x - Math.sin(yaw) * metres / 2,
-        z: box.z - Math.cos(yaw) * metres / 2,
+        x: box.x - Math.sin(yaw) * offset,
+        z: box.z - Math.cos(yaw) * offset,
         width: box.width + (item.forward % 2 ? metres : 0),
         depth: box.depth + (item.forward % 2 ? 0 : metres)
     };

@@ -57,7 +57,7 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Launch as…',
             'Boat',
             'Moon lake · 0 objects'
@@ -86,7 +86,7 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
         }
     }
     await picture(page, 'launch-area');
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     await workshop.getByRole('button', { name: 'Zoom in' }).click();
     await picture(page, 'launch-area-zoom');
     const selected = await workshop.locator('.map-surface b').screenshot();
@@ -117,14 +117,14 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
 test('turn before the first preview to launch along a narrow channel', async ({ page }) => {
     await openLake(page, 1);
     await page.getByLabel('Drawing canvas').click();
-    for (const name of ['Make 3D', 'Bring to life', 'Launch as…', 'Boat', 'Moon lake · 0 objects']) {
+    for (const name of ['Make 3D', 'Play in world', 'Launch as…', 'Boat', 'Moon lake · 0 objects']) {
         await button(page, name).click();
     }
     const map = page.getByLabel('World map', { exact: true });
     for (let i = 0; i < 6; i++) {
         await map.press('Shift+ArrowRight');
     }
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     await workshop.getByRole('button', { name: 'Zoom in' }).click();
     await button(page, 'Preview here').click();
     await expect(page.getByRole('alert')).toContainText(/water/i);
@@ -146,7 +146,7 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Launch as…',
             'Bird',
             'Blank world',
@@ -156,7 +156,7 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
         await button(page, name).click();
     }
     await page.getByLabel('World map', { exact: true }).press('Shift+ArrowRight');
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     await expect(workshop.getByText(/Grass · 10,/)).toBeVisible();
     await expect(workshop.getByText(/fly above the landscape/i)).toBeVisible();
     await button(page, 'Preview here').click();
@@ -167,7 +167,7 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
 
 test('try a distant building site, back out of a map change and cancel without creating the world', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…', 'Building', 'Blank world']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Launch as…', 'Building', 'Blank world']) {
         await button(page, name).click();
     }
     await button(page, 'Position').click();
@@ -178,7 +178,7 @@ test('try a distant building site, back out of a map change and cancel without c
     for (let i = 0; i < 7; i++) {
         await map.press('Shift+ArrowRight');
     }
-    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    const workshop = page.getByRole('dialog', { name: 'Play in world' });
     const zoom = workshop.getByRole('button', { name: 'Zoom in' });
     await zoom.click();
     for (let i = 0; i < 3; i++) {
@@ -210,7 +210,7 @@ test('try a distant building site, back out of a map change and cancel without c
     await button(page, 'Undo placement').click();
     await expect(site).toHaveText(initial);
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Bring to life')).toBeVisible();
+    await expect(button(page, 'Play in world')).toBeVisible();
     await expect(button(page, 'Worlds')).toContainText('Fjordfall');
     const { world } = await worldFile(page);
     expect(world.objects).toEqual([]);
@@ -219,7 +219,7 @@ test('try a distant building site, back out of a map change and cancel without c
 });
 
 async function chooseLake(page: Page) {
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'My worlds']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Choose world', 'My worlds']) {
         await button(page, name).click();
     }
 }
@@ -370,7 +370,7 @@ test('choose a distant painted swimming home and keep that lake after turning', 
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Swim',
             'Moon lake · 0 objects'
@@ -406,7 +406,7 @@ test('choose a distant painted swimming home and keep that lake after turning', 
 
 test('take a swimmer directly into this lake, polish the fish and keep the spot offline', async ({ page, context }) => {
     await openLake(page, 8);
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Next spot']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Place in water', 'Next spot']) {
         await button(page, name).click();
     }
     const position = page.getByLabel('Release position');
@@ -414,7 +414,8 @@ test('take a swimmer directly into this lake, polish the fish and keep the spot 
     const here = (await position.innerText()).split(' · ').at(-2);
     await button(page, 'Back to Shape').click();
     await button(page, 'Shape').click();
-    await button(page, 'Polish 3D').click();
+    await button(page, 'Edit details').click();
+    await button(page, 'Clay or plush').click();
     await button(page, 'Use shape').click();
     await button(page, 'Place in water').click();
     await button(page, 'Position').click();
@@ -472,7 +473,7 @@ async function tryRock(page: Page, landmark: Locator) {
 }
 
 test('identify the rock and check how far clear water is from the pin before keeping a swimmer', async ({ page, hasTouch }) => {
-    const landmark = await openSwimArea(page, 'Make 3D', 'Bring to life', 'Swim', 'Stay nearby');
+    const landmark = await openSwimArea(page, 'Make 3D', 'Play in world', 'Swim', 'Stay nearby');
     await picture(page, 'area');
     await checkCompactArea(page, 'area', landmark);
     const map = page.getByLabel('World map', { exact: true });
@@ -503,7 +504,7 @@ test('identify the rock and check how far clear water is from the pin before kee
     await picture(page, 'blocked');
     const warning = page.getByRole('alert');
     await expect.soft(warning).toContainText(
-        /copy.*Back keeps.*successful preview.*new pin.*Cancel.*original.*Place preview/i,
+        /closer.*original.*Cancel.*Choose spot.*copy.*Back keeps.*new pin/i,
         {
             timeout: 1000
         }
@@ -514,7 +515,7 @@ test('identify the rock and check how far clear water is from the pin before kee
     await expect(page.getByText(/Preview · Archipelago · Stay nearby/)).toBeVisible();
     await button(page, 'Choose area').click();
     await tryRock(page, landmark);
-    await followRoute(page, 'Cancel', 'Place preview', 'Powers', 'Swim');
+    await followRoute(page, 'Cancel', 'Choose spot', 'Powers', 'Swim');
     await page.setViewportSize({ width: 1366, height: 768 });
     await button(page, 'View').click();
     await picture(page, 'overview');
@@ -540,22 +541,12 @@ test('a blocked swimming copy keeps the driver’s existing controls out of the 
     const landmark = await openSwimArea(
         page,
         'Make 3D',
-        'Bring to life',
+        'Play in world',
         'Drive',
-        'Keep for later',
-        'Bring to life',
+        'Save design',
+        'Play in world',
         'Swim'
     );
     const warning = await tryRock(page, landmark);
-    await expect(warning).not.toContainText('Place preview', { timeout: 1000 });
-});
-
-test('a blocked swimming copy opened from paper returns to paper placement', async ({ page }) => {
-    const landmark = await openSwimArea(page, 'More tools', 'Animate', 'Swim');
-    const warning = await tryRock(page, landmark);
-    await expect(warning).toContainText('Make 3D → Place preview');
-    await checkCompactArea(page, 'paper', landmark, warning);
-    await button(page, 'Cancel').click();
-    await button(page, 'Make 3D').click();
-    await expect(button(page, 'Place preview')).toBeVisible();
+    await expect(warning).not.toContainText('Choose spot', { timeout: 1000 });
 });

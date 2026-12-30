@@ -4,13 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    loseGraphicsContext,
-    place,
-    waitForProjectionBitmap,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, waitForProjectionBitmap } from './rendering-checks.ts';
+import { button, place, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function startDrawing(page: Page) {
@@ -57,7 +52,8 @@ test('the trout rises from paper offline and replay leaves the preview editable'
     expect(await readPaperArea(page)).toBeLessThan(.03);
 
     await button(page, 'Shape').click();
-    await button(page, 'Preview shape').click();
+    await button(page, 'Edit details').click();
+    await button(page, 'Edit outline').click();
     await button(page, 'Round depth').click();
     const depth = page.getByRole('slider', { name: /^Depth/ });
     const limit = await depth.inputValue();
@@ -75,6 +71,7 @@ test('the trout rises from paper offline and replay leaves the preview editable'
     await expect(depth).toHaveValue(limit);
 
     await page.clock.fastForward(250);
+    await button(page, 'More shapes').click();
     await button(page, 'Blocky').click();
     await expect(button(page, 'Blocky')).toHaveAttribute('aria-pressed', 'true');
     expect(await readPaperArea(page)).toBeLessThan(.03);

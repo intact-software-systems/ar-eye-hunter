@@ -17,7 +17,7 @@ async function openTricks(page: Page) {
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',
@@ -137,7 +137,7 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
     for (
         const name of [
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Make a friend',
             'Here · Fjordfall',
             'My companion',

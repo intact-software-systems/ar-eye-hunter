@@ -12,7 +12,7 @@ test('choose a world by its name or stay here without starting animation', async
     await picture(page, 'destination');
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(world).toBeInViewport({ ratio: .98 });
-    await expect(button(page, 'Place preview')).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Choose spot')).toBeInViewport({ ratio: .98 });
     await picture(page, 'destination-wide');
     await world.click();
     await button(page, 'Cancel').click();

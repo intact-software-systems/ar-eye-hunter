@@ -9,7 +9,7 @@ async function arrive(page: Page) {
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Step ashore in new Archipelago'
         ]
     ) {

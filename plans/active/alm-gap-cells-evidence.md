@@ -3,7 +3,7 @@
 Status: diagnosis delivered; no product code changed. Read on 2026-12-19 at `main` `c3bc711240`. The fix was a later
 slice; its sender work (#1211, #1215) is paused by D1129 (`docs/decisions/alm/d962-onwards.md`).
 
-Naming: queue numbers are those of `plans/active/alm-v1-production-readiness.md` section 7. The gap cells are
+Naming: queue numbers are those of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) section 7. The gap cells are
 `relayed-gap-renewal` (`rgr` below) and `relayed-unreceipted-gap-renewal` (`rugr`), three-agent family over `rtc` (G2;
 queue item 18's leftover). Item 24 is the sender's version fence. `plans/active/alm-sender-control-path.md` is the
 earlier diagnosis (#1199). It found no red-only mechanism and added the diagnostics read here. Its hypotheses were

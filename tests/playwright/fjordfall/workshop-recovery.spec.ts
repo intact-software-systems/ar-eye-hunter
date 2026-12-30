@@ -2,14 +2,8 @@ import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
-import {
-    button,
-    loseGraphicsContext,
-    picture,
-    placementPrecision,
-    workshopFrame,
-    worldFile
-} from './studio-controls.ts';
+import { loseGraphicsContext, workshopFrame } from './rendering-checks.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -71,7 +65,7 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    const life = button(page, 'Bring to life');
+    const life = button(page, 'Play in world');
     const place = button(page, 'Place in world');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
     await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
@@ -130,7 +124,7 @@ test('keep all four workshop categories together and depth reachable on a small 
             await button(page, 'Hide tools').click();
             await expect.poll(async () => (await stage.boundingBox())!.height).toBeCloseTo(height);
         }
-        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Play in world')).toBeInViewport({ ratio: 1 });
     }
 });
 
@@ -457,6 +451,7 @@ test('six workshop views update together and share undo with the 3D editor', asy
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     for (const side of ['Front', 'Back', 'Right', 'Left', 'Top', 'Bottom']) {
@@ -489,6 +484,7 @@ test('keep dark edges visible and all views reachable when turning a small phone
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const top = dialog.getByLabel('Top blocks', { exact: true });
@@ -519,6 +515,7 @@ test('retain the keyboard block cursor between consecutive edits in a projection
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await dialog.getByRole('button', { name: 'Colour #cc4144' }).click();
@@ -539,6 +536,7 @@ test('a second finger changing the tool cannot turn an unfinished paint stroke i
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const front = dialog.getByLabel('Front blocks', { exact: true });
@@ -645,6 +643,7 @@ test('show readable surface names in the picker and keep it available inside sma
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(button(page, 'Colours and surfaces')).toBeInViewport({ ratio: 1, timeout: 1400 });
@@ -859,6 +858,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await button(page, 'Face').click();
@@ -896,6 +896,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await page.reload();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     await button(page, 'Face').click();
     await button(page, 'Colours and surfaces').click();

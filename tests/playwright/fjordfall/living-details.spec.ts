@@ -8,8 +8,8 @@ test('raise my own ink into one eye and keep the original drawing beneath', asyn
     await button(page, 'Colour #455366').click();
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
-    await page.getByRole('dialog', { name: 'Bring to life' }).getByRole('button', { name: 'Face', exact: true })
+    await button(page, 'Play in world').click();
+    await page.getByRole('dialog', { name: 'Play in world' }).getByRole('button', { name: 'Face', exact: true })
         .click();
     await button(page, 'Pick spot').click();
     await button(page, 'This is an eye').click({ timeout: 3000 });

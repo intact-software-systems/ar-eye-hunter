@@ -2,6 +2,7 @@ import type { ClientPrincipalRef } from '../api/client-types.ts';
 import { toCanonicalGroupRef, type GroupRef } from '../api/group-types.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
 import type { ALQosPolicyRequest } from './al-policy.ts';
+import { newALMessageId } from './message-id/al-message-id.ts';
 import { toALPrincipalBroadcastTargets } from './read-al-principal-broadcast-target.ts';
 import { toALPayloadResource } from './to-al-payload-resource.ts';
 import { newALTraceId } from './trace/al-trace-id.ts';
@@ -15,7 +16,7 @@ export const AL_MESSAGE_ENVELOPE_VERSION = 4 as const;
 
 export interface ALMessageId {
     readonly v: typeof AL_MESSAGE_ENVELOPE_VERSION;
-    readonly msgId: string; // UUID for dedup/idempotency
+    readonly msgId: string; // a UUID and the sender (`newALMessageId`), for dedup/idempotency
     readonly ts: number; // sender timestamp (epoch ms)
     readonly senderId: string; // stable sender identity (clientId / principalId / nodeId)
     readonly sessionId?: string; // reconnect/session tracing
@@ -304,7 +305,7 @@ export function newALUntargetedMessage<T>(
     return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
-            msgId: crypto.randomUUID(),
+            msgId: newALMessageId(senderId),
             ts: createdAtEpochMs,
             senderId,
             traceId: options?.traceId ?? newALTraceId()

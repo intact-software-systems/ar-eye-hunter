@@ -97,6 +97,7 @@ test('repair a fin before trimming away its layer, cancel or keep the exact new 
 
 test('return to six views after removing a fin with its block', async ({ page }) => {
     await editBoot(page, 3 * 6 + 4);
+    await button(page, 'Edit details').click();
     await button(page, 'Edit six views').click();
     const views = page.getByRole('dialog', { name: 'Edit six views' });
     await views.getByRole('button', { name: 'Remove', exact: true }).click();

@@ -8,8 +8,7 @@ how it can over- or under-count, is in the
 can rely on is in the [limits page](rallar-alm-limits.md), and what a deploy must do is in the
 [upgrade rule](rallar-alm-upgrade-rule.md#the-rule).
 
-No alert level is set yet for any counter in this runbook; latency and memory levels come from the
-first hosted rung (not run). Until then, watch the rate of change of each counter, not its value.
+No alert level is set yet for any counter in this runbook; the two levels set from the first hosted rung on 2026-12-27 (95 % of the messages within 1 second, 450 MiB for an API process) are for later hosted test runs with 15 players in one room, not alarms for a deployment ([D1414](decisions/alm/d1414.md#d1414)). Until then, watch the rate of change of each counter, not its value.
 
 ## Where to read
 

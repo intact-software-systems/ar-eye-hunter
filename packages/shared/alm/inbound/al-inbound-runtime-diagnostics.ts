@@ -207,7 +207,7 @@ export type ALInboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | Readonly<{
-        /** A value that never decoded as an AL envelope, so it has no message identity, only its source. */
+        /** A value refused before an admission saw it: it never decoded, or it is given up. Only its source is named. */
         kind: 'undecoded-rejection';
         carrier: ALDeliveryCarrier;
         fromPeerId: string;

@@ -27,7 +27,7 @@ test('hear feedback after Make 3D and a successful release but never on a reject
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await expect.poll(count, { timeout: 2000 }).toBeGreaterThan(0);
-    for (const name of ['Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const name of ['Play in world', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, name).click();
     }
     const before = await count();

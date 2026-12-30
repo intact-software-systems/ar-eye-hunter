@@ -12,8 +12,14 @@
  */
 export const MAX_PRESENCE_TIMESTAMP_SKEW_MS = 5 * 60 * 1_000;
 
-/** The longest a group presence session stays present without a renewal, and the lease of a connect that names none. */
-export const MAX_GROUP_PRESENCE_LEASE_MS = 24 * 60 * 60 * 1_000;
+/**
+ * The longest a group presence session stays present without a renewal, and the lease of a connect
+ * that names none. Browser clients request a 120 s lease and renew it well before it lapses (a
+ * renewal falls due once the previous one is 20 s old), so a live session never reaches this
+ * ceiling; it bounds only a session that stops renewing. It equals the clock-skew tolerance
+ * (`MAX_PRESENCE_TIMESTAMP_SKEW_MS`).
+ */
+export const MAX_GROUP_PRESENCE_LEASE_MS = MAX_PRESENCE_TIMESTAMP_SKEW_MS;
 
 /** A later expiry is shortened, not refused: a client that asks for the full lease on a clock ahead stays admitted. */
 export function computeGroupPresenceExpiresAtEpochMs(requestedEpochMs: number, attemptAtEpochMs: number): number {
