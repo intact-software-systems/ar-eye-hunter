@@ -23,6 +23,7 @@ import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
 import { waitForNextTask } from '@shared/resilience/timing/wait-for-next-task.ts';
+import { RTC_NEIGHBOUR_TURN_LIMITS } from '@shared/services/rtc-neighbour-turns.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createDefaultWebRtcRxStreamerService, type WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -49,6 +50,8 @@ const ADMISSION_EVENT_KINDS: ReadonlySet<ALInboundRuntimeDiagnosticsEvent['kind'
     'admission-outcome',
     'undecoded-rejection'
 ]);
+
+const JUDGED_AT_ONCE = RTC_NEIGHBOUR_TURN_LIMITS.judgedAtOnce;
 
 /** What the refresh of these tests holds of a room. */
 const ROOM_NOT_READ: WebRtcRxStreamerService.RoomAuthority = { snapshot: undefined, acceptedLayout: undefined };
@@ -94,6 +97,88 @@ describe('RTC receiver admission of data-channel messages', () => {
 
         await expect.poll(() => endpoint.delivered).toEqual(ids.slice(0, 2));
         expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toHaveLength(2);
+    });
+
+    it('ends the turn of a copy whose room could not be read', async () => {
+        let failures = JUDGED_AT_ONCE + 1;
+        const endpoint = createReceivingEndpoint(Date.now, {
+            readRoomAuthority: () => {
+                if (failures-- > 0) {
+                    throw new Error('room read failed');
+                }
+                return ROOM_NOT_READ;
+            },
+            beforeInboundAdmission: () => undefined,
+            afterInboundAdmission: async () => false,
+            removePeer: () => {},
+            dispose: () => {}
+        });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        for (let index = 0; index <= JUDGED_AT_ONCE; index += 1) {
+            await endpoint.wire.receive(createReceivedMessage()).catch(() => {});
+        }
+        await endpoint.wire.receive(createReceivedMessage());
+
+        await expect.poll(() => endpoint.delivered).toHaveLength(1);
+    });
+
+    it.each([
+        { stage: 'before', admissions: 1 },
+        { stage: 'after', admissions: JUDGED_AT_ONCE + 1 }
+    ])('admits a copy while as many as are judged at once wait for the room $stage their first judgement', async ({ stage, admissions }) => {
+        const roomThere = Promise.withResolvers<boolean>();
+        let toWait = JUDGED_AT_ONCE;
+        const waitForRoom = () => toWait-- > 0 ? roomThere.promise : undefined;
+        const endpoint = createReceivingEndpoint(Date.now, {
+            readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => stage === 'before' ? waitForRoom() : undefined,
+            afterInboundAdmission: async () => stage === 'after' ? await waitForRoom() ?? false : false,
+            removePeer: () => {},
+            dispose: () => roomThere.resolve(false)
+        });
+        for (let index = 0; index < JUDGED_AT_ONCE; index += 1) {
+            void endpoint.wire.receive(createReceivedMessage());
+        }
+
+        await endpoint.wire.receive(createReceivedMessage());
+
+        expect(endpoint.admissionEvents).toHaveLength(admissions);
+    });
+
+    it('admits a control while copies of data wait for their turn', async () => {
+        const endpoint = createReceivingEndpoint();
+        const message = createReceivedMessage();
+        const receiving = Array.from({ length: JUDGED_AT_ONCE * 2 }, () => endpoint.wire.receive(createReceivedMessage()));
+
+        await endpoint.wire.receive({ ...message, payload: { ...message.payload, typeId: 'al.control.ack.v2' } });
+        expect(endpoint.admissionEvents.length).toBeLessThanOrEqual(JUDGED_AT_ONCE + 1);
+        await Promise.all(receiving);
+
+        expect(endpoint.admissionEvents).toHaveLength(JUDGED_AT_ONCE * 2 + 1);
+    });
+
+    it('records a copy that is given up past the places of its neighbour', async () => {
+        const endpoint = createReceivingEndpoint();
+        const places = JUDGED_AT_ONCE + RTC_NEIGHBOUR_TURN_LIMITS.waiting;
+
+        const receiving = Array.from({ length: places + 1 }, () => endpoint.wire.receive(createReceivedMessage()));
+        await receiving[JUDGED_AT_ONCE];
+
+        expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toEqual([
+            { kind: 'undecoded-rejection', carrier: 'rtc', fromPeerId: 'peer-1', rejection: 'capacity' }
+        ]);
+    });
+
+    it('records nothing of the copies that wait for their turn when it is disposed', async () => {
+        const endpoint = createReceivingEndpoint();
+        const receiving = Array.from({ length: JUDGED_AT_ONCE * 2 }, () => endpoint.wire.receive(createReceivedMessage()));
+
+        await endpoint.streamer.dispose();
+        await Promise.all(receiving);
+
+        expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toEqual([]);
+        expect(endpoint.delivered).toEqual([]);
     });
 
     it('answers a heartbeat ping without admitting it as an AL message', async () => {
