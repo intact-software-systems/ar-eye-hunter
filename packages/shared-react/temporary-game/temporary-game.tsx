@@ -50,6 +50,8 @@ export interface TemporaryGameProps<T> {
     readonly children: (play: TemporaryGamePlay<T>) => ReactNode;
 }
 
+const hostingNotice = privateHostingNotice + ' Only people with your invitation can join.';
+
 export function useTemporaryGameNavigation(readEntry: () => TemporaryGameEntry | undefined) {
     const [entry, setEntry] = useState(readEntry);
     const [link, setLink] = useState(() => location.hash ? location.href : '');
@@ -102,7 +104,7 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
             )}
             <div className="guest-invitation">
                 {!invitation && !catalogue && <button onClick={host}>{hostLabel}</button>}
-                {!invitation && <p>{privateHostingNotice} Only people with your invitation can join.</p>}
+                {!invitation && !catalogue && <p>{hostingNotice}</p>}
                 <label>
                     Private invitation
                     <input
@@ -142,7 +144,7 @@ function GuestLibrary({ catalogue, hostLabel, host, join }: GuestLibraryProps) {
     const rules = useRef<HTMLDialogElement>(null);
     return (
         <>
-            <CatalogueHeading title={catalogue.title}>
+            <CatalogueHeading title={catalogue.title} note={hostingNotice}>
                 <button onClick={join}>Join with link</button>
                 <button onClick={() => rules.current?.showModal()}>How to play</button>
                 {catalogue.actions}
