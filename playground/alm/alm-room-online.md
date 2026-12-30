@@ -197,7 +197,8 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 - **A player whose network is bad for a while stays in the room with K2:** 100 % of the bad time over `ws` and with fallback, against 58 to 76 % on `main`. The server's own list says the same.
 - **A slow guest stays too, and plays.** In AR Eye Hunter, the case D1199 names, every mark holds at 1.5 and at 2.5 s. In Dropworks at 1.5 s the host's page now counts it all the time, and a round of both ends for the host about 0.8 s later than its round alone. The first K2 failed rule 2c there; the cause was a fault in the presence renewal and is repaired.
 - **By 2c's own words that is a cost for the maintainer to weigh:** `main` rids the host of such a guest after about 55 s, K2 does not.
-- **A slow host is replaced as today,** within the marks. At 1.5 s it takes 74 to 76 s; `main` took 61 to 74 s in the same runs, and 54 to 68 s in earlier ones.
+- **A slow host is replaced as today,** within the marks.
+- **Rule 3 is broken by its letter, on both builds.** The clock's claim was never untrue. But a few messages reach the app shortly after their lifetime: under K2 `notification`s up to 73 ms late, and in one run with a weak host `live` up to 0.54 s late; on `main` `live` up to 1.7 s late.
 - **What stays bad:** what the others send a weak player over `ws` arrives late, and in the 10-minute run and in rooms of 5 and 8 less of it in time than on `main`.
 - **Not decided here:** D1199's rule is the maintainer's.
 
@@ -222,7 +223,7 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 | `rtc` alone   | Weak `command`s in time      | 70 to 76 %   | 75 to 80 %   | +2.3 ± 3.5      |
 
 - **K2 passes over `ws` and with fallback:** clear, and far above the 10 points asked for. Over `rtc` alone nothing was lost before, so there is nothing to gain and nothing got worse.
-- **The gain in `command`s is in what the weak player sends.** Over `ws` 57 to 68 % of those arrive in time on `main` and 93 to 97 % under K2. Of what the others send it, 28 to 38 % against 34 to 35 %: no gain. With fallback both rise: sent 33 to 62 % against 72 to 91 %, received 69 to 77 % against 69 to 98 %.
+- **The gain in `command`s is in what the weak player sends.** Over `ws` 57 to 68 % of those arrive in time on `main` and 93 to 97 % under K2. Of what the others send it, 28 to 38 % against 34 to 35 %: no gain. With fallback what it sends rises too, 33 to 62 % against 72 to 91 %. What it receives, 69 to 77 % against 69 to 98 %, is no clear gain (+11.1 ± 11.6).
 - **The healthy players:** all `command`s and 99.9 % and more of their `live` over `ws` and with fallback, on both builds; over `rtc` 98.7 to 99.4 % on `main` and 99.4 to 99.7 % under K2.
 
 **Larger rooms, over `ws`, three pairs each, read as a range**
@@ -253,7 +254,13 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 - **Only the upload dead, one run each:** no rule named this case; it was found while reading the API reference. The 50 s rule was also there for a socket that "brings frames but takes none". In these two runs it did not last: without the page's acknowledgements the download stopped within 0.2 s, and both builds closed the socket after 13.1 s.
 - **What stays, read and not run:** a middle server that takes the page's frames, passes none on and still delivers, or a server that sends but answers no clock request. A page that directs no room would then stay up to about 8 minutes, not 71 s.
 
-**Late deliveries (rule 3).** No message lay more than 0.1 s beyond its lifetime under K2: three `notification`s came 51 to 73 ms after their 30 s, in two of the 15 judged runs. On `main` 43 `live` in one judged run and 124 in the 10-minute run came up to 1.7 s after they were sent, and no `notification` late. A message's lifetime counts from the latest time the sender's clock allows, so some tens of milliseconds are within what the page promises. By its letter the rule is broken by those three.
+**Late deliveries (rule 3). By its letter the rule is broken, on both builds.**
+
+- **K2, the 15 judged runs:** six `notification`s 1 to 73 ms after their 30 s, in four runs, and two `live` by at most 1 ms.
+- **K2, a weak player who hosts:** in one of three runs 44 `live` came late, 36 of them by more than 0.1 s, the latest by 0.54 s. On `main` it was 30 in one of three, the latest by 0.40 s.
+- **`main`:** 43 `live` in one judged run and 151 in the 10-minute run, up to 1.7 s late, and no `notification`.
+- A message's lifetime counts from the latest time the sender's clock allows, so some tens of milliseconds are within what the page promises. The 0.54 s are not explained by that, nor `main`'s 1.7 s.
+- An earlier version of this page counted only what was more than 50 ms late and said that nothing under K2 was more than 0.1 s late. The recomputation found that wrong.
 
 **The server's list,** "bad for 2 min" over `ws`, three pairs. The server listed the weak player in 90, 91 and 93 % of the readings on `main` and in all 120 of each run under K2. In the room, as its app sees it: 58 to 61 % and 100 %.
 
@@ -276,7 +283,7 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 ## The runs of 2026-12-30: slow guests, and the cause of the drop
 
-Both builds on `main` c3fb4ca0c, two players, in turn, nothing else running. Seconds from the start of the delay, unless said otherwise.
+Both builds on `main` c3fb4ca0c, two players, in turn, `main` always first, nothing else running. "K2" is the build with the repair of the renewal described below, unless a row says "without repair". The two AR Eye pilots, one of each build at 1.5 s, are not counted; they agree with the table. Seconds from the start of the delay, unless said otherwise.
 
 **A slow guest in AR Eye Hunter,** three runs of each build and delay. Every run counts.
 
@@ -292,21 +299,21 @@ Both builds on `main` c3fb4ca0c, two players, in turn, nothing else running. Sec
 - **What a slow guest costs the host here:** nothing that these marks see. The poses go over the direct link, which stays fast.
 - Not run: a guest whose direct link is slow too, more than two players, a match in which much is shot.
 
-**Why the host dropped the slow guest in Dropworks at 1.5 s.** Dropworks renews its presence every 2.5 s and gives a whole round of renewal 2.5 s. For a guest without an account the round first read the guest's own record from the server, once the copy in the page had lapsed, and only then renewed the room. At 1.5 s each that is 3 s. The round was cut, the read thrown away and begun again, each time, until the presence lapsed after 15 s. The page's requests show it: the read answered, the renewal cut off, over and over. `main` has the same fault; there the connection ends before it shows.
+**Why the host dropped the slow guest in Dropworks at 1.5 s.** Dropworks renews its presence every 2.5 s and gives a whole round of renewal 2.5 s. For a guest without an account the round first read the guest's own record from the server, once the copy in the page had lapsed, and only then renewed the room. At 1.5 s each that is 3 s. The round was cut, the read thrown away and begun again, each time, until the presence lapsed after 15 s. Two runs of K2 with the page's requests written down: in the first, about 100 s long, the host did not drop the guest. The second, 160 s long and on the older K2 of `main` 664c41f6f, shows it: the read answered, the renewal cut off, over and over. `main` has the same fault without K2: in two of its three slow-host runs below the renewals were cut off every 2.8 s from the 48th second on, and in one of them the host lost its presence that way before its connection ended. With a slow guest the connection usually ends first. So this repair stands on its own and does not need K2.
 
 **The repair:** the read and the renewal of the room run side by side (`refresh-state-heartbeat.ts`). The renewal never used what the read brings. It is a test that failed before and passes now. Players with an account keep the old order.
 
 **A slow guest in Dropworks, again,** three runs each:
 
-| Round trip of the guest | Build             | The host's page drops the guest after                                          |
-| ----------------------- | ----------------- | ------------------------------------------------------------------------------ |
-| 1.5 s                   | `main`            | 53.9 to 55.2 s; the connection ends after 53 to 54 s                           |
-| 1.5 s                   | K2 without repair | 60.8 to 119.6 s, then counts it again and drops it again, about once a minute  |
-| 1.5 s                   | K2 with repair    | **Not at all in the 160 s watched**                                            |
-| 2.5 s                   | K2 with repair    | 13.7 to 14.1 s; `main` took 14.7 to 15.2 s earlier and 13.7 s in the run below |
+| Round trip of the guest | Build             | The host's page drops the guest after                                                          |
+| ----------------------- | ----------------- | ---------------------------------------------------------------------------------------------- |
+| 1.5 s                   | `main`            | 53.9 to 55.2 s; the connection ends after 53 to 54 s                                           |
+| 1.5 s                   | K2 without repair | 60.8 to 119.6 s, then counts it again; in all three runs it dropped it again, 17 to 85 s later |
+| 1.5 s                   | K2 with repair    | **Not at all in the 160 s watched**                                                            |
+| 2.5 s                   | K2 with repair    | 13.7 to 14.1 s; `main` took 14.7 to 15.2 s earlier and 13.7 s in the run below                 |
 
-- **Rule 2c at 1.5 s is met by its second half only:** the guest stays and is counted all the time. That is the cost the rule sends to the maintainer. At 2.5 s 2c holds as it stands.
-- **What it costs the other player.** Both press "Ready" 57 s after the delay began, just after `main` has dropped the guest. Two pairs. On `main` the host plays alone and has its result after 72.4 and 72.6 s; the guest gets no round. Under K2 both play: the host has its result after 73.3 and 73.2 s, the guest after 76.6 and 75.6 s. So the host waits about 0.8 s longer. A slow guest that never presses "Ready" was not tried; it is counted as any other player who does not.
+- **Rule 2c at 1.5 s: its limit is not met,** as the guest stays and is counted all the time. For that case the rule asks for no pass or fail but sends the cost to the maintainer. At 2.5 s 2c holds as it stands.
+- **What it costs the other player.** Both press "Ready" 57 s after the delay began, just after `main` has dropped the guest. Two pairs, not announced in the rules beforehand and not judged. On `main` the host plays alone and has its result after 72.4 and 72.6 s; the guest gets no round. Under K2 both play: the host has its result after 73.3 and 73.2 s, the guest after 76.6 and 75.6 s. So the host waits about 0.8 s longer. A slow guest that never presses "Ready" was not tried; it is counted as any other player who does not.
 
 **The slow host, again, as the repair helps its renewals too.** Three pairs at each delay:
 
@@ -318,24 +325,43 @@ Both builds on `main` c3fb4ca0c, two players, in turn, nothing else running. Sec
 | 2.5 s                  | K2     | 26.2, 26.4, 27.4      | 29.8 to 43.9       |
 
 - **Rules 2 and 2b hold:** at most 2.0 s later than `main`'s latest, where 5 are allowed, and never longer two hosts.
-- **Yet at 1.5 s the guest now waits longer in the usual run,** 74 s against 66 s in the middle one. On `main` the host's presence often lapsed by the same fault before its connection ended. With the renewals working, only the 50 s rule replaces it, about 9 s after the connection ends.
+- **At 1.5 s K2 was later in two of the three pairs, and the repair explains one of them.** In one pair both builds took 74 s. In one `main`'s host lost its presence by the renewal fault before its connection ended, 65.6 against 76.0 s; the repair takes that early end away, so there the guest waits longer. In one `main`'s connection simply ended 13 s earlier, 61.2 against 74.3 s: that depends on when the delay begins, as in the moved runs above. The final build took 61.1 s in its one run.
 
-**A slow guest at 2.5 s in Dropworks for 10 minutes,** one run of each build, with pictures after 30, 120, 300 and 590 s, not judged. The guest's connection ended after 57.5 s on `main` and after 455.9 s under K2, as its clock became too inexact. The host stopped counting it after 13.7 and 14.2 s and could play on, with its tools free. **The guest sees the same on both builds, from about 7 s to the end:** the board, its tools grey, "Waiting for the host to reconnect…". So K2 takes nothing from it and gives it nothing. The words are wrong on both builds, as it is the guest's own network that is slow. This run was made before the repair; the three shorter ones above show the same with it.
+**A slow guest at 2.5 s in Dropworks for 10 minutes,** one run of each build, with pictures after 30, 120, 300 and 590 s, not judged. The guest's connection ended after 57.5 s on `main` and after 455.9 s under K2, as its clock became too inexact. The host stopped counting it after 13.7 and 14.2 s and could play on, with its tools free. **The guest sees the same on both builds, from about 7 s to the end:** the pictures show the board with its tools grey, and the page's status reads "Waiting for the host to reconnect…"; that line is below the edge of the pictures. So K2 takes nothing from it and gives it nothing. The words are wrong on both builds, as it is the guest's own network that is slow. This run was made before the repair; the three shorter ones above show the same with it.
 
-**Rooms near 200 players, calculated only.** The answer to a presence renewal would have about 310 kB and take 15.5 s of every 20 on a path of 20 kB a second. A clock answer must come within about a second, so most would be late behind it. A page that stays under K2 then lives on its last good clock answer, which lasts about 8 minutes; after that the connection ends, as it did after 455.9 s above. So on such a path K2 moves the loss from about 70 s to about 8 minutes at most and does not prevent it. From about 13 players one renewal answer alone takes a second of such a path. In a room of 8 no connection was lost in 2 minutes. Nothing above 8 players was run.
+**Rooms near 200 players, calculated only.** The answer to a presence renewal would have about 310 kB and take 15.5 s of every 20 on a path of 20 kB a second. A clock answer must come within about a second, so most would be late behind it. A page that stays under K2 then lives on its last good clock answer, which lasts about 8 minutes; after that the connection ends, as it did after 455.9 s above. So on such a path K2 moves the loss from about 70 s to about 8 minutes at most and does not prevent it. From about 12 players one renewal answer alone takes a second of such a path. In a room of 8 no connection was lost in 2 minutes. Nothing above 8 players was run.
 
 **An independent review of what changed after the first review** found nothing that must be fixed. Its points:
 
 - **A page that hosted a room which then ended still counted as a host** and would have lost a slow connection as on `main`. Repaired, with a test that failed before.
 - **The last owner of a room who leaves it** stays its member and its appointed host by the server's record. Such a page still falls under the 50 s rule in its next room. **That stays, as a known limit:** it is no worse than `main`. Asking whether the page is still present would also let go of a slow host whose presence the server has ended, and that is how K1 got two hosts for 48 s.
-- **Not proven:** a player with an account may meet the same trap of two requests in one round, where a game gives its round little time, such as Grumpy Town with 2 s. Nobody has run it.
+- **Not proven, a suspicion from reading:** a player with an account may meet the same trap of two requests in one round, where a game gives its round little time, such as Grumpy Town with 2 s. Nobody has run it.
 - **If the guest's own read fails, that round counts as failed** although the server has renewed the room, and the next begins 0.3 s later. Before, no renewal was sent at all in that case.
+
+**An independent recomputation from the raw files** agreed with about 185 printed figures and with every comparison of K2 against `main`. It found two figures wrong, the late deliveries and the 13 players, and several sentences that said more than the runs show. All are corrected above. Rule 3 fails by its letter more often than this page had said.
 
 **The builds measured** in the comparison are `main` 664c41f6f and that commit with K2. Afterwards four things changed in K2: the guest's renewal and the ended room, both above, and
 
 - The question whether the page directs a room moved into a file of its own.
 - **A gap was found by a test of the wiring, not by a browser run.** A room lapses from the page's cache 60 s after its last renewal. A host whose renewals fail as well as its clock requests then no longer counted as host, and its connection would have stayed. K2 now asks the room as last held.
 
-The final K2, on the `main` of 2026-12-29, was run twice over `ws` in the judged condition: in the room 100 %, no connection lost, weak `command`s 63.3 and 65.0 % in time, against 64 to 66 % before. Its slow-host runs stand in that section. The later `main` was not run in the browser.
+The K2 of 2026-12-29, on that day's `main`, was run twice over `ws` in the judged condition: in the room 100 %, no connection lost, weak `command`s 63.3 and 65.0 % in time, against 64 to 66 % before. Its slow-host runs stand in that section.
+
+**The final build,** the K2 of this branch on `main` 3f783e11e, with both repairs, on 2026-12-30:
+
+- Over `ws`, one run in the judged condition: in the room 100 %, no connection lost, weak `command`s 65.8 % in time.
+- One slow host at 1.5 s: replaced after 61.1 s, never two hosts. One slow guest in Dropworks at 1.5 s: not dropped in 130 s. One slow guest in AR Eye Hunter at 1.5 s: stayed, and saw the result.
+- With fallback the first run had only 61.9 % of the weak player's `command`s in time, against 77 to 90 % before. So five pairs were run against the same `main`, and then a control: the K2 of the comparison again, in turn with three more runs of the final build.
+
+| With fallback, bad for 2 min | Runs | In the room | Weak `command`s in time        |
+| ---------------------------- | ---- | ----------- | ------------------------------ |
+| `main` 3f783e11e             | 5    | 58 to 75 %  | 48.5, 51.7, 66.0, 59.8, 56.9 % |
+| Final build, in those pairs  | 5    | 100 %       | 61.9, 75.0, 80.8, 70.4, 79.0 % |
+| **Difference**               |      | +37.6 ± 9.1 | **+16.8 ± 6.9**                |
+| K2 of 2026-12-28, again      | 5    | 100 %       | 84.8, 81.5, 82.3, 80.2, 84.4 % |
+| Final build, in turn with it | 3    | 100 %       | 84.2, 82.3, 83.8 %             |
+
+- **K2 passes here again, on today's `main`.** `main` itself has not moved: 56.6 % on average, 59.6 % in the comparison.
+- **No loss of the final build against the earlier K2 is shown.** In turn they are level; over all runs the final build is 5.5 ± 6.3 points lower. Why its first five runs lie lower is not known, and a loss of some points is not ruled out.
 
 **What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.
