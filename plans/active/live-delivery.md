@@ -796,7 +796,8 @@ Steps, each its own pull request, a test red first:
    chain. A closed socket reads `failed`, `no-route`, in the calling turn. All three kinds, as on the
    server ([D1270](../../docs/decisions/alm/d1270.md#d1270)); ruled by the maintainer on 2026-12-28.
    Built ([D1427](../../docs/decisions/alm/d1427.md#d1427)); see "Step 2, as it is built" below.
-   Merged on 2026-12-30 (`3186fe442`).
+   Merged (`3186fe442`) and live: on the servers since 2026-12-30 16:35 UTC, on the pages of all six applications
+   since 17:47 UTC.
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
    is held is kept until the peer is admitted or the candidate ends.
@@ -1869,7 +1870,8 @@ its receipts, its retries and its order.
 
 Slice 3's link came first (D1257): authenticated links between the API processes. After it, slice 2 and slice 3's traffic are one
 sequence (D1269; "Traffic: one sequence for slices 2 and 3"). Its first step, which sends every RTC signal
-straight from its arrival, locally and over the links, is built, measured and live (#1460).
+straight from its arrival, locally and over the links, is built, measured and live (#1460). Steps 2 and 3, the sender's
+and the recipient's page, are live too (D1427, D1424).
 
 ### After step 7
 
