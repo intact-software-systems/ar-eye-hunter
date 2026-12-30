@@ -522,8 +522,8 @@ withholds the server's own ACK
 the receipt speaks for the audience, and a relay row would forward the
 receivers' ACKs as well. A `receiver` message whose logical
 recipient is the server keeps its ACK. The server receives an authorized room unicast to another
-session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience is
-refused before admission. A receiver's ACK for a room message
+session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience, and a
+receipted list that names no session of it (D1433), are refused before admission. A receiver's ACK for a room message
 is addressed to the origin, not to the server; the server admits it as the
 hop that relayed the message, on whichever instance it arrives, and counts it in the
 [receipt record](../receipt-record/README.md) every instance shares. At ingress the
@@ -1580,8 +1580,11 @@ edge were judged when it arrived. The sender's verdict, the room topology's own 
 audience, expiry and supersedence are judged again (the planner is told which copy it plans,
 `ALInboundPlanningObservations.copy`, and every other plan states `arriving`). So a copy a relay handed
 over while it was an authorized neighbour is delivered after that relay left the room or was removed or
-expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over. The
-WS server applies the same two floors and fences a sender with no
+expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over.
+The sender's verdict stands from the admission too when the sender has since left the room itself, which its
+member row states: `left`, by the sender's own session (`hasRtcRoomSessionLeft`). A room send taken in before
+such a leave is delivered; a frame on a granted topic is not, since a member that left holds no grant (D1482).
+The WS server applies the same two floors and fences a sender with no
 live session or no active member at its admission and its dispatch-time re-authorization
 ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts)); the
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the
@@ -1877,7 +1880,8 @@ since the last rotation read); it never waits for the rotation to come round to 
 Pending replay uses the currently configured planner. The WS server additionally supplies
 `readPendingAdmissionAuthority`, which calls its existing asynchronous authority owner before
 admission and applies the addressee check ingress applies, so a kept unicast whose addressee has
-left the audience is refused, not admitted to nobody. Current authorized recipients intersect the
+left the audience, or a kept receipted list all of whose sessions have, is refused, not admitted to nobody (a list whose
+receipt or admission row a store holds is not). Current authorized recipients intersect the
 captured recipients, and the answer states the room snapshot version they were read at. An admitted
 room multicast counts the server among its group members, so the server delivers it locally to the
 topic router, which owns the room's fanout; the server never forwards it. A refusal answers the

@@ -1,5 +1,6 @@
 import { Users, X } from 'lucide-react';
 import {
+    useEffect,
     useLayoutEffect,
     useRef,
     useState,
@@ -8,16 +9,19 @@ import {
     type ReactNode
 } from 'react';
 
+import { InvitationCodeField } from '../account/invitation-code-field.tsx';
+import type { AccountEntry } from '../account/sign-in.ts';
+import { useSignInFailure } from '../account/use-sign-in-failure.ts';
 import { PanelStep, usePanelStep } from '../controls/actions/panel-step.tsx';
 import { createSketch } from '../drawing/extrusion.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { ChooseDrawings } from './choose-drawings.tsx';
-import type { Login } from './connect-room.ts';
+import type { RoomEntry } from './connect-room.ts';
+import { enterRoom } from './enter-room.ts';
 import { invitationLabel, invitations, type Invitation } from './host-permissions.ts';
 import { MakeGift } from './make-gift.tsx';
-import { RoomSession } from './room-session.ts';
 import './together.css';
 
 interface TogetherProps {
@@ -125,12 +129,13 @@ interface RoomFormProps extends RoomSetupProps {
     readonly back: () => void;
     readonly stage?: FjordWorld;
     readonly intent: Intent;
-    readonly room: Pick<Login, 'roomId' | 'capacity' | 'invitation'>;
+    readonly room: RoomEntry;
     readonly children: ReactNode;
 }
 
 function RoomForm({ studio, intent, room, back, cancel, children, stage }: RoomFormProps) {
     const form = useRoomForm(back);
+    const { pending, failure, enter } = useRoomEntrance({ studio, room });
     const missingCode = intent === 'Join' && !room.roomId;
     function connect(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -138,28 +143,28 @@ function RoomForm({ studio, intent, room, back, cancel, children, stage }: RoomF
             return;
         }
         const account = new FormData(event.currentTarget);
-        const login = {
-            ...room,
+        const entry = {
             username: String(account.get('username')).trim(),
             password: String(account.get('password')),
-            register: account.get('account') === 'new'
+            register: account.get('account') === 'new',
+            invitationCode: String(account.get('invitationCode') ?? '').trim()
         };
         const privateCanvas = intent === 'Host' && !account.has('includeCanvas');
-        void studio.join((world) =>
-            RoomSession.open(login, stage ?? (privateCanvas ? { ...world, sketch: createSketch() } : world))
-        );
+        const { world } = studio.snapshot();
+        void enter(entry, stage ?? (privateCanvas ? { ...world, sketch: createSketch() } : world));
     }
 
     return (
         <form ref={form} className="room-setup" onSubmit={connect}>
             <div className="together" onFocus={(event) => event.target.scrollIntoView({ block: 'nearest' })}>
                 {children}
-                <AccountFields />
+                <AccountFields asksInvitationCode={failure.asksInvitationCode} />
             </div>
+            {failure.message && <p role="alert">{failure.message}</p>}
             <div className="room-actions">
                 <button type="button" onClick={back}>Back</button>
                 <button type="button" onClick={cancel}>Cancel</button>
-                <button className="primary" disabled={missingCode}>
+                <button className="primary" disabled={missingCode || pending}>
                     {intent === 'Story'
                         ? 'Host story'
                         : stage
@@ -189,7 +194,33 @@ function useRoomForm(back: () => void) {
     return form;
 }
 
-function AccountFields() {
+function useRoomEntrance({ studio, room }: Pick<RoomFormProps, 'studio' | 'room'>) {
+    const [pending, setPending] = useState(false);
+    const failure = useSignInFailure();
+    const lifetime = useRef<AbortController>(undefined);
+    useEffect(() => {
+        const current = new AbortController();
+        lifetime.current = current;
+        return () => current.abort();
+    }, []);
+
+    async function enter(account: AccountEntry, world: FjordWorld) {
+        const signal = lifetime.current?.signal;
+        if (!signal || pending) {
+            return;
+        }
+        failure.clear();
+        setPending(true);
+        const { left } = await enterRoom({ studio, account, room, world, signal });
+        setPending(false);
+        if (left) {
+            failure.show(left);
+        }
+    }
+    return { pending, failure, enter };
+}
+
+function AccountFields({ asksInvitationCode }: { readonly asksInvitationCode: boolean; }) {
     const [create, register] = useState(false);
     return (
         <>
@@ -224,6 +255,7 @@ function AccountFields() {
                     autoComplete={create ? 'new-password' : 'current-password'}
                 />
             </label>
+            {create && <InvitationCodeField asked={asksInvitationCode} />}
             <small>
                 Keep the host online. The host can change roles. Want to remix? Choose Save local copy before leaving.
             </small>

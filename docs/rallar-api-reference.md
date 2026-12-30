@@ -441,6 +441,12 @@ later snapshot may be the first to show it. A refused or failed drain leaves at 
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
 layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
+At the default overlap the leave of a session that relays takes about 8 s, any other about 0.2 s.
+
+A message sent just before the leave can still be on its way when the room learns of the leave, and a page that gets it
+after that refuses it. To be sure the last messages arrive, send them with a receipt, wait with
+`handle.wait({ until: ['acknowledged'] })`, check that they read `acknowledged`, and then call `rooms.leave`. The
+[limits page](rallar-alm-limits.md) states two rare exceptions.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
 leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
@@ -1646,7 +1652,9 @@ and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
 send `unauthorized` at once. Under `rtc` alone a cache older than the
 addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
-server decides.
+server decides. A receipted list on any room topic has the same two limits: a
+provider's default receipt is not judged, and under `rtc` alone an old cached
+room refuses a list whose session the server already knows (D1433).
 
 A granted channel reaches only sessions that subscribed: `subscribe(listener)`
 registers the listener and returns a `RallarTopicSubscription` token whose
@@ -1711,7 +1719,8 @@ active members holding effective `subscribe` whose subscription their current
 connection generation asserted and whose lease holds, narrowed by the send's
 targeting and leader. A dispatch step drops a recipient whose connection
 generation changed since admission, and an empty audience is admitted with no
-recipients. A session a dispatch step drops, when it is connected to the
+recipients; only a receipted list its sender stated is refused `unauthorized`
+(D1433). A session a dispatch step drops, when it is connected to the
 server instance that sends, is recorded in the receipt's
 `outsideAudienceRecipientPeerIds` of a session's publication rather than left
 unconfirmed; a session connected to another instance stays expected, and the
@@ -2503,10 +2512,11 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 A send addresses one audience. `room`, `principal` and a fixed list are room
 audiences: each names its room (`roomId` or `roomRef`) and resolves to that
 room's live sessions at the sender's room snapshot, minus `exceptPeerIds`, on
-both carriers. RTC alone refuses as `unsupported` a send that names only
-`exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt, since
-its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries
-it instead. `world` and `all` name no room (D156).
+both carriers. On a granted topic, RTC alone refuses as `unsupported` a send that
+names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients`
+receipt, since its origin never freezes that audience there; under
+`rtc-with-ws-fallback` WS carries it instead. On a members topic RTC freezes and
+sends it. `world` and `all` name no room (D156).
 
 | Audience   | Who receives it                                                               | Send input                                                       | RTC                                                                 | WS                                                               | Receipts                                                                                                                              |
 | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2532,13 +2542,33 @@ refused `world-on-room-topic` before either carrier admits it. A WS scope other
 than the three is refused with "WS scope must be room, world, or principal.".
 
 A principal or list audience is narrowed, never widened: a `principalId` with no
-live session in the room, or a list of sessions outside it, leaves an empty
-audience, which settles as an empty room audience does, and a listed session
-that is not in the room is dropped silently. Both are room sends: they carry the
-room's `minSnapshotVersion` and `rosterVersion` and are fenced as any room send
-(see Membership Fencing below), the RTC origin freezes the narrowed audience at
-its `snapshotVersion`, and the WS server admits the narrowed audience as the
-room audience its receipt expects and its repair serves (D159).
+live session in the room leaves an empty audience, which settles as an empty
+room audience does, and a listed session that is not in the room is dropped
+silently while another listed one is there.
+
+A list can leave nobody who is in the room: it names only your own session,
+sessions that are not there, or those and sessions in `exceptPeerIds`. Such a
+list is refused when it asks a `receiver` or `all-logical-recipients` receipt
+(D1433), and the handle ends `rejected`:
+
+- **`ws`.** The server decides from the room as it is now. `failure.kind` is
+  `relay-rejected`, reason `unauthorized`. The server refuses the list before it
+  does anything, so its own handlers do not get it. A list that names the server
+  is taken by the server.
+- **`rtc`.** The page decides from the room as it sees it, with
+  `failure: { kind: 'refused', reason: 'unauthorized' }`, and sends nothing. An
+  old room view refuses a list the server would deliver.
+- **`rtc-with-ws-fallback`.** The list goes to WS, where the server decides as
+  above.
+
+On a granted topic a listed player who is in the room without `subscribe` counts
+as not there. With `ack: 'none'` nothing tells you.
+
+Principal and list sends are both room sends: they carry the room's
+`minSnapshotVersion` and `rosterVersion` and are fenced as any room send (see
+Membership Fencing below), the RTC origin freezes the narrowed audience at its
+`snapshotVersion`, and the WS server admits the narrowed audience as the room
+audience its receipt expects and its repair serves (D159).
 Receivers enforce the audience on both carriers: an RTC peer delivers a narrowed
 multicast only when the frozen audience names it, and the shared planner
 delivers a room broadcast that carries `recipientPeerIds` only at a listed
@@ -3738,8 +3768,10 @@ A receiver judges a room send against the room snapshot it holds:
   before it but submitted after it ends `failed` with `attempt-failed`
   `no-targets`, a send frozen before it but signed after it is refused
   `unsupported` (`key-not-registered`), a receipted send already sent stays
-  `transport-accepted` until it expires, and a send the fallback strategy
-  handed to WS before it is carried by WS, whose server fences it. An exclusive send,
+  `transport-accepted` until its receipt runs out (`failed` after about 8 s
+  under `rtc`, `expired` at its deadline under `rtc-with-ws-fallback`), and a
+  send the fallback strategy handed to WS before it is carried by WS, whose
+  server fences it. An exclusive send,
   a `local-checkpoint` send that asks for a sequence and a send on a granted
   topic are refused `unsupported` first, which hands them to WS under the
   fallback strategy. A fenced NACK carries no ordering hints, asks for no
@@ -3756,7 +3788,7 @@ requires `id.traceId`; an envelope of any other version is refused `unsupported`
 
 `rtc.onStatus(listener, options?)` subscribes to RTC status snapshots.
 
-`rtc.onLifecycle(listener, options?)` subscribes to RTC lifecycle events such as `peer-created`, `peer-established`, `lane-open`, `lane-close`, `peer-timeout`, and `signaling-failed`. `peer-established` fires once per peer setup, when the connection or its first lane reports open; later lane opens on the same peer emit only `lane-open`. `signaling-failed` carries `signaling` with the peer id, the signal kind (`offer`, `answer` or `candidate`), the transport's admission verdict, and the reason — a handshake signal that never left this browser.
+`rtc.onLifecycle(listener, options?)` subscribes to RTC lifecycle events such as `peer-created`, `peer-established`, `lane-open`, `lane-close`, `peer-timeout`, and `signaling-failed`. `peer-established` fires once per peer setup, when the connection or its first lane reports open; later lane opens on the same peer emit only `lane-open`. `signaling-failed` carries `signaling` with the peer id, the signal kind (`offer`, `answer` or `candidate`), the transport's admission verdict, and the reason — a handshake signal that never left this browser and is not sent later. A signal that meets a closed WebSocket is kept and sent when it opens, which is no failure; it becomes one if it is refused then, or if more than 64 wait for one peer and it is the oldest. One whose connection ends first is never sent; the event is then the connection's own, `peer-timeout` or `peer-deleted`.
 
 `rtc.waitForLane(peerId, laneId, options?)` waits for a specific peer/lane.
 

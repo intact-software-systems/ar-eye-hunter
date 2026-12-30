@@ -117,6 +117,19 @@ describe('the configuration check of a rollout', () => {
     });
 });
 
+describe('a restart by hand', () => {
+    it('stops nothing when the running build refuses what an operator set, and restarts when it accepts', async (context) => {
+        const host = await createControllerHost(context, 'games');
+        await rollOut(host, 'accepts');
+
+        await expect(host.restart('refuses')).rejects.toThrow('the new build refuses its configuration');
+        expect((await host.readCommands()).filter((command) => /^systemctl (stop|restart)/.test(command))).toEqual([]);
+
+        await host.restart('accepts');
+        expect(await host.readCommands()).toContain(`systemctl restart ${relicService}`);
+    });
+});
+
 describe('the rollout of the control server', () => {
     it('stops and starts the control server alone, and keeps its tokens', async (context) => {
         const host = await createControllerHost(context, 'control');

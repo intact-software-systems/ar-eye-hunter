@@ -167,6 +167,8 @@ export interface CreateApiV1RuntimeInput {
     readonly database: PSqlSql;
     /** The reads of a room that an RTC signal names: the check counts its second from their date (D1279). */
     readonly readDated: ReadDated;
+    /** Undefined for a database inside this process. */
+    readonly isDatabaseReachable: (() => Promise<boolean>) | undefined;
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -199,6 +201,7 @@ export interface CreateApiV1RuntimeInput {
     /** The link listener, this process's certificate and the address it publishes; absent, it starts no links. */
     readonly replicaLink?: ApiReplicaLinkSettings;
     readonly adminClientIds: readonly string[];
+    readonly refusedClientIds: readonly string[];
     readonly rtcTopologyOptions: CreateApiV1TopologyServicesInput['rtcTopologyOptions'];
     readonly rttRefinementGateConfig: CreateApiV1TopologyServicesInput['rttRefinementGateConfig'];
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
@@ -612,6 +615,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        isDatabaseReachable: input.isDatabaseReachable,
         linkAddress: replicaLinks.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
@@ -667,6 +671,7 @@ function toMutationRuntimeInput(
         groupFormationRecomputeDebounceMs: input.groupFormationRecomputeDebounceMs,
         groupFormationRecomputeMaxWaitMs: input.groupFormationRecomputeMaxWaitMs,
         adminClientIds: input.adminClientIds,
+        refusedClientIds: input.refusedClientIds,
         crdtPolicies: input.crdtPolicies,
         resilience: input.resilience
     };

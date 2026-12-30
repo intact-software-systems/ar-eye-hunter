@@ -768,7 +768,8 @@ settlement carries the `mode`, so `complete` under `receiver` is logical complet
 `leader` it is the confirmation of the one director session the carrier froze at admission (D164). A
 `receiver` room send frozen to an empty audience (an origin alone in its room) is admitted and
 states a complete `acknowledgement` settlement at its commit, with no receipt row, as the WS
-server answers an empty audience.
+server answers an empty audience. A receipted list that names nobody in the room is the exception: it is
+refused on every carrier (D1433, below).
 
 When an `ack-timeout` retries a `receiver` receipt, the repair request carries the hops whose
 subtree the ACK history shows complete (`completedHopPeerIds`). The RTC origin of a frozen
@@ -865,7 +866,7 @@ both or neither (R-S2c-ii-1). Absence means "not yet frozen", a distinct state:
   translated into the one-entry listed room broadcast of its room
   ([`toRtcGrantedListedLeg`](../../multicast/publication/to-rtc-granted-listed-leg.ts)), so it rides as a frozen,
   signed multicast of one. A named session without `subscribe` is frozen out silently, and an audience frozen to
-  nobody owns no children: under `receiver` its receipt of zero recipients completes at once, and under `none` the
+  nobody owns no children (a receipted list frozen to nobody is refused instead, D1433): under `receiver` its receipt of zero recipients completes at once, and under `none` the
   plan drops `no-route`, a fallback trigger. A `receiver` unicast whose addressee holds no `subscribe`, is a holder
   its room's authority does not admit (`resolveRtcRoomPeerDenial`, the predicate the freeze draws its audience by:
   a session or member row in another scope, say), or is the origin itself, is not frozen: the leg refuses it
@@ -1094,6 +1095,8 @@ no hop, so its sender hears a peer's fence only through a tracked receipt (`rece
 a room send with `ack: 'none'` never hears it. The `unauthorized` refusals are a unicast to a session outside
 the room's admitted audience
 ([`toWsQueueBoxServerAddresseeAuthorization`](../../services/ws-queue-box-server/to-ws-queue-box-server-addressee-authorization.ts)),
+a receipted list that names no session of it (D1433,
+[`WsQueueBoxServerUnreachableListRefusal`](../../services/ws-queue-box-server/ingress/ws-queue-box-server-unreachable-list-refusal.ts)),
 a room send of any shape (unicast, multicast, room or principal broadcast) whose `route.contextId` names another room than its `groupRef` (D82; the browser refuses that send at the call first), a message whose room or principal names another application or workspace than its connection authenticated (D100, [`toWsQueueBoxServerScopeAuthorization`](../../services/ws-queue-box-server/scope/to-ws-queue-box-server-scope-authorization.ts)), a client's `all` broadcast (D158), and any room send the room
 authorizer ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts))
 refuses — a halted transport, a scope mismatch, data before activation; a sender without a live session or
@@ -1473,7 +1476,7 @@ S1 and S2): one sign at its origin and one verify at each hop. A granted frame a
 (`targets.granted`), set where the origin freezes it to its topic's subscribe holders. The stored canonical carries the proof over
 the sequence and the record, and every re-plan, dequeue and repair resends it as stored (D519). A granted
 publication's refusals that `admitLeg` can know (shape, leader, a page that cannot sign, a `receiver` unicast's
-addressee its room does not admit holding `subscribe`) run before admission. A
+addressee its room does not admit holding `subscribe`, a receipted list that names none it does) run before admission. A
 room send's signer refusal is its first admission's (`key-not-registered`, a page without WebCrypto), and
 at a freezing dequeue it ends the held send `rejected`, as a keyless counted recipient does. A room broadcast that
 names only its exclusions is frozen like a listed one, to the room's authorized sessions less those exclusions. A signer that still cannot sign in
@@ -1573,14 +1576,17 @@ and `subtree` the hop lists are the classes, so a hop's completion alone states 
 `duplicate`, states nothing. A WS
 client names no hop; at the WS server each recipient session is its own hop, complete once confirmed.
 
-An RTT heartbeat is not one of these entries.
-[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes it
-straight to an open socket -- the same bytes `enqueueOutboxIfAbsent` sends today -- with no
-admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing; a lost
-heartbeat costs nothing because the next one, latest-value telemetry, simply replaces it.
+An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among these entries.
+[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes each
+straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
+that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
+admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
+that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
+when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
-never delays an RTT heartbeat; that is acceptable only because the heartbeat is latest-value
-telemetry that no conformance scenario holds or asserts on.
+delays none of the three; no conformance scenario holds or asserts on them.
 
 ### Addressed sends on RTC
 
@@ -1690,7 +1696,7 @@ its oldest admission and the ordering tracks of its own ordered sends. An outbou
 deadline; an inbound one at the earlier of its deadline and 30 s after its arrival
 (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6), because the inbound deadline is the sender's clock
 and choice. Controls, receipts, acknowledgements, repairs, retransmissions and relay forwards are not counted, and
-neither is a message whose sender named no deadline (RTC signalling). An outbound data admission is refused
+neither is a message whose sender named no deadline. An outbound data admission is refused
 `capacity` when it would pass one of four limits (D179): `AL_VOLATILE_SESSION_MAX_ADMISSIONS` (1 000) admissions,
 `AL_VOLATILE_SESSION_MAX_BYTES` (4 MiB) of envelopes, a deadline further than `AL_VOLATILE_SESSION_MAX_AGE_MS`
 (5 minutes) from now, or a new ordering track while `AL_VOLATILE_SESSION_MAX_TRACKS` (64) are counted. The count and
@@ -2449,7 +2455,11 @@ the dequeue's own commit, and the fallback does not take it, since no fallback-c
 frozen before it was held ends so too when the dequeue that first has its room meets a keyless counted recipient. The
 site is the re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
 `unsupported` re-plan, so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an
-`unauthorized` re-plan keeps its silent drop at every site. A dequeue whose read holds the message's open receipt row
+`unauthorized` re-plan keeps its silent drop at every site. One refusal that reads `unauthorized` is settled at the
+dequeue all the same, by its own drop code `unreachable-list`: a receipted list held without its room that names nobody
+in it ([`computeRtcUnreachableListRefusal`](../../multicast/compute-rtc-unreachable-list-refusal.ts), D1433). Only the RTC
+origin gives that code, at the freeze alone: a first admission refuses it at once, and a leg with a fallback carrier
+answers `unroutable`/`no-route` with the list its sender stated. A dequeue whose read holds the message's open receipt row
 (`dequeue-open-receipt`,
 [`resolveALOutboundDispatchReplanSite`](./control/resolve-al-outbound-replan-refusal-settlement.ts)) also keeps its
 silent drop of an `unsupported` re-plan: only a dispatch that committed copies of the message (its commit holds their

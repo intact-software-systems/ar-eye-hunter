@@ -104,9 +104,14 @@ export interface ApiV1AuthenticationRateLimits {
 }
 
 export interface ApiV1AuthenticationConfiguration {
-    readonly registrationMode: 'public' | 'admin';
+    /** `invitation` takes a new account that brings the invitation code, or an administrator's session. */
+    readonly registrationMode: 'public' | 'invitation' | 'admin';
+    /** Null leaves `invitation` closed to everyone but an administrator. */
+    readonly registrationInvitationCode: string | null;
     readonly staticClientsMode: 'demo' | 'disabled';
     readonly staticClients: readonly LoginClientData[];
+    /** The bundled clients while their logins are disabled: a session that names one is not accepted. */
+    readonly refusedClientIds: readonly string[];
     readonly adminClientIds: readonly string[];
     readonly credentialSecret: string;
     readonly sessionTtlMs: number;
