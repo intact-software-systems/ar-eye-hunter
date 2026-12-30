@@ -226,3 +226,16 @@ Measured before the question is put, beside the runs planned for the CRDT append
 
 **How many rooms one server carries.** The figures stand beside the gain, not after it: a gain that a few weak rooms pay for with everybody's delay is not one. In every counted run the processor time of the server and of its database is read apart, today and with the third form, at 3 and 7 players. From it the report says how many rooms with one weak player fill
 the server's one thread, with 3 and 7 players as measured and 30 as calculated. How the delay of other rooms grows before that is not measured here, and the report says so.
+
+**Measured on 30 December**, 36 runs of 60 s on a good network, two senders with 5 messages a second each, about 3 kB; for each message, less what a room costs that sends nothing. Not yet recounted. Six earlier runs of the CRDT way are void: the page had refused every update, so nothing had been sent.
+
+| Each message                      | Rows inserted, 3 / 7 | Updated     | Deleted   | Processor ms of the server, 3 / 7 | Of the database | Median age, ms |
+| --------------------------------- | -------------------- | ----------- | --------- | --------------------------------- | --------------- | -------------- |
+| `live` over the server            | 5 / 5                | 3 / 3       | 1.7 / 1.4 | 12 / 13                           | 11 / 16         | 121 / 122      |
+| `notification`, no receipt        | 4 / 4                | 2 / 2       | 0.9 / 0.6 | 12 / 12                           | 11 / 13         | 119 / 121      |
+| `notification`, receipts from all | 15 / 19              | 13.5 / 13.6 | 1.9 / 1.4 | 36 / 44                           | 52 / 55         | 122 / 129      |
+| CRDT append through AppInbox      | 21 / 21              | 13 / 13     | 1.0 / 1.1 | 39 / 37                           | 44 / 32         | 361 / 1,132    |
+
+- Of the 21 rows of an append, 8 are in `resource_inbox`, 11 in `runtime_state_store`, 1 is the result and 1 the update itself. So through AppInbox a message like `live` would insert about four times the rows and take three to four times the processor time.
+- With 7 players the append brought the machine to 93 % busy, and the pages sent 470 of 600. Its age there is that of a full machine, not of the way.
+- **What fills the server:** its one thread takes about 80 `live` messages a second. A weak director of AR Eye that moves 10 messages a second takes 12 to 13 % of it, so about 8 rooms with one such player fill it, with 3 players or 7. This is calculated from the table, for messages without receipts; the counted runs measure whole rooms.
