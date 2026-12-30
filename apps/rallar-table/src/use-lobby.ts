@@ -4,6 +4,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
+import { openPrivateTable } from './private/private-table.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
@@ -15,7 +16,6 @@ import {
     createTable,
     joinTable,
     logout,
-    openPrivateTable,
     type TableRoom
 } from './table-room.ts';
 
@@ -54,11 +54,7 @@ export function useLobby() {
                     setTable(result.right);
                 }
             },
-            typeof request === 'function'
-                ? 'Invitation cancelled or unavailable. You can share a QR table instead.'
-                : request instanceof FormData
-                ? 'Check the table link and code. The code may have expired or the table may be full.'
-                : 'Could not create the table. Try again.'
+            entryFailure(request)
         );
     }
 
@@ -123,4 +119,12 @@ function accessFailure(error: Error, fallback: string) {
         }
     }
     return fallback;
+}
+
+function entryFailure(request: FormData | TableRoom['game'] | OpenTable) {
+    return typeof request === 'function'
+        ? 'Invitation cancelled or unavailable. You can share a QR table instead.'
+        : request instanceof FormData
+        ? 'Check the table link and code. The code may have expired or the table may be full.'
+        : 'Could not create the table. Try again.';
 }
