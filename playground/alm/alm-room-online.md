@@ -96,6 +96,13 @@ A run counts if both pages had every lane open before the slowness. A run in whi
 
 **Again, because K2 changed:** the cause run led to a repair of the presence renewal of a guest account (6a2a4e2c8). The host in the slow-host runs has such an account too, so its renewals may now succeed and it could stay host longer. The slow host is therefore run again on the repaired build and on `main`, three pairs at 1.5 s and three at 2.5 s, in turn. Rules 2 and 2b judge it unchanged: at most 5 s longer than A's largest of these runs. The slow guest at 2.5 s is run three times on the repaired build, judged by 2c against `main`'s 14.7 to 15.2 s. Written while the first of these runs was going and before any result was read.
 
+**Ten minutes, minute by minute.** Asked for by the orchestrating session. Written on 2026-12-30, after one of three new pairs was read and before the others.
+
+- Three more pairs of "bad for 10 min" over `ws`, on `main` 3f783e11e and the final build, and one pair each with fallback and over `rtc` alone. Shown for each minute: what the weak player receives in time, and what it sends that arrives in time. Read, not judged.
+- **Why the download stays late:** one run of each build for 5.5 minutes with the age of every frame that comes down the WebSocket. If the queue of the server is the cause, the age grows past 30 s within the second minute, stays there, and falls to about nothing only when the socket is new.
+- **A signed-in player with slow answers,** 1.5 s, with Grumpy Town's presence policy (11 s lease, 2 s for a round): three runs of each build, 150 s. If the player leaves the server's list while its connection stands, the suspicion of the review is proven.
+- **Together with the trial of #1567 (D1483), as a hint only:** `main`, K2, `main` with N + S, and K2 with N + S, for 10 minutes over `ws`, two runs each, once with random letters at 160 kbit/s and once with records of a game at 40 kbit/s, #1567's own second place. The question is whether the player under K2 with N + S gets what the others send in every minute. Its switches are used as they are, in a scratch merge that is not pushed.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.

@@ -1,6 +1,7 @@
 import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 
 /** One player of the shed trial: offers three streams by the clock, and keeps in memory everything it sees. */
 export type Kind = 'live' | 'notification' | 'command';
@@ -12,6 +13,9 @@ export interface PlayerConfig {
     readonly groupId: string;
     readonly role: 'owner' | 'member';
     readonly carrier: Carrier;
+    /** The presence policy of a game that has one. */
+    readonly groupPresence?: RallarGroupPresencePolicy;
+    readonly hasGameText?: boolean;
 }
 
 export interface Stream {
@@ -50,6 +54,8 @@ const log = {
     directs: [] as [number, boolean][],
     /** By way, direction and type of frame: each frame's instant, bytes and, for an answer, how long it took. */
     wire: {} as Record<string, [number, number, number][]>,
+    /** Each stream message that came down the WebSocket, whatever the page then did with it: kind, instant, age. */
+    frameAges: [] as [string, number, number][],
     errors: [] as [number, string][]
 };
 const handles: RallarMessageHandle[] = [];
@@ -65,7 +71,14 @@ window.WebSocket = class extends NativeWebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
         sockets.push(this);
-        this.addEventListener('message', (event) => tally(`ws|down|${toFrameKind(event.data)}`, sizeOf(event.data)));
+        this.addEventListener('message', (event) => {
+            const kind = toFrameKind(event.data);
+            tally(`ws|down|${kind}`, sizeOf(event.data));
+            const at = kind.includes('|shed.') ? /"at":(\d{13})/.exec(event.data)?.[1] : undefined;
+            if (at) {
+                log.frameAges.push([kind.split('|')[1]!, Date.now(), Date.now() - Number(at)]);
+            }
+        });
     }
 };
 type SentData = Parameters<WebSocket['send']>[0];
@@ -131,7 +144,22 @@ RTCPeerConnection.prototype.createDataChannel = function (label, options) {
     return channel;
 };
 
+/** Records of a game's entities, which shrink to a fraction where random letters keep three quarters. */
+function toGameText(bytes: number): string {
+    let text = '';
+    for (let id = 0; text.length < bytes; id += 1) {
+        const [x, y, z] = [0, 0, 0].map(() => Number((Math.random() * 40 - 20).toFixed(2)));
+        text += `${
+            JSON.stringify({ entityId: `enemy-${id}`, state: 'moving', position: { x, y, z }, health: 100 - id % 7 })
+        },`;
+    }
+    return text.slice(0, bytes);
+}
+
 function filler(bytes: number): string {
+    if (config.hasGameText) {
+        return toGameText(bytes);
+    }
     // Random letters: they compress to three quarters at best, where a repeated letter vanishes.
     const values = crypto.getRandomValues(new Uint8Array(bytes));
     return Array.from(values, (value) => ALPHABET[value & 63]).join('');
@@ -166,6 +194,7 @@ const trial = {
         rallar.setDefaults({
             applicationId: APP,
             workspaceId: WORKSPACE,
+            ...(input.groupPresence ? { groupPresence: input.groupPresence } : {}),
             diagnosticsPorts: {
                 serverClockDiagnostics: (failure) =>
                     log.clockFailures.push([Date.now(), failure.code, failure.roundTripMs]),

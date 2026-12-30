@@ -4,9 +4,9 @@ import { createServer } from 'node:http';
 import { cpus } from 'node:os';
 import path from 'node:path';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Page, type WebSocketRoute } from 'playwright';
 
-import type { Carrier, Stream } from './page.ts';
+import type { Carrier, PlayerConfig, Stream } from './page.ts';
 import {
     closePlayerNetworks,
     HOST_ADDRESS,
@@ -41,6 +41,11 @@ interface TrialRun {
     readonly breaksAtMs?: readonly number[];
     /** How often the server's list is read; absent, once a second. */
     readonly rosterEveryMs?: number;
+    /** From the bad phase on every answer of the server to the weak players takes this much longer. */
+    readonly slowAnswersMs?: number;
+    readonly groupPresence?: PlayerConfig['groupPresence'];
+    /** The messages hold records of a game, which compress well, and not random letters. */
+    readonly hasGameText?: boolean;
     readonly carrier: Carrier;
     /** The player who directs the room once all are in it; absent, nobody does. */
     readonly director?: number;
@@ -74,6 +79,9 @@ openPlayerNetworks(lane, run.players);
 const pageServer = servePages();
 const api = startApi();
 const browsers: Browser[] = [];
+const answers = { delayMs: 0 };
+/** What the weak pages warned of, and how each of their HTTP requests ended. */
+const notes: [number, string][] = [];
 try {
     await waitForApi();
     const pages: Page[] = [];
@@ -90,7 +98,9 @@ try {
                 name: `p${player}-${runId}`,
                 groupId,
                 role: player === 0 ? 'owner' as const : 'member' as const,
-                carrier: run.carrier
+                carrier: run.carrier,
+                groupPresence: run.groupPresence,
+                hasGameText: run.hasGameText
             })
         );
     }
@@ -126,6 +136,7 @@ try {
         run.weak.forEach((player) => losePackets(toNamespace(lane, player), run.lossRatio!));
     }
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
+    answers.delayMs = run.slowAnswersMs ?? 0;
     const badStartedAt = Date.now();
     const breaks: number[] = [];
     for (const atMs of run.breaksAtMs ?? []) {
@@ -156,6 +167,7 @@ try {
             startAt,
             badStartedAt,
             breaks,
+            notes,
             badEndedAt,
             endAt,
             readyPeers,
@@ -205,9 +217,33 @@ async function openPlayer(player: number): Promise<Page> {
     browsers.push(browser);
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.log(`p${player} error: ${error.message}`));
+    if (run.slowAnswersMs && run.weak.includes(player)) {
+        await slowAnswers(page);
+    }
+    // The full connection trial (D1483) turns its page side on by this; other builds do not read it.
+    await page.addInitScript((noSecondCopy) => {
+        Object.assign(window, { __trial: { noSecondCopy } });
+    }, process.env.TRIAL_NO_SECOND_COPY === '1');
     await page.goto(`${pageBaseUrl}/index.html`);
     await page.waitForFunction(() => 'trial' in window);
     return page;
+}
+
+async function slowAnswers(page: Page): Promise<void> {
+    const later = (send: () => void) => answers.delayMs === 0 ? send() : void setTimeout(send, answers.delayMs / 2);
+    await page.routeWebSocket(/\/api\/ws\//, (socket: WebSocketRoute) => {
+        const server = socket.connectToServer();
+        socket.onMessage((data) => later(() => server.send(data)));
+        server.onMessage((data) => later(() => socket.send(data)));
+    });
+    await page.route('**/api/**', async (route) => {
+        await sleep(answers.delayMs);
+        await route.continue().catch(() => undefined);
+    });
+    const note = (text: string) => notes.push([Date.now(), text.slice(0, 200)]);
+    page.on('console', (message) => message.type() === 'warning' && note(message.text()));
+    page.on('requestfinished', (request) => note(`${request.method()} ${new URL(request.url()).pathname} answered`));
+    page.on('requestfailed', (request) => note(`${request.method()} ${new URL(request.url()).pathname} cut off`));
 }
 
 function startApi(): ChildProcess {
