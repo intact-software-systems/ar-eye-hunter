@@ -4,6 +4,7 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { toTestALIdOfSender } from '../to-test-al-id-of-sender.ts';
 import {
     CHAIN_PREVIOUS,
     CHAIN_PROMOTED,
@@ -586,7 +587,7 @@ describe('two re-plans whose layouts both reach a browser before the snapshot th
         receiver.acceptSnapshotBeforeLayout(without(second.snapshot));
         await receiver.receive(relayed, 'b');
         const own = { ...createPositionFrame(FRAME_SEQ + 1, 'best-effort') };
-        await receiver.enqueue({ ...own, id: { ...own.id, senderId: 'c' } });
+        await receiver.enqueue({ ...own, id: toTestALIdOfSender(own.id, 'c') });
 
         expect(receiver.readRoomAdmission(relayed, 'b')).toMatchObject({ kind: 'unauthorized' });
         expect(readCopies(receiver.delivered, relayed)).toBe(0);

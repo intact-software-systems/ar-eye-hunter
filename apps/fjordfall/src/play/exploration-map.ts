@@ -1,3 +1,4 @@
+import { hasCabin } from '../terrain/archipelago-shore.ts';
 import type { TerrainMaterial } from '../terrain/landscapes.ts';
 import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
@@ -110,7 +111,7 @@ function fixedLandmarks(world: FjordWorld, showShellBank: boolean) {
     if (mapSurface(world, dock) === 'Wood') {
         places.push(dock);
     }
-    if (world.terrain.edits['9,6,14'] === 'Rock' && world.terrain.edits['6,1,16'] === 'Wood') {
+    if (hasCabin(world.terrain)) {
         places.push({ name: 'Cabin', x: 9.5, z: 17.5 });
     }
     return places;

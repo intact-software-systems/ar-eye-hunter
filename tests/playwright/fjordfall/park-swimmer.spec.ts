@@ -9,7 +9,7 @@ test('park the swimmer in the 3D lake, cancel a drag and confirm only the chosen
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago'
@@ -59,7 +59,7 @@ test('try a dive before committing and undo just the newly released fish from sh
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago'
@@ -81,7 +81,7 @@ test('try a dive before committing and undo just the newly released fish from sh
 
 test('keep dive and confirmation within reach while rotating the placement preview', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Choose world', 'Archipelago']) {
         await button(page, name).click();
     }
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
@@ -106,7 +106,7 @@ test('keep dive and confirmation within reach while rotating the placement previ
 
 test('leave the dry original alone when cancelling or accepting an editable pond', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Make a pond']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Play in world', 'Swim', 'Make a pond']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/Preview · My pond ·/)).toBeVisible();
@@ -116,7 +116,7 @@ test('leave the dry original alone when cancelling or accepting an editable pond
     expect(before.objects).toEqual([]);
     await expect(button(page, 'My pond · 0 objects')).toHaveCount(0);
     await button(page, 'Close').click();
-    for (const name of ['Bring to life', 'Swim', 'Make a pond', 'Release fish', 'Edit world']) {
+    for (const name of ['Play in world', 'Swim', 'Make a pond', 'Release fish', 'Edit world']) {
         await button(page, name).click();
     }
     const pond = (await worldFile(page)).world;

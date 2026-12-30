@@ -20,7 +20,7 @@ test('short landscape screens keep the starters below usable paper', async ({ pa
     await expect(button(page, 'Draw mine')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
     for (const [width, minimum] of [[568, 164], [480, 116]] as const) {
         await page.setViewportSize({ width, height: 320 });
-        await expect(page.getByText('Draw here. It moves as one.')).toBeInViewport();
+        await expect(page.getByText('Drag to draw. It moves as one.')).toBeInViewport();
         await picture(page, 'landscape-paper-' + width);
         const bounds = (await paper.boundingBox())!;
         expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(minimum);
@@ -58,15 +58,15 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     await expect(paint).toHaveAttribute('aria-pressed', 'true');
     await expect(paint).toBeInViewport();
     await picture(page, 'first-paper');
-    await expect(page.getByText('Draw one thing here')).toBeInViewport({ timeout: 1400 });
+    await expect(page.getByText('Drag here to draw')).toBeInViewport({ timeout: 1400 });
     await expect(page.getByText('It all moves together.')).toBeInViewport();
     await expect(page.getByText('Place it, then draw again.')).toBeInViewport();
 
     await mark(page, 32, 36);
-    await expect(page.getByText('Draw one thing here')).toHaveCount(0);
+    await expect(page.getByText('Drag here to draw')).toHaveCount(0);
     await button(page, 'More tools').click();
     const clear = (await button(page, 'Clear').boundingBox())!;
-    const wake = (await button(page, 'Move & play').boundingBox())!;
+    const wake = (await button(page, 'Pose').boundingBox())!;
     expect(Math.hypot(clear.x - wake.x, clear.y - wake.y)).toBeGreaterThan(85);
     const undo = button(page, 'Undo');
     await expect(undo).toBeEnabled({ timeout: 3000 });

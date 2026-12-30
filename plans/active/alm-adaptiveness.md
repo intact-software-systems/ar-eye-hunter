@@ -2,7 +2,7 @@
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
 changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
-[1.0 readiness plan](./alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
+[1.0 readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
 (section 5.8). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement
@@ -834,7 +834,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
-- **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
+- **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks
 

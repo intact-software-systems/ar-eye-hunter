@@ -22,7 +22,7 @@ test('keep the racing stripe and two separate tyre tracks on a broad car', async
         const label of [
             'Make 3D',
             'Shape',
-            'Try shapes',
+            'Change shape',
             'Full body',
             'My original',
             'Full body',
@@ -54,7 +54,7 @@ test('review openings before giving the teapot a fuller body', async ({ page }) 
     await button(page, 'Draw mine').click();
     art.teapot = drawings.teapot;
     await drawRecipe(page, 'teapot');
-    for (const label of ['Make 3D', 'Shape', 'Try shapes', 'Round', 'Check holes', 'Cancel preview']) {
+    for (const label of ['Make 3D', 'Shape', 'Change shape', 'Round', 'Check holes', 'Cancel preview']) {
         await button(page, label).click({ timeout: 3000 });
     }
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
@@ -65,7 +65,7 @@ test('review openings before giving the teapot a fuller body', async ({ page }) 
     await expect(keep).toHaveAttribute('aria-pressed', 'false');
     await keep.click();
     await expect(keep).toHaveAttribute('aria-pressed', 'true');
-    for (const label of ['Try shapes', 'Full body', 'Use shape', 'Place in world', 'Place']) {
+    for (const label of ['More shapes', 'Change shape', 'Full body', 'Use shape', 'Place in world', 'Place']) {
         await button(page, label).click({ timeout: 3500 });
     }
     const { world } = await worldFile(page);
@@ -83,7 +83,7 @@ test('the narrow bicycle keeps the rim on the centre plane', async ({ page }) =>
     await button(page, 'Draw mine').click();
     art.bicycle = subjects.bicycle;
     await drawRecipe(page, 'bicycle');
-    for (const label of ['Make 3D', 'Shape', 'Try shapes', 'Full body', 'Use shape', 'Place in world', 'Place']) {
+    for (const label of ['Make 3D', 'Shape', 'Change shape', 'Full body', 'Use shape', 'Place in world', 'Place']) {
         await button(page, label).click({ timeout: 3500 });
     }
     const { world } = await worldFile(page);

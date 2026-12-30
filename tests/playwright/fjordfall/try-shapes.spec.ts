@@ -20,7 +20,7 @@ test('compare body profiles on a phone and keep the source offline', async ({ pa
     const initial = (await worldFile(page)).world.sketch;
     await page.keyboard.press('Escape');
     for (
-        const label of ['Shape', 'Try shapes', 'Round', 'My original', 'Tapered']
+        const label of ['Shape', 'Change shape', 'Round', 'My original', 'Tapered']
     ) {
         const control = button(page, label);
         await expect(control).toBeInViewport({ ratio: 1, timeout: 3500 });
@@ -43,7 +43,7 @@ for (const [subject, profile] of [['chair', 'Deep band'], ['octopus', 'Fan out']
         const initial = (await worldFile(page)).world.sketch;
         await page.keyboard.press('Escape');
         await button(page, 'Shape').click();
-        await button(page, 'Try shapes').click();
+        await button(page, 'Change shape').click();
         const option = button(page, profile);
         await expect(option).toBeInViewport({ ratio: 1 });
         await option.click();

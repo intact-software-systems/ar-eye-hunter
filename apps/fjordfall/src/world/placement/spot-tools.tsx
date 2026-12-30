@@ -1,4 +1,12 @@
-import { RotateCw } from 'lucide-react';
+import {
+    Cloud,
+    Hand,
+    Mountain,
+    RotateCw,
+    Route,
+    Undo2,
+    Waves
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
@@ -6,7 +14,8 @@ import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx'
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { heightAboveTreetop, mapSurface } from '../../play/exploration-map.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
-import type { WorldObject } from '../fjord-world.ts';
+import { cabinPineAt } from '../../terrain/archipelago-shore.ts';
+import type { FjordWorld, WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
 import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
 import { surfaces } from '../release/find-spot.ts';
@@ -49,10 +58,12 @@ export function Recovery(
 
 interface SurfaceOptionsProps extends Omit<SpotToolsProps, 'aligned'> {
     readonly solo: boolean;
-    readonly panel?: 'Powers' | 'Free';
-    readonly show: (panel?: 'Powers' | 'Free') => void;
+    readonly panel: 'Powers' | 'Free' | undefined;
+    readonly show: (panel: 'Powers' | 'Free' | undefined) => void;
     readonly undo: ReturnType<typeof usePlacementUndo>;
 }
+
+const surfaceIcons = { Land: Mountain, Road: Route, Water: Waves, Air: Cloud };
 
 function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: SurfaceOptionsProps) {
     const { missingSurface } = studio.snapshot();
@@ -60,19 +71,23 @@ function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: Surfac
     const saving = studio.savingPlacement;
     return (
         <div className="spot-options" data-solo={solo}>
-            {surfaces.map((surface) => (
-                <button
-                    key={surface}
-                    disabled={saving}
-                    aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
-                    onClick={() => {
-                        show(undefined);
-                        snap(surface);
-                    }}
-                >
-                    {surface}
-                </button>
-            ))}
+            {surfaces.map((surface) => {
+                const Icon = surfaceIcons[surface];
+                return (
+                    <button
+                        key={surface}
+                        disabled={saving}
+                        aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
+                        onClick={() => {
+                            show(undefined);
+                            snap(surface);
+                        }}
+                    >
+                        <Icon aria-hidden="true" />
+                        {surface}
+                    </button>
+                );
+            })}
             {solo && (
                 <button
                     disabled={saving}
@@ -85,7 +100,7 @@ function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: Surfac
                         show('Free');
                     }}
                 >
-                    Free
+                    <Hand aria-hidden="true" />Free
                 </button>
             )}
             <button
@@ -103,7 +118,7 @@ function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: Surfac
                         disabled={saving || !undo}
                         onClick={undo}
                     >
-                        Undo
+                        <Undo2 aria-hidden="true" />Undo
                     </button>
                 </>
             )}
@@ -139,7 +154,7 @@ function WaterChoice({ studio, item, apply, keep }: Pick<SpotToolsProps, 'studio
 export function SpotTools(props: SpotToolsProps) {
     const { studio, item, aligned, spots } = props;
     const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
-    const { snap, preferred, current } = spots;
+    const { preferred, current } = spots;
     const saving = studio.savingPlacement;
     const [panel, show] = useState<'Powers' | 'Free'>();
     const [kept, keep] = useState('');
@@ -147,29 +162,26 @@ export function SpotTools(props: SpotToolsProps) {
     const solo = !studio.room && !world.game && !companions?.length;
     const still = solo && currentMovements(item).includes('Stay');
     const offer = still && spots.wet && kept !== item.id;
+    const closer = placement === 'new' && !aligned && current?.visited.length === 1
+        ? current.landmark
+        : undefined;
     function apply(candidate: WorldObject) {
         studio.preview(candidate, { missingSurface: undefined, power: true });
         show(undefined);
     }
     if (panel === 'Powers' && solo && !saving) {
+        const movement = { world, item, apply, canUndoSwitch: false };
         return (
             <div className="spot-tools">
                 <button className="placement-back" onClick={() => show(undefined)}>Back</button>
                 <EditSwimming studio={studio} item={item}>
-                    {(edit) => <MovementOptions world={world} item={item} apply={apply} onEditSwim={edit} />}
+                    {(edit) => <MovementOptions {...movement} onEditSwim={edit} />}
                 </EditSwimming>
             </div>
         );
     }
-    let hint = panel === 'Free' ? 'Tap or drag to choose the exact spot.' : current?.message;
-    if (solo && placement === 'new') {
-        if (still && mapSurface(world, item) === 'Leaves') {
-            hint = 'Stays here. To fly, choose Powers → Fly.';
-        }
-        else if (heightAboveTreetop(world, item) === 0) {
-            hint = 'Treetop · Place here, then Steer it to fly.';
-        }
-    }
+    const hint = panel === 'Free' ? 'Tap or drag to choose the exact spot.' : current?.message;
+    const treetop = solo && placement === 'new' ? treetopHint(world, item, still) : undefined;
     return (
         <div className="spot-tools" data-submerged={(item.height ?? 0) < 0}>
             <SurfaceOptions {...props} solo={solo} panel={panel} show={show} undo={undo} />
@@ -181,19 +193,33 @@ export function SpotTools(props: SpotToolsProps) {
             {!offer && !panel && !!current?.visited.length && (
                 <button
                     disabled={saving}
-                    onClick={() => snap(preferred, current?.visited)}
+                    onClick={() => spots.nextSpot(current.visited, closer)}
                 >
-                    {'Next ' + preferred.toLowerCase() + ' spot'}
+                    {closer ? 'Closer to ' + closer.name : 'Next ' + preferred.toLowerCase() + ' spot'}
                 </button>
             )}
             <small role="status">
                 {aligned
                     ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
                         (aligned.attach ? 'Adjusting clears the link.' : 'Place separately.')
-                    : !invalid && !missingSurface && !offer && hint}
+                    : !invalid && !missingSurface && !offer && (treetop ?? hint)}
             </small>
         </div>
     );
+}
+
+function treetopHint(world: FjordWorld, item: WorldObject, still: boolean) {
+    if (mapSurface(world, item) !== 'Leaves') {
+        return;
+    }
+    const pine = cabinPineAt(world.terrain, item);
+    const location = pine ? pine + ' · ' : '';
+    if (still) {
+        return location + 'Stays here. To fly, choose Powers → Fly.';
+    }
+    if (heightAboveTreetop(world, item) === 0) {
+        return location + 'Treetop · Place here, then Steer it to fly.';
+    }
 }
 
 function WaterDepth({ studio, item, spots }: Omit<SpotToolsProps, 'aligned'>) {
@@ -215,7 +241,7 @@ function WaterDepth({ studio, item, spots }: Omit<SpotToolsProps, 'aligned'>) {
                 {height < 0 ? 'Raise to surface' : 'Lower to bottom'}
             </button>
             {height > -submerged && (
-                <button onClick={() => spots.snap('Water', [], -submerged)}>
+                <button onClick={() => spots.snap('Water', -submerged)}>
                     Hide underwater
                 </button>
             )}

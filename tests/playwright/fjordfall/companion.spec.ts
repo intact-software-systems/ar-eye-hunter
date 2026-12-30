@@ -18,7 +18,7 @@ async function invite(page: Page, home?: string) {
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await picture(page, 'choices');
     await button(page, 'Make a friend').click();
     if (home) {

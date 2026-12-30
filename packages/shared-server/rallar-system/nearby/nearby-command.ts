@@ -15,6 +15,13 @@ import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts'
 
 import type { NearbyRoomIssuer } from './read-nearby-room.ts';
 
+/** Network lookup keys rotate. A lease that is still valid can be stored under the key of one lease lifetime ago. */
+export interface NearbyNetworks {
+    readonly current: string;
+    /** Equal to `current` unless the key rotated within the last lease lifetime. */
+    readonly previous: string;
+}
+
 export interface NearbySubmission extends NearbyRoomIssuer {
     readonly network: string;
     readonly requestId: string;

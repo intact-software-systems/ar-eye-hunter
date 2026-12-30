@@ -295,7 +295,7 @@ function toDeliveredAck(message: ALMessage, peerId: string): ALMessage {
     return newALAckControlMessage(
         {
             v: 4,
-            msgId: `${message.id.msgId}-ack`,
+            msgId: `ack-${message.id.msgId}`,
             senderId: peerId,
             ts: observedAtMs,
             traceId: 'trace-al-outbound-message-version-fences'

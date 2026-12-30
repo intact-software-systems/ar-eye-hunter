@@ -7,19 +7,14 @@ import {
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
+import { loseGraphicsContext } from './rendering-checks.ts';
 import {
     leave,
     share,
     startPlayer,
     together
 } from './room-session.ts';
-import {
-    button,
-    loseGraphicsContext,
-    place,
-    placementPrecision,
-    worldFile
-} from './studio-controls.ts';
+import { button, place, placementPrecision, worldFile } from './studio-controls.ts';
 
 // Two simultaneous WebGL games can stall one another for seconds on the same software renderer.
 const test = Playwright.test.extend<{ peer: Browser; }>({

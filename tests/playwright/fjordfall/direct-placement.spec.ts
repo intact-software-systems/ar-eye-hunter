@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    place,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, place, worldFile } from './studio-controls.ts';
 
 for (const action of ['Move', 'Make another']) {
     test(action + ' from Play leaves the original untouched on Cancel', async ({ page }) => {
@@ -53,7 +49,7 @@ test('changing one copy preserves the original through Undo', async ({ page }) =
 
 test('Retry saves each placement once after a double tap and preserves the moved drawing offline', async ({ page, context }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place preview']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Place here')).toBeEnabled();

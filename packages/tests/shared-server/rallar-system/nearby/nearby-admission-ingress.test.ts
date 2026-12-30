@@ -31,7 +31,7 @@ it('keeps unknown destinations and forged application decisions out of AppInbox'
             requestId: crypto.randomUUID(),
             request: { action: 'request' as const, displayName: 'Visitor', handle, network, accessTokenDigest: await hashAuthSecret(guest.accessToken) }
         };
-        const submit = async (input: NearbyApplication) => (await admissions.prepare(input, 'nearby'))?.enqueue();
+        const submit = async (input: NearbyApplication) => (await admissions.prepare(input, null, 'nearby'))?.enqueue();
         const drain = () => queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
         const rows = async () => fixture.storage.sql`select ri_resource_id from resource_inbox where ri_type_id = 'APP_INBOX' order by ri_resource_id`;
         const publish = await rooms.prepare({ ...issuer, network, requestId: crypto.randomUUID(), request: { action: 'advertise', label: 'Room' } }, 'nearby');

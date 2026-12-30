@@ -1479,6 +1479,8 @@ own.
 `sendRtc`, `sendWs`, `onRtc` and `onWs`. A `RallarMessageHandle` exposes
 `msgId`, `typeId`, `traceId`, `corrId`, `replyToMsgId`, `lifecycle()`,
 `onEvent(listener)`, `wait(options?)`, `awaitReply(options)` and `cancel()`.
+A `msgId` is a random part and the sender it belongs to, `<uuid>.<senderId>`; compare it whole
+([D1475](decisions/alm/d1475.md#d1475)).
 
 Selectors can be a `typeId` string or `{ topicId, typeId }`.
 
@@ -3068,12 +3070,16 @@ connection names the server's peer id. That send has taken a position, but it
 leaves no gap anyone waits for.
 
 **Both ends declare the channel.** A page that did not declare it gets the
-wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in
-arrival order. A page that did drops a message of that topic and type that
+wrapped payload, `{ "edgeOrder": <stamp>, "payload": <the payload> }`, in no
+promised order. A page that did drops a message of that topic and type that
 carries no stamp. Declare an edge-ordered channel only when every page that
 sends or receives on it has the declaration.
 
-**Edge order, hop order or neither.** Hop order is `orderingKey` (see
+**Edge order, hop order or neither.** An unordered message has no promised
+place: messages that wait while a handler runs, or that are sent at the same
+moment, can reach the app in another order than they arrived or were sent
+([limits page](./rallar-alm-limits.md), D1253). An app that needs an order asks
+for one with `order: 'edge'` or `orderingKey`. Hop order is `orderingKey` (see
 Ordering, Repair And Resynchronization below). The sender numbers the track
 and keeps its head in IndexedDB, the authority that fixes a copy's audience
 (the RTC origin, the WS server) records what it sent each recipient, and each
@@ -3083,7 +3089,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
+| Order the app sees      | none promised           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
@@ -3679,7 +3685,7 @@ A receiver judges a room send against the room snapshot it holds:
   holds both, until the message expires, and the sender retries. A message that
   states no expiry does not wait, and neither does a copy past the bounds: 64
   copies and 1 MiB from one neighbour, 128 and 2 MiB in one room, 256 and 4 MiB
-  in a page. The WS server retains the send as a
+  in a page, shared fairly between neighbours. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
   re-authorizes it every 50 ms
@@ -4963,7 +4969,9 @@ The server application exposes:
   its own `/api/config` states it there.
 - `ws.removeTopic(selector)`
 - `ws.on(selector, handler)`
-- `ws.proxy(rule)`
+- `ws.proxy(rule)`; a message a rule or a publish sends on under another sender is built as a new message, since the id
+  it came with, kept beside another sender, is refused as `malformed`; an id the application states itself must not be
+  a UUID, a dot and something other than its sender ([D1475](decisions/alm/d1475.md#d1475))
 - `ws.publish({ message, scope?, fanout?, producerId? })`; on a granted or server topic a room publish whose `producerId` the topic does not list returns `status: 'refused'` with `refusal: 'topic-not-granted'` when the router has a `readServerPublishAudience` (API-v1 wires it; a `none` fanout sends nothing anyway), one that names no room `refusal: 'unsupported'`, and a refused publish writes nothing; `scope` is only for a unicast that names no group, and a message that names a group takes its scope from `targets.groupRef`; a message whose `ordering` states `orderingKey` (and `epoch`) without `seq` is sequenced by the server at `outbox` admission and refused at `live-only` and `none` (see "Ordering, Repair And Resynchronization"); an `outbox` publish result's message is the admitted one and carries the minted `seq`, while a `live-only` or `none` publish returns the caller's message
 - `ws.status()`
 - `appData.define/open/lookup/close(...)`

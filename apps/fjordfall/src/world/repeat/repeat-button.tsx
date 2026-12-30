@@ -49,7 +49,7 @@ export function RepeatButton({ studio, item }: RepeatProps) {
     const [open, setOpen] = useState(false);
     return (
         <>
-            <button aria-haspopup="dialog" onClick={() => setOpen(true)}>Repeat</button>
+            <button aria-haspopup="dialog" onClick={() => setOpen(true)}>Make copies</button>
             {open && <RepeatEditor key={item.id} studio={studio} item={item} close={() => setOpen(false)} />}
         </>
     );
@@ -76,8 +76,8 @@ function RepeatEditor({ studio, item, close }: RepeatProps & { close: () => void
                 (result.skipped ? ' · ' + result.skipped + ' blocked spots skipped' : '')
             : 'Draw a stroke to preview copies.');
     return (
-        <dialog ref={dialog} aria-label="Repeat creations" className="repeat-editor" onCancel={close}>
-            <strong>Repeat {item.group ? 'group' : item.name}</strong>
+        <dialog ref={dialog} aria-label="Make copies" className="repeat-editor" onCancel={close}>
+            <strong>Make copies of {item.group ? 'this group' : item.name}</strong>
             <div className="row">
                 {repeatModes.map((mode) => (
                     <button
@@ -117,7 +117,7 @@ interface Placement extends RepeatProps {
 
 function placeCopies({ item, studio, world, stroke, report, close }: Placement) {
     if (studio.snapshot().world !== world || studio.snapshot().mode !== 'Build' || studio.selection !== item) {
-        report('The world changed. Reopen Repeat.');
+        report('The world changed. Select Make copies again.');
         return;
     }
     const batch = repeatCreations(world, stroke, () => studio.nextId());
@@ -188,7 +188,7 @@ function RepeatView({ item, world, studio, editor, result }: RepeatPreview) {
             <PreviewCanvas
                 world={world}
                 quality={studio.graphics.choice}
-                label="Repeat preview"
+                label="Copy preview"
                 rate={0}
                 start={preview}
             />

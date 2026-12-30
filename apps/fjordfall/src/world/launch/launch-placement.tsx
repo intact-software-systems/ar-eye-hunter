@@ -23,13 +23,13 @@ interface PlacementProps
 }
 const center = { x: 0, z: 0 };
 
-function perchHint({ studio, source, initial, travelPreview, originalRoute = 'Place preview' }: PlacementProps) {
+function perchHint({ studio, source, initial, travelPreview, originalRoute = 'Choose spot' }: PlacementProps) {
     const { world, editing } = studio.snapshot();
     if (initial.kind !== 'Bird' || initial.destination !== world || !world.terrain || editing || studio.room) {
         return;
     }
     if (travelPreview) {
-        return 'Perch? Back to Fly preview → Keep for later → ' + originalRoute + ' → Free.';
+        return 'Perch? Back to Fly preview → Save design → ' + originalRoute + ' → Free.';
     }
     const movement = currentMovements(source);
     if (movement.includes('Fly')) {
