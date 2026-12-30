@@ -764,7 +764,9 @@ not show. The weaknesses it looks for:
   figure does not reach.
 - **`live` slows before it fails.** A `live` channel's cadence stretches toward a declared ceiling
   under backpressure and recovers in steps, so "slow down while overloaded" becomes the platform's
-  work.
+  work. **Tried and not shown to help** (D1484, [report](../../playground/alm/alm-live-pace-trial.md), uncounted pilots only). A pace that slows once the path is full keeps a queue standing. With 500 kbit/s
+  of upload over `rtc` the newest value was younger than 500 ms for 9 to 37 % of the time, against 3 % today and 99 to 100 % at a fixed 200 ms, which costs about 0.05 s of age on a good network. Over `ws` no
+  place was found where it beats a fixed pace. A pace that measures what the path carries and stays below it was not tried.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
