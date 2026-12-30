@@ -527,3 +527,49 @@ test('wake a sculpted creature offline and undo both eyes together', async ({ pa
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect(await draft(page)).toEqual(original);
 });
+
+test('a hop moves the animal without changing the drawing or creating an undo step', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(studio);
+    await stroke(page, pear);
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const original = await draft(page);
+    const hop = page.getByRole('button', { name: 'Hop!' });
+
+    await expect(page.getByText('Boing!', { exact: true })).toBeHidden();
+    const canvas = page.getByLabel('Drawing canvas');
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    const still = await canvas.screenshot();
+    await hop.click();
+    await page.clock.runFor(350);
+    await expect(page.getByText('Boing!', { exact: true })).toBeVisible();
+    expect((await canvas.screenshot()).equals(still)).toBe(false);
+    await page.clock.runFor(900);
+    await expect(page.getByText('Boing!', { exact: true })).toBeHidden();
+    await page.clock.resume();
+    expect(await draft(page)).toEqual(original);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+});
+
+test('tap a shiny eye for a stationary response with reduced motion', async ({ page, browserName, hasTouch }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const draw = hasTouch && browserName === 'chromium' ? touchStroke : stroke;
+    await page.goto(studio);
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    await draw(page, pear);
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    const cheer = page.getByText('Boing!', { exact: true });
+    await expect(cheer).toBeHidden();
+    const before = await draft(page);
+    const [eye] = before.parts[0].points;
+    const canvas = page.getByLabel('Drawing canvas');
+    const still = await canvas.screenshot();
+    await draw(page, [[eye.x / 6, -eye.y / 6]]);
+    await expect(cheer).toBeVisible();
+    await expect(cheer).toBeHidden();
+    expect((await canvas.screenshot()).equals(still)).toBe(true);
+    expect(await draft(page)).toEqual(before);
+});

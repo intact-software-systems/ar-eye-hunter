@@ -487,3 +487,48 @@ footer {
         translate: none;
     }
 }
+#shadow {
+    position: absolute;
+    pointer-events: none;
+    transform: translate(-50%, -42%);
+    background: radial-gradient(ellipse closest-side, #58323942, #a4664e22 55%, transparent);
+}
+#cheer {
+    position: absolute;
+    top: 12%;
+    right: 14%;
+    pointer-events: none;
+    color: #592564;
+    background: #ffdf77;
+    border: 3px solid white;
+    box-shadow: 0 3px 0 #79465435;
+    border-radius: 50% 50% 50% 8%;
+    transform: rotate(9deg);
+    font:
+        italic 800 21px/1 Georgia,
+        serif;
+    padding: 13px 17px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #cheer {
+        animation: cheer 1s ease-out both;
+    }
+    @keyframes cheer {
+        from {
+            scale: 0.4;
+            opacity: 0;
+        }
+        24% {
+            scale: 1.12;
+            opacity: 1;
+        }
+        70% {
+            scale: 1;
+            opacity: 1;
+        }
+        to {
+            translate: 0 -18px;
+            opacity: 0;
+        }
+    }
+}

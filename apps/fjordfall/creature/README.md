@@ -18,16 +18,17 @@ Wait for **Ready offline**, disconnect and start drawing. **Saved** means the la
 ## One minute of play
 
 1. Draw a crooked loop and lift. If the ends are too far apart, continue from one end. Undo an accidental crossing and try again.
-2. Pull the round handle up to puff out the body. Pick another colour and draw from the body into space. Drag the tip to bend the new part. Tap bare clay and choose **Add dot** for an eye.
+2. Pull the round handle up to puff out the body. Pick another colour and draw from the body into space. Pull a little for a fine mark or further for a soft limb. Grab the middle to bend it. Tap bare clay and choose **Add dot** for a spot.
 3. Tap outside to hide the handle. Drag outside to turn. When the body fills the screen, tap **Turn**, drag and tap **Turn** again. **Front** resets the view. A second contact cancels a pending edit and lets two fingers turn and zoom.
 4. Select an ear, tap the sparkle marked **Mirror**, then **Keep** or **Dismiss**. Try bending just one ear. The book opens **Help me make** with a skippable bunny example.
-5. Close all tabs and reopen offline. Try **Show original**, **Use original**, then drag the outline to reshape it. **Restore finish** brings the previous creature back. The page with a plus starts a new drawing. Undo and redo include these changes. A previous creature drops out when its history expires unless you protected it with **Use original**.
+5. Tap **Wake up** to add a face and see your animal jump. Tap an eye or **Hop!** to play again. Keep drawing on the same body. Undo removes the face in one step if it was the last edit. Turn on reduced motion for a stationary response.
+6. Close all tabs and reopen offline. Try **Show original**, **Use original**, then drag the outline to reshape it. **Restore finish** brings the previous creature back. The page with a plus starts a new drawing. Undo and redo include these changes. A previous creature drops out when its history expires unless you protected it with **Use original**.
 
 With a keyboard, focus the canvas and move with arrows. Shift makes smaller steps. Space or Enter starts and ends a stroke. Start and end without moving to select. Focus the handle and use arrows to pull, or enable Turn and use arrows on the canvas. Escape cancels a tentative edit.
 
 ## Limits and checks
 
-One draft holds up to 40 history states, 2,048 outline samples and 48 attached parts with up to 1,024 samples each. New parts attach to the body. A stroke on a limb selects it. Lines stay in the plane of the initial touch, so clay can hide a section that crosses the body. A loop must enclose one simple shape. A thin or crossing loop can stay flat. The joints overlap the surface and may show a seam from some angles. The original comparison shows the source body outline. No exporting, production conversion or multiplayer is included.
+One draft holds up to 40 history states, 2,048 outline samples and 48 attached parts with up to 1,024 samples each. New parts attach to the body. A tap selects a limb and a drag bends it. The eyes take two part slots. Marks can overlap the face on a crowded body. Lines stay in the plane of the initial touch, so clay can hide a section that crosses the body. A loop must enclose one simple shape. A thin or crossing loop can stay flat. The joints overlap the surface and may show a seam from some angles. The original comparison shows the source body outline. No exporting, production conversion or multiplayer is included.
 
 ```sh
 node_modules/.bin/tsc -p apps/fjordfall/creature

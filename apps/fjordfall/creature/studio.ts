@@ -6,7 +6,7 @@ import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
-import { awake, wake } from './play/eyes.ts';
+import { awake, isEye, wake } from './play/eyes.ts';
 import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
@@ -26,6 +26,7 @@ export class Studio implements CanvasActions {
     private readonly lesson: Lesson;
     private ghost?: Limb;
     private rendering = 0;
+    private cheer = 0;
 
     constructor(book: Sketchbook, stage: Stage, saves: SaveStatus) {
         this.book = book;
@@ -73,9 +74,24 @@ export class Studio implements CanvasActions {
         };
     }
 
+    private hop() {
+        this.gripVisible = false;
+        this.dot = undefined;
+        this.selected = undefined;
+        this.message = '';
+        this.refresh();
+        this.stage.puppet.hop();
+        const cheer = element('cheer');
+        cheer.hidden = false;
+        this.cheer = window.setTimeout(() => cheer.hidden = true, 1100);
+    }
     private play() {
         const body = this.book.current;
-        if (!this.stage.shell || awake(body)) {
+        if (awake(body)) {
+            this.hop();
+            return;
+        }
+        if (!this.stage.shell) {
             return;
         }
         const friend = wake(body, this.stage.shell);
@@ -86,6 +102,7 @@ export class Studio implements CanvasActions {
         }
         this.stage.front();
         this.commit(friend);
+        this.hop();
     }
     private suggest() {
         if (!this.selected || !this.stage.shell) {
@@ -135,6 +152,8 @@ export class Studio implements CanvasActions {
         });
     }
     refresh() {
+        clearTimeout(this.cheer);
+        element('cheer').hidden = true;
         if (this.rendering) {
             cancelAnimationFrame(this.rendering);
         }
@@ -199,6 +218,8 @@ export class Studio implements CanvasActions {
     }
 
     begin(start: Point, grip: boolean): Drag {
+        this.stage.puppet.reset();
+        this.stage.puppet.group.updateMatrixWorld();
         if (this.ghost) {
             this.cancel();
         }
@@ -225,6 +246,16 @@ export class Studio implements CanvasActions {
                         this.gripVisible = false;
                     }
                     this.refresh();
+                }
+            };
+        }
+        if (hit.part && isEye(hit.part)) {
+            return {
+                move: () => {},
+                end: (_, moved) => {
+                    if (!moved) {
+                        this.hop();
+                    }
                 }
             };
         }

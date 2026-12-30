@@ -101,6 +101,7 @@ export function display(view: Display) {
     element('paints').hidden = compare;
     element('count').textContent = body ? count + ' part' + (count === 1 ? '' : 's') : '';
     document.querySelector('canvas')!.style.visibility = compare ? 'hidden' : 'visible';
+    element('shadow').style.visibility = compare ? 'hidden' : 'visible';
     button('undo').disabled = !view.book.canUndo || compare;
     button('redo').disabled = !view.book.canRedo || compare;
     const editing = !compare && !view.guided && !view.suggesting;
@@ -141,7 +142,7 @@ function hint(view: Display) {
         return 'Tap Add dot or draw another line';
     }
     if (awake(body) && (!view.selected || isEye(view.selected))) {
-        return 'Tap an eye to play · Pull out a leg';
+        return 'Tap an eye to play · Drag to add a leg';
     }
     if (!view.gripVisible) {
         return 'Draw from the body · Drag outside to turn';
@@ -149,5 +150,5 @@ function hint(view: Display) {
     if (view.selected?.points.length === 1) {
         return 'Tap the body to add another dot';
     }
-    return view.selected ? 'Drag anywhere on the limb to bend it' : 'Drag from the body to make an ear';
+    return view.selected ? 'Drag the ear or leg to bend it' : 'Drag from the body to make an ear';
 }
