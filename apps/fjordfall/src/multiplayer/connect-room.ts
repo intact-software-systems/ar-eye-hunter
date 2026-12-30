@@ -2,14 +2,13 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
+import { signIn, type AccountEntry } from '../account/sign-in.ts';
 import type { Invitation } from './host-permissions.ts';
+import { RoomAdmissionError } from './publication/world-packet.ts';
 
-export interface Login {
-    readonly username: string;
-    readonly password: string;
+export interface Login extends AccountEntry {
     readonly capacity?: number;
     readonly invitation?: Invitation;
-    readonly register: boolean;
     readonly roomId: string;
 }
 export interface RoomIdentity {
@@ -19,13 +18,10 @@ export interface RoomIdentity {
     readonly epoch: number;
 }
 export async function connectRoom(login: Login): Promise<RoomIdentity> {
-    const { username, password, register, roomId } = login;
-    if (register) {
-        await rallar.auth.registerAndLogin({ username, password, displayName: username });
-    }
-    else {
-        await rallar.auth.login({ username, password });
-    }
+    const { roomId } = login;
+    await signIn(login).catch((error) => {
+        throw new RoomAdmissionError(error.message, { cause: error });
+    });
     await rallar.start({ connect: true, refreshRooms: true, refreshPeople: false });
     const own = rallar.session()?.sessionId;
     if (!own) {

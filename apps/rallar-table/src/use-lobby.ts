@@ -60,11 +60,12 @@ export function useLobby() {
 
     function login(form: FormData, register: boolean) {
         run(async (signal) => {
-            const username = await authenticate(form, register, signal);
+            const { left, right } = await authenticate(form, register, signal);
             if (!signal.aborted) {
-                setUser(username);
+                setError(left ?? '');
+                setUser(right);
             }
-        }, 'Check your username and password or try another username.');
+        }, 'Signed in, but the connection failed. Try again.');
     }
 
     function signOut() {

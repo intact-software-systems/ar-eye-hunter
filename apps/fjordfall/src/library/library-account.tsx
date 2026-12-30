@@ -6,7 +6,9 @@ import {
 } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
+import { signIn } from '../account/sign-in.ts';
 import { AccountCopies } from './account-copies.tsx';
 import { CloudLibrary } from './cloud-library.ts';
 import type { LibraryActions } from './collection/library-panel.tsx';
@@ -58,9 +60,10 @@ function useAccountSession(props: AccountProps) {
         props.setAccount(true);
         props.actions.message('');
         try {
-            const session = await signIn(form);
+            const session = await openSession(form);
             if (!session || !active.current) {
                 await logout();
+                props.actions.message('Sign-in failed. Check your connection.');
                 return;
             }
             setLogin({
@@ -69,8 +72,9 @@ function useAccountSession(props: AccountProps) {
                 cloud: new CloudLibrary(new RallarStorage(session), session.clientId)
             });
         }
-        catch {
+        catch (error) {
             await logout();
+            props.actions.message(toError(error).message);
         }
         finally {
             setBusy(false);
@@ -90,9 +94,6 @@ function useAccountSession(props: AccountProps) {
         finally {
             setBusy(false);
             props.setAccount(false);
-        }
-        if (!account) {
-            props.actions.message('Sign-in failed. Check your details and the server.');
         }
     }
 
@@ -129,15 +130,12 @@ function SignInForm({ busy, login }: { busy: boolean; login: (event: FormEvent<H
         </form>
     );
 }
-async function signIn(form: FormData) {
-    const username = String(form.get('username')).trim();
-    const password = String(form.get('password'));
-    if (form.has('register')) {
-        await rallar.auth.registerAndLogin({ username, password, displayName: username });
-    }
-    else {
-        await rallar.auth.login({ username, password });
-    }
+async function openSession(form: FormData) {
+    await signIn({
+        username: String(form.get('username')).trim(),
+        password: String(form.get('password')),
+        register: form.has('register')
+    });
     const started = await rallar.start({ connect: true, refreshRooms: false, refreshPeople: false });
     return started.connected ? started.session : undefined;
 }

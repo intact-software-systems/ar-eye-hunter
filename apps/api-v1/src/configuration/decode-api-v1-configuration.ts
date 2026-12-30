@@ -42,7 +42,6 @@ import type {
 import { computeApiReplicaLimitShare } from './compute-api-replica-limit-share.ts';
 import {
     readApiV1ConfigurationDecodedSources,
-    type ApiV1ConfigurationSourceValue,
     type DecodeApiV1ConfigurationInput
 } from './decode-api-v1-configuration-source.ts';
 import { ApiV1ConfigurationStructuredValueDecoder } from './decode-api-v1-configuration-structured-values.ts';
@@ -93,11 +92,12 @@ export function decodeApiV1Configuration(
     const structuredValues = new ApiV1ConfigurationStructuredValueDecoder(decoder);
     const secrets = readApiV1ConfigurationSecrets(input.secretsSource, decoder);
 
+    const bundledClients = structuredValues.staticClients(input.staticClientsSource);
     const authentication = decodeAuthentication({
         values: decoder,
         structuredValues,
         secrets,
-        staticClientsSource: input.staticClientsSource,
+        bundledClients,
         hardwareConcurrency: input.hardwareConcurrency
     });
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
@@ -131,7 +131,8 @@ export function decodeApiV1Configuration(
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
         profileName: configuration.profile.name,
-        productionHardening: configuration.profile.productionHardening
+        productionHardening: configuration.profile.productionHardening,
+        bundledClientIds: bundledClients.map((client) => client.clientId)
     });
     decoder.throwIfIssues();
     return configuration;
@@ -387,7 +388,7 @@ interface DecodeAuthenticationInput {
     readonly values: ApiV1ConfigurationValueDecoder;
     readonly structuredValues: ApiV1ConfigurationStructuredValueDecoder;
     readonly secrets: ApiV1ConfigurationSecrets;
-    readonly staticClientsSource: ApiV1ConfigurationSourceValue | undefined;
+    readonly bundledClients: ApiV1AuthenticationConfiguration['staticClients'];
     readonly hardwareConcurrency: number;
 }
 
@@ -398,17 +399,13 @@ function decodeAuthentication(
         'authentication.staticClientsMode',
         ['demo', 'disabled'] as const
     );
-    const staticClients = input.structuredValues.staticClients(
-        input.staticClientsSource,
-        staticClientsMode === 'demo'
-    );
     return {
         registrationMode: input.values.enumeration(
             'authentication.registrationMode',
             ['public', 'admin'] as const
         ),
         staticClientsMode,
-        staticClients,
+        staticClients: staticClientsMode === 'demo' ? input.bundledClients : [],
         adminClientIds: input.structuredValues.stringSet('authentication.adminClientIds'),
         credentialSecret: input.values.requireSecret(
             'authenticationCredentialSecret',

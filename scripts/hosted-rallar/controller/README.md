@@ -1049,6 +1049,10 @@ from the deploy or rollout environment, else keep the VM's value, else generate
 `hosted-operator-<random>`. To use the Recipes tab's brokered operator token,
 set your own operator client id once and register that user once.
 
+Under `prod` no bundled demo login works and only an administrator makes accounts (D1468). To name the
+administrator, put `AUTH_ADMIN_CLIENT_IDS=<client id>` in `/etc/rallar/api-v1.env` and restart the API;
+deploys and rollouts keep the line. `POST /api/auth/login` answers with the account's `clientId`.
+
 Do not convert this hosted controller into the hardened public API-v1 or
 Relic deployment by accumulating overrides. Those targets use the platform
 settings in the

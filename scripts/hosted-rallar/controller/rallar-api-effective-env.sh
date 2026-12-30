@@ -50,16 +50,18 @@ read_rallar_api_effective_env_value() {
 	return 3
 }
 
-# RALLAR_WS_COMPRESSION is set by hand on one server, so a deploy that writes the whole environment file carries it over.
-# Prints nothing when the file or the setting is absent.
-read_rallar_ws_compression_assignment() {
+# An operator sets these by hand on one server, so a deploy that writes the whole environment file carries them over.
+# Prints one line for each that the file has, and nothing when the file is absent.
+read_rallar_hand_set_assignments() {
 	local env_file="$1"
-	local value status
+	local key value status
 	[[ -e "${env_file}" || -L "${env_file}" ]] || return 0
-	if value="$(read_rallar_api_file_value "${env_file}" RALLAR_WS_COMPRESSION)"; then
-		printf 'RALLAR_WS_COMPRESSION=%s' "${value}"
-	else
-		status=$?
-		[[ "${status}" == "3" ]] || return "${status}"
-	fi
+	for key in RALLAR_WS_COMPRESSION AUTH_ADMIN_CLIENT_IDS; do
+		if value="$(read_rallar_api_file_value "${env_file}" "${key}")"; then
+			printf '%s=%s\n' "${key}" "${value}"
+		else
+			status=$?
+			[[ "${status}" == "3" ]] || return "${status}"
+		fi
+	done
 }

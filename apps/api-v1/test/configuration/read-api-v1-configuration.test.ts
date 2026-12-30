@@ -228,7 +228,7 @@ test('configuration reader applies exact leaf precedence and ignores unrelated e
     );
 });
 
-test('configuration reader loads static clients for convenient production and disables them for hardening', async () => {
+test('configuration reader loads the bundled logins for local work and accepts none in production', async () => {
     let staticClientReads = 0;
     const devInput = readerInput(validConfigurationEnvironment());
     const configuration = await readApiV1Configuration({
@@ -250,12 +250,9 @@ test('configuration reader loads static clients for convenient production and di
         readerInput(validConfigurationEnvironment('prod'))
     );
     assert.equal(prodConfiguration.profile.productionHardening, false);
-    assert.equal(prodConfiguration.authentication.registrationMode, 'public');
-    assert.equal(prodConfiguration.authentication.staticClientsMode, 'demo');
-    assert.deepEqual(
-        prodConfiguration.authentication.staticClients.map((client) => client.clientId),
-        ['admin', 'user', 'guest', 'test', 'test2', 'alice', 'bob', 'charlie']
-    );
+    assert.equal(prodConfiguration.authentication.registrationMode, 'admin');
+    assert.equal(prodConfiguration.authentication.staticClientsMode, 'disabled');
+    assert.deepEqual(prodConfiguration.authentication.staticClients, []);
 
     const hardenedConfiguration = await readApiV1Configuration(
         readerInput(validConfigurationEnvironment('prod-hardened'))
@@ -264,6 +261,14 @@ test('configuration reader loads static clients for convenient production and di
     assert.equal(hardenedConfiguration.authentication.registrationMode, 'admin');
     assert.equal(hardenedConfiguration.authentication.staticClientsMode, 'disabled');
     assert.deepEqual(hardenedConfiguration.authentication.staticClients, []);
+});
+
+test('production starts without an administrator and takes the one the environment names', async () => {
+    const { AUTH_ADMIN_CLIENT_IDS: _named, ...unnamed } = validConfigurationEnvironment('prod');
+    assert.deepEqual((await readApiV1Configuration(readerInput(unnamed))).authentication.adminClientIds, []);
+
+    const configuration = await readApiV1Configuration(readerInput({ ...unnamed, AUTH_ADMIN_CLIENT_IDS: 'client-7' }));
+    assert.deepEqual(configuration.authentication.adminClientIds, ['client-7']);
 });
 
 test('convenient production keeps bundled users outside privileged identity lists', async () => {
