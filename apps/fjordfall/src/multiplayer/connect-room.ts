@@ -89,8 +89,9 @@ export function watchRoomConnection(roomRef: GroupRef, watch: RoomConnectionWatc
     return () => stops.forEach((stop) => stop());
 }
 
-export function isConnected() {
-    return rallar.ws.status().isOpen;
+/** Until the page knows again that the host is in the room, the platform refuses what a guest sends to it. */
+export function isRoomReachable(roomRef: GroupRef) {
+    return rallar.ws.status().isOpen && rallar.director.status(roomRef).isFresh;
 }
 
 export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {

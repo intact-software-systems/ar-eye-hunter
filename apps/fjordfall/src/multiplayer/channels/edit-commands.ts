@@ -1,9 +1,6 @@
 import { ProposalInbox } from '../publication/transfer.ts';
 import type { RoomSession } from '../room-session.ts';
-import type {
-    Command,
-    Verdict
-} from './room-protocol.ts';
+import { absentSender, type Command, type Verdict } from './room-protocol.ts';
 
 export class EditCommands {
     private readonly room: RoomSession;
@@ -26,9 +23,11 @@ export class EditCommands {
             }
             return;
         }
-        if (!this.room.access.admit(sender, !!this.room.play)) {
+        const admission = this.room.access.admit(sender, !!this.room.play);
+        if (!admission) {
             if (command.kind === 'edit') {
-                return { id: command.proposal.id, revision: this.room.head.revision, error: 'Room admission refused.' };
+                const error = admission === undefined ? absentSender : 'The room is full or closed to late joiners.';
+                return { id: command.proposal.id, revision: this.room.head.revision, error };
             }
             return;
         }

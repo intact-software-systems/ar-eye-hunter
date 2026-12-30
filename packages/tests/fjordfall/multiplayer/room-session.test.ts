@@ -4,7 +4,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
-import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
+import { absentSender, isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
@@ -28,7 +28,7 @@ vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
     resolvePrincipal: (_room: object, session: string) => room.disconnected.has(session) ? undefined : session,
     connectRoom: async ({ roomId }: { roomId: string; }) => ({ own: roomId ? 'guest' : 'host', director: 'host', epoch: 1, roomRef: room.ref }),
     disconnectRoom: async () => {},
-    isConnected: () => room.connected,
+    isRoomReachable: () => room.connected,
     watchRoomConnection: (_room: object, watch: typeof room.watch) => {
         room.watch = watch;
         return () => {};
@@ -1008,6 +1008,43 @@ it.each([false, true])('returns a guest to the round the host kept after a short
         await vi.waitFor(() => expect(room.sendIntent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'edit', round: guest.round })));
         await vi.advanceTimersByTimeAsync(500);
         expect(room.send).toHaveBeenLastCalledWith(expect.objectContaining({ data: { kind: 'presence' } }), expect.anything());
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('takes an edit again once a guest it missed for a moment is back in the room', async () => {
+    const world = createWorld('shared');
+    const host = await RoomSession.open({ roomId: '' }, world);
+    try {
+        host.signal('guest', { kind: 'presence' });
+        const proposal = { id: 'early', base: 1, data: await packWorld({ ...world, name: 'Early' }) };
+        const edit = { kind: 'edit', round: host.round, proposal } as const;
+        room.disconnected.add('guest');
+        expect((await host.command('guest', edit))?.error).toBe(absentSender);
+        room.disconnected.clear();
+        expect((await host.command('guest', edit))?.error).toBe('');
+        expect(host.head.world.name).toBe('Early');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('returns a guest only once its own edits can reach the host, not on the first heartbeat it hears', async () => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        dropConnection();
+        pulse(2, 2, false);
+        expect(guest.offline).toBe(true);
+        restoreConnection();
+        pulse(3, 2, false);
+        expect(guest.offline).toBe(false);
     }
     finally {
         await guest.close();

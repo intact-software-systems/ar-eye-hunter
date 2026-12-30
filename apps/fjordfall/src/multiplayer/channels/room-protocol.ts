@@ -110,6 +110,8 @@ export interface Verdict {
     readonly error: string;
     readonly revision: number;
 }
+/** The host does not see the sender in the room at this moment, as around a reconnect. The edit may be sent again. */
+export const absentSender = 'Room admission refused.';
 
 export const maxGuests = 15;
 export const maxSounds = 128;

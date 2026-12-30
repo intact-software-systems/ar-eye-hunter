@@ -1,4 +1,4 @@
-import { isConnected } from '../connect-room.ts';
+import { isRoomReachable } from '../connect-room.ts';
 import type { RoomSession } from '../room-session.ts';
 import type {
     Signal
@@ -57,6 +57,9 @@ export class RoomPresence {
         if (data?.revision !== this.room.head.revision) {
             return;
         }
+        if (this.room.offline && !isRoomReachable(this.room.identity.roomRef)) {
+            return;
+        }
         this.pendingPulse = undefined;
         this.room.resume(data.round, data.playing);
         if (data.round > this.room.round) {
@@ -92,7 +95,7 @@ export class RoomPresence {
     }
     /** A heartbeat that goes out proves that the host is back in the room. */
     private async returnHost() {
-        if (!isConnected()) {
+        if (!isRoomReachable(this.room.identity.roomRef)) {
             return;
         }
         try {
@@ -101,7 +104,7 @@ export class RoomPresence {
         catch {
             return;
         }
-        if (!isConnected() || !this.room.returning) {
+        if (!isRoomReachable(this.room.identity.roomRef) || !this.room.returning) {
             return;
         }
         // The host heard nobody while it was away, so that silence says nothing about its guests.
