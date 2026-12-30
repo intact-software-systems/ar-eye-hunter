@@ -178,7 +178,7 @@ async function readParkedControl(store: ParkedControlSlotStore, message: ALMessa
 /** `peer-1`'s ACK of `message` under one control identity; only its observation time differs between calls. */
 function toDeliveredAck(message: ALMessage, observedAtEpochMs: number): ALMessage {
     return newALAckControlMessage(
-        { v: 4, msgId: `${message.id.msgId}-ack`, senderId: 'peer-1', ts: 1, traceId: 'trace-al-outbound-parked-control-slot' },
+        { v: 4, msgId: `ack-${message.id.msgId}`, senderId: 'peer-1', ts: 1, traceId: 'trace-al-outbound-parked-control-slot' },
         toTestALAckPayload({
             fromPeerId: 'peer-1',
             toPeerId: message.id.senderId,

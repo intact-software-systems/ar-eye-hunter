@@ -438,7 +438,7 @@ it('reads a control decision surface from one readonly transaction before its wr
         recipientAuthentication: { kind: 'carrier' }
     });
     const ack = newALAckControlMessage(
-        { v: 4, msgId: `${message.id.msgId}-ack`, senderId: 'peer-1', ts: Date.now(), traceId: 'trace-al-outbound-admission-transactions' },
+        { v: 4, msgId: `ack-${message.id.msgId}`, senderId: 'peer-1', ts: Date.now(), traceId: 'trace-al-outbound-admission-transactions' },
         toTestALAckPayload({
             fromPeerId: 'peer-1',
             toPeerId: message.id.senderId,

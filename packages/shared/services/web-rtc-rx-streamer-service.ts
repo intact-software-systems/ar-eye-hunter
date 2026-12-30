@@ -8,6 +8,7 @@ import {
 } from '../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import {
     ALInboundMessageRuntime,
@@ -158,6 +159,11 @@ export namespace WebRtcRxStreamerService {
     }
 }
 
+const UNKNOWN_MESSAGE_ID_FORM: ALMessageRejection = {
+    code: 'malformed',
+    message: 'The message id is not of the form pages make'
+};
+
 interface ObservedRtcAdmission {
     readonly message: ALMessage;
     readonly source: ALInboundMessageRuntime.Source;
@@ -281,6 +287,11 @@ export class WebRtcRxStreamerService {
             return;
         }
         const message = decoded.right!;
+        // Judged before the message can wait for its room. A control of an unknown version is refused by the admission.
+        if (!message.payload.typeId.startsWith('al.control.') && !isPageMadeALMessageId(message.id.msgId)) {
+            this.recordUndecodedRejection(peer.peerId, UNKNOWN_MESSAGE_ID_FORM);
+            return;
+        }
         const source = toALRtcPeerSource(peer.peerId, message);
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();
