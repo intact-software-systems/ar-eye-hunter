@@ -277,7 +277,7 @@ export class RoomSession {
 
     private interrupt(interruption: Interruption) {
         this.offline = true;
-        this.pointers.close();
+        this.pointers.clear();
         this.leases.clear();
         this.signals.clear();
         this.reviews.prune();

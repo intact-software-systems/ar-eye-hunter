@@ -60,20 +60,20 @@ export function useTableConnection({ table, onEnd }: GroupTableProps) {
         socket,
         end,
         disconnected: () => setOffline(true),
+        returning: () => setFailed(false),
         failed: () => setFailed(true),
         update(view) {
             setState(view);
             setPending(false);
             setOffline(false);
-            setFailed(false);
         }
     });
     const reconnect = () => {
-        setFailed(false);
         setAttempt((n) => n + 1);
         wayBack.current?.resume();
     };
     const lose = useEffectEvent(() => {
+        closeSocket(socket.current);
         setOffline(true);
         reconnect();
     });
@@ -163,15 +163,18 @@ function createTableCommands({ socket, pending, state, setPending }: TableComman
 interface FriendSocket extends Pick<TableConnection, 'table' | 'end' | 'update'> {
     readonly socket: React.RefObject<WebSocket | null>;
     disconnected(): void;
+    /** A way back starts. */
+    returning(): void;
     failed(): void;
 }
 
 /** Keeps the page at its table. The way back ends when the table has closed or the server refuses the player. */
-function useFriendSocket({ table, socket, end, disconnected, failed, update }: FriendSocket) {
+function useFriendSocket({ table, socket, end, disconnected, returning, failed, update }: FriendSocket) {
     const admitted = useRef(false);
     const wayBack = useRef<RejoinAfterSuspension>(null);
     const receive = useEffectEvent(update);
     const showDisconnected = useEffectEvent(disconnected);
+    const showReturning = useEffectEvent(returning);
     const showFailed = useEffectEvent(failed);
     useEffect(() => {
         const lifetime = new AbortController();
@@ -195,22 +198,24 @@ function useFriendSocket({ table, socket, end, disconnected, failed, update }: F
                     receive(view);
                 }
             });
-        const returning = startRejoinAfterSuspension({
+        const rejoin = startRejoinAfterSuspension({
             ws: rallar.ws,
-            suspended: () => {},
+            suspended: showReturning,
             rejoin: async (signal) => {
                 await reconnectTable(table.room, signal);
                 if (socket.current?.readyState !== WebSocket.OPEN) {
+                    // The server ends the older of two connections, and that would end the table here.
+                    closeSocket(socket.current);
                     await connect(signal);
                 }
             },
             failed: showFailed
         });
-        wayBack.current = returning;
+        wayBack.current = rejoin;
         function disconnect() {
             closeSocket(socket.current);
             showDisconnected();
-            returning.resume();
+            rejoin.resume();
         }
         window.addEventListener('offline', disconnect, { signal: lifetime.signal });
         void connect(lifetime.signal).catch(() => {
@@ -220,7 +225,7 @@ function useFriendSocket({ table, socket, end, disconnected, failed, update }: F
         });
         return () => {
             lifetime.abort();
-            returning.stop();
+            rejoin.stop();
             closeSocket(socket.current);
         };
     }, [table]);

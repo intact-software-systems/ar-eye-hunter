@@ -72,6 +72,25 @@ it('sends an edit again that could not reach the host, or came before the host s
     edits.expire(Infinity);
     expect(messages.at(-1)?.notice).toContain('Edit unconfirmed');
 });
+it('waits until a large edit has gone out before it sends the edit again', async () => {
+    const sends: PromiseWithResolvers<void>[] = [];
+    let id = '';
+    const edits = new RoomEdits(() => ({ world, revision: 1, author: 'seed' }), (proposal) => {
+        id = proposal.id;
+        sends.push(Promise.withResolvers<void>());
+        return sends.at(-1)!.promise;
+    }, () => {});
+    edits.edit({ ...world, name: 'Mine' });
+    await expect.poll(() => sends.length).toBe(1);
+    edits.verdict({ id, error: absentSender, revision: 1 });
+    edits.expire(performance.now());
+    expect(sends.length).toBe(1);
+    sends[0].resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    edits.expire(performance.now());
+    expect(sends.length).toBe(2);
+});
 it('rolls back refused edits to the latest accepted revision and ignores a stale response', async () => {
     const { edits, messages, proposals, receive } = editor();
     edits.edit({ ...world, name: 'Mine' });

@@ -6,7 +6,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
 import { absentSender, isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
-import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
+import { revisionDigest, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
@@ -1029,6 +1029,89 @@ it('takes an edit again once a guest it missed for a moment is back in the room'
     }
     finally {
         await host.close();
+    }
+});
+
+/** A renamed world as a guest sends it in parts. Noise in the drawing keeps it from compressing into one packet. */
+async function splitEdit() {
+    const noise = Array.from({ length: 10000 }, (_, cell) => [cell, Math.floor(Math.abs(Math.sin(cell + 1)) * 1e6) % 16]);
+    const world = { ...drawing, sketch: { ...drawing.sketch, overrides: Object.fromEntries(noise) } };
+    const { manifest, chunks } = await splitTransfer(await packWorld({ ...world, name: 'Large' }));
+    expect(chunks.length).toBeGreaterThan(2);
+    const commands = chunks.map((data, index) => ({ kind: 'chunk', round: 0, part: { id: 'large', base: 1, data, index, manifest } } as const));
+    return { world, commands };
+}
+
+it.each(['whole', 'first part'])('asks once for a large edit again when it missed the guest for the %s of it', async (missed) => {
+    const { world, commands } = await splitEdit();
+    const host = await RoomSession.open({ roomId: '' }, world);
+    const transfer = async () => {
+        const verdicts = [];
+        for (const command of commands) {
+            verdicts.push(await host.command('guest', command));
+            if (missed === 'first part') {
+                room.disconnected.clear();
+            }
+        }
+        return verdicts.filter((verdict) => verdict);
+    };
+    try {
+        host.signal('guest', { kind: 'presence' });
+        room.disconnected.add('guest');
+        expect(await transfer()).toEqual([{ id: 'large', revision: 1, error: absentSender }]);
+        room.disconnected.clear();
+        expect(await transfer()).toEqual([{ id: 'large', revision: 2, error: '' }]);
+        expect(host.head.world.name).toBe('Large');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('asks for an edit again that arrives before the host itself is back', async () => {
+    const { world, commands } = await splitEdit();
+    const host = await RoomSession.open({ roomId: '' }, world);
+    try {
+        host.signal('guest', { kind: 'presence' });
+        dropConnection();
+        const proposal = { id: 'small', base: 1, data: await packWorld({ ...world, name: 'Small' }) };
+        const edit = { kind: 'edit', round: 0, proposal } as const;
+        expect(await host.command('guest', edit)).toEqual({ id: 'small', revision: 1, error: absentSender });
+        expect((await host.command('guest', commands.at(-1)!))?.error).toBe(absentSender);
+        restoreConnection();
+        await expect.poll(() => host.offline).toBe(false);
+        expect((await host.command('guest', edit))?.error).toBe('');
+        room.watch.lost();
+        expect(await host.command('guest', { ...edit, proposal: { ...proposal, id: 'late' } })).toBeUndefined();
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('shows and sends pointers again after a return', async () => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest(workshop);
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        const redraw = vi.fn();
+        guest.pointers.subscribe(redraw);
+        dropConnection();
+        restoreConnection();
+        pulse(2, 2, false);
+        expect(guest.offline).toBe(false);
+        redraw.mockClear();
+        guest.signal('host', { kind: 'cursor', object: fish.id, cell: 7 });
+        expect(guest.pointers.visible(fish.id)).toHaveLength(1);
+        expect(redraw).toHaveBeenCalled();
+        room.send.mockClear();
+        guest.pointers.point(fish.id, 8);
+        expect(room.send).toHaveBeenCalledWith(expect.objectContaining({ data: { kind: 'cursor', object: fish.id, cell: 8 } }), expect.anything());
+    }
+    finally {
+        await guest.close();
     }
 });
 

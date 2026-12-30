@@ -15,6 +15,8 @@ interface PendingEdit {
     expires: number;
     accepted?: number;
     proposal?: Proposal;
+    /** The proposal, or a part of it, is still going out. */
+    sending?: boolean;
     /** The proposal did not reach the host. The next heartbeat sends it again, until the edit expires. */
     undelivered?: Proposal;
 }
@@ -51,7 +53,7 @@ export class RoomEdits {
         if (this.pending && now > this.pending.expires) {
             this.reject(this.pending.id, 'Edit unconfirmed. Check the room and try again.');
         }
-        else if (this.pending?.undelivered) {
+        else if (this.pending?.undelivered && !this.pending.sending) {
             void this.send(this.pending, this.pending.undelivered);
         }
     }
@@ -107,11 +109,15 @@ export class RoomEdits {
     }
     private async send(edit: PendingEdit, proposal: Proposal) {
         edit.undelivered = undefined;
+        edit.sending = true;
         try {
             await this.submitProposal(proposal);
         }
         catch {
             edit.undelivered = proposal;
+        }
+        finally {
+            edit.sending = false;
         }
     }
     private reject(id: string, notice: string) {
