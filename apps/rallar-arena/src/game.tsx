@@ -25,40 +25,36 @@ export function Game({ gameKey, title, app, artwork, description, action, href, 
     }, [gameKey]);
 
     return (
-        <article>
-            <div className="art">
+        <article className="catalogue-card">
+            <div className="catalogue-cover">
                 {artwork && !broken
                     ? <img src={artwork} alt="" onError={() => setBroken(true)} />
-                    : <span aria-hidden="true">{title[0]}</span>}
-            </div>
-            <div className="info">
-                <h2>{title}</h2>
-                <p>{description}</p>
-                {app !== title && <p className="parent">{href ? `Choose ${title} in ${app}.` : app}</p>}
-                {href && action
-                    ? (
-                        <a
-                            href={href}
-                            ref={link}
-                            onClick={() => history.replaceState({ gameKey, scrollY: window.scrollY }, '')}
-                        >
-                            {action}
-                            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M4 12h16m-7-7 7 7-7 7" />
-                            </svg>
-                        </a>
-                    )
-                    : action && <strong>Currently unavailable</strong>}
+                    : <span className="monogram" aria-hidden="true">{title[0]}</span>}
+                <div className="catalogue-caption">
+                    <small>{app === title ? 'Standalone game' : app}</small>
+                    <h2>{title}</h2>
+                    <span>{description}</span>
+                    {href && action
+                        ? (
+                            <a
+                                className="catalogue-action"
+                                href={href}
+                                ref={link}
+                                onClick={() => history.replaceState({ gameKey, scrollY: window.scrollY }, '')}
+                            >
+                                {action}
+                            </a>
+                        )
+                        : action && <strong>Currently unavailable</strong>}
+                </div>
             </div>
             <button
-                className="favorite"
+                className="catalogue-favorite"
                 aria-label={'Favorite ' + title}
                 aria-pressed={favorites.saved.has(gameKey)}
                 disabled={favorites.disabled}
                 onClick={() => void favorites.toggle(gameKey)}
-            >
-                {favorites.saved.has(gameKey) ? '★' : '☆'}
-            </button>
+            />
         </article>
     );
 }

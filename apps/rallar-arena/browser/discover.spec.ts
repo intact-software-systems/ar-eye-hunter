@@ -28,7 +28,11 @@ test(
         await page.goto('/?redirect=https://example.org&token=private');
         await expect(page.getByRole('link', { name: 'Open Table' })).toHaveAttribute('href', table);
         await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
-        await expect(page.locator('img')).toHaveCount(2);
+        for (const title of ['Checkers', 'Relic Hunters', 'Hearts', 'Trivia']) {
+            const game = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
+            await expect.poll(() => game.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+                .toBeGreaterThan(0);
+        }
         await page.screenshot({ path: testInfo.outputPath('discover.png'), fullPage: true });
         const search = page.getByRole('searchbox');
         await expect(page.getByRole('heading', { name: 'Checkers' })).toBeVisible();
@@ -98,4 +102,12 @@ test('Back restores the same place in the unfiltered catalogue', async ({ page, 
     await page.goBack();
     await expect(launch).toBeFocused();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(310);
+});
+
+test('jump from discovery to tournaments and return to the games', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Tournaments', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Relic Hunters tournaments' })).toBeInViewport();
+    await page.getByRole('link', { name: 'Games', exact: true }).click();
+    await expect(page.getByRole('searchbox')).toBeInViewport();
 });

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { CatalogueBrand, CatalogueHeading } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { configureAuthSessionStorage } from '@shared/api/auth.ts';
 
 import type { PublicGame } from '../../../scripts/public-apps/read-public-games.ts';
@@ -62,17 +63,31 @@ function Arena() {
     const scope = waiting ? undefined : active?.scope ?? toFavoriteScope(undefined);
 
     return (
-        <main>
-            <Catalogue key={scope} scope={scope} active={active} games={games} query={query} setQuery={setQuery} />
-            <FavoriteSources value={setProfiles}>
-                {LiveGames && (
-                    <Suspense fallback={<p role="status">Opening match listings…</p>}>
-                        <LiveGames games={__GAMES__} visibleGames={games} />
-                    </Suspense>
-                )}
-                {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
-            </FavoriteSources>
-        </main>
+        <>
+            <CatalogueBrand name="Rallar Arena" />
+            <main className="catalogue-page">
+                <CatalogueHeading
+                    title={LiveGames ? 'Watch live' : 'Discover games'}
+                    note="Only public games appear here."
+                >
+                    <a href="#games">Games</a>
+                    {LiveGames && <a href="#matches">Matches</a>}
+                    {sources.length > 0 && <a href={'#' + sources[0].gameKey}>Tournaments</a>}
+                    <a href="/apps/">All apps</a>
+                </CatalogueHeading>
+                <Catalogue key={scope} scope={scope} active={active} games={games} query={query} setQuery={setQuery} />
+                <FavoriteSources value={setProfiles}>
+                    {LiveGames && (
+                        <div id="matches">
+                            <Suspense fallback={<p role="status">Opening match listings…</p>}>
+                                <LiveGames games={__GAMES__} visibleGames={games} />
+                            </Suspense>
+                        </div>
+                    )}
+                    {sources.map((source) => <TournamentSection key={source.gameKey} source={source} query={query} />)}
+                </FavoriteSources>
+            </main>
+        </>
     );
 }
 
@@ -104,7 +119,7 @@ function Catalogue({ scope, active, games, query, setQuery }: CatalogueProps) {
     }
 
     return (
-        <section aria-labelledby="discover">
+        <section aria-label="Games" id="games">
             <Search query={query} changeSearch={changeSearch} search={search} />
             <p role="status" className="favorites">
                 {favorites.error || (active
@@ -113,7 +128,7 @@ function Catalogue({ scope, active, games, query, setQuery }: CatalogueProps) {
                     ? 'Guest favorites first on this browser'
                     : 'Opening favorites…')}
             </p>
-            <div className="games">
+            <div className="catalogue-grid">
                 {ordered.map((game) => <Game key={game.gameKey} {...game} favorites={favorites} />)}
             </div>
             {!games.length && (
@@ -174,7 +189,6 @@ interface SearchProps {
 function Search({ query, changeSearch, search }: SearchProps) {
     return (
         <div className="controls">
-            <h1 id="discover">Discover games</h1>
             <label>
                 <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="10" cy="10" r="7" />
