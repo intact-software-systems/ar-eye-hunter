@@ -15,8 +15,10 @@ import {
     readPathBytes,
     restorePath,
     toNamespace,
-    weakenPath
+    weakenPath,
+    type PathBytes
 } from './player-networks.ts';
+import { toLayoutForm, toPlayersByPlace, toRoomLayout, type RoomLayout } from './room-layout.ts';
 
 /**
  * One run of a room of any size on real pages: players settle on a good network, then the weak ones' whole paths are
@@ -45,16 +47,19 @@ interface RoomRun {
     readonly label: string;
     /** How long a layout stands before a changed round-trip time may replace it; the product default is 15000. */
     readonly replanAgeMs?: number;
+    /** `weak` and `senders` name places in this form of layout, not the order of joining. Another form is refused. */
+    readonly layoutForm?: string;
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, '../../../..');
 const DIST = process.env.ROOM_DIST!;
+const COMMAND_LIFETIME_MS = 30_000;
 const DATABASE = 'postgresql://app:app@127.0.0.1:55432';
 const BROWSER = '/opt/pw-browsers/chromium_headless_shell';
 
 const [output, text] = process.argv.slice(2);
-const run = JSON.parse(text!) as RoomRun;
-const { lane } = run;
+const asked = JSON.parse(text!) as RoomRun;
+const { lane } = asked;
 const apiPort = 18100 + lane;
 const pagePort = 5200 + lane;
 const apiBaseUrl = `http://localhost:${apiPort}`;
@@ -64,14 +69,14 @@ const databaseName = `room_${lane}_${Date.now()}`;
 
 mkdirSync(path.dirname(output!), { recursive: true });
 psql(`create database ${databaseName} template room_template`);
-openPlayerNetworks(lane, run.players);
+openPlayerNetworks(lane, asked.players);
 const pageServer = servePages();
 const api = startApi();
 const browsers: Browser[] = [];
 try {
     await waitForApi();
     const pages: Page[] = [];
-    for (let player = 0; player < run.players; player += 1) {
+    for (let player = 0; player < asked.players; player += 1) {
         const page = await openPlayer(player);
         pages.push(page);
     }
@@ -84,7 +89,7 @@ try {
                 name: `p${player}-${runId}`,
                 groupId,
                 role: player === 0 ? 'owner' as const : 'member' as const,
-                carrier: run.carrier
+                carrier: asked.carrier
             })
         );
     }
@@ -92,6 +97,9 @@ try {
     await sleep(12_000);
     const readyPeers = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.readyPeers())));
 
+    const room = startRoomReadings(groupId, sessions, sessions[0]!);
+    const layout = await room.firstLayout;
+    const run = toPlacedRun(asked, layout);
     const startAt = Date.now() + 1000;
     const badAt = startAt + run.settledMs;
     const goodAt = badAt + run.badMs;
@@ -105,8 +113,6 @@ try {
             })
         )
     );
-    const observer = [...pages.keys()].find((player) => !run.weak.includes(player)) ?? 0;
-    const readings = startRosterReadings(groupId, sessions[observer]!);
     const processorBefore = readProcessor();
     await sleepUntil(badAt);
     const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs, lossPercent: run.lossPercent };
@@ -123,6 +129,9 @@ try {
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
     run.weak.forEach((player) => restorePath(toNamespace(lane, player)));
+    const lastDeadlineAt = badEndedAt + COMMAND_LIFETIME_MS;
+    await sleepUntil(lastDeadlineAt);
+    const bytesAtLastDeadline = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     // The last commands get their time to end.
     await sleepUntil(endAt + 5000);
     const processorAfter = readProcessor();
@@ -139,11 +148,9 @@ try {
             readyPeers,
             names: pages.map((_, player) => `p${player}-${runId}`),
             sessionIds: sessions.map(({ sessionId }) => sessionId),
-            roster: readings.stop(),
-            bytes: bytesAfter.map((after, player) => ({
-                up: after.up - bytesBefore[player]!.up,
-                down: after.down - bytesBefore[player]!.down
-            })),
+            ...room.stop(),
+            bytes: toBytesSince(bytesBefore, bytesAfter),
+            bytesToLastDeadline: toBytesSince(bytesBefore, bytesAtLastDeadline),
             processorBusy: 1 -
                 (processorAfter.idle - processorBefore.idle) / (processorAfter.total - processorBefore.total),
             logs
@@ -156,7 +163,7 @@ finally {
     api.kill('SIGTERM');
     pageServer.close();
     await new Promise((resolve) => api.exitCode === null ? api.once('exit', resolve) : resolve(undefined));
-    closePlayerNetworks(lane, run.players);
+    closePlayerNetworks(lane, asked.players);
     psql(`drop database ${databaseName} with (force)`);
 }
 process.exit(process.exitCode ?? 0);
@@ -185,7 +192,7 @@ async function openPlayer(player: number): Promise<Page> {
     page.on('pageerror', (error) => console.log(`p${player} error: ${error.message}`));
     await page.addInitScript((ackTimeoutMs) => {
         (globalThis as { roomAckTimeoutMs?: number; }).roomAckTimeoutMs = ackTimeoutMs;
-    }, run.ackTimeoutMs);
+    }, asked.ackTimeoutMs);
     await page.goto(`${pageBaseUrl}/index.html`);
     await page.waitForFunction(() => 'trial' in window);
     return page;
@@ -215,7 +222,7 @@ function startApi(): ChildProcess {
             RALLAR_ICE_RATE_LIMIT_REQUESTS: '1000',
             RALLAR_AUTH_CREDENTIAL_SECRET: 'local-command-room-auth-credential-secret-v1',
             RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'local-command-room-operator-secret-v1',
-            RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: String(run.replanAgeMs ?? 15_000)
+            RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: String(asked.replanAgeMs ?? 15_000)
         }
     });
 }
@@ -244,26 +251,75 @@ function servePages() {
     }).listen(pagePort, '0.0.0.0');
 }
 
-/** The server's list of the room's sessions, read once a second past every weak path. */
-function startRosterReadings(groupId: string, session: { clientId: string; accessToken: string; }) {
-    const readings: [number, readonly string[] | null][] = [];
-    const url = `http://127.0.0.1:${apiPort}/api/state/apps/command-room/workspaces/default/groups/${groupId}`;
-    const headers = { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId };
-    const timer = setInterval(async () => {
-        const at = Date.now();
-        const listed = await fetch(url, { headers, signal: AbortSignal.timeout(1000) })
-            .then(async (answer) =>
-                answer.ok ? await answer.json() as { activeSessions: { sessionId: string; }[]; } : null
-            )
-            .catch(() => null);
-        readings.push([at, listed?.activeSessions.map(({ sessionId }) => sessionId) ?? null]);
-    }, 1000);
+/** The run with its places resolved to the players that hold them in the layout that formed. */
+function toPlacedRun(asked: RoomRun, layout: RoomLayout): RoomRun {
+    if (asked.layoutForm === undefined) {
+        return asked;
+    }
+    const form = toLayoutForm(layout);
+    if (form !== asked.layoutForm) {
+        throw new Error(`The room formed as ${form} and not as ${asked.layoutForm}.`);
+    }
+    const players = toPlayersByPlace(layout);
     return {
-        stop: () => {
-            clearInterval(timer);
-            return readings;
+        ...asked,
+        weak: asked.weak.map((place) => players[place]!),
+        senders: asked.senders.map((place) => players[place]!)
+    };
+}
+
+/**
+ * The server's list of the room's sessions, read once a second past every weak path, and each layout that it accepted
+ * for them, from the first reading that found it.
+ */
+function startRoomReadings(
+    groupId: string,
+    sessions: readonly { sessionId: string; }[],
+    reader: { clientId: string; accessToken: string; }
+) {
+    const roster: [number, readonly string[] | null][] = [];
+    const layouts: [number, RoomLayout][] = [];
+    let layoutsNotRead = 0;
+    const sessionIds = sessions.map(({ sessionId }) => sessionId);
+    const url = `http://127.0.0.1:${apiPort}/api/state/apps/command-room/workspaces/default/groups/${groupId}`;
+    const headers = { authorization: `Bearer ${reader.accessToken}`, 'x-client-id': reader.clientId };
+    const read = async (address: string) =>
+        await fetch(address, { headers, signal: AbortSignal.timeout(1000) })
+            .then(async (answer) => answer.ok ? await answer.json() : null)
+            .catch(() => null);
+    const readOnce = async (): Promise<void> => {
+        const at = Date.now();
+        const [listed, topology] = await Promise.all([read(url), read(`${url}/topology`)]) as [
+            { activeSessions: { sessionId: string; }[]; } | null,
+            { acceptedSnapshot: { nextHopsBySessionId: Record<string, string[]>; } | null; } | null
+        ];
+        roster.push([at, listed?.activeSessions.map(({ sessionId }) => sessionId) ?? null]);
+        const layout = topology?.acceptedSnapshot
+            ? toRoomLayout(topology.acceptedSnapshot.nextHopsBySessionId, sessionIds)
+            : undefined;
+        layoutsNotRead += layout === undefined ? 1 : 0;
+        if (layout !== undefined && JSON.stringify(layout) !== JSON.stringify(layouts.at(-1)?.[1])) {
+            layouts.push([at, layout]);
         }
     };
+    const firstLayout = readOnce().then(() => {
+        if (layouts[0] === undefined) {
+            throw new Error('The server gave no layout of the room.');
+        }
+        return layouts[0][1];
+    });
+    const timer = setInterval(readOnce, 1000);
+    return {
+        firstLayout,
+        stop: () => {
+            clearInterval(timer);
+            return { roster, layouts, layoutsNotRead };
+        }
+    };
+}
+
+function toBytesSince(before: readonly PathBytes[], after: readonly PathBytes[]): readonly PathBytes[] {
+    return after.map(({ up, down }, player) => ({ up: up - before[player]!.up, down: down - before[player]!.down }));
 }
 
 function readProcessor(): { idle: number; total: number; } {
