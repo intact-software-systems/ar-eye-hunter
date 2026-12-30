@@ -1,11 +1,12 @@
 import { beginOutline } from './begin-outline.ts';
 import type { Point, Point3 } from './clay.ts';
-import { addPart, anchor, drawingLimitMessage, extend, near, reshape } from './drawing.ts';
+import { addPart, drawingLimitMessage, near, reshape } from './drawing.ts';
 import { button, element } from './elements.ts';
 import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
+import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
 import type { Stage } from './stage.ts';
@@ -211,58 +212,16 @@ export class Studio implements CanvasActions {
                 }
             };
         }
-        if (hit.part) {
-            const part = hit.part;
-            return {
-                move: () => {
-                    element('hint').textContent = 'Start a new line on the body';
-                },
-                end: (_, moved) => {
-                    this.selected = part;
-                    this.dot = undefined;
-                    this.gripVisible = true;
-                    if (moved) {
-                        this.message = 'Start a new line on the body';
-                    }
-                    this.refresh();
-                }
-            };
-        }
-        return this.drawPart(start, current, hit.at);
+        const sculpt = new Sculpt(this);
+        return hit.part ? sculpt.grab(hit.part, start, hit.at) : sculpt.draw(start, current, hit.at);
     }
-
-    private drawPart(start: Point, current: Creature, at: Point3): Drag {
-        const root = anchor(at, current.fullness);
-        const limb: Limb = { id: crypto.randomUUID(), colour: this.colour, points: [root], radius: .14 };
-        const points = [root];
-        const mark = element('rootMark');
-        mark.setAttribute('cx', String(start.x));
-        mark.setAttribute('cy', String(start.y));
-        mark.setAttribute('visibility', 'visible');
-        button('grip').hidden = true;
-        return {
-            move: (point) => {
-                points.push(extend({ stage: this.stage, root, start, point }));
-                const visible = points.length > 256
-                    ? Array.from({ length: 256 }, (_, i) => points[Math.round(i * (points.length - 1) / 255)])
-                    : points;
-                this.preview(addPart(current, { ...limb, points: visible }));
-            },
-            end: (_, moved) => {
-                if (moved) {
-                    this.commit(addPart(current, { ...limb, points }));
-                }
-                else {
-                    this.selected = undefined;
-                    this.gripVisible = true;
-                    this.dot = root;
-                    this.refresh();
-                }
-            }
-        };
+    select(part?: Limb, dot?: Point3) {
+        this.selected = part;
+        this.gripVisible = true;
+        this.dot = dot;
+        this.refresh();
     }
-
-    private preview(body: Creature) {
+    preview(body: Creature) {
         cancelAnimationFrame(this.rendering);
         this.rendering = requestAnimationFrame(() => {
             this.rendering = 0;

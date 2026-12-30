@@ -254,13 +254,22 @@ test('help is available offline on first use and leaving the lesson keeps my mar
     await expect(page.getByText('1 part', { exact: true })).toBeVisible();
 });
 
-test('a mark starting on a tail cannot create a floating child when the tail bends', async ({ page }) => {
+test('grab the middle of a soft limb to reshape it without detaching the root', async ({ page }) => {
     await page.goto(studio);
     await stroke(page, pear);
     await stroke(page, [[.12, 0], [.38, 0]]);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const before = await draft(page);
     await stroke(page, [[.29, 0], [.29, .22]]);
     await expect(page.getByText('1 part', { exact: true })).toBeVisible();
-    await expect(page.getByText('Start a new line on the body')).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    const moved = await draft(page);
+    expect(moved.parts[0].points).not.toEqual(before.parts[0].points);
+    expect(moved.parts[0].points[0]).toEqual(before.parts[0].points[0]);
+    expect(before.parts[0].radius).toBeGreaterThan(.2);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(await draft(page)).toEqual(before);
 });
 
 test('a toolbar action during a drag releases capture and cannot revive an undone body', async ({ page }) => {
