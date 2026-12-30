@@ -37,6 +37,10 @@ export interface TrialRun {
     readonly queueMs: number;
     /** The share of the weak player's packets lost each way in the bad phase. */
     readonly lossShare?: number;
+    /** Only what the weak player sends is capped; without it both directions are. */
+    readonly isUploadOnly?: boolean;
+    /** Keeps every packet between the first weak player and the server beside the output, for `read-wire-frames.ts`. */
+    readonly isCaptured?: boolean;
     readonly carrier: Carrier;
     readonly streams: readonly Stream[];
     /** The players that send; every player receives. */
@@ -79,6 +83,7 @@ psql(`create database ${databaseName} template trial_template`);
 openPlayerNetworks(lane, run.players);
 const pageServer = servePages();
 const api = startApi();
+const capture = run.isCaptured ? startCapture() : undefined;
 const browsers: Browser[] = [];
 let slowSession: CDPSession | undefined;
 try {
@@ -122,7 +127,12 @@ try {
     const observer = [...pages.keys()].find((player) => !run.weak.includes(player)) ?? 0;
     const readings = startRosterReadings(groupId, sessions[observer]!);
     await sleepUntil(badAt);
-    const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs, lossShare: run.lossShare ?? 0 };
+    const weakPath = {
+        bytesPerSecond: run.bytesPerSecond,
+        queueMs: run.queueMs,
+        lossShare: run.lossShare ?? 0,
+        isUploadOnly: run.isUploadOnly ?? false
+    };
     run.weak.forEach((player) => weakenPath(toNamespace(lane, player), weakPath));
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
@@ -165,6 +175,7 @@ try {
 }
 finally {
     await Promise.allSettled(browsers.map((browser) => browser.close()));
+    capture?.kill('SIGINT');
     api.kill('SIGTERM');
     pageServer.close();
     await new Promise((resolve) => api.exitCode === null ? api.once('exit', resolve) : resolve(undefined));
@@ -172,6 +183,19 @@ finally {
     psql(`drop database ${databaseName} with (force)`);
 }
 process.exit(process.exitCode ?? 0);
+
+/** On the host's end of the path, where a packet to the player has left the shaped queue and one from it too. */
+function startCapture(): ChildProcess {
+    return spawn('tcpdump', [
+        '-i',
+        `${toNamespace(lane, run.weak[0]!)}h`,
+        '-B',
+        '65536',
+        '-w',
+        `${output}.pcap`,
+        `tcp port ${apiPort}`
+    ], { stdio: ['ignore', 'ignore', openSync(`${output}.pcap.log`, 'w')] });
+}
 
 function startSocketCuts(): NodeJS.Timeout | undefined {
     const { cutSocket } = run;

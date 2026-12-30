@@ -7,11 +7,11 @@ import {
 
 /**
  * Preloaded into the API of a run (`bun --preload`): records each native WebSocket write and the bytes the socket still
- * held before it, so no product code changes for the measurement. One JSON row a write:
- * [at, player's address, class, first copy or again, characters, unsent bytes before, Bun's status]. What became of the answer to
+ * held before it, so no product code changes for the measurement. One JSON row a write: [at, player's address, class,
+ * first copy or again, characters, unsent bytes before, Bun's status, the connection's number at this server]. What became of the answer to
  * each refusal, as the server itself counts it: [at, 'refusal', sent | withheld | unaddressed].
  */
-type Row = readonly [number, string, string, 'first' | 'again', number, number, number];
+type Row = readonly [number, string, string, 'first' | 'again', number, number, number, number];
 interface NativeSocket {
     readonly remoteAddress: string;
     getBufferedAmount(): number;
@@ -21,6 +21,8 @@ interface NativeSocket {
 const file = process.env.TRIAL_TAP_FILE!;
 const rows: (Row | readonly [number, 'refusal', WsQueueBoxServerRefusalNackOutcome])[] = [];
 const written = new WeakMap<object, Set<string>>();
+const connections = new WeakMap<object, number>();
+let connectionCount = 0;
 let isTapped = false;
 
 const recordRefusalNack = WsQueueBoxServerCapacityCounts.prototype.recordRefusalNack;
@@ -38,6 +40,7 @@ Bun.serve = ((options: { websocket: { open(socket: NativeSocket): unknown; }; })
         websocket: {
             ...websocket,
             open(socket: NativeSocket) {
+                connections.set(socket, connectionCount++);
                 tapPrototype(Object.getPrototypeOf(socket));
                 return open(socket);
             }
@@ -55,7 +58,16 @@ function tapPrototype(prototype: NativeSocket): void {
         const unsent = this.getBufferedAmount();
         const status = send.call(this, text, compress);
         if (typeof text === 'string') {
-            rows.push([Date.now(), this.remoteAddress, toClass(text), toCopy(this, text), text.length, unsent, status]);
+            rows.push([
+                Date.now(),
+                this.remoteAddress,
+                toClass(text),
+                toCopy(this, text),
+                text.length,
+                unsent,
+                status,
+                connections.get(this) ?? -1
+            ]);
         }
         return status;
     };

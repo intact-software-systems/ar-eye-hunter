@@ -12,6 +12,8 @@ export interface WeakPath {
     readonly queueMs: number;
     /** The share of packets lost in each direction, from 0 to 1. */
     readonly lossShare: number;
+    /** Only what the player sends is capped; what it is sent is not. */
+    readonly isUploadOnly: boolean;
 }
 
 /** Runs of two lanes at a time must not share a namespace. */
@@ -44,8 +46,8 @@ export function closePlayerNetworks(lane: number, count: number): void {
     }
 }
 
-/** Both directions of the player's path get the same rate and queue; every flow of the player shares each queue. */
-export function weakenPath(namespace: string, { bytesPerSecond, queueMs, lossShare }: WeakPath): void {
+/** Each direction that is capped gets the same rate and queue; every flow of the player shares each queue. */
+export function weakenPath(namespace: string, { bytesPerSecond, queueMs, lossShare, isUploadOnly }: WeakPath): void {
     const shape = [
         'root',
         'tbf',
@@ -57,7 +59,9 @@ export function weakenPath(namespace: string, { bytesPerSecond, queueMs, lossSha
         String(Math.round(3200 + bytesPerSecond * queueMs / 1000))
     ];
     inside(namespace, 'tc', 'qdisc', 'replace', 'dev', 'path', ...shape);
-    run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
+    if (!isUploadOnly) {
+        run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
+    }
     if (lossShare > 0) {
         // This kernel has no `netem`; the firewall of the player's own namespace loses packets of every kind instead.
         for (const chain of ['INPUT', 'OUTPUT']) {
@@ -82,7 +86,10 @@ export function weakenPath(namespace: string, { bytesPerSecond, queueMs, lossSha
 export function restorePath(namespace: string): void {
     inside(namespace, 'iptables', '-F');
     inside(namespace, 'tc', 'qdisc', 'del', 'dev', 'path', 'root');
-    run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');
+    const [shape] = JSON.parse(run('tc', '-j', 'qdisc', 'show', 'dev', `${namespace}h`)) as { kind: string; }[];
+    if (shape?.kind === 'tbf') {
+        run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');
+    }
 }
 
 /** Nothing the player sends or is sent passes, and neither end is told. */

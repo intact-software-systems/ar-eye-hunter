@@ -39,6 +39,33 @@ const GOOD: Condition = { ...NARROW, weak: [], badMs: 60_000 };
 const LOW_SEND_RATES = { sendRate: { perSecond: 5, burst: 10 }, streamSendRate: { perSecond: 1, burst: 1 } };
 const toCapacityEnvironment = (limits: object) => ({ RALLAR_WS_CAPACITY_LIMITS_JSON: JSON.stringify(limits) });
 
+/**
+ * For the compression fault, outside the trial's marks: only the upload of the weak player is capped, and every frame of
+ * its WebSocket is kept. `upload-<kbit/s>-<live per second>`; `free` caps nothing.
+ */
+function toUploadConditions(): Record<string, Condition> {
+    return Object.fromEntries(
+        [40, 60, 100, 160, 250, 'free' as const].flatMap((speed) =>
+            [5, 10].map((perSecond) => [
+                `upload-${speed}-${perSecond}`,
+                {
+                    ...NARROW,
+                    streams: toStreams('game', [['live', perSecond, 2600], ['notification', 1, 600], [
+                        'command',
+                        1,
+                        600
+                    ]]),
+                    bytesPerSecond: speed === 'free' ? 125_000_000 : speed * 125,
+                    isUploadOnly: true,
+                    isCaptured: true,
+                    badMs: 60_000,
+                    recoveryMs: 10_000
+                }
+            ])
+        )
+    );
+}
+
 const CONDITIONS: Readonly<Record<string, Condition>> = {
     narrow: NARROW,
     'narrow-game-text': { ...NARROW, streams: toStreams('game', MOSTLY_LIVE), bytesPerSecond: 5000 },
@@ -70,6 +97,14 @@ const CONDITIONS: Readonly<Record<string, Condition>> = {
         badMs: 120_000,
         cutSocket: { player: 2, everyMs: 15_000, silentMs: 4000 },
         burstOnOpen: 60
+    },
+    ...toUploadConditions(),
+    'captured-narrow': { ...NARROW, isCaptured: true },
+    'captured-game-text': {
+        ...NARROW,
+        streams: toStreams('game', MOSTLY_LIVE),
+        bytesPerSecond: 5000,
+        isCaptured: true
     },
     smoke: { ...NARROW, settledMs: 5000, badMs: 20_000, recoveryMs: 5000 }
 };
