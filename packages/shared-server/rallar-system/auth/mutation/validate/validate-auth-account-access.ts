@@ -1,4 +1,5 @@
 import type { AuthMutationRead, SetAuthAccountAccessCommand } from '../auth-mutation-contracts.ts';
+import { ADMINISTRATOR_TARGET_REFUSAL } from '../compute/compute-auth-account-access.ts';
 import {
     equalAuthJson,
     toAuthMutationValidationIssue,
@@ -22,13 +23,7 @@ export function validateAuthAccountAccess(
         issues.push(toAuthMutationValidationIssue('command.administrator', 'Admin access required', 403));
     }
     if (read.targetIsAdministrator) {
-        issues.push(
-            toAuthMutationValidationIssue(
-                'command.target',
-                'An administrator account cannot be blocked or unblocked',
-                409
-            )
-        );
+        issues.push(toAuthMutationValidationIssue('command.target', ADMINISTRATOR_TARGET_REFUSAL, 409));
     }
     if (read.byClientId !== null && !equalAuthJson(read.byUsername?.value ?? null, read.byClientId.value)) {
         issues.push(toAuthMutationValidationIssue('read.byUsername', 'Account rows are inconsistent', 500));

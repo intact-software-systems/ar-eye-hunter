@@ -11,6 +11,8 @@ import type {
 import { AuthMutationRejectedError } from '../auth-mutation-rejected-error.ts';
 import { toAuthLogoutOutbox } from './to-auth-logout-outbox.ts';
 
+export const ADMINISTRATOR_TARGET_REFUSAL = 'An administrator account cannot be blocked or unblocked';
+
 interface ComputeAuthAccountAccessInput {
     readonly command: SetAuthAccountAccessCommand;
     readonly read: Extract<AuthMutationRead, { kind: 'set-account-access'; }>;
@@ -21,7 +23,9 @@ export function computeAuthAccountAccess(input: ComputeAuthAccountAccessInput): 
     const { command, read, facts } = input;
     const user = read.byClientId?.value;
     if (user === undefined) {
-        throw new AuthMutationRejectedError('Account not found', 404);
+        throw read.targetIsAdministrator
+            ? new AuthMutationRejectedError(ADMINISTRATOR_TARGET_REFUSAL)
+            : new AuthMutationRejectedError('Account not found', 404);
     }
     const isUnchanged = user.status === command.status && read.sessions.length === 0;
     return {

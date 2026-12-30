@@ -48,6 +48,28 @@ it('repeats a lost request under the same id', async () => {
     expect(String(fetch.mock.calls[1][0])).toBe(String(fetch.mock.calls[0][0]));
 });
 
+it('takes the next account after an administrator was refused as the account', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({
+        type: 'api-mutation-failure',
+        version: 'canonical.v2',
+        code: 'auth-mutation-rejected',
+        status: 409,
+        message: 'An administrator account cannot be blocked or unblocked',
+        issues: null,
+        denial: null,
+        retry: null
+    }, { status: 409 }));
+    fetch.mockImplementation(async () => Response.json(answer(true)));
+    const access = await startAccess(fetch);
+
+    await access.act({ kind: 'block', username: 'operator' });
+    expect(access.getState()).toMatchObject({ view: { outcome: null }, busy: false, retryPending: false });
+    expect(access.getState().error).toContain('An administrator account cannot be blocked or unblocked');
+    await access.act({ kind: 'block', username: 'player' });
+
+    expect(access.getState()).toMatchObject({ view: { outcome: answer(true) }, error: null });
+});
+
 async function startAccess(fetch: typeof globalThis.fetch): Promise<AdminAccountAccess> {
     vi.stubGlobal('fetch', fetch);
     owner = new AdminAccountAccess({

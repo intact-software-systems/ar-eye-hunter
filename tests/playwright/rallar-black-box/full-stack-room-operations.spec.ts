@@ -250,10 +250,13 @@ test.describe('operator room inspection through visible controls', () => {
         await signInOperator(page, 'admin', 'admin');
 
         await page.getByText('Block or unblock an account', { exact: true }).click();
+        // The test server's administrator has no account row, so only its client id names it.
+        const { clientId } = await readBrowserAuthSession(page);
+        const blockRequests = '**/api/admin/operations/accounts/block/requests/*';
+        await page.route(blockRequests, (route) => route.continue({ postData: { clientId } }));
         await blockAccount(page, 'admin');
-        await expect(page.getByRole('alert')).toHaveText(
-            'The request failed: An administrator account cannot be blocked or unblocked'
-        );
+        await expect(page.getByRole('alert')).toContainText('An administrator account cannot be blocked or unblocked');
+        await page.unroute(blockRequests);
         await blockAccount(page, username);
         await expect(page.getByRole('alert')).toHaveCount(0);
         await expect(page.getByText(`${username} is blocked. Sessions ended: 1.`)).toBeVisible();

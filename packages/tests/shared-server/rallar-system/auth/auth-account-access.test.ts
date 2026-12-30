@@ -100,6 +100,8 @@ describe('blocking and unblocking an account', () => {
         const player = await world.login('player', 'login-1');
 
         expect((await world.setAccess(blockOf('operator'))).left?.status).toBe(409);
+        const bundled = { kind: 'client-id', clientId: 'bundled-administrator' } as const;
+        expect((await world.setAccess({ ...blockOf('bundled'), target: bundled })).left?.status).toBe(409);
         expect((await world.setAccess(blockOf('nobody'))).left?.status).toBe(404);
         expect((await world.setAccess({ ...blockOf('neighbour'), administrator: player })).left?.status).toBe(403);
         expect((await world.setAccess({ ...blockOf('operator'), requestId: 'by-player', administrator: player })).left?.status).toBe(403);
@@ -216,7 +218,7 @@ async function createAccountWorld() {
     for (const username of ['Operator', 'Player', 'Neighbour']) {
         await writeAccount(repository, username);
     }
-    adminClientIds.push((await account('operator')).clientId);
+    adminClientIds.push((await account('operator')).clientId, 'bundled-administrator');
     const administrator = await login('operator', 'login-operator');
     const administer = async (input: SetAccessInput) => await runtime.service.setAccountAccess({ administrator, traceId: 'trace', ...definedOnly(input) });
     return {
