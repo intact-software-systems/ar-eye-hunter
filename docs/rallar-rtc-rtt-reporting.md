@@ -79,7 +79,13 @@ the measured RTT in milliseconds, and a per-heartbeat version counter for:
 - the second pong in a row whose RTT differs from the last reported one by at
   least 10 ms and at least a quarter of it.
 
-Every other pong only counts as an answer (decision D1464). `WebRtcRxStreamerService` owns one heartbeat service per RTC
+Every other pong only counts as an answer (decision D1464).
+
+A peer that leaves `defaultMaxMissedPings` pings in a row, currently `5`,
+unanswered is reported as silent once, at the next ping, and is still pinged. The
+next pong ends the silence and is reported (decision D1485).
+
+`WebRtcRxStreamerService` owns one heartbeat service per RTC
 peer, but only selected reporting peers are allowed to start or keep heartbeat
 measurement. Peers outside the selected set can remain connected without
 running RTT heartbeat work.

@@ -909,11 +909,9 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
     needs no signal: no second copy into a socket on which the first is unanswered.
 11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379).
 12. Does section 1 keep "a room stays online" as a promise? The trial of D1379 did not show it.
-13. May two repairs of the measuring go in? Each changes one existing test, so each waits for the maintainer. They are commits on the
-    branch of [#1415](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415), found by the trial of D1379:
-    - "RTC: a page goes on probing a peer that stays silent" ([`90a9e5b1c`](https://github.com/intact-software-systems/ar-eye-hunter/commit/90a9e5b1cf0e9205ad6a46cd3ac99566a93eb897), its test corrected in [`630e6545e`](https://github.com/intact-software-systems/ar-eye-hunter/commit/630e6545e9738ab27723faa62f3b2f6c29678642)). Today a page never probes a
-      peer again after five pings without an answer, also when the link is good again. It would report each silence once and go on. It takes away the last line of "reports a missing peer after exactly the
-      configured unanswered ping threshold" in `webrtc-heartbeat.test.ts`, that no further ping leaves.
+13. May the second of two repairs of the measuring go in? The trial of D1379 found both. The first is ruled and in (D1485): a page goes on
+    pinging a peer that stays silent. The second changes one existing test, so it waits for the maintainer. It is a commit on the
+    branch of [#1415](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415):
     - "RTC: a page measures the links of the layout in use" ([`43d354d3f`](https://github.com/intact-software-systems/ar-eye-hunter/commit/43d354d3fb1c28652cde925dc979e5c322f1b00f)). Once a layout is accepted, a page picks the peers it measures by a hash over the whole room, so in rooms of more than 6 many links
       are never measured: 71 % are measured at 8 players, 17 % at 30 (calculated). It would read the accepted layout. It changes "notifies with final desired and canonical degree-limited RTT peers" in
       `webrtc-group-manager.test.ts`: the limit goes from 1 to 2, and the expected peer is the layout's neighbour. It also makes `plannedOverlayCache` of the exported peer ledger private. Not to go in without a change of the
