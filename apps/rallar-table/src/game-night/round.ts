@@ -10,6 +10,8 @@ import {
     sugorokuGame
 } from '../party/games.ts';
 import type * as Reversi from '../reversi/reversi.ts';
+import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
+import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
@@ -32,14 +34,14 @@ export const nightGames = {
     battleship: 'Battleship',
     'black-hole': 'Black Hole',
     stigespill: stigespillGames[0].name,
+    'signal-runs': signalRunsMetadata.name,
     'harbor-tiles': harborTilesMetadata.name,
     sugoroku: sugorokuGame.name,
     'stigespill-tactical': stigespillGames[1].name,
     hex: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
-} satisfies Record<keyof PublicPositions | 'battleship', string>;
-export const activityNames = { ...nightGames, hearts: 'Hearts' };
+} satisfies Record<keyof PublicPositions | 'battleship' | 'signal-runs', string>;
 export type NightGame = keyof typeof nightGames;
 
 export function isNightGame(value: unknown): value is NightGame {
@@ -50,7 +52,8 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 
 export function supportsTurnClock(game: string) {
-    return game === 'harbor-tiles' || game === 'sugoroku' || game === 'four-in-a-row' || game === 'black-hole' ||
+    return game === 'signal-runs' || game === 'harbor-tiles' || game === 'sugoroku' || game === 'four-in-a-row' ||
+        game === 'black-hole' ||
         game === 'stigespill' ||
         game === 'stigespill-tactical';
 }
@@ -97,6 +100,7 @@ export type VisibleMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }
     | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
 
 export type RoundView = RoundState & VisibleMatch;

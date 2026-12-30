@@ -315,3 +315,24 @@ above when devices are available.
   until both players are ready. Compare a flipped placement on phones and TV,
   restart the referee during a phone match, then verify the recovered shape,
   points and result. Try a drawn physical knockout and swap seats on replay.
+
+## Signal Runs
+
+- Star the game. Read How to play. Start four seats at Expert and disconnect
+  after loading. At 320px use Space to select a tile, preview a new route
+  and undo. Draw and wait for three replies. Reopen the recent setup.
+- Try each Same Screen layout with names. Check the screen and screen reader
+  before Ready, after hiding the page, on each handover and after rematch.
+- Use a Friend invitation. Rearrange a public route locally. Confirm an invalid
+  row blocks Commit and the other phone sees no preview. Commit a split,
+  reconnect and check that each device shows only its own rack.
+- During a timed Game Night compare each phone with TV. Check an invalid
+  preview leaves the clock alone and a draw renews it. Disconnect through
+  expiry. Check the Easy table records its result separately.
+- Call two players to a shared station. After both confirm, require Ready
+  again before showing any tiles. Submit, reload and interrupt connectivity.
+  Each time check the previous hand is gone before handing over. Check TV,
+  the host and diagnostics contain no rack or supply order.
+- On phones, resume a tournament after a referee restart. Compare the
+  committed routes, rack counts and scores. Finish by going out or passing
+  around an empty supply. Confirm a tied knockout swaps the replay seats.

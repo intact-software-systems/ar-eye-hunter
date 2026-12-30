@@ -6,6 +6,7 @@ import { goDefinitions } from '../src/go/go.ts';
 import { harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { ludo } from '../src/ludo/ludo.ts';
 import type { PartyGame } from '../src/party/party-game.ts';
+import { signalRuns } from '../src/signal-runs/signal-runs.ts';
 import { stigespillDefinitions } from '../src/stigespill/stigespill.ts';
 import { sugoroku } from '../src/sugoroku/sugoroku.ts';
 import type { TurnState } from '../src/table-match.ts';
@@ -22,6 +23,7 @@ function register<P extends TurnState<number>, A, V extends TurnState<number>>(g
 
 const games = [
     register(ludo),
+    register(signalRuns),
     register(harborTiles),
     register(sugoroku),
     ...stigespillDefinitions.map(register),

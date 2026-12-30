@@ -10,6 +10,7 @@ import {
     stigespillGames,
     sugorokuGame
 } from '../party/games.ts';
+import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
 export const extendedLevels = ['Beginner', ...standardLevels, 'Expert'] as const;
@@ -20,6 +21,7 @@ const qualifiedGames = new Set<string>([
     reversiGame.id,
     blackHoleGame.id,
     harborTilesMetadata.id,
+    signalRunsMetadata.id,
     sugorokuGame.id,
     ...stigespillGames.map((game) => game.id)
 ]);

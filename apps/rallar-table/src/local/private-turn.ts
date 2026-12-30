@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom';
 
 import type { Tile } from '../dominoes/dominoes.ts';
 import { battleshipGame, dominoesGame } from '../party/games.ts';
+import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
 
 export interface PrivateDraft {
     readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
@@ -29,7 +30,7 @@ export function usePrivateDraft() {
 }
 
 export function isPrivateGame(id: string) {
-    return id === battleshipGame.id || id === dominoesGame.id;
+    return id === signalRunsMetadata.id || id === battleshipGame.id || id === dominoesGame.id;
 }
 
 export function usePrivateCover(privateTurn: boolean, cover: () => void) {

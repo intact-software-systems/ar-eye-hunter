@@ -18,6 +18,8 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
+import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
+import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import {
@@ -33,6 +35,7 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'signal-runs': SignalRuns.colours,
     'harbor-tiles': HarborTiles.colours,
     sugoroku: Sugoroku.colours,
     stigespill: Stigespill.colours,
@@ -194,6 +197,14 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const disabled = !send || paused || ended || seat !== match.position.side;
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     switch (view.game) {
+        case 'signal-runs':
+            return (
+                <SignalRunsBoard
+                    {...controls}
+                    position={view.match.position}
+                    lastMove={seat === null ? view.match.history.at(-1) : undefined}
+                />
+            );
         case 'harbor-tiles':
             return (
                 <HarborTilesBoard

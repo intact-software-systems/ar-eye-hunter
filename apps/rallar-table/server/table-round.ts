@@ -9,12 +9,11 @@ import {
     type RoundView
 } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
+import { completedTurn, computeRoundAction } from './compute-round-action.ts';
 import type { EveningScores } from './evening-scores.ts';
 import { playComputerTurns } from './play-computer-turns.ts';
 import {
     compareSeats,
-    completedTurn,
-    computeRoundAction,
     createRoundMatch,
     isRoundPaused,
     resolveSeat,

@@ -26,6 +26,7 @@ import {
     stigespillGames,
     sugorokuGame
 } from './party/games.ts';
+import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
 
 export const catalogue = [
     {
@@ -197,6 +198,16 @@ export const catalogue = [
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
     goEntry(go19Game),
+    {
+        ...signalRunsMetadata,
+        image: '/signal-runs.svg',
+        category: 'Strategy',
+        duration: '10–15 min',
+        objective: 'Link numbered signals and race to claim the public routes.',
+        help: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).SignalRunsHelp })),
+        load: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).SignalRunsGame })),
+        friend: lazy(async () => ({ default: (await import('./signal-runs/signal-runs-game.tsx')).FriendMatch }))
+    },
     {
         ...harborTilesMetadata,
         image: '/harbor-tiles.svg',

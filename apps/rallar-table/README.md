@@ -31,6 +31,25 @@ and Expert compares expected turns, including rests. Every level uses the same d
 Game Night and Tournament Night use two seats. The Game Night clock covers both
 the roll and the choice. Reconnect to finish the same roll before time runs out.
 
+**Signal Runs** is a private tile game for two to four players. Each colour, marked
+A–D, has one signal of each number 1–7. Take five apiece and leave the rest
+face down. Red starts. Make a run of three or more consecutive numbers of
+one colour, or a group of three or four colours showing the same number.
+
+Tap or use Space to select signals from your rack or the table. Choose
+**New route** or **Add to** a row. Undo steps until the preview works.
+Commit all routes together, keeping every public tile and adding at least
+one of your own. You can draw one tile instead, discarding the preview.
+When the supply is empty you may pass.
+
+Each tile added scores two. Each of three public goals pays five once to
+the first builder. Express needs a run of four or more, Junction needs a
+group and Hub needs a group of four. One build can earn several bonuses.
+Going out earns six extra points and ends the game. A full circuit of passes
+also ends play. Highest score wins and tied leaders draw. Beginner makes
+small independent routes, Easy samples single routes, Medium favours length,
+Hard scores goals and Expert also considers splitting into two routes.
+
 **Harbor Tiles** is a public strategy game for two to four players. Each player
 has one Pier, Hook, Wake, Bend and Raft. Build from the dock in your corner.
 A ring on either end of the new shape must share an edge with your dock or
@@ -103,7 +122,7 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-For Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+For Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
@@ -236,7 +255,8 @@ when no successors have been nominated. The first claim the server accepts wins.
 Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
 your place in the queue intact. Use **Resume seat** after a reload. **Leave round**
 interrupts play without a winner. The host can release even a partially filled table.
-Each release starts a fresh round for the next pair. In Battleship only the player can see
+Each release starts a fresh round for the next pair. In Signal Runs, spectators see only
+committed routes, scores, counts and public moves. In Battleship only the player can see
 their fleet. Watchers can switch between Navy and Gold shots. A seated host sees the other
 table's turn and result without leaving their own board.
 
@@ -355,7 +375,7 @@ shows Hearts points separately and has no combined ranking.
 Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
 the two human places at Table 1 first. A third player can choose **Play against
 computer** or decline before play begins. The computer uses Easy difficulty.
-It sees only its own Battleship view. Later guests can watch or wait for a
+It sees only its own Battleship or Signal Runs view. Later guests can watch or wait for a
 place. Releasing either table leaves the other game alone.
 
 ## Standings and TV view
@@ -407,7 +427,7 @@ their own deadlines. Releasing an unfinished table awards no points.
 ## Same Screen
 
 Open a game and choose **Same Screen**. Every game starts with two seats.
-Harbor Tiles, Sugoroku, both Stigespill games and Ludo also support three or four players. Chinese Checkers supports three,
+Signal Runs, Harbor Tiles, Sugoroku, both Stigespill games and Ludo also support three or four players. Chinese Checkers supports three,
 four or six. Keep the suggested names or enter a different name for each
 player, then choose **Start game**. No account is needed. Once the board
 has loaded, play can continue offline.
@@ -417,7 +437,7 @@ has loaded, play can continue offline.
 device to the named player and wait for them to press **Ready**. Where
 available, **Face the active player** rotates the board after Ready.
 
-In Battleship and Dominoes, every layout requires **Ready** before revealing
+In Signal Runs, Battleship and Dominoes, every layout requires **Ready** before revealing
 a player's fleet or hand. Ask everyone else to look away. A shared TV cannot
 prevent someone from watching. For more privacy, pass a handheld device.
 
@@ -452,10 +472,16 @@ and see results for each game alongside the overall standings. Draws in knockout
 winner stays require a replay with starting seats swapped.
 
 Check attendance and review the pairings and estimated duration before locking the draw.
-The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Checkers. These are
+The estimate allows ten minutes for Harbor Tiles, five for Four in a Row and fifteen for Signal Runs and Checkers. These are
 planning assumptions. Players can wait for a station without losing on time.
 Call each pair to phones, a free station or a physical board. Rescheduling an unfinished
 match discards its moves and reports and requires a fresh start.
+
+In Signal Runs the shared station receives only the active rack. Hand the device
+to that player before **Ready for turn**. Leaving the page or submitting a
+move covers it again. The referee stores the initial deal with the active
+assignment to replay draws and builds after a restart. A shared station is
+a trusted device. Use separate phones when players need stronger privacy.
 
 For a physical board, each phone user reports their own result. Ask each player without
 a phone for their answer and record it separately. Correct any disagreement before

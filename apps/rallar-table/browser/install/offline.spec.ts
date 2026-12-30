@@ -22,6 +22,7 @@ const games = [
     /Stigespill Tactical/,
     /Sugoroku/,
     /Harbor Tiles/,
+    /Signal Runs/,
     /Chinese Checkers/,
     /Battleship/,
     /Dominoes/,
@@ -159,7 +160,7 @@ test('a damaged release keeps the previous library playable offline', async ({ p
                 await reopened.getByRole('button', { name: game }).click();
                 await reopened.getByRole('button', { name: 'Same Screen', exact: true }).click();
                 await reopened.getByRole('button', { name: /Start game/ }).click();
-                if (game.test('Battleship') || game.test('Dominoes')) {
+                if (game.test('Signal Runs') || game.test('Battleship') || game.test('Dominoes')) {
                     await reopened.getByRole('button', { name: /^Ready/ }).click();
                 }
                 await expect(reopened.getByRole('status')).toContainText(/Player [12]’s turn/);

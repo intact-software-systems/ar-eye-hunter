@@ -5,18 +5,24 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
-import { labels } from '../../src/black-hole/black-hole.ts';
-import { roll } from '../../src/stigespill/stigespill.ts';
+import { tiles } from '../../src/signal-runs/routes.ts';
+import { createSignalRuns } from '../../src/signal-runs/signal-runs.ts';
+import { createMatch } from '../../src/table-match.ts';
 import {
     gameFor,
     physicalStatus,
     type PhysicalReport
 } from '../../src/tournament/cup.ts';
 import { isComplete } from '../../src/tournament/draw.ts';
-import { computeRoundTurn, createRoundMatch } from '../round-match.ts';
+import {
+    computeRoundTurn,
+    createRoundMatch,
+    type RoundMatch
+} from '../round-match.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Assignment, Cup } from './cup.ts';
 import { createPhysicalReport } from './physical.ts';
+import { toRecordedAction, toRecordedDie } from './to-recorded-action.ts';
 
 export function decodeAssignment(value: unknown, cup: Cup, roster: Roster): Assignment {
     const { slot, attempt, table, station, ready, play, physical } = requireRecord(value, 'Assignment');
@@ -81,8 +87,8 @@ interface MatchBinding {
 }
 
 function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBinding) {
-    const { match } = value;
-    const { id, history } = requireRecord(match, 'Match');
+    const match = requireRecord(value.match, 'Match');
+    const { id, history } = match;
     requireString(id, 'Match ID');
     const revision = Number(id.split('/')[0]);
     requirePositiveInteger(revision, 'Match start');
@@ -92,10 +98,12 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     ) {
         throw new TypeError('Invalid tournament match');
     }
-    let play = createRoundMatch(game, id);
+    let play: RoundMatch = game === 'signal-runs'
+        ? decodeSignalMatch(match.position, id)
+        : createRoundMatch(game, id);
     for (const [revision, move] of history.entries()) {
         requireString(move, 'Move');
-        const action = toAction(game, move);
+        const action = toRecordedAction(game, move);
         play = computeRoundTurn(
             play,
             { seat: play.match.position.side, id, revision, action },
@@ -106,48 +114,6 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
         }
     }
     return play;
-}
-
-function toAction(game: Cup['game'], move: string) {
-    switch (game) {
-        case 'harbor-tiles':
-            return move.split(' · ')[1];
-        case 'sugoroku': {
-            const [, verb, route] = move.split(' ');
-            if (verb === 'rolled') {
-                return 'roll';
-            }
-            if (verb === 'took' && (route === 'River' || route === 'Ridge')) {
-                return route.toLowerCase();
-            }
-            throw new TypeError('Invalid Sugoroku move');
-        }
-        case 'stigespill':
-        case 'stigespill-tactical': {
-            const [, verb, number] = move.split(' ');
-            if (verb === 'rolled') {
-                return roll;
-            }
-            if (verb === 'pawn' && (number === '1' || number === '2')) {
-                return Number(number) - 1;
-            }
-            throw new TypeError('Invalid Stigespill move');
-        }
-        case 'black-hole':
-            return labels.indexOf(move.split(' · ')[1]);
-        case 'checkers':
-            return move.split('–');
-        case 'four-in-a-row':
-            return Number(move) - 1;
-    }
-}
-
-function toRecordedDie(move: string) {
-    const face = move.split(' ')[2];
-    if (!/^[1-6]$/.test(face)) {
-        throw new TypeError('Invalid recorded die');
-    }
-    return Number(face);
 }
 
 function decodeReport(value: unknown, players: readonly [number, number], roster: Roster): PhysicalReport {
@@ -163,4 +129,12 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
         throw new TypeError('Already agreed');
     }
     return result;
+}
+
+function decodeSignalMatch(value: unknown, id: string): RoundMatch {
+    const { deal } = requireRecord(value, 'Position');
+    if (!Array.isArray(deal) || deal.length !== tiles.length || !tiles.every((tile) => deal.includes(tile))) {
+        throw new TypeError('Invalid signal deal');
+    }
+    return { game: 'signal-runs', match: createMatch(createSignalRuns([0, 1] as const, () => deal), id) };
 }
