@@ -20,6 +20,22 @@ function session(username = 'alice') {
     };
 }
 
+const REGISTRATION_PATH = '/api/auth/register/requests/register-request-id';
+const LOGIN_PATH = '/api/auth/login/requests/login-request-id';
+const REGISTERING_INPUT = {
+    apiBaseUrl: 'https://api.example.test',
+    username: 'alice',
+    password: 'secret',
+    register: true
+};
+
+function createRefusingFacade(
+    refusal: ApiHttpError,
+    login: RallarBlackBoxAuthFacade['auth']['login']
+): RallarBlackBoxAuthFacade {
+    return { configure: () => {}, auth: { login, registerAndLogin: async () => await Promise.reject(refusal) } };
+}
+
 describe('rallar-black-box auth flow', () => {
     it('configures Rallar and logs in with username/password', async () => {
         const calls: string[] = [];
@@ -115,6 +131,31 @@ describe('rallar-black-box auth flow', () => {
             'register:alice:secret',
             'login:alice:secret'
         ]);
+    });
+
+    it.each([
+        { status: 401, code: 'authentication-required' },
+        { status: 403, code: 'authorization-denied' }
+    ])('signs an existing user in when the server answers its registration with HTTP $status', async ({ status, code }) => {
+        const loginSession = session('alice');
+
+        await expect(authenticateRallarBlackBox(
+            createRefusingFacade(apiMutationError(REGISTRATION_PATH, status, code, 'Forbidden'), async () => loginSession),
+            REGISTERING_INPUT
+        )).resolves.toBe(loginSession);
+    });
+
+    it('says that this page makes no account when the server refuses the registration and knows no such user', async () => {
+        const failure = await authenticateRallarBlackBox(
+            createRefusingFacade(apiMutationError(REGISTRATION_PATH, 403, 'authorization-denied', 'Forbidden'), async () => {
+                throw apiMutationError(LOGIN_PATH, 401, 'authentication-required', 'Invalid username or password');
+            }),
+            REGISTERING_INPUT
+        ).catch((error) => error);
+
+        expect(authErrorMessage(failure)).toBe(
+            'No account has this name and password, and new accounts are not made on this page.'
+        );
     });
 
     it('creates a restore-session bootstrap patch after login', () => {

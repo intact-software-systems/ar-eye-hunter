@@ -67,18 +67,24 @@ export async function writeHetznerRunManifestPrincipals(
     return Either.ofRight(agentIds);
 }
 
-/** The principal of the credential's user: the API registers the user, or signs it in when it exists. */
+/** The principal of the credential's user: the API signs in a user that it does not register. */
 export async function readAgentPrincipal(
     apiBaseUrl: string,
     credential: LoginRequest
 ): Promise<Either<string, string>> {
     try {
         const registered = await writeAuthRequest(apiBaseUrl, '/api/auth/register', credential);
-        if (registered.status !== 409) {
+        if (![401, 403, 409].includes(registered.status)) {
             return toPrincipal(registered, 201, 'the API answered its registration');
         }
         const signedIn = await writeAuthRequest(apiBaseUrl, '/api/auth/login', credential);
-        return toPrincipal(signedIn, 200, 'its user exists, but the API answered its login');
+        return toPrincipal(
+            signedIn,
+            200,
+            registered.status === 409
+                ? 'its user exists, but the API answered its login'
+                : `the API refused its registration with HTTP ${registered.status} and answered its login`
+        );
     }
     catch (error) {
         // `fetch` says only "fetch failed"; its cause names the refused connection or redirect.

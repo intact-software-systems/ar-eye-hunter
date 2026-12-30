@@ -1,6 +1,7 @@
 import type { RallarBlackBoxBootstrapConfig } from '@shared-test/rallar-bb-test/browser-control-agent-config.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { AuthSession, LoginRequest, LoginResponse, RegisterRequest } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 export type RallarBlackBoxAuthFacade = Readonly<{
     configure(config: { apiBaseUrl?: string; }): void;
@@ -22,31 +23,36 @@ export async function authenticateRallarBlackBox(
     input: RallarBlackBoxLoginInput
 ): Promise<AuthSession> {
     facade.configure({ apiBaseUrl: input.apiBaseUrl });
+    const credentials = { username: input.username, password: input.password };
     if (!input.register) {
-        return await facade.auth.login({
-            username: input.username,
-            password: input.password
-        });
+        return await facade.auth.login(credentials);
     }
-
     try {
-        return await facade.auth.registerAndLogin({
-            username: input.username,
-            password: input.password
-        });
+        return await facade.auth.registerAndLogin(credentials);
     }
-    catch (error) {
-        if (!isExistingUserRegistrationError(error)) {
+    catch (caught) {
+        const error = toError(caught);
+        const refused = isRefusedRegistration(error);
+        if (!refused && !isExistingUserRegistrationError(error)) {
             throw error;
         }
-        return await facade.auth.login({
-            username: input.username,
-            password: input.password
+        return await facade.auth.login(credentials).catch((loginError) => {
+            throw refused && isUnknownCredentialError(toError(loginError)) ? error : loginError;
         });
     }
 }
 
-function isExistingUserRegistrationError(error: unknown): boolean {
+/** The server takes no new account from this page; it may know the user all the same. */
+function isRefusedRegistration(error: Error): boolean {
+    return error instanceof ApiHttpError && error.path.startsWith('/api/auth/register') &&
+        (error.mutationFailure?.status === 401 || error.mutationFailure?.status === 403);
+}
+
+function isUnknownCredentialError(error: Error): boolean {
+    return error instanceof ApiHttpError && error.mutationFailure?.status === 401;
+}
+
+function isExistingUserRegistrationError(error: Error): boolean {
     return error instanceof ApiHttpError &&
         error.status === 409 &&
         error.mutationFailure?.code === 'auth-user-exists';
@@ -79,8 +85,8 @@ export function bootstrapMatchesAuthSession(
         bootstrap.rallarRestoreSession === true;
 }
 
-export function authErrorMessage(error: unknown): string {
-    const message = error instanceof Error ? error.message : String(error);
+export function authErrorMessage(error: Error): string {
+    const { message } = error;
     if (
         message.includes('Failed to fetch') ||
         message.includes('NetworkError') ||
@@ -88,7 +94,10 @@ export function authErrorMessage(error: unknown): string {
     ) {
         return 'Rallar Server is unreachable or blocked by CORS.';
     }
-    if (error instanceof ApiHttpError && error.mutationFailure?.status === 401) {
+    if (isRefusedRegistration(error)) {
+        return 'No account has this name and password, and new accounts are not made on this page.';
+    }
+    if (isUnknownCredentialError(error)) {
         return 'Invalid username or password.';
     }
     if (error instanceof ApiHttpError && error.mutationFailure?.status === 403) {

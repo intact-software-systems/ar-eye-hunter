@@ -242,6 +242,26 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         }
     });
 
+    it.for([401, 403])('reads the principals of users that exist from an API that answers a registration with HTTP %i', async (status, context) => {
+        const api = await startAuthApi(context, { status, headers: {} });
+        for (const agentId of ['controller-02', 'controller-03', 'controller-04']) {
+            api.passwordByUsername.set(readWorkerUsername(agentId), PASSWORD);
+        }
+
+        const outcome = await runRunnerSteps(context, { directory: await createDirectory(context), apiBaseUrl: api.baseUrl });
+
+        expect(outcome.manifestText).toContain(`/publication-grants/client-of-${readWorkerUsername('controller-04')}/grant/`);
+    });
+
+    it('names the agent whose user the API neither registers nor signs in', async (context) => {
+        const api = await startAuthApi(context, { status: 403, headers: {} });
+        await expectRefused(
+            context,
+            { apiBaseUrl: api.baseUrl },
+            'Agent controller-02: the API refused its registration with HTTP 403 and answered its login with HTTP 401.'
+        );
+    });
+
     it('asks nothing for a manifest that names no principal, whatever the run lacks', async (context) => {
         const directory = await createDirectory(context);
         await writeFile(path.join(directory, 'outputs.txt'), '');

@@ -75,6 +75,63 @@ write_rallar_headless_worker_registered_agent_credentials() {
 	done
 }
 
+# Gives every agent an env file names an account, so that the agents' pages only log in. An account that exists is left
+# as it is, and needs no server that takes new ones.
+register_rallar_headless_worker_agents() (
+	set -euo pipefail
+	# shellcheck disable=SC1090
+	source "$1"
+	response_file="$(mktemp)"
+	trap 'rm -f "${response_file}"' EXIT
+
+	for ((local_index = 1; local_index <= RALLAR_BLACK_BOX_AGENT_COUNT; local_index += 1)); do
+		username_key="RALLAR_BLACK_BOX_AGENT_${local_index}_USERNAME"
+		password_key="RALLAR_BLACK_BOX_AGENT_${local_index}_PASSWORD"
+		username="${!username_key-}"
+		if [[ -z "${username}" ]]; then
+			echo "The agents' env file has no ${username_key}." >&2
+			exit 1
+		fi
+		credentials="$(AGENT_USERNAME="${username}" AGENT_PASSWORD="${!password_key-}" jq -nc \
+			'{username: env.AGENT_USERNAME, password: env.AGENT_PASSWORD}')"
+		if ! status="$(write_rallar_agent_auth_request register "${username}" "${response_file}" <<<"${credentials}")"; then
+			echo "Registering ${username} failed before an HTTP response." >&2
+			exit 1
+		fi
+		if [[ "${status}" == 201 ]]; then
+			echo "Registered ${username}."
+		elif [[ "${status}" == 409 ]] && is_rallar_existing_user_answer "${response_file}"; then
+			echo "${username} is already registered."
+		elif [[ "${status}" == 401 || "${status}" == 403 ]]; then
+			login_status="$(write_rallar_agent_auth_request login "${username}" /dev/null <<<"${credentials}")" || login_status=none
+			if [[ "${login_status}" != 200 ]]; then
+				echo "Registering ${username} returned HTTP ${status}, and it has no account with this password." >&2
+				exit 1
+			fi
+			echo "${username} has an account."
+		else
+			echo "Registering ${username} returned HTTP ${status}." >&2
+			exit 1
+		fi
+	done
+)
+
+# Sends the JSON body on standard input to the API's register or login route and prints the HTTP status.
+write_rallar_agent_auth_request() {
+	local operation="$1" username="$2" response_file="$3" request_id
+	request_id="$(printf '%s-%s-%s' "${operation}" "${username}" "${RALLAR_BLACK_BOX_RUN_ID}" | tr -c 'A-Za-z0-9_-' '-')"
+	curl -sS --max-time 60 -o "${response_file}" -w '%{http_code}' -X POST \
+		-H 'content-type: application/json' --data @- \
+		"${RALLAR_API_BASE_URL%/}/api/auth/${operation}/requests/${request_id:0:128}"
+}
+
+is_rallar_existing_user_answer() {
+	jq -e '.type == "api-mutation-failure" and .version == "canonical.v2" and .status == 409 and .retry == null and (
+		.code == "auth-user-exists" or
+		(.code == "auth-mutation-rejected" and .message == "Auth username already exists")
+	)' "$1" >/dev/null 2>&1
+}
+
 write_rallar_headless_worker_env_file() (
 	local destination="$1"
 	tmp_env_file="$(mktemp "$(dirname "${destination}")/.headless-worker.env.XXXXXX")" || exit $?

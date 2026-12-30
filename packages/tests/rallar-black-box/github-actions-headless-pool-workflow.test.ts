@@ -961,8 +961,7 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
         expect(register.env).toEqual({
             RALLAR_API_BASE_URL: '${{ inputs.api_base_url }}',
             RALLAR_BLACK_BOX_RUN_ID: '${{ needs.plan.outputs.run_id }}',
-            RALLAR_BLACK_BOX_AGENT_COUNT: '${{ matrix.shard.agent_count }}',
-            RALLAR_BLACK_BOX_PASSWORD: '${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}'
+            RALLAR_BLACK_BOX_AGENT_COUNT: '${{ matrix.shard.agent_count }}'
         });
         expect(worker.env).not.toHaveProperty('RALLAR_BLACK_BOX_REGISTER');
 
@@ -980,6 +979,10 @@ case "$url" in
   *controller-05-*) cp "$RUNNER_TEMP/existing-user.json" "$out"; printf 409;;
   *controller-06-*) printf '{"code":"internal"}' > "$out"; printf 500;;
   *controller-07-*) echo 'curl: (7) Failed to connect' >&2; exit 7;;
+  */register/*controller-08-*) printf '{}' > "$out"; printf 401;;
+  */login/*controller-08-*) printf '{"accessToken":"never-kept"}' > "$out"; printf 200;;
+  */register/*controller-09-*) printf '{}' > "$out"; printf 403;;
+  */login/*controller-09-*) printf '{}' > "$out"; printf 401;;
   *) printf '{}' > "$out"; printf 201;;
 esac
 `
@@ -1009,8 +1012,7 @@ esac
                         CURL_LOG: path.join(directory, 'curl.log'),
                         RALLAR_API_BASE_URL: 'https://api.example.test/',
                         RALLAR_BLACK_BOX_RUN_ID: 'gh-free-7.1',
-                        RALLAR_BLACK_BOX_AGENT_COUNT: agentCount,
-                        RALLAR_BLACK_BOX_PASSWORD: 'test-password'
+                        RALLAR_BLACK_BOX_AGENT_COUNT: agentCount
                     }
                 });
             };
@@ -1057,6 +1059,13 @@ esac
 
             await writeFile(path.join(directory, 'existing-user.json'), existingUsernameResponse);
 
+            const signedIn = await runRegistration('1', '8');
+            expect(signedIn.stderr).toBe('');
+            expect(signedIn.stdout).toContain('controller-08-minted has an account.');
+            const unknown = await runRegistration('1', '9');
+            expect(unknown.status).toBe(1);
+            expect(unknown.stderr).toContain('Registering controller-09-minted returned HTTP 403, and it has no account with this password.');
+
             const refused = await runRegistration('3');
             expect(refused.status).toBe(1);
             expect(refused.stderr).toContain('Registering controller-06-minted returned HTTP 500.');
@@ -1064,7 +1073,7 @@ esac
 
             const unreachable = await runRegistration('1', '7');
             expect(unreachable.status).toBe(1);
-            expect(unreachable.stderr).toContain('::error::Registering controller-07-minted failed before an HTTP response.');
+            expect(unreachable.stderr).toContain('Registering controller-07-minted failed before an HTTP response.');
         }
         finally {
             await rm(directory, { force: true, recursive: true });
