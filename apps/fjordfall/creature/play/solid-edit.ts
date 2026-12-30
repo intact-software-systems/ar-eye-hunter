@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Ray, Vector3 } from 'three';
 import { ClayBody, type Point3 } from '../clay.ts';
 import { anchor } from '../drawing.ts';
 import { drawingLimits, type Creature, type Limb } from '../sketchbook.ts';
@@ -46,6 +46,8 @@ function moveRoots(parts: readonly Limb[], shell: ClayBody, stroke: Stroke) {
     const moved: Limb[] = [];
     const start = new Vector3().copy(stroke.from);
     const axis = new Vector3().copy(stroke.to).sub(start);
+    const outside = axis.clone().normalize().multiplyScalar(stroke.cut ? -1 : 1);
+    const reach = (stroke.cut ? 0 : axis.length()) + stroke.radius * 2;
     for (const part of parts) {
         const root = part.points[0];
         const offset = new Vector3().copy(root).sub(start);
@@ -54,12 +56,14 @@ function moveRoots(parts: readonly Limb[], shell: ClayBody, stroke: Stroke) {
             moved.push(part);
             continue;
         }
-        const z = shell.surface(root.x, root.y, root.z < 0);
-        if (z === undefined) {
+        const origin = new Vector3().copy(root).addScaledVector(outside, reach);
+        const contact = shell.firstContact(new Ray(origin, outside.clone().negate()));
+        if (!contact || contact.distanceTo(root) > axis.length() + stroke.radius) {
             return;
         }
-        const points = part.points.map((p) => ({ ...p, z: p.z + z - root.z }));
-        if (points.some((p) => Math.abs(p.z) > drawingLimits.coordinate)) {
+        const shift = contact.sub(root);
+        const points = part.points.map(({ x, y, z }) => ({ x: x + shift.x, y: y + shift.y, z: z + shift.z }));
+        if (points.some((p) => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > drawingLimits.coordinate)) {
             return;
         }
         moved.push({ ...part, points });

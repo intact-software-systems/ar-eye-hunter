@@ -23,3 +23,25 @@ it('sculpts from the side in model coordinates even with a plump body', () => {
     expect(edit.drawing.parts[0]).toBe(spot);
     expect(edit.drawing.outline).toBe(outline);
 });
+
+it('carries a side marking in the direction of a pull or indentation', () => {
+    const side = { ...spot, points: [{ x: 1, y: .09, z: 0 }], radius: .05 };
+    for (const distance of [.7, -.3]) {
+        const edit = solidEdit({ ...body, parts: [side] }, {
+            at: { x: 1, y: 0, z: 0 },
+            motion: new Vector3(distance, 0, 0),
+            cut: distance < 0
+        })!;
+        expect(edit.drawing.parts[0].points[0].x).toBeCloseTo(1 + distance, 1);
+        expect(edit.drawing.parts[0].points[0].z).toBeCloseTo(0);
+    }
+});
+
+it('keeps the front of a hollow facing forward when its surface crosses the middle', () => {
+    const at = { x: 0, y: 0, z };
+    const pressed = solidEdit(body, { at, motion: new Vector3(0, 0, -z - .1), cut: true })!;
+    const contact = { ...at, z: pressed.shell.surface(0, 0)! };
+    expect(contact.z).toBeLessThan(0);
+    const pulled = solidEdit(pressed.drawing, { at: contact, motion: new Vector3(0, 0, .5), cut: false })!;
+    expect(pulled.drawing.parts[0].points[0].z).toBeGreaterThan(.25);
+});

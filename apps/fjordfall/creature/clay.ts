@@ -89,25 +89,29 @@ export class ClayBody {
     }
 
     surface(x: number, y: number, rear = false): number | undefined {
-        const positions = this.geometry.getAttribute('position');
-        const index = this.geometry.index!;
         const sign = rear ? -1 : 1;
         const ray = new THREE.Ray(new THREE.Vector3(x, y, sign * 2048), new THREE.Vector3(0, 0, -sign));
+        return this.firstContact(ray)?.z;
+    }
+
+    firstContact(ray: THREE.Ray) {
+        const positions = this.geometry.getAttribute('position');
+        const index = this.geometry.index!;
         const a = new THREE.Vector3();
         const b = new THREE.Vector3();
         const c = new THREE.Vector3();
         const hit = new THREE.Vector3();
-        let depth: number | undefined;
+        let distance = Infinity;
         // Overhangs and tunnels can put several layers beneath a feature.
         for (let i = 0; i < index.count; i += 3) {
             a.fromBufferAttribute(positions, index.getX(i));
             b.fromBufferAttribute(positions, index.getX(i + 1));
             c.fromBufferAttribute(positions, index.getX(i + 2));
-            if (ray.intersectTriangle(a, b, c, false, hit) && (depth === undefined || sign * hit.z > sign * depth)) {
-                depth = hit.z;
+            if (ray.intersectTriangle(a, b, c, true, hit)) {
+                distance = Math.min(distance, hit.distanceToSquared(ray.origin));
             }
         }
-        return depth;
+        return Number.isFinite(distance) ? ray.at(Math.sqrt(distance), hit) : undefined;
     }
 }
 
