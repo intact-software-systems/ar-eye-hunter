@@ -37,7 +37,7 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RoomSendFence } from '@shared-web/browser/rooms/room-state-store.ts';
 import {
-    newALRoute,
+    newALEventRoute,
     toALGroupTargetKey,
     type ALActions,
     type ALBroadcastMessageBuilderOptions,
@@ -190,7 +190,6 @@ export namespace BrowserRallarMessageSender {
         readonly createMulticast: typeof newALMulticastMessage;
         readonly createBroadcast: typeof newALBroadcastMessage;
         readonly createPrincipalBroadcast: typeof newALPrincipalBroadcastMessage;
-        newResourceId(): string;
     }
 
     export interface TypedInput<T> extends RallarRtcSendInput<T>, RallarWsSendInput<T> {
@@ -691,10 +690,10 @@ export class BrowserRallarMessageSender {
             hasLogicalAudience: scope !== 'world',
             laneTtlMs: BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS
         });
-        const route = newALRoute(
+        const route = newALEventRoute(
             input.topicId ?? input.typeId,
             input.contextId ?? roomId ?? scope,
-            input.resourceId ?? this.input.creation.newResourceId()
+            input.resourceId
         );
         const payload = parseCapturedPayload(payloadValidation);
         const options = { ...this.toWsBroadcastOptions(input, room, defaults), actions };
@@ -758,10 +757,10 @@ export class BrowserRallarMessageSender {
             {
                 ...times,
                 senderId: session.sessionId,
-                route: newALRoute(
+                route: newALEventRoute(
                     input.topicId ?? input.typeId,
                     input.contextId ?? target.roomId,
-                    input.resourceId ?? this.input.creation.newResourceId()
+                    input.resourceId
                 ),
                 groupRef: target.roomRef,
                 typeId: input.typeId,
