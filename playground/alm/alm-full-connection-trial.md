@@ -36,7 +36,8 @@ While a compressed frame of a client has arrived only in part, the server's own 
 
 - A player with a weak upload nearly always has a frame half arrived. In the pilot at 40 kbit/s with game text the weak page received 1.42 million characters in 0.60 MB, about 2.4 to 1; on a path that was not full about 8 to 1.
 - The cause lies in Bun by its behaviour; its code was not read, nor a newer version tried. Nothing is built for it here.
-- Every way compared here has the fault, so the comparison is fair. But a repair of it would make a path with text that shrinks far less full, and what S and N are worth there would have to be measured again.
+- Every way compared here has the fault, so the comparison is fair. **For the marks:** if it is repaired later, the same narrow path is less full, and the deciding place "narrow, game text" at 40 kbit/s may no longer be a full connection. What S and N are worth there would have to be measured again.
+- Another session follows it up.
 
 ### What the pilots said about the form
 
