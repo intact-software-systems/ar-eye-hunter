@@ -36,17 +36,20 @@ export class Gestures {
             this.moving = false;
             this.start = point;
             this.drag = this.actions.begin(point, grip);
-            const hold = this.drag.hold;
-            if (hold && id >= 0) {
-                this.waiting = setTimeout(() => {
-                    this.drag = hold();
-                }, 420);
+            if (this.drag.hold && id >= 0) {
+                this.waiting = setTimeout(() => this.hold(), 420);
             }
         }
         else if (this.drag) {
             clearTimeout(this.waiting);
             this.drag = undefined;
             this.actions.cancel();
+        }
+    }
+
+    hold() {
+        if (this.drag?.hold && !this.moving) {
+            this.drag = this.drag.hold();
         }
     }
 

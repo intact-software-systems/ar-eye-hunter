@@ -48,6 +48,9 @@ export function bindKeys(studio: Studio, canvas: HTMLCanvasElement, gestures: Ge
             }
             else {
                 gestures.down(-1, at, false);
+                if (event.shiftKey && event.key === 'Enter') {
+                    gestures.hold();
+                }
             }
         }
         cursor.hidden = false;

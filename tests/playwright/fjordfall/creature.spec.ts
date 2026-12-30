@@ -777,3 +777,21 @@ test('hold a leg to thicken just one spot without bending or moving it', async (
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await draft(page)).parts[0]).toEqual(before);
 });
+
+test('Shift Enter shapes clay with the keyboard while ordinary Enter still draws', async ({ page }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    const canvas = page.getByLabel('Drawing canvas');
+    await canvas.focus();
+    await canvas.press('ArrowRight');
+    await canvas.press('ArrowRight');
+    await canvas.press('Shift+Enter');
+    await expect(page.getByText('Pull or push the body')).toBeVisible({ timeout: 3000 });
+    await canvas.press('ArrowRight');
+    await canvas.press('Enter');
+    await expect(page.getByText('0 parts', { exact: true })).toBeVisible();
+    await canvas.press('Enter');
+    await canvas.press('ArrowRight');
+    await canvas.press('Enter');
+    await expect(page.getByText('1 part', { exact: true })).toBeVisible();
+});
