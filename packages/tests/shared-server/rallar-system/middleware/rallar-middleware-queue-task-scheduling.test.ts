@@ -192,6 +192,33 @@ describe('registered AppInbox queue task scheduling', () => {
         }
     });
 
+    it.each([8, 12, 15.001, 16, 18, 24])('runs a waiting command within 2 s after its queue could not be read for %s s', async (unreadableForSeconds) => {
+        vi.useFakeTimers();
+        const queue = new ProbedQueueBox();
+        queue.failProbes = true;
+        const harness = createQueueTaskSchedulingHarness(queue);
+        const readableAtMs = unreadableForSeconds * 1_000;
+        const waitsMs: number[] = [];
+        harness.reader.onInboxMessageDo('test.fair-service', {
+            onMessage: async () => {
+                waitsMs.push(Date.now() - harness.startedAtMs - readableAtMs);
+            }
+        });
+
+        harness.engine.start();
+        try {
+            await vi.advanceTimersByTimeAsync(readableAtMs);
+            queue.failProbes = false;
+            await harness.reader.enqueueIfAbsent(createQueueMessage('after-outage'));
+            await vi.advanceTimersByTimeAsync(20_000);
+            expect(waitsMs).toHaveLength(1);
+            expect(waitsMs[0]).toBeLessThanOrEqual(2_000);
+        }
+        finally {
+            await stopEngine(harness.engine);
+        }
+    });
+
     it('probes a failing readiness check once per failure backoff step while a sibling task keeps the engine busy', async () => {
         vi.useFakeTimers();
         const queue = new ProbedQueueBox();
@@ -207,7 +234,7 @@ describe('registered AppInbox queue task scheduling', () => {
 
         harness.engine.start();
         try {
-            await vi.advanceTimersByTimeAsync(7_500);
+            await vi.advanceTimersByTimeAsync(5_500);
             expect(queue.probes).toBe(4);
             expect(harness.failures.filter((failure) => failure.startsWith('APP_INBOX@'))).toHaveLength(4);
         }
