@@ -48,6 +48,17 @@ Added after the first version of this page. **P has now been run and its figures
 - An independent review of this page and of the harness found points that are repaired before any counted run: no fixed pace is run with fallback; "not clearly worse" can be passed by a wide spread; the evaluator is not committed; lifting the cap throws its queue away; `command`s of the last 15 s are read before their 30 s are over; the load is not
   averaged over the bad time alone; a run file does not name the build of its page.
 
+## The third and last form over `rtc`: what its pilot must show
+
+Written on 2026-12-30, after both failed pilots and before any code of this form. The orchestrator of the plan allowed one more form because the cause of the failure was measured, and set these conditions.
+
+- **The form.** Over `rtc` the page asks as it does over `ws`: a ping on the peer channel, which the platform has and the other side answers already. A link is busy while an answer is more than 100 ms later than the quickest answer of that link. This replaces the look at unsent bytes, so both carriers have one rule. At most one question is open for each link.
+- **Why no signal that exists is enough,** measured in two runs at 500 kbit/s. The platform's own ping goes each 5 s, from one side of a pair only. The browser's `getStats()` renews `currentRoundTripTime` each 2.6 to 2.9 s and has no figures of the data channel's transport. The queue of 500 ms is full after about 0.75 s, by calculation.
+- **To go on over `rtc`:** with 500 kbit/s, in two runs, each receiver's newest value is younger than 500 ms for at least half of the time that a fixed 200 ms reaches, also in two runs, all with 25 ms each way. **If not, `rtc` ends as failed and there is no fourth form.**
+- The fixed paces are run again with the delay, on a good network and at 500 and 240 kbit/s. The bytes of the questions are counted, also in the room of 8.
+- **`ws` is counted only if** a place can be named where the adaptive pace could beat a fixed one. Otherwise the trial ends with the finding on fixed paces.
+- **The pair to beat with fallback** is a fixed 200 ms together with #1514's form. If the trial goes on, that way joins the rules.
+
 ## The ways
 
 | Name             | What it is                                                                                                                     | Carriers |

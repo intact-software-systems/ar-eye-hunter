@@ -59,6 +59,10 @@ const log = {
     clock: [] as [number, number | null][],
     /** First copies of this page's own live values as they are handed to a socket or a channel: at, seq, carrier, neighbour. */
     liveOut: [] as [number, number, string, string][],
+    /** What the browser itself says of each peer connection every 100 ms: at, neighbour, round trip in ms, answers so far. */
+    pairStats: [] as [number, string, number | null, number][],
+    /** The kinds of rows the browser's statistics have. */
+    statTypes: [] as string[],
     /** Path, asked at, milliseconds. */
     http: [] as [string, number, number][]
 };
@@ -152,6 +156,7 @@ const nameOf = (channel: RTCDataChannel): string => {
 };
 const peerOf = (channel: RTCDataChannel): string =>
     (channel as RTCDataChannel & { pacePeer?: string; }).pacePeer ?? '?';
+const connections = new Set<RTCPeerConnection>();
 const nativeSend = RTCDataChannel.prototype.send;
 RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
     recordFrame('rtc', 'out', data, nameOf(this), peerOf(this));
@@ -169,6 +174,7 @@ const NativePeerConnection = window.RTCPeerConnection;
 window.RTCPeerConnection = class extends NativePeerConnection {
     constructor(configuration?: RTCConfiguration) {
         super(configuration);
+        connections.add(this);
         this.addEventListener('datachannel', (event) => listen(event.channel));
     }
 };
@@ -296,6 +302,7 @@ const trial = {
             };
             next();
         }
+        setInterval(readPairStats, 100);
         setInterval(() => {
             const socket = sockets.findLast((candidate) => candidate.readyState === 1);
             const open = channels.filter((channel) => channel.readyState === 'open' && channel.bufferedAmount > 0);
@@ -328,6 +335,25 @@ const trial = {
         };
     }
 };
+
+async function readPairStats(): Promise<void> {
+    let index = 0;
+    for (const connection of connections) {
+        index += 1;
+        if (connection.connectionState !== 'connected') {
+            continue;
+        }
+        const rows = [...(await connection.getStats()).values()];
+        log.statTypes = [...new Set([...log.statTypes, ...rows.map(({ type }) => type)])];
+        const pair = rows.find((row) => row.type === 'candidate-pair' && row.nominated && row.state === 'succeeded');
+        if (pair !== undefined) {
+            const roundTripMs = pair.currentRoundTripTime === undefined
+                ? null
+                : Math.round(pair.currentRoundTripTime * 1000);
+            log.pairStats.push([Date.now(), String(index), roundTripMs, pair.responsesReceived ?? 0]);
+        }
+    }
+}
 
 function offer(kind: Kind, seq: number, due: number, bytes: number): void {
     if (away) {
