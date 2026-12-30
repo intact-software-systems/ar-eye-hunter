@@ -220,13 +220,13 @@ async function runControllerLines(lines: string, environment: Readonly<Record<st
         '-Eeuo',
         'pipefail',
         '-c',
-        `cd ${controllerDirectory}
-source ./rallar-controller-role.sh
+        `source ./rallar-controller-role.sh
 source ./rallar-alerts.sh
 RALLAR_API_REPLICA_PORTS=(${API_PORTS.join(' ')})
 apply_rallar_controller_role
 ${lines}`
     ], {
+        cwd: controllerDirectory,
         env: {
             ...process.env,
             RALLAR_CONTROLLER_ROLE: 'api',
