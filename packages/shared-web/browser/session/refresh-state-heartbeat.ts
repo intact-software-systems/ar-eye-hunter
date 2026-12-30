@@ -88,7 +88,7 @@ export async function refreshStateHeartbeat(
     const clientRenewal = options.isClientRenewalDue
         ? renewClient({ clientData, options, scope, expiresAtEpochMs })
         : undefined;
-    // A guest's only reads: on a slow network its room's renewal would lose to that read the time both share.
+    // A guest's client renewal only reads, so its room's renewal does not wait for it: both share one time limit.
     if (!guest) {
         await clientRenewal;
     }
