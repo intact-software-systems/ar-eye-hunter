@@ -87,9 +87,35 @@ function toGeometry({ positions, counts, faces }: Surface, { origin, step }: Fie
         positions[3 * i + 1] = origin.y + positions[3 * i + 1] * scale;
         positions[3 * i + 2] = origin.z + positions[3 * i + 2] * scale;
     }
+    softenRim(positions, faces);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
     return geometry;
+}
+
+// Relax along the four edges of each quad, avoiding a bias along triangulation diagonals.
+function softenRim(positions: number[], faces: number[]) {
+    const sums = new Float32Array(positions.length);
+    const weights = new Uint8Array(positions.length / 3);
+    function add(i: number, j: number) {
+        weights[i]++;
+        sums[i * 3] += positions[j * 3];
+        sums[i * 3 + 1] += positions[j * 3 + 1];
+        sums[i * 3 + 2] += positions[j * 3 + 2];
+    }
+    for (let pass = 0; pass < 3; pass++) {
+        weights.fill(0);
+        sums.fill(0);
+        for (let i = 0; i < faces.length; i += 6) {
+            add(faces[i], faces[i + 1]);
+            add(faces[i + 1], faces[i + 2]);
+            add(faces[i + 2], faces[i + 5]);
+            add(faces[i + 5], faces[i]);
+        }
+        for (let j = 0; j < positions.length; j++) {
+            positions[j] += .48 * (sums[j] / weights[Math.floor(j / 3)] - positions[j]);
+        }
+    }
 }

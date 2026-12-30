@@ -24,19 +24,31 @@ export function eyeMesh(part: Limb) {
     return eye;
 }
 
-export function makeSmile(shell: ClayBody, pair: readonly Limb[]) {
+function smilePath(shell: ClayBody, pair: readonly Limb[], lower: boolean) {
     const [a, b] = pair.map((p) => p.points[0]);
     const r = pair[0].radius;
     const path: THREE.Vector3[] = [];
     for (let i = -4; i <= 4; i++) {
-        const x = (a.x + b.x) / 2 + i * .19 * r;
-        const y = a.y - r * (1.22 - .38 * (i / 4) ** 2);
+        const x = (a.x + b.x) / 2 + i * (lower ? .135 : .19) * r;
+        const y = a.y - r * ((lower ? 2.08 : 1.22) - .38 * (i / 4) ** 2);
         const z = shell.surface(x, y);
         if (z === undefined) {
             return;
         }
         path.push(new THREE.Vector3(x, y, z));
     }
+    const depths = path.map((p) => p.z);
+    if (Math.max(...depths) - Math.min(...depths) <= r * .9) {
+        return path;
+    }
+}
+
+export function makeSmile(shell: ClayBody, pair: readonly Limb[]) {
+    const path = smilePath(shell, pair, false) ?? smilePath(shell, pair, true);
+    if (!path) {
+        return;
+    }
+    const r = pair[0].radius;
     const line = new THREE.CatmullRomCurve3(path);
     const smile = detail(new THREE.TubeGeometry(line, 16, .135 * r, 10, false), 0x302139);
     for (const point of [path[0], path[8]]) {

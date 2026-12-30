@@ -67,7 +67,7 @@ it('keeps the curved rim smooth between the front and back', () => {
             worst = Math.min(worst, radial.dot(normal.fromBufferAttribute(normals, i)));
         }
     }
-    expect(worst).toBeGreaterThan(0.98);
+    expect(worst).toBeGreaterThan(.99);
 });
 
 function expectClosed(geometry: THREE.BufferGeometry) {

@@ -3,6 +3,7 @@ import {
     expect,
     it
 } from 'vitest';
+import { makeSmile } from '../../../../../apps/fjordfall/creature/play/face.ts';
 
 import { ClayBody } from '../../../../../apps/fjordfall/creature/clay.ts';
 import { inflate } from '../../../../../apps/fjordfall/creature/drawing.ts';
@@ -119,4 +120,20 @@ it('keeps a broad drawing within the sketchbook radius limit', () => {
     const next = wake(body, new ClayBody(body.outline, 1));
     assert(typeof next !== 'string');
     expect(next.parts[0].radius).toBe(1);
+});
+
+it('keeps the smile on the snout instead of drawing a stripe along its side', () => {
+    const snout = new ClayBody(blob.outline, 1, [{
+        from: { x: .09, y: -.32, z: .7 },
+        to: { x: .09, y: -.32, z: 1.72 },
+        radius: .35,
+        cut: false
+    }]);
+    const friend = wake(blob, snout);
+    assert(typeof friend !== 'string');
+    const smile = makeSmile(snout, friend.parts)!;
+    smile.geometry.computeBoundingBox();
+    const bounds = smile.geometry.boundingBox!;
+    expect(bounds.max.z - bounds.min.z).toBeLessThan(.2);
+    expect(bounds.max.z).toBeGreaterThan(1.95);
 });
