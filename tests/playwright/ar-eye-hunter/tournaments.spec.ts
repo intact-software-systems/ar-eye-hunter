@@ -122,6 +122,7 @@ tournamentBrowserTest(
         if (!await leave.isVisible()) {
             await openArenaOperations(guest);
         }
+        await expect(guest.getByText('you can come back from the bracket while it runs')).toBeVisible();
         await leave.click();
         await expect(leave).toHaveCount(0);
 

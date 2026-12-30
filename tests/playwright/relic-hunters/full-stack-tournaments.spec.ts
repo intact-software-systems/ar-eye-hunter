@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { decodeRelicSnapshotPayload } from '../../../packages/relic-hunters/mod.ts';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import { RoomSocketInterruption } from '../room-socket-interruption.ts';
@@ -133,50 +133,67 @@ tournamentBrowserTest(
 );
 
 tournamentBrowserTest(
-    'a playing match goes on to its next round after one competitor has left its room',
+    'either competitor leaves a playing match with Leave room, and comes back to it from the bracket',
     async ({ players }) => {
         tournamentBrowserTest.skip(
             process.env.RELIC_HUNTERS_FULL_STACK !== '1',
             'Requires the native game server and SPA.'
         );
-        tournamentBrowserTest.setTimeout(300000);
+        tournamentBrowserTest.setTimeout(420000);
         const [host, guest] = players;
-        const round = host.locator('.turn-plan-status .panel-label');
-        const submit = host.getByRole('button', { name: /^Submit Plan/ });
         await registerTournament(players, 'relic');
         await startTournamentMatch(host, [host, guest], 'semifinal-1');
-        await expect(round).toHaveText('Round 1', { timeout: 30000 });
-        await leaveRoomThroughApi(guest);
+        await expect(roundLabel(guest)).toHaveText('Round 1', { timeout: 30000 });
+        await expect(guest.getByText('you can come back from the bracket while it runs')).toBeVisible();
+        await leaveMatch(guest);
 
-        await submit.click();
-        await expect(host.getByRole('button', { name: 'Bound — awaiting the others...', exact: true })).toBeDisabled();
+        // The host owns the match's room, which keeps its last owner as a member.
+        await leaveMatch(host);
+        await host.reload();
+        await returnToMatch(host);
+        await bindPlan(host);
         // The absent competitor binds no plan, so the round closes at its limit of one minute.
-        await expect(round).toHaveText('Round 2', { timeout: 120000 });
-        await expect(submit).toBeEnabled();
+        await expect(roundLabel(host)).toHaveText('Round 2', { timeout: 120000 });
+
+        await guest.reload();
+        await expect(guest.getByText('you can come back from the bracket while it runs')).toHaveCount(0);
+        await returnToMatch(guest);
+        await expect(roundLabel(guest)).toHaveText('Round 2');
+        await bindPlan(host);
+        await submitPlan(guest).click();
+        // Both plans close the round at once; its limit would take a minute.
+        await expect(roundLabel(host)).toHaveText('Round 3', { timeout: 30000 });
+        await expect(roundLabel(guest)).toHaveText('Round 3', { timeout: 30000 });
+
+        await bindPlan(guest);
+        await leaveMatch(guest);
     }
 );
 
-/** The page keeps its player in the room until the match is over, so the account leaves with a request of its own. */
-async function leaveRoomThroughApi(page: Page): Promise<void> {
-    const gameRead = page.waitForResponse((response) =>
-        /^\/api\/relic\/games\/[^/]+$/.test(new URL(response.url()).pathname) && response.ok()
-    );
-    await page.reload({ waitUntil: 'commit' });
-    const response = await gameRead;
-    const roomRef = decodeRelicSnapshotPayload(await response.json()).right?.tournament?.binding.roomRef;
-    const { authorization, 'x-client-id': clientId } = response.request().headers();
-    if (!roomRef || !authorization || !clientId) {
-        throw new Error('The page did not read its tournament match as a signed-in player.');
-    }
-    const roomPath =
-        `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/${roomRef.groupId}`;
-    const left = await page.request.put(
-        new URL(`${roomPath}/members/${clientId}/requests/leave-${crypto.randomUUID()}`, page.url()).href,
-        { headers: { authorization, 'x-client-id': clientId }, data: { status: 'left', actorPrincipalId: clientId } }
-    );
-    expect(left.status(), await left.text()).toBe(200);
-    // The player is gone from the game; the fixture still ends its timing capture on this page.
-    await page.goto('about:blank');
+function roundLabel(page: Page): Locator {
+    return page.locator('.turn-plan-status .panel-label');
+}
+
+function submitPlan(page: Page): Locator {
+    return page.getByRole('button', { name: /^Submit Plan/ });
+}
+
+async function leaveMatch(page: Page): Promise<void> {
+    const leave = page.getByRole('button', { name: 'Leave room', exact: true });
+    await leave.click();
+    await expect(leave).toHaveCount(0);
+    await expect(submitPlan(page)).toHaveCount(0);
+}
+
+async function returnToMatch(page: Page): Promise<void> {
+    await tournamentMatch(page, 'semifinal-1').getByRole('button', { name: 'Enter tournament match', exact: true })
+        .click();
+    await expect(submitPlan(page)).toBeEnabled({ timeout: 30000 });
+}
+
+async function bindPlan(page: Page): Promise<void> {
+    await submitPlan(page).click();
+    await expect(page.getByRole('button', { name: 'Bound — awaiting the others...', exact: true })).toBeDisabled();
 }
 
 async function expectRenderingAdvances(page: Page): Promise<void> {

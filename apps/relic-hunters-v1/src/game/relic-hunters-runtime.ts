@@ -72,11 +72,12 @@ import {
     toFailedRelicCommandFeedback
 } from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
-import { RelicTabReturn, UNFINISHED_EXPEDITION } from './runtime/relic-tab-return.ts';
+import { RelicTabReturn } from './runtime/relic-tab-return.ts';
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
 import { NO_EXPEDITION, toSignedOutRelicConnection } from './runtime/to-signed-out-relic-connection.ts';
+import { toRelicLeaveControl, toUnfinishedExpeditionRefusal } from './runtime/unfinished-expedition-refusal.ts';
 import { UntoldRelicLeave } from './runtime/untold-relic-leave.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
@@ -205,6 +206,7 @@ export class RelicHuntersRuntime {
     private active = false;
     private generation = 0;
     private roomGeneration = 0;
+    private latestCommand: Promise<RelicCommandResult> | undefined;
     private readonly connectionStarts = new SingleFlight<string, void>();
     private bootstrap: AbortController | undefined;
     private lifecycle: RallarSubscriptionScope | undefined;
@@ -416,7 +418,7 @@ export class RelicHuntersRuntime {
         }
         if (this.blocksEntry(state)) {
             this.deps.roomEntry.cancel();
-            this.operationFailed(new Error(UNFINISHED_EXPEDITION));
+            this.operationFailed(new Error(toUnfinishedExpeditionRefusal(this.connection.snapshot)));
             return;
         }
         if (this.connection.diagnostics.middlewareConnected) {
@@ -617,11 +619,11 @@ export class RelicHuntersRuntime {
             isCurrent: (attempt) => this.current(attempt),
             isInRoom: (attempt) => this.current(attempt, true),
             startReturn: () => this.tabReturn.resume(),
+            commandEnded: async () => void await this.latestCommand,
             showLeft: () => this.showDisconnected({ phase: 'rejoining', error: undefined, leftRoom: true }),
             showCommand: (commandInFlight) => this.diagnose({ commandInFlight }),
             showFailure: (error) => this.operationFailed(error),
-            showWithdrawn: () =>
-                this.phase('ready', { snapshotReady: true, lastError: undefined }, { error: undefined }),
+            showReady: () => this.phase('ready', { snapshotReady: true, lastError: undefined }, { error: undefined }),
             acceptWithdrawal: (snapshot, roomId) => this.acceptSnapshot(snapshot, 'rest-command', roomId),
             adoptRoom: () => this.adoptRoom(this.deps.roomState(), false),
             applyEntry: () => this.entryChanged(this.deps.roomEntry.getState())
@@ -994,7 +996,9 @@ export class RelicHuntersRuntime {
             return undefined;
         }
         if (this.blocksRoomChange()) {
-            this.operationFailed(new Error('Use Leave expedition before creating another room.'));
+            this.operationFailed(
+                new Error(`Use ${toRelicLeaveControl(this.connection.snapshot)} before creating another room.`)
+            );
             return undefined;
         }
         if (!this.startRoomChange(attempt)) {
@@ -1051,7 +1055,7 @@ export class RelicHuntersRuntime {
             return;
         }
         if (this.blocksRoom(roomId, participation)) {
-            this.operationFailed(new Error(UNFINISHED_EXPEDITION));
+            this.operationFailed(new Error(toUnfinishedExpeditionRefusal(this.connection.snapshot)));
             return;
         }
         if (!this.startRoomChange(attempt)) {
@@ -1144,7 +1148,15 @@ export class RelicHuntersRuntime {
         ) {
             return 'interrupted';
         }
-        const attempt = { ...connected, roomId: connected.roomId };
+        const command = this.deliverCommand(input, { ...connected, roomId: connected.roomId });
+        this.latestCommand = command;
+        return await command;
+    }
+
+    private async deliverCommand(
+        input: RelicCommandDraft,
+        attempt: RelicHuntersRuntime.Attempt & { readonly roomId: string; }
+    ): Promise<RelicCommandResult> {
         this.publish({
             error: undefined,
             diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
