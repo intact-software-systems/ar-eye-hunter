@@ -191,9 +191,15 @@ export interface ALOutboundRepairRequest {
     readonly missingRanges: readonly ALSeqRange[];
 }
 
-/** Why a planner dropped the message. `rtc-room-snapshot-admission.ts` sets its two shared values from `ALMessageDropReasonCode`; `'planner-drop'` covers a drop that fits no other code. */
+/**
+ * Why a planner dropped the message. `rtc-room-snapshot-admission.ts` sets its two shared values from
+ * `ALMessageDropReasonCode`; `'planner-drop'` covers a drop that fits no other code. `'unreachable-list'` is the RTC
+ * origin's alone: the `unauthorized` refusal of a receipted list that names nobody in its room (D1433), which a held
+ * send's dequeue also settles.
+ */
 export type ALOutboundDropReasonCode =
     | 'unauthorized'
+    | 'unreachable-list'
     | 'unsupported'
     | 'capacity'
     | 'congested'

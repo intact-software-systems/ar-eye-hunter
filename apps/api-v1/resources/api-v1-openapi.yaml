@@ -8497,7 +8497,7 @@ components:
       description: >-
         What the WS server's inbound runtime lost in this process since it started, counted in its memory whether or
         not an inbound diagnostics sink is wired.
-      required: [lostParks, droppedIdentityConflictNacks]
+      required: [lostParks, droppedIdentityConflictNacks, droppedUnreachableListNacks]
       properties:
         lostParks:
           type: integer
@@ -8515,6 +8515,13 @@ components:
             The `identity-conflict` NACKs this instance dropped: each answers a control refused because a parked
             control of other content holds its identity, and is sent live only, so with no socket of the control's
             sender here it is dropped and counted, and no row is written for it.
+        droppedUnreachableListNacks:
+          type: integer
+          minimum: 0
+          description: >-
+            The `unauthorized` NACKs this instance dropped for a receipted send whose recipient list names nobody in
+            the room. Each is sent live only, so with no socket of the sender here it is dropped and counted, and no
+            row is written for it.
 
     AdminOperationsAlmReceiptEntry:
       type: object

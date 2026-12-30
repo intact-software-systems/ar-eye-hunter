@@ -478,7 +478,11 @@ function resolveReceiptRefusal<TPrepared>(
         return toALOutboundHopRefusedFact(pending, toALOutboundStandingRefusals(pending), msg.id.traceId);
     }
     return read.plan &&
-        resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
+        resolveALOutboundReplanRefusalSettlement(
+            msg,
+            { verdict: toALOutboundAdmissionVerdict(read.plan), dropReasonCode: read.plan.dropReasonCode },
+            'ack-timeout'
+        );
 }
 
 /** A sender retries every peer its receipt still owes while its re-plan stands; undefined for none. */

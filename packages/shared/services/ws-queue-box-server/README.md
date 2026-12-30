@@ -771,7 +771,14 @@ sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
 the sender on this instance it is dropped and counted, never handed to the
 cluster outbox, so it writes no row. A hand-off that fails is counted the same
 way, and the refusal stands. The admin realtime read reports it as
-`almInbound.losses.droppedIdentityConflictNacks`.
+`almInbound.losses.droppedIdentityConflictNacks`. The NACK of a receipted list
+that names nobody in the room is live only in the same way (D1433). The server
+refuses such a list after the sender gate and before it writes anything
+([`WsQueueBoxServerUnreachableListRefusal`](./ingress/ws-queue-box-server-unreachable-list-refusal.ts));
+only a list judged so reads the stores, to keep one it admitted before.
+A NACK that finds no socket is counted as
+`almInbound.losses.droppedUnreachableListNacks`; a unicast's refusal still goes to
+the cluster outbox.
 
 ## Two steps before a final outbox row
 
