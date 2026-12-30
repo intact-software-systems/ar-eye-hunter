@@ -49,7 +49,12 @@ unrelated code alone. Raise incompatible contract changes separately.
 
 Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
 The foundation (#1560) lands first and owns reusable UI, middleware,
-API startup and deployment checks. Keep physical-device validation deferred.
+discovery contracts, API startup and deployment checks. Keep physical-device
+validation deferred.
+
+The foundation includes the approved Hearts description with Cards. Use
+its player limit in the game and verify the description against the rules.
+The shared catalogue can display Hearts before launch is approved.
 
 Cards lands third, after Game Night (#1508). Build private hands and the
 Hearts adapter against the foundation in parallel with the host. Use the host
