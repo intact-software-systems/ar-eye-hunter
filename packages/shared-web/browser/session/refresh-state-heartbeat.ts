@@ -85,10 +85,14 @@ export async function refreshStateHeartbeat(
     const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
-    const client = options.isClientRenewalDue
-        ? await renewClient({ clientData, options, scope, expiresAtEpochMs })
+    const clientRenewal = options.isClientRenewalDue
+        ? renewClient({ clientData, options, scope, expiresAtEpochMs })
         : undefined;
-    const renewals = await Promise.all(joinedGroups.map((snapshot) =>
+    // A guest's only reads: on a slow network its room's renewal would lose to that read the time both share.
+    if (!guest) {
+        await clientRenewal;
+    }
+    const groupRenewals = joinedGroups.map((snapshot) =>
         renewGroup({
             snapshot,
             clientData,
@@ -102,7 +106,8 @@ export async function refreshStateHeartbeat(
             authSession: options.authSession,
             commandPolicy: options.policies?.command
         })
-    ));
+    );
+    const [client, renewals] = await Promise.all([clientRenewal, Promise.all(groupRenewals)]);
     if (client) {
         validateAuthoritativeClientSnapshot(client, scope);
     }
