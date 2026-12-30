@@ -22,6 +22,7 @@ import {
 import { connectionNotice, type Interruption } from './connection-notice.ts';
 import { HostPermissions } from './host-permissions.ts';
 import { RoomPointers } from './pointers/room-pointers.ts';
+import { resolveRestoreRefusal } from './publication/resolve-restore-refusal.ts';
 import { RoomEdits, type RoomChange } from './publication/room-edits.ts';
 import { submitProposal } from './publication/submit-proposal.ts';
 import { RoomDocument } from './room-document.ts';
@@ -189,17 +190,7 @@ export class RoomSession {
         return this.host ? this.document.versions : [];
     }
     restoreVersion(revision: number, expected: number) {
-        return this.document.restore(revision, expected, () => {
-            if (!this.host || this.closed || this.offline) {
-                return 'Only the connected owner can restore versions.';
-            }
-            if (this.play) {
-                return 'End play before restoring a version.';
-            }
-            if (this.edits.saving || this.leases.list.length) {
-                return 'Wait for pending edits and workshops to finish.';
-            }
-        });
+        return this.document.restore(revision, expected, () => resolveRestoreRefusal(this));
     }
 
     verdict(result: Verdict) {
