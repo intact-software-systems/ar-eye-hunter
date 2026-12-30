@@ -1,15 +1,22 @@
 import { useState } from 'react';
 
+import { FriendsPanel } from '@shared-react/friends-panel.tsx';
+import { PartyPanel } from '@shared-react/party-panel.tsx';
 import { InvitationPreview, privateHostingNotice } from '@shared-react/temporary-game/game-invitations.tsx';
 import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
+import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { catalogue, playerCounts } from './catalogue.ts';
+import { tableRollout } from './game-night/table-rollout.ts';
 
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { PlayerCount } from './party/player-count.tsx';
 import { readInvitation, readPrivateTableLink } from './read-invitation.ts';
 import { TableInvitations } from './table-invitation.tsx';
-import { privateTableName } from './table-participants.ts';
+import { privateTableName, scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
@@ -157,9 +164,22 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                         enter={enter}
                     />
                 )}
+                {user && !table && props.friends && tableRollout.parties && <AccountParty key={user} />}
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
+    );
+}
+
+function AccountParty() {
+    const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
+    const [entry] = useState(() => RallarRoomEntry.createBrowser(rallar, { scope }));
+    const [friends] = useState(() => RallarFriends.createBrowser(rallar, entry, { scope }));
+    return (
+        <>
+            <FriendsPanel owner={friends} enabled={true} roomRef={null} scope={scope} />
+            <PartyPanel owner={party} friends={friends} />
+        </>
     );
 }
 
