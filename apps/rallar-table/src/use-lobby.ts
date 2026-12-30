@@ -1,8 +1,7 @@
+import { useState } from 'react';
+
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
-import {
-    useState
-} from 'react';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { useLobbySession } from './use-lobby-session.ts';
