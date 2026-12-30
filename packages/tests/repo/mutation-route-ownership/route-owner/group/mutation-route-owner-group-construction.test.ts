@@ -19,17 +19,16 @@ const PRIVATE_PRESENCE_CALL = '  registerConnectGroupPresenceRoute(app, dependen
 describe('group HTTP mutation route construction', () => {
     it('rejects guest invitation preview registered by the temporary room creation family', () => {
         const filePath = 'apps/api-v1/src/group-state/guests/register-temporary-room-routes.ts';
-        const source = readFileSync(filePath, 'utf8');
-        const changed = source.replace(
-            'app.post(',
-            `
-            app.post('/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/guests/preview',
-                () => new Response(null));
-            app.post(`
-        );
-        expect(changed).not.toBe(source);
+        const scope = '/api/state/apps/:applicationId/workspaces/:workspaceId';
+        const misplacedPreview = `
+            export function registerTemporaryRoomRoutes(app, dependencies) {
+                app.post("${scope}/temporary-rooms/requests/:requestId", () => new Response(null));
+                app.post("${scope}/guest-events/requests/:requestId", () => new Response(null));
+                app.post("${scope}/groups/:groupId/guests/preview", () => new Response(null));
+            }
+        `;
         const issues = validateMutationRouteInventory(MUTATION_ROUTE_INVENTORY, {
-            sourceOverrides: new Map([[filePath, changed]])
+            sourceOverrides: new Map([[filePath, misplacedPreview]])
         });
         expect(issues).toContainEqual(expect.stringContaining('registration is absent from ' + filePath));
     });
