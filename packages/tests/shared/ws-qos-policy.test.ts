@@ -473,7 +473,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect(decodePersistedALMessage(socket.sentJsonStrings[0]).id.msgId).toBe(second.id.msgId);
     });
 
-    it('delivers exclusive inbound messages to the matching local consumer', async () => {
+    it('delivers exclusive inbound messages to the consumer of all messages and then to each listener', async () => {
         const socket = createFakeWsSocket();
         const service = createOutboundRuntimeWithWorkTask(() =>
             shared.createDefaultWsQueueBoxClientService({
@@ -488,23 +488,17 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         );
         onTestFinished(() => service.close());
 
-        const receivedByFirst: string[] = [];
-        const receivedBySecond: string[] = [];
-        service.onInboxMessageDo(
-            'tasks.job.v1',
-            {
-                onMessage: async (message) => {
-                    receivedByFirst.push(message.id.msgId);
-                }
+        const received: string[] = [];
+        service.onAnyInboxMessageDo('listener', {
+            onMessage: async (message) => {
+                received.push(`listener ${message.id.msgId}`);
             }
-        );
-        service.onAllInboxMessagesDo(
-            {
-                onMessage: async (message) => {
-                    receivedBySecond.push(message.id.msgId);
-                }
+        });
+        service.onAllInboxMessagesDo({
+            onMessage: async (message) => {
+                received.push(`all ${message.id.msgId}`);
             }
-        );
+        });
 
         const msg = shared.newALUnicastMessage(
             {
@@ -532,8 +526,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         await socket.receive(service, msg);
 
-        await expect.poll(() => receivedByFirst).toEqual([msg.id.msgId]);
-        expect(receivedBySecond).toEqual([]);
+        await expect.poll(() => received).toEqual([`all ${msg.id.msgId}`, `listener ${msg.id.msgId}`]);
     });
 
     it('suppresses superseded inbound state updates', async () => {
@@ -552,14 +545,11 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         onTestFinished(() => service.close());
 
         const deliveredTexts: string[] = [];
-        service.onInboxMessageDo(
-            'presence.state.v1',
-            {
-                onMessage: async (message) => {
-                    deliveredTexts.push(message.payload.resource);
-                }
+        service.onAllInboxMessagesDo({
+            onMessage: async (message) => {
+                deliveredTexts.push(message.payload.resource);
             }
-        );
+        });
 
         const newer = shared.newALUnicastMessage(
             {
@@ -671,14 +661,11 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         });
 
         let callbackCount = 0;
-        service.onInboxMessageDo(
-            'chat.private-text.v1',
-            {
-                onMessage: async () => {
-                    callbackCount += 1;
-                }
+        service.onAllInboxMessagesDo({
+            onMessage: async () => {
+                callbackCount += 1;
             }
-        );
+        });
 
         const msg = shared.newALUnicastMessage(
             {
@@ -745,14 +732,11 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         onTestFinished(() => service.close());
 
         const deliveredTexts: string[] = [];
-        service.onInboxMessageDo(
-            'chat.message.v1',
-            {
-                onMessage: async (message) => {
-                    deliveredTexts.push(message.payload.resource);
-                }
+        service.onAllInboxMessagesDo({
+            onMessage: async (message) => {
+                deliveredTexts.push(message.payload.resource);
             }
-        );
+        });
 
         const seq2 = shared.newALMulticastMessage(
             {
@@ -831,7 +815,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         );
         onTestFinished(() => service.close());
         const deliveredSeqs: (number | undefined)[] = [];
-        service.onInboxMessageDo('round.event.v1', {
+        service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 deliveredSeqs.push(message.ordering?.seq);
             }
@@ -1040,7 +1024,7 @@ async function receiveCrossSenderStreamValues(): Promise<readonly string[]> {
     );
     onTestFinished(() => service.close());
     const delivered: string[] = [];
-    service.onInboxMessageDo('pose.state.v1', {
+    service.onAllInboxMessagesDo({
         onMessage: async (message) => {
             delivered.push(message.route.resourceId);
         }

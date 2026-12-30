@@ -7,6 +7,7 @@ import type {
 } from '../transport-faults/transport-fault-port.ts';
 
 import { SOCKET_CLOCK_REPLY_PREFIX } from './socket-clock.ts';
+import { WebSocketOpenError } from './web-socket-open-error.ts';
 
 export interface WebSocketClientCallbacks {
     onOpen?: (ev: Event) => void;
@@ -167,9 +168,9 @@ export class JsonWebSocketClient {
                 }
             };
             const onOpen = () => settle(undefined);
-            const onError = (event: Event) => settle(new Error('WebSocket error. Type: ' + event.type));
+            const onError = (event: Event) => settle(new WebSocketOpenError('WebSocket error. Type: ' + event.type));
             const onClose = (event: CloseEvent) =>
-                settle(new Error('WebSocket is closed. Code: ' + event.code + ' Reason ' + event.reason));
+                settle(new WebSocketOpenError('WebSocket is closed. Code: ' + event.code + ' Reason ' + event.reason));
             const onAbort = () => {
                 if (this.ws === socket) {
                     this.ws = undefined;

@@ -1,0 +1,1964 @@
+Add another swimmer	Cancel	Play	phone	390×844	1	first-swim.spec.ts
+Add another swimmer	Cancel	Play	tablet	820×1180	1	first-swim.spec.ts
+Add another swimmer	Release fish	Play	phone	390×844	3	shore-release.spec.ts
+Add another swimmer	Release fish	Play	tablet	820×1180	3	shore-release.spec.ts
+Adventures	Cancel	Choose world	phone	390×844	2	panel-steps.spec.ts
+Adventures	Cancel	Choose world	tablet	820×1180	2	panel-steps.spec.ts
+Adventures	Cancel	Editor	phone	390×844	1	play-adventure.spec.ts
+Adventures	Cancel	Editor	tablet	820×1180	1	play-adventure.spec.ts
+Adventures	Escape	Choose world	phone	390×844	2	panel-steps.spec.ts
+Adventures	Escape	Choose world	tablet	820×1180	2	panel-steps.spec.ts
+Adventures	Start adventure	Play	phone	390×844	23	lost-lighthouse.spec.ts
+Adventures	Start adventure	Play	tablet	390×844	2	broken-bridge.spec.ts
+Adventures	Start adventure	Play	tablet	820×1180	21	lost-lighthouse.spec.ts
+Adventures	Start with Car	Play	phone	568×320	1	ready-ride.spec.ts
+Adventures	Start with Car	Play	tablet	568×320	1	ready-ride.spec.ts
+Become a drawing	Become	Play	phone	390×844	1	become.spec.ts
+Become a drawing	Become	Play	tablet	820×1180	1	become.spec.ts
+Become a drawing	Close	Play	phone	390×844	1	outfit.spec.ts
+Become a drawing	Close	Play	tablet	820×1180	1	outfit.spec.ts
+Bring to life	Archipelago	Workshop	phone	390×844	1	creation-journey.spec.ts
+Bring to life	Back to Shape	Workshop	phone	390×844	3	creation-journey.spec.ts
+Bring to life	Back to Shape	Workshop	tablet	820×1180	3	creation-journey.spec.ts
+Bring to life	Cancel	Paper	phone	390×844	1	creation-journey.spec.ts
+Bring to life	Cancel	Paper	tablet	820×1180	1	creation-journey.spec.ts
+Bring to life	Cancel	Workshop	phone	320×568	6	swimming-copy.spec.ts
+Bring to life	Cancel	Workshop	phone	390×844	21	face.spec.ts
+Bring to life	Cancel	Workshop	phone	568×320	2	world-favourites.spec.ts
+Bring to life	Cancel	Workshop	phone	844×390	1	phone-workspace.spec.ts
+Bring to life	Cancel	Workshop	tablet	320×568	6	swimming-copy.spec.ts
+Bring to life	Cancel	Workshop	tablet	390×844	1	companion-choice.spec.ts
+Bring to life	Cancel	Workshop	tablet	568×320	2	world-favourites.spec.ts
+Bring to life	Cancel	Workshop	tablet	820×1180	20	face.spec.ts
+Bring to life	Cancel	Workshop	tablet	844×390	1	phone-workspace.spec.ts
+Bring to life	Crawl now	Play	phone	568×320	1	quick-moves.spec.ts
+Bring to life	Crawl now	Play	tablet	568×320	1	quick-moves.spec.ts
+Bring to life	Drive now	Play	phone	390×844	2	quick-moves.spec.ts
+Bring to life	Drive now	Play	tablet	820×1180	2	quick-moves.spec.ts
+Bring to life	Escape	Play	phone	320×568	1	first-flight.spec.ts
+Bring to life	Escape	Play	phone	568×320	1	first-flight.spec.ts
+Bring to life	Escape	Play	tablet	320×568	1	first-flight.spec.ts
+Bring to life	Escape	Play	tablet	568×320	1	first-flight.spec.ts
+Bring to life	Escape	Workshop	phone	320×568	2	swimming-copy.spec.ts
+Bring to life	Escape	Workshop	phone	568×320	1	launch.spec.ts
+Bring to life	Escape	Workshop	tablet	320×568	2	swimming-copy.spec.ts
+Bring to life	Escape	Workshop	tablet	568×320	1	launch.spec.ts
+Bring to life	Fly	Workshop	phone	320×568	1	travel-ashore.spec.ts
+Bring to life	Fly now	Play	phone	320×568	1	map.spec.ts
+Bring to life	Fly now	Play	phone	390×844	6	first-flight.spec.ts
+Bring to life	Fly now	Play	tablet	320×568	1	map.spec.ts
+Bring to life	Fly now	Play	tablet	820×1180	6	first-flight.spec.ts
+Bring to life	Here · Fjordfall	My companion	tablet	820×1180	1	companion-personality.spec.ts
+Bring to life	Here · Fjordfall	Play	phone	320×568	4	outing.spec.ts
+Bring to life	Here · Fjordfall	Play	phone	390×844	47	introduce.spec.ts
+Bring to life	Here · Fjordfall	Play	phone	480×320	6	companion-tap.spec.ts
+Bring to life	Here · Fjordfall	Play	tablet	320×568	5	outing.spec.ts
+Bring to life	Here · Fjordfall	Play	tablet	390×844	2	companion-notice.spec.ts
+Bring to life	Here · Fjordfall	Play	tablet	480×320	8	companion-tap.spec.ts
+Bring to life	Here · Fjordfall	Play	tablet	820×1180	50	introduce.spec.ts
+Bring to life	Here · Weather	Play	phone	390×844	1	weather-surfaces.spec.ts
+Bring to life	Here · Weather	Play	tablet	820×1180	2	weather-surfaces.spec.ts
+Bring to life	Keep Bob	Workshop	phone	390×844	2	face.spec.ts
+Bring to life	Keep Bob	Workshop	tablet	820×1180	2	face.spec.ts
+Bring to life	Keep face	Workshop	phone	390×844	11	face.spec.ts
+Bring to life	Keep face	Workshop	tablet	820×1180	11	face.spec.ts
+Bring to life	Keep for later	Workshop	phone	320×568	7	trip-camera.spec.ts
+Bring to life	Keep for later	Workshop	phone	390×844	14	face.spec.ts
+Bring to life	Keep for later	Workshop	phone	568×320	1	first-flight.spec.ts
+Bring to life	Keep for later	Workshop	tablet	320×568	7	trip-camera.spec.ts
+Bring to life	Keep for later	Workshop	tablet	568×320	1	first-flight.spec.ts
+Bring to life	Keep for later	Workshop	tablet	820×1180	14	face.spec.ts
+Bring to life	Keep here	Play	phone	320×568	1	keep-launch.spec.ts
+Bring to life	Keep here	Play	phone	390×844	1	draw-play-repeat.spec.ts
+Bring to life	Keep here	Play	tablet	320×568	2	draw-play-repeat.spec.ts
+Bring to life	Keep here	Play	tablet	820×1180	1	draw-play-repeat.spec.ts
+Bring to life	Keep here · Meet companion	Play	phone	390×844	1	launch.spec.ts
+Bring to life	Keep here · Meet companion	Play	tablet	820×1180	1	launch.spec.ts
+Bring to life	Keep here · Set sail	Play	phone	390×844	2	launch.spec.ts
+Bring to life	Keep here · Set sail	Play	tablet	820×1180	2	launch.spec.ts
+Bring to life	Keep here · Start crawling	Play	phone	390×844	1	legged-drawings.spec.ts
+Bring to life	Keep here · Start crawling	Play	tablet	820×1180	1	legged-drawings.spec.ts
+Bring to life	Keep here · Start driving	Play	phone	320×568	6	rider.spec.ts
+Bring to life	Keep here · Start driving	Play	phone	390×844	9	trip-camera.spec.ts
+Bring to life	Keep here · Start driving	Play	tablet	320×568	7	reshape.spec.ts
+Bring to life	Keep here · Start driving	Play	tablet	390×844	1	paint-edge.spec.ts
+Bring to life	Keep here · Start driving	Play	tablet	820×1180	8	trip-camera.spec.ts
+Bring to life	Keep here · Start walking	Play	phone	390×844	1	painted-travel.spec.ts
+Bring to life	Keep here · Start walking	Play	tablet	820×1180	2	legged-drawings.spec.ts
+Bring to life	Keep here · Take flight	Play	phone	320×568	3	trip-camera.spec.ts
+Bring to life	Keep here · Take flight	Play	phone	390×844	4	keep-home.spec.ts
+Bring to life	Keep here · Take flight	Play	tablet	320×568	3	trip-camera.spec.ts
+Bring to life	Keep here · Take flight	Play	tablet	390×844	1	keep-home.spec.ts
+Bring to life	Keep here · Take flight	Play	tablet	568×320	1	draw-play-repeat.spec.ts
+Bring to life	Keep here · Take flight	Play	tablet	820×1180	5	draw-play-repeat.spec.ts
+Bring to life	Keep here · Visit building	Play	phone	390×844	1	launch.spec.ts
+Bring to life	Keep here · Visit building	Play	tablet	820×1180	1	launch.spec.ts
+Bring to life	Keep Moving platform	Workshop	phone	390×844	1	animate.spec.ts
+Bring to life	Keep Moving platform	Workshop	tablet	820×1180	1	animate.spec.ts
+Bring to life	Keep Walk	Workshop	phone	390×844	1	animate.spec.ts
+Bring to life	Keep Walk	Workshop	tablet	820×1180	1	animate.spec.ts
+Bring to life	Meet companion	Play	phone	390×844	15	introduce.spec.ts
+Bring to life	Meet companion	Play	phone	480×320	1	companion-tap.spec.ts
+Bring to life	Meet companion	Play	tablet	480×320	1	companion-tap.spec.ts
+Bring to life	Meet companion	Play	tablet	820×1180	18	introduce.spec.ts
+Bring to life	Place at 50%	Build selection	phone	390×844	1	swimming-copy.spec.ts
+Bring to life	Place at 50%	Build selection	tablet	820×1180	1	swimming-copy.spec.ts
+Bring to life	Place in world	Build selection	phone	390×844	9	swimming-copy.spec.ts
+Bring to life	Place in world	Build selection	tablet	820×1180	16	animate.spec.ts
+Bring to life	Release at 75%	Play	phone	390×844	2	swimming-copy.spec.ts
+Bring to life	Release at 75%	Play	tablet	820×1180	2	swimming-copy.spec.ts
+Bring to life	Release fish	Build selection	phone	390×844	1	library.spec.ts
+Bring to life	Release fish	Exploration map	phone	390×844	1	shore-release.spec.ts
+Bring to life	Release fish	Exploration map	tablet	820×1180	1	shore-release.spec.ts
+Bring to life	Release fish	Local worlds	phone	390×844	1	shore-release.spec.ts
+Bring to life	Release fish	Local worlds	tablet	820×1180	1	shore-release.spec.ts
+Bring to life	Release fish	Play	phone	320×568	2	travel-ashore.spec.ts
+Bring to life	Release fish	Play	phone	390×844	30	movement-style.spec.ts
+Bring to life	Release fish	Play	tablet	320×568	2	travel-ashore.spec.ts
+Bring to life	Release fish	Play	tablet	390×844	1	shore-release.spec.ts
+Bring to life	Release fish	Play	tablet	820×1180	42	movement-style.spec.ts
+Bring to life	Remove face	Workshop	phone	390×844	1	face.spec.ts
+Bring to life	Remove face	Workshop	tablet	820×1180	1	face.spec.ts
+Bring to life	Step ashore	Play	phone	390×844	6	step-ashore.spec.ts
+Bring to life	Step ashore	Play	phone	568×320	1	shore-layout.spec.ts
+Bring to life	Step ashore	Play	tablet	568×320	2	visit-creation.spec.ts
+Bring to life	Step ashore	Play	tablet	820×1180	8	step-ashore.spec.ts
+Bring to life	Step ashore	Play menu	phone	390×844	1	shore-greeting.spec.ts
+Bring to life	Swim now	Play	phone	390×844	7	scene-visibility.spec.ts
+Bring to life	Swim now	Play	tablet	390×844	3	library-play.spec.ts
+Bring to life	Swim now	Play	tablet	820×1180	5	scene-visibility.spec.ts
+Bring to life	Walk now	Play	phone	320×568	1	quick-moves.spec.ts
+Bring to life	Walk now	Play	tablet	320×568	1	quick-moves.spec.ts
+Build selection	Back to Rules	Editor	phone	390×844	1	build-intents.spec.ts
+Build selection	Back to Rules	Editor	tablet	820×1180	1	build-intents.spec.ts
+Build selection	Delete	Editor	phone	390×844	1	home-view.spec.ts
+Build selection	Delete	Editor	tablet	820×1180	1	home-view.spec.ts
+Build selection	Deselect	Editor	phone	320×480	1	mechanisms.spec.ts
+Build selection	Deselect	Editor	phone	390×844	11	build-intents.spec.ts
+Build selection	Deselect	Editor	tablet	320×480	1	mechanisms.spec.ts
+Build selection	Deselect	Editor	tablet	390×844	2	build-intents.spec.ts
+Build selection	Deselect	Editor	tablet	820×1180	9	build-intents.spec.ts
+Build selection	Draw	Paper	phone	390×844	7	touch.spec.ts
+Build selection	Draw	Paper	tablet	390×844	1	touch.spec.ts
+Build selection	Draw	Paper	tablet	820×1180	6	touch.spec.ts
+Build selection	Duplicate	Placement	phone	390×844	2	build-intents.spec.ts
+Build selection	Duplicate	Placement	tablet	820×1180	2	build-intents.spec.ts
+Build selection	Edit creation	Workshop	phone	320×568	1	attachment-fit.spec.ts
+Build selection	Edit creation	Workshop	phone	390×844	13	step-ashore.spec.ts
+Build selection	Edit creation	Workshop	tablet	320×568	1	attachment-fit.spec.ts
+Build selection	Edit creation	Workshop	tablet	820×1180	13	step-ashore.spec.ts
+Build selection	Guide	Field guide	phone	390×844	3	workshop.spec.ts
+Build selection	Hide tools	Editor	phone	320×480	4	mechanisms.spec.ts
+Build selection	Hide tools	Editor	phone	320×568	3	tool-trays.spec.ts
+Build selection	Hide tools	Editor	phone	480×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	phone	512×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	phone	568×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	phone	844×390	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	tablet	320×480	4	mechanisms.spec.ts
+Build selection	Hide tools	Editor	tablet	320×568	4	tool-trays.spec.ts
+Build selection	Hide tools	Editor	tablet	480×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	tablet	512×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	tablet	568×320	2	build-selection.spec.ts
+Build selection	Hide tools	Editor	tablet	844×390	2	build-selection.spec.ts
+Build selection	Keep ability	Local worlds	phone	390×844	1	first-flight.spec.ts
+Build selection	Make it move	Moving part	phone	390×844	2	walking-teapot.spec.ts
+Build selection	Make it move	Moving part	tablet	820×1180	2	walking-teapot.spec.ts
+Build selection	Move group	Placement	phone	390×844	3	resize.spec.ts
+Build selection	Move group	Placement	tablet	820×1180	3	resize.spec.ts
+Build selection	Play · Enter world	Exploration map	phone	390×844	1	shore-release.spec.ts
+Build selection	Play · Enter world	Exploration map	tablet	820×1180	1	shore-release.spec.ts
+Build selection	Play · Enter world	Play	phone	320×480	1	mechanisms.spec.ts
+Build selection	Play · Enter world	Play	phone	320×568	6	outing.spec.ts
+Build selection	Play · Enter world	Play	phone	390×780	1	quiet-explore.spec.ts
+Build selection	Play · Enter world	Play	phone	390×844	65	quick-build.spec.ts
+Build selection	Play · Enter world	Play	phone	480×320	3	companion-home.spec.ts
+Build selection	Play · Enter world	Play	phone	844×390	3	touch.spec.ts
+Build selection	Play · Enter world	Play	tablet	1180×820	1	touch.spec.ts
+Build selection	Play · Enter world	Play	tablet	320×480	1	mechanisms.spec.ts
+Build selection	Play · Enter world	Play	tablet	320×568	6	outing.spec.ts
+Build selection	Play · Enter world	Play	tablet	390×780	1	quiet-explore.spec.ts
+Build selection	Play · Enter world	Play	tablet	390×844	3	touch.spec.ts
+Build selection	Play · Enter world	Play	tablet	480×320	3	companion-home.spec.ts
+Build selection	Play · Enter world	Play	tablet	820×1180	64	quick-build.spec.ts
+Build selection	Play · Enter world	Play	tablet	844×390	2	touch.spec.ts
+Build selection	Repeat	Repeat creations	phone	390×844	6	resize.spec.ts
+Build selection	Repeat	Repeat creations	tablet	820×1180	6	resize.spec.ts
+Build selection	Reposition	Placement	phone	1366×768	1	quiet-arrival.spec.ts
+Build selection	Reposition	Placement	phone	390×844	1	inventions.spec.ts
+Build selection	Reposition	Placement	tablet	1366×768	1	quiet-arrival.spec.ts
+Build selection	Reposition	Placement	tablet	820×1180	1	inventions.spec.ts
+Build selection	Resume play	Play	phone	390×844	3	quick-build.spec.ts
+Build selection	Resume play	Play	tablet	820×1180	3	quick-build.spec.ts
+Build selection	Select multiple	Editor	phone	390×844	1	workshop.spec.ts
+Build selection	Select multiple	Editor	tablet	820×1180	1	workshop.spec.ts
+Build selection	Shortcut 1 Games	Editor	phone	390×844	1	workspace-layout.spec.ts
+Build selection	Shortcut 1 Games	Editor	tablet	820×1180	1	workspace-layout.spec.ts
+Build selection	Shortcut 3 Deselect	Editor	phone	390×844	2	workspace-layout.spec.ts
+Build selection	Shortcut 3 Deselect	Editor	tablet	820×1180	2	workspace-layout.spec.ts
+Build selection	Test machine	Play	phone	390×844	2	quiet-build.spec.ts
+Build selection	Test machine	Play	phone	480×320	1	machine-trial.spec.ts
+Build selection	Test machine	Play	tablet	390×844	1	machine-trial.spec.ts
+Build selection	Test machine	Play	tablet	480×320	1	machine-trial.spec.ts
+Build selection	Test machine	Play	tablet	820×1180	1	quiet-build.spec.ts
+Build selection	Try Drive	Play	phone	390×844	4	library-play.spec.ts
+Build selection	Try Drive	Play	tablet	390×844	1	library-play.spec.ts
+Build selection	Try Drive	Play	tablet	820×1180	3	travel.spec.ts
+Build selection	Try Fly	Play	phone	390×844	3	world-effects.spec.ts
+Build selection	Try Fly	Play	tablet	820×1180	3	world-effects.spec.ts
+Build selection	Try World effect	Play	phone	390×844	2	world-effects.spec.ts
+Build selection	Try World effect	Play	tablet	820×1180	2	world-effects.spec.ts
+Build selection	Undo	Editor	phone	390×844	7	what-if.spec.ts
+Build selection	Undo	Editor	tablet	820×1180	7	what-if.spec.ts
+Build selection	Visit creation	Play	phone	390×844	2	visit-creation.spec.ts
+Build selection	Visit creation	Play	tablet	390×844	2	visit-creation.spec.ts
+Build selection	What if it drove?	What if	phone	390×844	1	what-if.spec.ts
+Build selection	What if it drove?	What if	tablet	820×1180	1	what-if.spec.ts
+Build selection	What if it flew?	What if	phone	320×568	1	what-if.spec.ts
+Build selection	What if it flew?	What if	phone	390×844	2	what-if.spec.ts
+Build selection	What if it flew?	What if	tablet	320×568	1	what-if.spec.ts
+Build selection	What if it flew?	What if	tablet	820×1180	2	what-if.spec.ts
+Build selection	Worlds	Local worlds	phone	1366×768	1	quiet-arrival.spec.ts
+Build selection	Worlds	Local worlds	phone	320×480	1	mechanisms.spec.ts
+Build selection	Worlds	Local worlds	phone	320×568	31	reshape.spec.ts
+Build selection	Worlds	Local worlds	phone	390×780	1	quiet-keyboard.spec.ts
+Build selection	Worlds	Local worlds	phone	390×844	219	introduce.spec.ts
+Build selection	Worlds	Local worlds	phone	480×320	9	companion-tap.spec.ts
+Build selection	Worlds	Local worlds	phone	568×320	9	workshop-destination.spec.ts
+Build selection	Worlds	Local worlds	phone	844×390	4	machine-trace.spec.ts
+Build selection	Worlds	Local worlds	tablet	1366×768	1	quiet-arrival.spec.ts
+Build selection	Worlds	Local worlds	tablet	320×480	1	mechanisms.spec.ts
+Build selection	Worlds	Local worlds	tablet	320×568	31	reshape.spec.ts
+Build selection	Worlds	Local worlds	tablet	390×780	1	quiet-keyboard.spec.ts
+Build selection	Worlds	Local worlds	tablet	390×844	12	keep-home.spec.ts
+Build selection	Worlds	Local worlds	tablet	480×320	9	companion-tap.spec.ts
+Build selection	Worlds	Local worlds	tablet	568×320	9	workshop-destination.spec.ts
+Build selection	Worlds	Local worlds	tablet	820×1180	207	introduce.spec.ts
+Build selection	Worlds	Local worlds	tablet	844×390	4	machine-trace.spec.ts
+Choose world	Add to current island	Editor	phone	390×844	1	my-island.spec.ts
+Choose world	Add to current island	Editor	tablet	820×1180	1	my-island.spec.ts
+Choose world	Adventures	Adventures	phone	390×844	26	lost-lighthouse.spec.ts
+Choose world	Adventures	Adventures	tablet	390×844	2	broken-bridge.spec.ts
+Choose world	Adventures	Adventures	tablet	820×1180	24	lost-lighthouse.spec.ts
+Choose world	Archipelago	Play	phone	320×480	1	map.spec.ts
+Choose world	Archipelago	Play	phone	320×568	1	park-creation.spec.ts
+Choose world	Archipelago	Play	phone	390×844	19	world-favourites.spec.ts
+Choose world	Archipelago	Play	phone	480×320	1	map.spec.ts
+Choose world	Archipelago	Play	tablet	320×480	1	map.spec.ts
+Choose world	Archipelago	Play	tablet	320×568	1	park-creation.spec.ts
+Choose world	Archipelago	Play	tablet	390×844	2	shore-life.spec.ts
+Choose world	Archipelago	Play	tablet	480×320	1	map.spec.ts
+Choose world	Archipelago	Play	tablet	820×1180	17	world-favourites.spec.ts
+Choose world	Blank world	Paper	phone	320×568	3	wake-arrival.spec.ts
+Choose world	Blank world	Paper	phone	390×844	4	world-favourites.spec.ts
+Choose world	Blank world	Paper	tablet	320×568	3	wake-arrival.spec.ts
+Choose world	Blank world	Paper	tablet	820×1180	5	world-favourites.spec.ts
+Choose world	Blank world	Unknown	phone	390×844	1	first-swim.spec.ts
+Choose world	Cancel	Workshop	phone	568×320	1	workshop-destination.spec.ts
+Choose world	Cancel	Workshop	tablet	568×320	1	workshop-destination.spec.ts
+Choose world	Choose my ride for Rescue	Adventures	phone	390×844	1	play-adventure.spec.ts
+Choose world	Choose my ride for Rescue	Adventures	phone	568×320	1	ready-ride.spec.ts
+Choose world	Choose my ride for Rescue	Adventures	tablet	568×320	2	play-adventure.spec.ts
+Choose world	Choose my ride for Rescue	Adventures	tablet	820×1180	1	play-adventure.spec.ts
+Choose world	Choose my ride for The Lost Lighthouse	Adventures	phone	390×844	1	ready-ride.spec.ts
+Choose world	Choose my ride for The Lost Lighthouse	Adventures	tablet	820×1180	1	ready-ride.spec.ts
+Choose world	Close	Home	phone	320×568	1	ready-ride.spec.ts
+Choose world	Close	Home	tablet	320×568	1	ready-ride.spec.ts
+Choose world	Create island	Editor	phone	390×844	4	my-island.spec.ts
+Choose world	Create island	Editor	tablet	820×1180	2	my-island.spec.ts
+Choose world	Create world	Paper	phone	390×844	10	season-settings.spec.ts
+Choose world	Create world	Paper	tablet	820×1180	11	season-settings.spec.ts
+Choose world	Create world	Unknown	phone	390×844	1	weather.spec.ts
+Choose world	Details	My templates	tablet	820×1180	1	panel-steps.spec.ts
+Choose world	Escape	Home	phone	390×844	1	shore-greeting.spec.ts
+Choose world	Escape	Home	tablet	820×1180	1	shore-greeting.spec.ts
+Choose world	Explore	Play	phone	390×844	7	wilderness.spec.ts
+Choose world	Explore	Play	tablet	390×844	7	wilderness.spec.ts
+Choose world	Fjordfall	Play	phone	320×568	2	choice.spec.ts
+Choose world	Fjordfall	Play	phone	390×844	13	choice.spec.ts
+Choose world	Fjordfall	Play	tablet	320×568	2	choice.spec.ts
+Choose world	Fjordfall	Play	tablet	390×844	2	explorer-play.spec.ts
+Choose world	Fjordfall	Play	tablet	820×1180	9	choice.spec.ts
+Choose world	Follow the stream	Play	phone	390×844	2	nordic-walk.spec.ts
+Choose world	Follow the stream	Play	phone	844×390	1	nordic-walk.spec.ts
+Choose world	Follow the stream	Play	tablet	820×1180	2	nordic-walk.spec.ts
+Choose world	Follow the stream	Play	tablet	844×390	1	nordic-walk.spec.ts
+Choose world	Grasslands	Play	phone	320×568	2	explorer-gestures.spec.ts
+Choose world	Grasslands	Play	phone	390×844	24	landmarks.spec.ts
+Choose world	Grasslands	Play	phone	480×320	2	library-postcards.spec.ts
+Choose world	Grasslands	Play	tablet	320×568	2	explorer-gestures.spec.ts
+Choose world	Grasslands	Play	tablet	390×844	2	album.spec.ts
+Choose world	Grasslands	Play	tablet	480×320	2	library-postcards.spec.ts
+Choose world	Grasslands	Play	tablet	820×1180	22	landmarks.spec.ts
+Choose world	Highlands	Play	phone	390×844	4	highland-wind.spec.ts
+Choose world	Highlands	Play	tablet	390×844	1	highland-wind.spec.ts
+Choose world	Highlands	Play	tablet	820×1180	3	resident-tricks.spec.ts
+Choose world	Keep here · Visit building	Play	phone	568×320	1	workshop-destination.spec.ts
+Choose world	Keep here · Visit building	Play	tablet	568×320	1	workshop-destination.spec.ts
+Choose world	Little Fjord Village	Play	phone	320×568	2	quick-build.spec.ts
+Choose world	Little Fjord Village	Play	phone	390×844	9	invitations.spec.ts
+Choose world	Little Fjord Village	Play	tablet	320×568	2	quick-build.spec.ts
+Choose world	Little Fjord Village	Play	tablet	390×844	1	basket-wave.spec.ts
+Choose world	Little Fjord Village	Play	tablet	820×1180	8	invitations.spec.ts
+Choose world	Make route	Play	phone	390×844	1	secret-islands.spec.ts
+Choose world	Make route	Play	tablet	820×1180	1	secret-islands.spec.ts
+Choose world	My templates	My templates	phone	390×568	1	panel-steps.spec.ts
+Choose world	My templates	My templates	phone	390×844	5	panel-steps.spec.ts
+Choose world	My templates	My templates	tablet	390×568	1	panel-steps.spec.ts
+Choose world	My templates	My templates	tablet	820×1180	5	panel-steps.spec.ts
+Choose world	Rescue in a car	Play	phone	320×568	1	play-adventure.spec.ts
+Choose world	Rescue in a car	Play	phone	390×844	4	quiet-explore.spec.ts
+Choose world	Rescue in a car	Play	phone	480×320	2	adventure-return.spec.ts
+Choose world	Rescue in a car	Play	tablet	320×568	1	play-adventure.spec.ts
+Choose world	Rescue in a car	Play	tablet	480×320	2	adventure-return.spec.ts
+Choose world	Rescue in a car	Play	tablet	820×1180	4	quiet-explore.spec.ts
+Choose world	Save 6583 · Fjordfall · 0 objects	Workshop	tablet	390×844	1	world-favourites.spec.ts
+Choose world	Save 95831 · Fjordfall · 0 objects	Workshop	phone	390×844	1	world-favourites.spec.ts
+Choose world	Secret islands	Play	phone	320×568	1	secret-islands.spec.ts
+Choose world	Secret islands	Play	phone	390×844	3	secret-islands.spec.ts
+Choose world	Secret islands	Play	tablet	320×568	1	secret-islands.spec.ts
+Choose world	Secret islands	Play	tablet	820×1180	3	secret-islands.spec.ts
+Choose world	Sky Islands	Play	phone	390×844	3	find-spot.spec.ts
+Choose world	Sky Islands	Play	tablet	820×1180	3	find-spot.spec.ts
+Choose world	Snowlands	Play	phone	390×844	4	resident-tricks.spec.ts
+Choose world	Snowlands	Play	tablet	820×1180	4	resident-tricks.spec.ts
+Choose world	Start machine	Play	phone	390×844	1	festival.spec.ts
+Choose world	Start machine	Play	tablet	820×1180	1	festival.spec.ts
+Choose world	Start practice	Play	phone	390×844	2	festival.spec.ts
+Choose world	Start practice	Play	tablet	820×1180	2	festival.spec.ts
+Choose world	The Broken Bridge by plane	Play	phone	320×480	1	scene-visibility.spec.ts
+Choose world	The Broken Bridge by plane	Play	phone	390×844	2	library-postcards.spec.ts
+Choose world	The Broken Bridge by plane	Play	phone	480×320	2	adventure-return.spec.ts
+Choose world	The Broken Bridge by plane	Play	tablet	320×480	1	scene-visibility.spec.ts
+Choose world	The Broken Bridge by plane	Play	tablet	480×320	2	adventure-return.spec.ts
+Choose world	The Broken Bridge by plane	Play	tablet	820×1180	2	library-postcards.spec.ts
+Choose world	The Lost Lighthouse by boat	Play	phone	390×844	2	scene-visibility.spec.ts
+Choose world	The Lost Lighthouse by boat	Play	phone	480×320	1	adventure-return.spec.ts
+Choose world	The Lost Lighthouse by boat	Play	tablet	390×844	1	play-adventure.spec.ts
+Choose world	The Lost Lighthouse by boat	Play	tablet	480×320	1	adventure-return.spec.ts
+Choose world	The Lost Lighthouse by boat	Play	tablet	820×1180	1	scene-visibility.spec.ts
+Choose world	Trout Bay · 0 objects	Paper	phone	390×844	1	world-favourites.spec.ts
+Choose world	Trout Bay · 0 objects	Paper	tablet	820×1180	1	world-favourites.spec.ts
+Choose world	Visit at night	Play	phone	390×844	1	festival.spec.ts
+Choose world	Visit at night	Play	tablet	820×1180	1	festival.spec.ts
+Choose world	Visit island	Play	phone	390×844	2	my-island.spec.ts
+Choose world	Visit island	Play	tablet	820×1180	2	my-island.spec.ts
+Choose world	Visit solo	Play	phone	390×844	1	festival.spec.ts
+Choose world	Visit solo	Play	tablet	820×1180	1	festival.spec.ts
+Choose world	Watch parade	Play	phone	390×844	1	festival.spec.ts
+Choose world	Watch parade	Play	tablet	820×1180	1	festival.spec.ts
+Colours and surfaces	Cancel	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Colours and surfaces	Cancel	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Colours and surfaces	Use material	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Colours and surfaces	Use material	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Combine drawings	Attach part	Workshop	phone	320×568	1	fit-creature.spec.ts
+Combine drawings	Attach part	Workshop	phone	390×844	7	inventions.spec.ts
+Combine drawings	Attach part	Workshop	phone	568×320	1	attachment-fit.spec.ts
+Combine drawings	Attach part	Workshop	tablet	320×568	1	fit-creature.spec.ts
+Combine drawings	Attach part	Workshop	tablet	390×844	1	companion-notice.spec.ts
+Combine drawings	Attach part	Workshop	tablet	568×320	1	attachment-fit.spec.ts
+Combine drawings	Attach part	Workshop	tablet	820×1180	6	inventions.spec.ts
+Combine drawings	Cancel	Workshop	phone	320×568	2	inventions.spec.ts
+Combine drawings	Cancel	Workshop	tablet	320×568	2	inventions.spec.ts
+Creation 1 actions	Edit creation	Workshop	phone	390×844	2	drawing-finishes.spec.ts
+Creation 1 actions	Edit creation	Workshop	tablet	820×1180	2	drawing-finishes.spec.ts
+Creation 1 actions	Escape	Play	phone	390×844	1	context-actions.spec.ts
+Creation 1 actions	Escape	Play	tablet	820×1180	1	context-actions.spec.ts
+Creation 1 actions	Guide to creation	Play	phone	390×844	1	context-actions.spec.ts
+Creation 1 actions	Guide to creation	Play	tablet	820×1180	1	context-actions.spec.ts
+Creation 1 actions	Make another	Placement	phone	390×844	2	direct-placement.spec.ts
+Creation 1 actions	Make another	Placement	tablet	820×1180	2	direct-placement.spec.ts
+Creation 1 actions	Move	Placement	phone	390×844	1	direct-placement.spec.ts
+Creation 1 actions	Move	Placement	tablet	820×1180	1	direct-placement.spec.ts
+Creation 1 actions	Save label	Play	phone	390×844	1	context-actions.spec.ts
+Creation 1 actions	Save label	Play	tablet	820×1180	1	context-actions.spec.ts
+Creation 1 actions	Shape	Shape by touch	phone	320×568	2	shape-in-play.spec.ts
+Creation 1 actions	Shape	Shape by touch	phone	390×844	4	shape-in-play.spec.ts
+Creation 1 actions	Shape	Shape by touch	tablet	320×568	2	shape-in-play.spec.ts
+Creation 1 actions	Shape	Shape by touch	tablet	390×844	1	shape-in-play.spec.ts
+Creation 1 actions	Shape	Shape by touch	tablet	820×1180	3	shape-in-play.spec.ts
+Creation actions	Close	Workshop	phone	390×844	1	workshop.spec.ts
+Creation actions	Close	Workshop	tablet	820×1180	1	workshop.spec.ts
+Creation actions	Paint	Workshop	phone	390×844	1	workshop.spec.ts
+Creation actions	Paint	Workshop	tablet	820×1180	1	workshop.spec.ts
+Draw another view	Apply	Workshop	phone	390×844	1	profile.spec.ts
+Draw another view	Apply	Workshop	phone	568×320	2	top-width.spec.ts
+Draw another view	Apply	Workshop	tablet	568×320	2	top-width.spec.ts
+Draw another view	Apply	Workshop	tablet	820×1180	1	profile.spec.ts
+Draw in space	Apply	Workshop	phone	320×568	1	space.spec.ts
+Draw in space	Apply	Workshop	tablet	320×568	1	space.spec.ts
+Draw in space	Cancel	Workshop	phone	320×568	1	space.spec.ts
+Draw in space	Cancel	Workshop	tablet	320×568	1	space.spec.ts
+Draw together	Cancel	Play	phone	390×844	1	draw-together.spec.ts
+Draw together	Cancel	Play	tablet	820×1180	1	draw-together.spec.ts
+Draw together	Escape	Play	phone	320×568	1	draw-together.spec.ts
+Draw together	Escape	Play	phone	568×320	1	draw-together.spec.ts
+Draw together	Escape	Play	tablet	320×568	1	draw-together.spec.ts
+Draw together	Escape	Play	tablet	568×320	1	draw-together.spec.ts
+Draw together	Preview here	Placement	phone	390×844	3	draw-together.spec.ts
+Draw together	Preview here	Placement	tablet	820×1180	3	draw-together.spec.ts
+Drawing layers	Done	Paper	phone	320×568	4	reshape.spec.ts
+Drawing layers	Done	Paper	phone	390×844	18	finish-drawing.spec.ts
+Drawing layers	Done	Paper	tablet	320×568	4	reshape.spec.ts
+Drawing layers	Done	Paper	tablet	390×844	2	contextual-tools.spec.ts
+Drawing layers	Done	Paper	tablet	820×1180	16	finish-drawing.spec.ts
+Drawing options	Apply pattern	Paper	phone	390×844	2	workshop-recovery.spec.ts
+Drawing options	Apply pattern	Paper	tablet	820×1180	2	workshop-recovery.spec.ts
+Drawing options	Apply selection	Paper	phone	390×844	4	workshop-recovery.spec.ts
+Drawing options	Apply selection	Paper	tablet	820×1180	4	workshop-recovery.spec.ts
+Drawing options	Cancel	Paper	phone	390×844	4	workshop-recovery.spec.ts
+Drawing options	Cancel	Paper	tablet	820×1180	4	workshop-recovery.spec.ts
+Drawing options	Close gaps	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Drawing options	Close gaps	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Drawing options	Done	Paper	phone	320×568	7	drawing-paper.spec.ts
+Drawing options	Done	Paper	phone	390×844	11	pressure.spec.ts
+Drawing options	Done	Paper	tablet	320×568	7	drawing-paper.spec.ts
+Drawing options	Done	Paper	tablet	390×844	1	drawing-paper.spec.ts
+Drawing options	Done	Paper	tablet	820×1180	12	pressure.spec.ts
+Drawing options	Fit drawing	Paper	phone	320×568	1	workshop-recovery.spec.ts
+Drawing options	Fit drawing	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Drawing options	Fit drawing	Paper	phone	568×320	1	workshop-recovery.spec.ts
+Drawing options	Fit drawing	Paper	tablet	320×568	1	workshop-recovery.spec.ts
+Drawing options	Fit drawing	Paper	tablet	568×320	1	workshop-recovery.spec.ts
+Drawing options	Fit drawing	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Drawing options	Replace paint	Paper	phone	568×320	1	rearrange-and-preview.spec.ts
+Drawing options	Replace paint	Paper	tablet	568×320	1	rearrange-and-preview.spec.ts
+Drawing options	Starters	Editable starters	phone	390×844	1	workshop-recovery.spec.ts
+Drawing options	Starters	Editable starters	tablet	820×1180	1	workshop-recovery.spec.ts
+Edit six views	Done	Workshop	phone	320×568	2	reshape.spec.ts
+Edit six views	Done	Workshop	phone	390×844	13	face.spec.ts
+Edit six views	Done	Workshop	tablet	320×568	2	reshape.spec.ts
+Edit six views	Done	Workshop	tablet	820×1180	13	face.spec.ts
+Edit swimming	Cancel	Workshop	phone	390×844	1	edit-swimming.spec.ts
+Edit swimming	Cancel	Workshop	tablet	820×1180	1	edit-swimming.spec.ts
+Edit swimming	Done	Workshop	phone	320×568	2	edit-swimming.spec.ts
+Edit swimming	Done	Workshop	phone	390×844	4	edit-swimming.spec.ts
+Edit swimming	Done	Workshop	tablet	320×568	2	edit-swimming.spec.ts
+Edit swimming	Done	Workshop	tablet	820×1180	4	edit-swimming.spec.ts
+Editable starters	Add as layer	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Editable starters	Add as layer	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Editable starters	Cancel	Paper	phone	320×480	3	studio-feedback.spec.ts
+Editable starters	Cancel	Paper	phone	320×520	3	studio-feedback.spec.ts
+Editable starters	Cancel	Paper	phone	480×320	3	studio-feedback.spec.ts
+Editable starters	Cancel	Paper	tablet	320×480	3	studio-feedback.spec.ts
+Editable starters	Cancel	Paper	tablet	320×520	3	studio-feedback.spec.ts
+Editable starters	Cancel	Paper	tablet	480×320	3	studio-feedback.spec.ts
+Editable starters	Trace this	Paper	phone	320×568	1	rearrange-and-preview.spec.ts
+Editable starters	Trace this	Paper	tablet	320×568	1	rearrange-and-preview.spec.ts
+Editable starters	Use starter	Paper	phone	390×844	1	workshop-recovery.spec.ts
+Editable starters	Use starter	Paper	tablet	820×1180	1	workshop-recovery.spec.ts
+Editor	Adventures	Adventures	phone	390×844	3	lost-lighthouse.spec.ts
+Editor	Adventures	Adventures	tablet	820×1180	3	lost-lighthouse.spec.ts
+Editor	Amber	Build selection	phone	390×844	3	trace-signal.spec.ts
+Editor	Amber	Build selection	phone	480×320	3	rule-steps.spec.ts
+Editor	Amber	Build selection	tablet	480×320	3	rule-steps.spec.ts
+Editor	Amber	Build selection	tablet	820×1180	3	trace-signal.spec.ts
+Editor	Belt	Build selection	phone	390×844	1	delivery-line.spec.ts
+Editor	Belt	Build selection	tablet	820×1180	1	delivery-line.spec.ts
+Editor	Build	Landmarks	phone	390×844	1	album.spec.ts
+Editor	Cancel	Workshop	phone	390×844	1	attach.spec.ts
+Editor	Cancel	Workshop	tablet	820×1180	1	attach.spec.ts
+Editor	Car	Build selection	phone	390×844	1	legged-drawings.spec.ts
+Editor	Car	Build selection	tablet	820×1180	1	legged-drawings.spec.ts
+Editor	Crane	Build selection	phone	390×844	1	machine-trace.spec.ts
+Editor	Crane	Build selection	tablet	390×844	1	machine-trace.spec.ts
+Editor	Create 3D	Workshop	phone	1366×768	1	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	phone	320×568	2	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	phone	390×844	2	workshop.spec.ts
+Editor	Create 3D	Workshop	phone	820×1180	2	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	phone	844×390	2	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	tablet	1366×768	1	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	tablet	320×568	2	phone-workspace.spec.ts
+Editor	Create 3D	Workshop	tablet	820×1180	4	workshop.spec.ts
+Editor	Create 3D	Workshop	tablet	844×390	2	phone-workspace.spec.ts
+Editor	Creation 1	Build selection	phone	320×480	1	mechanisms.spec.ts
+Editor	Creation 1	Build selection	phone	390×844	17	build-intents.spec.ts
+Editor	Creation 1	Build selection	tablet	320×480	1	mechanisms.spec.ts
+Editor	Creation 1	Build selection	tablet	390×844	1	paint-edge.spec.ts
+Editor	Creation 1	Build selection	tablet	820×1180	17	build-intents.spec.ts
+Editor	Creation 2	Build selection	phone	390×844	1	attach.spec.ts
+Editor	Creation 2	Build selection	tablet	820×1180	1	attach.spec.ts
+Editor	Delivery line	Build selection	phone	390×844	3	build-intents.spec.ts
+Editor	Delivery line	Build selection	tablet	390×844	1	build-intents.spec.ts
+Editor	Delivery line	Build selection	tablet	820×1180	2	quiet-build.spec.ts
+Editor	Done	Play	phone	390×844	1	water-surface.spec.ts
+Editor	Done selecting	Build selection	phone	390×844	1	build-intents.spec.ts
+Editor	Done selecting	Build selection	tablet	820×1180	1	build-intents.spec.ts
+Editor	Door	Build selection	phone	390×844	1	village.spec.ts
+Editor	Door	Build selection	tablet	820×1180	1	village.spec.ts
+Editor	Draw	Paper	phone	320×568	3	inventions.spec.ts
+Editor	Draw	Paper	phone	390×844	32	world-favourites.spec.ts
+Editor	Draw	Paper	phone	844×390	1	phone-workspace.spec.ts
+Editor	Draw	Paper	tablet	320×568	3	inventions.spec.ts
+Editor	Draw	Paper	tablet	390×844	2	shore-life.spec.ts
+Editor	Draw	Paper	tablet	820×1180	30	world-favourites.spec.ts
+Editor	Draw	Paper	tablet	844×390	1	phone-workspace.spec.ts
+Editor	Draw another	Paper	phone	320×568	1	draw-play-repeat.spec.ts
+Editor	Draw another	Paper	phone	390×844	1	draw-play-repeat.spec.ts
+Editor	Draw another	Paper	tablet	320×568	1	draw-play-repeat.spec.ts
+Editor	Draw another	Paper	tablet	820×1180	3	draw-play-repeat.spec.ts
+Editor	Edit tools	Build selection	phone	1366×768	1	quiet-arrival.spec.ts
+Editor	Edit tools	Build selection	phone	320×480	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	phone	320×568	9	what-if.spec.ts
+Editor	Edit tools	Build selection	phone	390×780	2	quiet-explore.spec.ts
+Editor	Edit tools	Build selection	phone	390×844	81	quick-build.spec.ts
+Editor	Edit tools	Build selection	phone	480×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	phone	512×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	phone	568×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	phone	844×390	2	touch.spec.ts
+Editor	Edit tools	Build selection	tablet	1366×768	1	quiet-arrival.spec.ts
+Editor	Edit tools	Build selection	tablet	320×480	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	tablet	320×568	9	what-if.spec.ts
+Editor	Edit tools	Build selection	tablet	390×780	2	quiet-explore.spec.ts
+Editor	Edit tools	Build selection	tablet	390×844	5	touch.spec.ts
+Editor	Edit tools	Build selection	tablet	480×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	tablet	512×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	tablet	568×320	1	build-selection.spec.ts
+Editor	Edit tools	Build selection	tablet	820×1180	78	quick-build.spec.ts
+Editor	Edit tools	Build selection	tablet	844×390	2	touch.spec.ts
+Editor	Edit tools	Repeat creations	phone	390×844	1	repeat.spec.ts
+Editor	First gate	Build selection	phone	390×844	1	world-effects.spec.ts
+Editor	First gate	Build selection	tablet	820×1180	1	world-effects.spec.ts
+Editor	Group	Build selection	phone	390×844	2	resize.spec.ts
+Editor	Group	Build selection	tablet	820×1180	2	resize.spec.ts
+Editor	Guide	Field guide	phone	390×844	4	workshop.spec.ts
+Editor	Guide	Field guide	tablet	820×1180	4	workshop.spec.ts
+Editor	Landmarks	Landmarks	phone	320×568	1	borrow-landmark.spec.ts
+Editor	Landmarks	Landmarks	phone	390×844	11	village.spec.ts
+Editor	Landmarks	Landmarks	tablet	390×844	1	build-intents.spec.ts
+Editor	Landmarks	Landmarks	tablet	820×1180	11	village.spec.ts
+Editor	Move again	Placement	phone	320×568	4	draw-play-repeat.spec.ts
+Editor	Move again	Placement	phone	390×780	1	quiet-arrival.spec.ts
+Editor	Move again	Placement	phone	390×844	3	draw-play-repeat.spec.ts
+Editor	Move again	Placement	tablet	320×568	4	draw-play-repeat.spec.ts
+Editor	Move again	Placement	tablet	390×780	1	quiet-arrival.spec.ts
+Editor	Move again	Placement	tablet	820×1180	3	draw-play-repeat.spec.ts
+Editor	Parcel	Build selection	phone	390×844	2	build-intents.spec.ts
+Editor	Parcel	Build selection	tablet	390×844	1	build-intents.spec.ts
+Editor	Parcel	Build selection	tablet	820×1180	1	invention-physics.spec.ts
+Editor	Play · Enter world	Play	phone	320×568	4	edit-swimming.spec.ts
+Editor	Play · Enter world	Play	phone	390×844	68	invitations.spec.ts
+Editor	Play · Enter world	Play	phone	480×320	1	home-button.spec.ts
+Editor	Play · Enter world	Play	phone	844×390	10	worth-showing-performance.spec.ts
+Editor	Play · Enter world	Play	tablet	320×568	5	edit-swimming.spec.ts
+Editor	Play · Enter world	Play	tablet	390×844	9	shore-life.spec.ts
+Editor	Play · Enter world	Play	tablet	480×320	1	home-button.spec.ts
+Editor	Play · Enter world	Play	tablet	820×1180	58	invitations.spec.ts
+Editor	Play · Enter world	Play	tablet	844×390	10	worth-showing-performance.spec.ts
+Editor	Play my adventure	Play	phone	390×844	2	picture-story.spec.ts
+Editor	Play my adventure	Play	tablet	820×1180	2	picture-story.spec.ts
+Editor	Practise scene	Play	phone	390×844	1	picture-story.spec.ts
+Editor	Practise scene	Play	tablet	820×1180	1	picture-story.spec.ts
+Editor	Preview terrain	Terrain preview	phone	390×844	3	terrain.spec.ts
+Editor	Preview terrain	Terrain preview	tablet	820×1180	3	terrain.spec.ts
+Editor	Red whale	Build selection	phone	390×844	1	variation-family.spec.ts
+Editor	Red whale	Build selection	tablet	820×1180	1	variation-family.spec.ts
+Editor	Rehearse adventure	Play	phone	390×844	3	open-adventure.spec.ts
+Editor	Rehearse adventure	Play	tablet	820×1180	3	open-adventure.spec.ts
+Editor	Rescue	Play	phone	390×844	1	games.spec.ts
+Editor	Resume play	Play	phone	390×844	21	invitations.spec.ts
+Editor	Resume play	Play	phone	844×390	2	singing-cove.spec.ts
+Editor	Resume play	Play	tablet	820×1180	22	invitations.spec.ts
+Editor	Resume play	Play	tablet	844×390	2	singing-cove.spec.ts
+Editor	Resume play	Quick build	phone	390×844	1	invitations.spec.ts
+Editor	Robot	Build selection	phone	390×844	1	borrow-motion.spec.ts
+Editor	Robot	Build selection	tablet	820×1180	1	borrow-motion.spec.ts
+Editor	Sensor	Build selection	phone	390×844	1	machine-trial.spec.ts
+Editor	Sensor	Build selection	phone	480×320	1	machine-trial.spec.ts
+Editor	Sensor	Build selection	tablet	390×844	1	machine-trial.spec.ts
+Editor	Sensor	Build selection	tablet	480×320	1	machine-trial.spec.ts
+Editor	Shortcut 2 Previous	Build selection	phone	390×844	1	workspace-layout.spec.ts
+Editor	Shortcut 2 Previous	Build selection	tablet	820×1180	1	workspace-layout.spec.ts
+Editor	Shortcut 3 Next object	Build selection	phone	390×844	1	workspace-layout.spec.ts
+Editor	Shortcut 3 Next object	Build selection	tablet	820×1180	1	workspace-layout.spec.ts
+Editor	Show tools	Build selection	phone	320×480	2	build-selection.spec.ts
+Editor	Show tools	Build selection	phone	320×568	2	build-selection.spec.ts
+Editor	Show tools	Build selection	phone	390×780	1	quiet-arrival.spec.ts
+Editor	Show tools	Build selection	phone	390×844	1	resize.spec.ts
+Editor	Show tools	Build selection	phone	480×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	phone	512×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	phone	568×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	phone	844×390	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	320×480	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	320×568	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	390×780	1	quiet-arrival.spec.ts
+Editor	Show tools	Build selection	tablet	480×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	512×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	568×320	2	build-selection.spec.ts
+Editor	Show tools	Build selection	tablet	820×1180	1	resize.spec.ts
+Editor	Show tools	Build selection	tablet	844×390	2	build-selection.spec.ts
+Editor	Sky	Build selection	phone	390×844	1	what-if.spec.ts
+Editor	Sky	Build selection	tablet	820×1180	1	what-if.spec.ts
+Editor	Test game	Play	phone	390×844	4	test-game.spec.ts
+Editor	Test game	Play	tablet	390×844	1	field-controls.spec.ts
+Editor	Test game	Play	tablet	820×1180	3	test-game.spec.ts
+Editor	Topaz	Build selection	phone	390×844	1	trace-signal.spec.ts
+Editor	Topaz	Build selection	tablet	820×1180	1	trace-signal.spec.ts
+Editor	Trace Creation 1 · Whole creation · Motor	Build selection	phone	320×480	1	mechanisms.spec.ts
+Editor	Trace Creation 1 · Whole creation · Motor	Build selection	tablet	320×480	1	mechanisms.spec.ts
+Editor	Trace Switch Creation 1	Build selection	phone	320×480	1	mechanisms.spec.ts
+Editor	Trace Switch Creation 1	Build selection	tablet	320×480	1	mechanisms.spec.ts
+Editor	Undo	Build selection	phone	390×844	1	repeat.spec.ts
+Editor	Undo	Build selection	tablet	820×1180	1	repeat.spec.ts
+Editor	Worlds	Local worlds	phone	1280×800	1	find-spot.spec.ts
+Editor	Worlds	Local worlds	phone	320×568	28	reshape.spec.ts
+Editor	Worlds	Local worlds	phone	390×780	1	quiet-placement.spec.ts
+Editor	Worlds	Local worlds	phone	390×844	188	invitations.spec.ts
+Editor	Worlds	Local worlds	phone	480×320	1	polish-3d.spec.ts
+Editor	Worlds	Local worlds	phone	568×320	5	water-destination.spec.ts
+Editor	Worlds	Local worlds	phone	844×390	6	worth-showing-performance.spec.ts
+Editor	Worlds	Local worlds	tablet	1280×800	1	find-spot.spec.ts
+Editor	Worlds	Local worlds	tablet	320×568	29	reshape.spec.ts
+Editor	Worlds	Local worlds	tablet	390×780	1	quiet-placement.spec.ts
+Editor	Worlds	Local worlds	tablet	390×844	9	companion-notice.spec.ts
+Editor	Worlds	Local worlds	tablet	480×320	1	polish-3d.spec.ts
+Editor	Worlds	Local worlds	tablet	568×320	5	water-destination.spec.ts
+Editor	Worlds	Local worlds	tablet	820×1180	181	invitations.spec.ts
+Editor	Worlds	Local worlds	tablet	844×390	6	worth-showing-performance.spec.ts
+Exploration map	Back	Play	phone	1366×768	1	quiet-destinations.spec.ts
+Exploration map	Back	Play	phone	320×480	2	map.spec.ts
+Exploration map	Back	Play	phone	390×844	21	shore-life.spec.ts
+Exploration map	Back	Play	phone	480×320	1	map.spec.ts
+Exploration map	Back	Play	phone	844×390	1	worth-showing-performance.spec.ts
+Exploration map	Back	Play	tablet	1366×768	1	quiet-destinations.spec.ts
+Exploration map	Back	Play	tablet	320×480	2	map.spec.ts
+Exploration map	Back	Play	tablet	390×844	5	shore-life.spec.ts
+Exploration map	Back	Play	tablet	480×320	1	map.spec.ts
+Exploration map	Back	Play	tablet	820×1180	16	portal.spec.ts
+Exploration map	Back	Play	tablet	844×390	1	worth-showing-performance.spec.ts
+Exploration map	Escape	Play	phone	390×844	1	map.spec.ts
+Exploration map	Escape	Play	tablet	820×1180	1	map.spec.ts
+Exploration map	Guide me	Play	phone	320×480	1	map.spec.ts
+Exploration map	Guide me	Play	phone	320×568	2	map.spec.ts
+Exploration map	Guide me	Play	phone	390×844	11	portal.spec.ts
+Exploration map	Guide me	Play	phone	480×320	1	map.spec.ts
+Exploration map	Guide me	Play	phone	568×320	1	quick-moves.spec.ts
+Exploration map	Guide me	Play	tablet	320×480	1	map.spec.ts
+Exploration map	Guide me	Play	tablet	320×568	2	map.spec.ts
+Exploration map	Guide me	Play	tablet	480×320	1	map.spec.ts
+Exploration map	Guide me	Play	tablet	568×320	1	quick-moves.spec.ts
+Exploration map	Guide me	Play	tablet	820×1180	11	portal.spec.ts
+Face	Keep face	Workshop	phone	390×844	3	face.spec.ts
+Face	Keep face	Workshop	tablet	820×1180	3	face.spec.ts
+Field guide	Close guide	Placement	phone	390×844	1	adventures.spec.ts
+Field guide	Close guide	Placement	tablet	820×1180	1	adventures.spec.ts
+Field guide	Close guide	Workshop	phone	1366×768	1	quiet-destinations.spec.ts
+Field guide	Close guide	Workshop	tablet	1366×768	1	quiet-destinations.spec.ts
+Field guide	Skip tour	Paper	phone	320×568	1	contextual-help.spec.ts
+Field guide	Skip tour	Paper	phone	390×844	1	workshop.spec.ts
+Field guide	Skip tour	Paper	tablet	320×568	1	contextual-help.spec.ts
+Field guide	Skip tour	Paper	tablet	820×1180	1	workshop.spec.ts
+Field guide	Skip tour	Placement	phone	320×568	1	contextual-help.spec.ts
+Field guide	Skip tour	Placement	tablet	320×568	1	contextual-help.spec.ts
+Field guide	Skip tour	Workshop	phone	320×568	1	contextual-help.spec.ts
+Field guide	Skip tour	Workshop	tablet	320×568	1	contextual-help.spec.ts
+Field guide	Start boat	Paper	phone	390×844	6	workshop.spec.ts
+Field guide	Start boat	Paper	phone	568×320	1	contextual-help.spec.ts
+Field guide	Start boat	Paper	tablet	568×320	1	contextual-help.spec.ts
+Field guide	Start boat	Paper	tablet	820×1180	6	workshop.spec.ts
+Field guide	Start car	Paper	phone	390×844	1	guide.spec.ts
+Field guide	Start car	Paper	tablet	820×1180	1	guide.spec.ts
+Field guide	Start collaboration	Editor	phone	390×844	1	adventures.spec.ts
+Field guide	Start collaboration	Editor	tablet	820×1180	1	adventures.spec.ts
+Field guide	Start companion	Paper	phone	390×844	1	guide.spec.ts
+Field guide	Start companion	Paper	tablet	820×1180	1	guide.spec.ts
+Field guide	Start door	Paper	phone	390×844	1	workshop.spec.ts
+Field guide	Start door	Paper	tablet	820×1180	1	workshop.spec.ts
+Field guide	Start escape room	Editor	phone	390×844	1	adventures.spec.ts
+Field guide	Start escape room	Editor	tablet	820×1180	1	adventures.spec.ts
+Field guide	Start fish	Paper	phone	320×568	1	phone-workspace.spec.ts
+Field guide	Start fish	Paper	phone	390×844	1	adventures.spec.ts
+Field guide	Start fish	Paper	tablet	320×568	1	phone-workspace.spec.ts
+Field guide	Start fish	Paper	tablet	820×1180	1	adventures.spec.ts
+Field guide	Start flight	Paper	phone	390×844	1	workshop.spec.ts
+Field guide	Start flight	Paper	tablet	820×1180	1	workshop.spec.ts
+Field guide	Start house	Paper	phone	390×844	1	guide.spec.ts
+Field guide	Start house	Paper	tablet	820×1180	1	guide.spec.ts
+Field guide	Start island	Editor	phone	390×844	1	adventures.spec.ts
+Field guide	Start island	Editor	tablet	820×1180	1	adventures.spec.ts
+Field guide	Start racing	Editor	phone	390×844	4	adventures.spec.ts
+Field guide	Start racing	Editor	tablet	820×1180	4	adventures.spec.ts
+Find pairs	Apply	Workshop	phone	320×568	2	part-pairs.spec.ts
+Find pairs	Apply	Workshop	phone	568×320	1	part-pairs.spec.ts
+Find pairs	Apply	Workshop	tablet	320×568	2	part-pairs.spec.ts
+Find pairs	Apply	Workshop	tablet	568×320	1	part-pairs.spec.ts
+Find pairs	Cancel	Workshop	phone	320×568	1	part-pairs.spec.ts
+Find pairs	Cancel	Workshop	tablet	320×568	1	part-pairs.spec.ts
+Find pairs	Keep flight	Workshop	phone	390×844	5	dragon-flight.spec.ts
+Find pairs	Keep flight	Workshop	tablet	820×1180	5	dragon-flight.spec.ts
+First friend	Back	Play	phone	320×568	1	shore-layout.spec.ts
+First friend	Back	Play	phone	390×844	3	first-friend.spec.ts
+First friend	Back	Play	phone	568×320	1	shore-greeting.spec.ts
+First friend	Back	Play	tablet	320×568	1	shore-layout.spec.ts
+First friend	Back	Play	tablet	568×320	1	shore-greeting.spec.ts
+First friend	Back	Play	tablet	820×1180	3	first-friend.spec.ts
+First friend	Come with me	Play	phone	390×844	1	first-friend.spec.ts
+First friend	Come with me	Play	tablet	820×1180	1	first-friend.spec.ts
+First friend	Stay here	Play	phone	390×844	1	first-friend.spec.ts
+First friend	Stay here	Play	tablet	820×1180	1	first-friend.spec.ts
+Home	Continue	Build selection	phone	390×844	2	play-adventure.spec.ts
+Home	Continue	Build selection	tablet	820×1180	2	play-adventure.spec.ts
+Home	Continue	Editor	phone	320×568	1	home-view.spec.ts
+Home	Continue	Editor	phone	390×844	1	home-view.spec.ts
+Home	Continue	Editor	tablet	320×568	1	home-view.spec.ts
+Home	Continue	Editor	tablet	820×1180	1	home-view.spec.ts
+Home	Continue	Paper	phone	320×568	4	draw-play-repeat.spec.ts
+Home	Continue	Paper	phone	390×844	4	home-button.spec.ts
+Home	Continue	Paper	tablet	320×568	4	draw-play-repeat.spec.ts
+Home	Continue	Paper	tablet	820×1180	4	home-button.spec.ts
+Home	Continue	Placement	phone	390×844	2	creation-journey.spec.ts
+Home	Continue	Placement	tablet	820×1180	2	creation-journey.spec.ts
+Home	Continue	Play	phone	480×320	4	adventure-return.spec.ts
+Home	Continue	Play	tablet	480×320	4	adventure-return.spec.ts
+Home	Continue	Workshop	phone	390×844	4	home-button.spec.ts
+Home	Continue	Workshop	tablet	820×1180	3	home-button.spec.ts
+Home	CreateDraw new	Paper	phone	390×844	4	scene-visibility.spec.ts
+Home	CreateDraw new	Paper	tablet	820×1180	4	scene-visibility.spec.ts
+Home	CreateStart drawing	Paper	phone	1366×768	1	model-framing.spec.ts
+Home	CreateStart drawing	Paper	phone	320×568	43	workshop-destination.spec.ts
+Home	CreateStart drawing	Paper	phone	390×780	5	water-destination.spec.ts
+Home	CreateStart drawing	Paper	phone	390×844	174	quiet-workshop.spec.ts
+Home	CreateStart drawing	Paper	phone	480×320	14	companion-tap.spec.ts
+Home	CreateStart drawing	Paper	phone	568×320	6	workspace-layout.spec.ts
+Home	CreateStart drawing	Paper	phone	768×561	1	drawing-table.spec.ts
+Home	CreateStart drawing	Paper	phone	820×1180	1	model-framing.spec.ts
+Home	CreateStart drawing	Paper	phone	844×390	4	drawing-side.spec.ts
+Home	CreateStart drawing	Paper	tablet	1366×768	1	model-framing.spec.ts
+Home	CreateStart drawing	Paper	tablet	320×568	44	workshop-destination.spec.ts
+Home	CreateStart drawing	Paper	tablet	390×780	5	water-destination.spec.ts
+Home	CreateStart drawing	Paper	tablet	390×844	14	drawing-paper.spec.ts
+Home	CreateStart drawing	Paper	tablet	480×320	14	companion-tap.spec.ts
+Home	CreateStart drawing	Paper	tablet	568×320	6	workspace-layout.spec.ts
+Home	CreateStart drawing	Paper	tablet	768×561	1	drawing-table.spec.ts
+Home	CreateStart drawing	Paper	tablet	820×1180	165	fullscreen.spec.ts
+Home	CreateStart drawing	Paper	tablet	844×390	4	drawing-side.spec.ts
+Home	Explore lagoon	Play	phone	320×568	1	home.spec.ts
+Home	Explore lagoon	Play	phone	390×844	10	lagoon-lantern.spec.ts
+Home	Explore lagoon	Play	phone	480×320	1	wayfinding.spec.ts
+Home	Explore lagoon	Play	phone	640×360	1	lagoon-lantern.spec.ts
+Home	Explore lagoon	Play	tablet	320×568	1	home.spec.ts
+Home	Explore lagoon	Play	tablet	390×844	1	appearance.spec.ts
+Home	Explore lagoon	Play	tablet	480×320	1	wayfinding.spec.ts
+Home	Explore lagoon	Play	tablet	640×360	1	lagoon-lantern.spec.ts
+Home	Explore lagoon	Play	tablet	820×1180	9	lagoon-lantern.spec.ts
+Home	Meet the trout	Play	phone	390×844	1	home.spec.ts
+Home	Meet the trout	Play	tablet	820×1180	1	home.spec.ts
+Home	My explorer	My explorer	phone	320×568	3	explorer-gestures.spec.ts
+Home	My explorer	My explorer	phone	390×844	13	quiet-personal.spec.ts
+Home	My explorer	My explorer	tablet	320×568	2	explorer-gestures.spec.ts
+Home	My explorer	My explorer	tablet	390×844	3	explorer-play.spec.ts
+Home	My explorer	My explorer	tablet	820×1180	10	quiet-personal.spec.ts
+Home	My library	My library	phone	320×568	4	living-gallery.spec.ts
+Home	My library	My library	phone	390×844	12	quiet-personal.spec.ts
+Home	My library	My library	phone	480×320	2	turntable.spec.ts
+Home	My library	My library	phone	568×320	1	library-portraits.spec.ts
+Home	My library	My library	tablet	320×568	4	living-gallery.spec.ts
+Home	My library	My library	tablet	480×320	2	turntable.spec.ts
+Home	My library	My library	tablet	568×320	1	library-portraits.spec.ts
+Home	My library	My library	tablet	820×1180	12	quiet-personal.spec.ts
+Home	My view of home	My view of home	phone	320×568	2	home-view.spec.ts
+Home	My view of home	My view of home	phone	390×844	6	home-view.spec.ts
+Home	My view of home	My view of home	tablet	320×568	2	home-view.spec.ts
+Home	My view of home	My view of home	tablet	820×1180	6	home-view.spec.ts
+Home	New world	Paper	phone	320×568	1	home.spec.ts
+Home	New world	Paper	phone	390×844	3	home.spec.ts
+Home	New world	Paper	phone	480×320	1	adventure-return.spec.ts
+Home	New world	Paper	tablet	320×568	1	home.spec.ts
+Home	New world	Paper	tablet	480×320	1	adventure-return.spec.ts
+Home	New world	Paper	tablet	820×1180	3	home.spec.ts
+Home	Open Fjordfall	Editor	phone	390×844	1	choice.spec.ts
+Home	Open Fjordfall	Editor	tablet	820×1180	1	choice.spec.ts
+Home	Open Fjordfall	Paper	phone	320×568	1	home.spec.ts
+Home	Open Fjordfall	Paper	tablet	320×568	1	home.spec.ts
+Home	Open Fjordfall	Workshop	phone	390×844	1	launch.spec.ts
+Home	Open Fjordfall	Workshop	tablet	820×1180	1	launch.spec.ts
+Home	Open Grasslands	Paper	phone	390×844	1	home.spec.ts
+Home	Open Grasslands	Paper	tablet	820×1180	1	home.spec.ts
+Home	Open Save 5450 · Fjordfall	Build selection	tablet	320×568	1	home-view.spec.ts
+Home	Open Save 62168 · Fjordfall	Build selection	phone	320×568	1	home-view.spec.ts
+Home	Open Save 76357 · Fjordfall	Workshop	tablet	390×844	1	world-favourites.spec.ts
+Home	Open Save 84994 · Fjordfall	Workshop	phone	390×844	1	world-favourites.spec.ts
+Home	Open Secret islands	Editor	phone	390×844	1	secret-islands.spec.ts
+Home	Open Secret islands	Editor	tablet	820×1180	2	secret-islands.spec.ts
+Home	Open Secret islands	Local worlds	phone	390×844	1	secret-islands.spec.ts
+Home	Open The Broken Bridge	Editor	phone	480×320	1	adventure-return.spec.ts
+Home	Open The Broken Bridge	Editor	tablet	480×320	1	adventure-return.spec.ts
+Home	Play together	Play together	phone	390×844	3	invitation.spec.ts
+Home	Play together	Play together	phone	568×320	2	invitation.spec.ts
+Home	Play together	Play together	tablet	568×320	2	invitation.spec.ts
+Home	Play together	Play together	tablet	820×1180	3	invitation.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	320×480	2	map.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	320×568	15	quick-build.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	390×568	1	panel-steps.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	390×844	165	invitations.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	480×320	9	map.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	568×320	3	home.spec.ts
+Home	PlayChoose world or adventure	Choose world	phone	844×390	1	nordic-walk.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	320×480	2	map.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	320×568	15	quick-build.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	390×568	1	panel-steps.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	390×844	19	highland-wind.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	480×320	9	map.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	568×320	4	play-adventure.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	820×1180	143	invitations.spec.ts
+Home	PlayChoose world or adventure	Choose world	tablet	844×390	1	nordic-walk.spec.ts
+Home	PlayChoose world or adventure	Unknown	tablet	820×1180	1	world-favourites.spec.ts
+Home	Settings	Settings	phone	320×568	7	draw-play-repeat.spec.ts
+Home	Settings	Settings	phone	390×844	64	fullscreen.spec.ts
+Home	Settings	Settings	phone	480×320	1	wayfinding.spec.ts
+Home	Settings	Settings	phone	568×320	2	workspace-layout.spec.ts
+Home	Settings	Settings	phone	844×390	3	drawing-side.spec.ts
+Home	Settings	Settings	tablet	320×568	7	draw-play-repeat.spec.ts
+Home	Settings	Settings	tablet	390×844	13	highland-wind.spec.ts
+Home	Settings	Settings	tablet	480×320	1	wayfinding.spec.ts
+Home	Settings	Settings	tablet	568×320	2	workspace-layout.spec.ts
+Home	Settings	Settings	tablet	820×1180	54	fullscreen.spec.ts
+Home	Settings	Settings	tablet	844×390	3	drawing-side.spec.ts
+Invite Bramble	Sit on Seat	Play	phone	390×844	1	neighbours.spec.ts
+Invite Bramble	Sit on Seat	Play	tablet	820×1180	1	neighbours.spec.ts
+Invite Bramble	Walk through Door	Play	phone	390×844	1	neighbours.spec.ts
+Invite Bramble	Walk through Door	Play	tablet	820×1180	1	neighbours.spec.ts
+Keep crossing	Create Bridge Village	Editor	phone	390×844	1	broken-bridge.spec.ts
+Keep crossing	Create Bridge Village	Editor	tablet	390×844	1	broken-bridge.spec.ts
+Keep crossing	Create Story Harbour	Editor	phone	390×844	1	broken-bridge.spec.ts
+Keep crossing	Create Story Harbour	Editor	tablet	820×1180	1	broken-bridge.spec.ts
+Landmarks	Add delivery line	Editor	phone	390×844	4	build-intents.spec.ts
+Landmarks	Add delivery line	Editor	tablet	390×844	1	build-intents.spec.ts
+Landmarks	Add delivery line	Editor	tablet	820×1180	3	neighbours.spec.ts
+Landmarks	Add shell factory	Editor	phone	390×844	1	shell-factory.spec.ts
+Landmarks	Add shell factory	Editor	tablet	820×1180	1	shell-factory.spec.ts
+Landmarks	Add workshop	Editor	phone	390×844	3	village.spec.ts
+Landmarks	Add workshop	Editor	tablet	820×1180	3	village.spec.ts
+Landmarks	Boathouse	Placement	phone	320×568	1	borrow-landmark.spec.ts
+Landmarks	Boathouse	Placement	phone	390×844	1	borrow-landmark.spec.ts
+Landmarks	Boathouse	Placement	tablet	820×1180	2	borrow-landmark.spec.ts
+Landmarks	Close	Editor	phone	390×844	1	terrain.spec.ts
+Landmarks	Close	Editor	tablet	820×1180	1	terrain.spec.ts
+Local worlds	Busy shore · 24 objects	Editor	phone	390×844	3	worth-showing-performance.spec.ts
+Local worlds	Busy shore · 24 objects	Editor	phone	844×390	3	worth-showing-performance.spec.ts
+Local worlds	Busy shore · 24 objects	Editor	tablet	390×844	3	worth-showing-performance.spec.ts
+Local worlds	Busy shore · 24 objects	Editor	tablet	844×390	3	worth-showing-performance.spec.ts
+Local worlds	Close	Build selection	phone	320×568	1	what-if.spec.ts
+Local worlds	Close	Build selection	phone	390×844	36	village.spec.ts
+Local worlds	Close	Build selection	phone	480×320	4	library-play.spec.ts
+Local worlds	Close	Build selection	tablet	320×568	1	what-if.spec.ts
+Local worlds	Close	Build selection	tablet	390×844	5	keep-home.spec.ts
+Local worlds	Close	Build selection	tablet	480×320	4	library-play.spec.ts
+Local worlds	Close	Build selection	tablet	820×1180	31	village.spec.ts
+Local worlds	Close	Editor	phone	320×568	9	water-destination.spec.ts
+Local worlds	Close	Editor	phone	390×844	33	season-settings.spec.ts
+Local worlds	Close	Editor	phone	844×390	1	nordic-walk.spec.ts
+Local worlds	Close	Editor	tablet	320×568	9	water-destination.spec.ts
+Local worlds	Close	Editor	tablet	390×844	1	companion-notice.spec.ts
+Local worlds	Close	Editor	tablet	820×1180	34	season-settings.spec.ts
+Local worlds	Close	Editor	tablet	844×390	1	nordic-walk.spec.ts
+Local worlds	Close	Paper	phone	320×568	12	draw-play-repeat.spec.ts
+Local worlds	Close	Paper	phone	390×844	46	world-favourites.spec.ts
+Local worlds	Close	Paper	phone	568×320	4	draw-play-repeat.spec.ts
+Local worlds	Close	Paper	tablet	320×568	12	draw-play-repeat.spec.ts
+Local worlds	Close	Paper	tablet	390×844	1	world-file-recovery.spec.ts
+Local worlds	Close	Paper	tablet	568×320	4	draw-play-repeat.spec.ts
+Local worlds	Close	Paper	tablet	820×1180	46	world-favourites.spec.ts
+Local worlds	Close	Workshop	phone	320×568	1	profile.spec.ts
+Local worlds	Close	Workshop	phone	390×844	28	face.spec.ts
+Local worlds	Close	Workshop	tablet	320×568	1	profile.spec.ts
+Local worlds	Close	Workshop	tablet	390×844	2	library-play.spec.ts
+Local worlds	Close	Workshop	tablet	820×1180	26	face.spec.ts
+Local worlds	Detach selected	Build selection	phone	390×844	1	library.spec.ts
+Local worlds	Detach selected	Build selection	tablet	820×1180	1	library.spec.ts
+Local worlds	Edit a copy	Workshop	phone	320×568	2	reshape.spec.ts
+Local worlds	Edit a copy	Workshop	phone	390×844	9	cross-world-copy.spec.ts
+Local worlds	Edit a copy	Workshop	phone	480×320	1	library-play.spec.ts
+Local worlds	Edit a copy	Workshop	tablet	320×568	2	reshape.spec.ts
+Local worlds	Edit a copy	Workshop	tablet	480×320	1	library-play.spec.ts
+Local worlds	Edit a copy	Workshop	tablet	820×1180	9	cross-world-copy.spec.ts
+Local worlds	Edit autosaved copy	Workshop	phone	390×844	1	cross-world-copy.spec.ts
+Local worlds	Edit autosaved copy	Workshop	tablet	820×1180	1	cross-world-copy.spec.ts
+Local worlds	Escape	Build selection	phone	320×568	2	shape-in-play.spec.ts
+Local worlds	Escape	Build selection	phone	390×844	2	draw-together.spec.ts
+Local worlds	Escape	Build selection	tablet	320×568	2	shape-in-play.spec.ts
+Local worlds	Escape	Build selection	tablet	820×1180	2	draw-together.spec.ts
+Local worlds	Escape	Editor	phone	390×844	2	living-gallery.spec.ts
+Local worlds	Escape	Editor	tablet	820×1180	2	living-gallery.spec.ts
+Local worlds	Escape	Paper	phone	390×844	2	pairing.spec.ts
+Local worlds	Escape	Paper	tablet	820×1180	2	pairing.spec.ts
+Local worlds	Escape	Workshop	phone	1366×768	1	quiet-destinations.spec.ts
+Local worlds	Escape	Workshop	phone	320×568	6	polish-3d.spec.ts
+Local worlds	Escape	Workshop	phone	390×844	2	shape-handle.spec.ts
+Local worlds	Escape	Workshop	tablet	1366×768	1	quiet-destinations.spec.ts
+Local worlds	Escape	Workshop	tablet	320×568	7	shape-family.spec.ts
+Local worlds	Escape	Workshop	tablet	820×1180	2	shape-handle.spec.ts
+Local worlds	Export	Build selection	phone	390×844	1	shore-release.spec.ts
+Local worlds	Export	Build selection	tablet	820×1180	1	shore-release.spec.ts
+Local worlds	First whale	Build selection	phone	390×844	1	variation-family.spec.ts
+Local worlds	First whale	Build selection	tablet	820×1180	1	variation-family.spec.ts
+Local worlds	Fjordfall · 0 objects	Paper	phone	390×844	3	worth-showing-performance.spec.ts
+Local worlds	Fjordfall · 0 objects	Paper	phone	844×390	3	worth-showing-performance.spec.ts
+Local worlds	Fjordfall · 0 objects	Paper	tablet	390×844	3	worth-showing-performance.spec.ts
+Local worlds	Fjordfall · 0 objects	Paper	tablet	844×390	3	worth-showing-performance.spec.ts
+Local worlds	Fjordfall · 0 objects	Workshop	phone	390×844	6	step-ashore.spec.ts
+Local worlds	Fjordfall · 0 objects	Workshop	tablet	820×1180	6	step-ashore.spec.ts
+Local worlds	Fjordfall · 1 object	Build selection	phone	390×844	1	adventures.spec.ts
+Local worlds	Fjordfall · 1 object	Build selection	tablet	820×1180	1	adventures.spec.ts
+Local worlds	Fjordfall · 1 object	Workshop	phone	390×844	1	play-adventure.spec.ts
+Local worlds	Fjordfall · 1 object	Workshop	tablet	820×1180	1	play-adventure.spec.ts
+Local worlds	Home	Home	phone	320×568	7	home-view.spec.ts
+Local worlds	Home	Home	phone	390×844	39	world-favourites.spec.ts
+Local worlds	Home	Home	phone	568×320	2	shore-greeting.spec.ts
+Local worlds	Home	Home	tablet	320×568	7	home-view.spec.ts
+Local worlds	Home	Home	tablet	390×844	2	world-favourites.spec.ts
+Local worlds	Home	Home	tablet	568×320	2	shore-greeting.spec.ts
+Local worlds	Home	Home	tablet	820×1180	36	world-favourites.spec.ts
+Local worlds	Import world	Build selection	phone	390×844	1	mobile-crane.spec.ts
+Local worlds	Import world	Editor	phone	320×568	3	edit-swimming.spec.ts
+Local worlds	Import world	Editor	phone	390×844	27	shore-life.spec.ts
+Local worlds	Import world	Editor	phone	480×320	1	machine-trial.spec.ts
+Local worlds	Import world	Editor	phone	844×390	1	worth-showing-performance.spec.ts
+Local worlds	Import world	Editor	tablet	320×568	3	edit-swimming.spec.ts
+Local worlds	Import world	Editor	tablet	390×844	7	shore-life.spec.ts
+Local worlds	Import world	Editor	tablet	480×320	1	machine-trial.spec.ts
+Local worlds	Import world	Editor	tablet	820×1180	24	what-if.spec.ts
+Local worlds	Import world	Editor	tablet	844×390	1	worth-showing-performance.spec.ts
+Local worlds	Import world	Paper	phone	320×568	1	choice.spec.ts
+Local worlds	Import world	Paper	phone	390×844	18	season-settings.spec.ts
+Local worlds	Import world	Paper	tablet	320×568	1	choice.spec.ts
+Local worlds	Import world	Paper	tablet	390×844	4	companion-shell.spec.ts
+Local worlds	Import world	Paper	tablet	820×1180	15	season-settings.spec.ts
+Local worlds	Import world	Unknown	phone	390×844	3	what-if.spec.ts
+Local worlds	Little Fjord Village · 16 objects	Editor	phone	390×844	1	village-adventures.spec.ts
+Local worlds	Little Fjord Village · 16 objects	Editor	tablet	820×1180	1	village-adventures.spec.ts
+Local worlds	My finishes	My finishes	phone	390×844	1	workshop-recovery.spec.ts
+Local worlds	My finishes	My finishes	tablet	820×1180	1	workshop-recovery.spec.ts
+Local worlds	My patterns	My patterns	phone	390×844	1	workshop-recovery.spec.ts
+Local worlds	My patterns	My patterns	tablet	820×1180	1	workshop-recovery.spec.ts
+Local worlds	My recipes	My recipes	phone	390×844	1	animate.spec.ts
+Local worlds	My recipes	My recipes	tablet	820×1180	1	animate.spec.ts
+Local worlds	New world	Paper	phone	320×568	4	reshape.spec.ts
+Local worlds	New world	Paper	phone	390×844	26	introduce.spec.ts
+Local worlds	New world	Paper	phone	480×320	2	companion-tap.spec.ts
+Local worlds	New world	Paper	phone	568×320	1	library-portraits.spec.ts
+Local worlds	New world	Paper	tablet	320×568	4	reshape.spec.ts
+Local worlds	New world	Paper	tablet	390×844	2	world-favourites.spec.ts
+Local worlds	New world	Paper	tablet	480×320	2	companion-tap.spec.ts
+Local worlds	New world	Paper	tablet	568×320	1	library-portraits.spec.ts
+Local worlds	New world	Paper	tablet	820×1180	26	introduce.spec.ts
+Local worlds	New world	Unknown	phone	390×844	1	friend-dance.spec.ts
+Local worlds	Place a copy	Placement	phone	390×844	2	workshop.spec.ts
+Local worlds	Place a copy	Placement	phone	480×320	1	library-play.spec.ts
+Local worlds	Place a copy	Placement	tablet	480×320	1	library-play.spec.ts
+Local worlds	Place a copy	Placement	tablet	820×1180	3	workshop.spec.ts
+Local worlds	Place draft copy	Placement	phone	390×844	1	pip.spec.ts
+Local worlds	Place draft copy	Placement	tablet	820×1180	1	pip.spec.ts
+Local worlds	Play	Play	phone	390×844	3	library-play.spec.ts
+Local worlds	Play	Play	phone	480×320	1	library-play.spec.ts
+Local worlds	Play	Play	tablet	390×844	2	library-play.spec.ts
+Local worlds	Play	Play	tablet	480×320	1	library-play.spec.ts
+Local worlds	Play	Play	tablet	820×1180	1	library-play.spec.ts
+Local worlds	Postcards	My Fjordfall Album	phone	390×844	1	library-postcards.spec.ts
+Local worlds	Postcards	My Fjordfall Album	tablet	820×1180	1	library-postcards.spec.ts
+Local worlds	Save 33430 · Fjordfall · 0 objects	Workshop	tablet	820×1180	1	cross-world-copy.spec.ts
+Local worlds	Save 3706 · Archipelago · 0 objects	Paper	tablet	820×1180	1	world-favourites.spec.ts
+Local worlds	Save 59796 · Fjordfall · 0 objects	Workshop	phone	390×844	1	cross-world-copy.spec.ts
+Local worlds	Save 76357 · Fjordfall · 0 objects	Workshop	tablet	390×844	1	world-favourites.spec.ts
+Local worlds	Save 84994 · Fjordfall · 0 objects	Workshop	phone	390×844	1	world-favourites.spec.ts
+Local worlds	Save 94769 · Archipelago · 0 objects	Paper	phone	390×844	1	world-favourites.spec.ts
+Local worlds	Save world	Paper	phone	390×844	1	pairing.spec.ts
+Local worlds	Save world	Paper	tablet	820×1180	1	pairing.spec.ts
+Local worlds	Settings	Settings	phone	1366×768	1	quiet-destinations.spec.ts
+Local worlds	Settings	Settings	phone	320×568	2	workspace-layout.spec.ts
+Local worlds	Settings	Settings	phone	390×844	47	fullscreen.spec.ts
+Local worlds	Settings	Settings	phone	480×320	1	wayfinding.spec.ts
+Local worlds	Settings	Settings	phone	568×320	1	touch-layout.spec.ts
+Local worlds	Settings	Settings	tablet	1366×768	1	quiet-destinations.spec.ts
+Local worlds	Settings	Settings	tablet	320×568	2	workspace-layout.spec.ts
+Local worlds	Settings	Settings	tablet	390×844	3	reef-visibility.spec.ts
+Local worlds	Settings	Settings	tablet	480×320	1	wayfinding.spec.ts
+Local worlds	Settings	Settings	tablet	568×320	1	touch-layout.spec.ts
+Local worlds	Settings	Settings	tablet	820×1180	45	fullscreen.spec.ts
+Local worlds	Together	Play together	phone	320×568	3	invitation.spec.ts
+Local worlds	Together	Play together	phone	390×844	3	show-stage.spec.ts
+Local worlds	Together	Play together	tablet	320×568	3	invitation.spec.ts
+Local worlds	Together	Play together	tablet	820×1180	3	show-stage.spec.ts
+Local worlds	Update selected	Build selection	phone	390×844	3	cross-world-copy.spec.ts
+Local worlds	Update selected	Build selection	tablet	820×1180	3	cross-world-copy.spec.ts
+Magic paint	Cancel	Workshop	phone	390×844	2	magic-paint.spec.ts
+Magic paint	Cancel	Workshop	phone	568×320	1	magic-paint.spec.ts
+Magic paint	Cancel	Workshop	tablet	568×320	1	magic-paint.spec.ts
+Magic paint	Cancel	Workshop	tablet	820×1180	2	magic-paint.spec.ts
+Magic paint	Keep paint	Workshop	phone	390×844	9	drawing-finishes.spec.ts
+Magic paint	Keep paint	Workshop	phone	568×320	2	finish-comparison.spec.ts
+Magic paint	Keep paint	Workshop	tablet	390×844	2	finish-comparison.spec.ts
+Magic paint	Keep paint	Workshop	tablet	568×320	2	finish-comparison.spec.ts
+Magic paint	Keep paint	Workshop	tablet	820×1180	7	drawing-finishes.spec.ts
+Make it magical	Cancel	Paper	phone	390×844	2	mix-parts.spec.ts
+Make it magical	Cancel	Paper	tablet	820×1180	2	mix-parts.spec.ts
+Make it magical	Keep colours	Paper	phone	390×844	1	colour-theme.spec.ts
+Make it magical	Keep colours	Paper	phone	568×320	1	colour-theme.spec.ts
+Make it magical	Keep colours	Paper	tablet	568×320	1	colour-theme.spec.ts
+Make it magical	Keep colours	Paper	tablet	820×1180	1	colour-theme.spec.ts
+Make it magical	Keep idea	Paper	phone	320×568	1	surprise.spec.ts
+Make it magical	Keep idea	Paper	phone	390×844	11	what-if.spec.ts
+Make it magical	Keep idea	Paper	tablet	320×568	1	surprise.spec.ts
+Make it magical	Keep idea	Paper	tablet	820×1180	10	what-if.spec.ts
+Make music	Cancel	Workshop	phone	390×844	1	musical-drawings.spec.ts
+Make music	Cancel	Workshop	tablet	820×1180	1	musical-drawings.spec.ts
+Make music	Keep tune	Workshop	phone	390×844	3	musical-drawings.spec.ts
+Make music	Keep tune	Workshop	phone	568×320	1	musical-drawings.spec.ts
+Make music	Keep tune	Workshop	tablet	568×320	1	musical-drawings.spec.ts
+Make music	Keep tune	Workshop	tablet	820×1180	3	musical-drawings.spec.ts
+Meet Bramble	Place in this world	Placement	phone	390×844	1	resident-tricks.spec.ts
+Meet Bramble	Place in this world	Placement	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Glim	Back to Glim	Play	phone	390×844	1	resident-tricks.spec.ts
+Meet Glim	Back to Glim	Play	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Glim	Cancel	Play	phone	390×844	1	resident-tricks.spec.ts
+Meet Glim	Cancel	Play	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Glim	Place in this world	Placement	phone	390×844	1	resident-tricks.spec.ts
+Meet Glim	Place in this world	Placement	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Kite	Place in this world	Placement	phone	390×844	1	resident-tricks.spec.ts
+Meet Kite	Place in this world	Placement	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Pip	Back to Pip	Play	phone	390×844	2	pip.spec.ts
+Meet Pip	Back to Pip	Play	tablet	820×1180	2	pip.spec.ts
+Meet Pip	Cancel	Play	phone	390×844	3	pip.spec.ts
+Meet Pip	Cancel	Play	phone	568×320	1	pip.spec.ts
+Meet Pip	Cancel	Play	tablet	390×844	1	pip.spec.ts
+Meet Pip	Cancel	Play	tablet	568×320	1	pip.spec.ts
+Meet Pip	Cancel	Play	tablet	820×1180	2	pip.spec.ts
+Meet Pip	Place in this world	Placement	phone	390×844	3	pip.spec.ts
+Meet Pip	Place in this world	Placement	tablet	820×1180	3	pip.spec.ts
+Meet Skim	Place in this world	Placement	phone	390×844	1	resident-tricks.spec.ts
+Meet Skim	Place in this world	Placement	tablet	820×1180	1	resident-tricks.spec.ts
+Meet Tumble	Place in this world	Placement	phone	390×844	1	resident-tricks.spec.ts
+Meet Tumble	Place in this world	Placement	tablet	820×1180	1	resident-tricks.spec.ts
+Moving part	Cancel	Build selection	phone	390×844	1	walking-teapot.spec.ts
+Moving part	Cancel	Build selection	tablet	820×1180	1	walking-teapot.spec.ts
+Moving part	Keep motion	Build selection	phone	390×844	1	walking-teapot.spec.ts
+Moving part	Keep motion	Build selection	tablet	820×1180	1	walking-teapot.spec.ts
+My companion	Close	Play	phone	320×568	2	companion-home.spec.ts
+My companion	Close	Play	phone	390×844	43	introduce.spec.ts
+My companion	Close	Play	phone	568×320	1	introduce.spec.ts
+My companion	Close	Play	tablet	320×568	2	companion-home.spec.ts
+My companion	Close	Play	tablet	390×844	1	companion-shell.spec.ts
+My companion	Close	Play	tablet	568×320	1	introduce.spec.ts
+My companion	Close	Play	tablet	820×1180	42	introduce.spec.ts
+My companion	Confirm forget companion	Play	phone	390×844	3	companion-choice.spec.ts
+My companion	Confirm forget companion	Play	tablet	820×1180	3	companion-choice.spec.ts
+My companion	Copy my steps	Play	phone	390×844	1	friend-dance.spec.ts
+My companion	Copy my steps	Play	tablet	820×1180	1	friend-dance.spec.ts
+My companion	Dance together	Play	phone	390×844	1	friend-dance.spec.ts
+My companion	Dance together	Play	tablet	820×1180	1	friend-dance.spec.ts
+My companion	Draw here	Draw together	phone	390×844	4	draw-together.spec.ts
+My companion	Draw here	Draw together	tablet	820×1180	4	draw-together.spec.ts
+My companion	Fly together	Play	phone	390×844	1	friend-dance.spec.ts
+My companion	Fly together	Play	tablet	820×1180	1	friend-dance.spec.ts
+My companion	Greet again	Play	phone	390×844	1	introduce.spec.ts
+My companion	Greet again	Play	tablet	820×1180	1	introduce.spec.ts
+My companion	Introduce	Play	phone	390×844	7	introduce.spec.ts
+My companion	Introduce	Play	tablet	820×1180	7	introduce.spec.ts
+My companion	Make another friend	Paper	phone	390×844	1	post.spec.ts
+My companion	Make another friend	Paper	tablet	820×1180	1	post.spec.ts
+My companion	My friends	Play	phone	390×844	1	friend-dance.spec.ts
+My companion	Porch party	Play	phone	390×844	1	friend-dance.spec.ts
+My companion	Porch party	Play	tablet	820×1180	1	friend-dance.spec.ts
+My companion	Save home	Paper	phone	390×844	1	companion-shell.spec.ts
+My companion	Save home	Paper	tablet	390×844	1	companion-shell.spec.ts
+My companion	Skip	Play	phone	390×844	1	companion-shell.spec.ts
+My companion	Skip	Play	tablet	390×844	1	companion-shell.spec.ts
+My companion	Visit their world	Play	phone	390×844	3	companion-home.spec.ts
+My companion	Visit their world	Play	tablet	820×1180	3	companion-home.spec.ts
+My explorer	Cancel	Home	phone	390×844	2	explorer.spec.ts
+My explorer	Cancel	Home	tablet	390×844	1	explorer.spec.ts
+My explorer	Cancel	Home	tablet	820×1180	1	explorer.spec.ts
+My explorer	Done	Home	phone	320×568	2	explorer-gestures.spec.ts
+My explorer	Done	Home	phone	390×844	5	become.spec.ts
+My explorer	Done	Home	tablet	320×568	2	explorer-gestures.spec.ts
+My explorer	Done	Home	tablet	390×844	1	explorer-play.spec.ts
+My explorer	Done	Home	tablet	820×1180	4	become.spec.ts
+My finishes	Use Moonlight	Workshop	phone	390×844	1	workshop-recovery.spec.ts
+My finishes	Use Moonlight	Workshop	tablet	820×1180	1	workshop-recovery.spec.ts
+My Fjordfall Album	Back to library	My library	phone	390×844	1	library-postcards.spec.ts
+My Fjordfall Album	Back to library	My library	tablet	820×1180	1	library-postcards.spec.ts
+My Fjordfall Album	Escape	My library	phone	390×844	1	library-postcards.spec.ts
+My Fjordfall Album	Escape	My library	tablet	820×1180	1	library-postcards.spec.ts
+My Fjordfall Album	Open Play	Play	phone	390×844	2	library-postcards.spec.ts
+My Fjordfall Album	Open Play	Play	tablet	820×1180	2	library-postcards.spec.ts
+My library	Close	Home	phone	390×844	1	home.spec.ts
+My library	Close	Home	tablet	820×1180	1	home.spec.ts
+My library	Make a gift	Preview gift	phone	480×320	3	turntable.spec.ts
+My library	Make a gift	Preview gift	tablet	480×320	3	turntable.spec.ts
+My library	My patterns	My patterns	phone	390×844	1	panel-steps.spec.ts
+My library	My patterns	My patterns	tablet	820×1180	1	panel-steps.spec.ts
+My library	My recipes	My recipes	phone	390×844	1	panel-steps.spec.ts
+My library	My recipes	My recipes	tablet	820×1180	1	panel-steps.spec.ts
+My library	Play	Play	phone	390×844	1	library-play.spec.ts
+My library	Play	Play	tablet	820×1180	1	library-play.spec.ts
+My library	Postcards	My Fjordfall Album	phone	1366×768	1	quiet-personal.spec.ts
+My library	Postcards	My Fjordfall Album	phone	390×844	6	festival-postcard.spec.ts
+My library	Postcards	My Fjordfall Album	tablet	1366×768	1	quiet-personal.spec.ts
+My library	Postcards	My Fjordfall Album	tablet	820×1180	6	festival-postcard.spec.ts
+My patterns	Escape	My library	phone	390×844	1	panel-steps.spec.ts
+My patterns	Escape	My library	tablet	820×1180	1	panel-steps.spec.ts
+My recipes	Escape	My library	phone	390×844	1	panel-steps.spec.ts
+My recipes	Escape	My library	tablet	820×1180	1	panel-steps.spec.ts
+My templates	Close	Choose world	phone	390×844	1	panel-steps.spec.ts
+My templates	Close	Choose world	tablet	820×1180	1	panel-steps.spec.ts
+My templates	Escape	Choose world	phone	390×844	1	panel-steps.spec.ts
+My templates	Escape	Choose world	tablet	820×1180	1	panel-steps.spec.ts
+My templates	Use Quiet harbour	Choose world	phone	390×844	2	template.spec.ts
+My templates	Use Quiet harbour	Choose world	tablet	820×1180	2	template.spec.ts
+My view of home	Use on Continue	Home	phone	320×568	1	home-view.spec.ts
+My view of home	Use on Continue	Home	phone	390×844	1	home-view.spec.ts
+My view of home	Use on Continue	Home	tablet	320×568	1	home-view.spec.ts
+My view of home	Use on Continue	Home	tablet	820×1180	1	home-view.spec.ts
+Paper	Animate	Bring to life	phone	320×568	1	creation-journey.spec.ts
+Paper	Animate	Bring to life	phone	390×844	5	movement-style.spec.ts
+Paper	Animate	Bring to life	tablet	320×568	1	creation-journey.spec.ts
+Paper	Animate	Bring to life	tablet	820×1180	8	movement-style.spec.ts
+Paper	Animate	Workshop	phone	390×844	3	ride-character.spec.ts
+Paper	Build	Build selection	phone	390×844	2	touch.spec.ts
+Paper	Build	Build selection	tablet	820×1180	2	touch.spec.ts
+Paper	Build	Editor	phone	1366×768	2	phone-workspace.spec.ts
+Paper	Build	Editor	phone	320×568	2	phone-workspace.spec.ts
+Paper	Build	Editor	phone	390×844	57	season-settings.spec.ts
+Paper	Build	Editor	phone	480×320	3	rule-steps.spec.ts
+Paper	Build	Editor	phone	568×320	1	test-game.spec.ts
+Paper	Build	Editor	phone	820×1180	2	phone-workspace.spec.ts
+Paper	Build	Editor	phone	844×390	6	singing-cove.spec.ts
+Paper	Build	Editor	tablet	1366×768	2	phone-workspace.spec.ts
+Paper	Build	Editor	tablet	320×568	2	phone-workspace.spec.ts
+Paper	Build	Editor	tablet	390×844	3	build-intents.spec.ts
+Paper	Build	Editor	tablet	480×320	3	rule-steps.spec.ts
+Paper	Build	Editor	tablet	568×320	1	test-game.spec.ts
+Paper	Build	Editor	tablet	820×1180	57	season-settings.spec.ts
+Paper	Build	Editor	tablet	844×390	6	singing-cove.spec.ts
+Paper	Build	Placement	phone	390×844	1	creation-journey.spec.ts
+Paper	Build	Placement	tablet	820×1180	1	creation-journey.spec.ts
+Paper	Build	Workshop	phone	390×844	1	workshop.spec.ts
+Paper	Colours and surfaces	Colours and surfaces	phone	390×844	3	workshop-recovery.spec.ts
+Paper	Colours and surfaces	Colours and surfaces	tablet	820×1180	3	workshop-recovery.spec.ts
+Paper	Create 3D	Workshop	phone	390×844	2	workshop.spec.ts
+Paper	Create 3D	Workshop	tablet	820×1180	2	workshop.spec.ts
+Paper	Drawing options	Drawing options	phone	320×568	10	drawing-paper.spec.ts
+Paper	Drawing options	Drawing options	phone	390×844	27	pressure.spec.ts
+Paper	Drawing options	Drawing options	phone	568×320	1	workshop-recovery.spec.ts
+Paper	Drawing options	Drawing options	tablet	320×568	10	drawing-paper.spec.ts
+Paper	Drawing options	Drawing options	tablet	390×844	1	drawing-paper.spec.ts
+Paper	Drawing options	Drawing options	tablet	568×320	1	workshop-recovery.spec.ts
+Paper	Drawing options	Drawing options	tablet	820×1180	27	pressure.spec.ts
+Paper	Guide	Field guide	phone	320×568	2	contextual-help.spec.ts
+Paper	Guide	Field guide	phone	320×640	1	guide.spec.ts
+Paper	Guide	Field guide	phone	390×844	20	workshop.spec.ts
+Paper	Guide	Field guide	phone	568×320	1	contextual-help.spec.ts
+Paper	Guide	Field guide	phone	844×390	1	phone-workspace.spec.ts
+Paper	Guide	Field guide	tablet	320×568	2	contextual-help.spec.ts
+Paper	Guide	Field guide	tablet	320×640	1	guide.spec.ts
+Paper	Guide	Field guide	tablet	568×320	1	contextual-help.spec.ts
+Paper	Guide	Field guide	tablet	820×1180	17	workshop.spec.ts
+Paper	Guide	Field guide	tablet	844×390	1	phone-workspace.spec.ts
+Paper	Home screen	Home	phone	390×844	9	home-button.spec.ts
+Paper	Home screen	Home	phone	480×320	2	adventure-return.spec.ts
+Paper	Home screen	Home	tablet	480×320	2	adventure-return.spec.ts
+Paper	Home screen	Home	tablet	820×1180	9	home-button.spec.ts
+Paper	Layers	Drawing layers	phone	320×568	4	reshape.spec.ts
+Paper	Layers	Drawing layers	phone	390×844	19	studio-details.spec.ts
+Paper	Layers	Drawing layers	tablet	320×568	4	reshape.spec.ts
+Paper	Layers	Drawing layers	tablet	390×844	2	contextual-tools.spec.ts
+Paper	Layers	Drawing layers	tablet	820×1180	17	studio-details.spec.ts
+Paper	Make 3D	Bring to life	phone	390×844	4	draw-play-repeat.spec.ts
+Paper	Make 3D	Creation actions	tablet	820×1180	1	workshop.spec.ts
+Paper	Make 3D	Local worlds	phone	390×844	1	drawing-finishes.spec.ts
+Paper	Make 3D	Placement	phone	320×568	1	build-selection.spec.ts
+Paper	Make 3D	Review changes	phone	320×568	1	reshape.spec.ts
+Paper	Make 3D	Review changes	phone	390×844	5	workshop.spec.ts
+Paper	Make 3D	Review changes	tablet	320×568	1	reshape.spec.ts
+Paper	Make 3D	Review changes	tablet	820×1180	5	workshop.spec.ts
+Paper	Make 3D	Workshop	phone	1366×768	1	model-framing.spec.ts
+Paper	Make 3D	Workshop	phone	320×480	1	build-selection.spec.ts
+Paper	Make 3D	Workshop	phone	320×568	114	workshop-destination.spec.ts
+Paper	Make 3D	Workshop	phone	390×780	6	water-destination.spec.ts
+Paper	Make 3D	Workshop	phone	390×844	505	living-gallery.spec.ts
+Paper	Make 3D	Workshop	phone	420×320	1	home-button.spec.ts
+Paper	Make 3D	Workshop	phone	480×320	16	build-selection.spec.ts
+Paper	Make 3D	Workshop	phone	512×320	1	build-selection.spec.ts
+Paper	Make 3D	Workshop	phone	568×320	13	draw-play-repeat.spec.ts
+Paper	Make 3D	Workshop	phone	820×1180	1	model-framing.spec.ts
+Paper	Make 3D	Workshop	phone	844×390	6	touch.spec.ts
+Paper	Make 3D	Workshop	tablet	1366×768	1	model-framing.spec.ts
+Paper	Make 3D	Workshop	tablet	320×480	1	build-selection.spec.ts
+Paper	Make 3D	Workshop	tablet	320×568	115	workshop-destination.spec.ts
+Paper	Make 3D	Workshop	tablet	390×780	6	water-destination.spec.ts
+Paper	Make 3D	Workshop	tablet	390×844	30	world-favourites.spec.ts
+Paper	Make 3D	Workshop	tablet	420×320	1	home-button.spec.ts
+Paper	Make 3D	Workshop	tablet	480×320	16	build-selection.spec.ts
+Paper	Make 3D	Workshop	tablet	512×320	1	build-selection.spec.ts
+Paper	Make 3D	Workshop	tablet	568×320	13	draw-play-repeat.spec.ts
+Paper	Make 3D	Workshop	tablet	820×1180	483	living-gallery.spec.ts
+Paper	Make 3D	Workshop	tablet	844×390	6	touch.spec.ts
+Paper	Make it magical	Make it magical	phone	390×844	17	what-if.spec.ts
+Paper	Make it magical	Make it magical	tablet	820×1180	17	what-if.spec.ts
+Paper	More starters	Editable starters	phone	320×480	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	phone	320×520	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	phone	320×568	2	workshop-recovery.spec.ts
+Paper	More starters	Editable starters	phone	390×844	2	studio-details.spec.ts
+Paper	More starters	Editable starters	phone	480×320	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	phone	568×320	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	tablet	320×480	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	tablet	320×520	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	tablet	320×568	2	workshop-recovery.spec.ts
+Paper	More starters	Editable starters	tablet	480×320	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	tablet	568×320	3	studio-feedback.spec.ts
+Paper	More starters	Editable starters	tablet	820×1180	2	studio-details.spec.ts
+Paper	More tools	Drawing layers	phone	390×844	1	workshop-recovery.spec.ts
+Paper	Place drawing	Placement	phone	390×844	1	creation-journey.spec.ts
+Paper	Place drawing	Placement	tablet	820×1180	3	creation-journey.spec.ts
+Paper	Play · Enter world	Exploration map	phone	390×844	1	map.spec.ts
+Paper	Play · Enter world	Play	phone	320×568	5	quick-build.spec.ts
+Paper	Play · Enter world	Play	phone	390×844	24	quick-build.spec.ts
+Paper	Play · Enter world	Play	phone	480×320	1	companion-tap.spec.ts
+Paper	Play · Enter world	Play	phone	568×320	3	introduce.spec.ts
+Paper	Play · Enter world	Play	tablet	320×568	4	quick-build.spec.ts
+Paper	Play · Enter world	Play	tablet	390×844	3	companion-shell.spec.ts
+Paper	Play · Enter world	Play	tablet	480×320	1	companion-tap.spec.ts
+Paper	Play · Enter world	Play	tablet	568×320	3	introduce.spec.ts
+Paper	Play · Enter world	Play	tablet	820×1180	23	quick-build.spec.ts
+Paper	Resume drawing	Saved drawings	phone	390×844	4	fresh-paper.spec.ts
+Paper	Resume drawing	Saved drawings	tablet	820×1180	6	fresh-paper.spec.ts
+Paper	Resume play	Play	phone	568×320	1	introduce.spec.ts
+Paper	Resume play	Play	tablet	568×320	1	introduce.spec.ts
+Paper	Try the trout	Home	phone	390×844	1	creation-journey.spec.ts
+Paper	Try the trout	Home	tablet	820×1180	1	creation-journey.spec.ts
+Paper	Try the trout	Local worlds	phone	390×844	1	fresh-paper.spec.ts
+Paper	Try the trout	Workshop	phone	320×568	1	creation-journey.spec.ts
+Paper	Try the trout	Workshop	phone	390×844	5	what-if.spec.ts
+Paper	Try the trout	Workshop	tablet	820×1180	2	companion-personality.spec.ts
+Paper	Try the trout	Workshop	tablet	844×390	1	workspace-layout.spec.ts
+Paper	Wake up	Wake up	phone	320×568	16	wake-arrival.spec.ts
+Paper	Wake up	Wake up	phone	390×844	19	quiet-personal.spec.ts
+Paper	Wake up	Wake up	phone	844×390	1	worth-showing-performance.spec.ts
+Paper	Wake up	Wake up	tablet	320×568	16	wake-arrival.spec.ts
+Paper	Wake up	Wake up	tablet	390×844	2	shore-life.spec.ts
+Paper	Wake up	Wake up	tablet	820×1180	17	quiet-personal.spec.ts
+Paper	Wake up	Wake up	tablet	844×390	1	worth-showing-performance.spec.ts
+Paper	Worlds	Local worlds	phone	320×568	40	reshape.spec.ts
+Paper	Worlds	Local worlds	phone	390×844	222	fullscreen.spec.ts
+Paper	Worlds	Local worlds	phone	480×320	3	wayfinding.spec.ts
+Paper	Worlds	Local worlds	phone	568×320	12	draw-play-repeat.spec.ts
+Paper	Worlds	Local worlds	phone	844×390	4	worth-showing-performance.spec.ts
+Paper	Worlds	Local worlds	tablet	320×568	40	reshape.spec.ts
+Paper	Worlds	Local worlds	tablet	390×844	18	shore-life.spec.ts
+Paper	Worlds	Local worlds	tablet	480×320	3	wayfinding.spec.ts
+Paper	Worlds	Local worlds	tablet	568×320	12	draw-play-repeat.spec.ts
+Paper	Worlds	Local worlds	tablet	820×1180	215	fullscreen.spec.ts
+Paper	Worlds	Local worlds	tablet	844×390	4	worth-showing-performance.spec.ts
+Photo mode	Back to freeze	Play	phone	390×844	45	sky-weather.spec.ts
+Photo mode	Back to freeze	Play	phone	844×390	2	photo.spec.ts
+Photo mode	Back to freeze	Play	tablet	820×1180	48	sky-weather.spec.ts
+Photo mode	Escape	Play	phone	390×844	2	picture-story.spec.ts
+Photo mode	Escape	Play	tablet	820×1180	2	picture-story.spec.ts
+Photo mode	Resume	Play	phone	390×844	1	first-swim.spec.ts
+Photo mode	Resume	Play	tablet	820×1180	1	first-swim.spec.ts
+Pixel patterns	Apply pattern	Workshop	phone	390×844	2	workshop-recovery.spec.ts
+Pixel patterns	Apply pattern	Workshop	tablet	820×1180	2	workshop-recovery.spec.ts
+Pixel patterns	Cancel	Workshop	phone	390×844	2	drawing-side.spec.ts
+Pixel patterns	Cancel	Workshop	tablet	820×1180	2	drawing-side.spec.ts
+Placement	Back one stage	Paper	phone	390×844	1	creation-journey.spec.ts
+Placement	Back one stage	Paper	tablet	820×1180	1	creation-journey.spec.ts
+Placement	Back one stage	Workshop	phone	320×568	1	creation-journey.spec.ts
+Placement	Back one stage	Workshop	tablet	320×568	1	creation-journey.spec.ts
+Placement	Cancel	Build selection	phone	1366×768	1	quiet-arrival.spec.ts
+Placement	Cancel	Build selection	phone	390×844	6	quick-build.spec.ts
+Placement	Cancel	Build selection	tablet	1366×768	1	quiet-arrival.spec.ts
+Placement	Cancel	Build selection	tablet	820×1180	6	quick-build.spec.ts
+Placement	Cancel	Editor	phone	320×568	1	borrow-landmark.spec.ts
+Placement	Cancel	Editor	tablet	820×1180	1	borrow-landmark.spec.ts
+Placement	Cancel	Workshop	phone	320×568	2	park-creation.spec.ts
+Placement	Cancel	Workshop	phone	390×844	3	workshop.spec.ts
+Placement	Cancel	Workshop	tablet	320×568	2	park-creation.spec.ts
+Placement	Cancel	Workshop	tablet	820×1180	3	workshop.spec.ts
+Placement	Draw	Paper	phone	390×844	1	pip.spec.ts
+Placement	Draw	Paper	tablet	820×1180	1	pip.spec.ts
+Placement	Draw another	Paper	tablet	820×1180	1	fresh-paper.spec.ts
+Placement	Guide	Field guide	phone	320×568	1	contextual-help.spec.ts
+Placement	Guide	Field guide	phone	390×844	1	adventures.spec.ts
+Placement	Guide	Field guide	tablet	320×568	1	contextual-help.spec.ts
+Placement	Guide	Field guide	tablet	820×1180	1	adventures.spec.ts
+Placement	Home screen	Home	phone	390×844	1	home-button.spec.ts
+Placement	Home screen	Home	tablet	820×1180	1	home-button.spec.ts
+Placement	Keep here	Editor	phone	1280×800	1	find-spot.spec.ts
+Placement	Keep here	Editor	phone	320×480	1	build-selection.spec.ts
+Placement	Keep here	Editor	phone	320×568	31	reshape.spec.ts
+Placement	Keep here	Editor	phone	390×780	5	quiet-explore.spec.ts
+Placement	Keep here	Editor	phone	390×844	178	living-gallery.spec.ts
+Placement	Keep here	Editor	phone	480×320	3	build-selection.spec.ts
+Placement	Keep here	Editor	phone	512×320	1	build-selection.spec.ts
+Placement	Keep here	Editor	phone	568×320	7	part-pairs.spec.ts
+Placement	Keep here	Editor	phone	844×390	4	touch.spec.ts
+Placement	Keep here	Editor	tablet	1280×800	1	find-spot.spec.ts
+Placement	Keep here	Editor	tablet	320×480	1	build-selection.spec.ts
+Placement	Keep here	Editor	tablet	320×568	31	reshape.spec.ts
+Placement	Keep here	Editor	tablet	390×780	5	quiet-explore.spec.ts
+Placement	Keep here	Editor	tablet	390×844	6	touch.spec.ts
+Placement	Keep here	Editor	tablet	480×320	3	build-selection.spec.ts
+Placement	Keep here	Editor	tablet	512×320	1	build-selection.spec.ts
+Placement	Keep here	Editor	tablet	568×320	6	part-pairs.spec.ts
+Placement	Keep here	Editor	tablet	820×1180	166	living-gallery.spec.ts
+Placement	Keep here	Editor	tablet	844×390	4	touch.spec.ts
+Placement	Preview snap	Editor	phone	390×844	3	borrow-landmark.spec.ts
+Placement	Preview snap	Editor	tablet	820×1180	3	borrow-landmark.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	phone	320×568	2	water-destination.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	phone	390×780	1	water-destination.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	phone	390×844	1	water-destination.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	tablet	320×568	2	water-destination.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	tablet	390×780	1	water-destination.spec.ts
+Placement	Visit Archipelago	Water in Archipelago	tablet	820×1180	1	water-destination.spec.ts
+Placement	Worlds	Local worlds	phone	320×568	1	water-destination.spec.ts
+Placement	Worlds	Local worlds	phone	390×844	1	home.spec.ts
+Placement	Worlds	Local worlds	tablet	320×568	1	water-destination.spec.ts
+Placement	Worlds	Local worlds	tablet	820×1180	1	home.spec.ts
+Play	Actions for Creation 1	Creation 1 actions	phone	320×568	2	shape-in-play.spec.ts
+Play	Actions for Creation 1	Creation 1 actions	phone	390×844	17	drawing-finishes.spec.ts
+Play	Actions for Creation 1	Creation 1 actions	tablet	320×568	2	shape-in-play.spec.ts
+Play	Actions for Creation 1	Creation 1 actions	tablet	390×844	2	shape-in-play.spec.ts
+Play	Actions for Creation 1	Creation 1 actions	tablet	820×1180	15	drawing-finishes.spec.ts
+Play	Actions for Ferry	Ferry actions	phone	390×844	1	context-actions.spec.ts
+Play	Actions for Ferry	Ferry actions	tablet	820×1180	1	context-actions.spec.ts
+Play	Actions for WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW	WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW actions	phone	320×568	1	context-actions.spec.ts
+Play	Actions for WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW	WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW actions	tablet	320×568	1	context-actions.spec.ts
+Play	Add another	Add another swimmer	phone	390×844	3	launch-area.spec.ts
+Play	Add another	Add another swimmer	tablet	820×1180	3	launch-area.spec.ts
+Play	Back	Build selection	phone	390×844	4	world-effects.spec.ts
+Play	Back	Build selection	phone	480×320	1	library-play.spec.ts
+Play	Back	Build selection	tablet	390×844	1	library-play.spec.ts
+Play	Back	Build selection	tablet	480×320	1	library-play.spec.ts
+Play	Back	Build selection	tablet	820×1180	3	world-effects.spec.ts
+Play	Back	Workshop	phone	320×568	3	shape-in-play.spec.ts
+Play	Back	Workshop	phone	390×844	4	inventions.spec.ts
+Play	Back	Workshop	tablet	320×568	3	shape-in-play.spec.ts
+Play	Back	Workshop	tablet	390×844	1	library-play.spec.ts
+Play	Back	Workshop	tablet	820×1180	3	inventions.spec.ts
+Play	Back home	Home	phone	320×568	1	home.spec.ts
+Play	Back home	Home	phone	390×844	5	lagoon-lantern.spec.ts
+Play	Back home	Home	tablet	320×568	1	home.spec.ts
+Play	Back home	Home	tablet	820×1180	5	lagoon-lantern.spec.ts
+Play	Draw	Paper	tablet	820×1180	1	fresh-paper.spec.ts
+Play	Draw another	Paper	phone	320×568	1	draw-play-repeat.spec.ts
+Play	Draw another	Paper	phone	390×844	2	draw-play-repeat.spec.ts
+Play	Draw another	Paper	phone	568×320	1	draw-play-repeat.spec.ts
+Play	Draw another	Paper	tablet	320×568	1	draw-play-repeat.spec.ts
+Play	Draw another	Paper	tablet	568×320	1	draw-play-repeat.spec.ts
+Play	Draw another	Paper	tablet	820×1180	2	draw-play-repeat.spec.ts
+Play	Edit fish	Workshop	phone	320×568	2	edit-swimming.spec.ts
+Play	Edit fish	Workshop	phone	390×844	7	edit-swimming.spec.ts
+Play	Edit fish	Workshop	tablet	320×568	2	edit-swimming.spec.ts
+Play	Edit fish	Workshop	tablet	820×1180	7	edit-swimming.spec.ts
+Play	Edit world	Build selection	phone	320×480	1	mechanisms.spec.ts
+Play	Edit world	Build selection	phone	320×568	18	wake-arrival.spec.ts
+Play	Edit world	Build selection	phone	390×844	104	introduce.spec.ts
+Play	Edit world	Build selection	phone	480×320	2	companion-tap.spec.ts
+Play	Edit world	Build selection	phone	568×320	5	workshop-destination.spec.ts
+Play	Edit world	Build selection	phone	844×390	3	machine-trace.spec.ts
+Play	Edit world	Build selection	tablet	320×480	1	mechanisms.spec.ts
+Play	Edit world	Build selection	tablet	320×568	18	wake-arrival.spec.ts
+Play	Edit world	Build selection	tablet	390×844	5	companion-shell.spec.ts
+Play	Edit world	Build selection	tablet	480×320	2	companion-tap.spec.ts
+Play	Edit world	Build selection	tablet	568×320	5	workshop-destination.spec.ts
+Play	Edit world	Build selection	tablet	820×1180	98	introduce.spec.ts
+Play	Edit world	Build selection	tablet	844×390	3	machine-trace.spec.ts
+Play	Edit world	Editor	phone	1366×768	1	quiet-destinations.spec.ts
+Play	Edit world	Editor	phone	320×568	3	choice.spec.ts
+Play	Edit world	Editor	phone	390×844	83	invitations.spec.ts
+Play	Edit world	Editor	phone	480×320	1	mission-results.spec.ts
+Play	Edit world	Editor	phone	844×390	5	worth-showing-performance.spec.ts
+Play	Edit world	Editor	tablet	1366×768	1	quiet-destinations.spec.ts
+Play	Edit world	Editor	tablet	320×568	3	choice.spec.ts
+Play	Edit world	Editor	tablet	390×844	8	shore-life.spec.ts
+Play	Edit world	Editor	tablet	480×320	1	mission-results.spec.ts
+Play	Edit world	Editor	tablet	820×1180	77	invitations.spec.ts
+Play	Edit world	Editor	tablet	844×390	5	worth-showing-performance.spec.ts
+Play	Edit world	Paper	phone	390×844	2	world-favourites.spec.ts
+Play	Edit world	Paper	tablet	820×1180	2	sky-weather.spec.ts
+Play	Edit world	Placement	phone	390×844	1	pip.spec.ts
+Play	Edit world	Placement	tablet	820×1180	1	pip.spec.ts
+Play	Ending postcard	Photo mode	phone	390×844	1	picture-story.spec.ts
+Play	Ending postcard	Photo mode	tablet	820×1180	1	picture-story.spec.ts
+Play	Fjordfall landscape	Meet Pip	phone	390×844	1	pip.spec.ts
+Play	Fjordfall landscape	Meet Pip	tablet	390×844	1	pip.spec.ts
+Play	Fjordfall landscape	My companion	phone	480×320	4	companion-tap.spec.ts
+Play	Fjordfall landscape	My companion	tablet	480×320	4	companion-tap.spec.ts
+Play	Follow fish	Add another swimmer	phone	390×844	1	shore-release.spec.ts
+Play	Follow fish	Add another swimmer	tablet	820×1180	1	shore-release.spec.ts
+Play	Home screen	Home	phone	390×844	4	library-postcards.spec.ts
+Play	Home screen	Home	phone	480×320	7	adventure-return.spec.ts
+Play	Home screen	Home	tablet	480×320	7	adventure-return.spec.ts
+Play	Home screen	Home	tablet	820×1180	4	library-postcards.spec.ts
+Play	How did you do that?	Meet Bramble	phone	390×844	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Bramble	tablet	820×1180	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Glim	phone	390×844	3	resident-tricks.spec.ts
+Play	How did you do that?	Meet Glim	tablet	820×1180	3	resident-tricks.spec.ts
+Play	How did you do that?	Meet Kite	phone	390×844	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Kite	tablet	820×1180	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Pip	phone	320×568	1	pip.spec.ts
+Play	How did you do that?	Meet Pip	phone	390×844	9	pip.spec.ts
+Play	How did you do that?	Meet Pip	tablet	320×568	1	pip.spec.ts
+Play	How did you do that?	Meet Pip	tablet	820×1180	9	pip.spec.ts
+Play	How did you do that?	Meet Skim	phone	390×844	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Skim	tablet	820×1180	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Tumble	phone	390×844	1	resident-tricks.spec.ts
+Play	How did you do that?	Meet Tumble	tablet	820×1180	1	resident-tricks.spec.ts
+Play	Invite Bramble	Invite Bramble	phone	390×844	2	neighbours.spec.ts
+Play	Invite Bramble	Invite Bramble	tablet	820×1180	2	neighbours.spec.ts
+Play	Invite Pip	Invite Pip	phone	390×844	1	little-village.spec.ts
+Play	Invite Pip	Invite Pip	tablet	820×1180	1	little-village.spec.ts
+Play	Keep ability	Build selection	phone	390×844	2	library-play.spec.ts
+Play	Keep ability	Build selection	tablet	390×844	1	library-play.spec.ts
+Play	Keep ability	Build selection	tablet	820×1180	1	abilities.spec.ts
+Play	Keep ability	Workshop	phone	390×844	1	workshop.spec.ts
+Play	Keep ability	Workshop	tablet	820×1180	1	workshop.spec.ts
+Play	Keep cart	Workshop	phone	390×844	1	rough-ground.spec.ts
+Play	Keep cart	Workshop	tablet	820×1180	1	rough-ground.spec.ts
+Play	Keep crossing	Keep crossing	phone	390×844	2	broken-bridge.spec.ts
+Play	Keep crossing	Keep crossing	tablet	390×844	1	broken-bridge.spec.ts
+Play	Keep crossing	Keep crossing	tablet	820×1180	1	broken-bridge.spec.ts
+Play	Keep ending	Editor	phone	390×844	2	open-adventure.spec.ts
+Play	Keep ending	Editor	tablet	820×1180	2	open-adventure.spec.ts
+Play	Keep lighthouse in Story Harbour	Editor	phone	390×844	1	lost-lighthouse.spec.ts
+Play	Keep lighthouse in Story Harbour	Editor	tablet	820×1180	1	lost-lighthouse.spec.ts
+Play	Keep open	Editor	phone	844×390	1	singing-cove.spec.ts
+Play	Make a switch	Tide gate	phone	844×390	2	singing-cove.spec.ts
+Play	Make a switch	Tide gate	tablet	844×390	2	singing-cove.spec.ts
+Play	Make friends	First friend	phone	320×568	1	shore-layout.spec.ts
+Play	Make friends	First friend	phone	390×844	6	first-friend.spec.ts
+Play	Make friends	First friend	tablet	320×568	1	shore-layout.spec.ts
+Play	Make friends	First friend	tablet	820×1180	6	first-friend.spec.ts
+Play	Map	Exploration map	phone	1366×768	1	quiet-destinations.spec.ts
+Play	Map	Exploration map	phone	320×480	3	map.spec.ts
+Play	Map	Exploration map	phone	320×568	2	map.spec.ts
+Play	Map	Exploration map	phone	390×844	33	portal.spec.ts
+Play	Map	Exploration map	phone	480×320	2	map.spec.ts
+Play	Map	Exploration map	phone	568×320	1	quick-moves.spec.ts
+Play	Map	Exploration map	phone	844×390	1	worth-showing-performance.spec.ts
+Play	Map	Exploration map	tablet	1366×768	1	quiet-destinations.spec.ts
+Play	Map	Exploration map	tablet	320×480	3	map.spec.ts
+Play	Map	Exploration map	tablet	320×568	2	map.spec.ts
+Play	Map	Exploration map	tablet	390×844	1	worth-showing-performance.spec.ts
+Play	Map	Exploration map	tablet	480×320	1	map.spec.ts
+Play	Map	Exploration map	tablet	568×320	1	quick-moves.spec.ts
+Play	Map	Exploration map	tablet	820×1180	32	portal.spec.ts
+Play	Map	Exploration map	tablet	844×390	1	worth-showing-performance.spec.ts
+Play	My companion	My companion	phone	320×568	8	outing.spec.ts
+Play	My companion	My companion	phone	390×844	112	introduce.spec.ts
+Play	My companion	My companion	phone	480×320	8	companion-home.spec.ts
+Play	My companion	My companion	phone	568×320	2	introduce.spec.ts
+Play	My companion	My companion	tablet	320×568	8	outing.spec.ts
+Play	My companion	My companion	tablet	390×844	3	companion-choice.spec.ts
+Play	My companion	My companion	tablet	480×320	8	companion-home.spec.ts
+Play	My companion	My companion	tablet	568×320	2	introduce.spec.ts
+Play	My companion	My companion	tablet	820×1180	109	introduce.spec.ts
+Play	Photo mode	Photo mode	phone	320×568	2	badge-photo.spec.ts
+Play	Photo mode	Photo mode	phone	390×844	62	sky-weather.spec.ts
+Play	Photo mode	Photo mode	phone	844×390	1	photo.spec.ts
+Play	Photo mode	Photo mode	tablet	320×568	2	badge-photo.spec.ts
+Play	Photo mode	Photo mode	tablet	390×844	3	album.spec.ts
+Play	Photo mode	Photo mode	tablet	820×1180	59	sky-weather.spec.ts
+Play	Play menu	Play menu	phone	320×480	2	scene-visibility.spec.ts
+Play	Play menu	Play menu	phone	320×568	14	trip-camera.spec.ts
+Play	Play menu	Play menu	phone	390×780	1	quiet-explore.spec.ts
+Play	Play menu	Play menu	phone	390×844	150	sky-weather.spec.ts
+Play	Play menu	Play menu	phone	480×320	5	library-postcards.spec.ts
+Play	Play menu	Play menu	phone	568×320	1	shore-greeting.spec.ts
+Play	Play menu	Play menu	tablet	320×480	2	scene-visibility.spec.ts
+Play	Play menu	Play menu	tablet	320×568	14	trip-camera.spec.ts
+Play	Play menu	Play menu	tablet	390×780	1	quiet-explore.spec.ts
+Play	Play menu	Play menu	tablet	390×844	13	build-intents.spec.ts
+Play	Play menu	Play menu	tablet	480×320	6	library-postcards.spec.ts
+Play	Play menu	Play menu	tablet	568×320	1	shore-greeting.spec.ts
+Play	Play menu	Play menu	tablet	820×1180	135	sky-weather.spec.ts
+Play	Quick build	Quick build	phone	320×568	2	quick-build.spec.ts
+Play	Quick build	Quick build	phone	390×844	33	invitations.spec.ts
+Play	Quick build	Quick build	phone	568×320	2	introduce.spec.ts
+Play	Quick build	Quick build	tablet	320×568	2	quick-build.spec.ts
+Play	Quick build	Quick build	tablet	568×320	2	introduce.spec.ts
+Play	Quick build	Quick build	tablet	820×1180	33	invitations.spec.ts
+Play	Reset gate	Editor	phone	844×390	1	singing-cove.spec.ts
+Play	Reset gate	Editor	tablet	844×390	1	singing-cove.spec.ts
+Play	Restart	Workshop	phone	390×844	1	workshop.spec.ts
+Play	Travel to Archipelago	My companion	phone	390×844	1	companion.spec.ts
+Play	Undo	Build selection	phone	390×844	1	keep-home.spec.ts
+Play	Undo	Build selection	tablet	390×844	1	keep-home.spec.ts
+Play	Undo swim	Editor	phone	390×844	1	park-swimmer.spec.ts
+Play	Undo swim	Editor	tablet	820×1180	1	park-swimmer.spec.ts
+Play menu	1×¼× SlowFreeze	Photo mode	phone	390×844	2	water-trails.spec.ts
+Play menu	1×¼× SlowFreeze	Photo mode	tablet	820×1180	2	water-trails.spec.ts
+Play menu	1×¼× SlowFreeze	Play	phone	320×568	6	explorer-gestures.spec.ts
+Play menu	1×¼× SlowFreeze	Play	phone	390×844	82	sky-weather.spec.ts
+Play menu	1×¼× SlowFreeze	Play	phone	480×320	1	companion-tap.spec.ts
+Play menu	1×¼× SlowFreeze	Play	tablet	320×568	6	explorer-gestures.spec.ts
+Play menu	1×¼× SlowFreeze	Play	tablet	390×844	7	explorer-play.spec.ts
+Play menu	1×¼× SlowFreeze	Play	tablet	480×320	1	companion-tap.spec.ts
+Play menu	1×¼× SlowFreeze	Play	tablet	820×1180	75	sky-weather.spec.ts
+Play menu	Become a drawing	Become a drawing	phone	390×844	2	become.spec.ts
+Play menu	Become a drawing	Become a drawing	tablet	820×1180	2	become.spec.ts
+Play menu	Celebrate	Play	phone	320×568	1	explorer-gestures.spec.ts
+Play menu	Celebrate	Play	phone	390×844	1	watch-and-learn.spec.ts
+Play menu	Celebrate	Play	tablet	320×568	1	explorer-gestures.spec.ts
+Play menu	Celebrate	Play	tablet	820×1180	1	watch-and-learn.spec.ts
+Play menu	Close	Play	phone	320×480	1	scene-visibility.spec.ts
+Play menu	Close	Play	phone	320×568	3	explorer-gestures.spec.ts
+Play menu	Close	Play	phone	390×844	29	village.spec.ts
+Play menu	Close	Play	phone	568×320	1	shore-greeting.spec.ts
+Play menu	Close	Play	tablet	320×480	1	scene-visibility.spec.ts
+Play menu	Close	Play	tablet	320×568	3	explorer-gestures.spec.ts
+Play menu	Close	Play	tablet	390×844	1	pip.spec.ts
+Play menu	Close	Play	tablet	480×320	1	mobile-crane.spec.ts
+Play menu	Close	Play	tablet	568×320	1	shore-greeting.spec.ts
+Play menu	Close	Play	tablet	820×1180	28	village.spec.ts
+Play menu	Crouch	Play	phone	320×568	1	explorer-gestures.spec.ts
+Play menu	Crouch	Play	phone	390×844	1	explorer-play.spec.ts
+Play menu	Crouch	Play	tablet	320×568	1	explorer-gestures.spec.ts
+Play menu	Crouch	Play	tablet	390×844	1	explorer-play.spec.ts
+Play menu	Escape	Play	phone	390×844	3	play-speed.spec.ts
+Play menu	Escape	Play	tablet	820×1180	3	play-speed.spec.ts
+Play menu	Exit Creation 1	Play	phone	390×844	2	mobile-crane.spec.ts
+Play menu	Exit Creation 1	Play	tablet	820×1180	2	mobile-crane.spec.ts
+Play menu	Exit Plane	Play	phone	320×480	1	scene-visibility.spec.ts
+Play menu	Exit Plane	Play	tablet	320×480	1	scene-visibility.spec.ts
+Play menu	Fly with wings	Play	phone	390×844	1	outfit.spec.ts
+Play menu	Fly with wings	Play	tablet	820×1180	1	outfit.spec.ts
+Play menu	Pause	Play	phone	320×568	1	discovery.spec.ts
+Play menu	Pause	Play	phone	480×320	1	library-postcards.spec.ts
+Play menu	Pause	Play	tablet	320×568	1	discovery.spec.ts
+Play menu	Pause	Play	tablet	480×320	1	library-postcards.spec.ts
+Play menu	Quiet view	Play	phone	390×780	1	quiet-explore.spec.ts
+Play menu	Quiet view	Play	tablet	390×780	1	quiet-explore.spec.ts
+Play menu	Reset	Play	phone	390×844	2	context-actions.spec.ts
+Play menu	Reset	Play	tablet	820×1180	2	context-actions.spec.ts
+Play menu	Shots	Trip shots	phone	320×568	1	trip-camera.spec.ts
+Play menu	Shots	Trip shots	phone	390×844	11	trip-camera.spec.ts
+Play menu	Shots	Trip shots	tablet	320×568	1	trip-camera.spec.ts
+Play menu	Shots	Trip shots	tablet	820×1180	11	trip-camera.spec.ts
+Play menu	Wave	Play	phone	320×568	1	explorer-gestures.spec.ts
+Play menu	Wave	Play	phone	390×844	2	explorer-play.spec.ts
+Play menu	Wave	Play	tablet	320×568	1	explorer-gestures.spec.ts
+Play menu	Wave	Play	tablet	390×844	1	explorer-play.spec.ts
+Play menu	Wave	Play	tablet	820×1180	1	watch-and-learn.spec.ts
+Play together	Cancel	Home	phone	568×320	1	invitation.spec.ts
+Play together	Cancel	Home	tablet	568×320	1	invitation.spec.ts
+Play together	Close	Home	phone	390×844	2	invitation.spec.ts
+Play together	Close	Home	tablet	820×1180	2	invitation.spec.ts
+Play together	Close	Paper	phone	320×568	1	invitation.spec.ts
+Play together	Close	Paper	tablet	320×568	1	invitation.spec.ts
+Play together	Done	Local worlds	phone	390×844	1	drawing-gift.spec.ts
+Play together	Done	Local worlds	tablet	820×1180	1	drawing-gift.spec.ts
+Preview gift	Cancel	My library	phone	480×320	1	drawing-gift.spec.ts
+Preview gift	Cancel	My library	tablet	480×320	1	drawing-gift.spec.ts
+Quick build	Add café, cart and harbour switch	Editor	phone	390×844	1	little-village.spec.ts
+Quick build	Add café, cart and harbour switch	Editor	tablet	820×1180	1	little-village.spec.ts
+Quick build	Add glint and garden	Editor	phone	390×844	1	invitations.spec.ts
+Quick build	Add glint and garden	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Back	Play	phone	390×844	10	invitations.spec.ts
+Quick build	Back	Play	tablet	820×1180	10	invitations.spec.ts
+Quick build	Draw a creation	Paper	phone	320×568	1	quick-build.spec.ts
+Quick build	Draw a creation	Paper	phone	390×844	1	quick-build.spec.ts
+Quick build	Draw a creation	Paper	phone	568×320	1	introduce.spec.ts
+Quick build	Draw a creation	Paper	tablet	320×568	1	quick-build.spec.ts
+Quick build	Draw a creation	Paper	tablet	568×320	1	introduce.spec.ts
+Quick build	Draw a creation	Paper	tablet	820×1180	1	quick-build.spec.ts
+Quick build	Draw here	Draw together	phone	320×568	1	draw-together.spec.ts
+Quick build	Draw here	Draw together	phone	568×320	1	draw-together.spec.ts
+Quick build	Draw here	Draw together	tablet	320×568	1	draw-together.spec.ts
+Quick build	Draw here	Draw together	tablet	568×320	1	draw-together.spec.ts
+Quick build	Edit terrain	Editor	phone	390×844	1	quick-build.spec.ts
+Quick build	Edit terrain	Editor	tablet	820×1180	1	quick-build.spec.ts
+Quick build	Escape	Play	phone	390×844	1	quick-build.spec.ts
+Quick build	Escape	Play	tablet	820×1180	1	quick-build.spec.ts
+Quick build	Fit wheel motor	Editor	phone	390×844	1	invitations.spec.ts
+Quick build	Fit wheel motor	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Keep stalls	Editor	tablet	820×1180	1	little-village.spec.ts
+Quick build	Keep the picnic at the market	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Lay a pine plank	Editor	phone	390×844	5	invitations.spec.ts
+Quick build	Lay a pine plank	Editor	tablet	820×1180	5	invitations.spec.ts
+Quick build	Pack a picnic basket	Editor	phone	390×844	1	invitations.spec.ts
+Quick build	Pack a picnic basket	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Place draft copy	Placement	phone	390×844	2	quick-build.spec.ts
+Quick build	Place draft copy	Placement	tablet	820×1180	2	quick-build.spec.ts
+Quick build	Reset wheel motor	Editor	phone	390×844	1	invitations.spec.ts
+Quick build	Reset wheel motor	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Set out workshop wheel	Editor	phone	390×844	1	invitations.spec.ts
+Quick build	Set out workshop wheel	Editor	tablet	820×1180	1	invitations.spec.ts
+Quick build	Undo market	Editor	phone	390×844	1	little-village.spec.ts
+Quick build	Undo market	Editor	tablet	820×1180	1	little-village.spec.ts
+Quick build	Use as crossing	Editor	phone	390×844	1	fish-crossing.spec.ts
+Quick build	Use as crossing	Editor	tablet	820×1180	1	fish-crossing.spec.ts
+Repeat creations	Cancel	Build selection	phone	390×844	1	repeat.spec.ts
+Repeat creations	Cancel	Build selection	tablet	820×1180	1	repeat.spec.ts
+Repeat creations	Place 17 copies	Editor	phone	390×844	1	build-intents.spec.ts
+Repeat creations	Place 17 copies	Editor	tablet	820×1180	1	build-intents.spec.ts
+Repeat creations	Place 3 copies	Editor	phone	390×844	2	resize.spec.ts
+Repeat creations	Place 3 copies	Editor	tablet	820×1180	2	resize.spec.ts
+Repeat creations	Place 5 copies	Editor	phone	390×844	2	repeat.spec.ts
+Repeat creations	Place 5 copies	Editor	tablet	820×1180	2	repeat.spec.ts
+Reshape	Apply	Workshop	phone	320×568	2	reshape.spec.ts
+Reshape	Apply	Workshop	phone	568×320	1	reshape.spec.ts
+Reshape	Apply	Workshop	tablet	320×568	2	reshape.spec.ts
+Reshape	Apply	Workshop	tablet	568×320	1	reshape.spec.ts
+Reshape	Cancel	Workshop	phone	1366×768	1	quiet-shape.spec.ts
+Reshape	Cancel	Workshop	phone	320×568	4	reshape.spec.ts
+Reshape	Cancel	Workshop	tablet	1366×768	1	quiet-shape.spec.ts
+Reshape	Cancel	Workshop	tablet	320×568	4	reshape.spec.ts
+Reshape	Keep both	Workshop	phone	320×568	1	reshape.spec.ts
+Reshape	Keep both	Workshop	tablet	320×568	1	reshape.spec.ts
+Review changes	Cancel	Paper	phone	390×844	1	workshop.spec.ts
+Review changes	Cancel	Paper	tablet	820×1180	1	workshop.spec.ts
+Review changes	Create a copy	Workshop	phone	390×844	2	workshop.spec.ts
+Review changes	Create a copy	Workshop	tablet	820×1180	2	workshop.spec.ts
+Review changes	Update creation	Workshop	phone	320×568	1	reshape.spec.ts
+Review changes	Update creation	Workshop	phone	390×844	4	workshop-recovery.spec.ts
+Review changes	Update creation	Workshop	tablet	320×568	1	reshape.spec.ts
+Review changes	Update creation	Workshop	tablet	820×1180	4	workshop-recovery.spec.ts
+Saved drawings	Resume 1	Paper	phone	390×844	3	fresh-paper.spec.ts
+Saved drawings	Resume 1	Paper	tablet	820×1180	5	fresh-paper.spec.ts
+Saved drawings	Resume 1	Placement	tablet	820×1180	1	fresh-paper.spec.ts
+Saved drawings	Resume 1	Unknown	phone	390×844	1	fresh-paper.spec.ts
+Settings	Back	Local worlds	phone	390×844	6	sky-weather.spec.ts
+Settings	Back	Local worlds	tablet	820×1180	6	sky-weather.spec.ts
+Settings	Close	Editor	phone	390×844	9	workshop.spec.ts
+Settings	Close	Editor	tablet	820×1180	9	workshop.spec.ts
+Settings	Close	Home	phone	320×568	7	draw-play-repeat.spec.ts
+Settings	Close	Home	phone	390×844	51	introduce.spec.ts
+Settings	Close	Home	phone	480×320	1	wayfinding.spec.ts
+Settings	Close	Home	phone	568×320	1	workspace-layout.spec.ts
+Settings	Close	Home	phone	844×390	3	drawing-side.spec.ts
+Settings	Close	Home	tablet	320×568	7	draw-play-repeat.spec.ts
+Settings	Close	Home	tablet	390×844	13	highland-wind.spec.ts
+Settings	Close	Home	tablet	480×320	1	wayfinding.spec.ts
+Settings	Close	Home	tablet	568×320	1	workspace-layout.spec.ts
+Settings	Close	Home	tablet	820×1180	38	fullscreen.spec.ts
+Settings	Close	Home	tablet	844×390	3	drawing-side.spec.ts
+Settings	Close	Paper	phone	320×568	1	travel.spec.ts
+Settings	Close	Paper	phone	390×844	24	fullscreen.spec.ts
+Settings	Close	Paper	phone	568×320	1	touch-layout.spec.ts
+Settings	Close	Paper	tablet	320×568	1	travel.spec.ts
+Settings	Close	Paper	tablet	390×844	3	reef-visibility.spec.ts
+Settings	Close	Paper	tablet	568×320	1	touch-layout.spec.ts
+Settings	Close	Paper	tablet	820×1180	22	fullscreen.spec.ts
+Settings	Close	Workshop	phone	390×844	2	workshop.spec.ts
+Settings	Close	Workshop	tablet	820×1180	2	workshop.spec.ts
+Settings	Escape	Local worlds	phone	1366×768	1	quiet-destinations.spec.ts
+Settings	Escape	Local worlds	phone	390×844	1	panel-steps.spec.ts
+Settings	Escape	Local worlds	tablet	1366×768	1	quiet-destinations.spec.ts
+Settings	Escape	Local worlds	tablet	820×1180	1	panel-steps.spec.ts
+Settings	Workspace layout	Workspace layout	phone	320×568	2	workspace-layout.spec.ts
+Settings	Workspace layout	Workspace layout	phone	390×844	18	panel-steps.spec.ts
+Settings	Workspace layout	Workspace layout	phone	568×320	1	workspace-layout.spec.ts
+Settings	Workspace layout	Workspace layout	phone	844×390	2	drawing-side.spec.ts
+Settings	Workspace layout	Workspace layout	tablet	320×568	2	workspace-layout.spec.ts
+Settings	Workspace layout	Workspace layout	tablet	568×320	1	workspace-layout.spec.ts
+Settings	Workspace layout	Workspace layout	tablet	820×1180	18	panel-steps.spec.ts
+Settings	Workspace layout	Workspace layout	tablet	844×390	2	drawing-side.spec.ts
+Shape by touch	Cancel	Workshop	phone	320×568	1	shape-handle.spec.ts
+Shape by touch	Cancel	Workshop	tablet	320×568	1	shape-handle.spec.ts
+Shape by touch	Escape	Play	phone	320×568	1	shape-in-play.spec.ts
+Shape by touch	Escape	Play	tablet	320×568	1	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	phone	320×568	1	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	phone	390×844	3	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	phone	844×390	1	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	tablet	320×568	1	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	tablet	820×1180	3	shape-in-play.spec.ts
+Shape by touch	Keep edit	Play	tablet	844×390	1	shape-in-play.spec.ts
+Shape by touch	Keep edit	Workshop	phone	320×568	3	clay.spec.ts
+Shape by touch	Keep edit	Workshop	phone	390×844	6	finish-drawing.spec.ts
+Shape by touch	Keep edit	Workshop	tablet	320×568	3	clay.spec.ts
+Shape by touch	Keep edit	Workshop	tablet	820×1180	6	finish-drawing.spec.ts
+Shape family	Cancel	Workshop	tablet	320×568	1	shape-family.spec.ts
+Shape family	Use body	Workshop	phone	390×844	2	shape-family.spec.ts
+Shape family	Use body	Workshop	tablet	320×568	2	shape-family.spec.ts
+Shape family	Use body	Workshop	tablet	820×1180	2	shape-family.spec.ts
+Springboard demo	Close demo	Workshop	phone	390×844	1	ability-trials.spec.ts
+Springboard demo	Close demo	Workshop	tablet	820×1180	1	ability-trials.spec.ts
+Swim direction and fin	Keep	Workshop	phone	390×844	1	swimming-copy.spec.ts
+Swim direction and fin	Keep	Workshop	tablet	820×1180	1	swimming-copy.spec.ts
+Terrain preview	Cancel	Editor	phone	390×844	2	terrain.spec.ts
+Terrain preview	Cancel	Editor	tablet	820×1180	2	terrain.spec.ts
+Terrain preview	Replace terrain	Editor	phone	390×844	1	terrain.spec.ts
+Terrain preview	Replace terrain	Editor	tablet	820×1180	1	terrain.spec.ts
+Tide gate	Connect drawing	Editor	phone	844×390	2	singing-cove.spec.ts
+Tide gate	Connect drawing	Editor	tablet	844×390	2	singing-cove.spec.ts
+Trip shots	Arrival	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Arrival	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Awakening	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Awakening	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Close	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Close	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Escape	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Escape	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Follow companion	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Follow companion	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Gentle bank	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Gentle bank	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Low drive	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Low drive	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Smooth dive	Play	phone	390×844	2	trip-camera.spec.ts
+Trip shots	Smooth dive	Play	tablet	820×1180	2	trip-camera.spec.ts
+Trip shots	Surface	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Surface	Play	tablet	820×1180	1	trip-camera.spec.ts
+Trip shots	Welcome	Play	phone	390×844	1	trip-camera.spec.ts
+Trip shots	Welcome	Play	tablet	820×1180	1	trip-camera.spec.ts
+Try finishes	Done	Workshop	phone	320×568	1	finish-drawing.spec.ts
+Try finishes	Done	Workshop	phone	390×844	2	finish-drawing.spec.ts
+Try finishes	Done	Workshop	tablet	320×568	1	finish-drawing.spec.ts
+Try finishes	Done	Workshop	tablet	820×1180	2	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	phone	390×844	4	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	phone	480×320	1	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	phone	568×320	1	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	tablet	480×320	1	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	tablet	568×320	1	finish-drawing.spec.ts
+Try finishes	Keep finish	Workshop	tablet	820×1180	6	finish-drawing.spec.ts
+Wake up	Back to drawing	Paper	phone	320×568	8	wake-arrival.spec.ts
+Wake up	Back to drawing	Paper	phone	390×844	8	home-view.spec.ts
+Wake up	Back to drawing	Paper	phone	844×390	1	worth-showing-performance.spec.ts
+Wake up	Back to drawing	Paper	tablet	320×568	8	wake-arrival.spec.ts
+Wake up	Back to drawing	Paper	tablet	390×844	1	worth-showing-performance.spec.ts
+Wake up	Back to drawing	Paper	tablet	820×1180	7	home-view.spec.ts
+Wake up	Back to drawing	Paper	tablet	844×390	1	worth-showing-performance.spec.ts
+Wake up	Fly now	Play	phone	320×568	1	wake-arrival.spec.ts
+Wake up	Fly now	Play	tablet	320×568	1	wake-arrival.spec.ts
+Wake up	Keep movement	Workshop	phone	320×568	2	home-view.spec.ts
+Wake up	Keep movement	Workshop	phone	390×844	5	step-ashore.spec.ts
+Wake up	Keep movement	Workshop	tablet	320×568	2	home-view.spec.ts
+Wake up	Keep movement	Workshop	tablet	820×1180	5	step-ashore.spec.ts
+Wake up	Swim now	Play	phone	320×568	1	wake-arrival.spec.ts
+Wake up	Swim now	Play	phone	390×844	1	shore-life.spec.ts
+Wake up	Swim now	Play	tablet	320×568	1	wake-arrival.spec.ts
+Wake up	Swim now	Play	tablet	390×844	1	shore-life.spec.ts
+Wake up	Walk now	Play	phone	320×568	1	wake-arrival.spec.ts
+Wake up	Walk now	Play	phone	390×844	2	wake-arrival.spec.ts
+Wake up	Walk now	Play	tablet	320×568	1	wake-arrival.spec.ts
+Wake up	Walk now	Play	tablet	820×1180	2	wake-arrival.spec.ts
+Water in Archipelago	Escape	Placement	phone	320×568	1	water-destination.spec.ts
+Water in Archipelago	Escape	Placement	tablet	320×568	1	water-destination.spec.ts
+Water in Archipelago	Keep here	Editor	phone	390×844	1	water-destination.spec.ts
+Water in Archipelago	Keep here	Editor	phone	568×320	1	water-destination.spec.ts
+Water in Archipelago	Keep here	Editor	tablet	320×568	1	water-destination.spec.ts
+Water in Archipelago	Keep here	Editor	tablet	568×320	1	water-destination.spec.ts
+Water in Archipelago	Keep here	Editor	tablet	820×1180	1	water-destination.spec.ts
+What if	Back to my drawing	Build selection	phone	320×568	1	what-if.spec.ts
+What if	Back to my drawing	Build selection	phone	390×844	1	what-if.spec.ts
+What if	Back to my drawing	Build selection	tablet	320×568	1	what-if.spec.ts
+What if	Back to my drawing	Build selection	tablet	820×1180	1	what-if.spec.ts
+What if	Keep both	Build selection	phone	390×844	2	what-if.spec.ts
+What if	Keep both	Build selection	tablet	820×1180	1	what-if.spec.ts
+What if	Paddle	Build selection	tablet	820×1180	1	what-if.spec.ts
+Wheels	Keep Drive	Workshop	phone	390×844	1	legged-drawings.spec.ts
+Wheels	Keep Drive	Workshop	phone	568×320	1	attachment-fit.spec.ts
+Wheels	Keep Drive	Workshop	tablet	568×320	1	attachment-fit.spec.ts
+Wheels	Keep Drive	Workshop	tablet	820×1180	1	legged-drawings.spec.ts
+Wheels	Test cart	Play	phone	390×844	1	rough-ground.spec.ts
+Wheels	Test cart	Play	tablet	820×1180	1	rough-ground.spec.ts
+Wings	Cancel	Workshop	phone	320×568	2	attachment-fit.spec.ts
+Wings	Cancel	Workshop	tablet	320×568	2	attachment-fit.spec.ts
+Wings	Keep Fly	Workshop	phone	320×568	1	attachment-fit.spec.ts
+Wings	Keep Fly	Workshop	phone	390×844	1	legged-drawings.spec.ts
+Wings	Keep Fly	Workshop	tablet	320×568	1	attachment-fit.spec.ts
+Wings	Keep Fly	Workshop	tablet	820×1180	1	legged-drawings.spec.ts
+Workshop	Apply changes	Editor	phone	320×568	2	edit-swimming.spec.ts
+Workshop	Apply changes	Editor	phone	390×844	14	edit-swimming.spec.ts
+Workshop	Apply changes	Editor	tablet	320×568	2	edit-swimming.spec.ts
+Workshop	Apply changes	Editor	tablet	820×1180	14	edit-swimming.spec.ts
+Workshop	Bend	Reshape	phone	320×568	1	sculpt.spec.ts
+Workshop	Bend	Reshape	tablet	320×568	1	sculpt.spec.ts
+Workshop	Bring into my world	Placement	phone	320×480	1	build-selection.spec.ts
+Workshop	Bring into my world	Placement	phone	320×568	40	quick-build.spec.ts
+Workshop	Bring into my world	Placement	phone	390×780	6	water-destination.spec.ts
+Workshop	Bring into my world	Placement	phone	390×844	194	living-gallery.spec.ts
+Workshop	Bring into my world	Placement	phone	480×320	3	build-selection.spec.ts
+Workshop	Bring into my world	Placement	phone	512×320	1	build-selection.spec.ts
+Workshop	Bring into my world	Placement	phone	568×320	9	part-pairs.spec.ts
+Workshop	Bring into my world	Placement	phone	844×390	3	touch.spec.ts
+Workshop	Bring into my world	Placement	tablet	320×480	1	build-selection.spec.ts
+Workshop	Bring into my world	Placement	tablet	320×568	41	quick-build.spec.ts
+Workshop	Bring into my world	Placement	tablet	390×780	6	water-destination.spec.ts
+Workshop	Bring into my world	Placement	tablet	390×844	10	touch.spec.ts
+Workshop	Bring into my world	Placement	tablet	480×320	3	build-selection.spec.ts
+Workshop	Bring into my world	Placement	tablet	512×320	1	build-selection.spec.ts
+Workshop	Bring into my world	Placement	tablet	568×320	9	part-pairs.spec.ts
+Workshop	Bring into my world	Placement	tablet	820×1180	188	living-gallery.spec.ts
+Workshop	Bring into my world	Placement	tablet	844×390	3	touch.spec.ts
+Workshop	Bring to life	Bring to life	phone	320×568	39	reshape.spec.ts
+Workshop	Bring to life	Bring to life	phone	390×844	262	introduce.spec.ts
+Workshop	Bring to life	Bring to life	phone	480×320	9	companion-tap.spec.ts
+Workshop	Bring to life	Bring to life	phone	568×320	10	draw-play-repeat.spec.ts
+Workshop	Bring to life	Bring to life	phone	844×390	1	phone-workspace.spec.ts
+Workshop	Bring to life	Bring to life	tablet	320×568	39	reshape.spec.ts
+Workshop	Bring to life	Bring to life	tablet	390×844	8	shore-release.spec.ts
+Workshop	Bring to life	Bring to life	tablet	480×320	9	companion-tap.spec.ts
+Workshop	Bring to life	Bring to life	tablet	568×320	10	draw-play-repeat.spec.ts
+Workshop	Bring to life	Bring to life	tablet	820×1180	253	introduce.spec.ts
+Workshop	Bring to life	Bring to life	tablet	844×390	1	phone-workspace.spec.ts
+Workshop	Build	Build selection	phone	844×390	1	drawing-side.spec.ts
+Workshop	Build	Build selection	tablet	844×390	1	drawing-side.spec.ts
+Workshop	Build	Editor	phone	390×844	2	workspace-layout.spec.ts
+Workshop	Build	Editor	tablet	820×1180	2	workspace-layout.spec.ts
+Workshop	Build	Placement	phone	320×568	1	creation-journey.spec.ts
+Workshop	Build	Placement	tablet	320×568	1	creation-journey.spec.ts
+Workshop	Cancel	Build selection	phone	390×844	3	edit-swimming.spec.ts
+Workshop	Cancel	Build selection	tablet	820×1180	3	edit-swimming.spec.ts
+Workshop	Change world · Fjordfall	Choose world	phone	568×320	2	workshop-destination.spec.ts
+Workshop	Change world · Fjordfall	Choose world	tablet	568×320	2	workshop-destination.spec.ts
+Workshop	Colours and surfaces	Colours and surfaces	phone	390×844	1	workshop-recovery.spec.ts
+Workshop	Colours and surfaces	Colours and surfaces	tablet	820×1180	1	workshop-recovery.spec.ts
+Workshop	Combine	Combine drawings	phone	320×568	4	inventions.spec.ts
+Workshop	Combine	Combine drawings	phone	390×844	10	inventions.spec.ts
+Workshop	Combine	Combine drawings	tablet	320×568	4	inventions.spec.ts
+Workshop	Combine	Combine drawings	tablet	390×844	1	companion-notice.spec.ts
+Workshop	Combine	Combine drawings	tablet	820×1180	9	inventions.spec.ts
+Workshop	Draw	Paper	phone	1366×768	2	phone-workspace.spec.ts
+Workshop	Draw	Paper	phone	320×568	4	reshape.spec.ts
+Workshop	Draw	Paper	phone	390×844	15	step-ashore.spec.ts
+Workshop	Draw	Paper	phone	820×1180	2	phone-workspace.spec.ts
+Workshop	Draw	Paper	phone	844×390	3	phone-workspace.spec.ts
+Workshop	Draw	Paper	tablet	1366×768	2	phone-workspace.spec.ts
+Workshop	Draw	Paper	tablet	320×568	4	reshape.spec.ts
+Workshop	Draw	Paper	tablet	820×1180	17	step-ashore.spec.ts
+Workshop	Draw	Paper	tablet	844×390	3	phone-workspace.spec.ts
+Workshop	Draw another view	Draw another view	phone	320×568	3	studio-details.spec.ts
+Workshop	Draw another view	Draw another view	phone	390×844	1	profile.spec.ts
+Workshop	Draw another view	Draw another view	tablet	320×568	3	studio-details.spec.ts
+Workshop	Draw another view	Draw another view	tablet	820×1180	1	profile.spec.ts
+Workshop	Draw in space	Draw in space	phone	320×568	5	studio-details.spec.ts
+Workshop	Draw in space	Draw in space	tablet	320×568	5	studio-details.spec.ts
+Workshop	Edit fin	Swim direction and fin	phone	390×844	1	swimming-copy.spec.ts
+Workshop	Edit fin	Swim direction and fin	tablet	820×1180	1	swimming-copy.spec.ts
+Workshop	Edit six views	Edit six views	phone	320×568	5	reshape.spec.ts
+Workshop	Edit six views	Edit six views	phone	390×844	22	face.spec.ts
+Workshop	Edit six views	Edit six views	phone	480×320	1	drawing-table.spec.ts
+Workshop	Edit six views	Edit six views	tablet	320×568	5	reshape.spec.ts
+Workshop	Edit six views	Edit six views	tablet	390×844	1	texture-brush.spec.ts
+Workshop	Edit six views	Edit six views	tablet	480×320	1	drawing-table.spec.ts
+Workshop	Edit six views	Edit six views	tablet	820×1180	21	face.spec.ts
+Workshop	Edit swimming	Edit swimming	phone	320×568	2	edit-swimming.spec.ts
+Workshop	Edit swimming	Edit swimming	phone	390×844	5	edit-swimming.spec.ts
+Workshop	Edit swimming	Edit swimming	tablet	320×568	2	edit-swimming.spec.ts
+Workshop	Edit swimming	Edit swimming	tablet	820×1180	5	edit-swimming.spec.ts
+Workshop	Enter	Play	phone	390×844	1	suggested-flight.spec.ts
+Workshop	Enter	Play	tablet	820×1180	1	suggested-flight.spec.ts
+Workshop	Expression	Face	phone	390×844	3	face.spec.ts
+Workshop	Expression	Face	tablet	820×1180	3	face.spec.ts
+Workshop	Find pairs	Find pairs	phone	320×568	5	part-pairs.spec.ts
+Workshop	Find pairs	Find pairs	phone	390×844	5	dragon-flight.spec.ts
+Workshop	Find pairs	Find pairs	tablet	320×568	5	part-pairs.spec.ts
+Workshop	Find pairs	Find pairs	tablet	820×1180	5	dragon-flight.spec.ts
+Workshop	Fly copyin Fjordfall	Play	phone	390×844	1	suggested-flight.spec.ts
+Workshop	Fly copyin Fjordfall	Play	tablet	820×1180	2	suggested-flight.spec.ts
+Workshop	Guide	Field guide	phone	1366×768	1	quiet-destinations.spec.ts
+Workshop	Guide	Field guide	phone	320×568	1	contextual-help.spec.ts
+Workshop	Guide	Field guide	phone	480×320	1	discovery.spec.ts
+Workshop	Guide	Field guide	tablet	1366×768	1	quiet-destinations.spec.ts
+Workshop	Guide	Field guide	tablet	320×568	1	contextual-help.spec.ts
+Workshop	Home screen	Home	phone	320×568	3	living-gallery.spec.ts
+Workshop	Home screen	Home	phone	390×844	2	home-button.spec.ts
+Workshop	Home screen	Home	phone	420×320	1	home-button.spec.ts
+Workshop	Home screen	Home	phone	480×320	1	drawing-gift.spec.ts
+Workshop	Home screen	Home	tablet	320×568	3	living-gallery.spec.ts
+Workshop	Home screen	Home	tablet	420×320	1	home-button.spec.ts
+Workshop	Home screen	Home	tablet	480×320	1	drawing-gift.spec.ts
+Workshop	Home screen	Home	tablet	820×1180	2	home-button.spec.ts
+Workshop	Magic paint	Magic paint	phone	320×568	2	finish-comparison.spec.ts
+Workshop	Magic paint	Magic paint	phone	390×844	13	drawing-finishes.spec.ts
+Workshop	Magic paint	Magic paint	tablet	320×568	2	finish-comparison.spec.ts
+Workshop	Magic paint	Magic paint	tablet	390×844	3	finish-comparison.spec.ts
+Workshop	Magic paint	Magic paint	tablet	820×1180	10	drawing-finishes.spec.ts
+Workshop	Make music	Make music	phone	390×844	5	musical-drawings.spec.ts
+Workshop	Make music	Make music	tablet	820×1180	5	musical-drawings.spec.ts
+Workshop	My finishes	My finishes	phone	390×844	2	workshop-recovery.spec.ts
+Workshop	My finishes	My finishes	tablet	820×1180	2	workshop-recovery.spec.ts
+Workshop	Pixel patterns	Pixel patterns	phone	390×844	4	drawing-side.spec.ts
+Workshop	Pixel patterns	Pixel patterns	tablet	820×1180	4	drawing-side.spec.ts
+Workshop	Place in water	Bring to life	phone	390×844	3	creation-journey.spec.ts
+Workshop	Place in water	Bring to life	tablet	820×1180	3	creation-journey.spec.ts
+Workshop	Play · Enter world	Play	phone	1366×768	1	quiet-destinations.spec.ts
+Workshop	Play · Enter world	Play	phone	320×568	1	discovery.spec.ts
+Workshop	Play · Enter world	Play	phone	390×844	1	companion-choice.spec.ts
+Workshop	Play · Enter world	Play	tablet	1366×768	1	quiet-destinations.spec.ts
+Workshop	Play · Enter world	Play	tablet	320×568	1	discovery.spec.ts
+Workshop	Play · Enter world	Play	tablet	390×844	1	companion-choice.spec.ts
+Workshop	Saved	Local worlds	phone	320×568	1	wayfinding.spec.ts
+Workshop	Saved	Local worlds	phone	390×844	1	library-postcards.spec.ts
+Workshop	Saved	Local worlds	tablet	320×568	1	wayfinding.spec.ts
+Workshop	Saved	Local worlds	tablet	820×1180	1	library-postcards.spec.ts
+Workshop	Shape	Edit six views	phone	390×844	1	workshop-recovery.spec.ts
+Workshop	Shape	Review changes	phone	390×844	2	fin-repair.spec.ts
+Workshop	Shape	Review changes	tablet	820×1180	2	fin-repair.spec.ts
+Workshop	Shape by touch	Shape by touch	phone	320×568	6	clay.spec.ts
+Workshop	Shape by touch	Shape by touch	phone	390×844	8	finish-drawing.spec.ts
+Workshop	Shape by touch	Shape by touch	tablet	320×568	6	clay.spec.ts
+Workshop	Shape by touch	Shape by touch	tablet	820×1180	8	finish-drawing.spec.ts
+Workshop	Shape family	Shape family	phone	390×844	2	shape-family.spec.ts
+Workshop	Shape family	Shape family	tablet	320×568	3	shape-family.spec.ts
+Workshop	Shape family	Shape family	tablet	820×1180	2	shape-family.spec.ts
+Workshop	Stretch	Reshape	phone	1366×768	1	quiet-shape.spec.ts
+Workshop	Stretch	Reshape	phone	320×568	11	reshape.spec.ts
+Workshop	Stretch	Reshape	tablet	1366×768	1	quiet-shape.spec.ts
+Workshop	Stretch	Reshape	tablet	320×568	11	reshape.spec.ts
+Workshop	Try Drive	Play	phone	390×844	4	workshop.spec.ts
+Workshop	Try Drive	Play	tablet	820×1180	4	workshop.spec.ts
+Workshop	Try finishes	Try finishes	phone	320×568	3	finish-drawing.spec.ts
+Workshop	Try finishes	Try finishes	phone	390×844	6	finish-drawing.spec.ts
+Workshop	Try finishes	Try finishes	tablet	320×568	3	finish-drawing.spec.ts
+Workshop	Try finishes	Try finishes	tablet	820×1180	8	finish-drawing.spec.ts
+Workshop	Try Float	Play	phone	390×844	2	travel.spec.ts
+Workshop	Try Float	Play	tablet	820×1180	2	travel.spec.ts
+Workshop	Try Fly	Play	phone	390×844	3	workshop.spec.ts
+Workshop	Try Fly	Play	tablet	820×1180	3	workshop.spec.ts
+Workshop	Try Follow	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Follow	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try it	Play	phone	390×844	4	inventions.spec.ts
+Workshop	Try it	Play	tablet	820×1180	4	inventions.spec.ts
+Workshop	Try Light up	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Light up	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try motion	Play	phone	320×568	3	shape-in-play.spec.ts
+Workshop	Try motion	Play	tablet	320×568	3	shape-in-play.spec.ts
+Workshop	Try Move	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Move	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Open and close	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Open and close	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Pick up	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Pick up	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Play sound	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Play sound	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Spin	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Spin	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Springboard	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Springboard	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Try Teleport	Play	phone	390×844	1	ability-trials.spec.ts
+Workshop	Try Teleport	Play	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Watch demo	Springboard demo	phone	390×844	1	ability-trials.spec.ts
+Workshop	Watch demo	Springboard demo	tablet	820×1180	1	ability-trials.spec.ts
+Workshop	Wheels	Wheels	phone	390×844	2	legged-drawings.spec.ts
+Workshop	Wheels	Wheels	phone	568×320	1	attachment-fit.spec.ts
+Workshop	Wheels	Wheels	tablet	568×320	1	attachment-fit.spec.ts
+Workshop	Wheels	Wheels	tablet	820×1180	2	legged-drawings.spec.ts
+Workshop	Wings	Wings	phone	320×568	3	attachment-fit.spec.ts
+Workshop	Wings	Wings	phone	390×844	1	legged-drawings.spec.ts
+Workshop	Wings	Wings	tablet	320×568	3	attachment-fit.spec.ts
+Workshop	Wings	Wings	tablet	820×1180	1	legged-drawings.spec.ts
+Workshop	Worlds	Local worlds	phone	1366×768	1	quiet-destinations.spec.ts
+Workshop	Worlds	Local worlds	phone	320×568	12	reshape.spec.ts
+Workshop	Worlds	Local worlds	phone	390×844	71	world-favourites.spec.ts
+Workshop	Worlds	Local worlds	phone	480×320	2	library-play.spec.ts
+Workshop	Worlds	Local worlds	phone	568×320	3	world-favourites.spec.ts
+Workshop	Worlds	Local worlds	tablet	1366×768	1	quiet-destinations.spec.ts
+Workshop	Worlds	Local worlds	tablet	320×568	13	reshape.spec.ts
+Workshop	Worlds	Local worlds	tablet	390×844	10	world-favourites.spec.ts
+Workshop	Worlds	Local worlds	tablet	480×320	2	library-play.spec.ts
+Workshop	Worlds	Local worlds	tablet	568×320	3	world-favourites.spec.ts
+Workshop	Worlds	Local worlds	tablet	820×1180	62	become.spec.ts
+Workspace layout	Apply layout	Settings	phone	390×844	11	workspace-layout.spec.ts
+Workspace layout	Apply layout	Settings	phone	568×320	2	workspace-layout.spec.ts
+Workspace layout	Apply layout	Settings	phone	844×390	2	drawing-side.spec.ts
+Workspace layout	Apply layout	Settings	tablet	568×320	2	workspace-layout.spec.ts
+Workspace layout	Apply layout	Settings	tablet	820×1180	11	workspace-layout.spec.ts
+Workspace layout	Apply layout	Settings	tablet	844×390	2	drawing-side.spec.ts
+Workspace layout	Cancel layout	Settings	phone	320×568	1	home.spec.ts
+Workspace layout	Cancel layout	Settings	phone	390×844	3	panel-steps.spec.ts
+Workspace layout	Cancel layout	Settings	tablet	320×568	1	home.spec.ts
+Workspace layout	Cancel layout	Settings	tablet	820×1180	3	panel-steps.spec.ts
+Workspace layout	Escape	Settings	phone	390×844	2	panel-steps.spec.ts
+Workspace layout	Escape	Settings	tablet	820×1180	2	panel-steps.spec.ts

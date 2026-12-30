@@ -24,6 +24,8 @@ source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
+source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
+source "${SCRIPT_DIR}/rallar-alerts.sh"
 apply_rallar_controller_role
 
 rallar_user_home() {
@@ -140,6 +142,7 @@ sanitize_api_environment_file() {
 	local env_file="$1"
 	local tmp_file key line
 	local allowed_names="|CORS_ORIGINS|RALLAR_API_BASE_URL|RALLAR_WS_BASE_URL|DATABASE_URL|"
+	allowed_names+="RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON|"
 	allowed_names+="RALLAR_LOGIN_USER_RATE_LIMIT|RALLAR_TIMING_LOGS|RALLAR_APP_INBOX_PHASE_TIMING|"
 	allowed_names+="RALLAR_REGISTRATION_IP_RATE_LIMIT|RALLAR_LOGIN_IP_RATE_LIMIT|RALLAR_GRANTED_WS_TOPICS_JSON|"
 	allowed_names+="RALLAR_AUTH_CREDENTIAL_SECRET|RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET|"
@@ -220,6 +223,10 @@ write_api_prod_profile_environment() {
 	update_env_value "${RALLAR_API_ENV_FILE}" "DATABASE_URL" "${database_url}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS" "${operator_client_ids}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_GRANTED_WS_TOPICS_JSON" "${RALLAR_API_GRANTED_WS_TOPICS_JSON}"
+	# Only initialize an absent setting. An operator may have disabled or restricted a document type.
+	if ! grep -q '^RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON=' "${RALLAR_API_ENV_FILE}"; then
+		update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON" "${RALLAR_API_CRDT_DEFAULTS}"
+	fi
 }
 
 # An older build refuses to start on runs that only a newer one can read, so the way back needs the file from before.
@@ -590,6 +597,7 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	echo "==> Ensuring the PostgreSQL server"
 	rallar_playwright_operation_stage "rollout-postgres-server"
 	install_rallar_api_postgres_server
+	prepare_rallar_database_backup
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
@@ -634,6 +642,12 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 
 	echo "==> Writing SPA public env audit"
 	write_rallar_black_box_spa_env_file
+fi
+
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
+	echo "==> Applying the database backup settings"
+	rallar_playwright_operation_stage "rollout-database-backup"
+	apply_rallar_database_backup
 fi
 
 # The units change after the stop: until then a server that ends is started again as the build it was. Each game's unit
@@ -724,6 +738,8 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
+
+refresh_rallar_alerts "${SCRIPT_DIR}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"

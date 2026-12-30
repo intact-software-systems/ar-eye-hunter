@@ -564,6 +564,8 @@ export interface GroupMutationRead {
     readonly authorityPresenceSessions: readonly GroupPresenceSession[];
     readonly authorityPresenceSessionEntries: readonly RuntimeStateEntryValue<GroupPresenceSession>[];
     readonly presenceSummary: RuntimeStateEntryValue<GroupPresenceSummary> | null;
+    /** The sessions the stored summary still lists although their lease ended lately, loaded only for a heartbeat. */
+    readonly lapsedPresenceSessionIds: readonly string[];
     /** The target's publication-grant row, loaded only for the grant commands and departures the read scope names. */
     readonly targetPublicationGrant: RuntimeStateEntryValue<GroupPublicationGrant> | null;
     /** The live row for the command's (session, topic), loaded only for subscribe and unsubscribe. */
@@ -601,6 +603,8 @@ export interface GroupMutationRead {
      * no-planned-layout.
      */
     readonly lobbyState: GroupLobbyRead | null;
+    /** The competitors of the tournament match being played in the room, loaded only for a command it can forbid. */
+    readonly tournamentCompetitors: readonly string[] | null;
     readonly connectTriggerLatch: GroupConnectTriggerLatchRow | null;
     readonly plannedLayoutRow: GroupPlannedLayoutRow | null;
     /** The accepted slot, read only by the promotion-capable operations. */
@@ -669,6 +673,8 @@ export interface GroupMutationIngressFacts {
 
 /** The ingress facts and what each attempt samples for itself. */
 export interface GroupMutationFacts extends GroupMutationIngressFacts {
+    /** Only a server-created cohort can assign a side during admission. */
+    readonly matchSide?: GroupMember['matchSide'];
     readonly attemptCount: number;
     /**
      * The lane's clock (`AppInboxOptions.nowEpochMs`) when this attempt began, never before the ingress instant.

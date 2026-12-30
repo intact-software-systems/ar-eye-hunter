@@ -364,8 +364,11 @@ function observeNativeReceiptArrivals(
 ): NativeReceiptArrivals {
     const arrivals: NativeReceiptArrivals = { observations: [], completed: Promise.withResolvers<void>() };
     for (const peer of peers) {
-        peer.service.onInboxMessageDo(EVENT_TYPE, {
+        peer.service.onAnyInboxMessageDo('native-receipt-arrivals', {
             onMessage: (message) => {
+                if (message.payload.typeId !== EVENT_TYPE) {
+                    return Promise.resolve();
+                }
                 arrivals.observations.push({ receiverPeerId: peer.session.sessionId, message });
                 if (arrivals.observations.length >= expectedAudience.length) {
                     arrivals.completed.resolve();

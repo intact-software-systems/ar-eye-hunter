@@ -3,6 +3,7 @@ import { upgradeWebSocket, websocket } from 'hono/bun';
 import type { WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { AppInboxCommandTooLargeError } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { toUnexpectedAppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import type { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import {
@@ -190,6 +191,21 @@ test.each<[outcome: string, writeConnect: () => ConnectOutcome]>([
         ticketDigest: connect.ticketDigest,
         ticketIssuedAtEpochMs: connect.ticketIssuedAtEpochMs
     }]);
+    assert.equal(route.socketServer.expectedConnections.hasExpectations(), false);
+});
+
+test('websocket route answers a connect too large for the queue with 400 and upgrades nothing', async () => {
+    const route = createConnectRouteApp({
+        writeConnect: () => {
+            throw new AppInboxCommandTooLargeError('the payload limit');
+        },
+        upgrade: async () => new Response(null)
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    assert.equal(response.status, 400);
+    assert.equal(route.upgrades.length, 0);
     assert.equal(route.socketServer.expectedConnections.hasExpectations(), false);
 });
 
@@ -721,7 +737,8 @@ function createOtherProcess(
         published,
         cluster: {
             channel: 'ws-session-route',
-            transport: {
+            links: { publish: async () => undefined, subscribe: async () => undefined },
+            notify: {
                 publish: async (notice) => {
                     published.push(notice);
                 },

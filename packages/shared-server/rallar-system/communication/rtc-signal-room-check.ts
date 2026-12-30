@@ -1,0 +1,193 @@
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
+import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-state-snapshots-repository.ts';
+import { BoundedConcurrencyAdmission } from '@shared/resilience/bounded-concurrency-admission.ts';
+import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { isRtcSignalBetweenRoomMembers, type RtcSignalRoomMembership } from './is-rtc-signal-between-room-members.ts';
+
+/**
+ * How long a room read answers for signals, from the moment the read is current at (D1278). It is also the longest that
+ * a member who left or was removed still passes: a read that takes this long to answer lets no signal pass.
+ */
+const RTC_SIGNALING_ROOM_MEMORY_MS = 1_000;
+
+/** The rooms remembered at most. Past it the room remembered first is forgotten, which costs its next signal a read. */
+const RTC_SIGNALING_REMEMBERED_ROOMS = 256;
+
+/** How long a room is not read again after a read of it failed, as each does at once while the database refuses them. */
+const RTC_SIGNALING_FAILED_ROOM_READ_PAUSE_MS = 250;
+
+/** The outage of a room's read is over once a read of it succeeded, or once none failed for so long. */
+const RTC_SIGNALING_ROOM_READ_OUTAGE_MS = 60_000;
+
+/** The rooms whose outage is remembered at most. Past it an outage can be reported more than once. */
+const RTC_SIGNALING_ROOM_READ_OUTAGES = 4_096;
+
+export namespace RtcSignalRoomCheck {
+    export interface Dependencies {
+        /**
+         * Reads the current snapshot of a room. A read must end at some time: until it does, no other is made for its
+         * room.
+         */
+        readonly readRoom: (room: GroupRef) => Promise<RoomRead>;
+        /** The time of day, by which a signal, a presence, a guest's access and a room end. */
+        readonly nowEpochMs: () => number;
+        /** Dates the room reads. Its clock counts elapsed time: one that can be set back would remember a room for longer. */
+        readonly timers: Timers;
+        /**
+         * How many database connections the reads share with the rest of the process. One less than these is how many
+         * rooms are read at once, and at least one: with as many reads as connections every other statement waits for a
+         * read to end, the renewal of the process's leases among them (D1279).
+         */
+        readonly databaseConnections: number;
+    }
+
+    export interface RoomRead {
+        /** Undefined when the store holds no such room. */
+        readonly snapshot: GroupSnapshot | undefined;
+        /** A moment, by the clock of `timers`, whose room this is: every change stored before it is in the snapshot. */
+        readonly currentAtMs: number;
+    }
+
+    export interface Signal extends Omit<RtcSignalRoomMembership, 'snapshot' | 'nowEpochMs'> {
+        /** `getStartedReadCount` when the signal arrived. */
+        readonly readsStartedBefore: number;
+        /** When the signal stops waiting, by `nowEpochMs`. It is looked at whenever a read of the room has ended. */
+        readonly expiresAtEpochMs: number;
+    }
+
+    /** `expired`: its deadline passed, or the check was stopped, before a read that may answer for it did. */
+    export type Verdict = 'members' | 'not-members' | 'expired';
+}
+
+interface RememberedRoom {
+    readonly snapshot: GroupSnapshot | undefined;
+    /** The read that showed it, counted from 1 over all rooms. */
+    readonly readNumber: number;
+}
+
+/**
+ * Whether a signal travels between two current members of the room it names (D1256), from one room read a second at
+ * most while the read shows both (D1278). What is remembered is the room as its newest read showed it, for one second
+ * from the moment that read is current at. How long the read waited before the store took it up does not count.
+ *
+ * A signal the remembered room does not let pass waits for the next read of the room, together with every other signal
+ * of that room, and is judged again by what that read shows. It is refused only by a read that started after it
+ * arrived, so a member who just joined is never refused by an older one. A read that fails or answers after the second
+ * lets no signal pass; the signals go on waiting, and the room is read again, until they expire.
+ *
+ * A room has one read at a time, so no read can answer after a newer one, and the process has a few at a time, one less
+ * than its database connections.
+ */
+export class RtcSignalRoomCheck {
+    readonly #dependencies: RtcSignalRoomCheck.Dependencies;
+    readonly #rememberedRooms = new LatestRepository<string, RememberedRoom>({
+        maxEntries: RTC_SIGNALING_REMEMBERED_ROOMS
+    });
+    /** The rooms whose newest read failed. */
+    readonly #outages = new LatestRepository<string, true>({ maxEntries: RTC_SIGNALING_ROOM_READ_OUTAGES });
+    readonly #reads = new SingleFlight<string, void>();
+    readonly #admission: BoundedConcurrencyAdmission;
+    #startedReadCount = 0;
+    #lateReadCount = 0;
+    #isStopped = false;
+
+    constructor(dependencies: RtcSignalRoomCheck.Dependencies) {
+        this.#dependencies = dependencies;
+        this.#admission = new BoundedConcurrencyAdmission({
+            maxConcurrent: Math.max(1, dependencies.databaseConnections - 1)
+        });
+    }
+
+    /** How many room reads have started: a signal that arrives now may be refused only by one that starts later. */
+    getStartedReadCount(): number {
+        return this.#startedReadCount;
+    }
+
+    /** How many reads answered too late to let a signal pass: a second or more after the moment they are current at. */
+    getLateReadCount(): number {
+        return this.#lateReadCount;
+    }
+
+    /**
+     * For a process that stops, before its database closes: no room is read any more, the signals that wait are dropped,
+     * and how a read ends that is still under way is not reported.
+     */
+    stop(): void {
+        this.#isStopped = true;
+    }
+
+    async check(signal: RtcSignalRoomCheck.Signal): Promise<RtcSignalRoomCheck.Verdict> {
+        const { nowEpochMs, timers } = this.#dependencies;
+        const roomKey = toGroupStateSnapshotRepositoryKey(signal.room);
+        while (!this.#isStopped && signal.expiresAtEpochMs > nowEpochMs()) {
+            const remembered = this.#rememberedRooms.readAt(roomKey, timers.nowMs());
+            if (remembered !== undefined) {
+                const { snapshot, readNumber } = remembered;
+                if (isRtcSignalBetweenRoomMembers({ ...signal, snapshot, nowEpochMs: nowEpochMs() })) {
+                    return 'members';
+                }
+                if (readNumber > signal.readsStartedBefore) {
+                    return 'not-members';
+                }
+            }
+            await this.#reads.run(roomKey, () => this.#readRoom(signal.room, roomKey));
+        }
+        return 'expired';
+    }
+
+    /** Settles, never rejecting, once the read ended and another of the room may start. */
+    async #readRoom(room: GroupRef, roomKey: string): Promise<void> {
+        const { readRoom, timers } = this.#dependencies;
+        try {
+            await this.#admission.admit(async () => {
+                if (this.#isStopped) {
+                    return;
+                }
+                this.#startedReadCount += 1;
+                const readNumber = this.#startedReadCount;
+                const { snapshot, currentAtMs } = await readRoom(room);
+                this.#outages.take(roomKey);
+                const answeredAtMs = timers.nowMs();
+                const endsAtMs = currentAtMs + RTC_SIGNALING_ROOM_MEMORY_MS;
+                this.#lateReadCount += endsAtMs <= answeredAtMs ? 1 : 0;
+                this.#rememberedRooms.acceptAt({
+                    key: roomKey,
+                    value: { snapshot, readNumber },
+                    nowEpochMs: answeredAtMs,
+                    expireAtEpochMs: endsAtMs
+                });
+            });
+        }
+        catch (error) {
+            if (this.#isStopped) {
+                return;
+            }
+            this.#reportOutage(roomKey, toError(error));
+            await new Promise<void>((resolve) => {
+                timers.schedule(resolve, RTC_SIGNALING_FAILED_ROOM_READ_PAUSE_MS);
+            });
+        }
+    }
+
+    /** One line for each outage of a room's read, which can fail four times a second for as long as signals wait. */
+    #reportOutage(roomKey: string, error: Error): void {
+        const nowMs = this.#dependencies.timers.nowMs();
+        if (this.#outages.readAt(roomKey, nowMs) === undefined) {
+            // Database errors may carry complete queries and their bound parameters.
+            console.error(
+                'The room an RTC signal names cannot be read; its signals wait, and the read is made again:',
+                { name: error.name, code: 'code' in error && typeof error.code === 'string' ? error.code : undefined }
+            );
+        }
+        this.#outages.acceptAt({
+            key: roomKey,
+            value: true,
+            nowEpochMs: nowMs,
+            expireAtEpochMs: nowMs + RTC_SIGNALING_ROOM_READ_OUTAGE_MS
+        });
+    }
+}

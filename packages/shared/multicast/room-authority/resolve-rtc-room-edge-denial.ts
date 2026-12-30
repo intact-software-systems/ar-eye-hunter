@@ -9,6 +9,9 @@ import type { RtcRoomRoutingEdges } from './resolve-rtc-room-routing-edges.ts';
 export const RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON =
     'Awaiting the promotion of the planned layout that names the relay';
 
+/** Why a receiver answers such a copy so while the layout its room names, which may name the relay, has not arrived. */
+export const RTC_ROOM_NAMED_LAYOUT_AWAITED_REASON = 'Awaiting the accepted layout the room names';
+
 export interface RtcRoomEdgeObservation {
     readonly message: ALMessage;
     readonly overlay: OverlayInfo | undefined;
@@ -21,6 +24,8 @@ export interface RtcRoomEdgeObservation {
 export interface RtcRoomEdgeAuthority {
     readonly roomRef: GroupRef;
     readonly routingEdges: RtcRoomRoutingEdges;
+    /** The session routes over the layout it holds until the one its room names arrives. */
+    readonly isNamedLayoutAwaited: boolean;
 }
 
 /**
@@ -72,6 +77,9 @@ function resolveRtcRoomLayoutEdgeDenial(
     const { admittedEdgePeerIds, awaitedEdgePeerIds } = authority.routingEdges;
     if (admittedEdgePeerIds.includes(edgePeerId)) {
         return undefined;
+    }
+    if (authority.isNamedLayoutAwaited) {
+        return { kind: 'pending', reason: RTC_ROOM_NAMED_LAYOUT_AWAITED_REASON };
     }
     return input.recipientPeerId === undefined && awaitedEdgePeerIds.includes(edgePeerId)
         ? { kind: 'pending', reason: RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON }

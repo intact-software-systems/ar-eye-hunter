@@ -1167,6 +1167,8 @@ export interface RallarBlackBoxTestCommandOutcome {
 }
 
 export interface RallarBlackBoxTestCommandContext {
+    /** True for a command, or a recipe, the control server sent; it uses the page's own addresses only. */
+    readonly fromControlServer: boolean;
     readonly waitForLayout?: WaitForLayout;
     /** Absent for a command runner invoked outside an owned runtime sequence. */
     readonly rtcCapture?: RecipeCaptureSequence.Selection;

@@ -3,6 +3,10 @@ import type { Browser, Page } from 'playwright';
 
 import { createRunnerAgentLaunchUrl } from '../../../apps/rallar-black-box/src/runner-agent-launch.ts';
 import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import {
+    decodeControlRunToken,
+    requestControlRunToken
+} from '../../../packages/shared-test/rallar-bb-test/control-client/issue-control-run-token.ts';
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
@@ -16,16 +20,22 @@ export interface MixedRtcAgent {
 /** Time for a ticket-bearing page to load its initial document. */
 export const MIXED_RTC_NAVIGATION_TIMEOUT_MS = 30_000;
 
+/** Longer than any mixed trial, so an agent whose connection broke can join again. */
+const MIXED_RTC_RUN_TOKEN_TTL_MS = 7_200_000;
+
 interface MixedRtcRun {
     readonly agentId: string;
     readonly runId: string;
     readonly signal: AbortSignal;
+    /** The operator's token, which issues the agent's own. Undefined for a control server without one. */
+    readonly operatorToken: string | undefined;
 }
 
 interface MixedRtcEndpoints {
     readonly origin: string;
     readonly apiBaseUrl: string;
     readonly controlWsUrl: string;
+    readonly controlHttpUrl: string;
 }
 
 interface MixedAgentLaunch {
@@ -33,6 +43,7 @@ interface MixedAgentLaunch {
     readonly runId: string;
     readonly agentId: string;
     readonly username: string;
+    readonly controlToken: string;
 }
 
 interface TicketRequest {
@@ -44,7 +55,8 @@ interface TicketRequest {
 export const hostedEndpoints: MixedRtcEndpoints = {
     origin: 'https://blackbox.rallar.intactss.com',
     apiBaseUrl: 'https://api.rallar.intactss.com',
-    controlWsUrl: 'wss://control.rallar.intactss.com/control'
+    controlWsUrl: 'wss://control.rallar.intactss.com/control',
+    controlHttpUrl: 'https://control.rallar.intactss.com'
 };
 
 export async function joinMixedRtcAgent(
@@ -66,25 +78,32 @@ export async function joinMixedRtcPage(
     await page.addInitScript(observeSelectedPairs);
     const username = 'rtc-' + randomUUID().slice(0, 16);
     const ticket = await readAgentTicket({ agentId, username, apiBaseUrl: endpoints.apiBaseUrl }, run.signal);
-    const url = createMixedAgentUrl(endpoints, { runId, provider, username, agentId });
-    url.hash = new URLSearchParams({ agentSessionTicket: ticket }).toString();
+    const controlToken = await issueMixedRunToken(endpoints, run);
+    const url = createMixedAgentUrl(endpoints, { runId, provider, username, agentId, controlToken });
+    url.hash += '&' + new URLSearchParams({ agentSessionTicket: ticket }).toString();
     run.signal.throwIfAborted();
     await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: MIXED_RTC_NAVIGATION_TIMEOUT_MS });
     return { agentId, page };
 }
 
-export function createCloudflareLaunchScript(runId: string, agentId: string): string {
+export function createCloudflareLaunchScript(runId: string, agentId: string, controlToken: string): string {
     const username = 'rtc-' + randomUUID().slice(0, 16);
-    const url = createMixedAgentUrl(hostedEndpoints, { runId, provider: 'cloudflare', username, agentId });
+    const url = createMixedAgentUrl(hostedEndpoints, {
+        runId,
+        provider: 'cloudflare',
+        username,
+        agentId,
+        controlToken
+    });
     const settings = { agentId, username, apiBaseUrl: hostedEndpoints.apiBaseUrl, launch: url.href };
-    // Serialize only public launch settings. Credentials and the ticket stay inside the disposable page.
+    // Of the credentials only the run token is serialized: it is for this one agent and run. The rest stays inside the disposable page.
     return `async ({page})=>{
         await page.addInitScript(${observeSelectedPairs.toString()});
         await page.goto(${JSON.stringify(url.origin)},{waitUntil:'domcontentloaded'});
         await page.evaluate(async settings=>{
             const ticket=await (${readAgentTicket.toString()})(settings,AbortSignal.timeout(25000));
             const url=new URL(settings.launch);
-            url.hash=new URLSearchParams({agentSessionTicket:ticket}).toString();
+            url.hash+='&'+new URLSearchParams({agentSessionTicket:ticket}).toString();
             location.replace(url.href);
         },${JSON.stringify(settings)});
         await page.waitForFunction(expected=>{
@@ -96,9 +115,33 @@ export function createCloudflareLaunchScript(runId: string, agentId: string): st
     }`;
 }
 
+/** Asks the control server for the token this one agent joins the run with. */
+export async function issueMixedRunToken(
+    { controlHttpUrl }: Pick<MixedRtcEndpoints, 'controlHttpUrl'>,
+    { agentId, runId, operatorToken, signal }: MixedRtcRun
+): Promise<string> {
+    const response = await requestControlRunToken(
+        (url, init) =>
+            fetch(url, {
+                ...init,
+                redirect: 'error',
+                headers: {
+                    'content-type': 'application/json',
+                    ...(operatorToken === undefined ? {} : { authorization: 'Bearer ' + operatorToken })
+                }
+            }),
+        { baseUrl: controlHttpUrl, runId, agentId, ttlMs: MIXED_RTC_RUN_TOKEN_TTL_MS, signal }
+    );
+    const token = response.ok ? decodeControlRunToken(await response.json(), { runId, agentId }) : undefined;
+    if (token === undefined) {
+        throw new Error('Control server issued no run token, HTTP ' + response.status);
+    }
+    return token.token;
+}
+
 function createMixedAgentUrl(
     endpoints: MixedRtcEndpoints,
-    { runId, provider, username, agentId }: MixedAgentLaunch
+    { runId, provider, username, agentId, controlToken }: MixedAgentLaunch
 ): URL {
     const url = new URL(createRunnerAgentLaunchUrl({
         ...endpoints,
@@ -108,6 +151,7 @@ function createMixedAgentUrl(
         groupId: runId,
         ...mixedRtcRoomScope,
         authStorage: 'session',
+        controlToken,
         actor: username,
         restoreSession: true
     }));

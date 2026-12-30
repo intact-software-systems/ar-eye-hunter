@@ -1,6 +1,9 @@
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { Group, GroupRef } from '@shared/api/group-types.ts';
+import type { RoomEventBinding } from '@shared/api/room-events/room-event-binding.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toRoomGuestInvitation } from '@shared/api/room-guests/invitation.ts';
+
 import { computeCreate } from '../../group-state/mutation/aggregate/create-initial-group-mutation.ts';
 import type {
     GroupMutationCommand,
@@ -34,9 +37,10 @@ export function computeEventRoomChange(
     data: RoomChangeRead
 ): GroupMutationComputed | null {
     const { command, read, facts } = data;
-    const binding = {
-        ...(input.after.guestHosted && { guestHosted: true as const }),
-        ...(input.after.organizerRecovery && { recoverOrganizer: true as const }),
+    const binding: RoomEventBinding = {
+        ...(input.after.guestHosted && { guestHosted: true }),
+        ...(input.after.opposingInvitationId && { opposing: true }),
+        ...(input.after.organizerRecovery && { recoverOrganizer: true }),
         lobbyGroupId: input.lobbyRef.groupId,
         organizerPlaying: false,
         emptyReturnWindowMs: input.after.emptyReturnWindowMs
@@ -52,22 +56,7 @@ export function computeEventRoomChange(
         throw new TypeError('Event room is unavailable.');
     }
     if (change.kind === 'attach') {
-        if (
-            stored.eventRoom || stored.kind !== 'room' || stored.status !== 'active' || stored.temporaryPlayerRoom ||
-            stored.ownerPrincipalId !== input.after.organizerId ||
-            (stored.expiresAtEpochMs !== null && stored.expiresAtEpochMs < input.after.closesAt)
-        ) {
-            throw new TypeError('Event creation requires an available organizer-owned lobby.');
-        }
-        const { [GROUP_RETENTION_METADATA_KEY]: _independentRoomRetention, ...metadata } = stored.metadata;
-        return publishEventGroup(data, {
-            ...stored,
-            metadata,
-            emptySinceEpochMs: null,
-            joinMode: 'invite-only',
-            expiresAtEpochMs: input.after.closesAt,
-            eventRoom: binding
-        });
+        return publishEventGroup(data, attachLobby(read, binding, input.after));
     }
     if (!stored.eventRoom || stored.eventRoom.lobbyGroupId !== binding.lobbyGroupId) {
         throw new TypeError('Room belongs to another event.');
@@ -94,4 +83,25 @@ export function computeEventRoomChange(
         throw new TypeError('Invalid event room change.');
     }
     return computeEventParticipantChange(input, change, data);
+}
+
+function attachLobby(read: GroupMutationRead, binding: RoomEventBinding, event: RoomEvent): Group {
+    const stored = read.group?.value;
+    if (
+        !stored || stored.eventRoom || read.tournamentCompetitors !== null || stored.kind !== 'room' ||
+        stored.status !== 'active' || stored.temporaryPlayerRoom ||
+        stored.ownerPrincipalId !== event.organizerId ||
+        (stored.expiresAtEpochMs !== null && stored.expiresAtEpochMs < event.closesAt)
+    ) {
+        throw new TypeError('Event creation requires an available organizer-owned lobby.');
+    }
+    const { [GROUP_RETENTION_METADATA_KEY]: _independentRoomRetention, ...metadata } = stored.metadata;
+    return {
+        ...stored,
+        metadata,
+        emptySinceEpochMs: null,
+        joinMode: 'invite-only',
+        expiresAtEpochMs: event.closesAt,
+        eventRoom: binding
+    };
 }

@@ -44,6 +44,7 @@ function runCreate(options) {
             runId: Number(requiredOption(options, '--run-id')),
             runAttempt: Number(requiredOption(options, '--run-attempt')),
             head: requiredOption(options, '--head'),
+            lanes: readLanes(requiredOption(options, '--lanes')),
             completedAt: requiredOption(options, '--completed-at')
         }
     });
@@ -69,6 +70,7 @@ function runSelection(options) {
             head: requiredOption(options, '--head'),
             currentRunId: Number(requiredOption(options, '--current-run-id'))
         },
+        mainRef: requiredOption(options, '--main-ref'),
         runs: sources.runs,
         readArtifact: sources.readArtifact,
         now: requiredOption(options, '--now')
@@ -107,10 +109,19 @@ function readSelectionSources(options, githubIdentity) {
     };
 }
 
+function readLanes(source) {
+    try {
+        return JSON.parse(source);
+    }
+    catch {
+        throw new Error('lanes must be a JSON list');
+    }
+}
+
 function readArtifact(artifactRoot, runId) {
     try {
         return readFileSync(
-            path.join(artifactRoot, String(runId), 'validation-evidence-v2.json'),
+            path.join(artifactRoot, String(runId), 'validation-evidence-v3.json'),
             'utf8'
         );
     }
@@ -128,7 +139,8 @@ function runConclusion(options) {
         releaseResult: requiredOption(options, '--release-result'),
         publicationResult: requiredOption(options, '--publication-result'),
         rtcObservationResult: requiredOption(options, '--rtc-observation-result'),
-        gamesResult: requiredOption(options, '--games-result')
+        gamesResult: requiredOption(options, '--games-result'),
+        reuseChecksResult: requiredOption(options, '--reuse-checks-result')
     });
     if (issues.length > 0) {
         throw new Error(issues.join('; '));

@@ -1,8 +1,9 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALFrozenMulticastMessage, toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import {
     AL_VOLATILE_STORE_EVICTION_INTERVAL_MS,
@@ -142,6 +143,47 @@ describe('inbound store lanes', () => {
         await vi.waitFor(() => expect([...overWs.delivered, ...overRtc.delivered]).toEqual(['dispatched']));
         await runInboundRounds(overWs);
         await runInboundRounds(overRtc);
+        expect([...overWs.delivered, ...overRtc.delivered]).toEqual(['dispatched']);
+    });
+
+    // The server's copy of a message handed over for the recipients still missing names fewer than the copy over RTC.
+    it.each(['rtc', 'ws'] as const)('hands on once a message whose handed-over copy names fewer recipients, the %s copy first', async (first) => {
+        const pairs = createObservedInboundPairs();
+        const overWs = await createReadyInboundLaneRuntime(pairs);
+        const overRtc = createInboundTestRuntime({
+            carrier: 'rtc',
+            stores: createInboundTestBackendStores({
+                namespace: 'lane-durable-rtc',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }).stores,
+            volatileStores: pairs.volatile.stores,
+            effectWorkerId: 'al-inbound:lanes-rtc'
+        });
+        await overRtc.runtime.ready();
+        const whole = toALFrozenMulticastMessage(
+            newALMulticastMessage({
+                createdAtEpochMs: Date.now(),
+                senderId: INBOUND_TEST_SENDER_PEER_ID,
+                route: { topicId: 'room.chat', resourceId: 'handed-over', contextId: 'room' },
+                groupRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' },
+                typeId: 'chat.message.v1',
+                resource: { text: 'handed over' },
+                options: { reliability: 'at-least-once', ack: 'receiver', ttlMs: 30_000 }
+            }),
+            { recipientPeerIds: ['confirmed', INBOUND_TEST_SELF_PEER_ID], snapshotVersion: 4 }
+        );
+        const admissions = {
+            rtc: async () => await overRtc.runtime.admitIncomingMessage(whole, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID }),
+            ws: async () => await overWs.runtime.admitIncomingMessage(toALMissingRecipientsMessage(whole, ['confirmed']), { kind: 'trusted-server' })
+        };
+
+        expect((await admissions[first]()).right).toEqual({ kind: 'admitted' });
+        expect((await admissions[first === 'rtc' ? 'ws' : 'rtc']()).right).toMatchObject({ kind: 'duplicate' });
+        await vi.waitFor(() => expect([...overWs.delivered, ...overRtc.delivered]).toEqual(['dispatched']));
+        await runInboundRounds(overWs);
+        await runInboundRounds(overRtc);
+
         expect([...overWs.delivered, ...overRtc.delivered]).toEqual(['dispatched']);
     });
 

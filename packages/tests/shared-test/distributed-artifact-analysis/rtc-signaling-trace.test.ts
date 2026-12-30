@@ -16,7 +16,7 @@ const timing = { type: 'rallar.timing', status: 'ok', atEpochMs: 103, durationMs
 const relay = {
     ...timing,
     component: 'rtc-signaling-relay',
-    operation: 'cluster-notice',
+    operation: 'link-send',
     sessionId: peer,
     details: { ...id, recipientCount: 0, sentCount: 0 }
 };
@@ -78,7 +78,7 @@ it('links both directions to the same negotiation, keeping cluster publication s
         offer: {
             messages: [{
                 transport: [{ stage: 'submission' }, { stage: 'admitted' }, { stage: 'receipt' }],
-                server: [{ stage: 'cluster-notice', sentCount: 0 }, { stage: 'admitted' }]
+                server: [{ stage: 'link-send', sentCount: 0 }, { stage: 'admitted' }]
             }],
             decisions: [{ stage: 'reuse-selected' }, { stage: 'remote-description-returned' }]
         },
@@ -162,32 +162,26 @@ it('accounts for individual ICE messages by sender, generation and envelope with
     expect(report.negotiations).toEqual([]);
     expect(report.pairsWithoutSignals).toEqual([]);
     expect(report.iceCandidates).toMatchObject([
-        { sender: 'a', recipient: 'b', generation: 3, outcome: 'received', server: [{ stage: 'admitted' }, { stage: 'cluster-notice' }] },
+        { sender: 'a', recipient: 'b', generation: 3, outcome: 'received', server: [{ stage: 'admitted' }, { stage: 'link-send' }] },
         { sender: 'a', recipient: 'b', generation: 3, outcome: 'submission' }
     ]);
 });
 
-it('does not mistake an ineligible bystander or publication for delivery, and separates queue from relay latency', async () => {
-    const queue = {
-        ...timing,
-        component: 'rtc-signaling-queue',
-        operation: 'dequeued',
-        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 220, expiresAtMs: 27000 }
-    };
+it('does not mistake an ineligible bystander or forwarded signal for delivery', async () => {
     const receiver = {
         ...relay,
         component: 'rtc-signaling-receiver',
         operation: 'ineligible',
         details: { senderId, msgId: id.msgId, publisherId: 'one', receiverId: 'two', sentCount: 0 }
     };
-    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [queue, relay, receiver, {
+    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [relay, receiver, {
         ...receiver,
         operation: 'local-send',
         details: { ...receiver.details, receiverId: 'three', sentCount: 1, socketGenerationStartedAtEpochMs: 95 }
     }]);
     expect(report.negotiations[0].offer.messages[0]).toMatchObject({
         outcome: 'socket-sent',
-        server: [{ stage: 'dequeued', queueAgeMs: 220 }, { stage: 'cluster-notice', durationMs: 2 }, { stage: 'ineligible' }, {
+        server: [{ stage: 'link-send', durationMs: 2 }, { stage: 'ineligible' }, {
             stage: 'local-send',
             socketGenerationStartedAtEpochMs: 95
         }]
@@ -215,222 +209,50 @@ it('reports receiver expiry after publication unless a sibling sent or the brows
     expect(received.summary.Offer.outcomes).toEqual({ received: 1 });
 });
 
-it('distinguishes explicit queue expiry from incomplete evidence after server admission', async () => {
-    const queue = {
-        ...timing,
-        component: 'rtc-signaling-queue',
-        operation: 'expired',
-        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 220, expiresAtMs: 101 }
-    };
+it('distinguishes an expiry before delivery from incomplete evidence after server admission', async () => {
     const event = diagnostic('a', { ...outbound, disposition: 'submission' });
     const gap = await readTrace([event], [socket]);
-    const expired = await readTrace([event], [socket, queue]);
+    const expired = await readTrace([event], [socket, { ...relay, operation: 'expired-before-dispatch' }]);
     expect(gap.negotiations[0].offer.messages[0].outcome).toBe('admitted-without-dispatch');
-    expect(expired.negotiations[0].offer.messages[0].outcome).toBe('expired');
+    expect(expired.negotiations[0].offer.messages[0].outcome).toBe('expired-before-dispatch');
 });
 
-it('counts messages once per signal type and measures dequeue and relay times separately from browser clocks', async () => {
+it('counts messages once per signal type and measures relay times separately from browser clocks', async () => {
     const candidate = { ...outbound, offerId: undefined, signalType: 'IceCandidate', disposition: 'submission' };
-    const queue = {
-        ...timing,
-        component: 'rtc-signaling-queue',
-        operation: 'dequeued',
-        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 45, expiresAtMs: 30000 }
-    };
     const report = await readTrace([
         diagnostic('a', candidate),
         diagnostic('a', { ...candidate, disposition: 'admission', admission: 'admitted' }),
         diagnostic('a', { ...candidate, msgId: 'another' })
-    ], [queue, relay]);
+    ], [relay]);
     expect(report.summary.IceCandidate).toMatchObject({
         messages: 2,
-        outcomes: { 'cluster-notice': 1, submission: 1 },
-        dequeueAgeMs: { measured: 1, median: 45, p95: 45, max: 45 },
+        outcomes: { 'link-send': 1, submission: 1 },
         relayDurationMs: { measured: 1, median: 2, p95: 2, max: 2 }
     });
-    expect(report.summary.Offer.dequeueAgeMs).toMatchObject({ measured: 0, median: null });
+    expect(report.summary.Offer.relayDurationMs).toMatchObject({ measured: 0, median: null });
 });
 
-it('measures attempted relay phases independently, including zero and failures, and counts the envelope once', async () => {
-    const submitted = diagnostic('a', { ...outbound, disposition: 'submission' });
-    const failed = { ...relay, status: 'error', error: { message: 'private-error' } };
-    const local = { ...relay.details, recipientCount: 1, sentCount: 1 };
-    const report = await readTrace([submitted], [
-        { ...failed, operation: 'undelivered', details: { ...relay.details, socketSendMs: 2 } },
-        { ...relay, operation: 'local-send', durationMs: 7, details: { ...local, socketSendMs: 1 } },
-        { ...failed, durationMs: 9, details: { ...relay.details, socketSendMs: 0, publicationMs: 9 } },
-        { ...relay, durationMs: 10, details: { ...relay.details, socketSendMs: 0, publicationMs: 8, sdp: 'private-sdp' } }
-    ]);
-    expect(report.negotiations[0].offer.messages[0].server).toMatchObject([
-        { stage: 'undelivered', status: 'error', socketSendMs: 2 },
-        { stage: 'local-send', status: 'ok', socketSendMs: 1 },
-        { stage: 'cluster-notice', status: 'error', socketSendMs: 0, publicationMs: 9 },
-        { stage: 'cluster-notice', status: 'ok', socketSendMs: 0, publicationMs: 8 }
-    ]);
-    expect(report.negotiations[0].offer.messages[0].server.some((row: object) => 'currentnessMs' in row)).toBe(false);
-    expect(report.summary.Offer).toMatchObject({
-        messages: 1,
-        outcomes: { 'socket-sent': 1 },
-        relayDurationMs: { measured: 4, median: 8, p95: 10, max: 10 },
-        socketSendMs: { measured: 4, median: 0.5, p95: 2, max: 2 },
-        publicationMs: { measured: 2, median: 8.5, p95: 9, max: 9 }
-    });
-    expect(report.summary.IceCandidate.publicationMs).toEqual({ measured: 0, median: null, p95: null, max: null });
-});
-
-it('reports PostgreSQL phase totals per observed relay attempt and does not infer unobserved queries', async () => {
-    const queries = { queryCount: 2, queryPreSendMs: 0, queryResponseMs: 1.5, queryCompletionMs: 0.25 };
-    const another = { queryCount: 1, queryPreSendMs: 0.5, queryResponseMs: 0.5, queryCompletionMs: 0 };
+it('measures each relay attempt, and the socket writes among them, and counts the envelope once', async () => {
+    const local = { ...relay, operation: 'local-send', durationMs: 7, details: { ...relay.details, recipientCount: 1, sentCount: 1, socketSendMs: 7 } };
     const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
-        { ...relay, details: { ...relay.details, ...queries, publicationMs: 2, sql: 'private-query' } },
-        relay,
-        { ...relay, details: { ...relay.details, ...another, publicationMs: 1 } }
-    ]);
-    expect(report.negotiations[0].offer.messages[0].server).toMatchObject([queries, { stage: 'cluster-notice' }, another]);
-    expect(report.summary.Offer).toMatchObject({
-        queryCount: 3,
-        queryPreSendMs: { measured: 2, median: 0.25, p95: 0.5, max: 0.5 },
-        queryResponseMs: { measured: 2, median: 1, p95: 1.5, max: 1.5 },
-        queryCompletionMs: { measured: 2, median: 0.125, p95: 0.25, max: 0.25 }
-    });
-    expect(report.summary.Answer.queryCount).toBeNull();
-});
-
-interface QueueInput {
-    readonly atEpochMs: number;
-    readonly operation: 'queued' | 'dequeued' | 'expired-unclaimed';
-    readonly msgId: string;
-    readonly publisherId: string;
-}
-
-it('tracks observed outstanding envelopes per replica in event time and flags dequeues without a captured enqueue', async () => {
-    const submitted = { ...outbound, disposition: 'submission' };
-    const queue = ({ atEpochMs, operation, msgId, publisherId }: QueueInput) => ({
-        ...timing,
-        atEpochMs,
-        component: 'rtc-signaling-queue',
-        operation,
-        details: { senderId, msgId, publisherId, queueAgeMs: 5, expiresAtMs: 30000 }
-    });
-    const batch = {
-        type: 'rallar.timing',
-        component: 'ws-volatile-worker',
-        operation: 'effect-drain',
-        status: 'ok',
-        atEpochMs: 1050,
-        durationMs: 40,
-        details: {
-            publisherId: 'one',
-            claimedCount: 4,
-            completedCount: 3,
-            rescheduledCount: 1,
-            rejectedCount: 0,
-            signalDispatches: 1,
-            otherDispatches: 2,
-            selectionDurationMs: 1,
-            claimDurationMs: 2,
-            runDurationMs: 33,
-            releaseDurationMs: 3,
-            queueWaitMs: 90,
-            deferredCount: 2,
-            workerId: 'private-worker'
-        }
-    };
-    const report = await readTrace([id.msgId, 'other', 'last'].map((msgId) => diagnostic('a', { ...submitted, msgId })), [
-        batch,
-        { ...batch, atEpochMs: 1120 },
-        { ...batch, details: { ...batch.details, claimedCount: -1 } },
-        queue({ atEpochMs: 1001, operation: 'dequeued', msgId: id.msgId, publisherId: 'one' }),
-        queue({ atEpochMs: 7, operation: 'queued', msgId: id.msgId, publisherId: 'one' }),
-        queue({ atEpochMs: 90, operation: 'queued', msgId: 'other', publisherId: 'one' }),
-        queue({ atEpochMs: 90, operation: 'queued', msgId: 'other', publisherId: 'one' }),
-        queue({ atEpochMs: 1002, operation: 'dequeued', msgId: 'last', publisherId: 'two' }),
-        queue({ atEpochMs: 31000, operation: 'expired-unclaimed', msgId: 'other', publisherId: 'one' })
-    ]);
-    expect(report.matchedServerRows).toBe(6);
-    expect(report.availableServerRows).toBe(6);
-    expect(JSON.stringify(report)).not.toContain('private-worker');
-    expect(report.observedQueue).toMatchObject([
-        {
-            publisher: 1,
-            worker: {
-                batches: 2,
-                busyMs: 80,
-                runMs: 66,
-                claimed: 8,
-                signalDispatches: 2,
-                otherDispatches: 4,
-                peakDeferred: 2,
-                peakQueueWaitMs: 90
-            },
-            peakOutstanding: 2,
-            unmatchedDequeues: 0,
-            seconds: [{ epochSecond: 0, dequeued: 0, outstanding: 2 }, { epochSecond: 1, dequeued: 1, outstanding: 1 }, {
-                epochSecond: 31,
-                dequeued: 0,
-                outstanding: 0
-            }]
-        },
-        { publisher: 2, worker: null, peakOutstanding: 0, unmatchedDequeues: 1, seconds: [{ epochSecond: 1, dequeued: 1, outstanding: 0 }] }
-    ]);
-});
-
-it('counts each local send by the queries its room read issued, and those that issued a query beside that read', async () => {
-    const phases = { queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    const details = { ...relay.details, recipientCount: 1, sentCount: 1 };
-    const local = { ...relay, operation: 'local-send', durationMs: 3, details };
-    const toLocalSend = (roomReadQueryCount: number, otherQueries: object = {}) => ({
-        ...local,
-        details: { ...details, ...otherQueries, roomReadQueryCount, roomReadMs: 3 }
-    });
-    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
-        toLocalSend(1),
-        toLocalSend(1),
-        // The room read probed the kept room, found it changed and read it again.
-        toLocalSend(2),
-        // One query of the room read, and one of something else.
-        toLocalSend(1, { ...phases, queryCount: 1 }),
-        // No query was observed at all.
+        { ...relay, operation: 'undelivered', durationMs: 0 },
         local,
         // No hand-over is a failed local send.
         { ...local, status: 'error' },
-        { ...relay, details: { ...relay.details, ...phases, queryCount: 1, roomReadQueryCount: 1, roomReadMs: 3, publicationMs: 0 } }
+        { ...relay, durationMs: 10, details: { ...relay.details, sdp: 'private-sdp' } }
     ]);
-    expect(report.negotiations[0].offer.messages[0].server.map((row: { stage: string; }) => row.stage)).toEqual([
-        'local-send',
-        'local-send',
-        'local-send',
-        'local-send',
-        'local-send',
-        'cluster-notice'
+    expect(report.negotiations[0].offer.messages[0].server).toMatchObject([
+        { stage: 'undelivered' },
+        { stage: 'local-send', socketSendMs: 7 },
+        { stage: 'link-send' }
     ]);
-    expect(report.summary.Offer.localSends).toEqual({
-        attempts: 5,
-        byRoomReadQueryCount: { 0: 1, 1: 3, 2: 1 },
-        withQueriesBesideRoomRead: 1
+    expect(report.summary.Offer).toEqual({
+        messages: 1,
+        outcomes: { 'socket-sent': 1 },
+        relayDurationMs: { measured: 3, median: 7, p95: 10, max: 10 },
+        socketSendMs: { measured: 1, median: 7, p95: 7, max: 7 },
+        localSends: 1
     });
-    // Five room reads, those of the local sends and the notice's; the queries beside them are counted apart.
-    expect(report.summary.Offer.roomReadMs).toMatchObject({ measured: 5, max: 3 });
-    expect(report.summary.Offer.queryCount).toBe(2);
-    expect(report.summary.Answer.localSends).toEqual({
-        attempts: 0,
-        byRoomReadQueryCount: {},
-        withQueriesBesideRoomRead: 0
-    });
-});
-
-it('reports a relay whose publication failed, with no local send that reached a socket, as a relay error', async () => {
-    const failed = { ...relay, status: 'error', details: { ...relay.details, publicationMs: 1 } };
-    const local = { ...relay, operation: 'local-send', details: { ...relay.details, recipientCount: 1, sentCount: 1 } };
-    const submission = diagnostic('a', { ...outbound, disposition: 'submission' });
-
-    const errored = await readTrace([submission], [failed]);
-    expect(errored.negotiations[0].offer.messages[0]).toMatchObject({ outcome: 'relay-error' });
-    expect(errored.summary.Offer.outcomes).toEqual({ 'relay-error': 1 });
-
-    // A local send that reached the socket is the message's outcome, whatever a later relay row says.
-    const sent = await readTrace([submission], [local, failed]);
-    expect(sent.summary.Offer.outcomes).toEqual({ 'socket-sent': 1 });
 });
 
 function nativeIdentity(value: string) {

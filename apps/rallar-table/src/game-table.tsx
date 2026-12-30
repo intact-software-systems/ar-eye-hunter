@@ -1,0 +1,179 @@
+import {
+    useContext,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
+
+import { useRecordGame } from './library/use-record-game.ts';
+import { LocalPath } from './local/local-navigation.ts';
+import type { Match, TurnState } from './table-match.ts';
+
+export interface GameTableProps {
+    readonly gameId: string;
+    readonly title: string;
+    readonly match: Match<TurnState<number>>;
+    readonly seat: number;
+    readonly players: readonly string[];
+    readonly board: ReactNode;
+    readonly status: string;
+    readonly controls?: ReactNode;
+    readonly onLeave: () => void;
+    readonly onResign: () => void;
+    readonly onRematch: () => void;
+    readonly pending?: boolean;
+}
+
+export function GameTable(props: GameTableProps) {
+    useRecordGame(props);
+    const result = props.match.result;
+    const status = result
+        ? (result.winner === 'draw' ? 'Draw' : result.winner === props.seat ? 'You won' : 'You lost')
+        : props.status;
+    return <TableSurface {...props} status={status} />;
+}
+
+export function TableSurface(props: GameTableProps) {
+    const { match, seat, players, status } = props;
+    const result = match.result;
+    const lastMove = match.history.at(-1);
+    return (
+        <main className="table" data-game={props.gameId}>
+            <section className="play">{props.board}</section>
+            <aside>
+                <div className="table-head">
+                    <h1>{props.title}</h1>
+                    <button className="link" onClick={props.onLeave} aria-label="Game library">← Library</button>
+                </div>
+                <div className="players">
+                    {players.map((_, i) => (seat + i + 1) % players.length).map((index) => (
+                        <div key={index} className={index === match.position.side && !result ? 'active' : ''}>
+                            <i className={'piece colour' + index} />
+                            {players[index]}
+                        </div>
+                    ))}
+                </div>
+                <div role="status">
+                    <strong>{status}</strong>
+                    {result && <p>{result.reason}</p>}
+                    {lastMove && <p>Last move: {lastMove}</p>}
+                </div>
+                {props.controls}
+                <History match={match} />
+                <MatchActions
+                    key={seat}
+                    match={match}
+                    pending={props.pending}
+                    onRematch={props.onRematch}
+                    onResign={props.onResign}
+                />
+            </aside>
+        </main>
+    );
+}
+
+export function History({ match }: Pick<GameTableProps, 'match'>) {
+    const moves = useRef<HTMLOListElement>(null);
+    useLayoutEffect(() => {
+        const list = moves.current;
+        if (list) {
+            list.scrollTop = list.scrollHeight;
+        }
+    }, [match.history.length]);
+
+    return (
+        <div className="history">
+            <h2>Moves</h2>
+            {match.history.length
+                ? (
+                    <ol ref={moves} aria-label="Moves">
+                        {match.history.map((move, index) => <li key={index}>{move}</li>)}
+                    </ol>
+                )
+                : <p>No moves yet</p>}
+        </div>
+    );
+}
+
+export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRematch' | 'onResign'>) {
+    const navigation = useContext(LocalPath);
+    const local = navigation?.screen === 'playing';
+    const [asking, setAsking] = useState(false);
+    const confirm = local ? navigation.overlay === 'resign' : asking;
+    const opener = useRef<HTMLButtonElement>(null);
+    const wasAsking = useRef(false);
+    const accepted = useRef(false);
+    useLayoutEffect(() => {
+        if (wasAsking.current && !confirm) {
+            opener.current?.focus();
+            if (accepted.current) {
+                accepted.current = false;
+                props.onResign();
+            }
+        }
+        wasAsking.current = confirm;
+    }, [confirm, props.onResign]);
+    function dismiss() {
+        if (local) {
+            navigation.back();
+        }
+        else {
+            setAsking(false);
+        }
+    }
+    const confirmation = (
+        <>
+            <button onClick={dismiss}>Cancel</button>
+            <button
+                disabled={props.pending}
+                onClick={() => {
+                    accepted.current = true;
+                    dismiss();
+                }}
+            >
+                Confirm resignation
+            </button>
+        </>
+    );
+    return (
+        <div className="actions">
+            {props.match.result
+                ? (
+                    <button className="primary" disabled={props.pending} onClick={props.onRematch}>
+                        Rematch
+                    </button>
+                )
+                : !confirm
+                ? (
+                    <button
+                        ref={opener}
+                        disabled={props.pending}
+                        onClick={() => local ? navigation.show('resign') : setAsking(true)}
+                    >
+                        Resign
+                    </button>
+                )
+                : local
+                ? (
+                    <dialog
+                        ref={showResignation}
+                        aria-labelledby="resign-prompt"
+                        onCancel={(event) => {
+                            event.preventDefault();
+                            dismiss();
+                        }}
+                    >
+                        <h2 id="resign-prompt">Resign this game?</h2>
+                        {confirmation}
+                    </dialog>
+                )
+                : confirmation}
+        </div>
+    );
+}
+
+function showResignation(dialog: HTMLDialogElement | null) {
+    dialog?.showModal();
+    return () => dialog?.close();
+}

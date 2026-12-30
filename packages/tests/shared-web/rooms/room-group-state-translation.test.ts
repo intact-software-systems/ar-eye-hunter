@@ -171,12 +171,14 @@ describe('room state projection translation', () => {
         expect(resolveBrowserRoomTransportTarget({
             sessionId: 'session-1',
             snapshot,
-            acceptedOverlay: accepted
+            acceptedOverlay: accepted,
+            replacedNeighborPeerIds: []
         })).toEqual({
             transportState: 'halted',
             acceptedLayoutIdentity: snapshot.group.acceptedLayoutIdentity,
             acceptedLayoutCoversCurrentPresence: true,
-            peerIds: ['accepted-peer']
+            peerIds: ['accepted-peer'],
+            sendPeerIds: ['accepted-peer']
         });
     });
 
@@ -190,11 +192,13 @@ describe('room state projection translation', () => {
         expect(resolveBrowserRoomTransportTarget({
             sessionId: 'session-1',
             snapshot,
-            acceptedOverlay: undefined
+            acceptedOverlay: undefined,
+            replacedNeighborPeerIds: []
         })).toEqual({
             transportState: 'flowing',
             acceptedLayoutCoversCurrentPresence: false,
-            peerIds: []
+            peerIds: [],
+            sendPeerIds: []
         });
     });
 
@@ -216,15 +220,54 @@ describe('room state projection translation', () => {
         expect(resolveBrowserRoomTransportTarget({
             sessionId: 'session-1',
             snapshot,
-            acceptedOverlay: accepted
+            acceptedOverlay: accepted,
+            replacedNeighborPeerIds: []
         })).toEqual({
             transportState: 'flowing',
             acceptedLayoutIdentity: snapshot.group.acceptedLayoutIdentity,
             acceptedLayoutCoversCurrentPresence: true,
-            peerIds: ['remaining-peer']
+            peerIds: ['remaining-peer'],
+            sendPeerIds: ['remaining-peer']
         });
     });
+
+    it('keeps the neighbours of the layout it holds while the one the room names has not arrived', () => {
+        const base = createRoomSnapshot('room-1', 'Room 1', ['session-1', 'neighbour']);
+        const held = acceptedOverlay(base, ['neighbour', 'departed-peer']);
+
+        const target = resolveBrowserRoomTransportTarget({
+            sessionId: 'session-1',
+            snapshot: withNamedLayout(base, held.overlayVersion + 1),
+            acceptedOverlay: held,
+            replacedNeighborPeerIds: []
+        });
+
+        expect([target.peerIds, target.sendPeerIds]).toEqual([['neighbour'], ['neighbour']]);
+        expect(target.acceptedLayoutCoversCurrentPresence).toBe(false);
+    });
+
+    it('sends to the neighbours of a replaced layout still served too, and waits for those of the new one alone', () => {
+        const base = createRoomSnapshot('room-1', 'Room 1', ['session-1', 'new-neighbour', 'old-neighbour']);
+        const accepted = acceptedOverlay(base, ['new-neighbour']);
+
+        const target = resolveBrowserRoomTransportTarget({
+            sessionId: 'session-1',
+            snapshot: withNamedLayout(base, accepted.overlayVersion),
+            acceptedOverlay: accepted,
+            replacedNeighborPeerIds: ['old-neighbour', 'new-neighbour', 'departed-peer']
+        });
+
+        expect([target.peerIds, target.sendPeerIds]).toEqual([['new-neighbour'], ['new-neighbour', 'old-neighbour']]);
+    });
 });
+
+function withNamedLayout(base: GroupSnapshot, version: number): GroupSnapshot {
+    const { groupRevision, presenceRevision } = base.causalRevision;
+    return {
+        ...base,
+        group: { ...base.group, acceptedLayoutIdentity: { groupRevision, presenceRevision, version, state: 'active' } }
+    };
+}
 
 function createRoomSnapshot(
     groupId: string,

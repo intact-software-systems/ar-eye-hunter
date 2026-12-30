@@ -14,6 +14,14 @@ interface PublicSurfaceSnapshot {
 
 const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
     {
+        filePath: 'packages/shared-web/browser/matchmaking/event-matchmaking.ts',
+        expected: { values: ['EventMatchmaking'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
+        filePath: 'packages/shared-web/browser/rooms/events/event-invitations.ts',
+        expected: { values: ['EventInvitations'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rooms/events/guest-event-transfer.ts',
         expected: { values: ['GuestEventTransfer'], types: [], starExports: [], namespaceExports: [] }
     },
@@ -219,6 +227,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarListPeopleEventsOptions',
                 'RallarListRoomEventsInput',
                 'RallarListRoomEventsOptions',
+                'RallarLiveNoneKept',
                 'RallarMediaSourceAttachOptions',
                 'RallarMediaSourceController',
                 'RallarMediaSourceHandle',
@@ -493,6 +502,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarListPeopleEventsOptions',
                 'RallarListRoomEventsInput',
                 'RallarListRoomEventsOptions',
+                'RallarLiveNoneKept',
                 'RallarMessage',
                 'RallarMessageDeliveryListener',
                 'RallarMessageDeliveryOutcome',
@@ -790,6 +800,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'BoundedHistogram',
                 'RallarChannelRecovery',
                 'RallarEdgeOrderUsage',
+                'RallarLiveNoneKept',
                 'RallarMessage',
                 'RallarMessageDeliveryListener',
                 'RallarMessageDeliveryOutcome',

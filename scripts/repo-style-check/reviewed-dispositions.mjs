@@ -5,6 +5,19 @@ import { reviewedBrowserDispositions } from './reviewed-browser-dispositions.mjs
 import { reviewedScenarioDispositions } from './reviewed-scenario-dispositions.mjs';
 
 export const reviewedDispositions = Object.freeze([
+    // Human-approved function lengths: docs/repo-code-style-exceptions.md. The cap is the approved length.
+    Object.freeze({
+        path: 'apps/api-v1/src/group-state/to-group-state-command.ts',
+        rule: 'function.length',
+        symbol: 'toGroupStateCommand',
+        maximumMagnitude: 66
+    }),
+    Object.freeze({
+        path: 'packages/shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts',
+        rule: 'function.length',
+        symbol: 'computeFreshGroupMutation',
+        maximumMagnitude: 62
+    }),
     // Whole-file review: bounded all-or-none admission keeps staged group, roster and reservation predecessors visible together.
     Object.freeze({
         path: 'packages/shared-server/rallar-system/group-state/move/compute-group-move-admission.ts',
@@ -1295,11 +1308,6 @@ export const reviewedDispositions = Object.freeze([
     // These tests own deliberate malformed signaling/graph inputs and raw
     // decoded WebSocket captures. Values go straight to the production
     // boundary or an assertion; they do not supply unvalidated domain state.
-    Object.freeze({
-        path: 'packages/tests/shared-server/rallar-system/communication/decode-rtc-signaling-route.test.ts',
-        rule: 'boundary.unknown',
-        symbol: 'createSignal'
-    }),
     Object.freeze({
         path: 'packages/tests/shared/al-message-resource-limits.test.ts',
         rule: 'boundary.unknown',

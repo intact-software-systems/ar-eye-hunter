@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { readFile } from 'node:fs/promises';
+import { REPLICA_LINK_ENVIRONMENT } from '../../api-v1/test/configuration/api-v1-configuration-test-fixture.ts';
 
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import { readRelicHunterServerConfiguration } from '../src/relic-hunter-server-configuration.ts';
@@ -228,6 +229,7 @@ function productionOverrides(profile: 'prod' | 'prod-hardened'): Readonly<Record
             namespace: 'relic-hunter-v1',
             storeName: 'relic-hunter-games'
         }]),
+        ...REPLICA_LINK_ENVIRONMENT,
         RALLAR_API_CONFIGURATION_PROFILE: profile,
         AUTH_ADMIN_CLIENT_IDS: 'production-operator',
         CORS_ORIGINS: 'https://relic.example.test',

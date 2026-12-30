@@ -244,10 +244,20 @@ tables a run grows, before and after it, in
 leaves the run's result alone. The fields are in
 [the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).
 
-Show the role's service status, memory, and recent logs:
+Show the role's service status, the state of the alerts, memory, and recent logs:
 
 ```sh
 ./07-status-controller.sh
+```
+
+Set up the alerts of a server once, on each server. It asks for the two addresses, keeps them in
+`/etc/rallar/alerts.secrets.env`, and sends a test message. A rollout then keeps the alerts current; a server
+without that file stays without alerts, and the status says `not configured`. The
+[alerts runbook](../../../docs/hosted-server-alerts-runbook.md) has the accounts to make first, the limits, and
+what to do for each message:
+
+```sh
+./24-configure-alerts.sh
 ```
 
 For a read-only hosted preflight, dispatch the existing **Deploy Hetzner
@@ -375,9 +385,9 @@ games   rallar-relic-hunter-server-v1.service
         rallar-ar-eye-hunter-server-v1.service
 ```
 
-The API replicas and the game servers bind only `127.0.0.1`
-(`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. Their limits per
-client address use the address Caddy sees on the connection: it sets `X-Real-IP`
+The API replicas, the game servers and the control server bind only `127.0.0.1`
+(`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. The limits per
+client address of the API and the games use the address Caddy sees on the connection: it sets `X-Real-IP`
 itself and removes `Cf-Connecting-Ip` and `Forwarded`. This is right
 while callers connect to Caddy directly, as they do on the games hosts. If a
 proxy is ever put in front of a host, look at these Caddy lines again: Caddy
@@ -393,6 +403,13 @@ therefore approximate. Round-robin spreads one client's requests evenly only on
 average, so a client can be refused somewhat before the fleet limit when its
 requests cluster on one replica, and rounding up lets the fleet admit up to one
 request fewer than the replica count beyond the limit.
+
+On the api host Caddy compresses (`zstd`, `gzip`) the answers to two requests
+and nothing else: the `POST` heartbeat of a client session and the `POST`
+heartbeat of a group session (`.../sessions/{sessionId}/heartbeat/requests/{requestId}`).
+Any other answer is compressed only once it is added to the matcher in
+`write_rallar_role_caddyfile`. An answer that gives access must not be
+added, because its compressed size can reveal the credential (BREACH).
 
 Caddy is left running so HTTPS/static SPA stays available. To include Caddy:
 
@@ -423,6 +440,13 @@ The default controller deployment uses local ICE unless Metered TURN is
 configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
+
+## Database Backups
+
+With `/etc/rallar/database-backup.env` on the server, a deploy and a rollout set up a continuous, encrypted copy of its
+PostgreSQL to S3-compatible storage; without that file they copy nothing. `23-restore-database.sh` restores it, also onto
+a new server. The [database backup runbook](../../../docs/database-backup-runbook.md) has the setup, the status, the
+restore and the files to keep off the server.
 
 ## Changing the Node.js Major
 
@@ -533,7 +557,8 @@ It performs:
     failure file when it succeeds.
 11. Refresh the role's Caddy reverse-proxy config, start the role's services,
     reload Caddy, and run the role's local/public health checks.
-12. Print the role's service status and recent logs.
+12. Refresh the role's alerts when they are configured. A failure is a warning and does not end the rollout.
+13. Print the role's service status and recent logs.
 ```
 
 The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
@@ -620,11 +645,15 @@ API-v1 configuration validation failed:
 
 The servers keep running, and a crash or a reboot starts the old build again.
 
-- The repair is a merged fix. Every later push to `main` that is selected rolls the
-  API out again, and the games retry with the next deployment, so the same refusal
-  comes back until the fix is merged.
+- The repair is a merged fix. The next push to `main` tries the API again, and the
+  games retry with the next deployment, so the same refusal comes back until the
+  fix is merged.
 - To go back further on the API, run **Deploy Hetzner Controller** with the older
-  commit as `ref`; the next selected push rolls it forward again. On the games, set
+  commit as `ref`. The next push to `main` rolls it forward again. To stay on the
+  older commit, first disable the workflow **Run Hetzner Supported Distributed
+  Manifests** in GitHub and cancel its waiting runs. The variable `API_SERVER_AUTOMATIC_UPDATE` alone does not hold
+  against a push that selects the manifests (see
+  [Going back on the API](#going-back-on-the-api)). On the games, set
   `GAMES_SERVER_AUTOMATIC_UPDATE` to `off` first (see
   [Games Server Rollout](#github-action-games-server-rollout)).
 
@@ -653,6 +682,10 @@ by hand.
 | `/etc/rallar-replica-link/link.crt` | `root:root` `0644`             | The certificate, for `127.0.0.1`, 2 years |
 | `/etc/rallar-replica-link/ca.crt`   | `root:root` `0644`             | The authority's certificate               |
 
+Each certificate starts a day before it is made. A server refuses one that has not
+started by its own clock, and a clock can be set back a little just after the
+certificate was made.
+
 A server listens for links on `127.0.0.1` at its HTTP port plus 100. A game server
 has no peer, so it listens and holds no link.
 
@@ -663,15 +696,31 @@ expired certificate, so run a rollout then. A certificate is good for at least o
 year after the last rollout, not two, and nobody sees the warning unless someone runs
 that script: on a host without rollouts, run it now and then.
 
-Did the links come up? Each API replica logs `status` `up` once per other replica:
+Did the links come up? The rollout does not check this: it ends green with links down, and
+`07-status-controller.sh` does not show it. Each API replica logs `status` `up` once per
+other replica; with three replicas look for six such lines, two from each:
 
 ```sh
 journalctl -u 'rallar-api-v1*' --since '-10 min' --no-pager | grep '"api-v1.replica-link"'
 ```
 
-For up to two minutes after a rollout `replicaLinks` in
-`GET /api/admin/operations/realtime` also lists the stopped processes as links that
-are down.
+Or ask each replica on the host itself, `http://127.0.0.1:8080`, `:8081` and `:8082`, with an
+administrator's access token and client id:
+
+```sh
+curl -s -H "authorization: Bearer ${TOKEN}" -H "x-client-id: ${CLIENT_ID}" \
+	http://127.0.0.1:8080/api/admin/operations/realtime
+```
+
+Good is `replicaLinks.links` with two entries, both `up`. The public address reaches any one
+of the three. A replica that stays stopped is listed as down for up to two minutes.
+
+A build with [#1460](https://github.com/intact-software-systems/ar-eye-hunter/pull/1460) and one
+before it make no link with each other. Never run both: roll back with the workflow, which
+stops all and starts all, and revert on `main`, as the next push rolls forward again.
+
+`rallar-replica-link.sh` issues for `127.0.0.1` only. For servers on separate hosts there is no
+script yet.
 
 To replace the authority, for example when its key may have been read, remove the
 folder `/etc/rallar/replica-link-ca` and run a rollout. All servers of the host
@@ -707,8 +756,11 @@ stops, migration failure, configuration rejection, nondefault public-setting
 preservation despite conflicting inputs, invalid-state rejection, and return to ordinary explicit mode:
 
 ```sh
-bash packages/tests/hetzner/api-prod-profile-lifecycle.sh
+npx vitest run packages/tests/hetzner/api-prod-profile-script.test.ts -t 'lifecycle scenario'
 ```
+
+It requires Docker and the packages of `npm ci`. Run `docker pull postgres:16` first; otherwise the first scenario
+downloads the image within its own time limit.
 
 Preserve the existing public settings during a local controlled rollout:
 
@@ -883,7 +935,8 @@ browser. The worker opens the public SPA with `provider=browser-rallar`,
 `workspaceId`, `roomId`, `runId`, and `agentId` in the bootstrap query string.
 The SPA pre-fills the login form from those values, the worker clicks `Sign in`,
 and only after a real browser auth session exists does the SPA connect to the
-control WebSocket as a remote agent. If login or CORS fails, the agent never
+control WebSocket as a remote agent. The page must be built with the API, control
+and report addresses it is given. If login or CORS fails, the agent never
 appears as connected and the start script times out while printing recent
 service logs.
 
@@ -930,19 +983,18 @@ Prefer production secrets for long-lived credentials. The workflow inputs are
 useful for temporary runs, but GitHub workflow inputs are not repository
 secrets.
 
-If `RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1` is enabled on the control server,
-the GitHub Actions headless browser workflow mints per-agent run tokens for
-`action=start` and `action=restart` before copying the remote worker env. For
-direct script usage, pass per-agent run tokens to the headless worker rather
-than a permanent admin token:
+The control server asks every agent for a run token. The script issues one for
+each agent of the worker, with `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` or, when
+that is not set, the admin token in `/etc/rallar/control-server.env`. See
+[Access to the Control Server](#access-to-the-control-server).
 
-```sh
-RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN=<issued-run-token-for-local-agent-1>
-RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN=<issued-run-token-for-local-agent-2>
-```
+Run tokens last a day, or as long as the distributed run they were issued for. An
+agent that is connected stays connected after that, but cannot join again: a worker
+that has to start later stops after five starts within an hour, as after any other
+failure. `11-restart-headless-workers.sh`
+issues new run tokens.
 
-If `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1` is enabled, also pass an
-admin/operator token for Node-side control-server reads:
+The worker process reads its run with an admin or operator token of its own:
 
 ```sh
 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN=<admin-or-operator-token>
@@ -1382,6 +1434,12 @@ Run workflow
 commit: the full 40-character commit, which must be on main
 ```
 
+Before a rollout, `action=check-access` of `Manage Hetzner Headless Browsers` says
+whether the control server accepts the operator's key.
+
+A rollout uses the unit of the commit it rolls out. Go back to an older commit only while
+no run is active.
+
 What differs from the games server:
 
 - The running commit is read from `build.id` in
@@ -1506,28 +1564,24 @@ the dispatch inputs `rallar_black_box_username` and `rallar_black_box_password`
 are provided for the run. For `action=start`, the workflow fails before opening
 SSH if neither inputs nor production secrets provide both values.
 
-Optional GitHub secrets when control-server hardening is enabled:
+GitHub secrets for the control server:
 
 ```text
 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN
 RALLAR_BLACK_BOX_CONTROL_TOKEN
 ```
 
-Prefer `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` for the admin/operator token used
-by GitHub workflows to mint short-lived per-agent run tokens and poll protected
-read endpoints. `RALLAR_BLACK_BOX_CONTROL_TOKEN` remains a legacy fallback for
-older deployments.
-
-For `action=start` and `action=restart`, the headless browser workflow appends
-`RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN` values to the remote worker env. When
-the `run_id` input is blank, the workflow generates a stable run id before token
-minting so the issued tokens match the worker registration run.
+`RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` holds the control server's admin token. The
+GitHub agents' run tokens are issued with it, and workers read their run with it.
+`RALLAR_BLACK_BOX_CONTROL_TOKEN` is used only when the first is not set. To check
+the secret, start this workflow with `action=check-access`: it says whether the
+control server accepts the key and until when, prints no key and changes nothing.
 
 For normal browser operation, do not paste the permanent
-`RALLAR_BLACK_BOX_ADMIN_TOKEN` into public Black Box URLs. The Recipes tab now
+`RALLAR_BLACK_BOX_ADMIN_TOKEN` into public Black Box URLs. The page
 requests a short-lived operator token from API-v1 when the operator is logged
-in, the manual Control Token field is empty, and a distributed recipe is
-started. The brokered token is kept in browser memory only and defaults to 24
+in, the manual Control Token field is empty, and the control server asks for a
+token. The brokered token is kept in browser memory only and defaults to 24
 hours.
 
 Use `action=start` with the desired `agent_count` to launch browsers. Use
@@ -1537,27 +1591,105 @@ and connected agents.
 By default `action=start` and `action=restart` first stop the existing headless
 worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
-worker service. The scripts then come from `ref` too, so an older commit is rolled
-out and started by its own scripts. Set `rollout_before_start=false` when you only want to reuse the
-already-deployed build and restart browsers from the existing VM files.
+worker service. The scripts then come from `ref` too, except those that
+start the workers, which come from the workflow's own commit. Set `rollout_before_start=false` when you only want to reuse the
+already-deployed build and restart browsers from the existing VM files. The
+rollout's last part, the services' state with their own log lines, is not in the
+public log; the full output is on the VM in `~/rallar-controller-rollout.log`.
 
 Use the optional `control_cors_origins` input only when you need additional
 browser origins for the control server. The workflow always appends `spa_url`
 automatically so `https://blackbox.rallar.intactss.com` can call the control
 HTTP API after frequent headless browser rollouts.
 
+### The automatic update of the API
+
+A push to `main` that selects no manifest still brings the API to its commit when
+the code the API servers run changed (D1441). The job **Select distributed
+validation** asks `/api/time` which commit runs and compares it with its own. Then
+the preparation job runs, without a manifest after it. `API_SERVER_PATHS` in the workflow
+lists the code; a test holds it against the files the API loads. The result job
+fails unless the API then states the commit.
+
+- It compares with the running build, not with the push before. So the next push that
+  gets a run makes up for a rollout that never ran or left the old build running,
+  whatever it changes. A
+  push of `performance-observations/**` alone, or one whose message tells GitHub to
+  skip its workflows, gets no run.
+- It leaves a rollout to the run of a newer commit on `main`. Several merges that wait
+  together give one rollout, and none of these rollouts takes the API back.
+- When the API gives no answer, or states a commit that is not on `main`, the newest
+  commit on `main` is rolled out. That is safe because nothing on `main` is newer. It
+  happens again at every push until the API answers GitHub.
+- It does not wait for the Release Gate of `main`, as a push that selects the manifests
+  does not.
+- Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
+  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13.
+- Each rollout also stops the headless workers, and sets the addresses, origins, room
+  and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
+- The black-box pages are built by the same rollout, but a change of the pages alone
+  asks for none. They follow with the next rollout.
+
+**When a run is red**, look at `/api/time` first:
+
+- It states another commit, or nothing: run all jobs of the newest run on `main`
+  again. "Re-run failed jobs" does not roll out without a manifest, because the API can
+  run a newer commit since the first attempt.
+- It states the commit of the red run: the rollout reached the API and a later step
+  failed. When only the question to the control server failed (stage
+  `manifest-acceptance`), the API is well. Otherwise one of its servers can be down, and
+  no push repairs that, because each finds the commit running. Repair the cause, then
+  roll out again with **Deploy Hetzner Controller**, or start this workflow by hand.
+
+Do not run an older run that selected the manifests again: it takes the API back to its
+commit. Start the workflow by hand instead; it tests the newest commit.
+
+A rollout goes on when its run is cancelled or loses its connection. Read
+`~/rallar-controller-rollout.log` on the VM, or `/api/time`, for how it ended.
+
+A rollout by **Deploy Hetzner Controller** waits in another queue. When it meets an
+automatic one, the server refuses the second with `Controller mutation already in
+progress.` Start that one again.
+
+#### Going back on the API
+
+After **Deploy Hetzner Controller** with an older commit, or with a branch, the next
+push updates the API to `main`. To stay there, first disable the workflow **Run Hetzner
+Supported Distributed Manifests**: in GitHub, open **Actions**, choose the workflow,
+and choose **Disable workflow** in its menu. Then cancel its runs that still wait, and
+let one that already prepares the controller end. Enable it again afterwards; the next
+push then makes up for what was missed.
+
+The repository variable `API_SERVER_AUTOMATIC_UPDATE` with the value `off` stops only
+the rollouts without a manifest. It is made as [the games' switch](#the-automatic-update)
+is. A push that selects the manifests, and a run started by hand, still roll the API out.
+While it is there, each run of the workflow warns that the update is off. Delete it to
+switch the update on again.
+
 ## GitHub Action: Distributed Recipe
 
 The workflow `.github/workflows/hetzner-distributed-recipe.yml` exposes a
 manual action named `Run Hetzner Distributed Recipe`. It delegates the actual
 Hetzner work to the reusable
-`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow.
+`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow. When that rolls
+the API out, the services' state with their own log lines, which the rollout prints
+last, is not in the public log. The full output of the last rollout is on the VM in
+`~/rallar-controller-rollout.log`.
 
 The workflow `.github/workflows/hetzner-supported-distributed-manifests.yml`
 runs on every push to `main` and can also be triggered manually. It queues every
-commit, prepares and verifies the exact commit once, then runs the manifest
-matrix serially without repeating rollout, npm installation, or Playwright
-installation. The preparation job writes
+commit and decides two things about it:
+
+1. Does it need the supported manifests? They run when a changed path carries
+   [distributed risk](../distributed-validation-risk/README.md), and always when the
+   workflow is started by hand. Then the workflow prepares and verifies the exact
+   commit once, and runs the manifest matrix serially without repeating rollout, npm
+   installation, or Playwright installation.
+2. If not, does the API need the commit? See
+   [The automatic update of the API](#the-automatic-update-of-the-api).
+
+The notice **What this run did** on the page of a green run says which of the three
+it was: manifests, a rollout alone, or nothing. The preparation job writes
 `/var/lib/rallar-black-box-control/deployment-readiness.json`; every run-only
 Hetzner phase rejects a stale commit, lockfile, Playwright version, browser,
 operating system, or service-health value. The supported green set is:
@@ -1593,7 +1725,8 @@ Use `control_url` and `control_http_url` to point the workflow at a staging
 control server or another public Hetzner control plane. The reusable runner
 forwards them to the remote `RALLAR_BLACK_BOX_CONTROL_URL` and
 `RALLAR_CONTROL_HTTP_URL` values used by the headless workers and
-distributed-run admin calls.
+distributed-run admin calls. The page of the workers must be built with that
+control server: it uses only its own addresses from a link.
 
 The reusable recipe runner also accepts `preserve_public_settings`, default
 `false`. GitHub Free uses its existing `rollout_control_plane` choice to stay
@@ -1626,13 +1759,22 @@ before distributed artifacts exist. No AI analysis is required to distinguish
 those failures.
 
 For the `run` and `full` phases the same artifact also carries `api-journal.log`
-and `control-journal.log`: the redacted raw journals of every API replica unit
+and `control-journal.log`: this run's lines of the redacted raw journals of every API replica unit
 the api role installs (`rallar-api-v1.service`, `rallar-api-v1-2.service`,
 `rallar-api-v1-3.service`, interleaved in one file, each line naming its replica
 in its syslog identifier) and of `rallar-black-box-control.service` since the
 run phase began on the controller, each file capped at its last 50 000 lines. The remote run phase records
-its start and exports both through `17-export-run-journals.sh` when it exits,
-whatever the recipe's outcome. The agents disconnect after the recipe reports
+its start and exports both through `22-export-own-run-journals.sh` when it exits,
+whatever the recipe's outcome. That script keeps the lines that name the run or a
+user registered for its own room. Of a line that names only the room, or shares a
+request or trace with a kept one, of a sample of the process and of a service's own failure, it keeps
+what names nobody. It takes only a run id and a room that the workflow made: a run
+in a room given by hand, or of the manifest, has only the lines that name the
+distributed run. The servers serve other people too, so everything else stays on the
+host: root reads the full journals in `/var/lib/rallar-run-journals/<distributed-run-id>`
+until the first export a week later, or older lines with
+`rallar-logs --raw --services api --since <time>`. The three artifacts of a run are
+kept for 7 days. The server's part of `rtc-signaling.json` is therefore incomplete. The agents disconnect after the recipe reports
 its terminal state, so the export re-reads the API journal every 5 s until every
 WS connect it logged since the run start has its end, a disconnect or the abandon
 of a connect whose outcome the API never saw, for at most 120 s,
@@ -1693,20 +1835,26 @@ RALLAR_RELIC_PORT=8090
 RALLAR_AR_EYE_PORT=8091
 RALLAR_RELIC_DATABASE_NAME=relic_hunter_v1
 RALLAR_AR_EYE_DATABASE_NAME=ar_eye_hunter_v1
-RALLAR_API_CORS_ORIGINS=https://blackbox.rallar.intactss.com,https://ar-eye-hunter.intact-software-systems.workers.dev,https://relic-hunters-v1.intact-software-systems.workers.dev,https://grumpy-town.intact-software-systems.workers.dev,https://dropworks.intact-software-systems.workers.dev
+RALLAR_API_CORS_ORIGINS=https://blackbox.rallar.intactss.com,https://ar-eye-hunter.intact-software-systems.workers.dev,https://relic-hunters-v1.intact-software-systems.workers.dev,https://grumpy-town.intact-software-systems.workers.dev,https://dropworks.intact-software-systems.workers.dev,https://fjordfall.intact-software-systems.workers.dev,https://rallar-table.intact-software-systems.workers.dev
 RALLAR_BLACK_BOX_ALLOWED_ORIGINS=https://blackbox.rallar.intactss.com
 RALLAR_CONTROL_HTTP_URL=https://control.rallar.intactss.com
 RALLAR_RETENTION_MAX_RUNS=5
 ```
 
 `RALLAR_RETENTION_MAX_RUNS` is how many control runs the control server keeps in
-its heap and in every snapshot write; older runs, their distributed runs, fleet
-reports and artifact JSONL files leave the controller at the next write. Five
+its heap and in every snapshot write; older completed runs, their distributed runs,
+fleet reports and artifact JSONL files leave the controller at the next write. A run
+that never ended stays until an operator deletes it. Five
 keeps the control service's memory near one large run: a 50-agent run's evidence
 is tens of megabytes, and every retained run is serialized again on each
 snapshot write. The distributed-recipe workflow exports each run's artifacts
 when the run ends, so the controller is not the archive; raise the value only
-when you need an older run's controller-side files.
+when you need an older run's controller-side files. Only completed runs leave for
+that number. A run that never ended goes 7 days after its last sign of life, once no
+agent is connected (D1444). A removed run cannot be brought back. The copy of the
+stored runs that each rollout of the control server makes still holds it, without its
+artifact files and only until the fifth later rollout. It is a file to read: a server
+started on it removes the run again.
 
 Once a distributed run with group assertions settles (terminal, with its rollup
 evaluated), the control server also compacts its start results in memory:
@@ -1730,11 +1878,35 @@ stores it in `/etc/rallar/control-server.env`.
 distributed-run admin calls. Keep this on the public HTTPS control origin in
 Hetzner runs; the control server rejects plain HTTP distributed-run mutations.
 
+### Access to the Control Server
+
+The control server for test runs asks for an access key: an admin or operator
+token to read runs and to change them, and a run token to join a run as an agent.
+`GET /health` and the API description need none. The systemd unit says so, so every
+deploy and rollout applies it, and it lets the server listen on `127.0.0.1` only.
+
+- A run token is for one agent of one run. It lasts as long as the run may take (a
+  day at most, and a day for a worker that no run ends), also over a restart of the
+  server. Deleting the run ends it. Resetting the run does not, because
+  the run and its connected agents stay.
+- A single run token cannot be withdrawn. Changing
+  `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` ends all run and operator tokens at once:
+  running agents cannot join again, and a signed-in operator's page asks API-v1 for
+  a new token, which works once both servers have the new secret.
+- `11-restart-headless-workers.sh` issues new run tokens. A worker that systemd
+  starts again keeps the ones it has.
+
+To check the admin token on a controller host, without printing it:
+
+```sh
+source ./rallar-control-server.sh && check_rallar_operator_token
+```
+
 The deploy and rollout scripts also generate or preserve
 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` and write the same value to
 `/etc/rallar/api-v1.env` and `/etc/rallar/control-server.env`. API-v1 uses it
 for `POST /api/black-box/control-token`; the control server uses it to accept
-the signed operator token for distributed-run admin operations. Override
+the signed operator token and to sign the agents' run tokens. Override
 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS` to change the default 24 hour TTL; later
 rollouts preserve the effective persisted TTL when the override is omitted. Set
 `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS` to the authenticated client IDs that
@@ -1808,8 +1980,17 @@ Replica link authority and certificate (api, games):
   /etc/rallar/replica-link-ca/
   /etc/rallar-replica-link/
 
+Database backup settings, and what is written from them (api, games):
+  /etc/rallar/database-backup.env
+  /etc/pgbackrest/pgbackrest.conf
+  /etc/postgresql/16/main/conf.d/rallar-database-backup.conf
+
 Caddy config (per role):
   /etc/caddy/Caddyfile
+
+Alerts (every role, once configured):
+  /etc/rallar/alerts.secrets.env
+  /usr/local/lib/rallar-alerts/
 ```
 
 Systemd services (per role):
@@ -1822,6 +2003,9 @@ control /etc/systemd/system/rallar-black-box-control.service
         /etc/systemd/system/rallar-black-box-headless-worker.service
 games   /etc/systemd/system/rallar-relic-hunter-server-v1.service
         /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
+backups /etc/systemd/system/rallar-database-backup.{service,timer}
+        /etc/systemd/system/rallar-database-backup-status.{service,timer}
+all     /etc/systemd/system/rallar-alerts.service, once configured
 ```
 
 Data and cache:
@@ -1829,6 +2013,12 @@ Data and cache:
 ```text
 Control server persisted runs (control):
   /var/lib/rallar-black-box-control
+
+State of the database backups (api, games):
+  /var/lib/rallar-database-backup/status.json
+
+Open faults and undelivered messages of the alerts:
+  /var/lib/rallar-alerts
 ```
 
 Useful inspection commands on the VM:

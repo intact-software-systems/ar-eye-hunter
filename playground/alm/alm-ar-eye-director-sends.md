@@ -1,6 +1,6 @@
 # What AR Eye's director sends through the RTC limiter and the WS caps
 
-Queue item 36 of `plans/active/alm-v1-production-readiness.md` (P13), ruled on 2026-12-03: "Read the
+Queue item 36 of [`plans/active/alm-v1-production-readiness.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md) (P13), ruled on 2026-12-03: "Read the
 director first (Recommended)". This document is the read and the runs. It decides nothing: it ends
 in a question for the maintainer, ruled since. A temporary document, like the others in this folder; the plan
 holds the ruling.

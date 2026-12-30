@@ -37,6 +37,8 @@ interface QueueReaderTask {
     readonly getFlightSettlementWaitEndMs: () => number | undefined;
     /** True once a row the reader holds in flight failed to release: the next pass reports that error, or stop does. */
     readonly hasFlightErrorToRethrow: () => boolean;
+    readonly getNextReleaseTryAtMs: () => number | undefined;
+    readonly tryFailedReleasesAgain: () => Promise<boolean>;
     readonly readWorkAdvertisement: () => Promise<DequeueController.WorkAdvertisement>;
     readonly dequeue: (workAdvertisement: DequeueController.WorkAdvertisement | undefined) => Promise<number>;
 }
@@ -133,6 +135,8 @@ export function registerApplicationQueueReaderTasks(
         isAwaitingFlightSettlement: () => input.inboxQueueReader.isAwaitingFlightSettlement(),
         getFlightSettlementWaitEndMs: () => input.inboxQueueReader.getFlightSettlementWaitEndMs(),
         hasFlightErrorToRethrow: () => input.inboxQueueReader.hasFlightErrorToRethrow(),
+        getNextReleaseTryAtMs: () => input.inboxQueueReader.getNextReleaseTryAtMs(),
+        tryFailedReleasesAgain: () => input.inboxQueueReader.tryFailedReleasesAgain(),
         readWorkAdvertisement: () =>
             input.inboxQueueReader.readWorkAdvertisement(
                 InboxQueueReader.INBOX_DEQUEUE_TYPES,
@@ -151,6 +155,8 @@ export function registerApplicationQueueReaderTasks(
         isAwaitingFlightSettlement: () => false,
         getFlightSettlementWaitEndMs: () => undefined,
         hasFlightErrorToRethrow: () => false,
+        getNextReleaseTryAtMs: () => input.outboxQueueReader.getNextReleaseTryAtMs(),
+        tryFailedReleasesAgain: () => input.outboxQueueReader.tryFailedReleasesAgain(),
         readWorkAdvertisement: () =>
             input.outboxQueueReader.readWorkAdvertisement(
                 OutboxQueueReader.OUTBOX_DEQUEUE_TYPES,
@@ -182,13 +188,15 @@ function includeQueueReaderTask(
     task: QueueReaderTask
 ): void {
     const failureBackoff = new FailureBackoff(QUEUE_READER_FAILURE_BACKOFF);
+    const getDeferredUntilMs = (nowMs: number) =>
+        task.resilience.getDequeueReopenAtMs(nowMs) ?? failureBackoff.getRetryAtMs(nowMs);
     let advertisedLanes: DequeueController.WorkAdvertisement | undefined;
     input.engine.includeTask(task.taskId, {
         name: task.taskId,
         maxConcurrency: () => 1,
         isWork: async () => {
             const nowMs = input.nowEpochMs();
-            const deferredUntilMs = task.resilience.getDequeueReopenAtMs(nowMs) ?? failureBackoff.getRetryAtMs(nowMs);
+            const deferredUntilMs = getDeferredUntilMs(nowMs);
             if (deferredUntilMs !== undefined) {
                 input.engine.wakeAt(task.taskId, deferredUntilMs);
                 return false;
@@ -226,6 +234,43 @@ function includeQueueReaderTask(
             }
             failureBackoff.recordSuccess();
             if (claimedCount > 0) {
+                input.engine.wake();
+            }
+        },
+        ongoingTasks: []
+    });
+    includeFailedReleaseTask(input, task, getDeferredUntilMs);
+}
+
+/**
+ * Releases a reader's rows whose release failed. It is a task of its own, so that a release that hangs keeps no new row
+ * from being claimed; stopping the engine waits for a release that is running. It waits while the reader itself does, so
+ * it adds few attempts on a storage out of reach.
+ */
+function includeFailedReleaseTask(
+    input: RegisterApplicationQueueReaderTasksInput,
+    task: QueueReaderTask,
+    getDeferredUntilMs: (nowMs: number) => number | undefined
+): void {
+    const taskId = `${task.taskId}:failed-releases`;
+    input.engine.includeTask(taskId, {
+        name: taskId,
+        maxConcurrency: () => 1,
+        isWork: async () => {
+            const nextTryAtMs = task.getNextReleaseTryAtMs();
+            if (nextTryAtMs === undefined) {
+                return false;
+            }
+            const nowMs = input.nowEpochMs();
+            const readyAtMs = Math.max(nextTryAtMs, getDeferredUntilMs(nowMs) ?? 0);
+            if (readyAtMs <= nowMs) {
+                return true;
+            }
+            input.engine.wakeAt(taskId, readyAtMs);
+            return false;
+        },
+        runnable: async () => {
+            if (await task.tryFailedReleasesAgain()) {
                 input.engine.wake();
             }
         },

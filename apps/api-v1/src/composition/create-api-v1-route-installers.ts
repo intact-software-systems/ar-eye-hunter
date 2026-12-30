@@ -52,7 +52,13 @@ import {
     registerMatchmakingRoutes,
     type MatchmakingRouteDependencies
 } from '../matchmaking/register-matchmaking-routes.ts';
+import { registerNearbyAdmissions, type NearbyAdmissionRoutes } from '../nearby/register-nearby-admissions.ts';
+import { registerNearbyRoutes } from '../nearby/register-nearby-routes.ts';
 import { registerPartyRoutes, type PartyRouteDependencies } from '../parties/register-party-routes.ts';
+import {
+    registerEventInvitationRoutes,
+    type EventInvitationRoutes
+} from '../room-events/register-event-invitation-routes.ts';
 import * as adminSupportRoutes from '../routes/admin-support-routes.ts';
 import * as configRoutes from '../routes/config-route.ts';
 import * as graphTopologyRoutes from '../routes/graph-topology-routes.ts';
@@ -149,6 +155,8 @@ export interface CreateApiV1RouteInstallersInput<
         >
         & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent']; };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
+    readonly nearby: NearbyAdmissionRoutes | null;
+    readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
@@ -237,7 +245,17 @@ export function constructApiV1RouteInstallers<
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerApiV1RoomEventRoutes(app, construction);
+        if (input.eventInvitations) {
+            registerEventInvitationRoutes(app, {
+                ...input.eventInvitations,
+                requireSession: construction.requireSession
+            });
+        }
         registerTournamentRoutes(app, { ...input.tournaments, requireSession: construction.requireSession });
+        if (input.nearby) {
+            registerNearbyRoutes(app, input.nearby);
+            registerNearbyAdmissions(app, input.nearby);
+        }
         registerPartyRoutes(app, { ...input.parties, requireSession: construction.requireSession });
         registerApiV1AdministrationRoutes(app, construction);
     }

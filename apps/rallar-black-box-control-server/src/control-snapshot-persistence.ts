@@ -37,6 +37,7 @@ export interface ControlSnapshotPersistenceInput {
     readonly controlService: Pick<
         RallarBlackBoxControlService,
         | 'applyCompletedRunRetention'
+        | 'removeUnendedRuns'
         | 'restoreSnapshot'
         | 'snapshotForPersistence'
         | 'snapshotLifecycleRevision'
@@ -50,6 +51,9 @@ export interface ControlSnapshotPersistenceInput {
 
 export type ControlSnapshotRestoreStatus = 'restored' | 'absent' | 'disabled';
 
+/** The creation time tells a run from a later one of the same name. */
+export type SavedControlRunIdentity = Pick<ControlRunSnapshot, 'createdAtEpochMs' | 'runId'>;
+
 interface WriteControlSnapshotFileInput {
     readonly path: string;
     readonly tempPath: string;
@@ -61,7 +65,8 @@ const SNAPSHOT_FILE_SCHEMA_VERSION = 1;
 
 /**
  * Writes the whole snapshot at most once per flush interval: at once when the interval has passed or the
- * distributed-run lifecycle moved since the last write, otherwise trailing the changes inside the interval. It skips the serialization when the service revision has not
+ * distributed-run lifecycle moved since the last write, otherwise trailing the changes inside the interval. A deletion and the first run token of a run
+ * are written before they are answered. It skips the serialization when the service revision has not
  * moved since the last write. One write is in flight at a time.
  */
 export class ControlSnapshotPersistence {
@@ -70,6 +75,9 @@ export class ControlSnapshotPersistence {
     private sequence = 0;
     private flushedLifecycle: string | undefined;
     private written: ControlSnapshotRevision | undefined;
+    private lastWriteSucceeded = false;
+    /** The runs in the last snapshot that was written. */
+    private writtenRuns: ReadonlySet<string> = new Set();
 
     constructor(input: ControlSnapshotPersistenceInput) {
         this.input = input;
@@ -90,18 +98,51 @@ export class ControlSnapshotPersistence {
 
     persist(): void {
         applyAutomaticRetention(this.input);
-        if (!this.input.storageDir) {
+        void this.markChange(this.input.controlService.snapshotLifecycleRevision() !== this.flushedLifecycle);
+    }
+
+    /** Writes at once. Whether the file now holds every change so far; a write that failed is logged. */
+    async persistNow(): Promise<boolean> {
+        applyAutomaticRetention(this.input);
+        await this.markChange(true);
+        return !this.input.storageDir || this.lastWriteSucceeded;
+    }
+
+    /** Removes the runs that never ended and fell silent, and writes at once; a server that keeps every run keeps them. */
+    removeUnendedRuns(): void {
+        if (this.input.retentionMaxRuns === 0) {
             return;
         }
-        const snapshotPath = toSnapshotPath(this.input.storageDir);
-        this.flush.mark(this.input.controlService.snapshotLifecycleRevision() !== this.flushedLifecycle).catch((
-            error
-        ) => console.warn(`Could not persist control snapshot to ${snapshotPath}: ${toError(error).message}`));
+        const deletedRunIds = this.input.controlService.removeUnendedRuns();
+        if (deletedRunIds.length > 0) {
+            this.input.deleteRuns(deletedRunIds);
+            void this.markChange(true);
+        }
+    }
+
+    /** Whether a restarted server would know this run, writing at once when no write has held it yet. */
+    async saveRun(run: SavedControlRunIdentity): Promise<boolean> {
+        if (!this.input.storageDir || this.writtenRuns.has(toWrittenRunKey(run))) {
+            this.persist();
+            return true;
+        }
+        await this.persistNow();
+        return this.writtenRuns.has(toWrittenRunKey(run));
     }
 
     /** Writes an unsaved change at once; shutdown awaits it. */
     async stop(): Promise<void> {
         await this.flush.stop();
+    }
+
+    private async markChange(urgent: boolean): Promise<void> {
+        if (!this.input.storageDir) {
+            return;
+        }
+        const snapshotPath = toSnapshotPath(this.input.storageDir);
+        await this.flush.mark(urgent).catch((error) =>
+            console.warn(`Could not persist control snapshot to ${snapshotPath}: ${toError(error).message}`)
+        );
     }
 
     private async writeChangedSnapshot(): Promise<void> {
@@ -110,19 +151,28 @@ export class ControlSnapshotPersistence {
         const revision = controlService.snapshotRevision();
         this.flushedLifecycle = revision.lifecycle;
         if (!storageDir || revision.content === this.written?.content) {
+            this.lastWriteSucceeded = true;
             return;
         }
+        this.lastWriteSucceeded = false;
+        const snapshot = controlService.snapshotForPersistence(snapshotBounds);
         const write = await writeControlSnapshotFile({
             path: toSnapshotPath(storageDir),
             tempPath: `${toSnapshotPath(storageDir)}.tmp-${process.pid}-${savedAtEpochMs}-${this.sequence += 1}`,
             savedAtEpochMs,
-            snapshot: controlService.snapshotForPersistence(snapshotBounds)
+            snapshot
         });
         recordSnapshotFlushTiming(this.input.timingSink, write);
+        this.lastWriteSucceeded = write.written;
         if (write.written) {
             this.written = revision;
+            this.writtenRuns = new Set(snapshot.runs.map(toWrittenRunKey));
         }
     }
+}
+
+function toWrittenRunKey({ runId, createdAtEpochMs }: SavedControlRunIdentity): string {
+    return `${createdAtEpochMs}:${runId}`;
 }
 
 function applyAutomaticRetention(input: ControlSnapshotPersistenceInput): void {

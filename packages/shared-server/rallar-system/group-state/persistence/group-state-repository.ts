@@ -1,3 +1,4 @@
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type {
     Group,
     GroupEvent,
@@ -7,7 +8,9 @@ import type {
     GroupPresenceSummary,
     GroupRef
 } from '@shared/api/group-types.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { StateEventPage } from '@shared/api/state-event-types.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { createTransactionBoundPSqlRuntimeStateRepository } from '../../../runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type {
@@ -25,10 +28,11 @@ import { GroupStateRepositoryReads } from './group-state-repository-reads.ts';
 import { GroupMembershipRepository } from './membership/group-membership-repository.ts';
 import { GroupPresenceRepository } from './presence/group-presence-repository.ts';
 
-import { RoomEventRepository } from '../../room-events/room-event-repository.ts';
 import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
-import { computeEmptyGroupLifetime, readArrivalRetention } from '../retention/compute-empty-group-lifetime.ts';
 import { readRoomEventLifetime } from '../../room-events/read-room-event-lifetime.ts';
+import { RoomEventRepository } from '../../room-events/room-event-repository.ts';
+import { TournamentResultRepository } from '../../tournaments/tournament-result-repository.ts';
+import { computeEmptyGroupLifetime, readArrivalRetention } from '../retention/compute-empty-group-lifetime.ts';
 
 export function createTransactionBoundGroupStateRepository(
     transaction: PSqlSql
@@ -37,6 +41,13 @@ export function createTransactionBoundGroupStateRepository(
         createTransactionBoundPSqlRuntimeStateRepository(transaction),
         new PSqlGroupStateEventRepository(transaction)
     );
+}
+
+interface TemporaryGroupObservation {
+    readonly group: Group;
+    readonly now: number;
+    readonly expectedRevision: number | undefined;
+    readonly event: RoomEvent | undefined;
 }
 
 export class GroupStateRepository extends GroupStateRepositoryReads {
@@ -52,27 +63,68 @@ export class GroupStateRepository extends GroupStateRepositoryReads {
     }
 
     async isTemporaryGroupAvailable(group: Group, now: number, expectedRevision?: number): Promise<boolean> {
-        if (group.status !== 'active' || (group.expiresAtEpochMs !== null && now >= group.expiresAtEpochMs)) return false;
+        return await this.readTemporaryGroupDeadline({ group, now, expectedRevision, event: undefined }) !== null;
+    }
+
+    /** Exclusive validity of this observation. The first idle window avoids a roster read until its boundary. */
+    async readTemporaryGroupDeadline(input: TemporaryGroupObservation): Promise<number | null> {
+        const { group, now, expectedRevision } = input;
+        const limit = group.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP;
+        if (group.status !== 'active' || now >= limit) {
+            return null;
+        }
         if (group.temporaryPlayerRoom) {
             const policy = readArrivalRetention(group);
-            if (!policy) return false;
-            if (now - group.created.atEpochMs < policy.reconnectGraceMs) return true;
+            if (!policy) {
+                return null;
+            }
+            const firstWindow = group.created.atEpochMs + policy.reconnectGraceMs;
+            if (now < firstWindow) {
+                return Math.min(limit, firstWindow);
+            }
             const authority = await this.readPresenceSummaryEntries(group);
             if (expectedRevision !== undefined && authority.group?.entry.revision !== expectedRevision) {
                 throw new RuntimeStateWriteConflictError();
             }
             const current = authority.group?.value;
-            if (!current?.temporaryPlayerRoom || current.status !== 'active') return false;
-            const currentPolicy = readArrivalRetention(current);
-            return currentPolicy !== null && computeEmptyGroupLifetime(authority, currentPolicy, now) !== 'expired';
+            const currentPolicy = current?.temporaryPlayerRoom ? readArrivalRetention(current) : null;
+            if (!currentPolicy) {
+                return null;
+            }
+            const empty = computeEmptyGroupLifetime(authority, currentPolicy, now);
+            if (empty === 'expired') {
+                return null;
+            }
+            // Even if the last connected player leaves now, the room retains its full return window.
+            return Math.min(limit, (empty.atEpochMs ?? now) + currentPolicy.reconnectGraceMs);
         }
-        if (!group.eventRoom) return true;
-        const lobby = { applicationId: group.applicationId, workspaceId: group.workspaceId, groupId: group.eventRoom.lobbyGroupId };
-        const event = (await new RoomEventRepository(this.repository).read(lobby))?.value;
-        if (!event || event.closed || event.closesAt <= now || group.status !== 'active' ||
-            (group.groupId !== lobby.groupId && !event.courts.some(court => court.groupId === group.groupId))) return false;
-        if (now - event.createdAt < event.emptyReturnWindowMs) return true;
-        return now < (await readRoomEventLifetime(this, event)).dueAt;
+        if (!group.eventRoom) {
+            return limit;
+        }
+        const lobby = {
+            applicationId: group.applicationId,
+            workspaceId: group.workspaceId,
+            groupId: group.eventRoom.lobbyGroupId
+        };
+        const event = input.event ?? (await new RoomEventRepository(this.repository).read(lobby))?.value;
+        if (
+            !event || !isSameGroupRef(lobby, event.lobby) || event.closed || event.closesAt <= now ||
+            (group.groupId !== lobby.groupId && !event.courts.some((court) => court.groupId === group.groupId))
+        ) {
+            return null;
+        }
+        const firstWindow = event.createdAt + event.emptyReturnWindowMs;
+        if (now < firstWindow) {
+            return Math.min(limit, event.closesAt, firstWindow);
+        }
+        const { dueAt } = await readRoomEventLifetime(this, event);
+        return now < dueAt ? Math.min(limit, dueAt) : null;
+    }
+
+    /** Both competitors of the tournament match being played in the room, or null when it holds none. */
+    async readPlayingCompetitors(ref: GroupRef): Promise<readonly string[] | null> {
+        const match = await new TournamentResultRepository(this.repository).readRoom(ref);
+        return match?.attempt?.status === 'playing' ? match.binding.principalIds : null;
     }
 
     async readLifecyclePolicy(ref: GroupRef): Promise<GroupLifecyclePolicyRead> {

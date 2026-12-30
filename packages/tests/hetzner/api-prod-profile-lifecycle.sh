@@ -25,20 +25,14 @@ if [[ "${1:-}" == --inspect-query ]]; then
 fi
 
 if [[ "${1:-}" != --inside ]]; then
-	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory deploy-api-on-control-host \
-		deploy-control-success deploy-games-success \
-		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-install-fail rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
-		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
-		rollout-public-api-cors rollout-public-control-cors rollout-public-spa-origin rollout-public-syntax; do
-		docker run --rm --network none --user root \
-			--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
-			-e "TEST_SCENARIO=${scenario}" postgres:16 \
-			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
-				echo "The scenario ${scenario} failed." >&2
-				exit 1
-			}
-	done
-	echo 'deployAndRolloutLifecycle=passed stopFailureFence=passed configPreflight=passed migrationFailureFence=passed publicPreservation=passed'
+	scenario="${1:?Name the scenario to run.}"
+	docker run --rm --network none --user root \
+		--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
+		-e "TEST_SCENARIO=${scenario}" postgres:16 \
+		bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
+			echo "The scenario ${scenario} failed." >&2
+			exit 1
+		}
 	exit 0
 fi
 
@@ -111,7 +105,9 @@ case "${name}" in
 		if [[ "${TEST_SCENARIO}" == *-configuration-refused ]]; then exit 1; fi
 		;;
 	runuser)
-		if [[ "$2" == postgres ]]; then
+		if [[ "$*" == *'SHOW archive_mode' ]]; then
+			if grep -qF 'restart postgresql@' /fixture/commands.log; then printf 'on\n'; else printf 'off\n'; fi
+		elif [[ "$2" == postgres ]]; then
 			sql="$(cat)"
 			if [[ "${sql}" == *'CREATE ROLE'* ]]; then
 				printf 'postgres-sql create-role\n' >>/fixture/commands.log
@@ -139,6 +135,11 @@ case "${name}" in
 		fi
 		;;
 	dpkg-query) printf 'installed' ;;
+	pgbackrest) printf 'pgBackRest 2.60.2\n' ;;
+	pg_lsclusters)
+		[[ "${TEST_SCENARIO}" != rollout-database-backup-two-clusters ]] || printf '17 main 5433 down postgres /var/lib/postgresql/17/main /var/log/postgresql/postgresql-17-main.log\n'
+		printf '16 main 5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log\n'
+		;;
 	curl)
 		while (($#)); do
 			case "$1" in
@@ -155,7 +156,7 @@ case "${name}" in
 esac
 EOF
 chmod 0755 /fixture/bin/record-command
-for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
+for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl pgbackrest pg_lsclusters; do
 	ln -s record-command "/fixture/bin/${command}"
 done
 
@@ -231,6 +232,15 @@ fi
 # An API host from before the control server had a host of its own has both units.
 if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
 	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
+fi
+
+if [[ "${TEST_SCENARIO}" == *-database-backup* ]]; then
+	mkdir -p /etc/postgresql/16/main/conf.d /var/lib/postgresql/16/main
+	printf 'RALLAR_BACKUP_%s\n' S3_ENDPOINT=s3.example.test S3_REGION=test S3_BUCKET=backups S3_ACCESS_KEY=access \
+		S3_SECRET_KEY=never-print ENCRYPTION_KEY=never-print-this-synthetic-encryption-key >/etc/rallar/database-backup.env
+fi
+if [[ "${TEST_SCENARIO}" == rollout-database-backup-refused ]]; then
+	sed -i '/ENCRYPTION_KEY/d' /etc/rallar/database-backup.env
 fi
 
 # A build that nothing uses any more.
@@ -319,7 +329,7 @@ deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	;;
-deploy-initial | deploy-control-success)
+deploy-initial | deploy-control-success | deploy-database-backup | rollout-database-backup)
 	bash "${script}" >/fixture/output.log 2>&1
 	;;
 deploy-games-success)
@@ -404,6 +414,27 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 		[[ -s /fixture/readiness.json ]]
 	fi
 	[[ ! -e /etc/rallar/api-v1.store-failure ]]
+	grep -Fq '"state":"not-configured"' /var/lib/rallar-database-backup/status.json
+	[[ "${commands}" != *'postgresql@16-main.service'* && ! -e /etc/systemd/system/rallar-database-backup.service ]]
+	;;
+deploy-database-backup | rollout-database-backup)
+	assert_before 'systemctl stop rallar-api-v1.service' 'systemctl restart postgresql@16-main.service'
+	assert_before 'systemctl restart postgresql@16-main.service' 'runuser -u rallar -- bunx prisma migrate deploy'
+	assert_before 'runuser -u rallar -- bunx prisma migrate deploy' 'systemctl enable --now rallar-api-v1.service'
+	grep -Fqx 'archive_mode = on' /etc/postgresql/16/main/conf.d/rallar-database-backup.conf
+	[[ "$(stat -c '%a %U %G' /etc/pgbackrest/pgbackrest.conf)" == '640 root postgres' ]]
+	if grep -q never-print /fixture/output.log; then
+		echo 'A backup secret reached the output.' >&2
+		exit 1
+	fi
+	;;
+rollout-database-backup-two-clusters)
+	grep -Fq 'Expected exactly one PostgreSQL cluster on this server.' /fixture/output.log
+	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]
+	;;
+rollout-database-backup-refused)
+	grep -Fq 'The database backup settings need RALLAR_BACKUP_ENCRYPTION_KEY.' /fixture/output.log
+	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]
 	;;
 deploy-stop-api-fail | deploy-still-active)
 	[[ "${commands}" != *'prisma migrate deploy'* && "${commands}" != *'systemctl enable --now rallar-api-v1.service'* ]]
@@ -417,7 +448,7 @@ deploy-control-success)
 	[[ "${commands}" != *'runuser -u postgres'* && "${commands}" != *'prisma migrate deploy'* ]]
 	[[ "${commands}" != *'apt install -y postgresql'* ]]
 	[[ "${commands}" != *'systemctl enable --now postgresql.service'* ]]
-	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-black-box-control.service
+	grep -Eq '^ExecStart=.*/usr/local/bin/bun run src/main\.ts$' /etc/systemd/system/rallar-black-box-control.service
 	grep -Fq 'worker:headless' /etc/systemd/system/rallar-black-box-headless-worker.service
 	grep -Eq "^WorkingDirectory=${build_folder}$" /etc/systemd/system/rallar-black-box-headless-worker.service
 	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"

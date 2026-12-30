@@ -3,6 +3,7 @@ import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browse
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { OwnAddressCheck } from '../own-addresses/create-own-address-check.ts';
 
 import type { RallarBlackBoxRoutineBrowserDiagnostics } from '../../black-box-runner/fixtures/browser-diagnostics-recording.ts';
 import type { WaitForLayout } from '../barrier/wait-for-layout.ts';
@@ -187,11 +188,18 @@ export type RallarBlackBoxBrowserTestRuntime =
 export type CreateRallarBlackBoxBrowserTestRuntimeOptions =
     & Omit<
         CreateRallarBlackBoxTestRuntimeOptions,
-        'commandRunner' | 'cleanup' | 'readAlmUsage' | 'readCongestionCounters' | 'readRtcPaths'
+        | 'commandRunner'
+        | 'cleanup'
+        | 'validateControlServerConfig'
+        | 'readAlmUsage'
+        | 'readCongestionCounters'
+        | 'readRtcPaths'
     >
     & Readonly<{
         /** Omission records all diagnostics; the resolved selection is fixed for the adapter lifetime. */
         routineBrowserDiagnostics?: RallarBlackBoxRoutineBrowserDiagnostics;
+        /** Omission reads what the page was built with and where it is served. */
+        isOwnAddress?: OwnAddressCheck;
         rallarRuntime?: RallarBlackBoxBrowserRallarRuntime;
         fetch?: typeof fetch;
         webSocketFactory?: RallarBlackBoxBrowserWebSocketFactory;

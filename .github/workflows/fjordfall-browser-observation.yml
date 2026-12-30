@@ -1,0 +1,82 @@
+name: Fjordfall Browser Observation
+
+# Every Fjordfall solo browser test on desktop, tablet and phone. Pull requests run only the smoke
+# set in apps/fjordfall/smoke.config.ts; no pull request or deployment waits for this run.
+on:
+  schedule:
+    - cron: '43 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fjordfall-browser-observation-${{ github.ref }}
+  cancel-in-progress: false
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
+jobs:
+  fjordfall-browser-observation:
+    name: Fjordfall browser observation (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    # One software renderer per runner. The first 80 journeys alone took 30 minutes.
+    timeout-minutes: 45
+    env:
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+          - 4
+          - 5
+          - 6
+          - 7
+          - 8
+          - 9
+          - 10
+          - 11
+          - 12
+          - 13
+          - 14
+          - 15
+          - 16
+          - 17
+          - 18
+          - 19
+          - 20
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          playwright: 'true'
+      - name: Install WebKit for the phone profile
+        run: npx playwright install --with-deps webkit
+      - name: Run every Fjordfall solo browser test
+        # Wrap the shell so test reachability sees the direct Playwright command.
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
+        env:
+          FJORDFALL_CHROMIUM_RENDERER: mesa
+        run: >-
+          npx playwright test --config apps/fjordfall/playwright.config.ts
+          --workers=1 --trace=retain-on-failure --reporter=list
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Upload solo browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fjordfall-browser-failures-${{ matrix.shard }}
+          path: tmp/fjordfall-playwright
+          if-no-files-found: warn
+          retention-days: 7

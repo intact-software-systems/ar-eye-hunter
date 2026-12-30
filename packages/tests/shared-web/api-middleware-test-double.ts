@@ -198,6 +198,7 @@ function createWebSocketQueueBoxDouble(
         close: vi.fn<RallarBrowserMiddleware['webSocketQueueBox']['close']>(() => Promise.resolve()),
         onAnyInboxMessageDo: vi.fn(() => queueBox),
         removeAnyInboxMessageCallback: vi.fn(() => true),
+        onNoneKeptDo: vi.fn(() => queueBox),
         socket: createWebSocketClientDouble(),
         ...override
     });

@@ -9,6 +9,7 @@ import {
     type RallarBlackBoxBootstrapRegister,
     type RallarBlackBoxBootstrapTransport
 } from './browser-control-agent/compute-rallar-black-box-bootstrap-launch.ts';
+import { dropForeignLaunchAddresses } from './browser-control-agent/drop-foreign-launch-addresses.ts';
 import {
     LAUNCH_ENVIRONMENT_KEYS,
     resolveLaunchText,
@@ -22,6 +23,7 @@ import {
     type RallarBlackBoxProviderMode
 } from './client-defaults.ts';
 import type { RallarBlackBoxGeoLocation } from './distributed-run.ts';
+import { readPageOrigin } from './own-addresses/create-own-address-check.ts';
 
 import { validateEventHistoryPolicy, type RallarBlackBoxEventHistoryPolicy } from './runtime/event-history.ts';
 
@@ -97,18 +99,31 @@ export interface RallarBlackBoxBootstrapConfig {
     readonly issues: readonly RallarBlackBoxBootstrapIssue[];
 }
 
-interface ViteImportMeta {
-    /** Absent outside a Vite build. */
-    readonly env?: RallarBlackBoxBootstrapEnvironment;
+/** The launch URL, its fragment, the Vite environment and the host of a page. */
+export interface RallarBlackBoxPageLaunch {
+    readonly search: string;
+    readonly env: RallarBlackBoxBootstrapEnvironment;
+    readonly hash: string;
+    readonly hostname: string;
 }
 
 /** Reads the launch URL and the Vite environment of the current page. */
 export function readRallarBlackBoxBootstrapConfig(): RallarBlackBoxBootstrapConfig {
-    return resolveRallarBlackBoxBootstrapConfig(
-        globalThis.window?.location?.search ?? '',
-        (import.meta as ViteImportMeta).env ?? {},
-        globalThis.window?.location?.hash ?? ''
-    );
+    const location = globalThis.window?.location;
+    return resolvePageBootstrapConfig({
+        search: location?.search ?? '',
+        hash: location?.hash ?? '',
+        ...readPageOrigin()
+    });
+}
+
+/** The bootstrap of a page: of the addresses its link names it uses only its own. */
+export function resolvePageBootstrapConfig(
+    { search, env, hash, hostname }: RallarBlackBoxPageLaunch
+): RallarBlackBoxBootstrapConfig {
+    const { sources, issues } = dropForeignLaunchAddresses({ params: toLaunchParams(search, '?'), env }, hostname);
+    const config = resolveRallarBlackBoxBootstrapConfig(sources.params.toString(), env, hash);
+    return { ...config, issues: [...issues, ...config.issues] };
 }
 
 export function resolveRallarBlackBoxBootstrapConfig(

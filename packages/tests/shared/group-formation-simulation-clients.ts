@@ -65,7 +65,7 @@ export function createSimulatedClient(
             plannedOverlayCache: readablePlannedOverlayCache(repositoryManager),
             acceptedOverlayCache: readableAcceptedOverlayCache(repositoryManager)
         }, { maxPeerConnections: options.maxPeerConnections, overlayTransitionGraceMs: options.overlayTransitionGraceMs, now: options.now }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
 
     return {

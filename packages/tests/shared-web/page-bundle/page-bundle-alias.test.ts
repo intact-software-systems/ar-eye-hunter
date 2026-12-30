@@ -13,7 +13,16 @@ const pageConfigs = readdirSync(path.join(repoRoot, 'apps'))
 
 describe('what a page build takes in place of a package (D1364)', () => {
     it('finds the page builds', () => {
-        expect(pageConfigs).toHaveLength(6);
+        expect(pageConfigs).toEqual(expect.arrayContaining([
+            'apps/ar-eye-hunter-v1/vite.config.ts',
+            'apps/dropworks/vite.config.ts',
+            'apps/fjordfall/vite.config.ts',
+            'apps/grumpy-town/vite.config.ts',
+            'apps/rallar-black-box/vite.config.ts',
+            'apps/rallar-black-box-headless/vite.config.ts',
+            'apps/rallar-table/vite.config.ts',
+            'apps/relic-hunters-v1/vite.config.ts'
+        ]));
     });
 
     it.each(pageConfigs)('%s leaves jsbi out and takes the native module', async (configPath) => {

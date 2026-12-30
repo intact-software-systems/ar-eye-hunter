@@ -88,6 +88,7 @@ import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rall
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
+import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
@@ -120,10 +121,7 @@ import {
     closeBrowserTransportResources,
     reportBrowserConnectionCleanupFailure
 } from './close-browser-transport-resources.ts';
-import {
-    createBrowserRtcHeldOfferReleases,
-    createBrowserRtcPeerAdmission
-} from './create-browser-rtc-peer-admission.ts';
+import { createBrowserRtcPeerAdmission } from './create-browser-rtc-peer-admission.ts';
 import {
     readBrowserServerCreationEpochMs,
     readBrowserServerExpiryEpochMs,
@@ -792,6 +790,8 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
+                onDataAdmission: (message, admission) =>
+                    input.webSocketTransport.webSocketQueueBox.recordDataAdmission(message, admission),
                 onResyncRequired: input.options.onResyncRequired,
                 onOrderingSkip: input.options.onOrderingSkip,
                 appHandOvers: input.appHandOvers
@@ -976,7 +976,7 @@ function initBrowserRtcGroupManager(
         timers: createDefaultTimers(),
         signal: input.options.signal
     });
-    const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
+    const routeNeeds = startBrowserRtcRouteNeeds(input, connection);
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
         groupPeerLedger,
@@ -984,10 +984,10 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            onOverlayAdopted: heldOfferReleases.onOverlayAdopted,
             onReconcilePassEnded: () => {
-                heldOfferReleases.onReconcilePassEnded();
+                webRtcConnectionService.releaseHeldInboundSignals();
                 deadLinkReporter?.observeLinks();
+                routeNeeds.observeRooms();
             },
             timers: createDefaultTimers()
         }
@@ -997,6 +997,29 @@ function initBrowserRtcGroupManager(
         webRtcGroupManager.rttReportingPeerIds({ degreeLimit: input.options.rttReportingDegreeLimit })
     );
     return webRtcGroupManager;
+}
+
+/** Runs until the page's connection ends. */
+function startBrowserRtcRouteNeeds(
+    input: InitialiseBrowserRtcTransportInput,
+    { webRtcConnectionService, groupPeerLedger }: BrowserRtcConnection
+): RtcRouteNeeds {
+    const routeNeeds = new RtcRouteNeeds({
+        selfPeerId: groupPeerLedger.localSessionId,
+        readRooms: () => groupPeerLedger.groups().flatMap((group) => group.readGroup() ?? []),
+        connections: webRtcConnectionService,
+        prolongConnections: (peerIds, keepForMs) =>
+            groupPeerLedger.retainedPeers.prolongRetainedPeers(peerIds, keepForMs),
+        acceptedOverlays: overlaysRepository.readableAcceptedOverlayCache(),
+        layoutTransitions: overlaysRepository.readableLayoutTransitionsCache(),
+        setReplacedLayoutNeeded: overlaysRepository.setReplacedLayoutNeeded,
+        replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
+        nowEpochMs: overlaysRepository.readLayoutTransitionClockEpochMs,
+        timers: createDefaultTimers()
+    });
+    routeNeeds.start();
+    input.options.signal?.addEventListener('abort', () => routeNeeds.stop(), { once: true });
+    return routeNeeds;
 }
 
 async function initialiseBrowserStateTransport(

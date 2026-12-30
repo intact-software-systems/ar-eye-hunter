@@ -244,6 +244,38 @@ describe('heartbeat lease renewal classification', () => {
     });
 });
 
+describe('presence lease bound', () => {
+    const DAY_MS = 86_400_000;
+    const FAR_FUTURE_EPOCH_MS = 365 * DAY_MS;
+    // The longest a renewal-free session is admitted: the presence lease cap (five minutes).
+    const LEASE_CAP_MS = 5 * 60 * 1_000;
+    // The lane attempted the command five seconds after its ingress.
+    const facts: GroupMutationFacts = { ...createMutationFacts(), attemptAtEpochMs: 7_000 };
+    const longestExpiresAtEpochMs = 7_000 + LEASE_CAP_MS;
+
+    it.each(
+        [
+            ['a connect that asks for a year', createConnectLeaseRead(null), leaseConnect(FAR_FUTURE_EPOCH_MS), longestExpiresAtEpochMs],
+            ['a connect that names no expiry', createConnectLeaseRead(null), leaseConnect(null), longestExpiresAtEpochMs],
+            ['a connect that asks for less', createConnectLeaseRead(null), leaseConnect(120_000), 120_000],
+            ['a repeated connect over a longer stored lease', createConnectLeaseRead(FAR_FUTURE_EPOCH_MS), leaseConnect(120_000), longestExpiresAtEpochMs],
+            ['a heartbeat that asks for a year', createStoredLeaseRead(10_000), leaseHeartbeat(FAR_FUTURE_EPOCH_MS), longestExpiresAtEpochMs],
+            ['a heartbeat that asks for less', createStoredLeaseRead(10_000), leaseHeartbeat(120_000), 120_000],
+            ['a heartbeat over a longer stored lease', createStoredLeaseRead(FAR_FUTURE_EPOCH_MS), leaseHeartbeat(120_000), longestExpiresAtEpochMs],
+            [
+                'a heartbeat over a longer stored lease that names no expiry',
+                createStoredLeaseRead(FAR_FUTURE_EPOCH_MS),
+                leaseHeartbeat(null),
+                longestExpiresAtEpochMs
+            ]
+        ] as const
+    )('lets a session stay present at most the lease cap after the attempt: %s', (_case, read, command, expiresAtEpochMs) => {
+        const computed = requireWrite(computeGroupMutation({ command, read, facts }));
+
+        expect(computed.guard.value).toMatchObject({ status: 'active', expiresAtEpochMs });
+    });
+});
+
 describe('presence drain', () => {
     const drain = (overrides: Partial<{ readonly principalId: string; readonly generationId: string; }> = {}) =>
         createMutationCommand({
@@ -351,6 +383,47 @@ describe('presence drain', () => {
 
         expect(() => computeGroupMutation({ command: drain(), read, facts: createMutationFacts() }))
             .toThrow('Group presence session not found: alice-session');
+    });
+
+    describe('a disconnect of a presence that is gone', () => {
+        const disconnect = () =>
+            createMutationCommand({
+                operation: 'disconnectPresence',
+                sessionId: 'alice-session',
+                input: {
+                    actorPrincipalId: 'alice',
+                    actorSessionId: 'alice-session',
+                    reason: 'left',
+                    principalId: 'alice',
+                    generationId: 'generation-1',
+                    generationVersion: null,
+                    observedExpiresAtEpochMs: null,
+                    disconnectedAtEpochMs: null,
+                    lastHeartbeatAtEpochMs: null,
+                    expiresAtEpochMs: null
+                }
+            });
+        const gone = (): GroupMutationRead => ({ ...createHeartbeatRead(), targetPresence: null });
+
+        it('changes nothing for a member, and publishes nothing', () => {
+            const computed = computeGroupMutation({ command: disconnect(), read: gone(), facts: createMutationFacts() });
+
+            expect(computed).toMatchObject({ outcome: 'no-op', receipt: { eventId: null, outboxIds: [], rejection: null } });
+        });
+
+        it('is refused as before for one who has no membership', () => {
+            const read: GroupMutationRead = { ...gone(), actorMember: null, actorMemberEntry: null, targetMember: null, targetMemberEntry: null };
+
+            expect(() => computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() })).toThrow(
+                'Group presence session not found: alice-session'
+            );
+        });
+
+        it('leaves a presence alone that came back since, under its own generation', () => {
+            const read = withStoredSession(createHeartbeatRead(), presenceFor('alice', 'alice-session', 'generation-2'));
+
+            expect(computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() }).outcome).toBe('no-op');
+        });
     });
 
     it('keeps the drain instant across a heartbeat', () => {
@@ -654,6 +727,53 @@ function createHeartbeatRead(): GroupMutationRead {
             computedAtEpochMs: 1_000
         })
     };
+}
+
+function createStoredLeaseRead(expiresAtEpochMs: number): GroupMutationRead {
+    const read = createHeartbeatRead();
+    return {
+        ...read,
+        targetPresence: storedEntry(groupSessionStorageKey('alice-session'), {
+            ...presenceFor('alice', 'alice-session', 'generation-1'),
+            expiresAtEpochMs
+        })
+    };
+}
+
+/** A connect also reads the caller's live client sessions; none here admits its connection generation. */
+function createConnectLeaseRead(storedExpiresAtEpochMs: number | null): GroupMutationRead {
+    return {
+        ...(storedExpiresAtEpochMs === null
+            ? { ...createHeartbeatRead(), targetPresence: null, targetAdmission: null }
+            : createStoredLeaseRead(storedExpiresAtEpochMs)),
+        targetClientSessions: []
+    };
+}
+
+const LEASE_INPUT = {
+    actorPrincipalId: 'alice',
+    actorSessionId: 'alice-session',
+    reason: null,
+    principalId: 'alice',
+    generationId: 'generation-1',
+    publicationKey: null,
+    lastHeartbeatAtEpochMs: null
+} as const;
+
+function leaseConnect(expiresAtEpochMs: number | null): GroupMutationCommand {
+    return createMutationCommand({
+        operation: 'connectPresence',
+        sessionId: 'alice-session',
+        input: { ...LEASE_INPUT, connectionGenerationId: 'ws-generation-1', connectedAtEpochMs: null, expiresAtEpochMs }
+    });
+}
+
+function leaseHeartbeat(expiresAtEpochMs: number | null): GroupMutationCommand {
+    return createMutationCommand({
+        operation: 'heartbeatPresence',
+        sessionId: 'alice-session',
+        input: { ...LEASE_INPUT, expiresAtEpochMs }
+    });
 }
 
 async function roomWithBobSocket(connectionGenerationId: string): Promise<GroupBarrierRepository> {

@@ -1,0 +1,55 @@
+.workshop-tools .shape-choices,
+.workshop-tools .shape-actions,
+.workshop-tools .model-views {
+    display: grid;
+    gap: var(--tool-gap);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.workshop-tools .model-views {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.workshop-tools :is(.shape-choices,.shape-actions,.model-views) > button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 3px;
+    font-size: var(--editor-action);
+    line-height: 1.15;
+}
+.workshop-tools :is(.shape-choices,.shape-actions,.model-views) > button:only-of-type,
+.workshop-tools .model-views > button:last-of-type:nth-of-type(odd) {
+    grid-column: 1 / -1;
+}
+.workshop-tools:has(.shape-choices) > label { min-height: 44px; }
+
+/* Reserve room for the model above Shape. */
+@media (orientation: portrait) and (min-height: 701px) and (max-width:700px) {
+    .studio.workshop > .inspector.workshop-panel[data-expanded=false]:has(.workshop-tools:not([hidden]) .shape-choices) {
+        max-height: calc(6 * var(--tool-size) + 3 * var(--group-gap) + 4 * var(--tool-gap));
+    }
+}
+
+.workshop-tools .shape-actions button { gap: 2px; }
+.workshop-tools .shape-actions button svg { flex-shrink: 1; }
+.workshop-tools .shape-choices {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+}
+.workshop-tools .shape-choices > button { gap: 2px; }
+.workshop-tools .shape-choices > button svg { width: 16px; flex: none; }
+.workshop-tools .shape-choices > button[aria-expanded=true] svg { transform: rotate(180deg); }
+
+/* Larger type can wrap the category strip to a second line. */
+@media (orientation: portrait) and (max-height: 700px) {
+    .studio.workshop > .inspector.workshop-panel[data-expanded=false]:has(.workshop-tools:not([hidden]) .shape-choices) {
+        max-height: clamp(50dvh, 17rem, 60dvh);
+    }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+    .workshop-tools .shape-choices > button {
+        padding: 3px 1px;
+        letter-spacing: -.02em;
+        line-height: 1;
+    }
+    .workshop-tools .shape-choices > button svg { flex-shrink: 1; }
+}

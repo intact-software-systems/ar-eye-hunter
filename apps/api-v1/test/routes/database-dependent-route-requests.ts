@@ -6,12 +6,14 @@ export const TEST_SCOPE = { applicationId: 'rallar-server', workspaceId: 'worksp
 const SCOPE_PATH = '/apps/:applicationId/workspaces/:workspaceId';
 const STATE_PATH = `/api/state${SCOPE_PATH}`;
 const GROUP_PATH = `${STATE_PATH}/groups/:groupId`;
+const GATHERING_PATH = `/api/matchmaking${SCOPE_PATH}/gatherings/:groupId`;
 const GROUP_SESSION_PATH = `${GROUP_PATH}/sessions/:sessionId`;
 const CLIENT_SESSION_PATH = `${STATE_PATH}/clients/:principalId/instances/:clientInstanceId/sessions/:sessionId`;
 const REQUEST_ID = '00000000-0000-4000-8000-000000000001';
 const SECRET = 'a'.repeat(64);
 const OTHER_SECRET = 'b'.repeat(64);
-const ROOM_REF = { ...TEST_SCOPE, groupId: 'room' };
+const PARTY_REF = { ...TEST_SCOPE, partyId: 'party' };
+export const ROOM_REF = { ...TEST_SCOPE, groupId: 'room' };
 const DOCUMENT = { ...TEST_SCOPE, scope: 'room', roomRef: ROOM_REF, documentType: 'notes', documentId: 'document' };
 const GENERATION = { generationId: 'generation' };
 const PUBLICATION_GRANT = { topicId: 'room.topic', publish: true, subscribe: true };
@@ -42,6 +44,14 @@ export const ROUTES_OF_THE_SESSION_ALONE: ReadonlyMap<string, string> = new Map(
     ['GET /api/webrtc/ice', 'configuration of the process or of the ICE provider'],
     ['POST /api/admin/operations/metrics/reset', 'metrics held in memory'],
     [`GET ${STATE_PATH}/graphs/global`, 'graph held in memory']
+]);
+
+/** Routes that a guest of the room calls with the credential of its seat. */
+export const ROUTES_OF_A_ROOM_GUEST: ReadonlySet<string> = new Set([
+    `GET ${GATHERING_PATH}`,
+    `POST ${GATHERING_PATH}/requests/:requestId`,
+    `GET ${GROUP_PATH}/nearby/applicants`,
+    `POST ${GROUP_PATH}/nearby/requests/:requestId`
 ]);
 
 /** What a route needs in its body to come as far as the database; a route that is not here gets an empty object. */
@@ -93,6 +103,20 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
     }],
     [`POST ${GROUP_PATH}/guests/requests/:requestId`, { invitationSecret: SECRET, guestSecret: OTHER_SECRET }],
     [`POST ${GROUP_PATH}/guests/preview`, { invitationSecret: SECRET }],
+    [`POST ${GROUP_PATH}/nearby/requests/:requestId`, { action: 'advertise', label: 'Room' }],
+    [`POST ${GROUP_PATH}/nearby/status`, { guestSecret: SECRET, application: OTHER_SECRET }],
+    [`POST ${GROUP_PATH}/nearby/admissions/requests/:requestId`, {
+        action: 'request',
+        handle: OTHER_SECRET,
+        displayName: 'Guest',
+        guestSecret: SECRET
+    }],
+    [`POST ${STATE_PATH}/nearby/resolve`, { handle: OTHER_SECRET }],
+    [`POST ${STATE_PATH}/event-invitations/view`, { source: PARTY_REF }],
+    [`POST ${STATE_PATH}/event-invitations/requests/:requestId`, {
+        source: PARTY_REF,
+        request: { action: 'invite', recipientId: 'other', lobby: ROOM_REF }
+    }],
     [`POST ${GROUP_PATH}/event/guest/status`, { guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/event/guest/requests/:requestId`, { action: 'cancel-transfer', guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/event/requests/:requestId`, { action: 'claim-organizer', lossId: 'loss' }],
@@ -118,9 +142,10 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
     [`POST ${GROUP_SESSION_PATH}/unsubscribe/requests/:requestId`, SUBSCRIPTION],
     ['POST /api/friends/requests/:requestId', { action: 'request', username: 'other' }],
     [`POST /api/matchmaking${SCOPE_PATH}/requests/:requestId`, { action: 'start', searchId: 'search' }],
+    [`POST ${GATHERING_PATH}/requests/:requestId`, { action: 'cancel', searchId: 'search' }],
     [`POST /api/tournaments${SCOPE_PATH}/tournaments/:tournamentId/requests/:requestId`, { type: 'register' }],
     [`POST /api/parties${SCOPE_PATH}/requests/:requestId`, {
-        ref: { ...TEST_SCOPE, partyId: 'party' },
+        ref: PARTY_REF,
         expectedRosterRevision: null,
         intent: { action: 'create' }
     }],

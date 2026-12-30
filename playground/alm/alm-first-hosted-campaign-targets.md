@@ -6,7 +6,10 @@ D642 ends its ruled sequence with a first campaign on the three-replica fleet an
 maintainer. This document records those targets: what is run, what counts as passing, what is only reported, and what
 must exist before the first run.
 
-**What this document is not.** Nothing in it is a measurement of the campaign. Every number is either a repository fact
+**What ran.** Sections 1 to 6 were written before the campaign and state what was known then. The first rung's 16 runs and
+the stretch rung passed on 2026-12-27 and 2026-12-29: section 7.
+
+**What this document is not.** Nothing in sections 1 to 6 is a measurement of the campaign. Every number is either a repository fact
 with its source, or a value chosen for this campaign and marked as such; a chosen value is not a repository number.
 Hosted results stay guidance (D434) until a later decision says otherwise. The addendum (§9) says a numeric service
 level needs its own representative workload and not a copied historical figure, so a level that no run has yet
@@ -164,7 +167,7 @@ without make-before-break routing, which is what those runs measured (built sinc
   spec. Reproduced locally on 2026-12-22 with
   15 browsers: a page whose clock is ahead of the API's loses the overlap for as long as it is ahead, 1 to 47 of 1,260
   deliveries lost in a run of up to four re-plans, and none when the clocks agree. One of those re-plans was the server's own RTT
-  refinement on loopback, so #810's gate can pass there (`plans/active/alm-hosted-chain-preparation.md`, 11.7).
+  refinement on loopback, so #810's gate can pass there ([hosted chain preparation](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md), 11.7).
 
 **First rung.** 15 agents, one room, one publisher at 2 messages a second, a 5-minute window, 3 API replicas; `rtc`,
 `ws` and `rtc-with-ws-fallback`, plus fault 1 on `rtc` and `rtc-with-ws-fallback` and fault 2 on all three (D1144).
@@ -217,7 +220,8 @@ From D642 and the addendum's "After Slice 9":
    ratio are required parameters; a figures record of what a point asked for beside what its run observed; and two
    local runs on `rtc`, three agents in one room and six agents in two rooms of two publishers each
    (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`). The stretch rung's shape, five rooms of
-   ten, is hosted manifest 34 (D1392) and has not run hosted. Since then the
+   ten, is hosted manifest 34 (D1392). Its first hosted run ended at the sign-in, before any room was complete; the
+   start's limits now grow with the number of pages (D1416). Since then the
    family has seeded loss, membership and subscription churn, a granted topic, and a rate at and above the publication
    cadence with its lateness measured, fifteen local points in all (#953, #995, #1009, #1031). Hosted manifest 25, the
    granted room of five, names each grantee by its agent, and the materialiser resolves the principals from a file
@@ -252,3 +256,118 @@ From D642 and the addendum's "After Slice 9":
 - Run 09's full coverage: the recorded events cover 22 agents.
 - Closed locally: a browser-level reproduction of the re-plan loss, with its cause (a page's clock ahead of the API's).
   Its fix is on `main` (#1249). Open: whether the hosted losses had this cause.
+
+## 7. What ran
+
+Moved here on 2026-12-29 from the hosted chain preparation, which is deleted
+([its text on `main` before that](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-hosted-chain-preparation.md)).
+
+### 7.1 The first rung: the levels and the figures of the 16 runs
+
+Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. Ruled by the maintainer: the band the same day (D1397), both levels on 2026-12-27, after the runs ("A: Take both levels", D1414). The figures of the two earlier hosted runs, 51937688051 and 51938332485, were known and are not used for a level.
+
+**How exact a figure is.** The judge states the median, 95th and 99th percentile of the delivery time as a bucket (its bounds are 20, 50, 100,
+200, 500, 1,000 and 2,000 ms in the range that matters); only the smallest and the largest are exact. A time compares two pages' clocks, which
+adds up to the two pages' uncertainties, 105 to 130 ms in the earlier runs. So a level cannot be stated finer than a bucket.
+The band can: it uses the ages computed again from each run's `events.jsonl`, corrected for each page's clock, and is ruled as medians within
+100 ms and 95th percentiles within 150 ms ([D1397](../../docs/decisions/alm/d962-onwards.md#d1397) has the whole rule).
+
+**Delivery time.** One row for each carrier in each condition, from its two runs:
+
+| Point                    | Manifest | Median, run 1 and 2 | 95 %, run 1 and 2 | 99 %, run 1 and 2 | Largest, run 1 and 2 | Missed windows | Level for 95 % |
+| ------------------------ | -------- | ------------------- | ----------------- | ----------------- | -------------------- | -------------- | -------------- |
+| `rtc`, steady            | 26       | 38 and 33           | 58.5 and 297      | 69 and 302        | 117 and 555          | 0 and 0        | 1,000          |
+| `ws`, steady             | 27       | 198.5 and 154       | 389 and 358.5     | 589 and 765.5     | 821.5 and 1,162      | 0 and 0        | 1,000          |
+| fallback, steady         | 28       | 63 and 49           | 288.5 and 268.5   | 292.5 and 286     | 949.5 and 541.5      | 0 and 0        | 1,000          |
+| `rtc`, 10 % loss         | 29       | 153.5 and 63        | 297 and 113.5     | 414.5 and 154.5   | 1,200.5 and 390.5    | 0 and 0        | 1,000          |
+| `ws`, 10 % loss          | 30       | 191.5 and 200       | 420 and 430       | 815.5 and 687     | 1,154.5 and 1,055.5  | 0 and 0        | 1,000          |
+| fallback, 10 % loss      | 31       | 208 and 60.5        | 468 and 111.5     | 696 and 145.5     | 1,424.5 and 260.5    | 0 and 0        | 1,000          |
+| `rtc`, server stopped    | 32       | 31 and 314.5        | 67.5 and 615      | 73.5 and 628      | 430 and 1,745        | 0 and 0        | none           |
+| fallback, server stopped | 33       | 65 and 67.5         | 333.5 and 168.5   | 491.5 and 423     | 1,995 and 899.5      | 0 and 0        | none           |
+
+**The first half, 2026-12-27** (build `1ee562edc`; read on GitHub: all eight runs green; the figures are those of the session that ran them, in ms,
+from the ages computed again, not from the judge's buckets; missed windows are of 600 in each run). Every
+owed message arrived exactly once: none lost, none overtaken.
+
+| Manifest       | Runs                     | Relayed pairs at the end | Relayed         | The two runs                                                                     |
+| -------------- | ------------------------ | ------------------------ | --------------- | -------------------------------------------------------------------------------- |
+| 26, `rtc`      | 52066570436, 52067667850 | 0 of 14, 6 of 14         | 0.002, 14.60 MB | not comparable: different routes                                                 |
+| 27, `ws`       | 52068819828, 52069957039 | none                     | none            | agree: 44.5 and 30.5 apart                                                       |
+| 28, fallback   | 52071082725, 52072082974 | 6 of 24, 9 of 20         | 9.61, 10.89 MB  | not comparable; all 8,400 of each over RTC                                       |
+| 30, `ws`, loss | 52073245853, 52074465868 | none                     | none            | agree: 8.5 and 10 apart; 7,644 of 7,644 owed, 54 of 600 sends dropped as planned |
+
+In run 52067667850 the time follows the route: a median of 20.5 ms over direct steps only, 147 with one relayed step and 298 with two. So a level
+for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica in these eight: 200 to 221 MiB at a run's start (124, 123 and 122 for the
+three processes before the first run, just after the rollout), 273 at most, no restart.
+The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 156 and 151 (28), 159 and 164 (30). With them the rule below gave the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. The maintainer took it (D1414). Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
+
+**The rung is complete, 2026-12-27: 16 runs passed.** Read on GitHub: the state and the build of each run. The figures are those of the session that
+ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 missed windows of 600.
+
+| Manifest              | Runs                                    | Build       | Relayed pairs at the end | Relayed       |
+| --------------------- | --------------------------------------- | ----------- | ------------------------ | ------------- |
+| 29, `rtc`, loss       | 52075492116, 52076589362                | `1ee562edc` | 12 of 20, 0              | 19.88 MB, 0   |
+| 31, fallback, loss    | 52077687945, 52078828577                | `1ee562edc` | 12 of 22, 0              | 16.10 MB, 0   |
+| 32, `rtc`, stopped    | 52079974317, **failed**, 8,389 of 8,400 | `1ee562edc` | 8 of 24                  | 12.29 MB      |
+| 32, `rtc`, stopped    | 52108270020, 52110199649                | `0abd40831` | 0, 8 of 21               | 0, 14.55 MB   |
+| 33, fallback, stopped | 52111599113, 52113102906                | `0abd40831` | 10 of 31, 6 of 29        | 9.19, 5.46 MB |
+
+- **The pairs (D1397).** Two of the eight points are comparable, manifests 27 and 30, both `ws`, and both agree. The other six are not: a relay
+  carried part of at least one run. Ruled by the maintainer the same day (D1403): "A: Count them as they are", with a note. The
+  note: two hosted runs with only direct connections were never seen, so that they take about the same time stays unproven.
+- **The stopped server.** The process stopped and came back as planned. 6, 4, 3 and 5 pages lost their connection and were back after 1.9 to 4.0 s.
+  The case that #1452 repairs did not occur in these four runs; its proof is the local runs and the tests in that pull request.
+- **Joining** took longer in the last three of the four than before: a median of 23 to 30 s until all links stood, against 17 to 21 s. It is no part of the
+  pass rule. Told by the coordinating session: not from #1452, since no layout was read before the first frame. The cause is open.
+- **Relay over all 17 runs:** 112.69 MB measured. Largest joint clock uncertainty: 179 ms.
+
+**Ruled by the maintainer the same day (D1401), told by the coordinating session:** "A", to an option that said "Run 13 is repeated and then come 14 to
+16, on the new version", after the text "it only happens after a lost connection, so runs 1 to 12 stand". So the rung is 12 runs on `1ee562edc` and
+four fault runs, manifests 32 and 33 twice each, on the repaired build; each pair is on one build. Run 13 stays in the record as failed.
+
+Told by #1452 (D1401, merged that day as `0abd40831`): one of 600 live frames did not reach 11 of 14 receivers. A page that had reconnected took a layout its room state did
+not name yet, so it took frames in and passed none on for 0.9 s. The server's answer was not recorded in run 13; the cause is inferred from the
+order of events, and the same gap was then seen in local runs. #1452 also names a second way a frame can be lost, not repaired: the room state names a layout before the page has it. Ruled a stated limit the
+same day (D1450, "A"), knowing that one of the four runs can fail by it. D1439 repaired it on 2026-12-28, but for a send from a neighbour that only the coming layout names.
+
+- **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
+  and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of
+  uncertainty give 220, so the level is 500 ms.
+- **What it is for:** a later hosted run of the same manifest that passes its level is looked into. It is no promise to an application and no
+  alarm for an operator: a deployed API has no counter of delivery time.
+- **No level** for the largest time, which is one of 8,400 deliveries, for the points with a stopped server, whose rule is the reconnect bound of
+  D1144, or for a lost message, which the judge rules on.
+
+**Memory of an API replica**, every 5 s in `api-host-figures.json`:
+
+| Runs                   | Smallest | Largest | Largest at the first run's start and the last run's end, by replica            | Level   |
+| ---------------------- | -------- | ------- | ------------------------------------------------------------------------------ | ------- |
+| The 16, three replicas | 122 MiB  | 281 MiB | 122 to 124 at 06:08 UTC on `1ee562edc`; 175 to 232 at 13:16 UTC on `0abd40831` | 450 MiB |
+
+- **The level:** the largest reading of any replica in the runs without a stopped server, and half as much again, rounded up to 50 MiB. (281 is the largest in any run; 273 was read in a run without a stopped server, and both give 450.) The half is
+  a choice, not a finding. It holds for 15 players in one room and what else the servers did in those minutes.
+- **What five minutes cannot show** is a slow leak, and the runs do not show it either: a rollout lay between the first run and the last, at about 12:25
+  UTC, so no process ran through all of them.
+
+### 7.2 The stretch rung: 50 browsers in five rooms of ten
+
+Manifest 34, `rtc` only, one publisher a room at 2 messages a second, 27,000 deliveries owed in a run
+([D1392](../../docs/decisions/alm/d962-onwards.md#d1392)). Seven runs. The figures are those of the session that ran them.
+
+| Run         | Date       | Build       | Result                                                                                                                                  |
+| ----------- | ---------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 52117905643 | 2026-12-27 |             | Failed at sign-in, before any room started: the test's own time limit did not grow with the number of pages (D1416)                     |
+| 52142421096 | 2026-12-27 | `46c9f3b51` | Passed: 27,000, median 43.5 ms, 95 % within 136 ms, 6.63 MB relayed                                                                     |
+| 52144329329 | 2026-12-27 | `46c9f3b51` | Failed: 135 lost around a layout change; 132 by a fault that D1417 repaired, 3 overtaken (D1418)                                        |
+| 52173371690 | 2026-12-27 | `5b32daf9e` | Failed: 4 lost at one page. The sender learned the new layout about 8.8 s after its relay; why so late is not known                     |
+| 52260423092 | 2026-12-28 | `4e31a02dd` | Failed: 43 lost, 1 overtaken, in two rooms: a page dropped its old layout before it had the new one. Repaired by D1439                  |
+| 52470134560 | 2026-12-29 | `8785eaf18` | Passed: none lost, 7 overtaken; median 40 ms, 95 % within 159 ms (clocks not corrected); 14.34 MB relayed, 11 of 63 connections relayed |
+| 52474213762 | 2026-12-29 | `8785eaf18` | Passed: none lost, none overtaken; 15.99 MB relayed, 7 of 49 connections relayed                                                        |
+
+- The last two ran with the API on `fd638060e`; the two builds differ in Fjordfall only. They cannot be compared by D1397, because connections
+  were relayed. So it is not shown that two such runs take about the same time.
+- In neither did a page need a neighbour to keep an old route on request (D1439), so that part is proven locally only.
+- Not run: `ws` and the fallback at this size, and 50 players in one room (manifests 07 and 09, after 1.0, D1460).
+- One Firefox run of the first rung's shape passed on 2026-12-27 (52114577386, D1399).
+- What 1.0 states from all this: at most 50 players at once on the present server
+  ([D1462](../../docs/decisions/alm/d1462.md)).

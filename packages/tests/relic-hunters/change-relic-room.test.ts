@@ -5,6 +5,7 @@ import {
     changeRelicRoom,
     type RelicRoomChangeDependencies
 } from '../../../apps/relic-hunters-v1/src/game/runtime/change-relic-room.ts';
+import { playingTournamentSnapshot } from '../../../apps/relic-hunters-v1/tests/relic-runtime-backend.ts';
 import { createTimedOutRoundSnapshots } from './relic-timeout-snapshot-fixture.ts';
 
 const ALICE = { sessionId: 'alice-session', clientId: 'alice' };
@@ -119,6 +120,14 @@ describe('changeRelicRoom', () => {
             changed = true;
         }, 'room-t')).rejects.toThrow(UNFINISHED_EXPEDITION);
         expect(changed).toBe(false);
+    });
+
+    it('names Leave room to a competitor of a playing tournament match', async () => {
+        const harness = createHarness('room-r', () => playingTournamentSnapshot('room-r', ALICE.clientId));
+
+        await expect(changeRelicRoom(harness.dependencies, async () => 'entered', 'room-t')).rejects.toThrow(
+            'Use Leave room before entering or watching another expedition.'
+        );
     });
 
     it('enters when the last followed room move releases the session', async () => {

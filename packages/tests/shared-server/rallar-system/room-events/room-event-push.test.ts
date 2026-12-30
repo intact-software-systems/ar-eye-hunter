@@ -14,8 +14,12 @@ const offered = changeRoomEvent({ event: consent, principalId: 'guest', nowEpoch
 
 it('commits one private delivery per new court offer and opted-in device', () => {
     const publish = (before: typeof event, after: typeof event) => repository.prepare({
-        value: before, entry: { key: 'event', revision: 1, updatedTimestamp: new Date(facts.createdAtEpochMs).toISOString(), value: JSON.stringify(before), expireAtTimestamp: 3_600_000 }
-    }, after, [], facts).outbox.map(row => row.entry).filter(entry => entry.key.topicId === 'room-event.court-alert');
+        before: {
+            value: before,
+            entry: { key: 'event', revision: 1, updatedTimestamp: new Date(facts.createdAtEpochMs).toISOString(), value: JSON.stringify(before), expireAtTimestamp: 3_600_000 }
+        },
+        after, fences: [], ...facts
+    }).outbox.map(row => row.entry).filter(entry => entry.key.topicId === 'room-event.court-alert');
     const alerts = publish(consent, offered);
     expect(alerts).toHaveLength(1);
     expect(JSON.stringify(alerts)).not.toContain('web.push.apple.com');

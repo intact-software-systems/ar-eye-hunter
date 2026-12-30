@@ -1,12 +1,15 @@
 # ALM decisions
 
-The decision record for ALM (application-level multicast): the index of its entries. The entries
-themselves are in [`docs/decisions/alm/`](alm/), split by id range so that each file stays readable
-on GitHub. The format, the statuses and the rule for adding an entry are in
+The decision record for ALM (application-level multicast). The entries are in
+[`docs/decisions/alm/`](alm/). A new one has a file of its own there, and `grep -rn '^# ' docs/decisions/alm/`
+lists their titles. The format, the statuses and the rule for adding an entry are in
 [the record's README](README.md).
 
+The list below is closed (TOOL6). It gives the titles of the entries that share a file by id range, with
+their statuses as of 2026-12-27; the entry's own status line is the current one.
+
 Find an entry by its id with `grep -rn '^### D515$' docs/decisions/`; its anchor is `#d515` in the
-file that holds it, and the list below links each id to that file.
+file that holds it.
 
 - D1 to D794 are the rows of the ALM decision ledger in
   [`playground/alm/alm-improvement-plan.md`](../../playground/alm/alm-improvement-plan.md), moved with their ids and text
@@ -20,13 +23,13 @@ file that holds it, and the list below links each id to that file.
 - D1096 onwards are added one at a time, each by the pull request that records it.
 - An id never moves, so each later batch does not sit in date order with the one before it.
 
-| File                                         | Ids              |
-| -------------------------------------------- | ---------------- |
-| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476       |
-| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681     |
-| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851     |
-| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961     |
-| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to the last |
+| File                                         | Ids                    |
+| -------------------------------------------- | ---------------------- |
+| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476             |
+| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681           |
+| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851           |
+| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961           |
+| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to D1418, not all |
 
 ## Other numberings in the code
 
@@ -54,7 +57,7 @@ resend judges its sender by membership"); the caps' ids from section 8 of the re
 ## Index
 
 Each line: the id, linked to its entry; a one-line title (the row's bold lead-in, its first
-sentence, or the question); its status.
+sentence, or the question); its status when the list was closed.
 
 - [D1](alm/d1-d476.md#d1): Target is the full general product, conformance-driven. Status: In force.
 - [D2](alm/d1-d476.md#d2): A typed send with no options is reliable, receipted, and volatile. Status: In force.
@@ -1259,9 +1262,9 @@ sentence, or the question); its status.
 - [D1140](alm/d962-onwards.md#d1140): D1136 part (a), the proof gains a field: how should a rolling deploy be handled? "Readers first, two steps (Recommended)" and "Optional field": the proof decoder accepts the optional field one release before any producer writes it. Status: In force.
 - [D1142](alm/d962-onwards.md#d1142): An RTC signal relayed to a local socket is written many times when its process loses the database: when should this be fixed? "Own PR now, test first (Recommended)": the relay remembers the connection it wrote, and a copy handed again repeats only the read and the publication. Status: In force.
 - [D1144](alm/d962-onwards.md#d1144): The hosted proof chain (rows 12, 13, 14, 17), eight rulings of 2026-12-22: "Prepare, ask me again (Recommended)"; "Build first, no hosted run yet (Recommended)"; the seeded-loss leg runs on "Three carriers, 16 runs (Recommended)"; the host secret, "Drop it for the rung (Recommended)"; the rung's payload, "Pose, 1,867 bytes (Recommended)", corrected the same day to "Lane pose, 1,524 bytes (Recommended)"; its topology, "Defaults, checked at the start (Recommended)"; fault 1's rule, "Live claim plus a reconnect bound (Recommended)". Status: In force; amended by D1225.
-- [D1181](alm/d962-onwards.md#d1181): The hosted rung: does a frame a receiver skipped because it held a newer one count as lost? "List them separately (Recommended)": skipped frames are counted and shown on their own; any other missing frame, and one that cannot be proven to be a skip, fails the run. Status: In force; amended by D1313.
+- [D1181](alm/d962-onwards.md#d1181): The hosted rung: does a frame a receiver skipped because it held a newer one count as lost? "List them separately (Recommended)": skipped frames are counted and shown on their own; any other missing frame, and one that cannot be proven to be a skip, fails the run. Status: In force; amended by D1313 and D1418.
 - [D1307](alm/d962-onwards.md#d1307): How does a distributed run record what its pages hold and how they reach each other, over its whole length? While a recipe runs, the periodic stats carry the page readings of the `stats` command and each RTC peer's path, without addresses; the publication workload's record reports them and judges none; decided by the orchestrating session under delegation. Status: In force.
-- [D1313](alm/d962-onwards.md#d1313): Should an overtaken message count as skipped instead of lost when the page first held it back for the room's version? "Count as skipped (Recommended)": it is listed separately; any other first refusal stays a loss. Status: In force.
+- [D1313](alm/d962-onwards.md#d1313): Should an overtaken message count as skipped instead of lost when the page first held it back for the room's version? "Count as skipped (Recommended)": it is listed separately; any other first refusal stays a loss. Status: In force; amended by D1418.
 - [D1230](alm/d962-onwards.md#d1230): When a room's layout changes twice within a second, some live updates on their way are lost: should this be a stated limit for 1.0? "State it as a limit (Recommended)": nothing is built, the limits page gives the figures, and the finished fix is kept. Status: Superseded by D1352.
 - [D1352](alm/d962-onwards.md#d1352): Should the repair of the losses when a room's layout changes twice within a second be built into 1.0? "Build it in": a page keeps the layouts that newer ones overtook, and sends its own volatile updates over the replaced layout until the named one arrives. Status: In force; amended by D1369.
 - [D1192](alm/d962-onwards.md#d1192): Why does `relayed-gap-renewal` fail more often on pull requests than on `main`? It follows the runner's speed: no pull request is held for it, nor for `granted-rtc-ordered-relay` on a slow runner, the platform and the cells stay as they are, and the lane prints the processor and its time to `receipted-relay-path`. Development build of the page only. Status: In force.
@@ -1405,10 +1408,18 @@ sentence, or the question); its status.
 - [D1392](alm/d962-onwards.md#d1392): Is the run with 50 players in five rooms built and run twice before 1.0? "Build it and run twice", over `rtc` alone; the other two carriers are stated as not tested at this size. Status: In force.
 - [D1397](alm/d962-onwards.md#d1397): When do two identical hosted runs agree? "Use this tolerance": medians within 100 ms and 95th percentiles within 150 ms, fixed before any hosted pair exists; a relayed pair is not comparable. Status: In force.
 - [D1399](alm/d962-onwards.md#d1399): One extra hosted run with Firefox after the campaign's 16? "One run with Firefox", reported only. Status: In force.
+- [D1401](alm/d962-onwards.md#d1401): A page that came back read a newer layout before its room state named it, and passed nothing on meanwhile: repair or limit? "A: Repair it first": it keeps the layout it holds until the room state names the new one. Status: In force.
+- [D1405](alm/d962-onwards.md#d1405): When is an AppInbox command that is too large for one queue message refused? Before it is stored, by the reader's own limits. Decided by the coordinating session. Status: In force.
+- [D1416](alm/d962-onwards.md#d1416): Should the test allow 50 players more time to sign in? "A: Allow the test about 2 minutes": every start limit that waits behind the other pages grows with the number of all pages; 15 pages keep theirs. The limits after the sign-in were decided by the orchestrating session under delegation. Status: In force.
+- [D1417](alm/d962-onwards.md#d1417): A link that failed once is wanted again minutes later and is refused for 30 s: repair for 1.0? "A: Repair it for 1.0": after 30 s without an attempt the next one begins a new record. Amends the attempt budget of RTC1 and D1321. Status: In force.
+- [D1418](alm/d962-onwards.md#d1418): Should a live message that was provably overtaken by a newer one count as overtaken instead of lost? "A": also where a page took it in and then dropped it, but only if its log proves that a newer one was there already. The test was changed after a run failed by it. Amends D1181 and D1313. Status: In force.
 - [D1389](alm/d962-onwards.md#d1389): The game reads the RTC status at almost every message, about 10 % of a busy page's time; where is that repaired? The connection keeps the one expensive value and reads it once after each applied description; the status has the same content. Decided by the orchestrating session under delegation. Status: In force.
 - [D1385](alm/d962-onwards.md#d1385): Grumpy Town: who hosts when the host's page is loaded again and its player comes first in the order? That page, in its turn, like every page without a round; it gets the round back from the others and opens no lobby while it is alone. Decided by the coordinating session under delegation. Status: In force.
 - [D1386](alm/d962-onwards.md#d1386): Grumpy Town: a host's page is loaded again and another player takes over; how long does the new host wait for a report the reloaded page cannot give? "A: Continue after 4.5 s", from the last state it knows all had confirmed, and only if everyone who shared that state is there. Widens D1375, corrects D1360. Status: In force.
 - [D1388](alm/d962-onwards.md#d1388): Is the duplicate filter by an application's own key removed for 1.0? "Yes": the dedup mode `semantic-key` is gone; an application puts an id into its payload. Status: In force.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
-- [D1419](alm/d962-onwards.md#d1419): Does the state API keep the breaker in front of its routes? "Remove the pause": it refused every state request for up to 10 s after a database was back, and it did not open for a slow or locked one. Status: In force.
+- [D1394](alm/d962-onwards.md#d1394): By what is a call to `/api/state/*` counted? By the client a login check accepted it for, and by address without one. Decided by the coordinating session under delegation. Status: In force.
+- [D1395](alm/d962-onwards.md#d1395): How does a Grumpy Town page behave during and after a long outage? It returns by itself for 15 minutes with the way back shared with the other games, and after 7 s says that the connection is lost, and offers "Reconnect" as soon as a press has an effect. Carries out D1376. Status: In force.
+- [D1396](alm/d962-onwards.md#d1396): What does the access key of the control server for test runs cover? An operator's key to read runs, a signed run token for each agent that outlasts a restart, and the server behind Caddy only. Status: In force.
+- [D1398](alm/d962-onwards.md#d1398): Which addresses may a link to the black-box pages name? Only an origin the page was built with, or a loopback address on a loopback page. Status: In force.

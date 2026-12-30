@@ -89,6 +89,12 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "npm run perf:wire",
-    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself, and the traffic budgets are provisional (RW9), so no figure may fail a run."
+    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself. The Grumpy Town workload also runs once a day against its accepted budget (RW26): npm run perf:wire:budgets in wire-budget-observation.yml, which reports and blocks nothing."
+  },
+  {
+    "paths": ["packages/tests/hetzner/live-alerts"],
+    "owner": "Knut-Helge Vik",
+    "command": "npm run test:live-alerts",
+    "reason": "Runs the hosted servers' real alerts (Monit, Apprise) against PostgreSQL 16, three API servers and Caddy, with a local receiver, at the hosted 15-second rounds. It stops each in turn and prints the time to each message. It takes about 65 minutes, needs root, a mount and packages no lane installs (apt-get install monit apprise caddy postgresql-16), so it runs by hand when the alerts change. packages/tests/hetzner/alerts-script.test.ts and alert-check-script.test.ts cover messages, set-up and each check in CI."
   }
 ]

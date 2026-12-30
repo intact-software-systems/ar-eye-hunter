@@ -21,6 +21,7 @@ import {
     ControlCompletedRunArchive,
     DEFAULT_CONTROL_RUN_COMPLETION_CONFIG
 } from './run-completion/control-run-completion.ts';
+import { startUnendedRunSweep } from './unended-runs/unended-run-sweep.ts';
 
 const DEFAULT_PORT = 5180;
 
@@ -34,7 +35,7 @@ const controlService = createRallarBlackBoxControlService({
     dependencies: {
         now: timers.nowMs,
         createCommandId: () => crypto.randomUUID(),
-        createRunToken: () => crypto.randomUUID(),
+        createRunTokenId: () => crypto.randomUUID(),
         toDistributedRunRollup,
         timingSink
     },
@@ -43,7 +44,8 @@ const controlService = createRallarBlackBoxControlService({
         allowedCommandKinds: security.allowedCommandKinds,
         commandRateLimitMax: security.commandRateLimitMax,
         commandRateLimitWindowMs: security.commandRateLimitWindowMs,
-        runtimeRetentionBounds: security.runtimeRetentionBounds
+        runtimeRetentionBounds: security.runtimeRetentionBounds,
+        runTokenSecret: security.operatorTokenSecret ?? createProcessRunTokenSecret()
     }
 });
 const artifactRecorder = new ControlArtifactRecorder({
@@ -86,7 +88,6 @@ const routeDependencies = {
     completedRuns,
     persistence: snapshotPersistence,
     retentionPlanTokens: createDefaultRetentionPlanTokenAdapter(crypto.getRandomValues(new Uint8Array(32))),
-    commandDestinations: security,
     retentionMaxRuns: security.retentionMaxRuns,
     runTokenTtlMs: security.runTokenTtlMs,
     now: timers.nowMs,
@@ -105,9 +106,13 @@ const stopDeadlineSweep = startControlDeadlineSweep({
     timers,
     intervalMs: security.deadlineSweepIntervalMs
 });
+const stopUnendedRunSweep = startUnendedRunSweep({ persistence: snapshotPersistence, timers });
 
 const server = Bun.serve<ControlSocketData>({
     port,
+    hostname: security.hostname,
+    // An unexpected error is answered without its source and stack.
+    development: false,
     idleTimeout: CONTROL_HTTP_IDLE_TIMEOUT_SECONDS,
     websocket: createControlWebSocketHandlers(routeDependencies),
     async fetch(request, server) {
@@ -127,10 +132,16 @@ initServerProcessShutdown({
     deadlineMs: security.shutdownDeadlineMs
 });
 
+/** Without a configured secret, as in local development, run tokens last until this process ends. */
+function createProcessRunTokenSecret(): string {
+    return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+}
+
 /** Control state lives in memory until the flush, so sockets are cut first and the flush sees every last change. */
 async function stopControlServer(): Promise<void> {
     await server.stop(true);
     stopDeadlineSweep();
+    stopUnendedRunSweep();
     stopRunCompletion();
     await completedRuns.stop();
     await Promise.all([snapshotPersistence.stop(), artifactRecorder.stop()]);

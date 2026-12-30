@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { decodeRelicSnapshotPayload } from '../../../packages/relic-hunters/mod.ts';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import { RoomSocketInterruption } from '../room-socket-interruption.ts';
@@ -131,6 +131,70 @@ tournamentBrowserTest(
         await expectTerminalSceneSettles(players[0]);
     }
 );
+
+tournamentBrowserTest(
+    'either competitor leaves a playing match with Leave room, and comes back to it from the bracket',
+    async ({ players }) => {
+        tournamentBrowserTest.skip(
+            process.env.RELIC_HUNTERS_FULL_STACK !== '1',
+            'Requires the native game server and SPA.'
+        );
+        tournamentBrowserTest.setTimeout(420000);
+        const [host, guest] = players;
+        await registerTournament(players, 'relic');
+        await startTournamentMatch(host, [host, guest], 'semifinal-1');
+        await expect(roundLabel(guest)).toHaveText('Round 1', { timeout: 30000 });
+        await expect(guest.getByText('you can come back from the bracket while it runs')).toBeVisible();
+        await leaveMatch(guest);
+
+        // The host owns the match's room, which keeps its last owner as a member.
+        await leaveMatch(host);
+        await host.reload();
+        await returnToMatch(host);
+        await bindPlan(host);
+        // The absent competitor binds no plan, so the round closes at its limit of one minute.
+        await expect(roundLabel(host)).toHaveText('Round 2', { timeout: 120000 });
+
+        await guest.reload();
+        await expect(guest.getByText('you can come back from the bracket while it runs')).toHaveCount(0);
+        await returnToMatch(guest);
+        await expect(roundLabel(guest)).toHaveText('Round 2');
+        await bindPlan(host);
+        await submitPlan(guest).click();
+        // Both plans close the round at once; its limit would take a minute.
+        await expect(roundLabel(host)).toHaveText('Round 3', { timeout: 30000 });
+        await expect(roundLabel(guest)).toHaveText('Round 3', { timeout: 30000 });
+
+        await bindPlan(guest);
+        await leaveMatch(guest);
+    }
+);
+
+function roundLabel(page: Page): Locator {
+    return page.locator('.turn-plan-status .panel-label');
+}
+
+function submitPlan(page: Page): Locator {
+    return page.getByRole('button', { name: /^Submit Plan/ });
+}
+
+async function leaveMatch(page: Page): Promise<void> {
+    const leave = page.getByRole('button', { name: 'Leave room', exact: true });
+    await leave.click();
+    await expect(leave).toHaveCount(0);
+    await expect(submitPlan(page)).toHaveCount(0);
+}
+
+async function returnToMatch(page: Page): Promise<void> {
+    await tournamentMatch(page, 'semifinal-1').getByRole('button', { name: 'Enter tournament match', exact: true })
+        .click();
+    await expect(submitPlan(page)).toBeEnabled({ timeout: 30000 });
+}
+
+async function bindPlan(page: Page): Promise<void> {
+    await submitPlan(page).click();
+    await expect(page.getByRole('button', { name: 'Bound — awaiting the others...', exact: true })).toBeDisabled();
+}
 
 async function expectRenderingAdvances(page: Page): Promise<void> {
     const canvas = page.getByLabel('Relic Hunters neon cyber-dojo canvas', { exact: true });
