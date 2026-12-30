@@ -19,7 +19,11 @@ afterEach(() => {
 });
 
 it('blocks and unblocks an account by username and shows the answer', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => Response.json(answer(String(url).includes('/block/'))));
+    const requests: { path: string; body: unknown; }[] = [];
+    const fetch: typeof globalThis.fetch = async (url, init) => {
+        requests.push({ path: new URL(String(url)).pathname.replace(/requests\/.*/u, 'requests/'), body: JSON.parse(String(init?.body)) });
+        return Response.json(answer(String(url).includes('/block/')));
+    };
     const access = await startAccess(fetch);
     expect(access.getState().view).toEqual({ outcome: null });
 
@@ -28,16 +32,21 @@ it('blocks and unblocks an account by username and shows the answer', async () =
     await access.act({ kind: 'unblock', username: 'player' });
     expect(access.getState()).toMatchObject({ view: { outcome: answer(false) }, error: null });
 
-    expect(fetch.mock.calls.map(([url]) => String(url).replace(/requests\/.*/u, 'requests/'))).toEqual([
-        'https://api.example/api/admin/operations/accounts/block/requests/',
-        'https://api.example/api/admin/operations/accounts/unblock/requests/'
+    expect(requests).toEqual([
+        { path: '/api/admin/operations/accounts/block/requests/', body: { username: 'player' } },
+        { path: '/api/admin/operations/accounts/unblock/requests/', body: { username: 'player' } }
     ]);
-    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ username: 'player' });
 });
 
 it('repeats a lost request under the same id', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError('connection lost'));
-    fetch.mockImplementation(async () => Response.json(answer(true)));
+    const requested: string[] = [];
+    const fetch: typeof globalThis.fetch = async (url) => {
+        requested.push(String(url));
+        if (requested.length === 1) {
+            throw new TypeError('connection lost');
+        }
+        return Response.json(answer(true));
+    };
     const access = await startAccess(fetch);
 
     await access.act({ kind: 'block', username: 'player' });
@@ -45,7 +54,7 @@ it('repeats a lost request under the same id', async () => {
     await access.retry();
 
     expect(access.getState()).toMatchObject({ retryPending: false, view: { outcome: answer(true) } });
-    expect(String(fetch.mock.calls[1][0])).toBe(String(fetch.mock.calls[0][0]));
+    expect(requested).toEqual([requested[0], requested[0]]);
 });
 
 it('takes the next account after an administrator was refused as the account', async () => {

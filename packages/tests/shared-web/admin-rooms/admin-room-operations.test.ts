@@ -162,8 +162,12 @@ it('keeps a queued topology receipt distinct from completion and rereads room ev
 });
 
 it('closes the selected room and shows the answer beside a fresh directory', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+    const closed: string[] = [];
+    const fetch: typeof globalThis.fetch = async (url) => {
         const path = String(url);
+        if (path.includes('/close/')) {
+            closed.push(path.replace(/.*\/rooms\/(.*)\/requests\/.*/u, '$1'));
+        }
         return Response.json(
             path.includes('/close/')
                 ? { groupRef: roomRef, alreadyClosed: false }
@@ -171,7 +175,7 @@ it('closes the selected room and shows the answer beside a fresh directory', asy
                 ? explanation
                 : directory
         );
-    });
+    };
     vi.stubGlobal('fetch', fetch);
     const test = inspection();
     await test.owner.start();
@@ -182,8 +186,7 @@ it('closes the selected room and shows the answer beside a fresh directory', asy
         view: { closure: { groupRef: roomRef, alreadyClosed: false } },
         error: null
     });
-    expect(fetch.mock.calls.filter(([url]) => String(url).includes('/rooms/apps/ar-eye-hunter/workspaces/default/groups/room-1/close/requests/')))
-        .toHaveLength(1);
+    expect(closed).toEqual(['apps/ar-eye-hunter/workspaces/default/groups/room-1/close']);
 });
 
 it('retries a lost recovery response with the same command identity and no replacement command', async () => {
