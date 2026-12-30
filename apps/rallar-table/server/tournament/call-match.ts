@@ -8,6 +8,8 @@ import type { Roster } from './compute-roster.ts';
 import type { Assignment, Cup, CupAccess } from './cup.ts';
 import { createPhysicalReport } from './physical.ts';
 
+// Symbols travel with immutable cup updates but stay out of the journal’s JSON snapshot.
+export const finishes = Symbol('released boards');
 export const tables: readonly number[] = [1, 2];
 const seats: readonly Seat[] = [0, 1];
 
@@ -50,7 +52,14 @@ export function callMatch(
         ? null
         : createRoundMatch(gameFor(cup, match), [access.roster.revision, slot, attempt].join('/'));
     const assignment: Assignment = { slot, attempt, table, station, players, ready: [], play, physical };
-    return Either.ofRight({ ...cup, assignments: [...cup.assignments, assignment].sort((a, b) => a.table - b.table) });
+    const assignments = [...cup.assignments, assignment].sort((a, b) => a.table - b.table);
+    const { [finishes]: released, ...state } = cup;
+    const remaining = released?.filter((finish) =>
+        finish.table !== table && finish.slot !== slot && (station === null || finish.station !== station)
+    );
+    return Either.ofRight(
+        remaining?.length ? { ...cup, assignments, [finishes]: remaining } : { ...state, assignments }
+    );
 }
 
 function resolveOwner(id: number, roster: Roster) {

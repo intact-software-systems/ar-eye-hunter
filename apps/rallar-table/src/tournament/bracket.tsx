@@ -36,7 +36,7 @@ export function Bracket(props: BracketProps) {
                 {stations.length} shared stations
             </p>
             {preview && <p>{estimateFinish(view)}</p>}
-            {cup?.assignments.map((assignment) =>
+            {cup && [...cup.assignments, ...cup.finishes].map((assignment) =>
                 assignment.physical
                     ? (
                         <PhysicalBoard

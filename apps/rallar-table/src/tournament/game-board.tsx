@@ -1,4 +1,6 @@
-import { RoundBoard } from '../game-night/round-table.tsx';
+import type { ComponentProps } from 'react';
+
+import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
 import {
     equipmentLabel,
     type AssignmentView,
@@ -15,6 +17,11 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
     const { slot, attempt, allowed, view, ready, table } = assignment;
     const { match, seat, paused } = view;
     const side = match?.position.side;
+    const send: ComponentProps<typeof RoundBoard>['send'] = (action) => {
+        if (match && seat !== null && (typeof action === 'number' || Array.isArray(action))) {
+            submit({ type: 'turn', slot, attempt, seat, id: match.id, revision: match.revision, action });
+        }
+    };
     return (
         <section
             id={'match-table-' + table}
@@ -42,26 +49,18 @@ export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
             {match && side !== undefined && (
                 <>
                     <strong>
-                        {paused ? 'Paused · waiting for connection' : labels[side] + ' to move · Seat ' + (side + 1)}
+                        {match.result
+                            ? turnLabel(view)
+                            : paused
+                            ? 'Paused · waiting for connection'
+                            : labels[side] + ' to move · Seat ' + (side + 1)}
                     </strong>
                     <div className="play">
                         <RoundBoard
                             key={match.id}
                             view={view}
-                            ended={false}
-                            send={seat === null ? undefined : (action) => {
-                                if (typeof action === 'number' || Array.isArray(action)) {
-                                    submit({
-                                        type: 'turn',
-                                        slot,
-                                        attempt,
-                                        seat,
-                                        id: match.id,
-                                        revision: match.revision,
-                                        action
-                                    });
-                                }
-                            }}
+                            ended={!!match.result}
+                            send={seat === null ? undefined : send}
                         />
                     </div>
                 </>

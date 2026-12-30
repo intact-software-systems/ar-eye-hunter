@@ -7,7 +7,7 @@ import type { Draw } from '../../src/tournament/draw.ts';
 import { Television } from '../../src/tournament/television.tsx';
 
 function render(draw: Draw, mixedGames = false, assignments: readonly AssignmentView[] = []) {
-    const cup = { game: 'four-in-a-row', mixedGames, draw, tableCount: 2, assignments } as const;
+    const cup = { game: 'four-in-a-row', mixedGames, draw, tableCount: 2, finishes: [], assignments } as const;
     const view = {
         format: draw.format,
         mixedGames,

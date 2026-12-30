@@ -30,6 +30,7 @@ export interface CupState {
 
 export interface CupView extends CupState {
     readonly assignments: readonly AssignmentView[];
+    readonly finishes: readonly AssignmentView[];
 }
 
 export interface PhysicalReport {

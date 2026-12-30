@@ -10,8 +10,11 @@
 .black-hole {
     container-type: inline-size;
     width: min(100%, max(350px, 77dvh));
-    color: #ffedcb;
     text-align: center;
+}
+
+.table .black-hole {
+    color: #ffedcb;
 }
 
 .black-hole p {

@@ -15,13 +15,14 @@ import {
     toVisibleMatch,
     type RoundMatch
 } from '../round-match.ts';
-import { callMatch, isPaused, resolveAllowed, tables } from './call-match.ts';
+import { callMatch, finishes, isPaused, resolveAllowed, tables } from './call-match.ts';
 import type { Roster } from './compute-roster.ts';
 import { computeDraw, createDraw } from './draw.ts';
 import { computePhysicalReport } from './physical.ts';
 
 export interface Cup extends CupState {
     readonly assignments: readonly Assignment[];
+    readonly [finishes]?: readonly AssignmentView[];
 }
 
 export interface Assignment extends CupAssignment {
@@ -124,7 +125,21 @@ function playDigital({ cup, assignment, command, access }: DigitalAction): Eithe
     }
     if (next.match.result) {
         const { winner } = next.match.result;
-        return releaseAssignment(cup, assignment, winner === 'draw' ? winner : players[winner]);
+        const outcome = winner === 'draw' ? winner : players[winner];
+        const released = releaseAssignment(cup, assignment, outcome);
+        if (next.game !== 'black-hole') {
+            return released;
+        }
+        const { play: _play, ...details } = assignment;
+        const finish: AssignmentView = {
+            ...details,
+            allowed: [],
+            view: { ...next, seat: null, ready: 2, paused: false, interrupted: false }
+        };
+        return released.mapRight((updated) => ({
+            ...updated,
+            [finishes]: [...(cup[finishes] ?? []), finish].sort((a, b) => a.table - b.table)
+        }));
     }
     return updateAssignment(cup, { ...assignment, play: next });
 }
@@ -165,5 +180,5 @@ export function toCupView(cup: Cup, access: CupAccess): CupView {
         };
         return { ...publicAssignment, allowed, view };
     });
-    return { game, tableCount, draw, assignments, mixedGames: cup.mixedGames };
+    return { game, tableCount, draw, assignments, finishes: cup[finishes] ?? [], mixedGames: cup.mixedGames };
 }

@@ -4,7 +4,7 @@ import {
     test
 } from 'vitest';
 
-import { computeCup, type CupAccess } from '../../server/tournament/cup.ts';
+import { computeCup, toCupView, type CupAccess } from '../../server/tournament/cup.ts';
 import { decodeTournamentSnapshot } from '../../server/tournament/decode-tournament-snapshot.ts';
 import { toTournamentView } from '../../server/tournament/to-tournament-view.ts';
 import { estimateFinish } from '../../src/tournament/estimate-finish.ts';
@@ -55,6 +55,34 @@ test('Black Hole resumes from the last accepted placement and credits the lower 
     }
     expect(cup.assignments).toEqual([]);
     expect(cup.draw).toMatchObject({ champion: 1, matches: [{ winner: 1, evidence: 'digital' }] });
+    for (const principalId of ['owner-1', 'owner-2', null]) {
+        const view = toCupView(cup, {
+            roster: restored.roster,
+            actor: { principalId, organizer: false, station: null },
+            stations: [],
+            online: () => false
+        });
+        expect(view.finishes).toMatchObject([{
+            slot: 1,
+            attempt: 1,
+            table: 1,
+            players: [1, 2],
+            allowed: [],
+            view: {
+                game: 'black-hole',
+                seat: null,
+                paused: false,
+                match: {
+                    id: '4/1/1',
+                    revision: 20,
+                    result: { winner: 0, reason: 'F2 · Red 11 · Blue 13. Lower sum wins.' },
+                    position: { board: [1, -1, 2, -2, -3, 4, -4, 5, -5, 6, 3, -7, 7, -8, 9, 8, 0, -6, -9, 10, -10] }
+                }
+            }
+        }]);
+    }
+    const persisted = JSON.parse(JSON.stringify(cup));
+    expect(persisted).toEqual({ ...saved.cup, draw: cup.draw, assignments: [] });
 });
 
 test('recovery rejects wrong colour, number, duplicate, malformed and out-of-board Black Hole moves', () => {
