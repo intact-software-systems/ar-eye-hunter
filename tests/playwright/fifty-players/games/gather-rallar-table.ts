@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { wonCheckersGame } from '../../../../apps/rallar-table/browser/game-night/won-checkers-game.ts';
+import { wonCheckersGame } from '../../../../apps/rallar-table/browser/game-night/guest-lobby.ts';
 import {
     checkersTitle,
     clickSquare,
