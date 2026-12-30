@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import {
-    GameInvitation,
-    InvitationPreview,
-    privateHostingNotice
+    GameInvitation
 } from '@shared-react/temporary-game/game-invitations.tsx';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { CafeHeader, Players } from './cafe.tsx';
 import { EveningSeating } from './evening-seating.tsx';
-import { enterEvening, readEntry, startEvening, type Entry, type Evening } from './evening.ts';
+import { readEntry, startEvening, type Entry, type Evening } from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
+import { Players } from './players.tsx';
 import { Reactions } from './reactions.tsx';
 import { Television } from './television.tsx';
+import { useEvening, WelcomeForm, type WelcomeProps } from './welcome.tsx';
 
 function GameNight({ entry }: { readonly entry: Entry; }) {
     const [controller] = useState(() => new AbortController());
@@ -42,87 +42,18 @@ function GameNight({ entry }: { readonly entry: Entry; }) {
     return ready ? <Welcome entry={entry} signal={controller.signal} /> : <p role="status">Opening Game Night…</p>;
 }
 
-interface WelcomeProps {
-    readonly entry: Entry;
-    readonly signal: AbortSignal;
-}
-
-function useEvening({ entry, signal }: WelcomeProps) {
-    const [evening, show] = useState<Evening>();
-    const [busy, setBusy] = useState(false);
-    const [failed, setFailed] = useState(false);
-    async function enter(name: string) {
-        setBusy(true);
-        setFailed(false);
-        try {
-            const result = await enterEvening(entry, name, signal);
-            if (!signal.aborted) {
-                show(result);
-                setFailed(!result);
-            }
-        }
-        catch {
-            if (!signal.aborted) {
-                setFailed(true);
-            }
-        }
-        finally {
-            if (!signal.aborted) {
-                setBusy(false);
-            }
-        }
-    }
-    useEffect(() => {
-        if (entry.kind === 'return') {
-            void enter('');
-        }
-    }, [entry]);
-    return { evening, enter, busy, failed };
-}
-
 function Welcome(props: WelcomeProps) {
-    const { entry } = props;
     const { evening, enter, busy, failed } = useEvening(props);
     if (evening) {
         return <Lobby {...evening} />;
     }
     return (
         <>
-            <header className="welcome">
-                <CafeHeader showTv={entry.kind === 'host'} />
-                <h1>
-                    Game<br />Night
-                </h1>
-            </header>
             {failed && <p role="alert">Could not open the evening. Check your invitation and connection.</p>}
             {failed && <Home />}
-            {entry.kind === 'return'
+            {props.entry.kind === 'return'
                 ? <button disabled={busy} onClick={() => enter('')}>Reconnect</button>
-                : (
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            void enter(String(new FormData(e.currentTarget).get('name')).trim());
-                        }}
-                    >
-                        {entry.kind === 'join'
-                            ? <InvitationPreview invitation={entry.invitation} />
-                            : <p>Invite friends to a private evening.</p>}
-                        <label>
-                            Display name<input
-                                name="name"
-                                placeholder="Your name"
-                                required
-                                maxLength={64}
-                                autoComplete="nickname"
-                            />
-                        </label>
-                        <button disabled={busy} className="primary">
-                            {entry.kind === 'join' ? 'Join Game Night' : 'Host Game Night'}
-                        </button>
-                    </form>
-                )}
-            {entry.kind === 'host' && <p className="hint">{privateHostingNotice}</p>}
+                : <WelcomeForm entry={props.entry} busy={busy} enter={enter} />}
         </>
     );
 }
@@ -151,7 +82,6 @@ function Lobby(visit: Evening) {
     return (
         <>
             <header className="lobby">
-                <CafeHeader />
                 <h1>
                     {view.isOrganizer && <bdi>{displayName}’s</bdi>} Game Night
                 </h1>
@@ -180,7 +110,7 @@ function Lobby(visit: Evening) {
                     />
                 </div>
             ))}
-            {!view.isOrganizer && <p className="hint">Your player code · {toParticipantCode(view.principalId)}</p>}
+            {!view.isOrganizer && <p>Your player code · {toParticipantCode(view.principalId)}</p>}
             {view.isOrganizer && (
                 <OrganizerControls {...actions} visit={visit} event={event} view={view}>
                     <p>Your player code · {toParticipantCode(view.principalId)}</p>
@@ -212,12 +142,16 @@ if (root) {
     function openEntry() {
         if (location.pathname === '/tv') {
             history.replaceState(null, '', location.pathname);
-            app.render(<Television />);
-            return;
         }
-        const entry = readEntry();
         visit += 1;
-        app.render(<GameNight key={visit} entry={entry} />);
+        app.render(
+            <>
+                <CatalogueBrand name="Rallar Game Night" />
+                <main className="catalogue-page">
+                    {location.pathname === '/tv' ? <Television /> : <GameNight key={visit} entry={readEntry()} />}
+                </main>
+            </>
+        );
     }
     window.addEventListener('hashchange', openEntry);
     openEntry();

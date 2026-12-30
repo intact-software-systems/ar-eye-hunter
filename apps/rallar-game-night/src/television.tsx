@@ -8,7 +8,6 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { activityNames, isNightCourt } from '../night-activities.ts';
 import { isReaction } from '../reactions.ts';
 import type { NightDisplay, NightTile } from '../server/night-display.ts';
-import { CafeHeader } from './cafe.tsx';
 import { Burst } from './reactions.tsx';
 import { requestDisplay } from './request-display.ts';
 
@@ -61,7 +60,6 @@ export function Television() {
     const { screen, replace } = useTelevision();
     return (
         <section className="night-tv">
-            <CafeHeader />
             <h1>Game Night</h1>
             {!screen && <p role="status">Connecting…</p>}
             {screen?.status === 'pending' && (

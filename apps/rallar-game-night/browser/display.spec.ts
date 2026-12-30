@@ -45,3 +45,14 @@ test('only the host pairs a seatless TV, which clears on disconnect, offline and
     await guest.close();
     await tv.close();
 });
+
+test('a shared screen opens from the mobile catalogue without registering a host', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const name = page.getByLabel('Display name');
+    await page.getByRole('button', { name: 'Host Game Night' }).click();
+    await expect(name).toBeFocused();
+    await page.getByRole('link', { name: 'Pair a TV' }).click();
+    await expect(page).toHaveURL(/\/tv$/);
+    await expect(page.getByLabel('Pairing code')).toBeVisible();
+});

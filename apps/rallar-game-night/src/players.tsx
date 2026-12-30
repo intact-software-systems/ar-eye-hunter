@@ -7,17 +7,6 @@ import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-ht
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-export function CafeHeader({ showTv = false }: { readonly showTv?: boolean; }) {
-    return (
-        <div className="brand">
-            <strong>Rallar</strong>
-            {showTv
-                ? <a href="/tv">Show on TV</a>
-                : <span>Invite only</span>}
-        </div>
-    );
-}
-
 function usePlayers(lobby: GroupRef, revision: number) {
     const [room] = useState(() => rallar.rooms.session(lobby));
     const [grants] = useState(() => new EventGuestGrants(lobby, browserCredentialStore));

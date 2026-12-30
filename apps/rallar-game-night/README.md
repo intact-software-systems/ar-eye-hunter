@@ -87,6 +87,4 @@ handover before enabling the release.
 
 ## Artwork and type
 
-The café and portrait illustrations are original generated artwork.
-Fraunces Black (Latin, Fontsource) is served locally under the
-[SIL Open Font License](public/fraunces-OFL.txt).
+The tabletop photos and portrait illustrations are original generated artwork.

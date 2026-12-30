@@ -1,145 +1,47 @@
-@font-face {
-    font-family: Fraunces;
-    src: url('/fraunces.woff2') format('woff2');
-    font-weight: 900;
-    font-display: swap;
-}
+@import '@shared-react/game-catalogue/game-catalogue.css';
+
 :root {
-    --ink: #093728;
-    --paper: #fff3d9;
-    --tomato: #bd3018;
-    --gold: #ffbf30;
-    --display: Fraunces, Georgia, serif;
-    color: var(--ink);
-    font: 16px/1.45 system-ui, sans-serif;
-    background: #082f24;
+    --ink: #082f21;
+    --paper: #fcf7ed;
+    --gold: #efcfa3;
+    --orange: #b8450d;
+    --display: Georgia, serif;
 }
-* { box-sizing: border-box; }
-body {
-    margin: 0;
-    min-height: 100svh;
-    background: repeating-conic-gradient(#ffffff04 0 25%, transparent 0 50%) center / 100px 100px;
-}
-main {
-    --pad: clamp(18px, 5vw, 32px);
-    max-width: 580px;
-    margin: auto;
-    padding: var(--pad);
-    background: var(--paper);
-    overflow-wrap: anywhere;
-    min-height: 100svh;
-}
-h1, h2, .brand strong, .night-table span:first-child {
-    font: 900 2rem/1 var(--display);
-    letter-spacing: -.04em;
+body { margin: 0; background: var(--paper); }
+main { overflow-wrap: anywhere; }
+h1, h2, .night-table span:first-child {
+    font: bold 2rem/1.08 var(--display);
+    letter-spacing: -.045em;
     margin: 0;
 }
+h1 { font-size: clamp(2.4rem, 5vw, 5rem); }
 p { margin: .65rem 0; }
-a, summary { color: var(--ink); font-weight: 750; }
+a, summary { color: var(--ink); font-weight: 600; }
 summary { cursor: pointer; padding: .8rem 0; }
-label { display: block; margin: 1.3rem 0 .85rem; font-weight: 700; }
+label { display: block; margin: 1rem 0 .85rem; font-weight: 600; }
 input, button, .tools summary {
     font: inherit;
-    border: 1px solid #ac9976;
-    border-radius: 12px;
+    border: 1px solid var(--orange);
+    border-radius: 11px;
     min-height: 46px;
     padding: .65rem .95rem;
-    background: #fffbef;
-    color: inherit;
+    background: var(--paper);
+    color: var(--ink);
 }
-input { display: block; width: 100%; margin-top: .35rem; border: 1.5px solid #58735f; }
-button, .tools summary { cursor: pointer; font-weight: 700; }
-button.primary, .tools details:first-child summary {
-    background: var(--tomato);
-    color: #fffae9;
-    border-color: #ad2911;
-    box-shadow: 0 3px #8f2915;
-    font: 900 1.08rem/1.2 var(--display);
-}
+input { display: block; width: 100%; margin-top: .35rem; border-color: var(--ink); }
+button, .tools summary { cursor: pointer; font-weight: 600; }
+button.primary, .tools details:first-child summary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 button:disabled { cursor: wait; opacity: .65; }
 button:enabled:hover, summary:hover { filter: brightness(.94); }
-button:active { transform: translateY(2px); }
-:focus-visible { outline: 3px solid #1589d2; outline-offset: 3px; }
+:focus-visible { outline: 3px solid #e69c24; outline-offset: 3px; }
 [role=alert] { color: #98240f; }
-img { display: block; max-width: 100%; height: auto; margin: auto; padding: .6rem; background: white; }
-header {
-    margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
-    background: var(--ink) url('/cafe.webp') center top / 100% auto no-repeat;
-    color: var(--paper);
-    text-align: center;
-}
-.brand {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 5%;
-    color: var(--paper);
-    font-size: .92rem;
-}
-.brand strong { display: flex; align-items: center; gap: .45em; font-size: 1.6rem; }
-.brand strong::before {
-    content: '';
-    background: repeating-conic-gradient(#d54720 0 25%, var(--paper) 0 50%) center / 66.67% 66.67%;
-    width: 1.1em;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    border: 2px solid var(--paper);
-}
-.brand a, .brand span {
-    display: inline-flex;
-    align-items: center;
-    color: inherit;
-    min-height: 44px;
-    gap: .45em;
-    text-decoration: none;
-    font-weight: 700;
-}
-.brand a::before { content: ''; width: 1.25em; height: .8em; border: 2px solid; border-radius: 4px; box-shadow: 0 6px 0 -4px; }
-.brand span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
-.welcome {
-    position: relative;
-    aspect-ratio: 1 / 1.2;
-    container-type: inline-size;
-    mask-image: linear-gradient(black 94%, transparent);
-}
-.welcome h1 {
-    position: absolute;
-    width: 100%;
-    top: 16%;
-    font-size: 16.5cqw;
-    line-height: .89;
-    text-shadow: 0 .06em #042517;
-}
-.welcome h1::before, .welcome h1::after {
-    content: '✦';
-    position: absolute;
-    color: var(--gold);
-    font-size: .44em;
-    top: 36%;
-}
-.welcome h1::before { left: 11%; }
-.welcome h1::after { right: 11%; }
-form > p:first-child:last-of-type {
-    font: 900 clamp(1.5rem, 6.7vw, 2rem)/1.08 var(--display);
-    text-align: center;
-    max-width: 16em;
-    margin: 0 auto;
-    text-wrap: balance;
-}
-form > p:first-child:last-of-type::after {
-    content: '';
-    display: block;
-    width: 3.3em;
-    border-bottom: 5px solid #efa410;
-    border-radius: 60%;
-    margin: .35em auto;
-    transform: rotate(-2deg);
-}
-form button.primary { width: 100%; font-size: 1.36rem; min-height: 56px; }
-form button::after { content: ' →'; }
-.hint { text-align: center; font-size: .91rem; margin-top: 1.15rem; }
-@media (min-width: 600px) {
-    body { padding: 3vh 0; }
-    main { min-height: auto; border-radius: 24px; overflow: clip; box-shadow: 0 8px #051f18; }
-    main:has(.welcome) { max-width: clamp(345px, 49vh, 490px); }
+.tools img { display: block; max-width: 100%; height: auto; margin: auto; padding: .6rem; background: white; }
+.catalogue-actions label { display: flex; align-items: center; gap: .7rem; margin: 0; }
+.catalogue-actions input { margin: 0; width: 13rem; }
+.catalogue-cover[href="/tv"] > img { object-position: center 38%; }
+form:has(> .catalogue-grid > :only-child) { max-width: 640px; margin: auto; }
+@media (max-width: 570px) {
+    .catalogue-actions label { flex: 1; min-width: 0; gap: 0; font-size: 0; }
+    .catalogue-actions input { font-size: 1rem; width: 100%; }
+    .catalogue-actions { width: 100%; }
 }
