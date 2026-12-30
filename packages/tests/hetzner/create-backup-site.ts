@@ -17,6 +17,7 @@ export interface BackupStatus {
     readonly newestBackup: Readonly<{ label: string; completedAt: string; repositoryBytes: number; }> | null;
     readonly newestArchivedWal: Readonly<{ name: string; archivedAt: string; }> | null;
     readonly waitingWal: Readonly<{ bytes: number; limitBytes: number; }> | null;
+    readonly damagedWal: readonly string[];
     readonly newestVerification: Readonly<{ completedAt: string; result: 'passed' | 'failed'; damagedBackups: readonly string[]; }> | null;
 }
 
@@ -187,9 +188,10 @@ async function docker(args: readonly string[]): Promise<string> {
     return stdout.trim();
 }
 
-async function runCommand(command: string, args: readonly string[]): Promise<CommandOutcome> {
+/** Runs a command in the repository's own folder, whatever its exit code. */
+export async function runCommand(command: string, args: readonly string[]): Promise<CommandOutcome> {
     return await new Promise((resolve) => {
-        execFile(command, [...args], { maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+        execFile(command, [...args], { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
             const exitCode = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
             resolve({ exitCode, output: `${stdout}${stderr}` });
         });

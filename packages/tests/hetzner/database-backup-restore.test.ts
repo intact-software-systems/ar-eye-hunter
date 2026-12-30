@@ -10,6 +10,7 @@ import {
 import {
     buildBackupMachineImage,
     createBackupSite,
+    runCommand,
     type BackupSite,
     type BackupStatus,
     type ServerMachine
@@ -42,6 +43,13 @@ async function readSaved(machine: ServerMachine): Promise<{ readonly count: numb
     return { count: Number(count), lastId: Number(lastId), lastAt: Number(lastAt) };
 }
 
+/** A whole second after everything saved by now, and before everything saved after this. */
+async function readMomentAfterNow(machine: ServerMachine): Promise<string> {
+    const moment = await machine.query('SELECT to_char(clock_timestamp() AT TIME ZONE \'UTC\' + interval \'1 s\', \'YYYY-MM-DD HH24:MI:SS\')');
+    await delay(3_000);
+    return moment;
+}
+
 /** Waits for a status the machine's own minute job recorded. */
 async function waitForStatus(machine: ServerMachine, isWanted: (status: BackupStatus) => boolean): Promise<BackupStatus> {
     const deadline = Date.now() + 240_000;
@@ -59,6 +67,13 @@ async function waitForStatus(machine: ServerMachine, isWanted: (status: BackupSt
 }
 
 const isHealthyAfter = (epochMs: number) => (status: BackupStatus) => status.state === 'healthy' && Date.parse(status.newestArchivedWal!.archivedAt) >= epochMs;
+
+/** Hands everything saved by now over to the storage, without the wait for the minute that other cases measure. */
+async function copyNow(machine: ServerMachine): Promise<void> {
+    const second = Math.floor(Date.now() / 1000) * 1000;
+    await machine.query('SELECT pg_switch_wal()');
+    await expect.poll(async () => isHealthyAfter(second)(await machine.recordStatus()), { timeout: 60_000, interval: 1_000 }).toBe(true);
+}
 
 async function startCopiedMachine(site: BackupSite, role: 'api' | 'games'): Promise<ServerMachine> {
     const machine = await site.startMachine(role);
@@ -82,8 +97,12 @@ describe.concurrent('database backups when a server is lost', () => {
 
         const machine = await site.startMachine('api');
         await machine.writeBackupSettings({});
+        // The last change is so new that the lost server could still run.
+        const unsure = await machine.restore('');
+        expect(unsure.exitCode, unsure.output).toBe(1);
+        expect(unsure.output).toMatch(/Another server copied into these backups \d+ s ago[\s\S]*--drill[\s\S]*--old-server-is-off/);
         const startedAt = Date.now();
-        const restored = await machine.restore('');
+        const restored = await machine.restore('--old-server-is-off');
         const restoreSeconds = (Date.now() - startedAt) / 1000;
         expect(restored.exitCode, restored.output).toBe(0);
 
@@ -100,21 +119,37 @@ describe.concurrent('database backups when a server is lost', () => {
         expect((await machine.runBackupJob()).exitCode).toBe(0);
         expect(Date.parse((await machine.readStatus()).newestBackup!.completedAt)).toBeGreaterThan(startedAt);
 
-        // A row of the restored server, and a mistake a while later that the restore of the moment before it undoes.
+        // Two rows of the restored server, and a mistake a while after each that a restore of the moment before it undoes.
         await machine.query('INSERT INTO saved (id) VALUES (1000001)');
-        const beforeMistake = await machine.query('SELECT to_char(clock_timestamp() AT TIME ZONE \'UTC\' + interval \'1 s\', \'YYYY-MM-DD HH24:MI:SS\')');
-        await delay(3_000);
+        const afterFirst = await readMomentAfterNow(machine);
+        await machine.query('INSERT INTO saved (id) VALUES (1000002)');
+        const afterSecond = await readMomentAfterNow(machine);
         await machine.query('TRUNCATE saved');
-        await waitForStatus(machine, isHealthyAfter(Date.now()));
+        await copyNow(machine);
 
-        const refused = await machine.restore(`--to-time '${beforeMistake}'`);
+        const refused = await machine.restore(`--to-time '${afterFirst}'`);
         expect(refused.exitCode).toBe(1);
         expect(refused.output).toContain('--replace-existing-database');
         expect(await machine.query('SELECT count(*) FROM saved')).toBe('0');
 
-        const undone = await machine.restore(`--to-time '${beforeMistake}' --replace-existing-database`);
-        expect(undone.exitCode, undone.output).toBe(0);
+        const tooEarly = await machine.restore(`--to-time '${afterFirst}' --replace-existing-database`);
+        expect(tooEarly.exitCode, tooEarly.output).toBe(0);
         expect(await readSaved(machine)).toMatchObject({ count: found.count + 1, lastId: 1_000_001 });
+        // The later moment is in the history that the first try left.
+        const undone = await machine.restore(`--to-time '${afterSecond}' --replace-existing-database`);
+        expect(undone.exitCode, undone.output).toBe(0);
+        expect(await readSaved(machine)).toMatchObject({ count: found.count + 2, lastId: 1_000_002 });
+
+        // Back to the database with the mistake, which goes on as the newest history.
+        const kept = /What this server had before is in (\S+);/.exec(tooEarly.output)![1];
+        const back = await machine.restore(`--go-back-to ${kept}`);
+        expect(back.exitCode, back.output).toBe(0);
+        expect(await machine.query('SELECT count(*) FROM saved')).toBe('0');
+        await machine.query('INSERT INTO saved (id) VALUES (3)');
+        await copyNow(machine);
+        const newest = await machine.restore('--replace-existing-database');
+        expect(newest.exitCode, newest.output).toBe(0);
+        expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });
     }, TEST_MS);
 
     it('finds a damaged backup, and restores nothing but a whole older one when a file is damaged, missing or behind a wrong key', async (context) => {
@@ -122,18 +157,35 @@ describe.concurrent('database backups when a server is lost', () => {
         const lost = await startCopiedMachine(site, 'games');
         await lost.expectRun('cd / && runuser -u postgres -- createdb second_game');
         const older = (await lost.readStatus()).newestBackup!.label;
-        await lost.expectRun('cd / && runuser -u postgres -- pgbackrest --stanza=rallar-games --type=full backup');
-        const newest = (await lost.recordStatus()).newestBackup!.label;
+
+        // Damage in a WAL file since the newest backup would end every restore there, so a new backup takes its place.
+        const archive = '/tmp/backups/rallar-games/archive/rallar-games/16-1';
+        const damagedWal = await site.storage.run(`ls ${archive}/*/*.zst | tail -n 1`);
+        await site.storage.run(`cp ${damagedWal} /tmp/kept-wal && ${damage(damagedWal, 100)}`);
+        expect((await lost.runBackupJob()).exitCode).toBe(0);
+        expect(await lost.expectRun('journalctl -u rallar-database-backup --no-pager')).toContain('is damaged');
+        const healed = await lost.readStatus();
+        expect(healed).toMatchObject({ state: 'healthy', damagedWal: [], newestVerification: { result: 'passed' } });
+        const newest = healed.newestBackup!.label;
         expect(newest).not.toBe(older);
+        await site.storage.run(`mv /tmp/kept-wal ${damagedWal}`);
 
         const bundle = `/tmp/backups/rallar-games/backup/rallar-games/${newest}/bundle/1`;
-        await site.storage.run(`printf damaged-by-the-test | dd of=${bundle} bs=1 seek=100000 conv=notrunc 2>/dev/null`);
+        await site.storage.run(damage(bundle, 100_000));
+        await lost.expectRun('rm /var/lib/rallar-database-backup/verification.json');
         await lost.runBackupJob();
-        expect(await lost.recordStatus()).toMatchObject({
+        expect(await lost.readStatus()).toMatchObject({
             state: 'failing',
             problems: ['verification-failed'],
             newestVerification: { damagedBackups: [newest] }
         });
+        // A sound one takes its place, and all of them are read again only when something changed.
+        await lost.runBackupJob();
+        const replaced = await lost.readStatus();
+        expect(replaced.newestBackup!.label > newest).toBe(true);
+        expect(replaced.newestVerification).toMatchObject({ damagedBackups: [newest] });
+        await lost.runBackupJob();
+        expect((await lost.readStatus()).newestVerification).toEqual(replaced.newestVerification);
         const saved = await readSaved(lost);
         await waitForStatus(lost, (status) => Date.parse(status.newestArchivedWal!.archivedAt) / 1000 > saved.lastAt);
         await lost.lose();
@@ -146,20 +198,25 @@ describe.concurrent('database backups when a server is lost', () => {
             ] as const
         ) {
             await machine.writeBackupSettings({ [name]: wrongKey });
-            await expectFailedRestore(machine, '');
+            const unreadable = await machine.restore('--old-server-is-off');
+            expect(unreadable.exitCode, unreadable.output).toBe(1);
+            expect(unreadable.output).toContain('cannot be read with /etc/rallar/database-backup.env. Nothing was changed.');
+            expect(unreadable.output).not.toContain('synthetic');
         }
         await machine.writeBackupSettings({});
-        await expectFailedRestore(machine, '');
+        await expectRefusedRoles(machine);
+        await expectInterruptedRestore(machine);
+        await expectFailedRestore(machine, `--backup ${newest}`);
         await site.storage.run(`mv ${bundle} /tmp/taken-away`);
-        await expectFailedRestore(machine, '');
+        await expectFailedRestore(machine, `--backup ${newest}`);
 
         // PostgreSQL takes a WAL file it cannot get for the end of the WAL, unless the restore tells the two apart.
-        const newestWal = await site.storage.run('ls /tmp/backups/rallar-games/archive/rallar-games/16-1/*/*.zst | tail -n 1');
-        await site.storage.run(`cp ${newestWal} /tmp/kept-wal && printf damaged-by-the-test | dd of=${newestWal} bs=1 seek=100 conv=notrunc 2>/dev/null`);
+        const newestWal = await site.storage.run(`ls ${archive}/*/*.zst | tail -n 1`);
+        await site.storage.run(`cp ${newestWal} /tmp/kept-wal && ${damage(newestWal, 100)}`);
         expect(await expectFailedRestore(machine, `--backup ${older}`)).toContain('It had read the changes up to');
         await site.storage.run(`mv /tmp/kept-wal ${newestWal}`);
 
-        const restored = await machine.restore(`--backup ${older}`);
+        const restored = await machine.restore(`--old-server-is-off --backup ${older}`);
         expect(restored.exitCode, restored.output).toBe(0);
         const found = await readSaved(machine);
         expect(found.count).toBe(found.lastId);
@@ -215,13 +272,39 @@ describe.concurrent('database backups when a server is lost', () => {
         await waitForStatus(machine, (status) => status.state === 'healthy');
         await waitForStatus(machine, isHealthyAfter(Date.now() + 60_000));
 
+        const print = 'source /controller/database-backup/configure-database-backup.sh; print_rallar_database_backup_status';
+        expect(await machine.expectRun(print)).toMatch(/^healthy, checked /);
+        expect(
+            await machine.expectRun(`mkdir /old && jq '.checkedAt = "2026-01-01T00:00:00Z"' /var/lib/rallar-database-backup/status.json >/old/status.json
+                export RALLAR_DATABASE_BACKUP_STATE_DIR=/old; ${print}`)
+        ).toMatch(/^OUT OF DATE: /);
+
         const practice = await site.startMachine('api');
         await practice.writeBackupSettings({});
+        const forgotten = await practice.restore('');
+        expect(forgotten.exitCode, forgotten.output).toBe(1);
+        expect(forgotten.output).toContain('To practise:                add --drill.');
+        await expectUntouched(practice);
         const drill = await practice.restore('--drill');
         expect(drill.exitCode, drill.output).toBe(0);
         expect(await practice.expectRun('cd / && runuser -u postgres -- psql -Atc "SHOW archive_mode"')).toBe('off');
         expect((await practice.run('systemctl cat rallar-database-backup.timer')).exitCode).not.toBe(0);
-        await waitForStatus(machine, isHealthyAfter(Date.now()));
+        await expect(practice.applyBackupSettings()).rejects.toThrow('This database was restored with --drill');
+        await copyNow(machine);
+
+        // A second server that copies spoils the next restore, so the first one tells, until the other's part is removed.
+        const second = await practice.restore('--old-server-is-off --replace-existing-database');
+        expect(second.exitCode, second.output).toBe(0);
+        expect((await practice.runBackupJob()).exitCode).toBe(0);
+        const label = (await practice.readStatus()).newestBackup!.label;
+        const spoilt = await machine.recordStatus();
+        expect(spoilt.problems).toEqual(['other-server-copies']);
+        expect(spoilt.newestBackup!.label).not.toBe(label);
+        expect(spoilt.newestArchivedWal!.name).toMatch(/^00000001/);
+        await practice.lose();
+        await machine.expectRun(`cd /; for command in "expire --set=${label}" "repo-rm --recurse archive/rallar-api/16-1/0000000200000000" \
+            "repo-rm archive/rallar-api/16-1/00000002.history"; do runuser -u postgres -- pgbackrest --stanza=rallar-api $command; done`);
+        expect(await machine.recordStatus()).toMatchObject({ state: 'healthy', problems: [] });
 
         await machine.expectRun('rm /etc/rallar/database-backup.env');
         await machine.applyBackupSettings();
@@ -231,12 +314,73 @@ describe.concurrent('database backups when a server is lost', () => {
     }, TEST_MS);
 });
 
+it('tells another server from the ended timeline of this one', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const computeWroteAt = async (own: string, ...timelines: readonly string[]) =>
+        await runCommand('bash', [
+            '-Eeuo',
+            'pipefail',
+            '-c',
+            'source scripts/hosted-rallar/controller/database-backup/read-backup-storage.sh; compute_other_server_wrote_at "$1" "$2"',
+            'bash',
+            own,
+            timelines.join('\n')
+        ]);
+    const began = now - 3_600;
+    const own = `00000002 ${began} ${now - 10} 000000020000000000000009`;
+    const nothing = { exitCode: 0, output: '' };
+    expect(await computeWroteAt('00000002', `00000001 0 ${began + 5} x`, own)).toEqual(nothing);
+    // The old server was still on after its database was restored elsewhere, and is off now.
+    expect(await computeWroteAt('00000002', `00000001 0 ${now - 900} x`, own)).toEqual(nothing);
+    expect(await computeWroteAt('00000002', `00000001 0 ${now - 30} x`, own)).toEqual({ exitCode: 0, output: `${now - 30}` });
+    expect(await computeWroteAt('00000002', own, `00000003 ${now - 1_800} 0 `)).toEqual({ exitCode: 0, output: `${now - 1_800}` });
+    expect(await computeWroteAt('', own)).toEqual({ exitCode: 0, output: `${now - 10}` });
+});
+
 /** A failed restore puts the machine's own PostgreSQL back as it was. */
 async function expectFailedRestore(machine: ServerMachine, options: string): Promise<string> {
-    const failed = await machine.restore(options);
+    const failed = await machine.restore(`--old-server-is-off ${options}`);
     expect(failed.exitCode, failed.output).not.toBe(0);
     expect(failed.output).toContain('Putting back what was here before');
     expect(failed.output).not.toContain('synthetic');
-    expect(await machine.expectRun('cd / && runuser -u postgres -- psql -Atc "SELECT count(*) FROM pg_database"')).toBe('3');
+    await expectUntouched(machine);
     return failed.output;
+}
+
+/** Neither another database nor a setting stays behind on a machine that has not been restored. */
+async function expectUntouched(machine: ServerMachine): Promise<void> {
+    expect(await machine.expectRun('cd / && runuser -u postgres -- psql -Atc "SELECT count(*), current_setting(\'archive_mode\') FROM pg_database"')).toBe(
+        '3|off'
+    );
+    expect(await machine.expectRun('ls -d /etc/pgbackrest/pgbackrest.conf /etc/postgresql/16/main/conf.d/* /var/lib/postgresql/16/main.* 2>/dev/null || true'))
+        .toBe('');
+}
+
+async function expectRefusedRoles(machine: ServerMachine): Promise<void> {
+    const forgotten = await machine.run('unset RALLAR_CONTROLLER_ROLE; /controller/23-restore-database.sh --old-server-is-off 2>&1');
+    expect(forgotten.exitCode, forgotten.output).toBe(1);
+    expect(forgotten.output).toContain('export RALLAR_CONTROLLER_ROLE=api, or games');
+    const wrong = await machine.run(
+        'touch /etc/rallar/relic-hunter-server-v1.env; RALLAR_CONTROLLER_ROLE=api /controller/23-restore-database.sh --old-server-is-off 2>&1'
+    );
+    expect(wrong.exitCode, wrong.output).toBe(1);
+    expect(wrong.output).toContain('/etc/rallar/relic-hunter-server-v1.env belongs to the other role');
+    await expectUntouched(machine);
+}
+
+/** The connection is lost while the files come back. Docker may start a command with this signal ignored, hence env. */
+async function expectInterruptedRestore(machine: ServerMachine): Promise<void> {
+    const interrupted = await machine.run(
+        `env --default-signal=HUP setsid /controller/23-restore-database.sh --old-server-is-off >/restore.log 2>&1 & restore=$!
+        until ls -d /var/lib/postgresql/16/main.before-restore-* >/dev/null 2>&1 && pgrep -x pgbackrest >/dev/null; do sleep 0.05; done
+        kill -HUP -- "-$restore"; status=0; wait "$restore" || status=$?; cat /restore.log; exit "$status"`
+    );
+    expect(interrupted.exitCode, interrupted.output).toBe(1);
+    expect(interrupted.output).toContain('The database is as it was');
+    await expectUntouched(machine);
+}
+
+/** A shell command that overwrites a few bytes in a stored file. */
+function damage(file: string, offset: number): string {
+    return `printf damaged-by-the-test | dd of=${file} bs=1 seek=${offset} conv=notrunc 2>/dev/null`;
 }

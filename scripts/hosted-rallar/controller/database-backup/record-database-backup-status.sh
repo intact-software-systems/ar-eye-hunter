@@ -9,6 +9,8 @@ STANZA="${1:?Name the stanza.}"
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/rallar-database-backup}"
 STATUS_FILE="${STATE_DIR}/status.json"
 VERIFICATION_FILE="${STATE_DIR}/verification.json"
+WAL_CHECK_FILE="${STATE_DIR}/wal-check.json"
+source "$(dirname -- "${BASH_SOURCE[0]}")/read-backup-storage.sh"
 
 # A WAL file is closed after at most a minute and this script marks each minute, so a copy that works is never this old.
 WAL_STALLED_SECONDS=300
@@ -30,6 +32,10 @@ WHERE coalesce(last_archived_time, '-infinity') < now() - interval '90 seconds'
 EOF_SQL
 }
 
+read_own_timeline() {
+	psql --no-psqlrc -Atq -v ON_ERROR_STOP=1 -d postgres -c 'SELECT substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8)'
+}
+
 read_waiting_wal() {
 	psql --no-psqlrc -Atq -v ON_ERROR_STOP=1 -d postgres -c "
 SELECT json_build_object('bytes', count(*) * pg_size_bytes(current_setting('wal_segment_size')))
@@ -38,23 +44,6 @@ FROM pg_ls_archive_statusdir() WHERE name ~ '^[0-9A-F]{24}\.ready$'"
 
 read_waiting_wal_limit_bytes() {
 	sed -n 's/^archive-push-queue-max=//p' /etc/pgbackrest/pgbackrest.conf
-}
-
-# Prints the stanza's part of `pgbackrest info`. Fails when the storage gives no answer that can be read: pgBackRest
-# reports that inside its answer, and with a wrong encryption key the answer is not even JSON.
-read_repository() {
-	pgbackrest info --stanza="${STANZA}" --output=json 2>/dev/null |
-		jq -ce '.[0] | select(.status.code < 90 and .name != "[invalid]")' 2>/dev/null
-}
-
-# Prints the WAL files of one timeline from one WAL file to another, in order, one per line with the time it was stored.
-read_archived_wal() {
-	local archive_id="$1" first="$2" last="$3" log folder
-	for ((log = 16#${first:8:8}; log <= 16#${last:8:8}; log++)); do
-		folder="$(printf '%s%08X' "${last:0:8}" "${log}")"
-		pgbackrest repo-ls "archive/${STANZA}/${archive_id}/${folder}" --stanza="${STANZA}" --output=json || return 1
-	done | jq -r --arg first "${first}" 'to_entries[] | select(.key | test("^[0-9A-F]{24}-")) |
-		(.key[0:24]) as $name | select($name >= $first) | "\($name) \(.value.time)"' | sort
 }
 
 to_wal_number() {
@@ -66,7 +55,8 @@ to_utc() {
 }
 
 waiting_wal=null
-if write_minute_mark && waiting_wal="$(read_waiting_wal)"; then
+own_timeline=''
+if write_minute_mark && own_timeline="$(read_own_timeline)" && waiting_wal="$(read_waiting_wal)"; then
 	waiting_wal="$(jq -c --argjson limit "$(read_waiting_wal_limit_bytes)" '. + {limitBytes: $limit}' <<<"${waiting_wal}")"
 else
 	waiting_wal=null
@@ -78,19 +68,24 @@ newest_wal=null
 if [[ -r "${STATUS_FILE}" ]]; then
 	newest_backup="$(jq -c '.newestBackup' "${STATUS_FILE}")"
 	newest_wal="$(jq -c '.newestArchivedWal' "${STATUS_FILE}")"
+	own_timeline="${own_timeline:-$(jq -r '.newestArchivedWal.name[0:8]? // empty' "${STATUS_FILE}")}"
 fi
 
-if repository="$(read_repository)"; then
-	newest_backup="$(jq -c '.backup[-1] // null | if . then {label, startedAtWal: .archive.start,
-		completedAt: (.timestamp.stop | todate), repositoryBytes: .info.repository.size} else null end' <<<"${repository}")"
-	archive_id="$(jq -r '.archive[-1].id // empty' <<<"${repository}")"
-	last_wal="$(jq -r '.archive[-1].max // empty' <<<"${repository}")"
+# Only this server's own timeline counts: what another server copies here is no copy of this database.
+if repository="$(read_repository)" && archive_id="$(jq -r '.archive[-1].id // empty' <<<"${repository}")" &&
+	timelines="$(read_stored_timelines "${archive_id}")"; then
+	own_timeline="${own_timeline:-$(tail -n 1 <<<"${timelines}" | cut -d ' ' -f 1)}"
+	[[ -z "$(compute_other_server_wrote_at "${own_timeline}" "${timelines}")" ]] || problems+=(other-server-copies)
+	newest_backup="$(jq -c --arg timeline "${own_timeline}" '[.backup[] | select(.archive.start[0:8] <= $timeline)][-1] // null |
+		if . then {label, startedAtWal: .archive.start, completedAt: (.timestamp.stop | todate),
+			repositoryBytes: .info.repository.size} else null end' <<<"${repository}")"
+	last_wal="$(awk -v own="${own_timeline}" '$1 == own { print $4 }' <<<"${timelines}")"
 	first_wal="$(jq -r '.startedAtWal // empty' <<<"${newest_backup}")"
 	# After a restore the WAL goes on in a new timeline, which the backups of before do not start in.
 	[[ "${first_wal:0:8}" == "${last_wal:0:8}" ]] || first_wal="${last_wal}"
 	if [[ -n "${last_wal}" ]]; then
 		if archived="$(read_archived_wal "${archive_id}" "${first_wal}" "${last_wal}")"; then
-			read -r last_wal last_wal_time <<<"$(tail -n 1 <<<"${archived}")"
+			read -r last_wal last_wal_time _ <<<"$(tail -n 1 <<<"${archived}")"
 			newest_wal="$(jq -cn --arg name "${last_wal}" --arg at "$(to_utc "${last_wal_time}")" '{name: $name, archivedAt: $at}')"
 			expected=$(($(to_wal_number "${last_wal}") - $(to_wal_number "${first_wal}") + 1))
 			[[ "$(wc -l <<<"${archived}")" == "${expected}" ]] || problems+=(wal-lost)
@@ -101,6 +96,13 @@ if repository="$(read_repository)"; then
 else
 	problems+=(storage-unreadable)
 fi
+
+# Damage before the newest backup no longer stands in the way of a restore to the newest state.
+damaged_wal='[]'
+if [[ -r "${WAL_CHECK_FILE}" ]]; then
+	damaged_wal="$(jq -c --argjson newest "${newest_backup}" '[.damagedWal[] | select(. >= ($newest.startedAtWal // ""))]' "${WAL_CHECK_FILE}")"
+fi
+[[ "${damaged_wal}" == '[]' ]] || problems+=(wal-damaged)
 
 verification=null
 [[ ! -r "${VERIFICATION_FILE}" ]] || verification="$(<"${VERIFICATION_FILE}")"
@@ -121,9 +123,9 @@ fi
 incomplete="$(mktemp "${STATE_DIR}/status.XXXXXX")"
 trap 'rm -f -- "${incomplete}"' EXIT
 jq -n --arg checkedAt "$(to_utc "${now}")" --argjson newestBackup "${newest_backup}" --argjson newestArchivedWal "${newest_wal}" \
-	--argjson waitingWal "${waiting_wal}" --argjson newestVerification "${verification}" \
+	--argjson waitingWal "${waiting_wal}" --argjson newestVerification "${verification}" --argjson damagedWal "${damaged_wal}" \
 	'$ARGS.positional as $problems | {schemaVersion: 1, state: (if $problems == [] then "healthy" else "failing" end), $problems,
-		$checkedAt, $newestBackup, $newestArchivedWal, $waitingWal, $newestVerification}' \
+		$checkedAt, $newestBackup, $newestArchivedWal, $waitingWal, $damagedWal, $newestVerification}' \
 	--args -- "${problems[@]}" >"${incomplete}"
 chmod 0644 "${incomplete}"
 mv -f -- "${incomplete}" "${STATUS_FILE}"

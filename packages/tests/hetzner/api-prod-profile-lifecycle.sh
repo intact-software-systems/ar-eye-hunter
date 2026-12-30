@@ -105,7 +105,9 @@ case "${name}" in
 		if [[ "${TEST_SCENARIO}" == *-configuration-refused ]]; then exit 1; fi
 		;;
 	runuser)
-		if [[ "$2" == postgres ]]; then
+		if [[ "$*" == *'SHOW archive_mode' ]]; then
+			if grep -qF 'restart postgresql@' /fixture/commands.log; then printf 'on\n'; else printf 'off\n'; fi
+		elif [[ "$2" == postgres ]]; then
 			sql="$(cat)"
 			if [[ "${sql}" == *'CREATE ROLE'* ]]; then
 				printf 'postgres-sql create-role\n' >>/fixture/commands.log
@@ -134,7 +136,10 @@ case "${name}" in
 		;;
 	dpkg-query) printf 'installed' ;;
 	pgbackrest) printf 'pgBackRest 2.60.2\n' ;;
-	pg_lsclusters) printf '16 main 5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log\n' ;;
+	pg_lsclusters)
+		[[ "${TEST_SCENARIO}" != rollout-database-backup-two-clusters ]] || printf '17 main 5433 down postgres /var/lib/postgresql/17/main /var/log/postgresql/postgresql-17-main.log\n'
+		printf '16 main 5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log\n'
+		;;
 	curl)
 		while (($#)); do
 			case "$1" in
@@ -422,6 +427,10 @@ deploy-database-backup | rollout-database-backup)
 		echo 'A backup secret reached the output.' >&2
 		exit 1
 	fi
+	;;
+rollout-database-backup-two-clusters)
+	grep -Fq 'Expected exactly one PostgreSQL cluster on this server.' /fixture/output.log
+	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]
 	;;
 rollout-database-backup-refused)
 	grep -Fq 'The database backup settings need RALLAR_BACKUP_ENCRYPTION_KEY.' /fixture/output.log

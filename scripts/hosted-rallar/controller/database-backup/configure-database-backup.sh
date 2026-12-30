@@ -12,7 +12,7 @@ source "${RALLAR_DATABASE_BACKUP_SOURCE_DIR}/../rallar-api-effective-env.sh"
 RALLAR_DATABASE_BACKUP_ENV_FILE="${RALLAR_DATABASE_BACKUP_ENV_FILE:-/etc/rallar/database-backup.env}"
 RALLAR_DATABASE_BACKUP_STATE_DIR="${RALLAR_DATABASE_BACKUP_STATE_DIR:-/var/lib/rallar-database-backup}"
 RALLAR_DATABASE_BACKUP_POSTGRES_DIR="${RALLAR_DATABASE_BACKUP_POSTGRES_DIR:-/etc/postgresql}"
-# The units run copies, because the folder a rollout's scripts are copied to and the folder of a build both go away.
+# The units and PostgreSQL's restore command run copies, because the folder a rollout's scripts are copied to and the folder of a build both go away.
 RALLAR_DATABASE_BACKUP_INSTALL_DIR=/usr/local/lib/rallar-database-backup
 RALLAR_DATABASE_BACKUP_TIMERS=(rallar-database-backup-status.timer rallar-database-backup.timer)
 
@@ -24,6 +24,8 @@ RALLAR_DATABASE_BACKUP_RETENTION_DAYS=14
 RALLAR_DATABASE_BACKUP_WAL_SECONDS=60
 # WAL files that wait for unreachable storage may take this share of the disk; then the oldest are dropped.
 RALLAR_DATABASE_BACKUP_WAITING_WAL_DISK_PERCENT=10
+# The status is written each minute and its job may take five.
+RALLAR_DATABASE_BACKUP_STATUS_OUTDATED_SECONDS=300
 
 is_rallar_database_backup_configured() {
 	[[ -e "${RALLAR_DATABASE_BACKUP_ENV_FILE}" || -L "${RALLAR_DATABASE_BACKUP_ENV_FILE}" ]]
@@ -114,13 +116,13 @@ compute_rallar_waiting_wal_limit_bytes() {
 
 # Each role has a folder of its own in the bucket, encrypted with that server's key.
 write_rallar_pgbackrest_configuration() {
-	local data_dir stanza waiting_wal_limit_bytes
+	local configuration_file="${1:-/etc/pgbackrest/pgbackrest.conf}" data_dir stanza waiting_wal_limit_bytes
 	data_dir="$(read_rallar_postgres_data_dir)" || return 1
 	waiting_wal_limit_bytes="$(compute_rallar_waiting_wal_limit_bytes "${data_dir}")" || return 1
 	stanza="$(rallar_database_backup_stanza)"
 	install -d -m 0755 /etc/pgbackrest || return 1
 	install -d -m 0750 -o postgres -g postgres /var/spool/pgbackrest || return 1
-	install -m 0640 -o root -g postgres /dev/stdin /etc/pgbackrest/pgbackrest.conf <<EOF_CONFIGURATION
+	install -m 0640 -o root -g postgres /dev/stdin "${configuration_file}" <<EOF_CONFIGURATION
 [global]
 repo1-type=s3
 repo1-path=/${stanza}
@@ -151,12 +153,16 @@ pg1-path=${data_dir}
 EOF_CONFIGURATION
 }
 
+install_rallar_database_backup_scripts() {
+	install -d -m 0755 "${RALLAR_DATABASE_BACKUP_INSTALL_DIR}" || return 1
+	install -m 0755 "${RALLAR_DATABASE_BACKUP_SOURCE_DIR}"/{read-backup-storage,record-database-backup-status,restore-wal-file,take-database-backup-when-due}.sh \
+		"${RALLAR_DATABASE_BACKUP_INSTALL_DIR}/"
+}
+
 write_rallar_database_backup_units() {
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" stanza
 	stanza="$(rallar_database_backup_stanza)"
-	install -d -m 0755 "${RALLAR_DATABASE_BACKUP_INSTALL_DIR}" || return 1
-	install -m 0755 "${RALLAR_DATABASE_BACKUP_SOURCE_DIR}/record-database-backup-status.sh" \
-		"${RALLAR_DATABASE_BACKUP_SOURCE_DIR}/take-database-backup-when-due.sh" "${RALLAR_DATABASE_BACKUP_INSTALL_DIR}/" || return 1
+	install_rallar_database_backup_scripts || return 1
 	cat >"${unit_dir}/rallar-database-backup-status.service" <<EOF_UNIT
 [Unit]
 Description=Record the state of the database backups
@@ -219,12 +225,16 @@ remove_rallar_postgres_archiving_settings() {
 	rm -f -- "${RALLAR_DATABASE_BACKUP_POSTGRES_DIR}"/*/*/conf.d/rallar-database-backup.conf
 }
 
+read_rallar_postgres_archive_mode() {
+	(cd / && runuser -u postgres -- psql --no-psqlrc -Atqc 'SHOW archive_mode')
+}
+
 # Lets PostgreSQL take up the written or removed settings. It restarts only when WAL archiving goes on or off, so its
 # clients must be stopped by then.
 apply_rallar_postgres_archiving_settings() {
 	local wanted="$1" service running
 	service="$(read_rallar_postgres_service)" || return 1
-	running="$(cd / && runuser -u postgres -- psql --no-psqlrc -Atqc 'SHOW archive_mode')" || running=unknown
+	running="$(read_rallar_postgres_archive_mode)" || running=unknown
 	if [[ "${running}" == "${wanted}" ]]; then
 		systemctl reload "${service}"
 		return
@@ -236,12 +246,32 @@ apply_rallar_postgres_archiving_settings() {
 		echo "PostgreSQL did not start with WAL archiving ${wanted}." >&2
 		return 1
 	fi
+	running="$(read_rallar_postgres_archive_mode)" || running=unknown
+	if [[ "${running}" != "${wanted}" ]]; then
+		echo "PostgreSQL still answers that WAL archiving is ${running}, not ${wanted}: another of its settings overrides it." >&2
+		return 1
+	fi
+}
+
+# A drill turns copying off in the database's own configuration, which goes before every file in conf.d.
+is_rallar_drill_database() {
+	grep -qs '^archive_mode = .*off' "$(read_rallar_postgres_data_dir)/postgresql.auto.conf"
 }
 
 # What can be refused is refused here, while the servers still run. The storage is not asked: an unreachable storage
 # must not hold up a rollout, and the status reports it within a minute.
 prepare_rallar_database_backup() {
-	is_rallar_database_backup_configured || return 0
+	local settings_files=("${RALLAR_DATABASE_BACKUP_POSTGRES_DIR}"/*/*/conf.d/rallar-database-backup.conf)
+	if ! is_rallar_database_backup_configured; then
+		[[ ! -e "${settings_files[0]}" ]] || read_rallar_postgres_cluster >/dev/null
+		return
+	fi
+	read_rallar_postgres_cluster >/dev/null || return 1
+	if is_rallar_drill_database; then
+		echo "This database was restored with --drill, so it is never copied. A server that goes live needs a restore without --drill." >&2
+		echo "To practise the deploy, remove ${RALLAR_DATABASE_BACKUP_ENV_FILE} from this machine first." >&2
+		return 1
+	fi
 	read_rallar_database_backup_settings || return 1
 	install_rallar_pgbackrest
 }
@@ -271,7 +301,7 @@ remove_rallar_database_backup() {
 		rm -f -- /etc/pgbackrest/pgbackrest.conf
 	fi
 	install -d -m 0755 "${RALLAR_DATABASE_BACKUP_STATE_DIR}" || return 1
-	printf '{"schemaVersion":1,"state":"not-configured","problems":[],"checkedAt":"%s","newestBackup":null,"newestArchivedWal":null,"waitingWal":null,"newestVerification":null}\n' \
+	printf '{"schemaVersion":1,"state":"not-configured","problems":[],"checkedAt":"%s","newestBackup":null,"newestArchivedWal":null,"waitingWal":null,"damagedWal":[],"newestVerification":null}\n' \
 		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"${RALLAR_DATABASE_BACKUP_STATE_DIR}/status.json"
 }
 
@@ -281,8 +311,12 @@ print_rallar_database_backup_status() {
 		echo "Database backups are not configured: a lost server loses its database."
 		return 0
 	fi
-	jq -r 'if .state == "not-configured" then "Database backups are not configured: a lost server loses its database."
-		else "\(.state)\(if .problems == [] then "" else ": " + (.problems | join(", ")) end), checked \(.checkedAt)",
+	jq -r --argjson outdatedSeconds "${RALLAR_DATABASE_BACKUP_STATUS_OUTDATED_SECONDS}" 'if .state == "not-configured" then
+		"Database backups are not configured: a lost server loses its database."
+		else ((now - (.checkedAt | fromdate)) as $age | if $age > $outdatedSeconds then
+				"OUT OF DATE: the minute job stopped \($age / 60 | floor) minutes ago (systemctl status rallar-database-backup-status). Last known:"
+			else empty end),
+			"\(.state)\(if .problems == [] then "" else ": " + (.problems | join(", ")) end), checked \(.checkedAt)",
 			"newest backup:   \(.newestBackup.completedAt // "none")",
 			"newest WAL file: \(.newestArchivedWal.archivedAt // "none")" end' "${status_file}"
 }
