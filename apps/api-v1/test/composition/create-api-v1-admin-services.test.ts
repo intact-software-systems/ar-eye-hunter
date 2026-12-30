@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
+import { NO_DIRECT_MESSAGE_COUNTS, NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/in-memory-crdt-log-repository.ts';
@@ -145,6 +145,7 @@ function createInput(
         readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
+        readFastMessageCounts: () => NO_DIRECT_MESSAGE_COUNTS,
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],

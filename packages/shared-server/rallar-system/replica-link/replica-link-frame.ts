@@ -8,7 +8,7 @@ import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../
  * Stated in every hello. During a rollout that restarts the API processes one after another (D1261), a process
  * refuses a peer that speaks another version instead of guessing what its frames mean.
  */
-export const REPLICA_LINK_PROTOCOL_VERSION = 3;
+export const REPLICA_LINK_PROTOCOL_VERSION = 4;
 
 /**
  * The largest frame an end reads before the link is up. The largest frame of the handshake is the certificate; it
@@ -17,8 +17,11 @@ export const REPLICA_LINK_PROTOCOL_VERSION = 3;
  */
 export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
 
-/** The largest frame an end reads on a link that is up: the largest message a client may send, and its scope. */
-export const REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 4 * 1_024;
+/**
+ * The largest frame an end reads on a link that is up: the largest message a client may send, with its scope and the
+ * ids of about 1,600 recipients. A direct message to more recipients on other processes is dropped as too large.
+ */
+export const REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 64 * 1_024;
 
 /** WebSocket close codes of a link, from the range the protocol leaves to applications. */
 export const REPLICA_LINK_CLOSE = {
@@ -62,29 +65,33 @@ export interface ReplicaLinkProofFrame {
     readonly signature: string;
 }
 
-/** A client's RTC signal on its way to a process that may hold its recipient's connection. */
-export interface ReplicaLinkSignal {
+/** What a direct message is: an RTC signal, or a message an application sent as fast (D1425). */
+export type ReplicaLinkDirectMessageKind = 'signal' | 'fast';
+
+/** A client's message on its way to the processes that may hold its recipients' connections. */
+export interface ReplicaLinkDirectMessage {
+    readonly kind: ReplicaLinkDirectMessageKind;
     /** The scope the sending process authenticated the sender in. */
     readonly scope: StateScope;
+    /** The recipients the sending process let it pass to and has no connection of. */
+    readonly recipientSessionIds: readonly string[];
     readonly message: ALMessage;
 }
 
-/** A signal a peer sent over its link. */
-export interface ReplicaLinkReceivedSignal extends Omit<ReplicaLinkSignalFrame, 'kind'> {
-    readonly peerStreamId: string;
-}
-
 /**
- * A signal as it is read from a link: the message is JSON its reader still has to decode, so one that this
- * process's build does not take costs that signal and not the link.
+ * A direct message as it is read from a link: the message is JSON its reader still has to decode, so one that this
+ * process's build does not take costs that message and not the link.
  */
-export interface ReplicaLinkSignalFrame {
-    readonly kind: 'signal';
-    readonly scope: StateScope;
+export interface ReplicaLinkDirectMessageFrame extends Omit<ReplicaLinkDirectMessage, 'message'> {
     readonly message: JsonWireObject;
 }
 
-/** What one API process tells the others. The link carries it as JSON; its reader decodes it, as with a signal. */
+/** A direct message a peer sent over its link. */
+export interface ReplicaLinkReceivedDirectMessage extends Omit<ReplicaLinkDirectMessageFrame, 'kind'> {
+    readonly peerStreamId: string;
+}
+
+/** What one API process tells the others. The link carries it as JSON; its reader decodes it, as with a direct message. */
 export interface ReplicaLinkNoticeFrame {
     readonly kind: 'notice';
     readonly notice: JsonWireObject;
@@ -106,18 +113,20 @@ export type ReplicaLinkControlFrame =
 export type ReplicaLinkFrame = ReplicaLinkControlFrame | ReplicaLinkMessageFrame;
 
 /** The frames that carry something for a reader beyond the link. */
-export type ReplicaLinkMessageFrame = ReplicaLinkSignalFrame | ReplicaLinkNoticeFrame;
+export type ReplicaLinkMessageFrame = ReplicaLinkDirectMessageFrame | ReplicaLinkNoticeFrame;
 
 export function encodeReplicaLinkFrame(frame: ReplicaLinkControlFrame): string {
     return JSON.stringify(frame);
 }
 
-export function encodeReplicaLinkSignal({ scope, message }: ReplicaLinkSignal): string {
-    return JSON.stringify({ kind: 'signal', scope, message });
+export function encodeReplicaLinkDirectMessage(
+    { kind, scope, recipientSessionIds, message }: ReplicaLinkDirectMessage
+): string {
+    return JSON.stringify({ kind, scope, recipientSessionIds, message });
 }
 
 export function isReplicaLinkMessage(frame: ReplicaLinkFrame | undefined): frame is ReplicaLinkMessageFrame {
-    return frame?.kind === 'signal' || frame?.kind === 'notice';
+    return frame?.kind === 'signal' || frame?.kind === 'fast' || frame?.kind === 'notice';
 }
 
 export function encodeReplicaLinkNotice(notice: object): string {
@@ -153,8 +162,8 @@ export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefin
     if (wire.kind === 'hello') {
         return toHelloFrame(wire);
     }
-    if (wire.kind === 'signal') {
-        return toSignalFrame(wire);
+    if (wire.kind === 'signal' || wire.kind === 'fast') {
+        return toDirectMessageFrame(wire.kind, wire);
     }
     const { sentAtMs, nonce, certificate, signature, notice } = wire;
     if (wire.kind === 'notice') {
@@ -186,13 +195,19 @@ function toHelloFrame(wire: JsonWireObject): ReplicaLinkHelloFrame | undefined {
     return { kind: 'hello', protocolVersion, streamId, peerStreamId };
 }
 
-function toSignalFrame({ scope, message }: JsonWireObject): ReplicaLinkSignalFrame | undefined {
-    if (scope === undefined || message === undefined || !isWireRecord(scope) || !isWireRecord(message)) {
+function toDirectMessageFrame(
+    kind: ReplicaLinkDirectMessageKind,
+    { scope, recipientSessionIds, message }: JsonWireObject
+): ReplicaLinkDirectMessageFrame | undefined {
+    if (
+        scope === undefined || message === undefined || !isWireRecord(scope) || !isWireRecord(message) ||
+        !Array.isArray(recipientSessionIds) || !recipientSessionIds.every(isNonEmptyWireString)
+    ) {
         return undefined;
     }
     const { applicationId, workspaceId } = scope;
     return isNonEmptyWireString(applicationId) && isNonEmptyWireString(workspaceId)
-        ? { kind: 'signal', scope: { applicationId, workspaceId }, message }
+        ? { kind, scope: { applicationId, workspaceId }, recipientSessionIds, message }
         : undefined;
 }
 

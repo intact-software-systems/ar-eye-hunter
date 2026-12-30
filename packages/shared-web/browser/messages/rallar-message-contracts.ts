@@ -1,7 +1,7 @@
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarWaitForOpenOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
-import type { ALAckMode, ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALAckMode, ALMessage, ALReliability } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo, ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALChannelPurpose } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
@@ -123,7 +123,11 @@ export interface RallarMessageSendBase<T> extends Pick<RallarOperationOptions, '
     readonly resourceId?: string;
     readonly ttlHops?: number;
     readonly ttlMs?: number;
-    readonly reliability?: 'best-effort' | 'at-least-once';
+    /**
+     * `fast` sends one attempt over WS straight to the recipients, stored nowhere and possibly lost, on a topic the server
+     * allows it on; it is refused beside a receipt, an order or storage (D1425).
+     */
+    readonly reliability?: ALReliability;
     readonly ack?: ALAckMode;
     readonly ownership?: 'shared' | 'exclusive';
     /**
