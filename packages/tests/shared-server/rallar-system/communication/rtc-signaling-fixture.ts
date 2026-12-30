@@ -1,7 +1,7 @@
+import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communication/direct-message-room-check.ts';
 import type { InstallRtcSignalDeliveryInput } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
-import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { AdminOperationsRtcSignalCounts } from '@shared/api/admin-operations-types.ts';
+import type { AdminOperationsDirectMessageCounts, AdminOperationsRtcSignalCounts } from '@shared/api/admin-operations-types.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
@@ -9,8 +9,8 @@ import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-serv
 
 import { createGroupSnapshot } from '../websocket/ws-topic-room-authorizer-fixture.ts';
 
-/** The counts of a process that took no signal. */
-export const NO_RTC_SIGNAL_COUNTS: AdminOperationsRtcSignalCounts = {
+/** The counts of a delivery that took no message. */
+export const NO_DIRECT_MESSAGE_COUNTS: AdminOperationsDirectMessageCounts = {
     accepted: 0,
     received: 0,
     written: 0,
@@ -30,14 +30,16 @@ export const NO_RTC_SIGNAL_COUNTS: AdminOperationsRtcSignalCounts = {
         invalid: 0,
         failed: 0
     },
-    waiting: { signals: 0, bytes: 0 },
-    lateRoomReads: 0
+    waiting: { messages: 0, bytes: 0 }
 };
+
+/** What the admin read says of the signals of a process that took none. */
+export const NO_RTC_SIGNAL_COUNTS: AdminOperationsRtcSignalCounts = { ...NO_DIRECT_MESSAGE_COUNTS, lateRoomReads: 0 };
 
 /** The links of a process that has none. */
 export const NO_RTC_SIGNAL_LINKS: InstallRtcSignalDeliveryInput['links'] = {
-    sendSignal: () => ({ sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 }),
-    onSignalDo: () => {}
+    sendDirectMessage: () => ({ sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 }),
+    onDirectMessageDo: () => {}
 };
 
 /** The room every fixture signal names, in the scope the ingress fixture authenticates its connections in. */
@@ -52,9 +54,9 @@ export function createRtcSignalingRoom(
 }
 
 /** The room check of a process whose every room has these members, for a test about what comes after the check. */
-export function createRoomCheckOfMembers(...sessionIds: readonly [string, ...string[]]): RtcSignalRoomCheck {
+export function createRoomCheckOfMembers(...sessionIds: readonly [string, ...string[]]): DirectMessageRoomCheck {
     const timers = createDefaultElapsedTimers();
-    return new RtcSignalRoomCheck({
+    return new DirectMessageRoomCheck({
         readRoom: async (room) => ({
             snapshot: createRtcSignalingRoom(sessionIds, room),
             currentAtMs: timers.nowMs()

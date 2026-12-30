@@ -7,13 +7,17 @@ import type {
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryLeaseLostError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT } from '../../src/composition/create-api-v1-ws-connection-holder-leases.ts';
-import { startApiRtcTopologyDelivery } from '../../src/runtime/rtc-topology/rtc-topology-delivery-startup.ts';
+import {
+    computeDatabaseUnreachableLimitMs,
+    startApiRtcTopologyDelivery
+} from '../../src/runtime/rtc-topology/rtc-topology-delivery-startup.ts';
 
 const STREAM_ID = '00000000-0000-4000-8000-000000000001';
 
 test('API topology delivery startup rejects stream identity collision before readiness', async () => {
     const scheduled: number[] = [];
     const lifecycle = startApiRtcTopologyDelivery({
+        isDatabaseReachable: undefined,
         streamId: STREAM_ID,
         repository: repository({ register: 'conflict' }),
         configuration: DELIVERY_CONFIGURATION,
@@ -29,6 +33,7 @@ test('API topology delivery startup rejects stream identity collision before rea
 test('API topology delivery startup exposes typed post-readiness lease loss', async () => {
     const tasks = new Map<number, () => Promise<void>>();
     const lifecycle = startApiRtcTopologyDelivery({
+        isDatabaseReachable: undefined,
         streamId: STREAM_ID,
         repository: repository({ renewal: 'lease-lost' }),
         configuration: DELIVERY_CONFIGURATION,
@@ -52,6 +57,13 @@ test('API topology delivery startup exposes typed post-readiness lease loss', as
     assert.equal(lifecycle.hasValidLease(), false);
     assert.equal(tasks.size, 0);
     lifecycle.stop();
+});
+
+test('a server gives up its database 40 to 55 s after its last answer, so an outage of 30 s stops none', () => {
+    const { heartbeatIntervalMs } = DELIVERY_CONFIGURATION;
+
+    assert.equal(computeDatabaseUnreachableLimitMs(heartbeatIntervalMs, 0), 40_000);
+    assert.equal(computeDatabaseUnreachableLimitMs(heartbeatIntervalMs, 1), 55_000);
 });
 
 const DELIVERY_CONFIGURATION = {

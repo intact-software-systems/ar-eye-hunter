@@ -57,6 +57,7 @@ export function createApiV1RuntimeTestInput(
     return {
         database,
         readDated: (read) => readDatedWith(database, read),
+        isDatabaseReachable: undefined,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),

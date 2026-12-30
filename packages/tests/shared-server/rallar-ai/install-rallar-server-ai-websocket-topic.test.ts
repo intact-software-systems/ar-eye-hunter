@@ -5,6 +5,7 @@ import {
 } from '@shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { newALBroadcastMessage, newALRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createRallarAiMockProvider } from '@shared/rallar-ai/mod.ts';
@@ -191,7 +192,7 @@ function createRouterWithSessions(sessionIds: readonly string[]) {
         }
     });
     onTestFinished(() => service.dispose());
-    return { router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), sendNacks: false }), sockets };
+    return { router: new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES, sendNacks: false }), sockets };
 }
 
 function worldRequest() {

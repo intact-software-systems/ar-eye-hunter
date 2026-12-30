@@ -5604,7 +5604,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1115
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1404
 - Other entries: amends D1114
 - Question: What happens when a PostgreSQL renewal statement times out?
 - Options: wait for the next scheduled heartbeat within the confirmed lease or fence immediately.

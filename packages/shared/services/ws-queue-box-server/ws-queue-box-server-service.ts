@@ -92,6 +92,7 @@ import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-serv
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
+import { WsQueueBoxServerDirectCallbacks } from './ingress/ws-queue-box-server-direct-callbacks.ts';
 import { WsQueueBoxServerNoneKeptReports } from './ingress/ws-queue-box-server-none-kept-reports.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerUnreachableListRefusal } from './ingress/ws-queue-box-server-unreachable-list-refusal.ts';
@@ -304,7 +305,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     private readonly unreachableLists: WsQueueBoxServerUnreachableListRefusal;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
-    private readonly directCallbacks = new Map<string, OnDirectWebSocketServerMessageCallback>();
+    private readonly directCallbacks = new WsQueueBoxServerDirectCallbacks();
     private readonly socketIngress: WsQueueBoxServerSocketIngress;
     private readonly readAuthenticatedConnectionScope:
         WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
@@ -899,7 +900,13 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
 
     /** Gives the authorized messages of a topic to `callback` in place of the inbox: none is stored or handed again. */
     onDirectMessageDo(topicId: string, callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
-        this.directCallbacks.set(topicId, callback);
+        this.directCallbacks.setTopic(topicId, callback);
+        return this;
+    }
+
+    /** Gives what a client sends as fast to `callback`, not to the inbox (D1425); while there is none, it is refused. */
+    onFastMessageDo(callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
+        this.directCallbacks.setFast(callback);
         return this;
     }
 

@@ -11,6 +11,7 @@ import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/cr
 import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
 import type { RallarCrdtServerAcceptedEnvelope } from '@shared-server/rallar-system/crdt/realtime/rallar-crdt-server-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import {
     AL_CONTROL_NACK_TYPE_ID,
     ConnectionContext,
@@ -758,7 +759,7 @@ async function requestDurableCatchUp(title: string) {
     };
 }
 
-function createRouter(options?: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics'>) {
+function createRouter(options?: Omit<ConstructorParameters<typeof RallarServerWsRouter>[1], 'grantedTopics' | 'fastMessages'>) {
     const socket = new RecordingJsonWebSocketServer();
     const native = new TestWebSocket('ws://crdt-peer');
     native.open();
@@ -776,7 +777,7 @@ function createRouter(options?: Omit<ConstructorParameters<typeof RallarServerWs
         })
     });
     onTestFinished(() => service.dispose());
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), ...options });
+    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES, ...options });
 
     return {
         router,

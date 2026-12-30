@@ -47,6 +47,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { createSharedHeadCarrierStores } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { createRtcRelayOverlayFixture } from '../../shared/multicast/rtc-relay-overlay-fixture.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { signTestALReceiptControl, toTestALAckPayload } from '../../al-control-test-payloads.ts';
 import { createRtcGrantedTopicsFixture } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
@@ -531,6 +532,7 @@ async function createRoomServer(access: Access, snapshot: GroupSnapshot): Promis
             readPreActivationAppData: () => 'allowed',
             nowEpochMs: Date.now
         }),
+        fastMessages: NO_FAST_MESSAGES,
         nowEpochMs: Date.now
     }).install();
     if (access === 'granted') {

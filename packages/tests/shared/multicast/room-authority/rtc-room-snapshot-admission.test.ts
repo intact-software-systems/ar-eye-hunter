@@ -8,7 +8,7 @@ import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { shouldRetryALInboundDelivery } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { AuditStamp, GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import type {
     RtcPublicationAdmitted,
     RtcPublicationRefusal,
@@ -630,6 +630,29 @@ describe('a copy this session admitted before, planned again', () => {
             .toMatchObject({ kind: 'unauthorized', cause: 'edge-unavailable' });
     });
 
+    it('authorizes a copy whose sender has since left the room itself, and only an admitted one', () => {
+        const senderLeft = admittedCopy({
+            message: stampedMessage(2, 2),
+            snapshot: withoutSenderSession(withSenderDeparture(rosterSnapshot(3), 'left', 'origin'))
+        });
+
+        expect(computeRtcRoomSnapshotAdmission(senderLeft))
+            .toMatchObject({ kind: 'authorized', deliversLocally: true, senderLeftSinceAdmission: true });
+        expect(computeRtcRoomSnapshotAdmission({ ...senderLeft, ingressHopVerdict: 'judged' }))
+            .toMatchObject({ kind: 'unauthorized', cause: 'membership-fenced' });
+    });
+
+    it.each<{ status: 'left' | 'removed'; bySessionId: string; }>([
+        { status: 'left', bySessionId: 'relay' },
+        { status: 'left', bySessionId: 'another-session-of-origin' },
+        { status: 'removed', bySessionId: 'origin' }
+    ])('judges the sender of an admitted copy as before in every other case (%#)', ({ status, bySessionId }) => {
+        const departed = withoutSenderSession(withSenderDeparture(rosterSnapshot(3), status, bySessionId));
+
+        expect(computeRtcRoomSnapshotAdmission(admittedCopy({ message: stampedMessage(2, 2), snapshot: departed })))
+            .toMatchObject({ kind: 'unauthorized', cause: 'membership-fenced' });
+    });
+
     it('keeps the sender\'s fence, the snapshot floor and the frozen audience', () => {
         const fenced = admittedCopy({
             message: stampedMessage(2, 2),
@@ -815,6 +838,20 @@ function rosterSnapshot(rosterVersion: number): GroupSnapshot {
 
 function withSenderMember(current: GroupSnapshot, status: 'left' | 'removed' | 'absent'): GroupSnapshot {
     return withMember(current, 'origin', status);
+}
+
+/** The sender's member row as the server writes it when the session `bySessionId` ends the membership. */
+function withSenderDeparture(current: GroupSnapshot, status: 'left' | 'removed', bySessionId: string): GroupSnapshot {
+    const principalId = bySessionId === 'relay' ? 'relay' : 'origin';
+    const members = withSenderMember(current, status).members.map((member): GroupMember => {
+        const by = <Stamp extends AuditStamp>(stamp: Stamp) => ({ ...stamp, actor: { kind: 'session' as const, sessionId: bySessionId, principalId } });
+        return member.status === 'left'
+            ? { ...member, left: by(member.left) }
+            : member.status === 'removed'
+            ? { ...member, removed: by(member.removed) }
+            : member;
+    });
+    return { ...current, members };
 }
 
 function withMember(current: GroupSnapshot, principalId: string, status: 'left' | 'removed' | 'absent'): GroupSnapshot {

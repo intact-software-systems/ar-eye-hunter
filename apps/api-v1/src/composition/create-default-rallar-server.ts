@@ -75,8 +75,8 @@ import { createRallarServer } from './create-rallar-server.ts';
 export interface CreateDefaultRallarServerInput {
     readonly configuration: ApiV1Configuration;
     readonly databaseLifecycle: ApiV1DatabaseLifecycle;
-    /** Overrides of the router options; the granted topic set is the composition's own. */
-    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics'>;
+    /** Overrides of the router options; the granted topic set and the fast delivery are the composition's own. */
+    readonly ws?: Omit<RallarServerWsRouterOptions, 'grantedTopics' | 'fastMessages'>;
 }
 
 export async function createDefaultRallarServer(
@@ -216,6 +216,7 @@ function createDefaultRallarServerWsOptions(
             decideDelivery: runtime.sessionRoutes.decideDelivery,
             clientStates: runtime.clientStateService
         }),
+        fastMessages: runtime.fastMessages,
         ...input.ws
     };
 }
@@ -237,6 +238,7 @@ function createConfiguredApiV1Runtime(
     return createApiV1Runtime({
         database,
         readDated: input.databaseLifecycle.readDated,
+        isDatabaseReachable: input.databaseLifecycle.isReachable,
         databasePubSubMode: configuration.database.pubSub,
         databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
@@ -390,6 +392,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
     | 'readRtcSignalCounts'
+    | 'readFastMessageCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -415,7 +418,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
         readReplicaLinks: runtime.readReplicaLinks,
-        readRtcSignalCounts: runtime.readRtcSignalCounts
+        readRtcSignalCounts: runtime.readRtcSignalCounts,
+        readFastMessageCounts: () => runtime.fastMessages.getCounts()
     };
 }
 

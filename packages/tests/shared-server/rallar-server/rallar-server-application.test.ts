@@ -23,6 +23,7 @@ import {
     onTestFinished
 } from 'vitest';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestServerAppInbox } from './create-test-server-app-inbox.ts';
 
 interface App {
@@ -82,7 +83,7 @@ describe('RallarServerApplication', () => {
             repositories,
             appDataRepository,
             nowEpochMs: () => 1_000,
-            ws: { grantedTopics: new WsGrantedTopicSet() },
+            ws: { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES },
             systemInstallers: {
                 installSystemTopics: () => events.push('topics'),
                 installWebSocketLifecycle: () => events.push('lifecycle')

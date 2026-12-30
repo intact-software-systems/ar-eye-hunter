@@ -289,14 +289,20 @@ export interface ApiV1CrdtConfiguration {
 }
 
 /** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
-export interface ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1RoomWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
 }
 
+/** One installed with `participation: 'members'`. */
+export interface ApiV1RoomScopedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
+    /** Lets a page send with `reliability: 'fast'` on it (D1425); only beside the fan-out `live-only`. */
+    readonly allowsFast?: boolean;
+}
+
 /** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 

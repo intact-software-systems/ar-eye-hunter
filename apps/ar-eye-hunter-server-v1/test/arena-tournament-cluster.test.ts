@@ -11,6 +11,7 @@ import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-sys
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -90,6 +91,7 @@ function clusterPublisher(node: ArenaTournamentClusterNode): RallarServerWsRoute
     };
     return new RallarServerWsRouter(node.service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         livePublication: { transport: node.transport, channel: node.channel, publisherId: node.id, decideDelivery: deliverToOpenSocket },
         readServerPublishAudience: createServerPublishRoomAudienceReader({
             nowEpochMs: Date.now,
