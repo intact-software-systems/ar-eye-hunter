@@ -1792,10 +1792,10 @@ Open after this step: a camera switched on while the socket is closed for 5 s is
 the server has the page back in its room, is repaired only by its next copy, and that copy's wait doubles while the socket
 is closed. Not part of this step.
 
-Open too, and it needs a ruling: a signal is refused while the socket holds 256 KiB unsent, before this step and after it. With
-an application that fills a slow uplink right after the offer, a pair behind a NAT was then ready after 18.6 to 18.9 s in 7 of 8 tries,
-before and after this step together, where it takes 1.3 to 1.7 s without that load. A possible change is that signals skip this check. It would bend the rule of
-"Boundaries and pressure" that nothing is written under pressure.
+Closed on 2026-12-30 ([D1429](../../docs/decisions/alm/d1429.md#d1429)): a signal was refused while the socket held 256 KiB unsent, and an
+application on a slow uplink could fill that. What an application sends now stops at 128 KiB, one largest frame, and signals stop at
+256 KiB. On an uplink of 125 KB/s that an application filled right after the offer, a pair behind a NAT was ready after 4.8 s, on main
+after 19.2 s (medians of 6). Nothing is written at 256 KiB or more, as "Boundaries and pressure" has it.
 
 #### Step 3, as it is built
 
