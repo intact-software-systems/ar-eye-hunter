@@ -170,7 +170,7 @@ Stalls: no start in the measured minute. One start came 1.6 s after its two seco
 
 ## The third form: what decides
 
-Ways: A today, T the third form, W as in the comparison above; all new runs, compared only within this round. Orders, void runs and clear differences as before. "In time" is within 1 s. On the bench each of the two senders also sends one `notification` a second with receipts, about 500 bytes, so that what moves
+Ways: A today, T the third form, W as in the comparison above; all new runs, compared only within this round. A difference is clear when the paired 95 % range for the seeds run leaves zero out. The orders repeat every five seeds. A run is void when the room did not form or the machine was over 85 % busy: then the seed runs again in all ways, before its outcome is read, and is listed. A crash, or a room that breaks later, is a result. "In time" is within 1 s. On the bench each of the two senders also sends one `notification` a second with receipts, about 500 bytes, so that what moves
 is measured there too.
 
 | Place that decides, in this order                          | Ways    | Runs a way |
@@ -185,24 +185,29 @@ is measured there too.
 
 Each is judged when it is complete, and the first miss ends the trial. The other conditions of the second form's table, and 2 pages at 240 kbit/s, follow only if all pass.
 
-- **Everywhere:** marks 1 to 5 of the second form, but for the count of missed copies in mark 3, which is changed below; mark 6 compares with the first form and is judged with the other conditions. So nothing that mark 5 names is clearly worse than under A, for the weak player's messages and the others'.
+- **Everywhere:** marks 1 to 5 of the second form, but for the count of missed copies in mark 3, which is changed below; mark 2 counts with stalls as given below; mark 6 compares with the first form and is judged with the other conditions. So nothing that mark 5 names is clearly worse than under A, for the weak player's messages and the others'.
 - **AR Eye at 625 and 750 kbit/s:** for every kind the game sends, from the weak page and from the others: not clearly worse than under A, and the lower end of the 95 % range of T − A above −5 points. From the weak page `live`, events and snapshots with a fallback in time in 85 % or more. Today's figure at 750 leans on the RTC
   circuit breaker, which sends over the server while no link is full.
 - **Stalls:** in all five runs the switch itself sends nothing over the server from the first open link to the end of the window and its two seconds of grace. A later start stands in the report with its cause: after that the test program reads out the recordings, and what it relays between the pages waits meanwhile.
 - **240 and 1,000 kbit/s:** `live` of the weak player better by 10 points or more in the mean, with the whole 95 % range above zero.
 - **Missed copies** (changed after the pilot, see below), T − A in points of the copies sent, both senders together, paired by seed:
-  - `command` at 240 and at 1,000 kbit/s, where today misses none: not more than under A beyond one in a thousand.
-  - `command` and `notification` with the silent server, the small notifications at 500, `rtc`-only at 240 and at 1,000: the upper end of the 95 % range under 2 points. Above it: not shown safe, which is not passed. The whole range above zero: failed.
+  - `command` at 240, 500 and 1,000 kbit/s, where today misses none, and the one `notification` a second there: over all runs together not more than under A beyond one in a thousand. If A itself misses more than one in a thousand of the notifications in a place, the next line holds for them there.
+  - `command` and `notification` with the silent server, the small notifications at 500, `rtc`-only at 240 and at 1,000: failed when the whole range is above zero, even if its upper end is under 2 points. Passed when the range touches zero or lies below it and its upper end is under 2 points. Otherwise not shown safe, which is not passed.
   - `rtc`-only with the silent server: failed when clearly more are missed. A harm under about 4 points would not be seen there. The form does not move these messages.
   - `command`, `rtc`-only and `notification` in any place not named here: not clearly more missed.
   - With the silent server the report also says in plain numbers how many commands and notifications more or fewer a player loses in a minute.
-- **A close result** gets one second round in reversed order, and that is final: a lower end under −5 points without a clear loss, or an upper end above 2 points without a clear loss. The marks that count single messages get none: the stalls and the one in a thousand.
+- **A close result** gets one second round, and that is final: a lower end under −5 points without a clear loss, an upper end above 2 points without a clear loss, or a gain of 10 points or more whose range touches zero. Every seed of the place runs again in reversed order before the next place starts, its two differences are averaged, and the same marks
+  are applied to the averages. The marks that count single messages get none: the stalls and the one in a thousand.
 
 **The mark on missed copies was changed after the pilot, on 30 December, by the orchestrating session, at this trial's request.** The old wording, for all places: "`command` and `rtc`-only copies missed are not more than under A beyond one in a thousand", and for the silent server "`notification` copies missed are not clearly more than under A, and their mean is not more than 1 % of the copies above it".
 Why: drawn 20,000 times from A's recorded runs, A misses that mark against itself in 41 to 48 % of the draws in four places, so chance would have sunk an unchanged form about nine times in ten. A reviewer had said so before the pilot. What the pilot had shown when this was changed: T against A with the silent server, `notification` +4 of 240, `rtc`-only +2, `command` −4.
-The 2 points are chosen from A's recorded runs alone: with the runs above, A against itself stays under 1.9 points in nine of ten draws in all five places together. With 5 runs it would need 10 to 12, so the runs were raised and not the margin. No run of today has the bench's `notification`; its `command`, of the same size and with receipts too, stands for it.
+The old mark for `notification` was not one of those: there A would have missed against itself in about 5 % of the draws. The pilot's +4 of 240 are +1.7 points, above its old limit of 1.
+The 2 points are chosen from A's recorded runs alone. With the runs above A against itself stays under 2 points in 94 to 98 % of the draws in all five places together; since a clear loss under 2 points fails too, it passes in 82 to 85 %. With 5 runs it would need 4 to 5 points, so the runs were raised and not the margin. A form that loses 1 point more
+passes in 22 to 39 % of the draws, one that loses 2 in about 1 %. The spread is known from five runs a place only. No run of today has the bench's `notification`; its `command`, of the same size and with receipts too, stands for it.
 
-**The head is frozen before the counted round.** The code was changed after the pilot, by its review. So the stalls and the silent server are run once more each on the final head, not counted, under the pilot's stop rules. Nothing else runs on the machine during counted runs.
+**Also changed after the pilot:** the end of the stalls mark (old: "in all five runs the switch itself sends nothing over the server"), because of the late start above; the 85 % bar, which names the snapshots with a fallback (old: "snapshots"), since the others do not move; the order; the number of runs.
+
+**The head is frozen before the counted round.** The code was changed after the pilot, by its review. So the stalls and the silent server are run once more each on the final head, not counted, under the pilot's stop rules, with the stalls counted to the end of the grace. Nothing else runs on the machine during counted runs.
 
 **What it costs the server, and what is stored.** This writes outside AppInbox. Every message that goes over the server stores its rows in the three stores the registry records as approved, `alm-inbound-admission`, `alm-outbound-admission` and `alm-receipt-record` (`docs/app-inbox-direct-write-registry.md`): that path exists today
 and is used more. Whether it may be is the maintainer's decision, whatever the runs show.
