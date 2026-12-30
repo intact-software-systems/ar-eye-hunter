@@ -8,7 +8,7 @@ inputs:
     description: User to connect as.
     required: true
   settings-file:
-    description: File on the runner with the rollout's RALLAR_* assignments, one shell assignment per line. No secrets.
+    description: File on the runner with the rollout's RALLAR_* assignments, one shell assignment per line. It can hold the invitation code, so only its owner reads it and the host removes it.
     required: true
 runs:
   using: composite

@@ -198,7 +198,8 @@ export class LocalMixedRtcBrowsers {
                     agentId,
                     provider,
                     signal,
-                    operatorToken: undefined
+                    operatorToken: undefined,
+                    invitationCode: undefined
                 });
                 agents.push(await withBrowserCommandAbort(join, endurance));
             }

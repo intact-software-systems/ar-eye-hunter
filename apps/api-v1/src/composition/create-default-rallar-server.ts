@@ -294,6 +294,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
+    | 'refusedClientIds'
     | 'rtcTopologyOptions'
     | 'rttRefinementGateConfig'
     | 'crdtPolicies'
@@ -320,6 +321,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         topologyDelivery: configuration.topology.delivery,
         replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
+        refusedClientIds: configuration.authentication.refusedClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
         crdtPolicies: configuration.crdt.documentTypePolicies
@@ -727,6 +729,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             adminClientIds: configuration.authentication.adminClientIds,
             agentSessionTicketTtlMs: configuration.authentication.agentSessionTicketTtlMs,
             rateLimits: configuration.authentication.rateLimits,
+            registrationInvitationCode: configuration.authentication.registrationInvitationCode,
             registrationMode: configuration.authentication.registrationMode,
             sessionTtlMs: configuration.authentication.sessionTtlMs,
             staticClients: configuration.authentication.staticClients,

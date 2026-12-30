@@ -11,7 +11,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 
 import { GameAudience } from './game-audience.tsx';
-import { GameInvitations, InvitationPreview } from './game-invitations.tsx';
+import { GameInvitations, InvitationPreview, privateHostingNotice } from './game-invitations.tsx';
 import { PublicGameViewer } from './public-game-viewer.tsx';
 import { hasPublicGameLink, readTemporaryGameLink, readTemporaryGameReturn } from './temporary-game-link.ts';
 
@@ -74,7 +74,14 @@ function GuestGame<T>(props: TemporaryGameProps<T>) {
     }
     return (
         <main className="game-entry">
-            <button onClick={() => setEntry({ kind: 'host', capacity: props.capacity })}>{props.hostLabel}</button>
+            {!invitation && (
+                <>
+                    <button onClick={() => setEntry({ kind: 'host', capacity: props.capacity })}>
+                        {props.hostLabel}
+                    </button>
+                    <p>{privateHostingNotice} Only people with your invitation can join.</p>
+                </>
+            )}
             <label>
                 Private invitation
                 <input

@@ -8,8 +8,6 @@ import { readWorldFile } from '../../world/world-file.ts';
 export const packetLimit = 12000;
 export const transferLimit = packetLimit * 128;
 
-export class RoomAdmissionError extends Error {}
-
 export function packWorld(world: FjordWorld) {
     return compressFile(JSON.stringify(world));
 }

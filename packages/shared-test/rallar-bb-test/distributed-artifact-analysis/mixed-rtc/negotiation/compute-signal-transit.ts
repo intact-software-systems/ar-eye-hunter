@@ -4,7 +4,7 @@ import { isJsonObject } from '../decode-mixed-rtc-evidence.ts';
 import type { NegotiationHistory } from './decode-negotiation-histories.ts';
 
 export interface SignalTransit {
-    readonly committed: number;
+    readonly sent: number;
     readonly matchedAdmissions: number;
     readonly consumerReturns: number;
     readonly ambiguous: number;
@@ -17,7 +17,7 @@ interface RecordedSignal {
     readonly consumers: Set<string>;
 }
 
-// ALM carries offers, answers and candidates under the same type. A missing match is
+// A sent signal is one the page wrote to its socket; offers, answers and candidates count alike. A missing match is
 // an observation gap, never proof of a lost signal or a failed application send.
 export function computeSignalTransit(
     histories: readonly NegotiationHistory[],
@@ -29,7 +29,7 @@ export function computeSignalTransit(
             recordSignals(history.samples, history.session, records);
         }
     }
-    let committed = 0;
+    let sent = 0;
     let matchedAdmissions = 0;
     let consumerReturns = 0;
     let ambiguous = 0;
@@ -37,7 +37,7 @@ export function computeSignalTransit(
         if (!senders.size) {
             continue;
         }
-        committed++;
+        sent++;
         if (senders.size !== 1 || admittedFrom.size > 1 || recipients.size > 1) {
             ambiguous++;
             continue;
@@ -52,7 +52,7 @@ export function computeSignalTransit(
             consumerReturns++;
         }
     }
-    return { committed, matchedAdmissions, consumerReturns, ambiguous };
+    return { sent, matchedAdmissions, consumerReturns, ambiguous };
 }
 
 function recordSignals(
@@ -63,12 +63,11 @@ function recordSignals(
     for (const { event, payload } of samples) {
         const data = payload.data;
         if (
-            event.kind !== 'diagnostic' || !isJsonObject(data) || data.typeId !== 'rtc-signaling' ||
-            !isIdentity(data.msgId) || !isIdentity(data.traceId) || !isIdentity(data.corrId)
+            event.kind !== 'diagnostic' || !isJsonObject(data) || !isIdentity(data.msgId) || !isIdentity(data.traceId)
         ) {
             continue;
         }
-        const key = JSON.stringify([data.msgId, data.traceId, data.corrId]);
+        const key = JSON.stringify([data.msgId, data.traceId]);
         const record = records.get(key) ??
             {
                 recipients: new Set<string>(),
@@ -78,12 +77,12 @@ function recordSignals(
             };
         records.set(key, record);
         if (
-            event.topic === 'rallar.browser.alm.outbound_diagnostics' && data.kind === 'commit-phases' &&
-            data.origin === 'send' && data.commitOutcome === 'committed' && data.senderId === session
+            event.topic === 'rallar.browser.rtc.signaling_diagnostics' && data.kind === 'signal-transport' &&
+            data.disposition === 'admission' && data.admission === 'admitted' && data.senderId === session
         ) {
             record.senders.add(session);
         }
-        if (event.topic !== 'rallar.browser.alm.inbound_diagnostics') {
+        if (event.topic !== 'rallar.browser.alm.inbound_diagnostics' || data.typeId !== 'rtc-signaling') {
             continue;
         }
         if (

@@ -72,7 +72,7 @@ async function openBuild() {
     await studio.files.start();
     const room = new TestRoom();
     openRoom.mockResolvedValueOnce(room);
-    await studio.join((world) => RoomSession.open({ username: 'guest', password: '', register: false, roomId: 'cove' }, world));
+    await studio.join((world) => RoomSession.open({ roomId: 'cove' }, world));
     studio.mode('Build');
     return { studio, room };
 }

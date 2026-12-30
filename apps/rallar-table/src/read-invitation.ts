@@ -1,3 +1,4 @@
+import { readTemporaryGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { readRoomEntryDestination } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
@@ -13,6 +14,15 @@ interface Destination {
 
 export function invitationBase() {
     return new URL(import.meta.env.BASE_URL, location.origin);
+}
+
+export function readPrivateTableLink(link: string, base = invitationBase()) {
+    const url = URL.parse(link);
+    if (!url || url.username || url.password || url.search) {
+        return;
+    }
+    const invitation = readTemporaryGameLink(link, base.href, scope);
+    return invitation?.kind === 'join' ? invitation : undefined;
 }
 
 export function readInvitation(link: string, base = invitationBase()): Destination | undefined {
