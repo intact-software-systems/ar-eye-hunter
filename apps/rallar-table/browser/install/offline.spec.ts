@@ -9,6 +9,7 @@ import { checkersTitle } from '../players.ts';
 const appRoot = join(import.meta.dirname, '../..');
 const games = [
     checkersTitle,
+    /Black Hole/,
     /Nine Men’s Morris/,
     /Reversi/,
     /Four in a Row/,
@@ -62,7 +63,7 @@ test(
             for (const url of urls) {
                 expect(url.startsWith(launch)).toBe(true);
                 expect(url.slice(launch.length)).toMatch(
-                    /^(?:assets\/[^?]+\.(js|css)|[a-z0-9-]+\.(webp|png|webmanifest))?$/
+                    /^(?:assets\/[^?]+\.(js|css)|[a-z0-9-]+\.(webp|png|svg|webmanifest))?$/
                 );
             }
             await page.close();

@@ -15,6 +15,7 @@ import {
 } from './games.ts';
 import {
     battleshipGame,
+    blackHoleGame,
     chineseCheckersGame,
     dominoesGame,
     go13Game,
@@ -193,7 +194,18 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiGame })),
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(go19Game)
+    goEntry(go19Game),
+    {
+        ...blackHoleGame,
+        name: 'Black Hole',
+        image: '/black-hole.svg',
+        category: 'Strategy',
+        duration: '5–10 min',
+        objective: 'Leave the lower sum around the last empty cell.',
+        help: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).BlackHoleHelp })),
+        load: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).BlackHoleGame })),
+        friend: lazy(async () => ({ default: (await import('./black-hole/black-hole-game.tsx')).FriendMatch }))
+    }
 ];
 
 function goEntry(game: typeof goGames[number]) {

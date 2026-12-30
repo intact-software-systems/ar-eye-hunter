@@ -1,0 +1,81 @@
+[data-game=black-hole] .colour0, .black-hole-sky .Red {
+    background: radial-gradient(ellipse at 42% 10%, #e35140, #ac211d 58%, #780f15);
+}
+
+[data-game=black-hole] .colour1, .black-hole-sky .Blue {
+    border-radius: 24%;
+    background: radial-gradient(ellipse at 42% 10%, #287bcc, #15489b 58%, #0d286a);
+}
+
+.black-hole {
+    container-type: inline-size;
+    width: min(100%, max(350px, 77dvh));
+    color: #ffedcb;
+    text-align: center;
+}
+
+.black-hole p {
+    margin-top: 14px;
+    font-weight: 650;
+}
+
+.black-hole-sky {
+    padding: 5% 0;
+    border-radius: 7cqw;
+    background:
+        radial-gradient(#ffe9bb99 .09cqw, transparent .2cqw) 0 0 / 8.3cqw 9.2cqw,
+        radial-gradient(#fff9 .12cqw, transparent .25cqw) 0 0 / 14.7cqw 7.3cqw,
+        radial-gradient(ellipse at top, #53376a, #1a1e43 56%, #090e21);
+    box-shadow: inset 0 0 0 .75cqw #dca764, inset 0 0 0 1cqw #734320, 0 .75cqw #915931, 0 2cqw 3cqw #0006;
+}
+
+.black-hole-sky > div {
+    display: flex;
+    justify-content: center;
+    gap: 2%;
+}
+
+.black-hole-sky > div + div {
+    margin-top: .65%;
+}
+
+.black-hole-sky button {
+    padding: 0;
+    border: .32cqw dashed #adbedb;
+    width: 14%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    color: #e3e8ff;
+    font-size: 4cqw;
+    background: #10132d;
+    box-shadow: inset 0 .5cqw 1.3cqw #03081c;
+}
+
+.black-hole-sky button:enabled:hover, .black-hole-sky button:focus-visible {
+    border-style: solid;
+    color: white;
+    background: #57437b;
+}
+
+.black-hole-sky .Red, .black-hole-sky .Blue {
+    border: .3cqw solid #fff6;
+    box-shadow: inset 0 .4cqw .6cqw #fff5, 0 .5cqw .4cqw #0008;
+    color: white;
+    font-size: 6cqw;
+    font-weight: 800;
+}
+
+.black-hole-sky [data-last=true] {
+    text-decoration: underline;
+}
+
+.black-hole-sky .hole {
+    border: .55cqw solid #fff4ca;
+    background: black;
+    box-shadow: 0 0 1.3cqw .6cqw #f38724, inset 0 0 2cqw #d15200;
+}
+
+.black-hole-sky [data-counted=true] {
+    outline: .55cqw solid #ffda79;
+    outline-offset: .25cqw;
+}

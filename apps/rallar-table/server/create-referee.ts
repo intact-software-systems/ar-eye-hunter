@@ -1,4 +1,5 @@
 import { battleship } from '../src/battleship/battleship.ts';
+import { blackHole } from '../src/black-hole/black-hole.ts';
 import { chineseCheckers } from '../src/chinese-checkers/chinese-checkers.ts';
 import { dominoes } from '../src/dominoes/dominoes.ts';
 import { goDefinitions } from '../src/go/go.ts';
@@ -20,6 +21,7 @@ const games = [
     register(ludo),
     register(chineseCheckers),
     register(battleship),
+    register(blackHole),
     register(dominoes),
     ...goDefinitions.map(register)
 ];

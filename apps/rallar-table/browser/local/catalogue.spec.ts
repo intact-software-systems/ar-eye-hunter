@@ -5,6 +5,7 @@ import { checkersTitle } from '../players.ts';
 
 const games = {
     Checkers: [2],
+    'Black Hole': [2],
     'Nine Men’s Morris': [2],
     Reversi: [2],
     'Four in a Row': [2],

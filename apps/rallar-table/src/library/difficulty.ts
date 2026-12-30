@@ -4,10 +4,17 @@ import {
     hexGame,
     reversiGame
 } from '../games.ts';
+import { blackHoleGame } from '../party/games.ts';
 
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
 export const extendedLevels = ['Beginner', ...standardLevels, 'Expert'] as const;
-const qualifiedGames = new Set<string>([checkersGame.id, fourInARowGame.id, hexGame.id, reversiGame.id]);
+const qualifiedGames = new Set<string>([
+    checkersGame.id,
+    fourInARowGame.id,
+    hexGame.id,
+    reversiGame.id,
+    blackHoleGame.id
+]);
 
 export function levelsFor(id: string): readonly (typeof extendedLevels)[number][] {
     return qualifiedGames.has(id) ? extendedLevels : standardLevels;
