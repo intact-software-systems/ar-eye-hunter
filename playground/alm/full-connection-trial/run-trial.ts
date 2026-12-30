@@ -22,6 +22,7 @@ import {
     toNamespace,
     weakenPath
 } from './player-networks.ts';
+import { readBuildCommit } from './read-build-commit.ts';
 
 /**
  * One run of the full connection trial: players settle on a good network, then the weak ones' whole paths are capped, then freed.
@@ -50,11 +51,15 @@ export interface TrialRun {
     readonly label: string;
     /** This often in the bad phase a player's network is silent for `silentMs`, and then its connections end. */
     readonly cutSocket?: Readonly<{ player: number; everyMs: number; silentMs: number; }>;
+    /** The cut player's application offers this many `command`s at once whenever its WebSocket opens again. */
+    readonly burstOnOpen?: number;
     /** A page whose processor is slowed this many times in the bad phase. */
     readonly slowPage?: Readonly<{ player: number; times: number; }>;
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, '../../..');
+/** The commit whose server runs, with a mark when product files differ from it. */
+const COMMIT = readBuildCommit(REPOSITORY);
 const DIST = process.env.TRIAL_DIST!;
 const DATABASE = 'postgresql://app:app@localhost:5432';
 const BROWSER = '/opt/pw-browsers/chromium_headless_shell';
@@ -106,8 +111,9 @@ try {
     const endAt = goodAt + run.recoveryMs;
     await Promise.all(
         pages.map((page, player) =>
-            page.evaluate(({ streams, startAt, endAt }) => window.trial.stream(streams, startAt, endAt), {
+            page.evaluate((plan) => window.trial.stream(plan), {
                 streams: run.senders.includes(player) ? run.streams : [],
+                burstOnOpen: run.cutSocket?.player === player ? run.burstOnOpen ?? 0 : 0,
                 startAt,
                 endAt
             })
@@ -137,7 +143,7 @@ try {
         output!,
         JSON.stringify({
             run,
-            commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY, encoding: 'utf8' }).trim(),
+            commit: COMMIT,
             startAt,
             badStartedAt,
             badEndedAt,
@@ -216,6 +222,10 @@ async function openPlayer(player: number): Promise<Page> {
     }, run.rule);
     await page.goto(`${pageBaseUrl}/index.html`);
     await page.waitForFunction(() => 'trial' in window);
+    const builtFrom = await page.evaluate(() => window.trial.builtFrom);
+    if (builtFrom !== COMMIT) {
+        throw new Error(`The page was built from ${builtFrom}, not from ${COMMIT}`);
+    }
     return page;
 }
 

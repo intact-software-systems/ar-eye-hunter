@@ -65,6 +65,12 @@ const CONDITIONS: Readonly<Record<string, Condition>> = {
         streams: toStreams('hard', [['live', 4, 2600], ['notification', 1, 600], ['command', 1, 600]])
     },
     reconnects: { ...GOOD, badMs: 120_000, cutSocket: { player: 2, everyMs: 15_000, silentMs: 4000 } },
+    'burst-after-reconnect': {
+        ...GOOD,
+        badMs: 120_000,
+        cutSocket: { player: 2, everyMs: 15_000, silentMs: 4000 },
+        burstOnOpen: 60
+    },
     smoke: { ...NARROW, settledMs: 5000, badMs: 20_000, recoveryMs: 5000 }
 };
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import type { Kind } from './page.ts';
-import { readServerWrites } from './read-server-writes.ts';
+import { readRefusals, readServerWrites } from './read-server-writes.ts';
 import type { TrialRun } from './run-trial.ts';
 
 /** The measures of the rules in `../alm-full-connection-trial.md`, of one run's file. Shares are in percent. */
@@ -34,6 +34,8 @@ export interface Measures {
     readonly secondsUntilGoodAgain: number;
     /** The longest time, in seconds, a sender neither had a `live` value kept by the named player nor was told so. */
     readonly longestSilence: number;
+    readonly refused: number;
+    readonly refusedUnanswered: number;
     readonly secondCopies: number;
     readonly liveCopies: number;
     readonly mostUnsentKiB: number;
@@ -83,6 +85,7 @@ export function readMeasures(file: string): Measures {
     const share = (kind: Kind, isCounted: (copy: Copy) => boolean, withinMs = LIFETIME_MS[kind]) =>
         toPercent(bad.filter((copy) => copy.kind === kind && isCounted(copy)), ({ age }) => age <= withinMs);
     const writes = named.length === 0 ? undefined : readServerWrites(file, named[0]!);
+    const refusals = readRefusals(file);
     return {
         commandInTime: toMean([share('command', isOwn), share('command', isTo)]),
         commandOwn: share('command', isOwn),
@@ -106,6 +109,8 @@ export function readMeasures(file: string): Measures {
         ...toCommandEnds(trial, inBad),
         secondsUntilGoodAgain: toSecondsUntilGoodAgain(copies.filter(touches), badEndedAt),
         longestSilence: toLongestSilence(trial, named, inBad),
+        refused: refusals.refused,
+        refusedUnanswered: refusals.unanswered,
         secondCopies: (writes?.command?.again ?? 0) + (writes?.notification?.again ?? 0),
         liveCopies: writes?.live?.copies ?? 0,
         mostUnsentKiB: writes?.unsentKiB.max ?? 0,

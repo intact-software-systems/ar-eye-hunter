@@ -32,6 +32,16 @@ interface Payload {
     readonly filler: string;
 }
 
+export interface StreamPlan {
+    readonly streams: readonly Stream[];
+    readonly startAt: number;
+    readonly endAt: number;
+    /** `command`s offered at once whenever the page's WebSocket opens again. */
+    readonly burstOnOpen: number;
+}
+
+/** Above every number a stream by the clock reaches. */
+const FIRST_BURST_SEQ = 1_000_000;
 const KINDS: readonly Kind[] = ['live', 'notification', 'command'];
 const APP = 'full-connection';
 const WORKSPACE = 'default';
@@ -212,6 +222,8 @@ async function enter(): Promise<void> {
 }
 
 const trial = {
+    /** A run refuses a page that was not built from the commit whose server it starts. */
+    builtFrom: __TRIAL_BUILT_FROM__,
     async join(input: PlayerConfig) {
         config = input;
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
@@ -275,7 +287,14 @@ const trial = {
         await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
     },
     /** Every stream runs by the clock from `startAt`, whatever became of its earlier sends. */
-    stream(streams: readonly Stream[], startAt: number, endAt: number) {
+    stream({ streams, startAt, endAt, burstOnOpen }: StreamPlan) {
+        const bursts = streams.find(({ kind }) => kind === 'command');
+        let burstSeq = FIRST_BURST_SEQ;
+        rallar.ws.onLifecycle((event) => {
+            if (event.kind === 'open' && bursts !== undefined && !stopped && Date.now() < endAt) {
+                Array.from({ length: burstOnOpen }, () => offer(bursts, burstSeq++, Date.now()));
+            }
+        });
         for (const { kind, text, intervalMs, bytes } of streams) {
             const phase = Math.random() * intervalMs;
             let seq = 0;
@@ -355,6 +374,8 @@ function offer({ kind, text, bytes }: Pick<Stream, 'kind' | 'text' | 'bytes'>, s
         });
     }, (error) => void log.errors.push([Date.now(), `${kind}: ${String(error)}`]));
 }
+
+declare const __TRIAL_BUILT_FROM__: string;
 
 declare global {
     interface Window {

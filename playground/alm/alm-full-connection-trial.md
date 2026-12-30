@@ -63,14 +63,14 @@ First written and committed on 2026-12-30 before any product code (a822c4a55). A
 | N + S | Both                                                                                                                                                           |
 | R + S | The earlier trial's way: a receipt is awaited 10 s, not 2 s, by the option an application already has, with S. **For reference only; it is never chosen here** |
 
-**N at the server.** While a connection holds unsent bytes the server remembers which receipted messages it wrote to it. A second copy of one of them is not written, and counts as sent: like today, it uses up one of the server's three tries. When a write finds the connection
-empty, or on a new connection, nothing is remembered. So the memory is bounded by what one connection may hold before the runtime closes it.
+**N at the server.** The server remembers which receipted messages it wrote to a connection and are still in its queue of unsent bytes. A second copy of one of them is not written, and counts as sent: like today, it uses up one of the server's three tries. A copy whose bytes have left is forgotten, so the memory holds no more than what waits.
+What the operating system still holds is not seen.
 
 **N at the page.** Today a page that hears nothing from the server for 2 s sends the message again, three times at most. Under N the try is not made and not charged while the WebSocket the copy was handed to is still the open one, no refusal came, and less than 10 s have
-passed. So the three cases which D1379's report names are handled: a refused send and a send on a lost connection go again at the next 2 s mark, as today; one that the server took and never answered, or refused without a word, goes again after 10 s.
+passed. So the three cases which D1379's report names are handled: a refused send and a send on a lost connection go again at the next 2 s mark, as today; and so does one that the server refused without a word, once it has answered anything that was sent later. One that is never answered, with nothing later answered either, goes again after about 10 s.
 
 - N covers sends that ask a `receiver` or `leader` receipt in a room over `ws`, which `command` and `notification` do. It does not touch `rtc`.
-- **Stated prices.** S drops a copy without telling its sender. Since the player then refuses fewer copies as too old, its report that it keeps no `live` (D1432) may come more rarely; that is watched. Under N a page gives a silent send up later, at its deadline and not after 8 s.
+- **Stated prices.** S drops a copy without telling its sender. Since the player then refuses fewer copies as too old, its report that it keeps no `live` (D1432) may come more rarely; that is watched. Under N a page gives a silent send up later, at its deadline and not after 8 s, so fewer sends are "reported failed" without more of them arriving.
 - Neither needs a public option, a wire or id format or a database write. If that turns out wrong, the trial stops and the maintainer is asked.
 
 ### What decides
@@ -90,24 +90,25 @@ The two places are alike: both paths are full downwards, and in the pilots both 
 Three players, all sending, one of them weak, unless stated. 15 s settled, the bad time, 30 s good again. All traffic of the weak player passes one queue in each direction. Hard text is random letters, which shrink to three quarters; game text is records of a game's entities.
 "Mostly `live`": each player sends 8 `live` of 2,600 bytes and one `notification` and one `command` of 600 bytes a second. The **named player** is the one that the condition spoils.
 
-| Condition         | What is bad                                                                                                                                 | Named player | Carrier             | Ways              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------- | ----------------- |
-| Narrow            | 160 kbit/s each way, 1 s of queue, 150 s                                                                                                    | The weak one | `ws`                | A, S, N, N+S, R+S |
-| Narrow, game text | 40 kbit/s, 1 s of queue, 150 s, game text                                                                                                   | The weak one | `ws`                | A, S, N, N+S      |
-| Narrow, fallback  | As "narrow"                                                                                                                                 | The weak one | `rtc` with fallback | A, best           |
-| Too much          | As "narrow", 8 `live`, 2 `notification`, 2 `command` a second of 1,400 bytes each                                                           | The weak one | `ws`                | A, best           |
-| Short queue       | As "narrow", 300 ms of queue                                                                                                                | The weak one | `ws`                | A, best           |
-| Room of 8         | As "narrow", eight players of whom three send. More receivers; the weak path is no fuller                                                   | The weak one | `ws`                | A, best           |
-| Many senders      | As "narrow", five players send 4 `live` a second to a sixth, weak one that only receives. Seven senders were more than this machine carries | The weak one | `ws`                | A, best           |
-| Lossy             | 1,000 kbit/s, 5 % of the packets lost each way, no added delay, 150 s                                                                       | The weak one | `ws`                | A, best           |
-| Good              | Nothing, 60 s                                                                                                                               | None: all    | `ws`                | A, best           |
-| Slow page         | One page's processor slowed six times, 60 s                                                                                                 | The slowed   | `ws`                | A, best           |
-| Refusing          | The server admits 5 sends a second and one more of each stream, 60 s, so it refuses now and then                                            | None: all    | `ws`                | A, best, R+S      |
-| Refusing silently | The same, and it may say so once a second only                                                                                              | None: all    | `ws`                | A, best           |
-| Reconnects        | Every 15 s for 120 s one player's network is silent for 4 s, then its connections end                                                       | The cut one  | `ws`                | A, best, R+S      |
+| Condition             | What is bad                                                                                                                                 | Named player | Carrier             | Ways              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------- | ----------------- |
+| Narrow                | 160 kbit/s each way, 1 s of queue, 150 s                                                                                                    | The weak one | `ws`                | A, S, N, N+S, R+S |
+| Narrow, game text     | 40 kbit/s, 1 s of queue, 150 s, game text                                                                                                   | The weak one | `ws`                | A, S, N, N+S      |
+| Narrow, fallback      | As "narrow"                                                                                                                                 | The weak one | `rtc` with fallback | A, best           |
+| Too much              | As "narrow", 8 `live`, 2 `notification`, 2 `command` a second of 1,400 bytes each                                                           | The weak one | `ws`                | A, best           |
+| Short queue           | As "narrow", 300 ms of queue                                                                                                                | The weak one | `ws`                | A, best           |
+| Room of 8             | As "narrow", eight players of whom three send. More receivers; the weak path is no fuller                                                   | The weak one | `ws`                | A, best           |
+| Many senders          | As "narrow", five players send 4 `live` a second to a sixth, weak one that only receives. Seven senders were more than this machine carries | The weak one | `ws`                | A, best           |
+| Lossy                 | 1,000 kbit/s, 5 % of the packets lost each way, no added delay, 150 s                                                                       | The weak one | `ws`                | A, best           |
+| Good                  | Nothing, 60 s                                                                                                                               | None: all    | `ws`                | A, best           |
+| Slow page             | One page's processor slowed six times, 60 s                                                                                                 | The slowed   | `ws`                | A, best           |
+| Refusing              | The server admits 5 sends a second and one more of each stream, 60 s, so it refuses now and then                                            | None: all    | `ws`                | A, best, R+S      |
+| Refusing silently     | The same, and it may say so once a second only                                                                                              | None: all    | `ws`                | A, best           |
+| Reconnects            | Every 15 s for 120 s one player's network is silent for 4 s, then its connections end                                                       | The cut one  | `ws`                | A, best, R+S      |
+| Burst after reconnect | As "reconnects", and the cut player's application offers 60 `command`s at once when it is connected again                                   | The cut one  | `ws`                | A, best, R+S      |
 
-**"Refusing silently" is reported and judges nothing.** N waits 10 s there by definition, so it must bring fewer `command`s within 5 s than today, as R does (pilot: 57 %, today 88 %). The server is silent there only because its budget of answers is set to 1 a second for
-each connection; by default it is 10, so a page must have more than ten sends a second refused before one goes unanswered. The condition shows how large that price is. Decided before any run of N, and it eases the test for N.
+**"Refusing silently" is reported and judges nothing.** The server is silent there only because its budget of answers is set to 1 a second for each connection; by default it is 10. Decided after pilots of A and R + S and before any run of N, and it eases the test for N; the report says
+so in its first answer, beside the figure. **"Burst after reconnect" shows the same with the default budget, and it judges:** in the pilot under A every one of seven bursts left 4 to 21 refusals without an answer, 53 of 134. The refusals left without an answer are counted in every condition.
 
 Five blocks each. If a way passes, one more is run for [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514): "narrow, fallback" on a build that adds its page code to this one, with and without the best way. It is reported, and judges nothing.
 
@@ -155,7 +156,8 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 - **"Reconnects" cut a connection for 0.1 s and lost nothing that a second copy repairs.** Now the network is silent for 4 s first.
 - **New conditions:** "refusing silently" and "many senders", and the run beside #1514.
 - **Measures:** own definitions for the time in the room, the time until good again and the report that no `live` is kept; false acknowledgements and the time to a failure are new. A second look follows section 7 again; the first text narrowed it.
-- **"Refusing silently" judges nothing,** for the reason given under the conditions. Changed after the pilots of A and R + S and before any run of N.
+- **"Refusing silently" judges nothing,** for the reason given under the conditions. **"Burst after reconnect" was added and judges.**
+- **N was repaired after the review of its code, before any run of it.** At the page a send is no longer awaited once the server has answered a later one on the same WebSocket, so a refusal without an answer costs no 10 s. At the server a copy counts as waiting only until its bytes have left, not until the connection was seen empty.
 - A code name of a condition pointed at the wrong path, and the judge now refuses any number of blocks but 5 or 10.
 
 ### Beside the other open trials, and earlier rulings

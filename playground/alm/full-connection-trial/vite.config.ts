@@ -4,11 +4,16 @@ import { defineConfig } from 'vite';
 import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
+import { readBuildCommit } from './read-build-commit.ts';
+
 const packages = path.resolve(import.meta.dirname, '../../../packages');
 
 export default defineConfig({
     root: import.meta.dirname,
-    define: toPageBuildDefine(process.env),
+    define: {
+        ...toPageBuildDefine(process.env),
+        __TRIAL_BUILT_FROM__: JSON.stringify(readBuildCommit(path.resolve(import.meta.dirname, '../../..')))
+    },
     resolve: {
         alias: {
             ...pageBundleAlias,

@@ -7,6 +7,15 @@ import { readFileSync } from 'node:fs';
  */
 const FULL_BYTES = 8192;
 
+/** How many sends the server refused in the bad time, and how many of them it left without an answer. */
+export function readRefusals(file: string): { readonly refused: number; readonly unanswered: number; } {
+    const { badStartedAt, badEndedAt } = JSON.parse(readFileSync(file, 'utf8'));
+    const outcomes = readFileSync(`${file}.server.jsonl`, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line))
+        .filter(([at, what]) => what === 'refusal' && at >= badStartedAt && at < badEndedAt)
+        .map(([, , outcome]) => outcome);
+    return { refused: outcomes.length, unanswered: outcomes.filter((outcome) => outcome === 'withheld').length };
+}
+
 export interface WriteCounts {
     copies: number;
     intoFull: number;
