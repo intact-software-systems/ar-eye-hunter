@@ -105,12 +105,16 @@ changed during cleanup, without expanding into unrelated code.
 
 Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
 The foundation (#1560) lands first and owns reusable UI, middleware,
-API startup and deployment checks. Keep physical-device validation deferred.
+discovery contracts, API startup and deployment checks. Keep physical-device
+validation deferred.
+
+Consume the foundation’s catalogue readers, tournament projections and
+party offer resource. Keep the directory, presentation, withdrawal controls
+and spectator handoff in Arena. Party offers remain development-only.
 
 Arena lands fifth, after Party (#1521). Static browsing can proceed in
 parallel with Game Night (#1508), Cards (#1520) and Party. Verify each
-approved projection against its owning game before listing it. Keep discovery,
-party offers and spectator handoff here.
+approved projection against its owning game before listing it.
 
 - **Waves 1–3.** Build Apps and Games in parallel in phase 1. Agree on Table and Relic
   Hunters metadata once at the apps. Build browsing independently. Use
@@ -185,7 +189,7 @@ physical camera and device qualification deferred.
    The signed-in public view carries an organizer principal ID. The
    [bracket](../../packages/shared/api/tournaments/tournament-types.ts) includes
    entrant and match identities. Neither response is safe to forward unchanged.
-   Verify or extend the existing tournament owner's publication read to return
+   Verify that the existing tournament owner's publication read returns
    only permitted fields before enabling this source. Use its pagination,
    invalidations, stale state and cancellation. Keep the personal view and
    [account controls](../../packages/shared-react/tournament-catalog-panel.tsx)
