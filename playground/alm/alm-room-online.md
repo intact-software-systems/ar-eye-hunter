@@ -103,6 +103,13 @@ A run counts if both pages had every lane open before the slowness. A run in whi
 - **A signed-in player with slow answers,** 1.5 s, with Grumpy Town's presence policy (11 s lease, 2 s for a round): three runs of each build, 150 s. If the player leaves the server's list while its connection stands, the suspicion of the review is proven.
 - **Together with the trial of #1567 (D1483), as a hint only:** `main`, K2, `main` with N + S, and K2 with N + S, for 10 minutes over `ws`, two runs each, once with random letters at 160 kbit/s and once with records of a game at 40 kbit/s, #1567's own second place. The question is whether the player under K2 with N + S gets what the others send in every minute. Its switches are used as they are, in a scratch merge that is not pushed.
 
+**A further form, K4, because K2 leaves the player without what the others send.** Written on 2026-12-30 before K4 was built, after the ten-minute runs of K2.
+
+- **What it does:** the 50 s rule stays for every page. For a page that directs a room it ends the connection, as today and under K2. For any other page it drops the socket alone, as the rule for a silent socket does; the page's WebSocket client connects again, and the page returns to its rooms. The queue the server held for the old socket is gone.
+- **What it should bring over K2:** in ten minutes over `ws` and with fallback the player gets something of what the others send in every minute after the first two, and no less on average than on `main`.
+- **What it must not break:** marks a to e of the slow AR Eye guest and rules 1, 2, 2b and 2c, as they stand. For a guest whose answers are always slow the socket will be dropped again and again; whether the others then see that player leave and return is the open question, and mark d judges it: the share of seconds with a new pose of the guest not smaller than `main`'s smallest. Beyond that mark every second in which the player is off the server's list is counted and shown beside K2's.
+- **Runs, as a first look and not yet judged:** ten minutes over `ws` and with fallback, two runs each; "bad for 2 min" over `ws`, two runs; the slow guest at 1.5 s in AR Eye and in Dropworks, two runs each. If it looks better than K2, it is run in pairs by the rules above; if not, it is written down and dropped.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
