@@ -647,8 +647,8 @@ twice, delivered age, time to recover after the impairment ends.
     first-out buffer at each end. The work queue goes by time, and a message's congestion priority is
     recorded and orders nothing. Pings share ALM's ordered data channel, and no channel states a priority.
     Only the heartbeats are apart, on their own HTTP connection.
-  - **What follows** (computed, not measured). A page holds its sends back at 256 KiB unsent, which is 8.7 s
-    of queue at 240 kbit/s, while a clock sample is refused above a 500 ms round trip. So "protects the
+  - **What follows** (computed, not measured). A page held its sends back at 256 KiB unsent, which is 8.7 s
+    of queue at 240 kbit/s (128 KiB and 4.4 s since D1429), while a clock sample is refused above a 500 ms round trip. So "protects the
     platform floor" can only mean that ALM sends less, and earlier, until something orders the two.
   - **Limits.** The relays count bytes and read no frames. Their cap is for each connection and direction, so
     in "narrow" the HTTP heartbeats do not compete with ALM. The settled phase ends before the first

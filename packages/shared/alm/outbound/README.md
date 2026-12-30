@@ -1578,8 +1578,10 @@ An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among the
 straight to an open socket -- the message as its caller built it, without the expiry policy and the default 30 s deadline
 that the outbox adds; the RTC signaling transport sets that deadline itself -- with no
 admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
-that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
-case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+that holds 256 KiB unsent (`AL_WS_SIGNAL_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What an application sends, through the outbox or as a fast message with `sendLive`, stops at 128 KiB
+(`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`), the size of the largest frame. The last one of it begins below 128 KiB and so ends
+below 256 KiB: an application's messages alone never bring a signal to be refused (D1429). What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
 tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
 when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
@@ -1745,7 +1747,7 @@ before the plan, so a refused send still spends one: a burst of refused sends ca
 Channel backpressure is the policy's second live input (D184). A carrier reads it only when it first plans one of the
 session's own new data admissions: the RTC overlay for a room send when the reliable channel of every ready next hop
 holds at least its `flowControl.highWatermarkBytes` buffered (`computeRtcBackpressure`), the WS client when the socket's
-`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). A control, a receipt, a relay forward,
+`bufferedAmount` is at least `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, D1429). A control, a receipt, a relay forward,
 a retransmission, a replan, an inbound plan, an RTC unicast and an unaddressed RTC send never read it, and a scripted
 transport fault's `backpressure` action holds a carrier backpressured for the frames it matches. The congestion policy
 applies when the live state is `overloaded` or `backpressured`, and the drop names its cause (D185): `overloaded` first,
@@ -2176,8 +2178,8 @@ Every `not-ready` either carrier returns names `retryAfterMs`
 `AL_SUBMISSION_NOT_READY_RETRY_MS` (50 ms). Backpressure is one of them: on RTC the
 channel's synchronous `dropped` result at or above its high watermark (a lane that
 queues on overflow keeps queueing), on WS a socket at or above
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message, controls
-included. Each such deferral states a `congestion` `defer` diagnostic.
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message of the outbox,
+controls included. Each such deferral states a `congestion` `defer` diagnostic.
 
 A readiness wait that falls due inside its batch runs again there, uncharged, with no queue write (D1146). Otherwise
 readiness uses the existing `RETRY` and future `nextTs`: release refunds only the

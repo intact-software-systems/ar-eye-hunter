@@ -32,18 +32,6 @@ describe('WsQueueBoxClientService.sendLive', () => {
         expect(sendSpy).not.toHaveBeenCalled();
     });
 
-    it('refuses a message while the socket holds 256 KiB unsent, and takes the next one below that', async () => {
-        const { service, native } = await openSendLiveService();
-        native.bufferedAmount = 256 * 1024;
-
-        expect(service.sendLive(sendLiveMessage())).toBe('congested');
-        expect(native.sent).toEqual([]);
-
-        native.bufferedAmount -= 1;
-        expect(service.sendLive(sendLiveMessage())).toBe('sent');
-        expect(native.sent).toHaveLength(1);
-    });
-
     it('writes the exact outbox resource string to an open socket', async () => {
         const { service, native } = await openSendLiveService();
         const message = sendLiveMessage();

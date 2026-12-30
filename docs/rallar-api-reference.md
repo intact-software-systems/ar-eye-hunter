@@ -1386,7 +1386,8 @@ plan of the session's own outbound data, dequeue and repair plans included, and
 carrier reads `backpressured` when the reliable channel of every ready next
 hop holds at least its high watermark of buffered bytes (64 KiB by default);
 the WS carrier when the browser socket's `bufferedAmount` is at least
-`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (256 KiB). The WS carrier never reads
+`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES` (128 KiB, the size of the largest
+message envelope; D1429). The WS carrier never reads
 `overloaded`: its session bound refuses a send `capacity`, naming the limit,
 after the plan; a send the plan already dropped `congested` never reaches the
 bound. A control, a receipt, a relay forward and an inbound plan read neither,
@@ -2368,7 +2369,7 @@ handed to the other carrier:
 
 A fast send that passes is written to the open WebSocket in the caller's turn, once. It enters no outbox, and
 its handle ends there: `transport-accepted`, `failed` with `no-route` on a closed socket, or `rejected` with
-`congested` when the socket holds more than its watermark. What the server refuses or drops after that does not
+`congested` when the socket holds 128 KiB unsent, where the outbox stops writing too. What the server refuses or drops after that does not
 change the state. See
 [Sending fast](./rallar-alm-guide.md#sending-fast).
 
