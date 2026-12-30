@@ -459,3 +459,20 @@ meter and the two budgets.
 - Code and tests: Town, `packages/shared-test/wire-meter/wire-budgets.ts` and `.github/workflows/wire-budget-observation.yml` (PR 1519);
   the idle room, none yet
 - Source: the maintainer's answer in the session of the Rallar Wire plan
+
+### RW27
+
+- Date: 2026-12-30
+- Status: In force
+- Question: "Shall I merge PR #1574 once it's green, although it missed its limit?"
+- Options: merge when green, or leave it out. The session recommended to merge it.
+- Told with it: a moving Grumpy Town guest receives 7.2% less for each match frame, and the limit fixed beforehand was 8%; a moving
+  host sends 12% less; a small message costs about a third less (calculated from recorded messages); the leader's announced
+  renewals explain about half of the gap to the expected 10%; a new measurement after PR 1474 would be a second try at a missed
+  limit and does not count as a pass; in logs a message's three ids look alike unless one was set on purpose.
+- Decision: "Merge 1574 when green". A message names its trace and its resource by the random part of its own id, unless the
+  sender names them.
+- Reason, as the recommendation gives it: the saving showed in all three pairs of runs, the format does not change, and the browser
+  code gets simpler.
+- Code and tests: PR 1574
+- Source: the maintainer's answer in the session that works on the plan

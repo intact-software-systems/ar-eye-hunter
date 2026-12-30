@@ -528,7 +528,7 @@ slice's evidence select it.
        id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
        **Built and measured (draft PR 1574); its limit is missed.** Medians of three runs a side: a moving guest receives 7.2% less for each match
        frame (limit fixed beforehand 8%), a host sends 12% less, and a note costs a third less (Derived). About half of the gap to the expected
-       10% comes from the leader's announced renewals, still on the measured `main` and gone with PR 1474. The maintainer decides whether it merges.
+       10% comes from the leader's announced renewals, still on the measured `main` and gone with PR 1474. The maintainer: "Merge 1574 when green" (RW27).
     2. _One encode and one decode function_ for every carrier, first writing today's text.
     3. _The lean form on the socket and data channel only_: the payload text unescaped behind a short header, repeats and defaults left out,
        smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
