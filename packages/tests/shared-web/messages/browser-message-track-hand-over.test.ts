@@ -205,6 +205,7 @@ function createTrackSession(): TrackSession {
                 carrier,
                 message,
                 canFallback: leg !== 'ws',
+                purpose: undefined,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',

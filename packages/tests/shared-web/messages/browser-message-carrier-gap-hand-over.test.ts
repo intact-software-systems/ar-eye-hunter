@@ -191,6 +191,7 @@ function createDispatchFixture(enqueueRtcLeg: EnqueueRtcLeg): DispatchFixture {
                 carrier: 'rtc',
                 message,
                 canFallback,
+                purpose: undefined,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',

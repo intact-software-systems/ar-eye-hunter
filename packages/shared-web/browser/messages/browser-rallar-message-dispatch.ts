@@ -10,6 +10,7 @@ import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistenc
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import type { ALChannelPurpose } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
@@ -50,9 +51,9 @@ import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/
 import { resolveRequiredRtcCaptureFailure } from '@shared-web/browser/connection/browser-rtc-capture-intent.ts';
 import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/rallar-rtc-capture-unverified-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
-import { BrowserLiveServerPath } from './browser-live-server-path.ts';
 import { BrowserOrderedTrackStorage } from './browser-ordered-track-storage.ts';
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
+import { BrowserServerPath } from './browser-server-path.ts';
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
@@ -104,6 +105,8 @@ export namespace BrowserRallarMessageDispatch {
         readonly carrier: ALDeliveryCarrier;
         readonly message: ALMessage;
         readonly canFallback: boolean;
+        /** Its channel's; undefined for a send without a channel, and for one a reload resumed. */
+        readonly purpose: ALChannelPurpose | undefined;
         /** The leg takes over a copy another carrier already admitted (D56), with the sequence that admission fixed. */
         readonly admittedCopy: boolean;
         readonly payloadIssues: readonly RallarValidationIssue[];
@@ -134,7 +137,7 @@ export class BrowserRallarMessageDispatch {
     private readonly input: BrowserRallarMessageDispatch.Input;
     /** Whether each room track the page sends on is stored at its receivers, fixed by the track's first send. */
     private readonly trackStorage = new BrowserOrderedTrackStorage();
-    private readonly liveServerPath = new BrowserLiveServerPath();
+    private readonly serverPath = new BrowserServerPath();
 
     constructor(input: BrowserRallarMessageDispatch.Input) {
         this.input = input;
@@ -340,7 +343,7 @@ export class BrowserRallarMessageDispatch {
         if (mintTrackKey !== undefined && turn.holdsKey()) {
             await this.input.deliveries.handOverTrack(mintTrackKey, delivery.context, turn);
         }
-        const result = refusal ?? this.readLiveServerPath(delivery) ?? (delivery.carrier === 'ws' && !turn.holdsKey()
+        const result = refusal ?? this.readServerPath(delivery) ?? (delivery.carrier === 'ws' && !turn.holdsKey()
             ? toUnadmittedAdmission(delivery.message, TRACK_TURN_LOST)
             : await this.writeChannelAdmission(delivery, lifetime));
         if (result === undefined || !lifetime.isOpen()) {
@@ -379,26 +382,29 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * The refusal that hands a live value's RTC leg to WS while a peer link stands still (D1448). A leg WS could not take
-     * now stays on RTC: the server does not answer, or refuses the publication.
+     * The refusal that hands a live value's or a notification's RTC leg to WS while a peer link stands still (D1448). A
+     * leg WS could not take now stays on RTC: the server does not answer, refuses the publication, or had its share.
      */
-    private readLiveServerPath(
+    private readServerPath(
         delivery: BrowserRallarMessageDispatch.Delivery
     ): CapturedMessageAdmission | undefined {
-        if (delivery.carrier !== 'rtc' || !delivery.canFallback || delivery.publication === undefined) {
+        const { purpose, context } = delivery;
+        if (delivery.carrier !== 'rtc' || !delivery.canFallback || purpose === undefined || purpose === 'command') {
             return undefined;
         }
-        const { webRtcConnectionService, webSocketQueueBox } = delivery.context.middleware;
-        const goesOverServer = this.liveServerPath.decide({
+        const { webRtcConnectionService, webSocketQueueBox } = context.middleware;
+        const readNowMs = () => context.serverTime.readWorkEpochMs();
+        const goesOverServer = this.serverPath.isOpen({
             connections: webRtcConnectionService,
             socket: webSocketQueueBox.socket.ws,
-            readNowMs: () => delivery.context.serverTime.readWorkEpochMs()
-        }) && this.readPublicationRefusal({ ...delivery, carrier: 'ws' }) === undefined;
+            readNowMs
+        }) && this.readPublicationRefusal({ ...delivery, carrier: 'ws' }) === undefined &&
+            this.serverPath.takePlace(purpose, readNowMs());
         return goesOverServer
             ? toUnadmittedAdmission(delivery.message, {
                 kind: 'refused',
                 reason: 'congested',
-                detail: 'A peer link stands still, so the live value goes over the server.'
+                detail: 'A peer link stands still, so the message goes over the server.'
             })
             : undefined;
     }
@@ -688,6 +694,7 @@ function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRall
         carrier: 'ws',
         message,
         canFallback: false,
+        purpose: undefined,
         admittedCopy: true,
         payloadIssues: [],
         access: 'members',

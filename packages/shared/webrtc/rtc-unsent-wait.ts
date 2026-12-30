@@ -1,32 +1,39 @@
-interface Mark {
-    readonly atMs: number;
-    readonly handedOverBytes: number;
-}
+/** What passes between two looks counts for so long at most: a page that stalled has not learned what left meanwhile. */
+const LOOK_GAP_LIMIT_MS = 250;
 
 /**
- * How long bytes handed to one native channel have been unsent. A native channel tells only how many are unsent, and a
- * burst that leaves at once looks the same there as a link that stands still. One mark on what was handed over tells
- * them apart: until the marked bytes have left, they have waited since the mark.
+ * How long bytes handed to one native channel have been unsent, in time the page looked at it. A native channel tells
+ * only how many are unsent, and a burst that leaves at once looks the same there as a link that stands still. One mark
+ * on what was handed over tells them apart: until the marked bytes have left, they wait.
  */
 export class RtcUnsentWait {
     #handedOverBytes = 0;
-    #mark: Mark | undefined;
+    /** What had been handed over at the mark; undefined while nothing waits. */
+    #markedBytes: number | undefined;
+    #waitedMs = 0;
+    #lookedAtMs = 0;
 
-    recordHandOver(bytes: number, nowMs: number): void {
+    /** A hand-over is a look too, at what was unsent before it. */
+    recordHandOver(bytes: number, unsentBeforeBytes: number, nowMs: number): void {
+        this.#look(unsentBeforeBytes, nowMs);
         this.#handedOverBytes += bytes;
-        this.#mark ??= { atMs: nowMs, handedOverBytes: this.#handedOverBytes };
+        this.#markedBytes ??= this.#handedOverBytes;
     }
 
-    /** Zero when nothing waits, and when the marked bytes left since the last read: the rest is marked now. */
+    /** Zero when nothing waits, and when the marked bytes left since the last look: the rest is marked now. */
     readMs(unsentBytes: number, nowMs: number): number {
-        const mark = this.#mark;
-        if (mark === undefined) {
-            return 0;
+        this.#look(unsentBytes, nowMs);
+        return this.#waitedMs;
+    }
+
+    #look(unsentBytes: number, nowMs: number): void {
+        if (this.#markedBytes !== undefined && this.#handedOverBytes - unsentBytes < this.#markedBytes) {
+            this.#waitedMs += Math.min(nowMs - this.#lookedAtMs, LOOK_GAP_LIMIT_MS);
         }
-        if (this.#handedOverBytes - unsentBytes < mark.handedOverBytes) {
-            return nowMs - mark.atMs;
+        else {
+            this.#waitedMs = 0;
+            this.#markedBytes = unsentBytes > 0 ? this.#handedOverBytes : undefined;
         }
-        this.#mark = unsentBytes > 0 ? { atMs: nowMs, handedOverBytes: this.#handedOverBytes } : undefined;
-        return 0;
+        this.#lookedAtMs = nowMs;
     }
 }

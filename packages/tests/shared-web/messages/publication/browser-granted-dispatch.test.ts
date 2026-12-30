@@ -97,6 +97,7 @@ function toMembersDelivery(
         requestedConfiguration: undefined,
         rtcCapture: { status: 'unavailable', reason: 'absent' },
         canFallback: false,
+        purpose: undefined,
         admittedCopy: false,
         payloadIssues: [],
         access: 'members',

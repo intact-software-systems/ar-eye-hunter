@@ -92,7 +92,7 @@ interface BrowserDeliveryStart
     extends
         Omit<
             BrowserRallarMessageDispatch.Delivery,
-            'access' | 'onStorageUnavailable' | 'publication' | 'admittedCopy'
+            'access' | 'onStorageUnavailable' | 'publication' | 'admittedCopy' | 'purpose'
         > {
     readonly channel: BrowserTypedChannelPolicy | undefined;
     /**
@@ -607,6 +607,7 @@ export class BrowserRallarMessageSender {
             }),
             access: resolveBrowserChannelAccess(channel),
             onStorageUnavailable: resolveBrowserStorageUnavailablePolicy(channel),
+            purpose: channel?.purpose,
             admittedCopy: false
         };
         const { serverTime } = delivery.context;

@@ -809,6 +809,7 @@ function createDispatchHarness({ registry, carrier, admits, publication }: Dispa
                 carrier,
                 message,
                 canFallback,
+                purpose: undefined,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: publication.access,

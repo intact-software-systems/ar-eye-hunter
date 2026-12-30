@@ -100,6 +100,7 @@ function createFallbackFixture(
                 carrier: firstCarrier,
                 message,
                 canFallback,
+                purpose: undefined,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',

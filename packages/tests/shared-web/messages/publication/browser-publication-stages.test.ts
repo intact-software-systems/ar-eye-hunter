@@ -130,6 +130,7 @@ function toLiveDelivery(
         carrier: 'rtc',
         message: live.message,
         canFallback: false,
+        purpose: 'live',
         admittedCopy: false,
         payloadIssues: [],
         access: 'members',

@@ -523,6 +523,7 @@ function toDelivery(fixture: TopicPolicyDispatchFixture, send: DispatchedSend): 
         requestedConfiguration: undefined,
         rtcCapture: { status: 'unavailable', reason: 'absent' },
         canFallback: send.leg.canFallback,
+        purpose: undefined,
         admittedCopy: false,
         payloadIssues: [],
         access: send.access,

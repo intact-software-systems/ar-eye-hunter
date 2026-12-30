@@ -1033,6 +1033,7 @@ function createReceiptLoopOrigin(
         carrier: 'rtc',
         message,
         canFallback: true,
+        purpose: undefined,
         admittedCopy: false,
         payloadIssues: [],
         access: 'members',

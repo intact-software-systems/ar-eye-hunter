@@ -154,6 +154,7 @@ function createHopAcceptanceFixture(readyPeerIds: readonly string[]): HopAccepta
                 carrier: 'rtc',
                 message,
                 canFallback,
+                purpose: undefined,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',

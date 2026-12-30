@@ -10,9 +10,9 @@ import {
 
 import { BROWSER_DELIVERY_RETENTION } from '@shared-web/browser/composition/browser-delivery-composition.ts';
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
-import { LIVE_SERVER_PATH_MS } from '@shared-web/browser/messages/browser-live-server-path.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
+import { SERVER_PATH_MS } from '@shared-web/browser/messages/browser-server-path.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import { toBrowserPublicationDelivery } from '@shared-web/browser/messages/publication/to-browser-publication-delivery.ts';
@@ -39,7 +39,7 @@ import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 type Strategy = 'rtc' | 'rtc-with-ws-fallback';
-type Purpose = 'live' | 'command';
+type Purpose = 'live' | 'notification' | 'command';
 
 /** Origin `a` with its real dispatch and both real carriers: open links to `b` and `c`, and a test socket. */
 interface ServerPathFixture {
@@ -52,6 +52,8 @@ interface ServerPathFixture {
     /** The server answers every clock request from now on, or none. */
     answerClock(answers: boolean): void;
     readClockRequests(): number;
+    /** Sends so many at one moment and says how many of them went over the server. */
+    sendMany(purpose: Purpose, count: number): Promise<number>;
     readCarried(handle: RallarMessageHandle): Readonly<{ ws: number; rtc: readonly number[]; }>;
 }
 
@@ -165,7 +167,7 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
         return nativeSend(frame);
     });
     let sequence = 0;
-    return {
+    const fixture: ServerPathFixture = {
         socket: native,
         send: async (purpose, strategy = 'rtc-with-ws-fallback') => {
             const { message, publication } = toBrowserPublicationDelivery(
@@ -180,6 +182,7 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
                 requestedConfiguration: undefined,
                 rtcCapture: { status: 'unavailable', reason: 'absent' },
                 canFallback: strategy === 'rtc-with-ws-fallback',
+                purpose,
                 admittedCopy: false,
                 payloadIssues: [],
                 access: 'members',
@@ -188,6 +191,13 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
             });
             await drainUntil(() => handle.lifecycle().evidence.attempts.some(({ outcome }) => outcome === 'sent'));
             return handle;
+        },
+        sendMany: async (purpose, count) => {
+            let overServer = 0;
+            for (let sent = 0; sent < count; sent++) {
+                overServer += fixture.readCarried(await fixture.send(purpose)).ws;
+            }
+            return overServer;
         },
         letWait: (peerId, waitMs) => {
             vi.spyOn(rtc.channels[peerId]!.channel, 'readUnsentWaitMs').mockReturnValue(waitMs);
@@ -204,6 +214,7 @@ async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server'
             rtc: ['b', 'c'].map((peerId) => rtc.channels[peerId]!.sent.filter(({ id }) => id.msgId === msgId).length)
         })
     };
+    return fixture;
 }
 
 const OVER_SERVER = { ws: 1, rtc: [0, 0] };
@@ -211,7 +222,7 @@ const OVER_LINKS = { ws: 0, rtc: [1, 1] };
 /** One second, what a live value lives. */
 const STANDING_MS = 1_000;
 
-describe('live values go over the server while a peer link stands still', () => {
+describe('live values and notifications go over the server while a peer link stands still', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -238,13 +249,40 @@ describe('live values go over the server while a peer link stands still', () => 
         expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
     });
 
-    it('moves live values alone: a command and a value over rtc alone go as before', async () => {
+    it('moves a notification too, and looks at the links for it', async () => {
+        const fixture = await openServerPathFixture();
+        expect(fixture.readCarried(await fixture.send('notification'))).toEqual(OVER_LINKS);
+        fixture.letWait('b', STANDING_MS);
+
+        expect(fixture.readCarried(await fixture.send('notification'))).toEqual(OVER_SERVER);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+    });
+
+    it('leaves a command and a value over rtc alone where they were', async () => {
         const fixture = await openServerPathFixture();
         fixture.letWait('b', STANDING_MS);
         await fixture.send('live');
 
         expect(fixture.readCarried(await fixture.send('command'))).toEqual(OVER_LINKS);
         expect(fixture.readCarried(await fixture.send('live', 'rtc'))).toEqual(OVER_LINKS);
+        expect(fixture.readCarried(await fixture.send('notification', 'rtc'))).toEqual(OVER_LINKS);
+    });
+
+    it('moves 15 messages a second at most, and what is over goes over the links', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+
+        expect(await fixture.sendMany('notification', 17)).toBe(15);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(await fixture.sendMany('notification', 1)).toBe(1);
+    });
+
+    it('moves 10 live values a second at most, so five notifications always have room', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+
+        expect(await fixture.sendMany('live', 12)).toBe(10);
+        expect(await fixture.sendMany('notification', 7)).toBe(5);
     });
 
     it('stays on the server for its whole time though the link moves again, then returns to the links', async () => {
@@ -253,7 +291,7 @@ describe('live values go over the server while a peer link stands still', () => 
         await fixture.send('live');
         fixture.letWait('b', 0);
 
-        await vi.advanceTimersByTimeAsync(LIVE_SERVER_PATH_MS - 1);
+        await vi.advanceTimersByTimeAsync(SERVER_PATH_MS - 1);
         expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
         await vi.advanceTimersByTimeAsync(1);
         expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);

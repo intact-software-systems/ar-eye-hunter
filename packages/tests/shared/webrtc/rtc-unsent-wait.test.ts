@@ -34,18 +34,18 @@ describe('how long a data channel\'s unsent bytes have waited', () => {
     it('grows from the hand-over while none of those bytes leave', async () => {
         const link = await openChannel();
         link.handOver(5_000);
-        vi.advanceTimersByTime(400);
+        lookFor(400);
         link.handOver(5_000);
-        vi.advanceTimersByTime(600);
+        lookFor(600);
         expect(channel.readUnsentWaitMs()).toBe(1_000);
     });
 
     it('starts anew once the marked bytes left, however many wait behind them', async () => {
         const link = await openChannel();
         link.handOver(5_000);
-        vi.advanceTimersByTime(300);
+        lookFor(300);
         link.handOver(60_000);
-        vi.advanceTimersByTime(700);
+        lookFor(700);
         link.drain(5_000);
         expect(channel.readUnsentWaitMs()).toBe(0);
         vi.advanceTimersByTime(250);
@@ -63,7 +63,46 @@ describe('how long a data channel\'s unsent bytes have waited', () => {
         vi.advanceTimersByTime(200);
         expect(channel.readUnsentWaitMs()).toBe(200);
     });
+
+    it('counts 250 ms at most between two looks: a page that stalled has not learned what left meanwhile', async () => {
+        const link = await openChannel();
+        link.handOver(18_000);
+        vi.advanceTimersByTime(3_000);
+        link.handOver(5_000);
+        expect(channel.readUnsentWaitMs()).toBe(250);
+        link.drain(18_000);
+        expect(channel.readUnsentWaitMs()).toBe(0);
+    });
+
+    it('takes each hand-over as a look, so a busy sender needs no other', async () => {
+        const link = await openChannel();
+        for (let sent = 0; sent < 5; sent++) {
+            link.handOver(1_000);
+            vi.advanceTimersByTime(200);
+        }
+        expect(channel.readUnsentWaitMs()).toBe(1_000);
+    });
+
+    it('sees at a hand-over that the marked bytes left, and counts what is behind them from there', async () => {
+        const link = await openChannel();
+        link.handOver(5_000);
+        vi.advanceTimersByTime(200);
+        link.handOver(5_000);
+        link.drain(5_000);
+        vi.advanceTimersByTime(200);
+        link.handOver(5_000);
+        vi.advanceTimersByTime(100);
+        expect(channel.readUnsentWaitMs()).toBe(100);
+    });
 });
+
+/** The page looks at the channel every 100 ms for so long, as one that sends often does. */
+function lookFor(ms: number): void {
+    for (let passed = 0; passed < ms; passed += 100) {
+        vi.advanceTimersByTime(100);
+        channel.readUnsentWaitMs();
+    }
+}
 
 /** An open channel whose native end holds what it is handed until the test drains it. */
 async function openChannel(): Promise<Readonly<{ handOver(bytes: number): void; drain(bytes: number): void; }>> {

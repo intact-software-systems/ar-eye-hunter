@@ -480,7 +480,7 @@ export class QRtcDataChannel {
         };
     }
 
-    /** How long something handed to the native channel has been unsent, by the last look at it. */
+    /** How long something handed to the native channel has been unsent, in time the page looked at it. */
     readUnsentWaitMs(): number {
         return this.unsentWait.readMs(this.status.dc?.bufferedAmount ?? 0, this.input.clocks.readDeviceEpochMs());
     }
@@ -1152,7 +1152,11 @@ export class QRtcDataChannel {
     private handOver(dc: RTCDataChannel, payload: RtcDataChannelPayload): void {
         const unsentBefore = dc.bufferedAmount;
         this.sendPayload(dc, payload);
-        this.unsentWait.recordHandOver(dc.bufferedAmount - unsentBefore, this.input.clocks.readDeviceEpochMs());
+        this.unsentWait.recordHandOver(
+            dc.bufferedAmount - unsentBefore,
+            unsentBefore,
+            this.input.clocks.readDeviceEpochMs()
+        );
     }
 
     private sendPayload(

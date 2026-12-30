@@ -303,6 +303,7 @@ function toDelivery(
         carrier,
         message,
         canFallback,
+        purpose: undefined,
         admittedCopy: false,
         payloadIssues: [],
         access: 'members',

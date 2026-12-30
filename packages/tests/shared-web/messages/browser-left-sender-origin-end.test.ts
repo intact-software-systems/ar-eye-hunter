@@ -497,6 +497,7 @@ function createRoomSender(context: ApiMiddleware, feed: BrowserDeliverySettlemen
             carrier: 'rtc',
             message,
             canFallback: strategy === 'rtc-with-ws-fallback',
+            purpose: undefined,
             admittedCopy: false,
             payloadIssues: [],
             access: 'members',
