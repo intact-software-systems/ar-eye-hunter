@@ -99,6 +99,23 @@ export interface GroupMutationWriteInput {
     readonly subscriptionOutcome: GroupTopicSubscriptionOutcome | null;
 }
 
+type GivenDomainWrites = Pick<
+    GroupMutationDomainWrite,
+    | 'directorPresenceGroup'
+    | 'checkpointWrite'
+    | 'guard'
+    | 'members'
+    | 'initialPresenceSummary'
+    | 'presenceAdmission'
+    | 'lifecyclePolicy'
+    | 'acceptedLayoutPromotion'
+    | 'plannedLayoutFence'
+    | 'layoutTombstones'
+    | 'connectTriggerLatchEffect'
+    | 'publicationGrantEffects'
+    | 'subscriptionEffects'
+>;
+
 export interface RejectedGroupMutationInput {
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
@@ -214,7 +231,7 @@ export function computeGroupMutationWriteResult(
 }
 
 /** The writes the operation decided itself, with null for each one it left out. */
-function toGivenDomainWrites(input: GroupMutationWriteInput) {
+function toGivenDomainWrites(input: GroupMutationWriteInput): GivenDomainWrites {
     return {
         ...(input.directorPresenceGroup ? { directorPresenceGroup: input.directorPresenceGroup } : {}),
         checkpointWrite: input.checkpointWrite ?? null,
@@ -229,7 +246,7 @@ function toGivenDomainWrites(input: GroupMutationWriteInput) {
         connectTriggerLatchEffect: input.connectTriggerLatchEffect ?? null,
         publicationGrantEffects: input.publicationGrantEffects,
         subscriptionEffects: input.subscriptionEffects
-    } satisfies Partial<GroupMutationDomainWrite>;
+    };
 }
 
 function computeMutationEvent(
