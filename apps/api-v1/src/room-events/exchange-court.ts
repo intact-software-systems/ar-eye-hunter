@@ -4,6 +4,7 @@ import { toEventCourtGuestCredential } from '@shared-server/rallar-system/auth/c
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { decodeCourtCommand } from '@shared-server/rallar-system/room-events/launch/command.ts';
+import type { CourtExchange } from '@shared-server/rallar-system/room-events/launch/court-exchange.ts';
 import { requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isGuestInvitationVerifier } from '@shared/api/room-guests/invitation.ts';
@@ -27,21 +28,12 @@ export async function exchangeCourt({ context, lobby, dependencies, authenticate
     }
     const body = requireRecord(await context.req.json(), 'Exchange');
     const base = { lobby, origin, action, requestId: crypto.randomUUID() };
-    async function submit(input: object) {
-        const decoded = decodeCourtCommand(input);
-        const command = decoded.action === 'collect'
-            ? decoded
-            : { ...decoded, requestId: computeSha256CanonicalJson({ ...decoded, requestId: null }) };
-        const result = await exchange!.operation.submit({ command, traceId: readApiRequestTraceId(context) });
-        if (result.left) {
-            throw toApiMutationRouteFailure(result.left);
-        }
-        return result.right!;
-    }
     if (action === 'collect') {
         requireExactKeys(body, ['groupId', 'occurrence'], 'Collect');
         const { clientId, sessionId } = await authenticate();
-        return context.json(await submit({ ...base, ...body, principalId: clientId, sessionId }));
+        return context.json(
+            await submitCourtCommand(exchange, context, { ...base, ...body, principalId: clientId, sessionId })
+        );
     }
     if (!isGuestInvitationVerifier(body.code)) {
         throw new TypeError('Invalid exchange.');
@@ -50,7 +42,13 @@ export async function exchangeCourt({ context, lobby, dependencies, authenticate
     if (action === 'issue') {
         requireExactKeys(body, ['code', 'offer'], 'Launch');
         const { clientId, sessionId } = await authenticate();
-        await submit({ ...base, principalId: clientId, sessionId, digest, offer: body.offer });
+        await submitCourtCommand(exchange, context, {
+            ...base,
+            principalId: clientId,
+            sessionId,
+            digest,
+            offer: body.offer
+        });
         const { policy } = await exchange.current(lobby, digest);
         return context.json({ launchUrl: policy.launchUrl });
     }
@@ -58,12 +56,37 @@ export async function exchangeCourt({ context, lobby, dependencies, authenticate
     if (action !== 'redeem' || origin !== body.origin || !isGuestInvitationVerifier(body.secret)) {
         throw new TypeError('Invalid exchange.');
     }
+    return redeemCourt({
+        context,
+        exchange,
+        dependencies,
+        lobby,
+        origin,
+        digest,
+        requestId: base.requestId,
+        secret: body.secret
+    });
+}
+
+interface CourtRedemption extends Pick<ExchangeCourtInput, 'context' | 'dependencies' | 'lobby'> {
+    readonly exchange: CourtExchange;
+    readonly origin: string;
+    readonly digest: string;
+    readonly requestId: string;
+    readonly secret: string;
+}
+
+async function redeemCourt(redemption: CourtRedemption) {
+    const { context, exchange, dependencies, lobby, origin, digest, requestId } = redemption;
     const { grant, destination } = await exchange.current(lobby, digest);
     const { room, matchId, returnUrl } = destination;
-    const secret = computeSha256CanonicalJson({ room, clientId: grant.clientId, secret: body.secret });
+    const secret = computeSha256CanonicalJson({ room, clientId: grant.clientId, secret: redemption.secret });
     const credential = await toEventCourtGuestCredential(room, grant.clientId, secret);
-    await submit({
-        ...base,
+    await submitCourtCommand(exchange, context, {
+        lobby,
+        origin,
+        requestId,
+        action: 'redeem',
         digest,
         sessionId: credential.sessionId,
         accessTokenDigest: await hashAuthSecret(credential.accessToken)
@@ -75,6 +98,33 @@ export async function exchangeCourt({ context, lobby, dependencies, authenticate
     ) {
         throw new TypeError('Court assignment changed.');
     }
+    const session = await readCourtSession(dependencies, room, credential);
+    return context.json({
+        room,
+        matchId,
+        returnUrl,
+        origin,
+        access: { ...credential, issuedAtEpochMs: session.issuedAtEpochMs, expiresAtEpochMs: session.expiresAtEpochMs }
+    });
+}
+
+async function submitCourtCommand(exchange: CourtExchange, context: Context, input: object) {
+    const decoded = decodeCourtCommand(input);
+    const command = decoded.action === 'collect'
+        ? decoded
+        : { ...decoded, requestId: computeSha256CanonicalJson({ ...decoded, requestId: null }) };
+    const result = await exchange.operation.submit({ command, traceId: readApiRequestTraceId(context) });
+    if (result.left) {
+        throw toApiMutationRouteFailure(result.left);
+    }
+    return result.right!;
+}
+
+async function readCourtSession(
+    dependencies: RoomEventRouteDependencies,
+    room: GroupRef,
+    credential: Awaited<ReturnType<typeof toEventCourtGuestCredential>>
+) {
     const request = new Headers({
         authorization: 'Bearer ' + credential.accessToken,
         'x-client-id': credential.clientId
@@ -88,11 +138,5 @@ export async function exchangeCourt({ context, lobby, dependencies, authenticate
     if (!session) {
         throw new TypeError('Court admission unavailable.');
     }
-    return context.json({
-        room,
-        matchId,
-        returnUrl,
-        origin,
-        access: { ...credential, issuedAtEpochMs: session.issuedAtEpochMs, expiresAtEpochMs: session.expiresAtEpochMs }
-    });
+    return session;
 }

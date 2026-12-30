@@ -1,4 +1,5 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { groupStateGroupStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { appendDestinationChanges } from './append-destination-changes.ts';
 import type { RoomChange } from './compute-event-room-change.ts';
@@ -27,24 +28,7 @@ export function eventRoomChanges(input: EventRoomAccessEffects.Input) {
             add(id, { kind: 'handover', priorOrganizer: before.organizerId });
         }
     }
-    for (const court of after.courts) {
-        const old = before.courts.find((c) => c.groupId === court.groupId)!;
-        const previous = new Set(old.seats.filter((seat) => seat.deadline === null).map((seat) => seat.principalId));
-        const current = new Set(court.seats.filter((seat) => seat.deadline === null).map((seat) => seat.principalId));
-        for (const principal of previous) {
-            if (!current.has(principal)) {
-                add(court.groupId, { kind: 'release', principal });
-            }
-        }
-        for (const principal of current) {
-            if (!previous.has(principal)) {
-                add(court.groupId, { kind: 'admit', principal });
-            }
-        }
-        if (after.closed && !before.closed) {
-            add(court.groupId, { kind: 'close' });
-        }
-    }
+    appendCourtChanges(before, after, add);
     appendDestinationChanges(before, after, add);
     if (command.action === 'redeem-transfer' && input.actor) {
         const source = before.guestTransfers?.find((candidate) => candidate.digest === command.transferDigest);
@@ -64,4 +48,29 @@ export function eventRoomChanges(input: EventRoomAccessEffects.Input) {
         add(lobbyRef.groupId, { kind: 'close' });
     }
     return changes;
+}
+
+function appendCourtChanges(
+    before: RoomEvent,
+    after: RoomEvent,
+    add: (groupId: string, change: RoomChange) => void
+) {
+    for (const court of after.courts) {
+        const old = before.courts.find((c) => c.groupId === court.groupId)!;
+        const previous = new Set(old.seats.filter((seat) => seat.deadline === null).map((seat) => seat.principalId));
+        const current = new Set(court.seats.filter((seat) => seat.deadline === null).map((seat) => seat.principalId));
+        for (const principal of previous) {
+            if (!current.has(principal)) {
+                add(court.groupId, { kind: 'release', principal });
+            }
+        }
+        for (const principal of current) {
+            if (!previous.has(principal)) {
+                add(court.groupId, { kind: 'admit', principal });
+            }
+        }
+        if (after.closed && !before.closed) {
+            add(court.groupId, { kind: 'close' });
+        }
+    }
 }

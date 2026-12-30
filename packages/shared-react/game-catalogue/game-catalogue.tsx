@@ -57,10 +57,7 @@ export function CatalogueCard(props: CatalogueCardProps & CatalogueDestination) 
                 <small>{category}</small>
                 <b>{title}</b>
                 <span>{description}</span>
-                <em className="catalogue-action">
-                    {action}
-                    <span aria-hidden="true">↗</span>
-                </em>
+                <em className="catalogue-action">{action}</em>
             </span>
         </>
     );
