@@ -33,11 +33,13 @@ const files = Array.from('abcdefg');
 const centres = points.map((point) => ({ x: files.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
 
 export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending }: BoardProps<Position, Action>) {
-    const [preview, setPreview] = useState<Selection>();
+    const [selection, setSelection] = useState<Selection>();
     const locked = disabled || position.side !== seat || !!position.result;
     // Idle snapshots recreate the same position while the player is choosing a capture.
     const boardKey = position.board.join(',');
-    useLayoutEffect(() => setPreview(undefined), [boardKey, position.side, position.reserves[seat], locked]);
+    useLayoutEffect(() => setSelection(undefined), [boardKey, position.side, position.reserves[seat]]);
+    // A player who is away for a moment locks the board, and the choice comes back with that player.
+    const preview = locked ? undefined : selection;
     useLayoutEffect(() => {
         onActionPending?.(!!preview);
     }, [preview, onActionPending]);
@@ -53,16 +55,16 @@ export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending 
     function select(index: number) {
         const action = candidates.find((turn) => turn[step] === index);
         if (!action) {
-            setPreview(undefined);
+            setSelection(undefined);
         }
         else if (step === 'from') {
-            setPreview({ from: index, to: undefined });
+            setSelection({ from: index, to: undefined });
         }
         else if (step === 'to' && action.remove !== null) {
-            setPreview({ from, to: index });
+            setSelection({ from, to: index });
         }
         else {
-            setPreview(undefined);
+            setSelection(undefined);
             onTurn(action);
         }
     }
