@@ -73,10 +73,23 @@ function AccountAccess({ context }: { readonly context: RoomOperatorContext; }) 
                     Unblock account
                 </button>
             </div>
+            <AccountAccessResult state={state} onRetry={() => void owner.retry()} />
+        </div>
+    );
+}
+
+interface AccountAccessResultProps {
+    readonly state: ReturnType<AdminAccountAccess['getState']>;
+    readonly onRetry: () => void;
+}
+
+function AccountAccessResult({ state, onRetry }: AccountAccessResultProps) {
+    return (
+        <>
             {state.busy && <p role="status">Sending the request…</p>}
             {state.error !== null && <p role="alert">The request failed: {state.error}</p>}
             {state.retryPending && (
-                <button type="button" disabled={state.busy} onClick={() => void owner.retry()}>
+                <button type="button" disabled={state.busy} onClick={onRetry}>
                     Retry same request
                 </button>
             )}
@@ -87,6 +100,6 @@ function AccountAccess({ context }: { readonly context: RoomOperatorContext; }) 
                         : `${state.view.outcome.username} can sign in again.`}
                 </p>
             )}
-        </div>
+        </>
     );
 }

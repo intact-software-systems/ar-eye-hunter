@@ -16,7 +16,6 @@ import {
     AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
     authClientIdKey,
     authSessionKey,
-    authSessionKeyPrefix,
     authTokenDigestKey
 } from './auth-storage-keys.ts';
 import {
@@ -187,9 +186,10 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
         clientId: string
     ): Promise<readonly RuntimeStateEntryValue<PersistedAuthSession>[]> {
         const sessions: RuntimeStateEntryValue<PersistedAuthSession>[] = [];
+        const everySessionKeyPrefix = authSessionKey('');
         let afterKey: string | undefined;
         while (true) {
-            const page = await this.listEntriesPage(AUTH_SESSIONS_BY_SESSION_NAMESPACE, authSessionKeyPrefix(), {
+            const page = await this.listEntriesPage(AUTH_SESSIONS_BY_SESSION_NAMESPACE, everySessionKeyPrefix, {
                 afterKey,
                 limit: ACCOUNT_SESSION_SCAN_PAGE_SIZE
             });

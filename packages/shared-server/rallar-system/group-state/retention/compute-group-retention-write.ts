@@ -57,46 +57,13 @@ export function computeGroupRetentionWrite(
         throw new TypeError('Retention write requires its observed group');
     }
     const event = toRetentionEvent(read, group, reason);
-    const publication = computeRetentionViewPublication(read, group);
-    const access = computeGroupAccessPublication(read, group);
-    const closedLobby = group.status !== 'active' ? read.lobby : null;
-    const lobbyPublication = computeGroupLobbyPublication({
-        roomRef: read.ingress.command.groupRef,
-        groupCreatedAtEpochMs: group.created.atEpochMs,
-        before: closedLobby?.lobby?.value ?? null,
-        after: null,
-        createdAtEpochMs: read.attemptAtEpochMs,
-        serviceId: read.ingress.serviceId,
-        traceId: read.traceId,
-        retentionMs: read.publicationRetentionMs
-    });
-    const outboxWrites = [
-        ...computeRetentionPresenceOutbox(read, event),
-        ...publication.outbox,
-        ...access.outbox,
-        ...lobbyPublication.outbox
-    ];
+    const publication = computeRetentionPublication(read, group);
+    const outboxWrites = [...computeRetentionPresenceOutbox(read, event), ...publication.outbox];
     const receipt = toGroupRetentionReceipt(read, {
         group,
         outcome: 'applied',
         outboxIds: outboxWrites.map((write) => write.entry.key.resourceId)
     });
-    const effects = group.status === 'deleted'
-        ? computeRetirementDeletes(read)
-        : group.status === 'archived'
-        ? computeArchivePresenceFences(read.authority, read.ingress.command.groupRef, read.attemptAtEpochMs)
-        : [];
-    if (closedLobby) {
-        effects.push(
-            ...computeGroupLobbyEffects({ read: closedLobby, after: null, roomRef: read.ingress.command.groupRef })
-        );
-    }
-    effects.push(
-        computeRetentionReceiptEffect(read, receipt),
-        ...publication.provenance,
-        ...access.provenance,
-        ...lobbyPublication.provenance
-    );
     return {
         outcome: 'write',
         group,
@@ -110,7 +77,11 @@ export function computeGroupRetentionWrite(
                 guard: group.status === 'deleted'
                     ? computeRetirementGuard(read, group)
                     : groupStateUpdateGroupDescriptor(group, stored.entry.revision),
-                effects
+                effects: [
+                    ...computeRetentionRowEffects(read, group),
+                    computeRetentionReceiptEffect(read, receipt),
+                    ...publication.provenance
+                ]
             })),
             lifecyclePolicyWrite: null,
             eventWrite: {
@@ -120,6 +91,47 @@ export function computeGroupRetentionWrite(
             }
         }
     };
+}
+
+function computeRetentionPublication(read: GroupRetentionService.Read, group: Group): ViewInvalidationPublication {
+    const publications = [
+        computeRetentionViewPublication(read, group),
+        computeGroupAccessPublication(read, group),
+        computeGroupLobbyPublication({
+            roomRef: read.ingress.command.groupRef,
+            groupCreatedAtEpochMs: group.created.atEpochMs,
+            before: getClosedLobby(read, group)?.lobby?.value ?? null,
+            after: null,
+            createdAtEpochMs: read.attemptAtEpochMs,
+            serviceId: read.ingress.serviceId,
+            traceId: read.traceId,
+            retentionMs: read.publicationRetentionMs
+        })
+    ];
+    return {
+        outbox: publications.flatMap(({ outbox }) => outbox),
+        provenance: publications.flatMap(({ provenance }) => provenance)
+    };
+}
+
+function computeRetentionRowEffects(
+    read: GroupRetentionService.Read,
+    group: Group
+): RuntimeStateGuardedBatchEffect[] {
+    const roomRef = read.ingress.command.groupRef;
+    const effects = group.status === 'deleted'
+        ? computeRetirementDeletes(read)
+        : group.status === 'archived'
+        ? computeArchivePresenceFences(read.authority, roomRef, read.attemptAtEpochMs)
+        : [];
+    const closedLobby = getClosedLobby(read, group);
+    return closedLobby
+        ? [...effects, ...computeGroupLobbyEffects({ read: closedLobby, after: null, roomRef })]
+        : effects;
+}
+
+function getClosedLobby(read: GroupRetentionService.Read, group: Group): GroupRetentionService.Read['lobby'] {
+    return group.status !== 'active' ? read.lobby : null;
 }
 
 function computeGroupAccessPublication(read: GroupRetentionService.Read, group: Group) {

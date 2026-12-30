@@ -21,10 +21,6 @@ export function authSessionKey(sessionId: string): string {
     return keyPart('session', sessionId);
 }
 
-export function authSessionKeyPrefix(): string {
-    return keyPart('session', '');
-}
-
 export function authTicketDigestKey(ticketDigest: string): string {
     return keyPart('ticket-digest', ticketDigest);
 }
