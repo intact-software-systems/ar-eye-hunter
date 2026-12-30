@@ -18,9 +18,9 @@ interface FindOpponentsProps {
 export function FindOpponents({ source, openNight }: FindOpponentsProps) {
     const [owner] = useState(() => new EventMatchmaking(rallar, source));
     const [selection, setSelection] = useState('checkers');
-    const [search, setSearch] = useState(() => owner.getState().view);
-    useEffect(() => owner.onChange(({ view }) => setSearch(view)), [owner]);
-    const active = search?.activity;
+    const [search, setSearch] = useState(() => owner.getState());
+    useEffect(() => owner.onChange(setSearch), [owner]);
+    const active = search.view?.activity;
     const game = isMatchedGame(active) ? active : selection;
     const games = matchedNight.games.filter((id) => tableRollout.hostExtraGames || id === 'checkers' || id === active);
     return (
@@ -28,7 +28,7 @@ export function FindOpponents({ source, openNight }: FindOpponentsProps) {
             <label>
                 Match game<select
                     value={game}
-                    disabled={search?.status !== 'idle'}
+                    disabled={search.view?.status !== 'idle' || search.busy || search.retryPending}
                     onChange={(event) => setSelection(event.target.value)}
                 >
                     {games.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}

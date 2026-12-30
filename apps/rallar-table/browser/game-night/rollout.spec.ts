@@ -148,3 +148,36 @@ test('party hosts search for the same game and keep it through confirmation and 
         await other.close();
     }
 });
+
+test('an interrupted party search keeps its game locked through retry until cancellation', async ({ page }) => {
+    test.skip(process.env.TABLE_PARTIES === 'false' || process.env.TABLE_MATCHMAKING === 'false', 'Requires matching');
+    test.skip(process.env.VITE_TABLE_EXTRA_GAMES === 'false', 'Requires a choice of games');
+    await hostParty(page, 'Green house', '192.0.2.13');
+    const games = page.getByRole('combobox', { name: 'Match game' });
+    await games.selectOption('black-hole');
+
+    const matchmaking = '**/api/matchmaking/**';
+    const interruption = Promise.withResolvers<void>();
+    await page.route(matchmaking, async (route) => {
+        if (route.request().method() !== 'POST') {
+            return route.continue();
+        }
+        await interruption.promise;
+        await route.abort();
+    });
+    await page.getByRole('button', { name: 'Find another party' }).click();
+    await expect(page.getByText(/Updating your search/)).toBeVisible();
+    expect.soft(await games.isDisabled(), 'start in progress').toBe(true);
+    interruption.resolve();
+
+    const retry = page.getByRole('button', { name: 'Retry matchmaking request' });
+    await expect(retry).toBeEnabled();
+    expect.soft(await games.isDisabled(), 'waiting for retry').toBe(true);
+    await page.unroute(matchmaking);
+    await retry.click();
+    await expect(page.getByText(/Searching for another party.*black-hole/)).toBeVisible();
+    await expect(games).toBeDisabled();
+    await page.getByRole('button', { name: 'Cancel search' }).click();
+    await games.selectOption('checkers');
+    await expect(games).toHaveValue('checkers');
+});
