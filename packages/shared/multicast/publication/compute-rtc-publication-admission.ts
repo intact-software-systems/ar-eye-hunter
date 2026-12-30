@@ -26,6 +26,8 @@ export interface RtcPublicationAdmissionInput {
     readonly ownSubscriptionActive: boolean;
     /** Whether the frame's frozen audience names this session, so its origin counts it as a recipient. */
     readonly frozenRecipient: boolean;
+    /** `RtcRoomSnapshotAdmission`'s: the sender's key and signature were judged at the admission. */
+    readonly senderLeftSinceAdmission: boolean;
     readonly nowEpochMs: number;
 }
 
@@ -85,14 +87,17 @@ export function computeRtcPublicationAdmission(
     if (targets?.mode !== 'multicast' || targets.snapshotVersion === undefined) {
         return toRefusal('unbound-target');
     }
-    if (resolvePublicationKey(snapshot, message.id.senderId, input.nowEpochMs)?.keyId !== proof.keyId) {
+    if (
+        !input.senderLeftSinceAdmission &&
+        resolvePublicationKey(snapshot, message.id.senderId, input.nowEpochMs)?.keyId !== proof.keyId
+    ) {
         return toRefusal('unknown-key');
     }
     const granted = input.topicGranted || isALMarkedGranted(targets);
     if (granted && snapshot.group.snapshotVersion < targets.snapshotVersion) {
         return toRefusal('authority-ahead');
     }
-    if (!input.signatureValid) {
+    if (!input.senderLeftSinceAdmission && !input.signatureValid) {
         return toRefusal('invalid-signature');
     }
     return granted ? toPublicationDelivery(input, snapshot) : Either.ofRight({ delivery: 'deliver' });

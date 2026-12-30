@@ -32,7 +32,12 @@ const CONNECTION_FAILURE_CODES: ReadonlySet<string> = new Set([
 
 /** Whether the failure speaks about the database or the way to it, which every statement shares; also when wrapped. */
 export function isPostgresServerFailure(error: Error): boolean {
-    return hasErrorCode(
+    return resolvePostgresServerFailureCode(error) !== undefined;
+}
+
+/** The code of such a failure; undefined for any other error. */
+export function resolvePostgresServerFailureCode(error: Error): string | undefined {
+    return resolveErrorCode(
         error,
         (code) => CONNECTION_FAILURE_CODES.has(code) || SERVER_FAILURE_SQLSTATE_PATTERN.test(code),
         new Set()
@@ -46,18 +51,31 @@ export function isPostgresError(error: Error): boolean {
 
 /** Whether the database refused a value of the statement itself, which every repetition would send again. */
 export function isPostgresValueRefusal(error: Error): boolean {
-    return hasErrorCode(error, (code) => VALUE_REFUSAL_SQLSTATES.has(code), new Set());
+    return resolveErrorCode(error, (code) => VALUE_REFUSAL_SQLSTATES.has(code), new Set()) !== undefined;
 }
 
-/** Reads the error, its causes and the members of an aggregate; `visited` ends a cycle of causes. */
-function hasErrorCode(error: Error, isMatch: (code: string) => boolean, visited: Set<Error>): boolean {
+/**
+ * The first matching code among the error, its causes and the members of an aggregate; `visited` ends a cycle of
+ * causes.
+ */
+function resolveErrorCode(
+    error: Error,
+    isMatch: (code: string) => boolean,
+    visited: Set<Error>
+): string | undefined {
     if (visited.has(error)) {
-        return false;
+        return undefined;
     }
     visited.add(error);
     if ('code' in error && typeof error.code === 'string' && isMatch(error.code)) {
-        return true;
+        return error.code;
     }
     const inner = error instanceof AggregateError ? [error.cause, ...error.errors] : [error.cause];
-    return inner.some((nested) => nested instanceof Error && hasErrorCode(nested, isMatch, visited));
+    for (const nested of inner) {
+        const code = nested instanceof Error ? resolveErrorCode(nested, isMatch, visited) : undefined;
+        if (code !== undefined) {
+            return code;
+        }
+    }
+    return undefined;
 }

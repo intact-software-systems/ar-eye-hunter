@@ -167,6 +167,8 @@ export interface CreateApiV1RuntimeInput {
     readonly database: PSqlSql;
     /** The reads of a room that an RTC signal names: the check counts its second from their date (D1279). */
     readonly readDated: ReadDated;
+    /** Undefined for a database inside this process. */
+    readonly isDatabaseReachable: (() => Promise<boolean>) | undefined;
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -613,6 +615,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        isDatabaseReachable: input.isDatabaseReachable,
         linkAddress: replicaLinks.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity

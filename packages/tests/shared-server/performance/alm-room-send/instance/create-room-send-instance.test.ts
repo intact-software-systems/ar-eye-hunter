@@ -68,6 +68,7 @@ describe('createRoomSendInstance', () => {
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -88,6 +89,7 @@ describe('createRoomSendInstance', () => {
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -115,6 +117,7 @@ describe('createRoomSendInstance', () => {
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -134,6 +137,7 @@ describe('createRoomSendInstance', () => {
             readDated: async (read) => await readDatedWith(createUnusedSql(), read),
             notification: null,
             readiness: Promise.resolve(),
+            isReachable: undefined,
             close: async () => {
                 closes += 1;
             }
