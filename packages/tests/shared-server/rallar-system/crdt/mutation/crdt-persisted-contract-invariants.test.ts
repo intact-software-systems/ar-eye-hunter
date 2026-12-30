@@ -13,6 +13,7 @@ import { decodeCrdtMutationResult } from '@shared-server/rallar-system/crdt/muta
 import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import {
     hashRallarCrdtJson,
     hashRallarCrdtUpdateEnvelope,
@@ -160,7 +161,7 @@ describe('CRDT persisted mutation contract invariants', () => {
             name: 'server-1'
         });
         onTestFinished(() => service.dispose());
-        const bridge = installRallarCrdtWsTopics(new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() }));
+        const bridge = installRallarCrdtWsTopics(new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES }));
 
         expect(
             bridge.definitions

@@ -1,8 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadline.ts';
@@ -62,8 +59,7 @@ export class RtcRoomFrameWaits {
         if (this.#isRepeat(held, this.#takePlace(held.message))) {
             return undefined;
         }
-        const byteLength = computeALMessageEnvelopeBytes(held.message).right ??
-            AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
+        const byteLength = toALMessageEnvelopeBytes(held.message);
         return this.#makeRoom(held, byteLength) ? this.#keep(held, byteLength, this.#waiting) : undefined;
     }
 

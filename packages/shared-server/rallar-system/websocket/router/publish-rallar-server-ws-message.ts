@@ -1,5 +1,6 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -74,6 +75,9 @@ export async function publishRallarServerWsMessage(
 ): Promise<RallarServerWsPublication> {
     if (input.topic.participation === 'server' && input.fanout === 'outbox') {
         return toFailedPublishResult(input, 'A server topic publishes only on its live carrier.');
+    }
+    if (isALFastMessage(input.message)) {
+        return toFailedPublishResult(input, 'Only a page sends a fast message; the server publishes none.');
     }
     if (input.audience !== undefined) {
         return await publishAuthorizedRallarServerWsMessage(input);

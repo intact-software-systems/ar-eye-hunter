@@ -25,7 +25,9 @@ import {
 const NOTHING_SENT = { sent: 0, 'link-down': 0, 'link-full': 0 };
 
 function sendSignal(process: TestProcess, sdp: string, senderId = 'sender') {
-    return process.service.sendSignal({
+    return process.service.sendDirectMessage({
+        kind: 'signal',
+        recipientSessionIds: ['receiver'],
         scope: { applicationId: 'app', workspaceId: 'workspace' },
         message: createRtcSignalingMessage('offer', { sdp, senderId })
     });

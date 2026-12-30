@@ -2,6 +2,7 @@ import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-p
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
@@ -18,7 +19,7 @@ describe('public WS publication scope', () => {
             outbox
         });
         onTestFinished(() => service.dispose());
-        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
         const message = newALUnicastMessage({
             createdAtEpochMs: Date.now(),
             senderId: 'server',
@@ -45,7 +46,7 @@ describe('public WS publication scope', () => {
                 outbox
             });
             onTestFinished(() => service.dispose());
-            const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+            const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
 
             await expect(Reflect.apply(router.publish, router, [publication])).rejects.toBeInstanceOf(TypeError);
             expect(await outbox.getAllKeys()).toEqual([]);
@@ -63,7 +64,7 @@ describe('public WS publication scope', () => {
                 outbox
             });
             onTestFinished(() => service.dispose());
-            const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+            const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
             const message = newALUnicastMessage({
                 createdAtEpochMs: Date.now(),
                 senderId: 'server',
@@ -95,7 +96,7 @@ describe('public WS publication scope', () => {
             outbox
         });
         onTestFinished(() => service.dispose());
-        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
 
         const result = await router.publish({ message: createRoomUnicast(), scope: SCOPE, fanout: 'outbox' });
 
@@ -112,7 +113,7 @@ describe('public WS publication scope', () => {
             outbox
         });
         onTestFinished(() => service.dispose());
-        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
+        const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
 
         const result = await router.publish({ message: createRoomUnicast(), fanout: 'outbox' });
 

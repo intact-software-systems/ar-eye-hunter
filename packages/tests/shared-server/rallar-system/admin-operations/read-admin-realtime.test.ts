@@ -6,7 +6,7 @@ import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-lo
 import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
-import { NO_RTC_SIGNAL_COUNTS } from '../communication/rtc-signaling-fixture.ts';
+import { NO_DIRECT_MESSAGE_COUNTS, NO_RTC_SIGNAL_COUNTS } from '../communication/rtc-signaling-fixture.ts';
 import { createRtcTopologyAdminMetrics } from './test-support/create-rtc-topology-admin-metrics.ts';
 
 const NOW_EPOCH_MS = 1_700_000_000_000;
@@ -100,6 +100,7 @@ describe('ReadAdminRealtime', () => {
             readAppOutboxExhaustedRows: () => ({ GROUP_PRESENCE_SUMMARY: 2 }),
             readReplicaLinks: () => REPLICA_LINKS,
             readRtcSignalCounts: () => ({ ...NO_RTC_SIGNAL_COUNTS, accepted: 3, written: 2, forwarded: 1 }),
+            readFastMessageCounts: () => ({ ...NO_DIRECT_MESSAGE_COUNTS, accepted: 5, written: 145 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
@@ -131,6 +132,10 @@ describe('ReadAdminRealtime', () => {
         expect(realtime.replicaLinks).toEqual(REPLICA_LINKS);
         expect(realtime.rtcSignals).toEqual({
             counts: { ...NO_RTC_SIGNAL_COUNTS, accepted: 3, written: 2, forwarded: 1 },
+            processLocal: true
+        });
+        expect(realtime.fastMessages).toEqual({
+            counts: { ...NO_DIRECT_MESSAGE_COUNTS, accepted: 5, written: 145 },
             processLocal: true
         });
         expect(realtime).toMatchObject({

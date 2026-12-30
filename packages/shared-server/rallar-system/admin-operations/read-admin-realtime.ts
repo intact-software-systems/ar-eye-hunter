@@ -4,6 +4,7 @@ import type {
     AdminOperationsAlmReceiptDiagnostics,
     AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
+    AdminOperationsDirectMessageCounts,
     AdminOperationsRealtimeResponse,
     AdminOperationsReplicaLinks,
     AdminOperationsRtcSignalCounts
@@ -37,6 +38,8 @@ export namespace ReadAdminRealtime {
         readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
         /** What this process did with RTC signals. */
         readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
+        /** What this process did with the messages applications sent as fast. */
+        readonly readFastMessageCounts: () => AdminOperationsDirectMessageCounts;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
     }
@@ -110,6 +113,10 @@ export class ReadAdminRealtime {
             replicaLinks: this.options.readReplicaLinks(),
             rtcSignals: {
                 counts: this.options.readRtcSignalCounts(),
+                processLocal: true
+            },
+            fastMessages: {
+                counts: this.options.readFastMessageCounts(),
                 processLocal: true
             }
         };

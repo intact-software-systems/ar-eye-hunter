@@ -98,6 +98,8 @@ export interface ConnectedRtcPage {
     readSentBeforeDelivery(message: ALMessage): readonly ALMessage[];
     /** The reason of every admission outcome of `message`, in order. */
     readAdmissionReasons(message: ALMessage): readonly string[];
+    /** Runs `onAdmitted` the moment the page has taken `message` in, before the page goes on with it. */
+    onAdmittedDo(message: ALMessage, onAdmitted: () => void): void;
     /** Has the page's WebCrypto end the checks of `message` last, after those it began later, until the returned call. */
     holdBackProof(message: ALMessage): () => void;
     /** How often the page read the room by HTTP since it connected. */
@@ -123,11 +125,18 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
     vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockImplementation(async () => ({ clients: [], groups: [server.state.snapshot] }));
 
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
+    const admittedCallbacks = new Map<string, () => void>();
+    const observeInbound = (event: ALInboundRuntimeDiagnosticsEvent): void => {
+        diagnostics.push(event);
+        if (event.kind === 'admission-outcome' && event.reason === 'admitted') {
+            admittedCallbacks.get(event.msgId)?.();
+        }
+    };
     const heldBackProofs: HeldBackProofs = new Map();
     const connected = await initialiseMiddleware(
         session,
         'rtc',
-        createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), (event) => diagnostics.push(event))
+        createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), observeInbound)
     );
     onTestFinished(async () => {
         await closeBrowserTransportResources({ ...connected.middleware, serverClock: connected.serverClock });
@@ -166,6 +175,7 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         readSentRouteNeeds: (peerId) => channels.get(peerId)!.sent.map((frame) => JSON.parse(String(frame))).filter(isRtcRouteNeed),
         receiveRouteNeed: async (need, fromPeerId) => await channels.get(fromPeerId)!.receive(JSON.stringify(need)),
         readSentBeforeDelivery: (message) => sentBeforeDelivery.get(message.id.msgId)!.flatMap(toSentMessage),
+        onAdmittedDo: (message, onAdmitted) => void admittedCallbacks.set(message.id.msgId, onAdmitted),
         readAdmissionReasons: (message) =>
             diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.msgId === message.id.msgId ? [event.reason] : []),
         holdBackProof: (message) => {
