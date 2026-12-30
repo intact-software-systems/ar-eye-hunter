@@ -96,29 +96,32 @@ publication attempts after a roster, host or audience change. A new host
 cannot restore another person's consent. Use existing invalidation and access
 mechanisms. Never send a private record and depend on the UI to conceal it.
 
-### Public websites and event access
+### Hub and event access
 
-[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists approved applications. The
-[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website teaches developers using
-isolated examples. Neither website participates in an evening. A visitor
-can find the host app without discovering a single event. The signed-in
+[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists approved applications.
+Visitors can find the host app without discovering a single event. The signed-in
 **Public** audience above applies to live resources only. Never export a
 listing, invitation, player alias or display grant to static site content.
 
-### Implementation order across the six plans
+### Implementation order across the five plans
+
+Squash in order once approved. Game Night (#1508) supplies the shared host
+and API startup. Cards (#1520) adds Hearts, then Party (#1521) adds Trivia.
+Arena (#1517) follows the game descriptions. Hub (#1522) closes the sequence
+with the approved app directory. Keep physical-device validation deferred.
 
 Read each row as work that can overlap. Phase numbers belong to their own
 plans. Start a task when its prerequisites hold, even if unrelated work in
 an earlier wave is unfinished. Reassess the next two slices after each proof.
 
-| Wave | Game Night and Cards                                                          | Party                                  | Arena                                 | Hub and Platform                         |
-| ---- | ----------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------- | ---------------------------------------- |
-| 1    | Run Game Night 1 and 2 separately in Table. Prepare Hearts rules and hand UI. | Prepare Trivia rules and phone UI.     | Start 1 with Hub.                     | Start both phase 1 pilots independently. |
-| 2    | Run Game Night 3 alongside Cards 1–3. Cards proves Game Night 4.              | Run 1–2 on the existing room APIs.     | Run 2 with Relic Hunters.             | Hub 2 and Platform 2.                    |
-| 3    | Deliver Game Night 5 and Cards 4 together using Table as host.                | Prove 3 on six phones and a TV.        | Run 3 through the owning game.        | Hub 3 and Platform 3.                    |
-| 4    | Reuse the proven launch in Game Night 6. Supply Hearts listings in Cards 5.   | Supply Trivia listings in 5.           | Integrate each ready source in 4.     | Hub 4 and Platform 4.                    |
-| 5    | Evaluate Cards 6.                                                             | Integrate 4 with the independent host. | Prove 5 with one approved exhibition. | Platform 5 with shipped examples.        |
-| 6    | No additional dependency.                                                     | Evaluate 6.                            | Evaluate 6 and 7 independently.       | No additional dependency.                |
+| Wave | Game Night and Cards                                                          | Party                                  | Arena                                 | Hub                                 |
+| ---- | ----------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------- | ----------------------------------- |
+| 1    | Run Game Night 1 and 2 separately in Table. Prepare Hearts rules and hand UI. | Prepare Trivia rules and phone UI.     | Start 1 with Hub.                     | Review phase 1 metadata with Arena. |
+| 2    | Run Game Night 3 alongside Cards 1–3. Cards proves Game Night 4.              | Run 1–2 on the existing room APIs.     | Run 2 with Relic Hunters.             | Expand coverage in phase 2.         |
+| 3    | Deliver Game Night 5 and Cards 4 together using Table as host.                | Prove 3 on six phones and a TV.        | Run 3 through the owning game.        | Add filters and sharing in phase 3. |
+| 4    | Reuse the proven launch in Game Night 6. Supply Hearts listings in Cards 5.   | Supply Trivia listings in 5.           | Integrate each ready source in 4.     | Verify withdrawal in phase 4.       |
+| 5    | Evaluate Cards 6.                                                             | Integrate 4 with the independent host. | Prove 5 with one approved exhibition. | No additional dependency.           |
+| 6    | No additional dependency.                                                     | Evaluate 6.                            | Evaluate 6 and 7 independently.       | No additional dependency.           |
 
 **Critical path.** After phases 1–2, verify mixed courts in Table in
 phase 3 while Cards proves standalone Hearts for phase 4. Both proofs
@@ -277,8 +280,8 @@ The host uses the same game-owned descriptions as Arena, including the
 owning application, activity key and supported entry point. Resolve destinations
 from trusted deployment settings. Neither SPA assigns alternative game IDs.
 An app landing page in Hub cannot establish activity support or authorize a
-return destination. Use the game's supported entry points even when neither
-public website is deployed.
+return destination. Use the game's supported entry points even when Hub and
+Arena are unavailable.
 Keep descriptive metadata separate from live listings and room admission.
 Reuse [event formats](../../packages/shared/api/matchmaking/event-match.ts)
 and [matchmaking policy](../../packages/shared/api/matchmaking/matchmaking-policy.ts)
