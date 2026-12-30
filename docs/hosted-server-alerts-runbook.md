@@ -197,5 +197,7 @@ there is room. When the alerts are stopped while they send a message, it can com
 
 Not covered: one API server that answers `/api/config` while its connections to the database are stuck. That address does
 not use the database, and the other API servers keep the queue moving, so only the players on that server notice.
+Nor are two queues watched: the entries that carry messages between players (types that begin with `AL_`), because it is
+not measured how long such an entry may rightly wait for a player who is away, and the queues of the `games` machine.
 
 `npm run test:live-alerts` runs all of it against real servers.

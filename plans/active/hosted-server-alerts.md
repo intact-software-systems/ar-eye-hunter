@@ -68,6 +68,9 @@ only way for alerts. The maintainer chooses.
 
 - One API server whose connections to the database are stuck. `/api/config` does not use the store, and the other servers
   keep the queue moving.
+- Queue entries of the message transport (types that begin with `AL_`): how long one may rightly wait for a player who is
+  away is not measured. With 50 clients connected, no entry of any type waited longer than about 4 s.
+- The queues of the `games` machine.
 - That the internet cannot reach a machine which itself works: the optional outside monitor above.
 - The Cloudflare Workers that serve the web apps.
 - The replica link certificate. Every rollout renews it a year before its end and the status output warns.
