@@ -93,18 +93,8 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
     const c = decodeEventRecord(value, 'Room event command');
     if (isGuestTransferCommand(c.action)) { return decodeGuestTransferCommand(c, c.action); }
     switch (c.action) {
-        case 'create': {
-            requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
-            requireEpoch(c.closesAt, 'Closing time');
-            const courts = decodeEventCourts(c.courts);
-            if (courts.some(court => court.activity)) {
-                throw new TypeError('Court activities require configured guest creation.');
-            }
-            return { action: c.action, courts, closesAt: c.closesAt,
-                ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
-                ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
-                ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
-        }
+        case 'create':
+            return decodeEventCreation(c);
         case 'enable-court-alerts':
             requireExactKeys(c, ['action','subscription'], 'Enable court alerts');
             return { action: c.action, subscription: decodeEventPushSubscription(c.subscription) };
@@ -149,6 +139,19 @@ export function decodeRoomEventCommand(value: unknown): RoomEvent.Command {
             return { action: c.action };
         default: throw new TypeError('Unknown room event command.');
     }
+}
+
+function decodeEventCreation(c: PlainJsonRecord): RoomEvent.Command {
+    requireExactOptionalKeys({ value: c, required: ['action','courts','closesAt'], optional: ['claimWindowMs','emptyReturnWindowMs','organizerRecovery'], label: 'Event creation' });
+    requireEpoch(c.closesAt, 'Closing time');
+    const courts = decodeEventCourts(c.courts);
+    if (courts.some(court => court.activity)) {
+        throw new TypeError('Court activities require configured guest creation.');
+    }
+    return { action: 'create', courts, closesAt: c.closesAt,
+        ...(c.organizerRecovery !== undefined && { organizerRecovery: decodeEventRecoveryPolicy(c.organizerRecovery) }),
+        ...(c.emptyReturnWindowMs !== undefined && { emptyReturnWindowMs: positive(c.emptyReturnWindowMs, 'Event return window') }),
+        ...(c.claimWindowMs !== undefined && { claimWindowMs: positive(c.claimWindowMs, 'Court claim window') }) };
 }
 
 export function decodeEventParty(value: PlainJsonValue | undefined): RoomEvent.Party {

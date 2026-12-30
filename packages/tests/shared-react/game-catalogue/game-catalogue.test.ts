@@ -20,7 +20,7 @@ it('offers a destination as a native link with a separate favorite control', () 
     const link = container.querySelector('a');
     const favorite = container.querySelector('input');
     expect(link?.getAttribute('href')).toBe('/eights');
-    expect(link?.textContent).toContain('Crazy Eights');
+    expect(link?.textContent).toMatch(/Crazy Eights.*Play$/);
     expect(favorite?.checked).toBe(true);
     expect(favorite?.disabled).toBe(true);
     expect(link?.contains(favorite)).toBe(false);
