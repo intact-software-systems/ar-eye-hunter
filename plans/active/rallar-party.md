@@ -55,7 +55,12 @@ incompatible public contract changes separately.
 
 Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
 The foundation (#1560) lands first and owns reusable UI, middleware,
-API startup and deployment checks. Keep physical-device validation deferred.
+discovery contracts, API startup and deployment checks. Keep physical-device
+validation deferred.
+
+Reuse the approved Trivia description in the foundation for capacity and
+scoring information. Account party offers belong to the existing Rallar
+party service, independently of the Trivia room and shared display.
 
 Party lands fourth, after Cards (#1520). Standalone Trivia, its adapter
 and the shared display can proceed alongside Cards. Only event launch needs
