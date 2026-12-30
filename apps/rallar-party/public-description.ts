@@ -4,3 +4,5 @@ export const publicDescription = {
     capacity: 6,
     objective: 'Score one point for each correct answer. The highest score wins.'
 } as const;
+
+export const publicArtwork = '/trivia.webp';
