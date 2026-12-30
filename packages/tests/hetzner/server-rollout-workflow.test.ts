@@ -41,6 +41,7 @@ interface ServerRollout {
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const privateKey = 'fixture-private-key';
+const invitationCode = 'summer-party-2027';
 
 // The host side: ssh and scp act on a folder, 08 and 03 state what they were called with, and curl answers for the
 // servers with the build that 08 last started.
@@ -78,6 +79,7 @@ const rolloutScript = `#!/usr/bin/env bash
 set -euo pipefail
 printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROLLER_ROLE:-unset}" "$RALLAR_REPO_REF" \\
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
+printf '%s' "\${RALLAR_BLACK_BOX_INVITATION_CODE:-}" > "$HOST_HOME/invitation-code"
 echo "==> Adding the new build's folder"
 [[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
 printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
@@ -258,7 +260,8 @@ function rollOutApi(context: TestContext, host: ServerHost, rollout: ApiRollout)
             'secrets.HETZNER_SSH_PRIVATE_KEY': privateKey,
             'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
             'secrets.HETZNER_HOST': 'api.example.test',
-            'secrets.HETZNER_USER': 'root'
+            'secrets.HETZNER_USER': 'root',
+            'secrets.RALLAR_BLACK_BOX_INVITATION_CODE': invitationCode
         },
         cwd: host.source,
         environment: { ...host.environment, ...rollout.environment }
@@ -501,5 +504,16 @@ describe('the API controller workflow', () => {
         await expect(rollOutApi(context, host, { stepNames: ['Run controlled rollout'], environment: { LOSE_CONNECTION: '1' } }))
             .rejects.toMatchObject({ code: 255 });
         expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('rollout finished');
+    });
+
+    it('hands the rollout the invitation code of the hosted runs, off every command line, and leaves no copy behind', async (context) => {
+        const host = await createServerHost(context);
+        const output = await rollOutApi(context, host, {
+            stepNames: ['Configure SSH', 'Copy controller scripts', 'Write the rollout settings', 'Run controlled rollout']
+        });
+        expect(await readFile(path.join(host.hostHome, 'invitation-code'), 'utf8')).toBe(invitationCode);
+        expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).not.toContain(invitationCode);
+        expect(output).not.toContain(invitationCode);
+        await expect(stat(path.join(host.hostHome, 'rallar-controller-rollout.env'))).rejects.toMatchObject({ code: 'ENOENT' });
     });
 });

@@ -25,7 +25,7 @@ function toVerdict(verdict: Pick<WireBudgetVerdict, 'outcome' | 'runs'>): WireBu
             role: 'guest',
             messageTopicId: 'game.move',
             maximumBytesPerMessage: 100,
-            plausibleMessagesPerSecond: { minimum: 8, maximum: 15 }
+            plausibleMessagesPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
         },
         ...verdict
     };

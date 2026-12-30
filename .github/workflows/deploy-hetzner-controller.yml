@@ -250,6 +250,7 @@ jobs:
           RALLAR_BLACK_BOX_AGENT_COUNT: ${{ inputs.runner_agent_count }}
           RALLAR_BLACK_BOX_APPLICATION_ID: ${{ inputs.application_id }}
           RALLAR_BLACK_BOX_WORKSPACE_ID: ${{ inputs.workspace_id }}
+          RALLAR_BLACK_BOX_INVITATION_CODE: ${{ secrets.RALLAR_BLACK_BOX_INVITATION_CODE }}
         run: |
           set -euo pipefail
           quote() { printf '%q' "$1"; }
@@ -293,6 +294,7 @@ jobs:
             printf 'RALLAR_INCLUDE_CADDY=%s\n' "$(quote "${include_caddy}")"
             printf 'RALLAR_INSTALL_PLAYWRIGHT=%s\n' "$(quote "${install_playwright}")"
             printf 'RALLAR_API_SERVER_TIMING=%s\n' "$(quote "${server_timing}")"
+            printf 'RALLAR_BLACK_BOX_INVITATION_CODE=%s\n' "$(quote "${RALLAR_BLACK_BOX_INVITATION_CODE}")"
             if [[ "${RALLAR_APPLY_TOPOLOGY}" == "true" ]]; then
               printf 'RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT=%s\n' "$(quote "${RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT_INPUT}")"
               printf 'RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE=%s\n' "$(quote "${RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE_INPUT}")"

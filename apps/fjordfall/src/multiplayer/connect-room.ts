@@ -4,12 +4,9 @@ import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.t
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
 import type { Invitation } from './host-permissions.ts';
 
-export interface Login {
-    readonly username: string;
-    readonly password: string;
+export interface RoomEntry {
     readonly capacity?: number;
     readonly invitation?: Invitation;
-    readonly register: boolean;
     readonly roomId: string;
 }
 export interface RoomIdentity {
@@ -18,14 +15,8 @@ export interface RoomIdentity {
     readonly director: string;
     readonly epoch: number;
 }
-export async function connectRoom(login: Login): Promise<RoomIdentity> {
-    const { username, password, register, roomId } = login;
-    if (register) {
-        await rallar.auth.registerAndLogin({ username, password, displayName: username });
-    }
-    else {
-        await rallar.auth.login({ username, password });
-    }
+/** Opens the room as the account that is signed in. */
+export async function connectRoom({ roomId, capacity }: RoomEntry): Promise<RoomIdentity> {
     await rallar.start({ connect: true, refreshRooms: true, refreshPeople: false });
     const own = rallar.session()?.sessionId;
     if (!own) {
@@ -37,7 +28,7 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
             displayName: 'Fjordfall',
             joinMode: 'open',
             directoryListing: 'unlisted',
-            maxMembers: login.capacity ?? 4,
+            maxMembers: capacity ?? 4,
             maxSessionsPerMember: 1
         });
     const roomRef = toCanonicalGroupRef(snapshot.group);

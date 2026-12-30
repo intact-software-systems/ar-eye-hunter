@@ -166,14 +166,25 @@ describe('useRallarArena auth lifecycle', () => {
 
     it.each(
         [
-            { mode: 'login', status: 401, told: 'Wrong username or password.' },
-            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+            { mode: 'login', status: 401, code: 'authentication-required', told: 'Wrong username or password.' },
+            {
+                mode: 'register',
+                status: 409,
+                code: 'auth-user-exists',
+                told: 'This username is taken. Log in if it is yours, or choose another one.'
+            },
+            {
+                mode: 'register',
+                status: 403,
+                code: 'invitation-code-required',
+                told: 'New accounts are not made here. Make one with your invitation code in Grumpy Town, Rallar Table or Fjordfall, then log in here.'
+            }
         ] as const
-    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+    )('tells a refused $mode with $status in words the player can use, and as no fault of the connection', async ({ mode, status, code, told }) => {
         mockRallar.session.mockReturnValue(undefined);
         mockRallar.start.mockResolvedValueOnce({ session: undefined, connected: false });
         await arena.render();
-        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null, code });
         const answer = Promise.withResolvers<never>();
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockReturnValueOnce(answer.promise);
         let signIn: Promise<void> | undefined;

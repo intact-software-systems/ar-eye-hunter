@@ -13,6 +13,7 @@ import type { ApiV1ConfigurationInvariantCollector } from './validate-api-v1-con
 
 export interface ApiV1ConfigurationSecrets {
     readonly authenticationCredentialSecret: string | undefined;
+    readonly registrationInvitationCode: string | undefined;
     readonly blackBoxOperatorTokenSecret: string | undefined;
     readonly databaseUrl: string | undefined;
     readonly nearby: string | undefined;
@@ -22,6 +23,7 @@ export interface ApiV1ConfigurationSecrets {
 
 const SECRET_ENVIRONMENT_NAME_BY_KEY = {
     authenticationCredentialSecret: 'RALLAR_AUTH_CREDENTIAL_SECRET',
+    registrationInvitationCode: 'AUTH_REGISTRATION_INVITATION_CODE',
     blackBoxOperatorTokenSecret: 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET',
     databaseUrl: 'DATABASE_URL',
     nearby: 'RALLAR_NEARBY_JSON',
@@ -31,6 +33,7 @@ const SECRET_ENVIRONMENT_NAME_BY_KEY = {
 
 const SECRET_PATH_BY_KEY = {
     authenticationCredentialSecret: 'authentication.credentialSecret',
+    registrationInvitationCode: 'authentication.registrationInvitationCode',
     blackBoxOperatorTokenSecret: 'blackBox.operatorToken.secret',
     databaseUrl: 'database.url',
     nearby: 'nearby',
@@ -51,6 +54,7 @@ export function readApiV1ConfigurationSecrets(
         );
         return {
             authenticationCredentialSecret: undefined,
+            registrationInvitationCode: undefined,
             blackBoxOperatorTokenSecret: undefined,
             databaseUrl: undefined,
             nearby: undefined,
@@ -72,6 +76,10 @@ export function readApiV1ConfigurationSecrets(
         authenticationCredentialSecret: decoder.optionalSecret(
             'authenticationCredentialSecret',
             source.authenticationCredentialSecret
+        ),
+        registrationInvitationCode: decoder.optionalSecret(
+            'registrationInvitationCode',
+            source.registrationInvitationCode
         ),
         blackBoxOperatorTokenSecret: decoder.optionalSecret(
             'blackBoxOperatorTokenSecret',

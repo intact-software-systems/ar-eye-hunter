@@ -34,6 +34,8 @@ export interface ValidateApiV1ConfigurationInvariantsInput {
     readonly publicApi: ApiV1PublicApiConfiguration;
     readonly database: ApiV1DatabaseConfiguration;
     readonly authentication: ApiV1AuthenticationConfiguration;
+    /** The identities the repository carries a login for, also while the profile accepts none of those logins. */
+    readonly bundledClientIds: readonly string[];
     readonly stateApi: ApiV1StateApiConfiguration;
     readonly matchmaking: ApiV1MatchmakingConfiguration;
     readonly group: ApiV1GroupConfiguration;
@@ -212,11 +214,9 @@ function validateConvenientProductionPrivileges(
             'Convenient production operator-token issuance requires an explicit client allowlist.'
         );
     }
-    const staticClientIds = new Set(
-        configuration.authentication.staticClients.map((client) => client.clientId)
-    );
+    const bundledClientIds = new Set(configuration.bundledClientIds);
     if (
-        configuration.authentication.adminClientIds.some((clientId) => staticClientIds.has(clientId))
+        configuration.authentication.adminClientIds.some((clientId) => bundledClientIds.has(clientId))
     ) {
         collector.invariant(
             'authentication.adminClientIds',
@@ -225,7 +225,7 @@ function validateConvenientProductionPrivileges(
         );
     }
     if (
-        operatorToken.allowedClientIds.some((clientId) => staticClientIds.has(clientId))
+        operatorToken.allowedClientIds.some((clientId) => bundledClientIds.has(clientId))
     ) {
         collector.invariant(
             'blackBox.operatorToken.allowedClientIds',

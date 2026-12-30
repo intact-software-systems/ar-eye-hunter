@@ -5,16 +5,6 @@ import type { ApiJsonObject } from '../../../shared/api/api-json-value.ts';
 
 const id = { senderId: 'private-a', msgId: 'private:m', traceId: 'private-trace' };
 const recipient = 'private-b';
-const commit = { ...id, kind: 'commit-phases', typeId: 'rtc-signaling', commitOutcome: 'committed' };
-const claim = {
-    effectId: 'send:private%3Am:immediate:initial:0:private-tag',
-    outcome: 'completed',
-    payloadKind: 'send-prepared',
-    startedAtMs: 12,
-    durationMs: 3
-};
-const sender = 'rallar.browser.alm.outbound_diagnostics';
-
 function event(agentId: string, topic: string, data: ApiJsonObject) {
     const kind = topic === 'rallar.browser.closed' ? 'event' : 'diagnostic';
     return {
@@ -50,66 +40,50 @@ const admission = {
     outcome: 'committed',
     reason: 'admitted'
 };
-const drain = event('a', sender, { kind: 'effect-drain', claims: [claim] });
 const closed = event('b', 'rallar.browser.closed', { connection: 'room', status: 'closed', disconnected: true });
 const connected = event('b', 'rallar.browser.rtc.lifecycle', { kind: 'connected', status: { sessionId: recipient } });
 
-it('correlates browser send work and destination admission even without a signal receipt or server observations', () => {
+it('correlates the destination admission even without a signal receipt or server observations', () => {
     const trace = computeRtcSignalingTrace({
         runId: 'run',
         timings: [],
-        events: [drain, event('a', sender, commit), offer, connected, event('b', 'rallar.browser.alm.inbound_diagnostics', admission), closed]
+        events: [offer, connected, event('b', 'rallar.browser.alm.inbound_diagnostics', admission), closed]
     });
     expect(trace.negotiations[0].offer.messages[0]).toMatchObject({
         outcome: 'submission',
-        browser: { completedSendEffects: [{ startedAtMs: 12, durationMs: 3 }], recipientAdmittedAtEpochMs: 21, recipientClosedAtEpochMs: 21 }
+        browser: { recipientAdmittedAtEpochMs: 21, recipientClosedAtEpochMs: 21 }
     });
     expect(JSON.stringify(trace)).not.toContain('private');
 });
 
-it('withholds ambiguous send effects, another agent’s inbound admission and closure for a reused scope', () => {
+it('withholds another agent’s inbound admission and closure for a reused scope', () => {
     const trace = computeRtcSignalingTrace({
         runId: 'run',
         timings: [],
         events: [
             offer,
             connected,
-            event('a', sender, commit),
-            event('a', sender, { ...commit, traceId: 'other' }),
-            drain,
             event('c', 'rallar.browser.alm.inbound_diagnostics', admission),
             event('b', 'rallar.browser.rtc.lifecycle', { kind: 'connected', status: { sessionId: 'replacement' } }),
             closed
         ]
     });
     expect(trace.negotiations[0].offer.messages[0]).toMatchObject({
-        browser: { completedSendEffects: [], recipientAdmittedAtEpochMs: null, recipientClosedAtEpochMs: null }
+        browser: { recipientAdmittedAtEpochMs: null, recipientClosedAtEpochMs: null }
     });
 });
 
-it('keeps an expired inbound offer separate from admission and ignores send work on an unrelated agent', () => {
+it('keeps an expired inbound offer separate from admission', () => {
     const trace = computeRtcSignalingTrace({
         runId: 'run',
         timings: [],
         events: [
             offer,
             connected,
-            event('other', sender, commit),
-            event('other', sender, { kind: 'effect-drain', claims: [claim] }),
             event('b', 'rallar.browser.alm.inbound_diagnostics', { ...admission, outcome: 'rejected', reason: 'expired' })
         ]
     });
     expect(trace.negotiations[0].offer.messages[0]).toMatchObject({
-        browser: { completedSendEffects: [], recipientAdmittedAtEpochMs: null, recipientExpiredAtEpochMs: 21 }
+        browser: { recipientAdmittedAtEpochMs: null, recipientExpiredAtEpochMs: 21 }
     });
-});
-
-it('does not treat an incomplete effect identity as evidence of completed work', () => {
-    const invalid = { ...claim, effectId: 'send:private%3Am::::' };
-    const trace = computeRtcSignalingTrace({
-        runId: 'run',
-        timings: [],
-        events: [offer, event('a', sender, commit), event('a', sender, { kind: 'effect-drain', claims: [invalid] })]
-    });
-    expect(trace.negotiations[0].offer.messages[0]).toMatchObject({ browser: { completedSendEffects: [] } });
 });

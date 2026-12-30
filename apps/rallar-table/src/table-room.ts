@@ -1,4 +1,5 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import {
     DEFAULT_REALTIME_DATA_CHANNEL_LANE,
     rallar,
@@ -11,11 +12,13 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
+import { enterTemporaryGame, type TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import { catalogue, playerCounts } from './catalogue.ts';
 import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
-import { scope } from './table-participants.ts';
+import { scope, tableRules } from './table-participants.ts';
 
 export interface Invitation {
     readonly link: string;
@@ -28,6 +31,7 @@ export interface TableRoom {
     readonly creator: boolean;
     readonly resuming?: { readonly series: string; };
     readonly invitation?: Invitation;
+    readonly temporary?: { readonly invitationSecret?: string; };
 }
 
 const start: RallarStartOptions = {
@@ -47,20 +51,28 @@ export async function startAccount(signal: AbortSignal) {
     return rallar.session()?.username;
 }
 
-export async function authenticate(form: FormData, register: boolean, signal: AbortSignal) {
+/** Left is a sign-in failure, in words for the player. */
+export async function authenticate(
+    form: FormData,
+    register: boolean,
+    signal: AbortSignal
+): Promise<Either<Error, string>> {
     const username = String(form.get('username')).trim();
     const password = String(form.get('password'));
-    if (register) {
-        await rallar.auth.registerAndLogin({ username, password, displayName: username }, { signal });
+    const invitationCode = String(form.get('invitationCode') ?? '').trim();
+    try {
+        await (register
+            ? rallar.auth.registerAndLogin({ username, password, displayName: username, invitationCode }, { signal })
+            : rallar.auth.login({ username, password }, { signal }));
     }
-    else {
-        await rallar.auth.login({ username, password }, { signal });
+    catch (error) {
+        return Either.ofLeft(toSignInFailure(toError(error)));
     }
     const result = await rallar.start({ ...start, signal });
     if (!result.connected || !result.session) {
         throw new Error('Connection unavailable');
     }
-    return result.session.username;
+    return Either.ofRight(result.session.username);
 }
 
 export async function logout(signal: AbortSignal) {
@@ -163,8 +175,33 @@ export async function admitPlayer(
     return Either.ofRight({ room, game, count, creator: false });
 }
 
+export async function openPrivateTable(entry: TemporaryGameEntry, signal: AbortSignal): Promise<TableRoom> {
+    const seat = await enterTemporaryGame(scope, entry, signal);
+    const room = rallar.rooms.session(seat.roomRef);
+    const group = room.snapshot()?.group;
+    const rules = group && tableRules(group);
+    const game = catalogue.find((item) => item.id === rules?.gameId);
+    const count = group?.maxMembers;
+    if (
+        !group?.temporaryPlayerRoom || !game || rules?.rulesVersion !== game.version || !count ||
+        !playerCounts(game).includes(count) || group.maxSessionsPerMember !== 1
+    ) {
+        throw new Error('This is not a supported private table.');
+    }
+    return {
+        room,
+        game,
+        count,
+        creator: group.ownerPrincipalId === rallar.session()?.clientId,
+        temporary: { invitationSecret: seat.invitationSecret }
+    };
+}
+
 export async function leaveTable(table: TableRoom) {
-    if (table.creator) {
+    if (table.temporary) {
+        await rallar.disconnect();
+    }
+    else if (table.creator) {
         await rallar.rooms.archive(table.room.roomRef);
     }
     else {
@@ -173,6 +210,13 @@ export async function leaveTable(table: TableRoom) {
 }
 
 export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<TableRoom | undefined> {
+    if (visit.privateSeat === 'waiting' || visit.privateSeat === 'playing') {
+        const table = await openPrivateTable({ kind: 'return', roomRef: { ...scope, groupId: visit.groupId } }, signal);
+        if (rallar.session()?.clientId !== visit.principalId) {
+            return;
+        }
+        return visit.privateSeat === 'playing' ? { ...table, resuming: { series: visit.series } } : table;
+    }
     if (rallar.session()?.clientId !== visit.principalId) {
         return;
     }

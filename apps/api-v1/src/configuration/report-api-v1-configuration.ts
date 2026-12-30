@@ -23,4 +23,12 @@ export function reportApiV1Configuration(
             message: hostMismatch
         }));
     }
+    const { registrationMode, registrationInvitationCode } = configuration.authentication;
+    if (registrationMode === 'invitation' && registrationInvitationCode === null) {
+        output.warn(JSON.stringify({
+            event: 'api-v1.configuration-warning',
+            code: 'registration-closed',
+            message: 'New accounts are closed until AUTH_REGISTRATION_INVITATION_CODE holds an invitation code.'
+        }));
+    }
 }
