@@ -1,0 +1,233 @@
+.game-catalogue {
+    min-height: 100svh;
+    color-scheme: light;
+    background: #fcf7ed;
+    color: #082f21;
+    font: 1rem/1.4 "Avenir Next", Avenir, system-ui, sans-serif;
+}
+
+.game-catalogue *,
+.catalogue-brand {
+    box-sizing: border-box;
+}
+
+.catalogue-brand {
+    height: 76px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 15px;
+    padding: 0 5%;
+    color: #082f21;
+    border-bottom: 1px solid currentColor;
+    font: bold 2rem/1.4 Georgia, serif;
+    letter-spacing: -.045em;
+}
+
+.catalogue-logo {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    background: repeating-conic-gradient(#082f21 0 25%, transparent 0 50%) 0 0/24px 24px;
+}
+
+.catalogue-page {
+    width: 90%;
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 32px 0 55px;
+}
+
+.catalogue-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 26px;
+}
+
+.catalogue-heading h1 {
+    margin: 0;
+    font: bold clamp(3rem, 6.3vw, 6.7rem)/1.04 Georgia, serif;
+    letter-spacing: -.045em;
+}
+
+.catalogue-heading p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.catalogue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.catalogue-actions > :is(button, a) {
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    padding: .65em 1em;
+    min-height: 44px;
+    border: 1px solid #b8450d;
+    border-radius: 11px;
+    background: transparent;
+    text-decoration: none;
+    color: #082f21;
+}
+
+.catalogue-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, 30%)), 1fr));
+    gap: clamp(20px, 3vw, 40px);
+}
+
+.catalogue-card {
+    display: flex;
+    position: relative;
+    min-width: 0;
+}
+
+.catalogue-card .catalogue-cover {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+    font: inherit;
+    text-decoration: none;
+    padding: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    border: 0;
+    border-radius: 17px;
+    background: #082f21;
+    color: #fff6e5;
+}
+
+:is(a, button).catalogue-cover:not(:disabled) {
+    cursor: pointer;
+}
+
+.catalogue-cover > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1.85;
+    object-fit: cover;
+    transition: filter .3s;
+}
+
+.catalogue-cover:hover:not(:disabled) > img {
+    filter: brightness(1.09);
+}
+
+.catalogue-card .catalogue-cover:hover:not(:disabled) {
+    color: white;
+}
+
+.catalogue-caption {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: start;
+    padding: clamp(22px, 3vw, 44px);
+    flex: 1;
+    gap: 12px;
+    font-weight: 400;
+}
+
+.catalogue-caption small {
+    font-size: .833em;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-weight: 600;
+    color: #efcfa3;
+}
+
+.catalogue-caption :is(b, h2) {
+    margin: 0;
+    font: bold clamp(2rem, 3.6vw, 3.8rem)/1.1 Georgia, serif;
+    letter-spacing: -.045em;
+}
+
+.catalogue-caption .catalogue-action {
+    display: inline-flex;
+    gap: 1em;
+    color: inherit;
+    text-decoration: none;
+    font-style: normal;
+    font-weight: 600;
+    border-bottom: 2px solid #ed7832;
+    margin-top: auto;
+    padding-top: 16px;
+    padding-bottom: 6px;
+}
+
+.catalogue-card .catalogue-favorite {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    cursor: pointer;
+    width: 44px;
+    height: 44px;
+    background: #fcf7ed;
+    color: #082f21;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font: 28px/1 system-ui;
+    display: grid;
+    place-content: center;
+}
+
+.catalogue-favorite::before {
+    content: '☆';
+}
+
+.catalogue-favorite:is(:checked, [aria-pressed=true])::before {
+    content: '★';
+    color: #b8450d;
+}
+
+.catalogue-actions > :is(button, a):hover:not(:disabled),
+.catalogue-card .catalogue-favorite:hover {
+    color: #b8450d;
+}
+
+.catalogue-actions > :is(button, a):focus-visible,
+.catalogue-card :focus-visible {
+    outline: 4px solid #e69c24;
+    outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+    .catalogue-brand {
+        height: 60px;
+        font-size: 1.7rem;
+    }
+
+    .catalogue-logo {
+        width: 30px;
+        height: 30px;
+        background-size: 20px 20px;
+    }
+
+    .catalogue-page {
+        padding-top: 18px;
+    }
+
+    .catalogue-caption {
+        padding: 24px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .catalogue-cover > img {
+        transition: none;
+    }
+}
