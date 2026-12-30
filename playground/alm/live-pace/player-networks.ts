@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
 
 /**
  * A network namespace for each player. All of a player's traffic, its peer connections, its WebSocket and its HTTP
@@ -71,6 +72,48 @@ export function restorePath(namespace: string, path: WeakPath): void {
         run('iptables', '-t', 'raw', '-D', 'PREROUTING', '-i', `${namespace}h`, ...toLoss(path.lossShare));
         inside(namespace, 'iptables', '-F', 'INPUT');
     }
+}
+
+/**
+ * Every packet of a player to another player or to the server, and of the server to a player, is held for `delayMs`
+ * once. A queue of a weak path stands before the delay on the way up and behind it on the way down.
+ */
+export async function startPathDelay(lane: number, count: number, delayMs: number): Promise<ChildProcess> {
+    const device = `delay${lane}`;
+    const table = String(100 + lane);
+    const forwarder = spawn('bun', [path.join(import.meta.dirname, 'delay-packets.ts'), device, String(delayMs)], {
+        stdio: ['ignore', 'pipe', 'inherit']
+    });
+    await new Promise((resolve) => forwarder.stdout!.once('data', resolve));
+    forwarder.stdout!.on('data', (text) => console.log(String(text).trim()));
+    run('ip', 'link', 'set', device, 'up', 'txqueuelen', '5000');
+    for (const name of ['all', 'default', device]) {
+        run('sysctl', '-qw', `net.ipv4.conf.${name}.rp_filter=0`);
+    }
+    run('sysctl', '-qw', `net.ipv4.conf.${device}.accept_local=1`);
+    run('ip', 'route', 'replace', 'default', 'dev', device, 'table', table);
+    // With it the kernel hands a known flow's packet straight to its socket, past the rules below.
+    run('sysctl', '-qw', 'net.ipv4.ip_early_demux=0');
+    // The local table comes first by default, and then a packet to the server would pass the delay by.
+    if (!run('ip', 'rule').includes('200:')) {
+        run('ip', 'rule', 'add', 'pref', '200', 'lookup', 'local');
+        run('ip', 'rule', 'del', 'pref', '0');
+    }
+    for (let player = 0; player < count; player += 1) {
+        const network = `10.77.${1 + lane * 64 + player}.0/24`;
+        // The gateway itself answers a player's ARP.
+        run('ip', 'rule', 'add', 'pref', String(10 + lane), 'to', network.replace('.0/24', '.1'), 'lookup', 'local');
+        run('ip', 'rule', 'add', 'pref', String(10 + lane), 'iif', `${toNamespace(lane, player)}h`, 'lookup', table);
+        run('ip', 'rule', 'add', 'pref', String(10 + lane), 'iif', 'lo', 'to', network, 'lookup', table);
+    }
+    return forwarder;
+}
+
+export function stopPathDelay(lane: number, count: number, forwarder: ChildProcess): void {
+    for (let rule = 0; rule < 3 * count; rule += 1) {
+        run('ip', 'rule', 'del', 'pref', String(10 + lane));
+    }
+    forwarder.kill('SIGTERM');
 }
 
 function toLoss(share: number): readonly string[] {

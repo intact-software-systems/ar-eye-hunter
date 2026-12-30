@@ -15,10 +15,13 @@ import {
     openPlayerNetworks,
     readPathBytes,
     restorePath,
+    startPathDelay,
+    stopPathDelay,
     toNamespace,
     weakenPath,
     type WeakPath
 } from './player-networks.ts';
+import { resolveRoles } from './resolve-roles.ts';
 
 /**
  * One run of the live pace trial: players settle on a good network, then the weak ones' paths are capped or lossy, then
@@ -29,6 +32,8 @@ export interface TrialRun {
     readonly lane: number;
     readonly players: number;
     readonly paths: readonly WeakPath[];
+    /** Held once on each way between two players and between a player and the server, for the whole run. */
+    readonly delayMs: number;
     readonly carrier: Carrier;
     readonly streams: readonly Stream[];
     readonly publication: ALPublicationPolicy;
@@ -37,6 +42,11 @@ export interface TrialRun {
     readonly settledMs: number;
     readonly badMs: number;
     readonly recoveryMs: number;
+    /**
+     * `relay`: once the room has formed, the paths go to the player with the most neighbours, and it sends together with
+     * two players who are not its neighbours where there are any.
+     */
+    readonly weakRole?: 'relay';
     readonly label: string;
     /** How long a layout stands before a changed round-trip time may replace it; the product default is 15000. */
     readonly replanAgeMs?: number;
@@ -50,7 +60,7 @@ const DATABASE = 'postgresql://app:app@localhost:5432';
 const BROWSER = '/opt/pw-browsers/chromium_headless_shell';
 
 const [output, text] = process.argv.slice(2);
-const run = JSON.parse(text!) as TrialRun;
+let run = JSON.parse(text!) as TrialRun;
 const { lane } = run;
 const apiPort = 18100 + lane;
 const pagePort = 5200 + lane;
@@ -62,6 +72,7 @@ const databaseName = `pace_${lane}_${Date.now()}`;
 mkdirSync(path.dirname(output!), { recursive: true });
 psql(`create database ${databaseName} template pace_template`);
 openPlayerNetworks(lane, run.players);
+const delay = await startPathDelay(lane, run.players, run.delayMs);
 const pageServer = servePages();
 const api = startApi();
 const browsers: Browser[] = [];
@@ -90,6 +101,12 @@ try {
     await Promise.all(pages.map((page) => page.evaluate(() => window.trial.openRoom())));
     await sleep(4000);
     const readyPeers = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.readyPeers())));
+
+    const neighbours = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.peerIds())));
+    run = resolveRoles(
+        run,
+        neighbours.map((ids) => ids.map((id) => sessions.findIndex(({ sessionId }) => sessionId === id)))
+    );
 
     const startAt = Date.now() + 1000;
     const badAt = startAt + run.settledMs;
@@ -130,6 +147,7 @@ try {
             badEndedAt,
             endAt,
             readyPeers,
+            neighbours,
             names: pages.map((_, player) => `p${player}-${runId}`),
             sessionIds: sessions.map(({ sessionId }) => sessionId),
             roster: readings.stop(),
@@ -149,6 +167,7 @@ finally {
     api.kill('SIGTERM');
     pageServer.close();
     await new Promise((resolve) => api.exitCode === null ? api.once('exit', resolve) : resolve(undefined));
+    stopPathDelay(lane, run.players, delay);
     closePlayerNetworks(lane, run.players);
     psql(`drop database ${databaseName} with (force)`);
 }

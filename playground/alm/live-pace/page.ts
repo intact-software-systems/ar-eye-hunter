@@ -274,6 +274,7 @@ const trial = {
         return { sessionId: session.sessionId, clientId: session.clientId, accessToken: session.accessToken };
     },
     readyPeers: () => rallar.rtc.readyPeerIds().length,
+    peerIds: () => [...rallar.rtc.readyPeerIds()],
     async openRoom() {
         await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
     },
