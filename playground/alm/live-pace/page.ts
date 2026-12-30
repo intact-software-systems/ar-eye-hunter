@@ -86,7 +86,7 @@ function recordFrame(carrier: 'ws' | 'rtc', direction: 'out' | 'in', data: unkno
             asked[1] = Date.now() - asked[0];
         }
     }
-    const ping = carrier === 'rtc' ? /"pingType":"(ping|pong)","ts":([\d.]+)/.exec(data) : null;
+    const ping = carrier === 'rtc' ? /"pingType":"(ping|pong)","ts":(-?[\d.]+)/.exec(data) : null;
     if (ping !== null) {
         const roundTripMs = direction === 'in' && ping[1] === 'pong'
             ? Math.round(performance.now() - Number(ping[2]))
