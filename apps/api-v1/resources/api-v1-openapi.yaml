@@ -13972,6 +13972,7 @@ components:
         maxUpdateCount:
           type: integer
           minimum: 0
+          description: The server reads at most 100 updates for one request, whatever this asks for, and says hasMore for the rest.
         includeSnapshot:
           type: boolean
 

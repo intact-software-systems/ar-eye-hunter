@@ -434,7 +434,7 @@ describe('installRallarCrdtWsTopics', () => {
         expect((await logRepository.readDocumentMetadata(roomDocumentRef))?.updateCount).toBeUndefined();
     });
 
-    it('responds to durable WS catch-up requests from the append log under the request\'s trace', async () => {
+    it('responds to durable WS catch-up requests from the append log, up to the count it asks for, under the request\'s trace', async () => {
         const { router, socket } = createRouter({
             authorizeRoomMessage: () => true
         });
@@ -442,32 +442,18 @@ describe('installRallarCrdtWsTopics', () => {
             now: () => 2_000,
             serverId: 'server-1'
         });
-        await logRepository.append({
-            update: createUpdateEnvelope({
-                updateId: 'update-1',
-                lamport: 1
-            }),
-            trusted: {
-                actorId: 'peer-1',
-                principalId: 'peer-1',
-                sessionId: 'session-1',
-                serverId: 'server-1',
-                authorizationScope: 'room'
-            }
-        });
-        await logRepository.append({
-            update: createUpdateEnvelope({
-                updateId: 'update-2',
-                lamport: 2
-            }),
-            trusted: {
-                actorId: 'peer-1',
-                principalId: 'peer-1',
-                sessionId: 'session-1',
-                serverId: 'server-1',
-                authorizationScope: 'room'
-            }
-        });
+        for (const lamport of [1, 2, 3]) {
+            await logRepository.append({
+                update: createUpdateEnvelope({ updateId: `update-${lamport}`, lamport }),
+                trusted: {
+                    actorId: 'peer-1',
+                    principalId: 'peer-1',
+                    sessionId: 'session-1',
+                    serverId: 'server-1',
+                    authorizationScope: 'room'
+                }
+            });
+        }
         installRallarCrdtWsTopics(router, {
             logRepository
         });
@@ -478,7 +464,7 @@ describe('installRallarCrdtWsTopics', () => {
             replicaId: 'replica-late',
             createdAtEpochMs: 3_000,
             afterSequence: 1,
-            maxUpdateCount: 10,
+            maxUpdateCount: 1,
             includeSnapshot: true
         };
         const message = newALBroadcastMessage(
@@ -508,19 +494,27 @@ describe('installRallarCrdtWsTopics', () => {
         const response = JSON.parse(responseMessage?.data.payload.resource ?? '{}') as RallarCrdtCatchUpResponseEnvelope;
         expect(response.requestId).toBe('catch-up-1');
         expect(response.page.records.map((record) => record.update.updateId)).toEqual(['update-2']);
-        expect(response.page.lastSequence).toBe(2);
+        expect(response.page).toMatchObject({ firstSequence: 2, lastSequence: 2, nextCursor: 'seq:2', hasMore: true });
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
         'writes a durable catch-up response $size to its requester\'s connection here and publishes no notice on a server with a live publication',
         async ({ title }) => {
-            const { responses, notices, routeDecisions } = await requestDurableCatchUp(title);
+            const { responses, notices, routeDecisions } = await requestDurableCatchUp({ title });
 
             expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
             expect(routeDecisions).toEqual([REQUESTER_SESSION_ID]);
             expect(notices).toEqual([]);
         }
     );
+
+    it('reads at most 100 updates for one durable catch-up request, and says that more follow', async () => {
+        const { responses, readCounts } = await requestDurableCatchUp({ title: 'x', updateCount: 101, maxUpdateCount: 101 });
+
+        const { page } = JSON.parse(responses[0].data.payload.resource) as RallarCrdtCatchUpResponseEnvelope;
+        expect(readCounts).toEqual([100]);
+        expect(page.hasMore).toBe(true);
+    });
 
     it('hands principal updates to durable mutation ingress without live fanout', async () => {
         const { router, socket } = createRouter();
@@ -703,10 +697,12 @@ function createPeerFrame(typeId: string, document: RallarCrdtDocumentRef): ALMes
 const REQUESTER_SESSION_ID = 'conn-1';
 
 /**
- * One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication
+ * `updateCount` stored updates whose title is `title`, then the requester's durable catch-up request for them on a live publication
  * whose session route holds the requester's connection here.
  */
-async function requestDurableCatchUp(title: string) {
+async function requestDurableCatchUp(
+    { title, updateCount = 1, maxUpdateCount = 10 }: Readonly<{ title: string; updateCount?: number; maxUpdateCount?: number; }>
+) {
     const recording = createRecordingLiveWsPublication();
     const routeDecisions: (string | undefined)[] = [];
     const { router, socket } = createRouter({
@@ -720,13 +716,27 @@ async function requestDurableCatchUp(title: string) {
         }
     });
     const logRepository = new InMemoryRallarCrdtLogRepository({ now: () => 2_000, serverId: 'server-1' });
-    await logRepository.append({
-        update: createUpdateEnvelope({
-            payload: { kind: 'batch', operations: [{ kind: 'register.set', path: ['title'], policy: 'lww', value: title }] }
-        }),
-        trusted: { actorId: 'peer-1', principalId: 'peer-1', sessionId: 'session-1', serverId: 'server-1', authorizationScope: 'room' }
+    for (let lamport = 1; lamport <= updateCount; lamport += 1) {
+        await logRepository.append({
+            update: createUpdateEnvelope({
+                updateId: `update-${lamport}`,
+                lamport,
+                payload: { kind: 'batch', operations: [{ kind: 'register.set', path: ['title'], policy: 'lww', value: title }] }
+            }),
+            trusted: { actorId: 'peer-1', principalId: 'peer-1', sessionId: 'session-1', serverId: 'server-1', authorizationScope: 'room' }
+        });
+    }
+    const readCounts: number[] = [];
+    installRallarCrdtWsTopics(router, {
+        logRepository: {
+            listAfter: async (input) => {
+                const page = await logRepository.listAfter(input);
+                readCounts.push(page.records.length);
+                return page;
+            },
+            readSnapshot: (document) => logRepository.readSnapshot(document)
+        }
     });
-    installRallarCrdtWsTopics(router, { logRepository });
     const request = {
         protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
         document: roomDocumentRef,
@@ -734,7 +744,7 @@ async function requestDurableCatchUp(title: string) {
         replicaId: 'replica-late',
         createdAtEpochMs: 3_000,
         afterSequence: 0,
-        maxUpdateCount: 10,
+        maxUpdateCount,
         includeSnapshot: false
     };
 
@@ -753,6 +763,7 @@ async function requestDurableCatchUp(title: string) {
 
     return {
         responses: socket.sent.filter((entry) => entry.data.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID),
+        readCounts,
         notices: recording.notices,
         routeDecisions
     };
