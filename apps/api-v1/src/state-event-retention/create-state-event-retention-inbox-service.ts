@@ -4,7 +4,7 @@ import { PSqlStateEventRetentionRepository } from '@shared-server/rallar-system/
 import { StateEventRetentionInboxService } from '@shared-server/rallar-system/state-events/retention/state-event-retention-inbox-service.ts';
 import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 
-import type { ApiV1MutationRuntime } from './create-api-v1-mutation-runtime.ts';
+import type { ApiV1MutationRuntime } from '../composition/create-api-v1-mutation-runtime.ts';
 
 interface CreateStateEventRetentionInboxServiceInput {
     readonly runtime: Pick<RallarMiddlewareRuntime, 'inboxQueueReader' | 'wakeQueueEngine'>;

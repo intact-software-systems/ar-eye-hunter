@@ -2,13 +2,11 @@ import {
     BUN_MAX_IDLE_TIMEOUT_SECONDS,
     computeHttpIdleTimeoutSeconds
 } from '@shared-server/http/compute-http-idle-timeout-seconds.ts';
-import {
-    STATE_EVENT_RETENTION_MARGIN_MS,
-    type StateEventRetention
-} from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { validateEffectiveGroupTopologyConfigRules } from '@shared-server/rallar-system/topology/config/group-topology-config.ts';
 import { validateWebSocketHost } from '@shared/websocket/validate-web-socket-host.ts';
 
+import { validateStateEventRetentionLimits } from '../state-event-retention/validate-state-event-retention-limits.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -70,7 +68,7 @@ export function validateApiV1ConfigurationInvariants(
         );
     }
     validateHttpWaitBoundInvariants(collector, configuration);
-    validateStateEventRetentionInvariants(collector, configuration);
+    validateStateEventRetentionLimits(collector, configuration);
     validateDatabaseModeInvariants(collector, configuration);
     validateStateReadAuthorization(collector, configuration);
     collectEventMatchHostingIssues(collector, configuration.group, configuration.matchmaking);
@@ -89,27 +87,6 @@ export function validateApiV1ConfigurationInvariants(
     }
     if (configuration.profileName === 'prod') {
         validateConvenientProductionPrivileges(collector, configuration);
-    }
-}
-
-/** A repeated command whose receipt is still stored needs the event that the receipt names. */
-function validateStateEventRetentionInvariants(
-    collector: ApiV1ConfigurationInvariantCollector,
-    configuration: Pick<ValidateApiV1ConfigurationInvariantsInput, 'appInbox' | 'stateEventRetention'>
-): void {
-    const minimumMs = configuration.appInbox.finishedRetentionMs + STATE_EVENT_RETENTION_MARGIN_MS;
-    for (const field of ['historyMs', 'heartbeatMs'] as const) {
-        const path = `stateEventRetention.${field}`;
-        if (
-            collector.isValid(path, 'appInbox.finishedRetentionMs') &&
-            configuration.stateEventRetention[field] < minimumMs
-        ) {
-            collector.invariant(
-                path,
-                'retention-too-close-to-receipts',
-                'State events must be kept at least a day longer than the finished AppInbox retention.'
-            );
-        }
     }
 }
 

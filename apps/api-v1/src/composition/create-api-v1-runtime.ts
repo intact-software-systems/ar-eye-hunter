@@ -144,6 +144,7 @@ import {
     runRuntimeStateExpiryStartupBarrier,
     type RuntimeStateExpiryStartupGeneration
 } from '../services/runtime-state-expiry-startup.ts';
+import { createStateEventRetentionInboxService } from '../state-event-retention/create-state-event-retention-inbox-service.ts';
 import type { ApiV1BackgroundTaskLifecycle } from './api-v1-background-task-lifecycle.ts';
 import { requireApiV1Runtime, type ApiV1Runtime } from './api-v1-runtime.ts';
 import { createApiV1AppInbox } from './create-api-v1-app-inbox.ts';
@@ -163,7 +164,6 @@ import {
     API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
     createApiV1WsConnectionHolderLeases
 } from './create-api-v1-ws-connection-holder-leases.ts';
-import { createStateEventRetentionInboxService } from './create-state-event-retention-inbox-service.ts';
 
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];

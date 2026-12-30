@@ -171,7 +171,6 @@ export function createRelicTestMutationRuntime(database: PSqlSql, now: number): 
         appInboxNewLaneConcurrency: 1,
         appInboxNewLaneHeldRows: 4,
         disconnectedSessionRetentionMs: 86400000,
-        stateEventRetention: defaults.stateEventRetention,
         roomOwnedAppDataBindings: [RELIC_ROOM_DATA_BINDING],
         groupCapacity: { defaultMaxMembers: 10 },
         groupFormationRecomputeDebounceMs: 250,

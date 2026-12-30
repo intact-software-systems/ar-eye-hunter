@@ -111,29 +111,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
     const groupAdmissionQuota = createGroupAdmissionQuota(policy.groupAdmission);
     return {
         groupAdmissionQuota,
-        client: (app: Hono) =>
-            clientStateRoutes.registerClientStateRoutes(app, {
-                clientStateService: runtime.clientStateService,
-                readGuestRoom: async (ref) =>
-                    availableGuestSnapshot(
-                        await runtime.groupStateService.readCurrentSnapshot(ref),
-                        policy.nowEpochMs(),
-                        operations.isTemporaryGroupAvailable
-                    ),
-                nowEpochMs: policy.nowEpochMs,
-                stateEventRetention: policy.stateEventRetention,
-                strictReadAuthorization: policy.strictReadAuthorization,
-                requireApiAuthSession: (request) =>
-                    operations.requireApiAuthSession(request, runtime.authSessionRepository),
-                hydrateStateSyncSnapshotCaches,
-                writeClientAppInbox: async (
-                    enqueue: AppInboxEnqueueInput,
-                    authority: IssuedAuthSession
-                ): Promise<Either<AppInboxFailure, ClientStateWritten>> =>
-                    await runtime.appClientInboxService
-                        .writeAuthenticatedEntryUntilCompletion(enqueue, authority),
-                readClientSnapshot: (ref, options) => runtime.clientRestSnapshotReadSelector.read(ref, options)
-            }),
+        client: createClientRouteRegistrar(runtime, operations, policy),
         group: (app: Hono) =>
             groupStateRoutes.registerGroupStateRoutes(app, {
                 groupStateService: runtime.groupStateService,
@@ -174,6 +152,36 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
             readCurrentSnapshot: (ref: GroupRef) => runtime.groupStateService.readCurrentSnapshot(ref)
         }
     };
+}
+
+function createClientRouteRegistrar<Runtime extends ApiV1StateSnapshotRouteRuntime>(
+    runtime: Runtime,
+    operations: ApiV1StateSnapshotRouteOperations<Runtime>,
+    policy: ApiV1StateSnapshotRoutePolicy
+) {
+    return (app: Hono) =>
+        clientStateRoutes.registerClientStateRoutes(app, {
+            clientStateService: runtime.clientStateService,
+            readGuestRoom: async (ref) =>
+                availableGuestSnapshot(
+                    await runtime.groupStateService.readCurrentSnapshot(ref),
+                    policy.nowEpochMs(),
+                    operations.isTemporaryGroupAvailable
+                ),
+            nowEpochMs: policy.nowEpochMs,
+            stateEventRetention: policy.stateEventRetention,
+            strictReadAuthorization: policy.strictReadAuthorization,
+            requireApiAuthSession: (request) =>
+                operations.requireApiAuthSession(request, runtime.authSessionRepository),
+            hydrateStateSyncSnapshotCaches,
+            writeClientAppInbox: async (
+                enqueue: AppInboxEnqueueInput,
+                authority: IssuedAuthSession
+            ): Promise<Either<AppInboxFailure, ClientStateWritten>> =>
+                await runtime.appClientInboxService
+                    .writeAuthenticatedEntryUntilCompletion(enqueue, authority),
+            readClientSnapshot: (ref, options) => runtime.clientRestSnapshotReadSelector.read(ref, options)
+        });
 }
 
 async function writeGroupAppInbox(

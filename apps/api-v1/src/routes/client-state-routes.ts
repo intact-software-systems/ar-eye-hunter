@@ -12,6 +12,7 @@ import {
 import type { ClientEvent, ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import { Hono } from 'hono';
 import { authorizationDenied } from '../services/request-auth-service.ts';
+import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-expired-state-event-cursor-response.ts';
 import {
     registerClientStateMutationRoutes,
     type ClientStateMutationRouteDependencies
@@ -24,7 +25,6 @@ import {
 } from './client-state-point-read-route.ts';
 import { readClientStateRouteScope } from './read-client-state-route-scope.ts';
 import { toClientStateRouteErrorResponse } from './to-client-state-route-error-response.ts';
-import { toExpiredStateEventCursorResponse } from './to-expired-state-event-cursor-response.ts';
 
 export type ClientStateRouteService =
     & Pick<

@@ -36,7 +36,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { readGroupSnapshotPointQuery } from '../routes/state-snapshot-read/state-snapshot-read-query.ts';
 import { writeGroupSnapshotHeaders } from '../routes/state-snapshot-read/state-snapshot-read-response.ts';
-import { toExpiredStateEventCursorResponse } from '../routes/to-expired-state-event-cursor-response.ts';
+import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-expired-state-event-cursor-response.ts';
 import {
     isGroupStateRouteSnapshotDirectoryListed,
     isGroupStateRouteSnapshotReadable,
