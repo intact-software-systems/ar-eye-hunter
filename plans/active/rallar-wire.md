@@ -470,7 +470,7 @@ slice's evidence select it.
     2 cores and +0.63 ± 1.07 s at 1.7.
   - One behaviour changes: a host silent for 11.5 to 12.5 s can keep its seat today by luck of the poll, and would lose it.
   - Seen on the way, cause not sought: on plain `main` at 1.7 cores, play did not resume within 60 s in 2 of the 48 matches.
-- **A director's renewal is no longer announced (RW25): built, on hold (draft PR 1474).** The lease end stays in group metadata, but
+- **A director's renewal is no longer announced (RW25): built, waits for the maintainer's word (draft PR 1474).** The lease end stays in group metadata, but
   a renewal that only moves it raises no room revision and publishes nothing.
   - Measured in Grumpy Town, three 20 s windows a side: a moving guest receives 438 to 471 B per match frame on the wire, against
     582 to 612 on `main`, and no room event, against 18 or 19.
@@ -481,8 +481,13 @@ slice's evidence select it.
     Takeover, 74 runs a side: 53 ms earlier on average, upper bound 36 ms. A silent guest in rooms of four and eight: published 123 to 597 ms
     after the lease end in 20 of 20 runs (limit 1,000), last unrepaired loss at most 1,293 ms after it (limit 2,000). Match frame: 437 to 468 B
     against 584 to 617.
-  - **Still on hold:** three of five discarded trial runs in a room of eight, just before the counted ones, published 1,252 to 1,691 ms after the
-    lease end. The rules do not count them, but the cause is not known, so it is looked for first.
+  - **The late announcements are explained** (108 more runs, 2026-12-29 and 30; checked by an independent reviewer). Only another member's next
+    renewal announces a silent guest (RM12). Where all pages send in the same instant, a brief stall of the server puts the renewals in step, and the
+    notice waits for the next round of them: over 1.0 s after the lease end in 5 of 53 runs in a room of eight, against 1 of 45 on `main` (p = 0.21);
+    0 of 32 where they do not send in step. Part of it is probably the change: on `main` a leader's renewal also led to a new layout, which
+    announced the guest in 12 of the 45 runs, and its work did so directly in 4. The bound is one renewal interval plus publishing, as RM12 states.
+  - **Next, in its own pull request:** a renewal shortly before another member's lease end queues the work for that end. Replayed on the recorded
+    renewals, no notice is late. Not built; it amends RM12 and would end the wait of up to 20 s at the default interval too.
   - A cost found by the review: the renewals also made the server look for members whose lease had ended, once a second. Without
     them a guest who drops out silently is announced 11.5 to 20.7 s after the cut instead of 10.2 to 11.6 s, and in a room of
     eight the pages behind that guest lose unrepaired messages for 17.5 s on average instead of 11.3 s. A room of four lost none.
