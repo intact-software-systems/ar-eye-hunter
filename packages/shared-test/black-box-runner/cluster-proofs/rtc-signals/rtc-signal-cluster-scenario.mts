@@ -127,19 +127,29 @@ export class RtcSignalClusterScenario {
         }
     }
 
-    /** A burst to three processes at once, and one signal as large as a client may send. */
+    /**
+     * A burst of signals to three processes at once, then one of fast messages: together they keep a loaded machine so
+     * busy that a link misses its heartbeat. Then one signal as large as a client may send.
+     */
     async #proveEachProcess(
         senders: DirectMessageSenders,
         recipients: readonly DirectMessageProofSocket[]
     ): Promise<void> {
-        const bursts = await Promise.all(
-            recipients.map((socket) => senders.sendEachKind({ recipientSessionId: socket.sessionId, count: 100 }))
+        const signals = await Promise.all(
+            recipients.map((socket) => senders.sendSignals({ recipientSessionId: socket.sessionId, count: 100 }))
         );
+        const signal = await Promise.all(
+            recipients.map((socket, index) => this.#expectWhole({ socket, sent: signals[index]! }))
+        );
+        const fast = await Promise.all(
+            recipients.map((socket) => senders.sendFast({ recipientSessionId: socket.sessionId, count: 100 }))
+        );
+        const toRoom = fast.flatMap((sent) => sent['fast-to-room']);
         this.#result['burst'] = await Promise.all(
             recipients.map(async (socket, index) => ({
-                ...await this.#expectEachKindWhole(socket, bursts[index]!),
-                // Those sent beside the bursts to the others came to this one as well.
-                wholeRoom: await this.#expectWhole({ socket, sent: bursts.flatMap((burst) => burst['fast-to-room']) })
+                signal: signal[index]!,
+                'fast-to-member': await this.#expectWhole({ socket, sent: fast[index]!['fast-to-member'] }),
+                'fast-to-room': await this.#expectWhole({ socket, sent: toRoom })
             }))
         );
         const large = await Promise.all(

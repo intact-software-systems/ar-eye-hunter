@@ -24,18 +24,27 @@ export class DirectMessageSenders {
     }
 
     async sendEachKind(batch: DirectMessageSenders.Batch): Promise<DirectMessageSenders.Sent> {
+        const [signal, fast] = await Promise.all([this.sendSignals(batch), this.sendFast(batch)]);
+        return { signal, ...fast };
+    }
+
+    async sendSignals(batch: DirectMessageSenders.Batch): Promise<DirectMessageSenders.Sent['signal']> {
+        return await this.sockets.signal.sendMessages({ ...batch, kind: 'signal' });
+    }
+
+    /** The fast messages that go with so many signals. */
+    async sendFast(batch: DirectMessageSenders.Batch): Promise<Omit<DirectMessageSenders.Sent, 'signal'>> {
         const { count, perSecond } = batch;
         const fast = {
             ...batch,
             count: count / SIGNALS_FOR_EACH_FAST_MESSAGE,
             perSecond: perSecond === undefined ? undefined : perSecond / SIGNALS_FOR_EACH_FAST_MESSAGE
         };
-        const [signal, toMember, toRoom] = await Promise.all([
-            this.sockets.signal.sendMessages({ ...batch, kind: 'signal' }),
+        const [toMember, toRoom] = await Promise.all([
             this.sockets['fast-to-member'].sendMessages({ ...fast, kind: 'fast-to-member' }),
             this.sockets['fast-to-room'].sendMessages({ ...fast, kind: 'fast-to-room' })
         ]);
-        return { signal, 'fast-to-member': toMember, 'fast-to-room': toRoom };
+        return { 'fast-to-member': toMember, 'fast-to-room': toRoom };
     }
 }
 
