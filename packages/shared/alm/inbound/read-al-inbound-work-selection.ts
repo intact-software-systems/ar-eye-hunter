@@ -346,25 +346,22 @@ export function createALInboundWorkSelector(
         deferredLimit: AL_INBOUND_WORK_PAGE_SIZE,
         onRotationCompleted: dependencies.onRotationCompleted
     });
-    let claimedObservations: ReadonlyMap<string, ALInboundDeliveryObservation> = new Map();
+    let claimed: ALInboundClaimedSelection | undefined;
     let unreservedDue: readonly ALInboundDeferredEffect[] = [];
     let handOnCount = 0;
-    let claimedControlSends: readonly ALInboundClaimedControlSend[] = [];
     return {
         readNextReadyAtMs: (port, nowMs) => readALInboundNextReadyAtMs(page, port, nowMs),
         hasWalkedRow: () => page.hasWalkedRow(),
         selectReady: async (port, pageSize) => {
-            const claimed = await readALInboundClaimedSelection({
+            claimed = await readALInboundClaimedSelection({
                 page,
                 port,
                 pageSize,
                 nowMs: dependencies.nowMs,
                 lane: dependencies.lane
             });
-            claimedObservations = claimed.observations;
             unreservedDue = claimed.unreservedDue;
             handOnCount = 0;
-            claimedControlSends = claimed.controlSends;
             return claimed.selection;
         },
         claimOrderedSuccessor: async (port, position) => {
@@ -384,9 +381,9 @@ export function createALInboundWorkSelector(
             return handedOn?.claim;
         },
         getHandOnCount: () => handOnCount,
-        getDeliveryObservation: (effectId) => claimedObservations.get(effectId),
+        getDeliveryObservation: (effectId) => claimed?.observations.get(effectId),
         getUnreservedDue: () => unreservedDue,
-        getClaimedControlSends: () => claimedControlSends,
+        getClaimedControlSends: () => claimed?.controlSends ?? [],
         requestHeadRead: () => page.requestHeadRead(),
         isHeadReadPending: () => page.isHeadReadPending()
     };
