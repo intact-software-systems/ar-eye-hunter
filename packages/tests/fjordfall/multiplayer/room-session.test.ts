@@ -19,17 +19,23 @@ const room = vi.hoisted(() => ({
     listen: vi.fn(),
     send: vi.fn(),
     subscribe: vi.fn(),
-    sendIntent: vi.fn()
+    sendIntent: vi.fn(),
+    connected: true,
+    watch: { dropped: () => {}, lost: () => {} }
 }));
 
 vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
     resolvePrincipal: (_room: object, session: string) => room.disconnected.has(session) ? undefined : session,
     connectRoom: async ({ roomId }: { roomId: string; }) => ({ own: roomId ? 'guest' : 'host', director: 'host', epoch: 1, roomRef: room.ref }),
-    disconnectRoom: async () => {}
+    disconnectRoom: async () => {},
+    isConnected: () => room.connected,
+    watchRoomConnection: (_room: object, watch: typeof room.watch) => {
+        room.watch = watch;
+        return () => {};
+    }
 }));
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
-        ws: { onStatus: () => () => {} },
         director: { createRelay: () => ({ stop: () => {}, sendIntent: room.sendIntent }) },
         messages: { room: () => ({ onWs: room.listen, send: room.send }) },
         crdt: {
@@ -52,6 +58,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     room.disconnected.clear();
+    room.connected = true;
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
@@ -450,7 +457,6 @@ it('requires a host grant in the current room and epoch before publishing a boun
         expect(guest.head.world).toEqual(workshop);
         await vi.advanceTimersByTimeAsync(6500);
         expect(guest.offline).toBe(true);
-        deliver({ ...packet, seq: 3 }, message);
         expect(guest.leases.list).toEqual([]);
     }
     finally {
@@ -962,6 +968,141 @@ it('reviews a guest part even with general reviews off and accepts only one copy
         await offer('two');
         expect(host.head.world.objects[0].parts).toHaveLength(1);
         expect(source.name).toBe('Private name');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+function dropConnection() {
+    room.connected = false;
+    room.send.mockRejectedValue(new Error('closed'));
+    room.watch.dropped();
+}
+function restoreConnection() {
+    room.connected = true;
+    room.send.mockResolvedValue({ status: 'sent' });
+}
+
+it.each([false, true])('returns a guest to the round the host kept after a short drop (playing %s)', async (playing) => {
+    vi.useFakeTimers();
+    const { joining, world } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, playing);
+    const guest = await joining;
+    try {
+        const changed = vi.fn();
+        guest.attach(changed);
+        for (const seq of [2, 3]) {
+            dropConnection();
+            expect(guest.offline).toBe(true);
+            expect(guest.play).toBeUndefined();
+            await vi.advanceTimersByTimeAsync(300);
+            restoreConnection();
+            pulse(seq, 2, playing);
+            expect(guest.offline).toBe(false);
+            expect(!!guest.play).toBe(playing);
+        }
+        room.sendIntent.mockClear();
+        guest.edits.edit({ ...world, name: 'After the drop' });
+        await vi.waitFor(() => expect(room.sendIntent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'edit', round: guest.round })));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(room.send).toHaveBeenLastCalledWith(expect.objectContaining({ data: { kind: 'presence' } }), expect.anything());
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('keeps a returning guest away from editing until it holds the revision it missed', async () => {
+    vi.useFakeTimers();
+    const { joining, snapshot } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        dropConnection();
+        // An earlier catch-up ran out of time during the outage.
+        pulse(2, 3, false);
+        await vi.advanceTimersByTimeAsync(14_000);
+        restoreConnection();
+        expect(guest.offline).toBe(true);
+        pulse(3, 4, false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(guest.offline).toBe(true);
+        await snapshot(4);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(guest.offline).toBe(false);
+        expect(guest.head.revision).toBe(4);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('returns the host with its round and its guests after an outage longer than a guest may be silent', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open({ roomId: '' }, createWorld('shared'));
+    try {
+        host.signal('guest', { kind: 'presence' });
+        host.setPlaying(true);
+        await vi.advanceTimersByTimeAsync(0);
+        host.access.lateJoin = false;
+        const { play, round } = host;
+        expect(play).toBeDefined();
+        dropConnection();
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(host.offline).toBe(true);
+        restoreConnection();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(host.offline).toBe(false);
+        expect(host.play).toBe(play);
+        expect(host.round).toBe(round);
+        expect(host.access.members.has('guest')).toBe(true);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it.each(['refused', 'lost'] as const)('does not return a guest that was %s', async (ending) => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, true);
+    const guest = await joining;
+    try {
+        if (ending === 'refused') {
+            guest.signal('host', { kind: 'refused' });
+        }
+        else {
+            dropConnection();
+            room.watch.lost();
+            restoreConnection();
+        }
+        pulse(2, 2, true);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(guest.offline).toBe(true);
+        expect(guest.play).toBeUndefined();
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('ends the round of a host that cannot return, so that it can save a copy', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open({ roomId: '' }, createWorld('shared'));
+    try {
+        host.setPlaying(true);
+        await vi.advanceTimersByTimeAsync(0);
+        dropConnection();
+        expect(host.play).toBeDefined();
+        room.watch.lost();
+        restoreConnection();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(host.play).toBeUndefined();
+        expect(host.offline).toBe(true);
     }
     finally {
         await host.close();

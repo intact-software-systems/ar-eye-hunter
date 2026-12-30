@@ -1,3 +1,4 @@
+import { isConnected } from '../connect-room.ts';
 import type { RoomSession } from '../room-session.ts';
 import type {
     Signal
@@ -57,6 +58,7 @@ export class RoomPresence {
             return;
         }
         this.pendingPulse = undefined;
+        this.room.resume(data.round, data.playing);
         if (data.round > this.room.round) {
             this.room.transition(data.round, data.playing);
         }
@@ -88,7 +90,47 @@ export class RoomPresence {
             this.syncing = false;
         }
     }
+    /** A heartbeat that goes out proves that the host is back in the room. */
+    private async returnHost() {
+        if (!isConnected()) {
+            return;
+        }
+        try {
+            await this.sendPulse();
+        }
+        catch {
+            return;
+        }
+        if (!isConnected() || !this.room.returning) {
+            return;
+        }
+        // The host heard nobody while it was away, so that silence says nothing about its guests.
+        for (const id of this.present.keys()) {
+            this.present.set(id, performance.now());
+        }
+        this.room.resume(this.room.round, !!this.room.play);
+    }
+
+    private sendPulse() {
+        const reviews = this.room.reviews.pending.map((submission) => submission.proposal.id);
+        return this.room.link.send({
+            kind: 'pulse',
+            stamp: Math.floor(performance.now()),
+            leases: this.room.leases.snapshot(),
+            ...(reviews.length ? { reviews } : {}),
+            digest: this.room.document.digest,
+            ...(this.room.document.lastRestore ? { restoredAt: this.room.document.lastRestore } : {}),
+            revision: this.room.head.revision,
+            round: this.room.round,
+            paused: this.room.access.paused,
+            playing: !!this.room.play
+        });
+    }
+
     beat() {
+        if (this.room.host && this.room.returning) {
+            void this.returnHost();
+        }
         if (this.room.closed || this.room.offline) {
             return;
         }
@@ -99,7 +141,10 @@ export class RoomPresence {
         const stalled = this.room.play && now - this.lastBeat > 1500 && this.lastBeat - this.lastPulse <= 6000 &&
             silence <= 12000;
         this.lastBeat = now;
-        if (this.room.document.failed || !this.room.host && silence > 6000 && !stalled) {
+        if (this.room.host && this.room.document.failed) {
+            return this.room.lose();
+        }
+        if (!this.room.host && (this.room.document.failed || silence > 6000 && !stalled)) {
             return this.room.pause();
         }
         this.room.edits.expire(now);
@@ -118,19 +163,7 @@ export class RoomPresence {
         if (this.room.host) {
             this.room.reviews.prune();
             this.room.pointers.prune();
-            const reviews = this.room.reviews.pending.map((submission) => submission.proposal.id);
-            void this.room.link.send({
-                kind: 'pulse',
-                stamp: Math.floor(now),
-                leases: this.room.leases.snapshot(),
-                ...(reviews.length ? { reviews } : {}),
-                digest: this.room.document.digest,
-                ...(this.room.document.lastRestore ? { restoredAt: this.room.document.lastRestore } : {}),
-                revision: this.room.head.revision,
-                round: this.room.round,
-                paused: this.room.access.paused,
-                playing: !!this.room.play
-            }).catch(() => this.room.pause());
+            void this.sendPulse().catch(() => this.room.pause());
         }
     }
 }

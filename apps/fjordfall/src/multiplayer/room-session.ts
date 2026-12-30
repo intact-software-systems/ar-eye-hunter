@@ -1,4 +1,3 @@
-import { rallar } from '@shared-web/browser/rallar.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
@@ -16,6 +15,7 @@ import {
     connectRoom,
     disconnectRoom,
     resolvePrincipal,
+    watchRoomConnection,
     type RoomEntry,
     type RoomIdentity
 } from './connect-room.ts';
@@ -51,7 +51,10 @@ export class RoomSession {
     private changed: (change: RoomChange) => void = () => {};
 
     play?: RoomPlay;
+    /** The room is out of reach. The next heartbeat that gets through ends this, unless the room is lost. */
     offline = false;
+    /** The page cannot return by itself: refused, signed out, replaced by another tab or out of attempts. */
+    private lost = false;
     private constructor(
         identity: RoomIdentity,
         document: RoomDocument,
@@ -163,10 +166,9 @@ export class RoomSession {
             this.presence.applyRound();
             this.presence.lastPulse = performance.now();
         }
-        this.stops.push(rallar.ws.onStatus(({ isOpen }) => {
-            if (!isOpen) {
-                this.pause();
-            }
+        this.stops.push(watchRoomConnection(this.identity.roomRef, {
+            dropped: () => this.pause(),
+            lost: () => this.lose()
         }));
         const timer = window.setInterval(() => this.presence.beat(), 500);
         this.stops.push(() => clearInterval(timer));
@@ -264,10 +266,37 @@ export class RoomSession {
         });
     }
 
+    get returning() {
+        return this.offline && !this.lost && !this.closed;
+    }
+
+    /** Only the host's page simulates a round, so its round goes on while it is away. */
     pause() {
         if (this.closed || this.offline) {
             return;
         }
+        this.interrupt(
+            this.host
+                ? 'Connection lost. Returning to your room. You can open Worlds to Save local copy or Export.'
+                : 'Connection lost. Returning when the room answers. You can open Worlds to Save local copy or Export, or leave and rejoin with the same account and code.',
+            this.host
+        );
+    }
+
+    lose() {
+        if (this.closed || this.lost) {
+            return;
+        }
+        this.lost = true;
+        this.interrupt(
+            this.host
+                ? 'Connection lost. Open Worlds to Save local copy or Export before leaving.'
+                : 'Connection lost. Open Worlds to Save local copy or Export. Leave and rejoin with the same account and code.',
+            false
+        );
+    }
+
+    private interrupt(notice: string, keepsRound: boolean) {
         this.offline = true;
         this.pointers.close();
         this.leases.clear();
@@ -275,16 +304,30 @@ export class RoomSession {
         this.reviews.prune();
         this.presence.pendingPulse = undefined;
         this.presence.firstRound.resolve();
-        this.play = undefined;
+        const ended = !!this.play && !keepsRound;
+        if (ended) {
+            this.play = undefined;
+        }
         this.edits.clear();
         this.changed({
-            playing: false,
+            ...(ended ? { playing: false } : {}),
             world: this.head.world,
             resetHistory: true,
-            notice: this.host
-                ? 'Connection lost. Open Worlds to Save local copy or Export before leaving.'
-                : 'Connection lost. Open Worlds to Save local copy or Export. Leave and rejoin with the same account and code.'
+            notice
         });
+    }
+
+    /** A guest re-enters the round the host reports, as a player who joins it does. */
+    resume(round: number, playing: boolean) {
+        if (!this.returning) {
+            return;
+        }
+        this.offline = false;
+        if (round !== this.round || playing && !this.play) {
+            this.transition(round, playing);
+            return;
+        }
+        this.changed({ world: this.head.world, resetHistory: true, notice: 'You are back in the room.' });
     }
     async close() {
         this.closed = true;

@@ -61,6 +61,16 @@ async function simulateOutage(visitor: Page) {
     };
 }
 
+/** Closes the page's server socket, as a server that restarts does, and lets the page open the next one. */
+async function followServerSocket(page: Page) {
+    let current: Playwright.WebSocketRoute | undefined;
+    await page.routeWebSocket(/\/api\/ws\//, (socket) => {
+        socket.connectToServer();
+        current = socket;
+    });
+    return () => current!.close({ code: 1012 });
+}
+
 test('default invitation shares placed creations but keeps the drawing canvas private', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await browser.newPage({ baseURL }));
@@ -134,6 +144,30 @@ test('independent edits converge, stay in one room and survive rejoining without
     await guest.page.reload();
     expect(await exported(page)).toEqual(original);
     expect(await exported(guest.page)).toEqual(privateWorld);
+});
+
+test('a short connection drop of the guest, then of the host, leaves both building in the same room', async ({ page, peer, baseURL }) => {
+    const visitor = await peer.newPage({ baseURL });
+    const drops = [await followServerSocket(visitor), await followServerSocket(page)];
+    const host = await startPlayer(page);
+    const guest = await startPlayer(visitor);
+    await together(guest, await share(host));
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    let revision = 1;
+    for (const [index, drop] of drops.entries()) {
+        const player = index === 0 ? visitor : page;
+        await drop();
+        await expect(player.getByRole('alert')).toContainText('You are back in the room.');
+        for (const [artist, offset] of [[page, -120], [visitor, 60]] as const) {
+            await drawDot(artist, offset + index * 40);
+            revision++;
+            await expect(button(page, 'Host · ' + revision)).toBeVisible();
+            await expect(button(visitor, 'Guest · ' + revision)).toBeVisible();
+        }
+    }
+    expect((await exported(visitor)).sketch).toEqual((await exported(page)).sketch);
+    await leave(visitor);
+    await leave(page);
 });
 
 test('simultaneous seat claims produce one driver and ending play restores the authored creation', async ({ page, peer, baseURL }) => {
