@@ -31,6 +31,7 @@ function move(actor: THREE.Group, { from, to, dt }: { from: Spot; to: Spot; dt: 
     actor.position.set(to.x, 0, to.z);
     const turn = (moving ? Math.atan2(dx, dz) : 0) - actor.rotation.y;
     actor.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
+    actor.rotation.y = Math.atan2(Math.sin(actor.rotation.y), Math.cos(actor.rotation.y));
     return moving;
 }
 

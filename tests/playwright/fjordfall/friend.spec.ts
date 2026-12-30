@@ -73,6 +73,7 @@ test('a handmade friend comes along, grows legs and returns offline', async ({ p
     await expect(world).toHaveAttribute('data-gait', 'bounce');
     await page.getByRole('button', { name: 'Play fetch' }).click();
     await expect(page.getByText('Catch!', { exact: true })).toBeVisible();
+    await expect(page.getByText('Best friends!', { exact: true })).toBeVisible({ timeout: 20000 });
     await page.getByRole('button', { name: 'Shape friend' }).click();
     await draw(page, [[-.1, .11], [-.12, .23], [-.16, .33]]);
     await expect(page.getByText('3 parts', { exact: true })).toBeVisible();
@@ -103,5 +104,16 @@ test('the sparkle on the clay opens the paper by touch or click with reduced mot
     else {
         await page.mouse.click(x, y);
     }
+    await expect(page.getByText('Draw a loop to start')).toBeVisible();
+});
+
+test('a stalled offline installation still allows drawing and reports online only', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'serviceWorker', { value: { register: () => new Promise(() => {}) } });
+    });
+    await page.goto(island);
+    const region = page.getByRole('region', { name: 'Fjordfall' });
+    await expect(region.getByText('Online only', { exact: true })).toBeVisible({ timeout: 14000 });
+    await page.getByRole('button', { name: 'Draw a friend' }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
 });

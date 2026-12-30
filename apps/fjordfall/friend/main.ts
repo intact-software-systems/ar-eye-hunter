@@ -20,7 +20,7 @@ const create = button('create');
 const back = document.createElement('button');
 back.id = 'home';
 back.ariaLabel = 'Back to island';
-back.textContent = '← Island';
+back.textContent = 'Island';
 const markup = new DOMParser().parseFromString(template, 'text/html');
 workshop.append(markup.querySelector('main')!);
 workshop.querySelector('.brand')!.replaceWith(back);
@@ -41,6 +41,19 @@ async function start() {
         Sketchbook.fromRecord(record);
         await store.set('drawing', record);
     });
+    bindIsland(book, saves);
+    void reportConnection();
+}
+
+class IslandStudio extends Studio {
+    override refresh() {
+        if (!workshop.hidden) {
+            super.refresh();
+        }
+    }
+}
+
+function bindIsland(book: Sketchbook, saves: SaveStatus) {
     let editor: Studio | undefined;
     const play = button('play');
     const world = new Playground(document.querySelector<HTMLCanvasElement>('#shore')!, () => create.click());
@@ -70,13 +83,8 @@ async function start() {
         workshop.hidden = false;
         island.hidden = true;
         if (!editor) {
-            editor = new Studio(book, new Stage(canvas), saves);
+            editor = new IslandStudio(book, new Stage(canvas), saves);
             bindControls(editor, canvas);
-            new ResizeObserver(() => {
-                if (workshop.hidden) {
-                    editor?.stage.puppet.watch([]);
-                }
-            }).observe(element('paper'));
             const life = button('life');
             let wasAwake = false;
             life.addEventListener('click', () => {
@@ -100,18 +108,28 @@ async function start() {
     };
     returnHome();
     create.disabled = false;
-    const ready = await checkOffline();
-    const network = ready ? 'Ready offline' : 'Online only';
-    element('network').textContent = network;
+}
+
+async function reportConnection() {
     const saved = element('saved');
+    const network = element('network');
     function status() {
         connection.textContent = saved.textContent === 'Unsaved'
             ? 'Unsaved · Open drawing to retry'
             : saved.textContent === 'Saving…'
             ? 'Saving…'
-            : network;
+            : network.textContent;
     }
+    network.textContent = 'Getting ready…';
     new MutationObserver(status).observe(saved, { childList: true });
+    status();
+    const timeout = window.setTimeout(() => {
+        network.textContent = 'Online only';
+        status();
+    }, 6500);
+    const ready = await checkOffline();
+    window.clearTimeout(timeout);
+    network.textContent = ready ? 'Ready offline' : 'Online only';
     status();
 }
 
