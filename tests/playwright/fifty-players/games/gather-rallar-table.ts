@@ -1,12 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
-import { wonCheckersGame } from '../../../../apps/rallar-table/browser/game-night/guest-lobby.ts';
 import {
     checkersTitle,
     clickSquare,
     createInvitation,
     play,
-    register
+    register,
+    wonCheckersGame
 } from '../../../../apps/rallar-table/browser/players.ts';
 import { toAccountAddress, type GameRoom, type GameTurn, type GatherRoomInput } from './game-room.ts';
 
