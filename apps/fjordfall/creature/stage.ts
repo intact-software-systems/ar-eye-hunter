@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ClayBody, type Point, type Point3 } from './clay.ts';
 import { Attachments } from './play/attachments.ts';
+import { catchRim } from './play/catch-rim.ts';
 import { isEye } from './play/eyes.ts';
 import { releaseTree } from './play/face.ts';
 import { Puppet } from './play/puppet.ts';
@@ -172,10 +173,10 @@ export class Stage {
             return visible;
         }
         if (this.puppet.group.matrixWorld.equals(new THREE.Matrix4())) {
-            return visible;
+            return visible ?? catchRim(this, point);
         }
         this.puppet.reset();
-        return this.hit(point);
+        return this.hit(point) ?? catchRim(this, point);
     }
     hit(point: Point): TouchPoint | undefined {
         this.puppet.group.updateMatrixWorld();

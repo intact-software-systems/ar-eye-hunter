@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tailGeometry, type ClayBody } from '../clay.ts';
 import type { Creature, Limb } from '../sketchbook.ts';
+import { blendJoin } from './blend-join.ts';
 import { isEye } from './eyes.ts';
 import { eyeMesh, makeSmile, releaseTree } from './face.ts';
 import { softLimb } from './pulls.ts';
@@ -9,7 +10,7 @@ interface PartMesh {
     readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 }
 
-function makePart(part: Limb): PartMesh {
+function makePart(part: Limb, shell?: ClayBody): PartMesh {
     if (isEye(part)) {
         return { part, mesh: eyeMesh(part) };
     }
@@ -22,7 +23,13 @@ function makePart(part: Limb): PartMesh {
     if (dot) {
         geometry.translate(part.points[0].x, part.points[0].y, part.points[0].z);
     }
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: part.colour, roughness: .54 }));
+    if (shell && !dot && (part.widths || part.radius > .14)) {
+        blendJoin(geometry, shell, { root: part.points[0], radius: part.widths?.[0] ?? part.radius });
+    }
+    const mesh = new THREE.Mesh(
+        geometry,
+        new THREE.MeshStandardMaterial({ color: part.colour, roughness: shell ? .69 : .54 })
+    );
     return { part, mesh };
 }
 
@@ -45,7 +52,7 @@ export class Attachments {
                 if (entry) {
                     releaseTree(entry.mesh);
                 }
-                entry = makePart(part);
+                entry = makePart(part, part.colour === creature.colour ? body : undefined);
                 this.parts.set(part.id, entry);
                 this.model.add(entry.mesh);
             }

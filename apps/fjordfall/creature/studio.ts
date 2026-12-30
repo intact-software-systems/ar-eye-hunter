@@ -6,7 +6,6 @@ import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
-import { catchRim } from './play/catch-rim.ts';
 import { awake, isEye, wake } from './play/eyes.ts';
 import { press } from './play/press.ts';
 import { Sculpt } from './play/sculpt.ts';
@@ -232,7 +231,7 @@ export class Studio implements CanvasActions {
         if (grip) {
             return this.pull(start, current);
         }
-        const hit = this.turning ? undefined : this.stage.contact(start) ?? catchRim(this.stage, start);
+        const hit = this.turning ? undefined : this.stage.contact(start);
         if (!hit) {
             let last = start;
             return {
