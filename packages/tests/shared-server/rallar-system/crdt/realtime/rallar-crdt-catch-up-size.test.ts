@@ -31,6 +31,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { UNCONNECTED_PAGE_LIMITS } from '../../../../shared-web/crdt/rallar-crdt-test-runtime.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
@@ -275,7 +276,11 @@ function startServer(log: InMemoryRallarCrdtLogRepository, nativeSocket: TestWeb
         readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER })
     });
     onTestFinished(() => service.dispose());
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), authorizeRoomMessage: () => true });
+    const router = new RallarServerWsRouter(service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
+        authorizeRoomMessage: () => true
+    });
     installRallarCrdtWsTopics(router, { logRepository: log });
     router.install();
 }
