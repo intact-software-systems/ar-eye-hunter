@@ -713,6 +713,7 @@ who moved, links that closed and full queues, not from single packets, which the
 - **Asking fast and confirming slowly** is the lightest with one sender, and pays with messages told undelivered because a player left before the slow confirmation. By [D1406](../../docs/decisions/alm/d962-onwards.md#d1406) they are counted apart.
 - **Shipping the two ends** would delete about 1,900 lines, only if `group-leader` and `subtree` leave the relay code too.
 - Stage 2 has its go: 30, 50 and 100 pages at the typical pace in five rounds first, then the other paces, then one round at 200. It decides traffic, the busiest page and truth. Lateness needs browsers. Its marks and rounds were committed before the first run (`dfd9da3c`).
+- **A fifth way joins it** (the maintainer, 2026-12-30: "Test edge with bundling"): the two ends, whose relays hold confirmations for 25 ms and send them in one frame. By calculation its busiest page falls from 69 to about 35 kB a second with one sender at 100 pages. It gives the relays a small job again, so it has to show that it is still simpler than today's way with bundling.
 
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
