@@ -4737,9 +4737,9 @@ Read routes:
   `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
   many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
   `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
-  a second for a read of its room, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
+  for a read of its room until its own deadline, or for a second, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
   `pair-full` for them, and no line behind another message: `waiting` is for a read of the room alone.
-  `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
+  `replicaLinks` is this process's links to the other API processes, which carry those signals, the fast messages and the notices that a session moved: `mode` is
   `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
   requires, otherwise `mutual-tls`;
   `links` has one entry per other process with a valid delivery stream lease and a link address, for each address
