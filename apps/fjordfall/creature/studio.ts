@@ -1,13 +1,12 @@
 import { beginOutline } from './begin-outline.ts';
 import type { Point, Point3 } from './clay.ts';
-import { addPart, drawingLimitMessage, near, reshape } from './drawing.ts';
+import { addPart, drawingLimitMessage, reshape } from './drawing.ts';
 import { button, element } from './elements.ts';
 import { display, positionGrip, showProfile, trace } from './feedback.ts';
 import { type CanvasActions, type Drag } from './gesture.ts';
 import { Lesson } from './lesson.ts';
 import { mirror } from './mirror.ts';
 import { awake, isEye, wake } from './play/eyes.ts';
-import { press } from './play/press.ts';
 import { Sculpt } from './play/sculpt.ts';
 import type { SaveStatus } from './save-status.ts';
 import type { Creature, Limb, Sketchbook } from './sketchbook.ts';
@@ -231,7 +230,7 @@ export class Studio implements CanvasActions {
             return beginOutline(this, start);
         }
         if (grip) {
-            return this.pull(start, current);
+            return new Sculpt(this).handle(start, current);
         }
         const hit = this.turning ? undefined : this.stage.contact(start);
         if (!hit) {
@@ -285,30 +284,5 @@ export class Studio implements CanvasActions {
                 this.positionGrip(next);
             }
         });
-    }
-
-    private pull(start: Point, body: Creature): Drag {
-        let preview = body;
-        const part = this.selected;
-        return {
-            hold: part ? () => press(this, start, { part, at: part.points[part.points.length - 1] }) : undefined,
-            move: (point) => {
-                const dx = point.x - start.x;
-                const dy = point.y - start.y;
-                preview = reshape({ body, part, delta: this.stage.offset(dx, dy), vertical: -dy / this.stage.unit });
-                this.preview(preview);
-                if (!part) {
-                    showProfile(this.stage, preview.fullness, body.colour);
-                    element('hint').textContent = 'Fullness ' + Math.round(preview.fullness * 100) + '%';
-                }
-            },
-            end: (point, moved) => {
-                if (moved && !near(point, start, 1) && (part || preview.fullness !== body.fullness)) {
-                    this.commit(preview);
-                    this.selected = part && preview.parts.find((p) => p.id === part.id);
-                }
-                this.refresh();
-            }
-        };
     }
 }

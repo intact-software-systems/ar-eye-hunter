@@ -605,6 +605,7 @@ test('tap a shiny eye for a stationary response with reduced motion', async ({ p
     await draw(page, pear);
     await page.getByRole('button', { name: 'Wake up' }).click();
     const cheer = page.getByText('Boing!', { exact: true });
+    await expect(page.locator('.wake-glint')).toHaveCount(0);
     await expect(cheer).toBeHidden();
     const before = await draft(page);
     await pausePlay(page);
@@ -854,4 +855,62 @@ test('pull a snout in depth, dent it offline and wake the saved sculpture', asyn
     expect(await draft(page)).toEqual(raised);
     await page.getByRole('button', { name: 'Wake up' }).click();
     await expect(page.getByRole('button', { name: 'Hop!' })).toBeVisible();
+});
+
+test('the first wake lights up once and leaves the clay editable', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(studio);
+    await stroke(page, pear);
+    await pausePlay(page);
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    await page.clock.runFor(350);
+    const sparks = page.locator('.wake-glint');
+    await expect(sparks.first()).toBeVisible({ timeout: 2000 });
+    await page.clock.runFor(850);
+    await expect(sparks).toHaveCount(0);
+    await page.getByRole('button', { name: 'Hop!' }).click();
+    await page.clock.runFor(350);
+    await expect(sparks).toHaveCount(0);
+    await page.clock.resume();
+    await stroke(page, tail);
+    await expect(page.getByText('3 parts', { exact: true })).toBeVisible();
+});
+
+test('holding the centre handle reaches clay and turning lets me sculpt the back', async ({ page, hasTouch, browserName }) => {
+    await page.goto(studio);
+    await stroke(page, pear);
+    const grip = page.getByRole('button', { name: 'Fullness' });
+    const box = await grip.boundingBox();
+    if (!box) {
+        throw new Error('Missing handle');
+    }
+    const session = hasTouch && browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
+    async function raise() {
+        const x = box!.x + box!.width / 2;
+        const y = box!.y + box!.height / 2;
+        if (session) {
+            await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        }
+        else {
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+        }
+        await expect(page.getByText('↑ Pull out · ↓ Push in')).toBeVisible({ timeout: 3000 });
+        if (session) {
+            await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 44 }] });
+            await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
+        else {
+            await page.mouse.move(x, y - 44);
+            await page.mouse.up();
+        }
+        await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+        return draft(page);
+    }
+    const first = await raise();
+    expect(first.fullness).toBe(1);
+    expect(first.strokes![0].to.z).toBeGreaterThan(first.strokes![0].from.z);
+    await stroke(page, [[-.39, .12], [-.39 + Math.PI / 18, .12]]);
+    const both = await raise();
+    expect(both.strokes![1].to.z).toBeLessThan(both.strokes![1].from.z);
 });

@@ -1,6 +1,7 @@
 import type { Point, Point3 } from '../clay.ts';
-import { addPart, anchor, extend } from '../drawing.ts';
+import { addPart, anchor, extend, near, reshape } from '../drawing.ts';
 import { button, element } from '../elements.ts';
+import { showProfile } from '../feedback.ts';
 import type { Drag } from '../gesture.ts';
 import type { Creature, Limb } from '../sketchbook.ts';
 import type { Studio } from '../studio.ts';
@@ -68,6 +69,36 @@ export class Sculpt {
                     studio.commit(replace());
                 }
                 studio.select(next);
+            }
+        };
+    }
+    handle(start: Point, body: Creature): Drag {
+        let preview = body;
+        const part = this.studio.selected;
+        const contact = part ? { part, at: part.points[part.points.length - 1] } : this.studio.stage.contact(start);
+        return {
+            hold: contact ? () => press(this.studio, start, contact) : undefined,
+            move: (point) => {
+                const dx = point.x - start.x;
+                const dy = point.y - start.y;
+                preview = reshape({
+                    body,
+                    part,
+                    delta: this.studio.stage.offset(dx, dy),
+                    vertical: -dy / this.studio.stage.unit
+                });
+                this.studio.preview(preview);
+                if (!part) {
+                    showProfile(this.studio.stage, preview.fullness, body.colour);
+                    element('hint').textContent = 'Fullness ' + Math.round(preview.fullness * 100) + '%';
+                }
+            },
+            end: (point, moved) => {
+                if (moved && !near(point, start, 1) && (part || preview.fullness !== body.fullness)) {
+                    this.studio.commit(preview);
+                    this.studio.selected = part && preview.parts.find((p) => p.id === part.id);
+                }
+                this.studio.refresh();
             }
         };
     }
