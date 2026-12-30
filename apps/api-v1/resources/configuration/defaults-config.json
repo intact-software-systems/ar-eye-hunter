@@ -212,6 +212,7 @@
     }
   },
   "parties": {
+    "testOffers": false,
     "maxInvitations": 16,
     "invitationLifetimeMs": 600000,
     "rateLimit": {

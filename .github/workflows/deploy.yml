@@ -129,13 +129,16 @@ jobs:
         run: |
           build_id="$(git rev-parse HEAD)"
           build_committed_at_seconds="$(git show -s --format=%ct HEAD)"
-          env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" \
-            RALLAR_BUILD_ID="${build_id}" \
+          if [[ -n "${{ matrix.api_variable }}" ]]; then
+            export "${{ matrix.api_variable }}=${{ matrix.api_base_url }}"
+          fi
+          RALLAR_BUILD_ID="${build_id}" \
             RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
             npm run build
 
       # Pages opened on an older build still load its files (D1291). Reads the live site and may fail: the new build ships.
       - name: Keep the files of older builds
+        if: matrix.api_variable != null
         timeout-minutes: 5
         continue-on-error: true
         run: >-
