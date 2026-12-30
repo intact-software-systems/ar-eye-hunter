@@ -25,6 +25,8 @@ it('focuses the invitation from the catalogue and keeps invalid submissions on t
                 }
             }))
         );
+        expect(container.textContent).toMatch(/No sign-up needed.*Only people with your invitation can join.*Host Hearts/);
+        expect(container.textContent?.match(/No sign-up needed/g)).toHaveLength(1);
         const buttons = Array.from(container.querySelectorAll('button'));
         const join = buttons.find((button) => button.textContent === 'Join with link');
         expect(join).toBeDefined();
