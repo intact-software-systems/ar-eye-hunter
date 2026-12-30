@@ -15,6 +15,7 @@ import {
     canSubmitAdmission,
     computeNearbyAdmission,
     liveApplication,
+    toAdvertisedNetwork,
     type AdmissionRead,
     type AdmissionTarget
 } from './compute-nearby-admission.ts';
@@ -67,7 +68,8 @@ export class NearbyAdmissionService {
         });
     }
 
-    async prepare(input: NearbyApplication, traceId: string) {
+    /** `previousNetwork` is the visitor's key of one lease lifetime ago, or null without a trusted observation. */
+    async prepare(input: NearbyApplication, previousNetwork: string | null, traceId: string) {
         const command = { ...input, expiresAtEpochMs: 0 };
         // The retained result survives expiry or consumption of the original proof.
         const retained = await this.admission.readAdmission(command);
@@ -78,11 +80,12 @@ export class NearbyAdmissionService {
             return null;
         }
         const now = this.dependencies.nowEpochMs();
-        const target = await this.readTarget(command, now);
+        const observed = await this.readTarget(command, now);
+        const target = observed && toAdvertisedNetwork(observed, previousNetwork);
         if (!target || !canSubmitAdmission(target, now)) {
             return null;
         }
-        return { enqueue: () => this.admission.enqueue({ command, traceId }) };
+        return { enqueue: () => this.admission.enqueue({ command: target.command, traceId }) };
     }
 
     async applicants(issuer: NearbyRoomIssuer): Promise<readonly NearbyApplicant[]> {

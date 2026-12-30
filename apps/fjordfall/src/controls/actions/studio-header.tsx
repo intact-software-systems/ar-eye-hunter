@@ -1,6 +1,7 @@
 import {
     Box,
     Boxes,
+    FlaskConical,
     Pencil,
     Redo2,
     Undo2
@@ -72,7 +73,16 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {!placing && !workshop && previous}
                 <ModeTabs studio={studio} />
                 <FieldGuide studio={studio} challengeState={challengeState} />
-                {workshop && <button className="try-draft" onClick={tryDraft}>Try it</button>}
+                {workshop && (
+                    <button
+                        className="try-draft"
+                        onClick={tryDraft}
+                        title="Try without changing the world"
+                    >
+                        <FlaskConical aria-hidden="true" />
+                        <span>Test as is</span>
+                    </button>
+                )}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
             </nav>
         </header>
@@ -90,6 +100,8 @@ function ModeTabs({ studio }: { readonly studio: Studio; }) {
                 <button
                     disabled={disabled}
                     aria-pressed={mode === 'Draw'}
+                    aria-description="Return to the current drawing"
+                    title="Return to the current drawing"
                     onClick={() => studio.mode('Draw')}
                 >
                     <Pencil />Draw
@@ -153,29 +165,19 @@ export function PaperSwitch({ studio }: { readonly studio: Studio; }) {
 }
 
 function PaperActions({ studio }: { readonly studio: Studio; }) {
-    // With changed paper both shortcuts stop at the same revision choice as Make 3D.
+    // With changed paper Place stops at the same revision choice as Make 3D.
     if (studio.snapshot().draft && !studio.draftMatchesDrawing) {
         return <button className="paper-action" onClick={() => studio.mode('Create')}>Resume 3D</button>;
     }
 
-    function animateDrawing() {
-        studio.create();
-        const view = studio.snapshot();
-        if (view.mode === 'Create' && view.draft && !view.editing && !view.outline) {
-            studio.animateFromPaper = view.draft.id;
-        }
-    }
     return (
-        <>
-            <button className="paper-action paper-shortcut" onClick={animateDrawing}>Animate</button>
-            <button
-                className="paper-action paper-shortcut"
-                aria-label="Place drawing"
-                onClick={() => studio.beginPlacement('new')}
-            >
-                Place
-            </button>
-        </>
+        <button
+            className="paper-action paper-shortcut"
+            aria-label="Place drawing"
+            onClick={() => studio.beginPlacement('new')}
+        >
+            Place
+        </button>
     );
 }
 

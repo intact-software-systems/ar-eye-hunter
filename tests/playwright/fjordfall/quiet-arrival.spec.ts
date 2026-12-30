@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -74,7 +74,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Place here',
             'Move again',
             'Air',
@@ -95,6 +95,8 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
         await expect(button(page, 'Undo')).toBeEnabled();
         await expect(button(page, 'Redo')).toBeEnabled({ enabled: action === 'Undo' });
         await expect(button(page, 'Move again')).toBeHidden();
+        const feedback = page.getByText('Move undone · Back in Build', { exact: true });
+        await expect(feedback).toBeVisible({ visible: action === 'Undo' });
         await page.screenshot({ path: test.info().outputPath(action + '.jpg'), quality: 80 });
     }
     await button(page, 'Show tools').click();
@@ -106,11 +108,30 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
 
 test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here']) {
         await button(page, name).click();
     }
     await button(page, 'Undo placement').press('Enter');
     await expect(button(page, 'Show tools')).toBeFocused({ timeout: 1500 });
+    const notice = page.getByRole('status').filter({ hasText: 'Placement undone · Back in Build' });
+    await expect(notice).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Redo')).toBeEnabled();
+});
+
+test('undo in a game skips the feedback for leaving a placement confirmation', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'Create game']) {
+        await button(page, name).click();
+    }
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Place in world', 'Place here']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Reposition')).toBeVisible();
+    await expect(button(page, 'Undo placement')).toBeHidden();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
+    await expect(page.getByText(/undone · Back in Build/)).toHaveCount(0, { timeout: 1000 });
 });
 
 test('returning from Quick build keeps Resume legible alongside Play and the Guide', async ({ page }) => {
@@ -163,7 +184,8 @@ test('a drawing made from Play can learn to fly directly after placement', async
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            await expect(powers.getByText('Stay', { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
+            const hint = stage === 'arrival' ? 'To steer' : 'Stay';
+            await expect(powers.getByText(hint, { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
             expect(
                 await powers.evaluate((node) =>
                     node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
@@ -181,11 +203,15 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await expect(button(page, 'Enter world')).toHaveAccessibleName('Visit nearby', { timeout: 1000 });
     await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
     await expect(button(page, 'Visit nearby')).toHaveText('Visit nearby');
+    await expect(button(page, 'Visit nearby')).not.toHaveClass(/primary/);
+    await expect(powers).toHaveClass(/primary/);
     await powers.press('Enter');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Apply changes').click();
     await expect(powers).toHaveAccessibleDescription('Fly');
+    await expect(button(page, 'Steer it')).toHaveClass(/primary/);
+    await expect(powers).not.toHaveClass(/primary/);
     await expect(powers.getByText('Fly', { exact: true })).toBeVisible();
     await button(page, 'Steer it').click();
     await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });

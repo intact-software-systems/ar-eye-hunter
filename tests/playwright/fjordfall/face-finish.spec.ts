@@ -4,7 +4,18 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 test('two Mint faces keep separate finishes through undo, reload and placement', async ({ page }, testInfo) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views', 'Expand Front', 'Face']) {
+    for (
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Edit details',
+            'Edit six views',
+            'Expand Front',
+            'Face'
+        ]
+    ) {
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });
@@ -66,7 +77,7 @@ test('two Mint faces keep separate finishes through undo, reload and placement',
     await button(page, 'Lava').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
-    for (const name of ['Shape', 'Edit six views', 'Expand Front', 'Finish']) {
+    for (const name of ['Shape', 'Edit details', 'Edit six views', 'Expand Front', 'Finish']) {
         await button(page, name).click();
     }
     await pick(.5);

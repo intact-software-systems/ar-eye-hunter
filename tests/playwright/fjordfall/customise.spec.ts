@@ -5,11 +5,8 @@ import {
 } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import {
-    button,
-    holdWorldSave,
-    worldFile
-} from './studio-controls.ts';
+import { holdWorldSave } from './hold-world-save.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 async function choose(page: Page, ...names: string[]) {
     for (const name of names) {
@@ -23,7 +20,7 @@ test('customise a preview, cancel, then place one copy with the chosen physics a
     const original = (await worldFile(page)).world;
     const customise = page.getByRole('group', { name: 'Customise', exact: true });
     for (const action of ['Cancel', 'Place in world']) {
-        await choose(page, 'Close', 'Bring to life');
+        await choose(page, 'Close', 'Play in world');
         await expect(customise.getByText('Customise', { exact: true })).toBeVisible({ timeout: 2000 });
         await customise.getByRole('button', { name: 'Fly', exact: true }).click();
         await expect(page.getByText('Fly preview', { exact: true })).toBeVisible();
@@ -63,9 +60,9 @@ test('keep for later, retry a failed flight and ignore another tap during save',
     await page.goto('/');
     await choose(page, 'Start drawing', 'Ideas', 'Use starter', 'Make 3D');
     const original = (await worldFile(page)).world;
-    await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry', 'Keep for later');
+    await choose(page, 'Close', 'Play in world', 'Fly', 'Berry', 'Save design');
     expect((await worldFile(page)).world).toEqual(original);
-    await choose(page, 'Close', 'Bring to life');
+    await choose(page, 'Close', 'Play in world');
     const fly = button(page, 'Fly now');
     await expect(fly).toBeEnabled();
     await failDatabaseOpen(page, 'fjordfall', 'once');
@@ -101,7 +98,7 @@ test('show face and companion alongside the six quick starts in short landscape'
     await page.setViewportSize({ width: 568, height: 320 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await choose(page, 'Ideas', 'Use starter', 'Make 3D', 'Bring to life');
+    await choose(page, 'Ideas', 'Use starter', 'Make 3D', 'Play in world');
     const dialog = page.getByRole('dialog');
     await page.screenshot({ path: test.info().outputPath('landscape.png') });
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);

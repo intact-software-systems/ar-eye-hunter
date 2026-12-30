@@ -60,7 +60,7 @@ function Contents<T extends { readonly name: string; }>(
                     {kind === 'template' ? 'Save this design or import a template here.' : kind === 'pattern'
                         ? 'Make a tile in Pixel patterns or import one here.'
                         : kind === 'recipe'
-                        ? 'Save a recipe in Bring to life or import one here.'
+                        ? 'Save a recipe in Play in world or import one here.'
                         : 'Save a finish in Surface effects or import one here.'}
                 </small>
             )}

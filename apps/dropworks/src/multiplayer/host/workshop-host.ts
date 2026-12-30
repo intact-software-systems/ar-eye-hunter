@@ -1,4 +1,5 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { KeyedRateLimiter } from '@shared/cache/keyed-rate-limiter.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { WorldMotion } from '../../challenges/challenge-world.ts';
@@ -21,6 +22,14 @@ export namespace WorkshopHost {
 }
 
 /**
+ * How often one guest is sent the round because it says hello or sends a command that cannot be taken, such as a repeated
+ * one: six times at once, then twice a second. A guest says hello and repeats a command at most once each heartbeat, with
+ * one or two hellos more when it joins or an attempt opens, and its next heartbeat makes up for an answer it does not get
+ * (D1480).
+ */
+const GUEST_ANSWER_LIMITS: KeyedRateLimiter.Limits = { refillWindowMs: 3000, burst: 6, maxKeys: 16 };
+
+/**
  * The director's authority for one appointment: the roster, each player's commands and the round it publishes. The
  * drawing it serves applies the commands, freezes the drawing and saves the result.
  */
@@ -33,6 +42,7 @@ export class WorkshopHost implements WorkshopRole {
     private readonly members = new Set<string>();
     private readonly joins = new Map<string, number>();
     private readonly incompatiblePeers = new Set<string>();
+    private readonly answerLimiter = new KeyedRateLimiter(GUEST_ANSWER_LIMITS);
     private state: WorkshopRole.State | undefined = undefined;
     /** The state last published, which never runs ahead of the saved drawing. */
     private published: WorkshopPacket.State | undefined = undefined;
@@ -41,13 +51,14 @@ export class WorkshopHost implements WorkshopRole {
         this.dependencies = dependencies;
         this.director = dependencies.director;
         this.round = new WorkshopRound(dependencies.initialBoard, dependencies.own);
-        const { director, transport, enqueue, signal, rejected, initialBoard, initialSeed, isSocketOpen } =
+        const { director, transport, enqueue, clock, signal, rejected, initialBoard, initialSeed, isSocketOpen } =
             dependencies;
         this.drawing = new WorkshopHostDrawing({
             director,
             round: this.round,
             transport,
             enqueue,
+            clock,
             signal,
             rejected,
             initialBoard,
@@ -108,14 +119,8 @@ export class WorkshopHost implements WorkshopRole {
     receive(packet: WorkshopPacket.Control | WorkshopPacket.Motion, seat: GroupPresenceSession): void {
         const sender = seat.sessionId;
         if (packet.type === 'hello') {
-            const answer = this.members.has(sender)
-                ? resolvePublishedAnswer(this.published, packet, sender)
-                : undefined;
-            if (answer === undefined) {
-                void this.dependencies.enqueue(() => this.answerHello(packet, sender));
-            }
-            else {
-                this.send(answer, [sender]);
+            if (this.allowAnswer(sender)) {
+                this.receiveHello(packet, sender);
             }
         }
         else if (packet.type === 'action') {
@@ -129,6 +134,9 @@ export class WorkshopHost implements WorkshopRole {
 
     /** A peer on another build is told to reload and kept out of the round. */
     refuseIncompatible(sender: string): void {
+        if (!this.allowAnswer(sender)) {
+            return;
+        }
         this.send({ type: 'incompatible', directorEpoch: this.director.epoch, recipient: sender }, [sender]);
         this.incompatiblePeers.add(sender);
         this.members.delete(sender);
@@ -176,12 +184,28 @@ export class WorkshopHost implements WorkshopRole {
         }
     }
 
+    private allowAnswer(sender: string): boolean {
+        return this.answerLimiter.allowAt(sender, this.dependencies.clock.nowMs(), 1);
+    }
+
+    private receiveHello(packet: WorkshopPacket.Hello, sender: string): void {
+        const answer = this.members.has(sender) ? resolvePublishedAnswer(this.published, packet, sender) : undefined;
+        if (answer === undefined) {
+            void this.dependencies.enqueue(() => this.answerHello(packet, sender));
+        }
+        else {
+            this.send(answer, [sender]);
+        }
+    }
+
     private async answerHello(packet: WorkshopPacket.Hello, sender: string): Promise<void> {
         if (this.drawing.isRetired()) {
             return;
         }
         this.incompatiblePeers.delete(sender);
-        await this.drawing.catchUpAttempt(packet.epoch);
+        if (!await this.drawing.catchUpWithGuest(packet, sender)) {
+            return;
+        }
         if (packet.epoch === this.drawing.getDrawingAttempt() && !await this.admitJoin(packet, sender)) {
             return;
         }
@@ -208,9 +232,6 @@ export class WorkshopHost implements WorkshopRole {
             this.round.state.revision++;
         }
         this.members.add(sender);
-        if (!await this.drawing.catchUp(packet.sequence)) {
-            return false;
-        }
         await this.reconcileRoster();
         return true;
     }
@@ -220,11 +241,13 @@ export class WorkshopHost implements WorkshopRole {
         if (
             command.epoch !== state.epoch || !state.players.includes(sender) || command.seq <= (state.seen[sender] ?? 0)
         ) {
-            this.sendState(this.listGuests());
+            if (this.allowAnswer(sender)) {
+                this.sendState([sender]);
+            }
             return;
         }
         const seat = findWorkshopSeat(this.dependencies.session, sender);
-        if (seat === undefined || !this.drawing.isConnected() || !await this.isCaughtUp(command.sequence)) {
+        if (seat === undefined || !this.drawing.isConnected() || !await this.isCaughtUp(sender, command)) {
             return;
         }
         if (await this.drawing.apply(seat, command) === 'new-attempt') {
@@ -236,11 +259,11 @@ export class WorkshopHost implements WorkshopRole {
     }
 
     /** A command is judged against at least the drawing its sender saw. */
-    private async isCaughtUp(sequence: number): Promise<boolean> {
-        if (sequence < 1 || !await this.drawing.catchUp(sequence)) {
+    private async isCaughtUp(sender: string, command: WorkshopCommand): Promise<boolean> {
+        if (command.sequence < 1 || !await this.drawing.catchUpWithGuest(command, sender)) {
             return false;
         }
-        return this.drawing.isConnected() && sequence <= this.drawing.requireDrawing().state.sequence;
+        return this.drawing.isConnected() && command.sequence <= this.drawing.requireDrawing().state.sequence;
     }
 
     private async reconcileRoster(): Promise<void> {

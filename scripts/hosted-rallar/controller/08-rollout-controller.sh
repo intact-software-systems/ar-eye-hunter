@@ -24,6 +24,8 @@ source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
+source "${SCRIPT_DIR}/database-backup/configure-database-backup.sh"
+source "${SCRIPT_DIR}/rallar-alerts.sh"
 apply_rallar_controller_role
 
 rallar_user_home() {
@@ -595,6 +597,7 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	echo "==> Ensuring the PostgreSQL server"
 	rallar_playwright_operation_stage "rollout-postgres-server"
 	install_rallar_api_postgres_server
+	prepare_rallar_database_backup
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
@@ -639,6 +642,12 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 
 	echo "==> Writing SPA public env audit"
 	write_rallar_black_box_spa_env_file
+fi
+
+if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
+	echo "==> Applying the database backup settings"
+	rallar_playwright_operation_stage "rollout-database-backup"
+	apply_rallar_database_backup
 fi
 
 # The units change after the stop: until then a server that ends is started again as the build it was. Each game's unit
@@ -729,6 +738,8 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
 		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
+
+refresh_rallar_alerts "${SCRIPT_DIR}"
 
 echo
 "${SCRIPT_DIR}/07-status-controller.sh"

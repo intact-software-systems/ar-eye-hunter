@@ -6,13 +6,13 @@ const sizes = [[320, 480], [320, 568], [390, 780], [480, 320], [512, 320], [568,
 
 test('Build keeps Edit creation readable beside four full-size touch targets', async ({ page }) => {
     await page.goto('/#studio');
-    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Place here', 'Build tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Place here', 'Build tools']) {
         await button(page, step).click();
     }
     for (const [width, height] of [[820, 1180], [320, 568], [480, 320]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'selection-' + width);
-        for (const name of ['Repeat', 'Powers', 'Edit creation', 'Hide tools', 'Expand tools']) {
+        for (const name of ['Make copies', 'Powers', 'Edit creation', 'Hide tools', 'Expand tools']) {
             const action = button(page, name);
             await expect(action).toBeInViewport({ ratio: .99 });
             const size = await action.evaluate((node) => {
@@ -73,7 +73,7 @@ for (const [width, height] of sizes) {
                         }
                         const resize = step === 'Expand tools' ? 'Shrink tools' : 'Expand tools';
                         const hide = (await button(page, 'Hide tools').boundingBox())!;
-                        for (const action of ['Repeat', 'Edit creation', resize]) {
+                        for (const action of ['Make copies', 'Edit creation', resize]) {
                             const rect = (await button(page, action).boundingBox())!;
                             expect.soft(rect.y, action).toBe(hide.y);
                             expect.soft(rect.height, action).toBe(hide.height);

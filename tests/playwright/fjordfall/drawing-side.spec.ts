@@ -121,6 +121,7 @@ test('drawing side stays with the sketch when a different face becomes front', a
         await button(page, 'Cancel').click();
 
         await button(page, 'Shape').click();
+        await button(page, 'Edit details').click();
         await button(page, 'Edit six views').click();
         const expand = button(page, 'Expand ' + side);
         await expect(expand).toContainText('Drawing side');
@@ -177,7 +178,9 @@ test('use compact camera controls and return to an unobstructed canvas', async (
 
 test('drawing side and tools fit alongside all six views on a small phone', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit six views']) {
+    for (
+        const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit details', 'Edit six views']
+    ) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
@@ -221,7 +224,7 @@ test('camera directions have full sized touch targets', async ({ page }) => {
 
 test('collapsed sculpt shows whether a stroke will add or remove', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Sculpt']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Edit details', 'Sculpt']) {
         await button(page, name).click();
     }
     for (const operation of ['Remove', 'Add']) {
@@ -295,7 +298,19 @@ test('camera controls fit when pinned tools are collapsed in landscape', async (
 test('an open camera turns the model without applying the hidden Remove brush', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape', 'Sculpt', 'Remove', 'Camera', 'Front']) {
+    for (
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Shape',
+            'Edit details',
+            'Sculpt',
+            'Remove',
+            'Camera',
+            'Front'
+        ]
+    ) {
         await button(page, name).click();
     }
     const undo = page.getByRole('button', { name: 'Undo', exact: true, disabled: false });

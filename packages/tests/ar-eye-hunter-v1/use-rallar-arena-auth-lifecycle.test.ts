@@ -862,6 +862,7 @@ describe('useRallarArena auth lifecycle', () => {
 
         expect(mockRallar.rooms.createAndSwitch).toHaveBeenCalledWith({
             displayName: expect.stringContaining('AR Eye Hunter Arena:'),
+            maxMembers: 16,
             maxSpectators: 16,
             joinMode: 'open',
             retention: { mode: 'temporary', reconnectGraceMs: 600_000 }

@@ -41,7 +41,7 @@ export function MyFriends(props: FriendListProps) {
                     >
                         Make another friend
                     </button>
-                    <small>Draw, then choose Make 3D → Bring to life → Companion.</small>
+                    <small>Draw, then choose Make 3D → Play in world → Make a friend.</small>
                 </>
             )}
         </>

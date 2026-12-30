@@ -76,7 +76,7 @@ test('a missing surface still blocks a valid old spot with tools closed and afte
             'Ideas',
             'Use starter',
             'Make 3D',
-            'Place preview',
+            'Choose spot',
             'Water',
             'More tools',
             'Hide tools'
@@ -109,7 +109,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'More tools', 'Hide tools']) {
+    for (const step of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
@@ -135,7 +135,7 @@ test('check the proposed swimming home against the rock before placing', async (
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Place preview', 'Water', 'Undo adjustment']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Choose spot', 'Water', 'Undo adjustment']) {
         await button(page, action).click();
     }
     // Shallow water beside the split rock on this tablet, near the lower edge of the stage.
@@ -156,6 +156,19 @@ test('check the proposed swimming home against the rock before placing', async (
     }
     await button(page, 'Hide tools').click();
     await expect(page.getByText('10.1 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
+    await page.setViewportSize({ width: 844, height: 390 });
+    const suggestion = button(page, 'Closer to Big rock by the shell');
+    await expect(suggestion).toBeInViewport({ ratio: .99, timeout: 2500 });
+    await suggestion.click();
+    await expect(page.getByText('Home · 6.8 m from Big rock by the shell')).toBeInViewport({ ratio: .99 });
+    const next = button(page, 'Next water spot');
+    await next.click();
+    await button(page, 'Undo adjustment').click();
+    await suggestion.click();
+    await expect(page.getByText('No closer spot. Home · 6.8 m from Big rock by the shell')).toBeVisible();
+    await expect(next).toBeVisible();
+    await button(page, 'Undo adjustment').click();
+    await expect(page.getByText('Home · 10.1 m from Big rock by the shell')).toBeVisible();
     await button(page, 'Place here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const { world } = await worldFile(page);

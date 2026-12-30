@@ -21,7 +21,7 @@ async function invite(page: Page, movement: 'Fly' | 'Swim') {
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await button(page, 'Make 3D').click();
-    await button(page, 'Bring to life').click();
+    await button(page, 'Play in world').click();
     await button(page, 'Make a friend').click();
     await page.getByLabel('Companion name').fill('Scout');
     await button(page, movement).click();

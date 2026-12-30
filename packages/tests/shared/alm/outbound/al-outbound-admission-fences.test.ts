@@ -71,6 +71,7 @@ import {
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALIdOfSender } from '../../to-test-al-id-of-sender.ts';
 
 const ADMISSION_STORE_NAME = 'entries';
 const FENCE_NAMESPACE = 'fence';
@@ -862,7 +863,7 @@ function toDeliveredAck(message: ALMessage, observedAtMs: number): ALMessage {
     return newALAckControlMessage(
         {
             v: 4,
-            msgId: `${message.id.msgId}-ack`,
+            msgId: `ack-${message.id.msgId}`,
             senderId: 'peer-1',
             ts: observedAtMs,
             traceId: 'trace-al-outbound-admission-fences'
@@ -1002,7 +1003,7 @@ function toRepairControl(message: ALMessage, expectedSeq: number, observedAtEpoc
     return newALRepairControlMessage(
         {
             v: 4,
-            msgId: `${message.id.msgId}-retransmit-${expectedSeq}`,
+            msgId: `retransmit-${message.id.msgId}-${expectedSeq}`,
             senderId: 'peer-1',
             ts: observedAtEpochMs,
             traceId: 'trace-al-outbound-admission-fences'
@@ -1025,7 +1026,7 @@ function toNotYetInSyncNack(message: ALMessage, observedAtEpochMs: number): ALMe
     return newALNackControlMessage(
         {
             v: 4,
-            msgId: `${message.id.msgId}-not-yet-in-sync`,
+            msgId: `not-yet-in-sync-${message.id.msgId}`,
             senderId: 'peer-1',
             ts: observedAtEpochMs,
             traceId: 'trace-al-outbound-admission-fences'
@@ -1120,7 +1121,7 @@ async function readServerTrackedBundle(
     const tracked = createTrackedFenceMessage(resourceId, `track-${resourceId}`);
     return await readOutboundTestAdmission({
         store,
-        message: { ...tracked, id: { ...tracked.id, senderId: 'server' } },
+        message: { ...tracked, id: toTestALIdOfSender(tracked.id, 'server') },
         creationNow: () => Temporal.Now.instant(),
         clock: { nowMs: () => Date.now() }
     });
@@ -1138,7 +1139,7 @@ async function readFenceMessageVersion(fixture: FenceFixture, message: ALMessage
 
 function createSupersedingMessage(senderId: string, sequence: number): ALMessage {
     const message = createOutboundMessage(`superseding-${sequence}`);
-    return { ...message, id: { ...message.id, senderId }, ordering: { orderingKey: 'shared-topic', seq: sequence } };
+    return { ...message, id: toTestALIdOfSender(message.id, senderId), ordering: { orderingKey: 'shared-topic', seq: sequence } };
 }
 
 async function readSupersedingBundle(

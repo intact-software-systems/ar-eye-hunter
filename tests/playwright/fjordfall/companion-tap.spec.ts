@@ -12,7 +12,7 @@ for (const movement of ['Ground', 'Fly', 'Swim', 'Visiting']) {
                 'Ideas',
                 'Use starter',
                 'Make 3D',
-                'Bring to life',
+                'Play in world',
                 'Make a friend',
                 movement === 'Visiting' ? 'Ground' : movement,
                 ...(movement === 'Swim' ? ['Archipelago', 'Meet companion'] : ['Here · Fjordfall'])

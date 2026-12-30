@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import { createRallarFacade, type RallarFacade } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import { resolveRallarGameTypeIds } from '@shared-web/game/match.ts';
 import type { RallarGameRallarFacade } from '@shared-web/game/mod.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
@@ -28,6 +29,7 @@ import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunt
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import { createInitialArenaState, hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import { GAME_DIRECTOR_TOPIC_ID } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import type { ArenaMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-handle.ts';
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
 import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
@@ -445,6 +447,30 @@ describe('an AR Eye director that reloads at Play again', () => {
 
         expect(await director.handOver()).toBe('kept');
         expect(room.commands).toEqual([]);
+    });
+});
+
+describe('an AR Eye director that its players ask for the match', () => {
+    it('answers all requests within 250 ms with one snapshot, which each asking page takes', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const players = [await startArenaPage(PEER_SESSION_ID, room), await startArenaPage(LATE_SESSION_ID, room)];
+        await settleDirectorRecovery(director, players);
+        director.setArenaSnapshot(createCompletedArenaSnapshot(room));
+        const sentBefore = countSentSnapshots(director);
+
+        for (const player of [...players, ...players]) {
+            void player.match.requestSync({ reason: 'arena-peer-ready' }).catch(() => {});
+            await settleTurns();
+            await deliverSent(player, director);
+        }
+        expect(countSentSnapshots(director) - sentBefore).toBe(0);
+        await deliverFor(1_000, [[director, players]]);
+
+        expect(countSentSnapshots(director) - sentBefore).toBe(1);
+        for (const player of players) {
+            expect(player.arenaSnapshotRef.current?.match?.matchId).toBe(COMPLETED_MATCH_ID);
+        }
     });
 });
 
@@ -980,6 +1006,11 @@ async function deliverSent(from: ArenaPage, to: ArenaPage | readonly ArenaPage[]
         }
     }
     await settleTurns();
+}
+
+function countSentSnapshots(page: ArenaPage): number {
+    const { snapshot } = resolveRallarGameTypeIds(GAME_DIRECTOR_TOPIC_ID);
+    return [...page.relay.page.sent.rtc, ...page.relay.page.sent.ws].filter((message) => message.payload.typeId === snapshot).length;
 }
 
 /** Everything the sender sent since the last delivery is lost on its way. */

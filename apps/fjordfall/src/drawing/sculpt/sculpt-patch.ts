@@ -40,7 +40,7 @@ export function sculptPatch(item: WorldObject, source: Drawing | undefined, edit
     };
     const sketch = sculptStroke(item.sketch, stroke, item.parts);
     if (recess && sketch === item.sketch) {
-        return 'Try a thicker spot or use Try shapes → Round.';
+        return 'Pick a thicker spot so the recess leaves a back wall.';
     }
     if (typeof sketch === 'string' || sketch === item.sketch) {
         return typeof sketch === 'string' ? sketch : item;

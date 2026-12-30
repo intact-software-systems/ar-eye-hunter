@@ -66,7 +66,7 @@ function useWakeArrival({ studio, preview, pose }: ArrivalProps) {
     const status = saving
         ? 'Saving copy…'
         : stale
-        ? 'Drawing changed. Open Move & play again.'
+        ? 'Drawing changed. Open Pose again.'
         : [warning, issue].filter(Boolean).join(' ');
     return { moves: choices.moves, saving, locked, status, launch };
 }

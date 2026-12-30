@@ -74,7 +74,7 @@ for (const [name, path] of Object.entries({ trout: [], scribble, wings })) {
         for (const { width, height, minimum } of targets) {
             await test.step(width + ' × ' + height, async () => {
                 await page.setViewportSize({ width, height });
-                for (const choice of ['Shape', 'Paint', 'Parts', 'Powers', 'Place in world', 'Bring to life']) {
+                for (const choice of ['Shape', 'Paint', 'Parts', 'Powers', 'Place in world', 'Play in world']) {
                     await expect(button(page, choice)).toBeInViewport({ ratio: 1 });
                 }
                 await expect(canvas).toBeInViewport({ ratio: 1 });
