@@ -42,7 +42,7 @@ import { validateBrowserReplyRoute } from './reply/validate-browser-reply-route.
 
 /** The mutable observation of one message; the handle handed to the sender closes over exactly this object. */
 interface DeliveryObservation {
-    readonly readDeadlineEpochMs: () => number | undefined;
+    readonly readDeadlineEpochMs: (lifecycle: ALDeliveryLifecycle) => number | undefined;
     readonly rtcCapture: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     readonly msgId: string;
     readonly corrId: string;
@@ -86,7 +86,7 @@ export namespace BrowserRallarDeliveryRegistry {
     export interface Open {
         readonly message: ALMessage;
         readonly carrier: ALDeliveryCarrier;
-        readonly readDeadlineEpochMs: () => number | undefined;
+        readonly readDeadlineEpochMs: (lifecycle: ALDeliveryLifecycle) => number | undefined;
         readonly rtcCapture?: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     }
 
@@ -146,7 +146,7 @@ export class BrowserRallarDeliveryRegistry {
         ) {
             return;
         }
-        const now = observation.readDeadlineEpochMs();
+        const now = observation.readDeadlineEpochMs(observation.lifecycle);
         this.publishLifecycle(
             observation,
             computeALDeliveryDeadline({ ...observation.lifecycle, expiresAtMs }, now)
@@ -178,7 +178,7 @@ export class BrowserRallarDeliveryRegistry {
      */
     watchResumed(
         candidate: BrowserMessageFallbackCandidate,
-        readDeadlineEpochMs: () => number | undefined
+        readDeadlineEpochMs: (lifecycle: ALDeliveryLifecycle) => number | undefined
     ): RallarMessageHandle {
         const handle = this.open({ message: candidate.message, carrier: 'rtc', readDeadlineEpochMs });
         this.fallback.watch(candidate);
@@ -355,7 +355,7 @@ export class BrowserRallarDeliveryRegistry {
         if (isALDeliveryTerminal(observation.lifecycle)) {
             return observation.lifecycle;
         }
-        const now = observation.readDeadlineEpochMs();
+        const now = observation.readDeadlineEpochMs(observation.lifecycle);
         const deadlined = computeALDeliveryDeadline(observation.lifecycle, now);
         if (deadlined !== observation.lifecycle) {
             this.publishLifecycle(observation, deadlined);
@@ -487,7 +487,7 @@ export class BrowserRallarDeliveryRegistry {
         if (expiresAtMs === undefined) {
             return;
         }
-        const now = deadline.observation.readDeadlineEpochMs();
+        const now = deadline.observation.readDeadlineEpochMs(deadline.observation.lifecycle);
         if (now === undefined) {
             // No connection, no server time: the next connection schedules it again (`rescheduleDeadlines`).
             return;

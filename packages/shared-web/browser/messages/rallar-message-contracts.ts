@@ -223,7 +223,10 @@ export interface RallarMessageHandle {
     readonly replyToMsgId: string | undefined;
     /** Immutable receipt of the connection acquired for this send; unassociated internal handles report absent. */
     rtcCapture(): RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
-    /** The current lifecycle; the deadline is applied lazily, so a read after `expiresAtMs` says `expired`. */
+    /**
+     * The current lifecycle; the deadline is applied lazily, so a read after `expiresAtMs` while the page is connected says
+     * `expired`; after a reconnect, a stored message says it 30 s later, as its receipt can still arrive until then.
+     */
     lifecycle(): ALDeliveryLifecycle;
     onEvent(listener: RallarMessageDeliveryListener): RallarUnsubscribe;
     wait(options?: RallarMessageWaitOptions): Promise<RallarMessageDeliveryOutcome>;

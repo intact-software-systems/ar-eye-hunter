@@ -614,7 +614,8 @@ export class BrowserRallarMessageSender {
             message: delivery.message,
             carrier: delivery.carrier,
             rtcCapture: delivery.rtcCapture,
-            readDeadlineEpochMs: () => this.input.sessionDeliveries.readDeadlineEpochMs()
+            readDeadlineEpochMs: (lifecycle) =>
+                this.input.sessionDeliveries.readDeadlineEpochMs(delivery.context, lifecycle)
         });
         this.input.dispatch.send(delivery);
         edgeOrderSend?.observe(handle);

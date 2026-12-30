@@ -197,9 +197,25 @@ export class BrowserRallarMessageDispatch {
                 readmit: async (turn) => {
                     await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
                 }
-            }, () => this.input.sessionDeliveries.readDeadlineEpochMs());
-            void writeResumedSendOutcome(context, message, handle);
+            }, (lifecycle) => this.input.sessionDeliveries.readDeadlineEpochMs(context, lifecycle));
+            void this.writeResumedSendOutcome(context, message, handle);
         }
+    }
+
+    /** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
+    private async writeResumedSendOutcome(
+        context: ApiMiddleware,
+        message: ALMessage,
+        handle: RallarMessageHandle
+    ): Promise<void> {
+        const { lifecycle } = await handle.wait();
+        writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
+            kind: 'resumed-send-outcome',
+            msgId: message.id.msgId,
+            state: lifecycle.state,
+            atMs: this.input.sessionDeliveries.readWorkEpochMs(context),
+            ...toALMessageTrace(message)
+        });
     }
 
     /**
@@ -680,22 +696,6 @@ function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRall
         onStorageUnavailable: 'refuse',
         publication: undefined
     };
-}
-
-/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
-async function writeResumedSendOutcome(
-    context: ApiMiddleware,
-    message: ALMessage,
-    handle: RallarMessageHandle
-): Promise<void> {
-    const { lifecycle } = await handle.wait();
-    writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
-        kind: 'resumed-send-outcome',
-        msgId: message.id.msgId,
-        state: lifecycle.state,
-        atMs: context.serverTime.readWorkEpochMs(),
-        ...toALMessageTrace(message)
-    });
 }
 
 /** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */
