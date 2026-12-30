@@ -18,11 +18,15 @@ type AuthWebSocketTicketIssueRead = Extract<AuthMutationRead, { kind: 'issue-ws-
 type AuthAgentTicketsIssueRead = Extract<AuthMutationRead, { kind: 'issue-agent-tickets'; }>;
 type AuthAgentTicketConsumeRead = Extract<AuthMutationRead, { kind: 'consume-agent-ticket'; }>;
 
+export interface ReadAuthMutationInput {
+    readonly users: AuthUserRepository;
+    readonly sessions: AuthSessionRepository;
+    readonly command: AuthMutationCommand;
+    readonly adminClientIds: readonly string[];
+}
+
 export async function readAuthMutation(
-    users: AuthUserRepository,
-    sessions: AuthSessionRepository,
-    command: AuthMutationCommand,
-    adminClientIds: readonly string[]
+    { users, sessions, command, adminClientIds }: ReadAuthMutationInput
 ): Promise<AuthMutationRead> {
     switch (command.kind) {
         case 'register-user':

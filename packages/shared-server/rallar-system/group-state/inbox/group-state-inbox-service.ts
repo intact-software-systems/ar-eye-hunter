@@ -8,7 +8,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 
-import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close.ts';
+import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import {
     AppInboxType,
@@ -369,7 +369,7 @@ export class GroupStateInboxService {
     }
 
     /** Closes a room for an administrator: everyone leaves it, and nobody can join it again. */
-    async closeRoomUntilCompletion(
+    async closeGroupUntilCompletion(
         request: GroupClosureRequest,
         administrator: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, AdminRoomCloseResponse>> {

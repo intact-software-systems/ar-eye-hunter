@@ -37,7 +37,7 @@ function createApp(clientId: string) {
             }
         }
     });
-    const post = async (operation: 'block' | 'unblock', body: unknown) =>
+    const post = async (operation: 'block' | 'unblock', body: Readonly<Record<string, string | number | undefined>>) =>
         await app.request(`/api/admin/operations/accounts/${operation}/requests/request-00000000000001`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },

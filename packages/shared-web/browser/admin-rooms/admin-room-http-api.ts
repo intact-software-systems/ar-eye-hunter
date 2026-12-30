@@ -1,7 +1,7 @@
 import {
     decodeAdminRoomCloseResponse,
     type AdminRoomCloseResponse
-} from '@shared/api/admin-moderation/admin-room-close.ts';
+} from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { AdminPruneExpiredCategory } from '@shared/api/admin-operations-types.ts';
 import type {
     AdminRoomDirectoryRequest,

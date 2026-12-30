@@ -6,6 +6,8 @@ import {
     decodeAuthPersistenceTimestamp
 } from './auth-persistence-value-decoding.ts';
 
+export const AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE = 'auth-users:session-fence';
+
 export interface PersistedAccountSessionFence extends JsonWireObject {
     readonly clientId: string;
     readonly advancedAtEpochMs: number;

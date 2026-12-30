@@ -86,7 +86,7 @@ async function createClosureWorld() {
     const submit = async (
         request: Readonly<{ groupRef: typeof RETENTION_REF; requestId: string; }>,
         caller: IssuedAuthSession = administrator
-    ) => await inbox.closeRoomUntilCompletion({ ...request, traceId: 'trace-close' }, caller);
+    ) => await inbox.closeGroupUntilCompletion({ ...request, traceId: 'trace-close' }, caller);
     const close: typeof submit = async (request, caller) => {
         const pending = submit(request, caller);
         const settled = pending.then(() => true);

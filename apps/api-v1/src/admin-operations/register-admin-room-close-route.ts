@@ -7,7 +7,7 @@ import { requireAuthMutationResult } from '../routes/auth/auth-mutation-route-su
 import { withAdminMutationJson, type AdminMutationRouteDependencies } from './with-admin-mutation-json.ts';
 
 export interface AdminRoomCloseRouteDependencies extends AdminMutationRouteDependencies {
-    readonly rooms: Pick<GroupStateInboxService, 'closeRoomUntilCompletion'>;
+    readonly rooms: Pick<GroupStateInboxService, 'closeGroupUntilCompletion'>;
 }
 
 export function registerAdminRoomCloseRoute(app: Hono, dependencies: AdminRoomCloseRouteDependencies): void {
@@ -22,7 +22,7 @@ export function registerAdminRoomCloseRoute(app: Hono, dependencies: AdminRoomCl
                 };
                 const { adminSession, requestId, traceId } = input;
                 return requireAuthMutationResult(
-                    await dependencies.rooms.closeRoomUntilCompletion({ groupRef, requestId, traceId }, adminSession)
+                    await dependencies.rooms.closeGroupUntilCompletion({ groupRef, requestId, traceId }, adminSession)
                 );
             })
     );

@@ -56,19 +56,7 @@ async function readAuthMutationCommand(
 ): Promise<AuthMutationCommand> {
     switch (intent.kind) {
         case 'register-user':
-            return {
-                version: 1,
-                kind: intent.kind,
-                requestId: intent.requestId,
-                capturedAtEpochMs,
-                user: materializeAuthUserRegistration(intent.registration, {
-                    clientId: await deriveAuthMutationId('user', [
-                        intent.requestId,
-                        intent.registration.normalizedUsername
-                    ]),
-                    capturedAtEpochMs
-                })
-            };
+            return await readUserRegistrationCommand(intent, capturedAtEpochMs);
         case 'upgrade-user-verifier':
             return {
                 version: 1,
@@ -173,14 +161,40 @@ async function readAuthMutationCommand(
                 ticketDigest: intent.ticketDigest
             };
         case 'set-account-access':
-            return {
-                version: 1,
-                kind: intent.kind,
-                requestId: intent.requestId,
-                capturedAtEpochMs,
-                administrator: intent.administrator,
-                target: intent.target,
-                status: intent.status
-            };
+            return toAccountAccessCommand(intent, capturedAtEpochMs);
     }
+}
+
+async function readUserRegistrationCommand(
+    intent: Extract<AuthMutationIntent, { kind: 'register-user'; }>,
+    capturedAtEpochMs: number
+): Promise<AuthMutationCommand> {
+    return {
+        version: 1,
+        kind: intent.kind,
+        requestId: intent.requestId,
+        capturedAtEpochMs,
+        user: materializeAuthUserRegistration(intent.registration, {
+            clientId: await deriveAuthMutationId('user', [
+                intent.requestId,
+                intent.registration.normalizedUsername
+            ]),
+            capturedAtEpochMs
+        })
+    };
+}
+
+function toAccountAccessCommand(
+    intent: Extract<AuthMutationIntent, { kind: 'set-account-access'; }>,
+    capturedAtEpochMs: number
+): AuthMutationCommand {
+    return {
+        version: 1,
+        kind: intent.kind,
+        requestId: intent.requestId,
+        capturedAtEpochMs,
+        administrator: intent.administrator,
+        target: intent.target,
+        status: intent.status
+    };
 }

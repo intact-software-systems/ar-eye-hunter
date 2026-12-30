@@ -1,7 +1,7 @@
 import {
     decodeAdminRoomCloseResponse,
     type AdminRoomCloseResponse
-} from '@shared/api/admin-moderation/admin-room-close.ts';
+} from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';

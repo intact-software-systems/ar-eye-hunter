@@ -1,6 +1,6 @@
 # An administrator can block an account and close a room
 
-Status: in progress. The choices are in [D1474](../../docs/decisions/alm/d1474.md).
+Status: all three slices are built; the last checks are open. Remove this plan before the pull request is ready. The choices are in [D1474](../../docs/decisions/alm/d1474.md).
 
 ## Outcomes
 

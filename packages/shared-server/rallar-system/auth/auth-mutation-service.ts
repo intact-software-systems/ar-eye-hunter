@@ -54,7 +54,12 @@ export function createAuthMutationService(
     return {
         serviceId: input.serviceId,
         read: async (command) => {
-            const read = await readAuthMutation(users, sessions, command, input.adminClientIds ?? []);
+            const read = await readAuthMutation({
+                users,
+                sessions,
+                command,
+                adminClientIds: input.adminClientIds ?? []
+            });
             assertMatchingAuthKind(command, read);
             assertAuthRuntimeStateAuthority(command, read);
             return read;

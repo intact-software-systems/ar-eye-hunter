@@ -1,4 +1,4 @@
-import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close.ts';
+import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import type { AdminPruneExpiredCategory } from '@shared/api/admin-operations-types.ts';
 import type { AdminRoomDirectoryResponse } from '@shared/api/admin-rooms/admin-room-directory.ts';
 import type { AdminRoomTopologyWorkResponse } from '@shared/api/admin-rooms/admin-room-topology-work.ts';

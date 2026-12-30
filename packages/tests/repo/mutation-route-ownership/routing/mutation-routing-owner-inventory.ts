@@ -1027,7 +1027,7 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         source: 'adminRoomClose',
         registrationMarker: '/api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId',
         enqueueSource: 'adminRoomClose',
-        enqueueMarker: 'closeRoomUntilCompletion',
+        enqueueMarker: 'closeGroupUntilCompletion',
         ownerSource: 'groupClosure',
         owner: 'writeQueuedGroupClosure'
     },

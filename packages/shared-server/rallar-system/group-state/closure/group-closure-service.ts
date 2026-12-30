@@ -1,4 +1,4 @@
-import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close.ts';
+import type { AdminRoomCloseResponse } from '@shared/api/admin-moderation/admin-room-close-response.ts';
 import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { AuditStamp, GroupRef } from '@shared/api/group-types.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
@@ -27,7 +27,7 @@ export namespace GroupClosureService {
         readonly administratorSession: PersistedAuthSession | null;
         readonly callerIsAdministrator: boolean;
         /** The room as retention reads it, because a closed room ends exactly as an expired one does. */
-        readonly room: GroupRetentionService.Read;
+        readonly retirement: GroupRetentionService.Read;
     }
 
     export type Computed =
@@ -82,7 +82,7 @@ export class GroupClosureService {
             administratorSession:
                 (await this.dependencies.authSessions.findBySessionId(command.administratorSessionId)) ?? null,
             callerIsAdministrator: this.dependencies.adminClientIds.includes(command.administratorClientId),
-            room: await this.dependencies.retention.read(ingress, attempt)
+            retirement: await this.dependencies.retention.read(ingress, attempt)
         };
     }
 
@@ -96,7 +96,7 @@ export class GroupClosureService {
     ): readonly ComputedDataValidationIssue[] {
         return [
             ...validateAdministrator(read),
-            ...(computed.outcome === 'absent' ? [toIssue('read.room', new GroupNotFoundError())] : []),
+            ...(computed.outcome === 'absent' ? [toIssue('read.retirement', new GroupNotFoundError())] : []),
             ...validateComputedProjection(computeGroupClosure(read), computed, 'closure')
         ];
     }
@@ -125,28 +125,28 @@ export function decodeGroupClosureCommand(value: unknown): GroupClosureService.C
 }
 
 function computeGroupClosure(read: GroupClosureService.Read): GroupClosureService.Computed {
-    const { room, command } = read;
-    const group = room.authority.group?.value;
+    const { retirement, command } = read;
+    const group = retirement.authority.group?.value;
     if (group === undefined || group.status === 'deleted') {
         return { outcome: 'absent' };
     }
-    if (group.status === 'archived' || room.idempotency !== null) {
+    if (group.status === 'archived' || retirement.idempotency !== null) {
         return {
             outcome: 'no-op',
-            result: { groupRef: command.groupRef, alreadyClosed: room.idempotency === null }
+            result: { groupRef: command.groupRef, alreadyClosed: retirement.idempotency === null }
         };
     }
     const closed: AuditStamp = {
-        atEpochMs: room.attemptAtEpochMs,
-        actor: { kind: 'service', serviceId: room.ingress.serviceId },
+        atEpochMs: retirement.attemptAtEpochMs,
+        actor: { kind: 'service', serviceId: retirement.ingress.serviceId },
         reason: CLOSURE_REASON,
-        traceId: room.traceId,
-        requestId: room.ingress.command.requestId
+        traceId: retirement.traceId,
+        requestId: retirement.ingress.command.requestId
     };
     return {
         outcome: 'write',
         result: { groupRef: command.groupRef, alreadyClosed: false },
-        archival: computeGroupRetentionWrite(room, {
+        archival: computeGroupRetentionWrite(retirement, {
             ...group,
             status: 'archived',
             archived: closed,
@@ -159,10 +159,10 @@ function computeGroupClosure(read: GroupClosureService.Read): GroupClosureServic
 }
 
 function validateAdministrator(read: GroupClosureService.Read): readonly ComputedDataValidationIssue[] {
-    const { administratorSession: session, command, room } = read;
+    const { administratorSession: session, command, retirement } = read;
     const isSignedIn = session !== null &&
         session.clientId === command.administratorClientId &&
-        session.expiresAtEpochMs > room.attemptAtEpochMs;
+        session.expiresAtEpochMs > retirement.attemptAtEpochMs;
     return [
         ...(isSignedIn
             ? []

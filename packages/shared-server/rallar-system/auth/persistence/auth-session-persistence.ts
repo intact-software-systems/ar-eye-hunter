@@ -12,7 +12,6 @@ import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
 import type { IssuedAuthSession } from './auth-session-types.ts';
 import {
-    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
     AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
     authClientIdKey,
@@ -21,6 +20,7 @@ import {
     authTokenDigestKey
 } from './auth-storage-keys.ts';
 import {
+    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
     decodePersistedAccountSessionFence,
     type PersistedAccountSessionFence
 } from './persisted-account-session-fence.ts';

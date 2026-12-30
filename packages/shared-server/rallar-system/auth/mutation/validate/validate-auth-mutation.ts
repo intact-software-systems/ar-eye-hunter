@@ -38,20 +38,7 @@ export function validateAuthMutation(
     if (issues.length > 0) {
         return issues;
     }
-    if (command.capturedAtEpochMs < 0) {
-        issues.push(
-            toAuthMutationValidationIssue(
-                'command.capturedAtEpochMs',
-                'Auth command timestamp is invalid'
-            )
-        );
-    }
-    if (command.kind !== read.kind) {
-        issues.push(toAuthMutationTypeValidationIssue('read.kind', 'Auth command/read operation differs'));
-    }
-    if (command.kind !== facts.kind) {
-        issues.push(toAuthMutationTypeValidationIssue('facts.kind', 'Auth command/facts operation differs'));
-    }
+    issues.push(...validateAuthMutationInputKinds(input));
     if (command.kind !== read.kind || command.kind !== facts.kind) {
         return issues;
     }
@@ -94,6 +81,27 @@ export function validateAuthMutation(
     if (issues.length === 0) {
         const expected = computeAuthMutation({ command, read, facts });
         issues.push(...validateComputedProjection(expected, computed, 'computed'));
+    }
+    return issues;
+}
+
+function validateAuthMutationInputKinds(
+    { command, read, facts }: ValidateAuthMutationInput
+): readonly AuthMutationValidationIssue[] {
+    const issues: AuthMutationValidationIssue[] = [];
+    if (command.capturedAtEpochMs < 0) {
+        issues.push(
+            toAuthMutationValidationIssue(
+                'command.capturedAtEpochMs',
+                'Auth command timestamp is invalid'
+            )
+        );
+    }
+    if (command.kind !== read.kind) {
+        issues.push(toAuthMutationTypeValidationIssue('read.kind', 'Auth command/read operation differs'));
+    }
+    if (command.kind !== facts.kind) {
+        issues.push(toAuthMutationTypeValidationIssue('facts.kind', 'Auth command/facts operation differs'));
     }
     return issues;
 }

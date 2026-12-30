@@ -6,7 +6,6 @@ import { encodeRuntimeStateJsonValue } from '../../../../runtime-state/runtime-s
 import { computeWsOutboxInsert, type AppOutboxInsert } from '../../../app-outbox/app-outbox-insert.ts';
 import {
     AGENT_SESSION_TICKETS_NAMESPACE,
-    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE,
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
     AUTH_SESSIONS_BY_TOKEN_NAMESPACE,
     AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
@@ -18,6 +17,7 @@ import {
     authTokenDigestKey,
     WS_AUTH_TICKETS_NAMESPACE
 } from '../../persistence/auth-storage-keys.ts';
+import { AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE } from '../../persistence/persisted-account-session-fence.ts';
 import type {
     AccountSessionFenceEntry,
     AuthMutationComputed,
@@ -77,26 +77,8 @@ function computeAuthPersistenceOperations(
                 expectedRevision: issueWsRead.expiredTicketEntry?.revision ?? null
             })];
         }
-        case 'issue-agent-tickets': {
-            const issueAgentRead = requireAuthRead(computed, kind);
-            return [
-                computeAccountSessionFence(
-                    computed,
-                    issueAgentRead.sessionFence,
-                    authCommand(computed, kind).authority.clientId
-                ),
-                ...computed.sessions.flatMap((session, index) => [
-                    ...computeSessionWrites(session.session, issueAgentRead.sessions[index]),
-                    runtimeWrite({
-                        namespace: AGENT_SESSION_TICKETS_NAMESPACE,
-                        key: authTicketDigestKey(computed.agentTickets[index].ticketDigest),
-                        value: computed.agentTickets[index],
-                        expireAtEpochMs: computed.agentTickets[index].expiresAtEpochMs,
-                        expectedRevision: issueAgentRead.expiredTicketEntries[index]?.revision ?? null
-                    })
-                ])
-            ];
-        }
+        case 'issue-agent-tickets':
+            return computeAgentTicketWrites(computed, kind);
         case 'consume-agent-ticket': {
             const ticket = requireTicketEntry(requireAuthRead(computed, kind).ticket);
             return [runtimeDelete(
@@ -108,6 +90,30 @@ function computeAuthPersistenceOperations(
         case 'set-account-access':
             return computeAccountAccessWrites(computed, kind);
     }
+}
+
+function computeAgentTicketWrites(
+    computed: AuthMutationDomainComputed,
+    kind: 'issue-agent-tickets'
+): readonly AuthPersistenceOperation[] {
+    const issueAgentRead = requireAuthRead(computed, kind);
+    return [
+        computeAccountSessionFence(
+            computed,
+            issueAgentRead.sessionFence,
+            authCommand(computed, kind).authority.clientId
+        ),
+        ...computed.sessions.flatMap((session, index) => [
+            ...computeSessionWrites(session.session, issueAgentRead.sessions[index]),
+            runtimeWrite({
+                namespace: AGENT_SESSION_TICKETS_NAMESPACE,
+                key: authTicketDigestKey(computed.agentTickets[index].ticketDigest),
+                value: computed.agentTickets[index],
+                expireAtEpochMs: computed.agentTickets[index].expiresAtEpochMs,
+                expectedRevision: issueAgentRead.expiredTicketEntries[index]?.revision ?? null
+            })
+        ])
+    ];
 }
 
 function computeUserRegistration(
