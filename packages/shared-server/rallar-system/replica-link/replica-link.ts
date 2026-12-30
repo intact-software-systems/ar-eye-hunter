@@ -2,7 +2,7 @@ import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import {
-    decodeReplicaLinkFrame,
+    decodeReplicaLinkFrameWithin,
     encodeReplicaLinkFrame,
     isReplicaLinkMessage,
     readReplicaLinkHelloSender,
@@ -245,7 +245,7 @@ export class ReplicaLink {
             return;
         }
         const maxFrameBytes = this.phase === 'up' ? REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES : REPLICA_LINK_MAX_FRAME_BYTES;
-        const frame = text.length > maxFrameBytes ? undefined : decodeReplicaLinkFrame(text);
+        const frame = decodeReplicaLinkFrameWithin(text, maxFrameBytes);
         if (this.phase === 'awaiting-answer' && frame !== undefined) {
             this.readAnswer(connection, frame);
         }

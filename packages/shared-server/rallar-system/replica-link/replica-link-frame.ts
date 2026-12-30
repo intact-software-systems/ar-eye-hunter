@@ -153,6 +153,11 @@ export function readReplicaLinkHelloSender(frame: ReplicaLinkFrame | undefined, 
         : undefined;
 }
 
+/** As `decodeReplicaLinkFrame`, and `undefined` too for text over the bound, which is not parsed. */
+export function decodeReplicaLinkFrameWithin(text: string, maxFrameBytes: number): ReplicaLinkFrame | undefined {
+    return text.length > maxFrameBytes ? undefined : decodeReplicaLinkFrame(text);
+}
+
 /** `undefined` for text that is not a frame of this protocol. */
 export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefined {
     const wire = readJsonWireText(text);
