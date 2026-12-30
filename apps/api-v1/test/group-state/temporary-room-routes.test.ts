@@ -276,3 +276,42 @@ test('temporary room creation skips the per-address cap when no trusted header n
     assert.notEqual((await create()).status, 429); // 2/2: it is not, so the unknown address reaches the application cap
     assert.equal((await create()).status, 429); // the application cap of 2 is reached
 });
+
+test('a refused temporary-room creation answers a readable message and the limiter\'s real wait, not the window', async () => {
+    const applicationId = 'busy-message-app';
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        temporaryRoomPolicies: {
+            [applicationId]: {
+                defaultCapacity: 4,
+                maximumCapacity: 4,
+                lifetimeMs: 60_000,
+                emptyReturnWindowMs: 1_000,
+                creationWindowMs: 60_000,
+                creationLimit: 2,
+                creationLimitPerAddress: 10
+            }
+        },
+        groupService: { readCurrentSnapshot: async () => undefined },
+        writeTemporaryRoomCreation: async () => {
+            throw new Error('Temporary room write is not under test here.');
+        }
+    });
+    const base = `/api/state/apps/${applicationId}/workspaces/workspace-1/temporary-rooms/requests/`;
+    const create = () =>
+        runtime.app.request(base + crypto.randomUUID(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guestSecret: guestHex(), invitationVerifier: guestHex(), capacity: 4 })
+        });
+    await create(); // spends the 2 application places, then the write stub fails (non-429)
+    await create();
+    const refused = await create();
+    assert.equal(refused.status, 429);
+    const body = await refused.json() as { message: string; retry: { retryAfterMs: number; }; };
+    assert.equal(body.message, 'Many rooms are being started right now. Try again in a moment.');
+    // The real wait to the next place (one token at 2 per 60 s) is about 30 s, well under the 60 s window.
+    assert.ok(body.retry.retryAfterMs > 0, 'a refused creation names a positive wait');
+    assert.ok(body.retry.retryAfterMs < 60_000, 'the wait is the limiter refill, not the whole window');
+    assert.equal(refused.headers.get('Retry-After'), String(Math.ceil(body.retry.retryAfterMs / 1_000)));
+});

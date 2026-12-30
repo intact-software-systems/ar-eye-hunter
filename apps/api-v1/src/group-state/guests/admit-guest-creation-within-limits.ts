@@ -17,7 +17,8 @@ interface AdmitGuestCreationWithinLimitsInput {
 /**
  * Refuses a new room or event that would exceed either creation cap, returning the 429 response or null to
  * proceed. The per-address cap is checked first so a request it refuses never spends an application place; where
- * no trusted reverse-proxy header names the caller, only the per-application cap applies.
+ * no trusted reverse-proxy header names the caller, only the per-application cap applies. A refused creation
+ * answers a readable, player-facing message and the limiter's real wait.
  */
 export function admitGuestCreationWithinLimits(input: AdmitGuestCreationWithinLimitsInput): Response | null {
     const { context, scope, kind, policy } = input;
@@ -33,12 +34,14 @@ export function admitGuestCreationWithinLimits(input: AdmitGuestCreationWithinLi
         address,
         new RateLimiterPolicy(window, policy.creationLimitPerAddress)
     );
+    const startedThing = kind === 'guest-event' ? 'events' : 'rooms';
+    const busyMessage = `Many ${startedThing} are being started right now. Try again in a moment.`;
     if (addressLimiter && !addressLimiter.allow()) {
-        return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', window);
+        return toApiMutationRateLimitResponse(context, busyMessage, addressLimiter.computeWaitMsAt(Date.now(), 1));
     }
     if (!appLimiter.allow()) {
         addressLimiter?.giveBackAt(Date.now());
-        return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', window);
+        return toApiMutationRateLimitResponse(context, busyMessage, appLimiter.computeWaitMsAt(Date.now(), 1));
     }
     return null;
 }
