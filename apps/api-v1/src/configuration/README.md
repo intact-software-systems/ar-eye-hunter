@@ -150,6 +150,10 @@ maps server secrets. The notes below explain selected settings. See the
   unchanged. Explicit room, event and binding tables still replace their defaults.
   Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
+  the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
+  private until their leader publishes. The first 24 published candidates are checked against current blocks.
+  A roster or leadership change withdraws the offer and clears its aliases.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.

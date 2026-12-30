@@ -28,6 +28,23 @@ Exercise empty, explicit and disabled selections. Repeat after each adapter
 lands. Roll back a game by disabling its release and handler before reverting
 its integration. Remove consumers before reverting shared interfaces.
 
+## Discovery contracts before app integration
+
+Extend the existing parties, friends, matchmaking and tournament owners.
+Use Rallar's authenticated resources, view invalidations and shared React
+controls. Keep party offers disabled by default. Allow the opt-in only in
+development with strict reads. Recheck membership, blocks and publication
+on reads. Verify that a roster change clears the offer and voluntary aliases.
+Exercise the controls in Relic and test private tournament filtering before
+Arena consumes either projection.
+
+Build the public catalogue from reviewed application metadata and the Web
+deployment inventory. Keep one description with each game. Hearts and
+Trivia supply static descriptions here so the readers work without any
+game runtime. A description grants no launch or discovery rights. Verify
+that suspended launches, withdrawn apps and private links stay excluded
+from the appropriate views. Static Workers must build without an API target.
+
 ## Phase 3 — Integrate independent consumers
 
 Review app changes in parallel against this foundation. Squash into main in

@@ -12,19 +12,18 @@ const alice: AuthSession = { clientId: 'alice', username: 'alice', sessionId: 'a
 const owners: RallarTournamentCatalog[] = [];
 afterEach(() => owners.splice(0).forEach((owner) => owner.stop()));
 
-function page(title: string, nextCursor: string | null = null): TournamentCatalogPage {
+function page(title: string, nextCursor: string | null = null, view: TournamentCatalogPage['view'] = 'public'): TournamentCatalogPage {
     return {
         scope,
         principalId: 'alice',
-        view: 'public',
+        view,
         observedAtEpochMs: 1000,
         nextCursor,
         entries: [{
             ref: { ...scope, tournamentId: title },
             title,
-            organizerPrincipalId: 'host',
+            ...(view === 'showcase' ? { matches: [] } : { organizerPrincipalId: 'host', activeEntrantCount: 0 }),
             status: 'registration',
-            activeEntrantCount: 0,
             nextScheduledAtEpochMs: null
         }]
     };
@@ -209,8 +208,9 @@ describe('tournament catalogue browser lifetime', () => {
         expect(test.read).toHaveBeenCalledTimes(1);
     });
 
-    it('clears personal data on account replacement and ignores the old account response', async () => {
+    it.each(['public', 'showcase'] as const)('clears %s on account replacement and ignores the old response', async (view) => {
         const test = browser();
+        await test.owner.changeView(view);
         const old = Promise.withResolvers<TournamentCatalogPage>();
         const started = Promise.withResolvers<void>();
         test.read.mockImplementationOnce(() => {
@@ -219,10 +219,10 @@ describe('tournament catalogue browser lifetime', () => {
         });
         const starting = test.owner.start();
         await started.promise;
-        test.read.mockResolvedValueOnce({ ...page('bob-cup'), principalId: 'bob' });
+        test.read.mockResolvedValueOnce({ ...page('bob-cup', null, view), principalId: 'bob' });
         test.authenticate({ ...alice, clientId: 'bob', sessionId: 'bob-session' });
         await vi.waitFor(() => expect(test.owner.getState().entries.map((entry) => entry.title)).toEqual(['bob-cup']));
-        old.resolve(page('private-alice-cup'));
+        old.resolve(page('private-alice-cup', null, view));
         await starting;
         expect(test.owner.getState().entries.map((entry) => entry.title)).toEqual(['bob-cup']);
         test.authenticate(undefined);

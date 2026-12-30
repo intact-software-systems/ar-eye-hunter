@@ -427,7 +427,7 @@ async function prepareVisibility(test: FriendsPresenceFixture): Promise<FriendsM
         targetAvailable: false,
         destination: null,
         nowEpochMs: test.party.clock.now,
-        config: { maxContacts: 20, maxInvitations: 20, invitationLifetimeMs: 60000 },
+        config: { partyOffersEnabled: false, maxContacts: 20, maxInvitations: 20, invitationLifetimeMs: 60000 },
         input: {
             principalId: 'alice',
             sessionId: session.value.sessionId,

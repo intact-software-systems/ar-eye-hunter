@@ -64,7 +64,7 @@ function read(request: FriendsRequest): FriendsMutationRead {
             }
         },
         nowEpochMs: 20,
-        config: { maxContacts: 10, maxInvitations: 10, invitationLifetimeMs: 1000 }
+        config: { partyOffersEnabled: false, maxContacts: 10, maxInvitations: 10, invitationLifetimeMs: 1000 }
     };
 }
 
@@ -295,6 +295,49 @@ describe('private friends mutations', () => {
         expect(validateFriendsMutation({ ...computed, outbox: [] })).not.toEqual([]);
         const refused = computeFriendsMutation({ ...read({ action: 'request', username: 'bob' }), session: null });
         expect(refused.outbox).toEqual([]);
+    });
+
+    it.each(['block', 'unblock'] as const)('refreshes both private offer views on %s without revealing the actor', (action) => {
+        const before = read({ action, principalId: 'bob' });
+        const blocked = observedProfile({ ...before.actor.profile, contacts: [{ principalId: 'bob', status: 'blocked' }] });
+        const mutation = {
+            ...before,
+            actor: action === 'block' ? before.actor : blocked,
+            traceId: 'alice-private-action',
+            config: { ...before.config, partyOffersEnabled: true }
+        };
+        const computed = computeFriendsMutation(mutation);
+        const messages = computed.outbox.map((row) => decodePersistedALMessageRow(row.entry));
+        expect(messages.map(decodeViewInvalidationMessage)).toEqual([
+            { version: 1, resource: 'friends', scope: null, principalId: 'alice', changeId: expect.any(String) },
+            { version: 1, resource: 'friends', scope: null, principalId: 'bob', changeId: expect.any(String) }
+        ]);
+        expect(JSON.stringify(messages[1])).not.toContain('alice');
+        expect(computed.storage?.effects.filter((effect) => effect.namespace === 'ws-outbox-provenance')).toHaveLength(2);
+        expect(computed.storage?.effects.some((effect) => effect.namespace === FRIENDS_PROFILE_NAMESPACE)).toBe(false);
+
+        const ordinary = computeFriendsMutation({ ...read({ action: 'request', username: 'bob' }), config: mutation.config, traceId: mutation.traceId });
+        expect(JSON.stringify(decodePersistedALMessageRow(ordinary.outbox[1]!.entry))).not.toContain('alice-private-action');
+        const disabled = computeFriendsMutation({ ...mutation, config: before.config });
+        expect(disabled.outbox.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageRow(row.entry)).principalId)).toEqual(['alice']);
+        const mutualBlock = computeFriendsMutation({
+            ...mutation,
+            target: observedProfile({ ...before.target!.profile, contacts: [{ principalId: 'alice', status: 'blocked' }] })
+        });
+        expect(mutualBlock.outbox.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageRow(row.entry)).principalId)).toEqual(['alice']);
+        const repeated = computeFriendsMutation({ ...mutation, actor: action === 'block' ? blocked : before.actor });
+        expect(repeated.outbox).toEqual([]);
+    });
+
+    it('refreshes each account only once when blocking also removes a friendship', () => {
+        const before = read({ action: 'block', principalId: 'bob' });
+        const computed = computeFriendsMutation({
+            ...before,
+            config: { ...before.config, partyOffersEnabled: true },
+            actor: observedProfile({ ...before.actor.profile, contacts: [{ principalId: 'bob', status: 'friend' }] }),
+            target: observedProfile({ ...before.target!.profile, contacts: [{ principalId: 'alice', status: 'friend' }] })
+        });
+        expect(computed.outbox.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageRow(row.entry)).principalId)).toEqual(['alice', 'bob']);
     });
 
     it('invalidates online-sharing only for the actor and mutually consenting peers, leaving unchanged preferences quiet', () => {
