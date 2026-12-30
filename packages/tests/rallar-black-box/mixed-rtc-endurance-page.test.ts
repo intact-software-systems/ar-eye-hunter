@@ -214,7 +214,7 @@ it('counts scoped lifecycle and signal applications without counting other stage
         const inbound = { ...signal, topic: 'rallar.browser.alm.inbound_diagnostics' };
         window.__blackBoxRallarEmit?.({ ...outbound, data: { typeId, kind: 'commit-phases', origin: 'send', commitOutcome: 'committed' } });
         window.__blackBoxRallarEmit?.({ ...inbound, data: { typeId, kind: 'admission-outcome', outcome: 'committed', reason: 'admitted' } });
-        for (const outcome of ['returned', 'not-invoked']) {
+        for (const outcome of ['returned', 'threw']) {
             window.__blackBoxRallarEmit?.({ ...inbound, data: { typeId, kind: 'consumer-invocation', outcome } });
         }
     }

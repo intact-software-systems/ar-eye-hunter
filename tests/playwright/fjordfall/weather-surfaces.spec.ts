@@ -48,7 +48,7 @@ for (const weather of ['Snow', 'Rain'] as const) {
     test(weather + ' collects on a dark companion without covering its face', async ({ page }) => {
         await openWeather(page, weather, 'Blank world');
         await expect(page.getByLabel('Drawing canvas')).toBeVisible();
-        for (const label of ['Make 3D', 'Bring to life', 'Make a friend', 'Here · Weather']) {
+        for (const label of ['Make 3D', 'Play in world', 'Make a friend', 'Here · Weather']) {
             await button(page, label).click();
         }
         await expect(button(page, 'My companion')).toBeVisible();

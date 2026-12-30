@@ -28,14 +28,13 @@ function cabin(edits: Record<string, TerrainMaterial>) {
     }
     // Front door, windows and gable, drawn from the floor up.
     const front = ['### ###', '# # # #', '#######', ' ##### ', '  ###  ', '   #   '];
+    const back = ['#######', '#######', ...front.slice(2)];
     for (const [y, row] of front.entries()) {
-        for (let i = 0; i < row.length; i++) {
-            if (row[i] === '#') {
-                edits[[6 + i, y, 16].join(',')] = 'Wood';
-            }
-            if (y < 3 || row[i] === '#') {
-                edits[[6 + i, y, 12].join(',')] = 'Wood';
-            }
+        for (const { index } of row.matchAll(/#/g)) {
+            edits[[6 + index, y, 16].join(',')] = 'Wood';
+        }
+        for (const { index } of back[y].matchAll(/#/g)) {
+            edits[[6 + index, y, 12].join(',')] = 'Wood';
         }
     }
     for (let x = 5; x <= 13; x++) {
@@ -49,6 +48,33 @@ function cabin(edits: Record<string, TerrainMaterial>) {
     }
 }
 
+const cabinPines = [
+    { x: 3, z: 14, base: 0, direction: 'west' },
+    { x: 5, z: 8, base: 0, direction: 'northwest' },
+    { x: 12, z: 7, base: 0, direction: 'northeast' }
+];
+
+export function hasCabin(terrain: Terrain) {
+    return terrain.landscape === 'Archipelago' && terrain.edits['9,6,14'] === 'Rock' &&
+        terrain.edits['6,1,16'] === 'Wood';
+}
+
+export function cabinPineAt(terrain: Terrain | undefined, point: { x: number; z: number; }) {
+    if (!terrain || !hasCabin(terrain)) {
+        return;
+    }
+    for (const { x, z, direction } of cabinPines) {
+        const dx = Math.abs(Math.floor(point.x) - x);
+        const dz = Math.abs(Math.floor(point.z) - z);
+        if (
+            dx <= 2 && dz <= 2 && dx + dz <= 3 && terrain.edits[x + ',0,' + z] === 'Wood' &&
+            terrain.edits[x + ',6,' + z] === 'Leaves'
+        ) {
+            return 'Pine ' + direction + ' of cabin';
+        }
+    }
+}
+
 export function archipelagoShore(terrain: Terrain) {
     const edits: Record<string, TerrainMaterial> = {};
     for (let x = 13; x <= 21; x++) {
@@ -57,9 +83,9 @@ export function archipelagoShore(terrain: Terrain) {
         }
     }
     cabin(edits);
-    pine(edits, { x: 3, z: 14, base: 0 });
-    pine(edits, { x: 5, z: 8, base: 0 });
-    pine(edits, { x: 12, z: 7, base: 0 });
+    for (const spot of cabinPines) {
+        pine(edits, spot);
+    }
     rockyIslet(terrain, edits);
     return edits;
 }

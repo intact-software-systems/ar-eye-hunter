@@ -1,9 +1,9 @@
 # Adaptive ALM
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
-changes, and the order the work is done in. It runs beside the
-[1.0 readiness plan](./alm-v1-production-readiness.md) and takes nothing from it: a mechanism may land before ALM 1.0 once its
-evidence is clear and its branch is green ([D1449](../../docs/decisions/alm/d1449.md)), and no 1.0 exit criterion waits on it. The pull request is the delivery record; this file is not a status list.
+changes, and the order the work is done in. ALM 1.0 was ruled ready on 2026-12-29
+([D1463](../../docs/decisions/alm/d1463.md)) and its plan is deleted, so nothing here waits on it: a mechanism lands once its
+evidence is clear and its branch is green ([D1449](../../docs/decisions/alm/d1449.md)). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement
 
@@ -68,8 +68,9 @@ and the maintainer's answer.
    - Answer: **"Never weaken; fail typed (Recommended)"**.
 4. **Timing against 1.0. Replaced on 2026-12-28 by [D1449](../../docs/decisions/alm/d1449.md):** "I think we should go ahead with the adaptive
    behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." A
-   mechanism may land before 1.0 when it has passed the benefit gate (section 7), an independent review has recomputed its
-   figures, and its gate is green. The ruling it replaces, kept as history: "Where does adaptiveness sit relative to ALM 1.0, which is scoped but
+   mechanism may land when it has passed the benefit gate (section 7), an independent review has recomputed its
+   figures, and its gate is green. ALM 1.0 was ruled ready a day later
+   ([D1463](../../docs/decisions/alm/d1463.md)). The ruling it replaces, kept as history: "Where does adaptiveness sit relative to ALM 1.0, which is scoped but
    not yet called?"
    - "After 1.0, measure now (Recommended)": adaptiveness is a post-1.0 product line. Only
      measurement-only slices that change no behaviour (link estimates, a severe-environment
@@ -708,7 +709,7 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 
 ### Later outcomes
 
-Each may land before or after 1.0 ([D1449](../../docs/decisions/alm/d1449.md)). The report of D1432, the first change of behaviour,
+None waits on ALM 1.0 ([D1449](../../docs/decisions/alm/d1449.md)). The report of D1432, the first change of behaviour,
 adapts nothing by itself: it tells the application, which sets the lifetime.
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
@@ -826,7 +827,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
-- **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
+- **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks
 
@@ -847,7 +848,7 @@ not show. The weaknesses it looks for:
 
 None blocks the two slices above. Each is put to the maintainer when its slice is designed.
 
-1. `exp-backoff` is a fixed interval today (section 4). Before 1.0, is the name kept and the
+1. `exp-backoff` is a fixed interval today (section 4). Is the name kept and the
    behaviour stated in the limits page, or is the algorithm renamed? A change of the behaviour itself
    passes the benefit gate first (ruling 4).
 2. The default bounds of each figure, and whether a developer overrides them per channel, per

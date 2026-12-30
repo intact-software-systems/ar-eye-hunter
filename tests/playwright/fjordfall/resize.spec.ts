@@ -9,9 +9,10 @@ import {
 
 test('resize and rotate two creations around their anchor, undo, redo and reload', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
-    await button(page, 'Repeat').click();
+    await button(page, 'Make copies').click();
     await button(page, 'Place 3 copies').click();
     await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Creation 1').nth(1).click();

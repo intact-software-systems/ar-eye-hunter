@@ -17,6 +17,7 @@ import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { toTestALIdOfSender } from '../to-test-al-id-of-sender.ts';
 import {
     claimOutboundTestWork,
     createOutboundCanonicalEntry,
@@ -180,7 +181,7 @@ function createStore(storage: 'memory' | 'indexeddb'): ALOutboundRuntimeStores<O
 
 function createMessage(senderId: string, sequence: number): ALMessage {
     const message = createOutboundMessage(`message-${sequence}`);
-    return { ...message, id: { ...message.id, senderId }, ordering: { orderingKey: 'shared-topic', seq: sequence } };
+    return { ...message, id: toTestALIdOfSender(message.id, senderId), ordering: { orderingKey: 'shared-topic', seq: sequence } };
 }
 
 /** The latest row of `senderId`'s stream on the shared key, as a later message of that sender reads it. */

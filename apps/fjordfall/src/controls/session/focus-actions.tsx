@@ -10,19 +10,12 @@ export interface Actions extends PlayControls {
     readonly occupied: WorldObject | undefined;
 }
 export function useCreationActions(controls: Actions) {
-    const { props, session, canAdjust } = controls;
+    const { props, session } = controls;
     const { studio } = props;
-    const { hud, remember } = session;
-    const { world } = props.demo ?? studio.snapshot();
-
-    const available = canAdjust && !world.game && session.onFoot && !hud.loose?.mode && !controls.quiet;
-    const { items, select } = usePlaySelection(controls, available);
-    const nearby = world.objects.find((item) => item.id === hud.focus);
-    const focus = items[0] ?? nearby;
+    const { remember } = session;
+    const selection = usePlaySelection(controls);
+    const { focus, quick } = selection;
     const [shaping, shape] = useState<WorldObject>();
-    const parked = canAdjust && studio.unfinishedWork === 'Build';
-    const editable = available && !parked;
-    const quick = editable && focus && nearby === focus && !focus.swim;
     const [reaction, respond] = useState('');
     useEffect(() => {
         if (reaction) {
@@ -61,7 +54,7 @@ export function useCreationActions(controls: Actions) {
             void studio.editCreation();
         }
     }
-    return { focus, items, select, available, editable, parked, quick, editing: shaping, shape, keep, edit, reaction };
+    return { selection, editing: shaping, shape, keep, edit, reaction };
 }
 export function FocusActions(
     { controls, actions }: { controls: Actions; actions: ReturnType<typeof useCreationActions>; }
@@ -69,7 +62,12 @@ export function FocusActions(
     const { props, session, occupied, canAdjust, mode, watch } = controls;
     const { input, hud } = session;
     const { world } = props.demo ?? props.studio.snapshot();
-    const { focus, items, select, available, editable, parked, quick, shape, edit } = actions;
+    const { selection, shape, edit } = actions;
+    const { focus, items, select, available, editable, editLabel, quick, suspended } = selection;
+    function resumeEdit() {
+        session.remember(suspended?.id);
+        props.studio.mode('Create');
+    }
     function resolvePlay(item: WorldObject): CreationContext['play'] {
         if (!available || !props.studio.canPlayResident(item)) {
             return;
@@ -106,9 +104,9 @@ export function FocusActions(
                         : undefined,
                     place: editable ? (kind) => edit(focus.id, kind) : undefined,
                     powers: editable ? () => edit(focus.id, 'powers') : undefined,
-                    parked,
+                    editLabel,
                     play: resolvePlay(focus),
-                    edit: () => edit(focus.id)
+                    edit: suspended ? resumeEdit : () => edit(focus.id)
                 }
                 : undefined}
         />

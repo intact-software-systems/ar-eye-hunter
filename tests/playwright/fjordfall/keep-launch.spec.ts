@@ -8,9 +8,10 @@ test('keep the selected swim spot once and steer immediately', async ({ page }) 
     for (
         const action of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
-            'Bring to life',
+            'Play in world',
             'Swim',
             'Choose world',
             'Archipelago',
@@ -50,13 +51,22 @@ test('practice is separate from previewing a flight in the current world', async
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
     for (
-        const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Fly', 'Take control', 'Climb']
+        const action of [
+            'Start drawing',
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Play in world',
+            'Fly',
+            'Take control',
+            'Climb'
+        ]
     ) {
         await button(page, action).click();
     }
     await expect(page.getByText(/Practice only/)).toBeInViewport({ ratio: .98, timeout: 2000 });
     await picture(page, 'practice');
-    await button(page, 'Preview here').click();
+    await button(page, 'Copy here').click();
     const destination = page.getByText('Preview · Fjordfall · Air', { exact: true });
     const heading = page.getByText(/\d+°/);
     for (const [width, height] of [[320, 568], [568, 320]]) {
@@ -76,7 +86,7 @@ test('practice is separate from previewing a flight in the current world', async
     await expect(heading).toBeHidden();
     await page.setViewportSize({ width: 320, height: 568 });
     await button(page, 'Back').click();
-    await button(page, 'Preview here').click();
+    await button(page, 'Copy here').click();
     await picture(page, 'keep-air');
     const keep = button(page, 'Keep here · Take flight');
     await expect(keep).toBeInViewport({ ratio: .98 });

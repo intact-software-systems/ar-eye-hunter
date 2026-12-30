@@ -32,7 +32,7 @@ test('current tool hints and skipping the tour preserve a handmade drawing', asy
         await guide.getByRole('searchbox').clear();
         await button(page, 'Play quick tour').click();
         await button(page, 'Next').click();
-        await expect(guide).toContainText('Shape → Polish 3D', { timeout: 1500 });
+        await expect(guide).toContainText('For a new drawing, choose Shape → Change shape', { timeout: 1500 });
         const fish = guide.getByLabel('Practice trout');
         await expect(fish).toBeVisible({ timeout: 1800 });
         const view = await fish.screenshot();
@@ -76,7 +76,7 @@ for (const size of ['default', 'short landscape']) {
                 'Abilities',
                 'Float',
                 'Keep ability',
-                'Place preview',
+                'Choose spot',
                 'Place here'
             ]
         ) {
@@ -90,3 +90,16 @@ for (const size of ['default', 'short landscape']) {
         await expect(next).toHaveCount(0);
     });
 }
+
+test('searching the guide gives the workshop route to powers and placement', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'More tools').click();
+    await button(page, 'Guide').click();
+    const guide = page.getByRole('dialog', { name: 'Field guide' });
+    const search = guide.getByRole('searchbox');
+    await search.fill('Choose spot');
+    await expect(guide).toContainText('Choose spot');
+    await expect.soft(guide).not.toContainText('Choose Choose');
+    await search.fill('Create 3D');
+    await expect(guide).toContainText('Powers → Abilities');
+});

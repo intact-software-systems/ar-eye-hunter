@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { signRallarBlackBoxOperatorToken } from '@shared-server/http/black-box-operator-token.ts';
+import { readFreePort } from '@shared-test/read-free-port.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 const CONTROL_ROOT = new URL('../..', import.meta.url).pathname;
@@ -11,13 +12,6 @@ const CONTROL_ROOT = new URL('../..', import.meta.url).pathname;
 export const ADMIN_TOKEN = 'black-box-admin-token';
 export const OPERATOR_TOKEN_SECRET = 'black-box-operator-token-secret';
 
-// Bun.serve binds the wildcard address, so a loopback-only probe would miss a conflict.
-const SERVER_BIND_HOST = '0.0.0.0';
-const PORT_RANGE_START = 20_000;
-// Linux hands out 32768 and above as ephemeral ports, which this suite's own client
-// sockets consume while the servers under test are still running.
-const PORT_RANGE_END = 32_768;
-const PORT_CANDIDATE_ATTEMPTS = 64;
 const START_ATTEMPTS = 5;
 const ADDRESS_IN_USE = 'AddrInUse';
 
@@ -96,7 +90,7 @@ async function startControlServerOnce(
     env: Readonly<Record<string, string>>,
     storageDir: string
 ): Promise<Either<string, StartedControlServer>> {
-    const port = readBindablePort();
+    const port = readFreePort();
     const child = Bun.spawn({
         cmd: [process.execPath, 'run', 'src/main.ts'],
         cwd: CONTROL_ROOT,
@@ -134,26 +128,6 @@ async function startControlServerOnce(
             await child.exited;
         }
     });
-}
-
-export function readBindablePort(): number {
-    for (let attempt = 0; attempt < PORT_CANDIDATE_ATTEMPTS; attempt += 1) {
-        const port = randomPort();
-        if (isPortBindable(port)) {
-            return port;
-        }
-    }
-    return randomPort();
-}
-
-function isPortBindable(port: number): boolean {
-    try {
-        listenPort(SERVER_BIND_HOST, port).stop();
-        return true;
-    }
-    catch {
-        return false;
-    }
 }
 
 async function inspectLoopbackAvailability(): Promise<boolean> {
@@ -197,12 +171,6 @@ async function stopChild(
 
 function delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function randomPort(): number {
-    const buffer = new Uint32Array(1);
-    crypto.getRandomValues(buffer);
-    return PORT_RANGE_START + (buffer[0] % (PORT_RANGE_END - PORT_RANGE_START));
 }
 
 export function listenPort(

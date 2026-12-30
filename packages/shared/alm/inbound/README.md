@@ -163,7 +163,9 @@ as well. Before S3c-ii the owner row stayed for an hour and the history row
 An inbound data admission on the volatile pair is recorded in the session's volatile budget
 ([`admitALInboundVolatileBudget`](./lane/admit-al-inbound-volatile-budget.ts)) and released at the earlier of the
 message deadline and 30 s after its arrival (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6); it is
-never refused for capacity (D74, D78). It counts in the ledger's inbound pool (D189) and raises the totals (R-S3c-ii-3):
+never refused for capacity (D74, D78); over RTC a message can be given up before that, while it waits for its turn
+to be judged ([`rtc-neighbour-turns.ts`](../../services/rtc-neighbour-turns.ts), D1481). It counts in the ledger's
+inbound pool (D189) and raises the totals (R-S3c-ii-3):
 its count, its bytes and the age of the oldest counted admission, but never the track count, since the ledger records
 it with no ordering track (D179). The session's own send is refused, and `overloaded` read, only once the totals are at
 the limit and the own pool at its share as well, so arrivals alone refuse no own send. A duplicate, a rejected arrival and a message whose sender named no
@@ -172,6 +174,9 @@ deadline count nothing, except a duplicate or a rejected arrival whose admission
 arrival, whatever its replay decides. The platform's own state sync admitted on the volatile pair counts as well (R-S3c-ii-7). An
 inbound plan never reads `overloaded` (R-S3c-ii-8), nor `backpressured` (D184): at its bound a session still delivers a best-effort arrival at
 once, still forwards it to the children it owns and still sends its ACKs and NACKs.
+
+A message id names its sender, `<uuid>.<senderId>`: the decoder refuses a message whose id names another sender than the
+message does as `malformed`, and over RTC a page takes a data message only under an id of the form pages make (D1475).
 
 A message handed from RTC to WS (D66) reaches a receiver twice when its RTC copy was delivered but not
 receipted: the WS copy meets the first admission in the shared session store, is refused
@@ -1601,11 +1606,13 @@ judges them over the layout it still holds, where that one has the copy's relay,
 is accepted.
 
 The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
-that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
-the copies refused while it ran too, if they ask for no higher version; when copies are left that no read served or was
-begun for, one more read follows, up to the highest version they ask for. A copy that no longer waits causes no read. A
-read can bring the layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes
-it. Only a copy whose relay a planned layout names causes no read; the promotion is on its way.
+that read succeeds, whatever the read left missing. It runs one read of a room at a time, at the lowest version its
+waiting copies ask for (D1476). A read that succeeds serves every copy that asks for no more than the version it
+brought, also one refused while it ran; when copies are left that no read served or was begun for, one more read
+follows, at the lowest version among them. After a read that failed the room is not read again for 250 ms, and then
+only for copies that came after that read began. A copy that no longer waits causes no read. A read can bring the
+layout as well as the snapshot, since a snapshot that names a layout the page holds planned promotes it. Only a copy
+whose relay a planned layout names causes no read; the promotion is on its way.
 
 A copy refused again waits again, and nothing but such a change or its own read has it judged again: no timer, no poll,
 no read that failed. A change that comes while a copy is being judged is not missed: the receiver compares the snapshot
@@ -1661,12 +1668,14 @@ publishers at two frames a second of up to 12 KiB each make 48 copies and 576 Ki
 page's WebSocket in the local runs with one stopped API process. The bound holds 2.3 s of those copies, and an absence
 longer than that loses the copies past it.
 
-A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
-ordered lane keeps the unbroken run it already holds. The copies the app has already, which wait only for the neighbours a
-coming layout adds, give way first, the oldest before the others: such a neighbour then gets the newest (D1439). The room's bound leaves a second neighbour its whole share. A copy
-that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
-is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
-dropped.
+Places are shared fairly between neighbours (D1476). When a copy arrives past a bound, the neighbour that holds the
+most of what ran out, copies or bytes, gives way. First goes its oldest copy that the app has already, which waits
+only for the neighbours a coming layout adds: such a neighbour then gets the newest (D1439). If it has none, the one
+that came last goes, so an ordered lane keeps the unbroken run it already holds. If the arriving copy's own neighbour
+holds the most, only a copy the app has makes room for it; otherwise the arriving copy is dropped and causes no read.
+A copy that is judged again gives up its share of the bounds, though not its place in the order, and takes a share
+anew if it is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is
+then the one dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin
@@ -2107,8 +2116,7 @@ The outbound canonical storage cutover does not establish the roadmap's
 zero-IndexedDB volatile path for inbound work.
 
 Semantic evidence starts with
-[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts),
-[`ws-rtc-signaling-admission-recovery.test.ts`](../../../tests/shared/webrtc/ws-rtc-signaling-admission-recovery.test.ts),
+[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts)
 and [`ws-queue-box-server-ingress.test.ts`](../../../tests/shared/services/ws-queue-box-server-ingress.test.ts).
 These entry and persistence tests complement the real browser workflow; passing
 them does not by itself prove native RTC connection readiness.

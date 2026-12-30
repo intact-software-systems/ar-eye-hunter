@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SessionSeriesPanelProps } from './session-series-panel.tsx';
 
-export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps) {
+export function SessionSeriesEditor({ scope, session, maxPlayers }: SessionSeriesPanelProps) {
     const [seriesId, setSeriesId] = useState(() => new URL(location.href).searchParams.get('series'));
     const [candidate] = useState(() => crypto.randomUUID());
     const [view, setView] = useState<SeriesView>();
@@ -76,7 +76,7 @@ export function SessionSeriesEditor({ scope, session }: SessionSeriesPanelProps)
                 ...(form.has('liveStandby') && { liveStandby: true }), schedule: weeklyFields(form) }));
         }}>
             <label>Series title<input required name="title" maxLength={128} /></label>
-            <label>Seats per date<input required name="capacity" type="number" min={2} max={64} defaultValue={4} /></label>
+            <label>Seats per date<input required name="capacity" type="number" min={2} max={maxPlayers} defaultValue={4} /></label>
             <label><input type="checkbox" name="liveStandby" />Allow live standby for dates in this series</label>
             <CalendarFields />
             <button disabled={busy}>Publish weekly series</button>

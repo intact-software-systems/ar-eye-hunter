@@ -1,4 +1,5 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { KeyedRateLimiter } from '@shared/cache/keyed-rate-limiter.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { mayDraw } from '../../challenges/one-line.ts';
 
@@ -12,17 +13,14 @@ import type { DrawingSeat, DrawingState } from '../../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../../drawing/ink.ts';
 import type { WorkshopDrawing } from '../workshop-drawing.ts';
 import type { WorkshopCommand } from '../workshop-protocol.ts';
-import {
-    catchUpWorkshopDrawing,
-    refreshWorkshopDrawing
-} from '../workshop-role.ts';
+import { refreshWorkshopDrawing } from '../workshop-role.ts';
 import type { WorkshopRole } from '../workshop-role.ts';
 import type { WorkshopRound } from '../workshop-round.ts';
 import type { WorkshopTransport } from '../workshop-transport.ts';
 
 export namespace WorkshopHostDrawing {
     export interface Dependencies
-        extends Pick<WorkshopRole.Dependencies, 'director' | 'enqueue' | 'signal' | 'rejected'> {
+        extends Pick<WorkshopRole.Dependencies, 'clock' | 'director' | 'enqueue' | 'signal' | 'rejected'> {
         readonly round: WorkshopRound;
         readonly transport: Pick<WorkshopTransport, 'sendLive'>;
         /** The board and ink the host's first attempt opens with when the room holds no drawing yet. */
@@ -49,6 +47,9 @@ interface PendingResult {
 // attribution leaves room for all sixteen full strokes in a retry.
 const FRESH_STROKE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Saves reads: once a read did not find the drawing a guest named, that guest starts no other read for ten seconds (D1480). */
+const UNFOUND_CLAIM_LIMITS: KeyedRateLimiter.Limits = { refillWindowMs: 10_000, burst: 1, maxKeys: 16 };
+
 /**
  * The drawing the host serves for one appointment: it applies each player's command, opens attempts, freezes the
  * drawing once every player is ready, streams the running drop and saves its result. Every edit is fenced by the
@@ -64,6 +65,7 @@ export class WorkshopHostDrawing {
     private frameNumber = 0;
     private pendingResult: PendingResult | undefined = undefined;
     private committing = false;
+    private readonly unfoundClaims = new KeyedRateLimiter(UNFOUND_CLAIM_LIMITS);
 
     constructor(dependencies: WorkshopHostDrawing.Dependencies) {
         this.dependencies = dependencies;
@@ -145,16 +147,20 @@ export class WorkshopHostDrawing {
         this.detach();
     }
 
-    /** Reads the drawing again when a player saw a later sequence than it holds; false when that read failed. */
-    catchUp(sequence: number): Promise<boolean> {
-        return catchUpWorkshopDrawing(this.requireDrawing(), sequence, this.dependencies.rejected);
-    }
-
-    /** Reads the drawing again when a player saw a later attempt, which the room can hold once a given-up save commits. */
-    async catchUpAttempt(attempt: number): Promise<void> {
-        if (this.connected && attempt > this.requireDrawing().state.attempt) {
-            await this.refreshDrawing();
+    /**
+     * Reads the drawing again when the guest holds a later one; false when this build cannot restore it. A guest knows a
+     * drawing only from the room, so what a read does not find is not looked for again at once.
+     */
+    async catchUpWithGuest(seen: Pick<WorkshopCommand, 'epoch' | 'sequence'>, sender: string): Promise<boolean> {
+        const clock = this.dependencies.clock;
+        if (!this.isBehindGuest(seen) || this.unfoundClaims.isHeldAt(sender, clock.nowMs())) {
+            return true;
         }
+        const read = await this.refreshDrawing();
+        if (read && this.isBehindGuest(seen)) {
+            this.unfoundClaims.allowAt(sender, clock.nowMs(), 1);
+        }
+        return read;
     }
 
     async apply(seat: GroupPresenceSession, command: WorkshopCommand): Promise<WorkshopHostDrawing.Applied> {
@@ -311,6 +317,12 @@ export class WorkshopHostDrawing {
             this.dependencies.rejected(edited.left);
         }
         return edited;
+    }
+
+    /** The guest holds a later attempt, which the room can hold once a given-up save commits, or a later drawing. */
+    private isBehindGuest(seen: Pick<WorkshopCommand, 'epoch' | 'sequence'>): boolean {
+        const { attempt, sequence } = this.requireDrawing().state;
+        return this.connected && (seen.epoch > attempt || (seen.epoch === attempt && seen.sequence > sequence));
     }
 
     private refreshDrawing(): Promise<boolean> {

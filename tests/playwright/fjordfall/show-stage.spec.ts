@@ -4,7 +4,8 @@ import { button, picture, place } from './studio-controls.ts';
 
 test('preview performers before connecting or sending anything', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await page.context().setOffline(true);
@@ -55,7 +56,8 @@ test('preview performers before connecting or sending anything', async ({ page }
 test('preview a private first flight offline and back out without changing the next invitation', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     await page.context().setOffline(true);

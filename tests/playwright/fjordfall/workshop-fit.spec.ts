@@ -41,7 +41,7 @@ function visibleLines(element: Element) {
 }
 
 for (const width of [480, 568]) {
-    test('Paint keeps name, strokes and Try it available at ' + width, async ({ page }) => {
+    test('Paint keeps name, strokes and Test as is available at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height: 320 });
         if (width === 568) {
             await page.route('**/*.css', async (route) => {
@@ -53,13 +53,13 @@ for (const width of [480, 568]) {
             });
         }
         await page.goto('/');
-        for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint']) {
+        for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Paint']) {
             await button(page, action).tap();
         }
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Try it', 'Place preview']) {
+        for (const action of ['Rectangle', 'Test as is', 'Choose spot']) {
             await fits(button(page, action));
         }
     });
@@ -85,12 +85,14 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
         return range.getClientRects().length;
     });
     expect.soft(lines).toBe(1);
-    for (const action of ['Paper contrast', 'Pencil', 'Eraser', 'More tools', 'Wake up', 'Make 3D']) {
+    expect.soft(await button(page, 'Paper contrast').evaluate(visibleLines)).toBe(1);
+    for (const action of ['Paper contrast', 'Pencil', 'Eraser', 'More tools', 'Make 3D']) {
         await fits(button(page, action));
     }
     await picture(page, 'paper');
     await page.setViewportSize({ width: 568, height: 320 });
-    await button(page, 'Wake up').tap();
+    await button(page, 'More tools').tap();
+    await button(page, 'Pose').tap();
     const chooser = button(page, 'Choose how to play');
     await expect(chooser).toBeVisible();
     const box = (await chooser.boundingBox())!;
@@ -102,7 +104,7 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
 
 test('large text leaves the workshop categories, Back and placement reachable after rotating', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).tap();
     }
     const name = page.getByLabel('Object name', { exact: true });
@@ -126,13 +128,13 @@ test('large text leaves the workshop categories, Back and placement reachable af
                 'Create 3D',
                 'Build',
                 'Guide',
-                'Try it',
+                'Test as is',
                 'Shape',
                 'Paint',
                 'Parts',
                 'Powers',
                 'Back one stage',
-                'Place preview',
+                'Choose spot',
                 'Change world · Fjordfall'
             ]
         ) {
@@ -140,7 +142,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
             await fits(control);
             const lines = await control.evaluate(visibleLines);
             expect.soft(lines, action).toBeGreaterThan(0);
-            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Place preview') {
+            if (action === 'Saved' || action === 'Change world · Fjordfall' || action === 'Choose spot') {
                 expect.soft(lines, action).toBeLessThanOrEqual(2);
             }
         }
@@ -155,7 +157,7 @@ for (const selector of ['button', ':root, button']) {
     test('Focus fits the return hint and Painted side with large ' + selector, async ({ page }) => {
         await page.setViewportSize({ width: 480, height: 320 });
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
             await button(page, name).tap();
         }
         await page.addStyleTag({ content: selector + ' {font-size:20px !important}' });
@@ -176,19 +178,39 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).tap();
     }
     const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const preview = button(page, 'Play in world').locator('small');
+    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
     await picture(page, 'shape-normal');
     expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(preview).toHaveText('Preview moves', { useInnerText: true, timeout: 2000 });
+    let right = 0;
+    for (const name of ['Draw', 'Create 3D', 'Build', 'Guide', 'Test as is', 'Play in world']) {
+        const control = button(page, name);
+        await fits(control);
+        const box = (await control.boundingBox())!;
+        expect.soft(box.x - right, name).toBeGreaterThanOrEqual(8);
+        right = box.x + box.width;
+    }
     await page.addStyleTag({
         content: ':root {font-size:20px} button,label,input,summary {font-size:1rem !important}'
     });
     for (const [width, height] of [[320, 568], [568, 320], [480, 320], [844, 390], [820, 1180]]) {
         await page.setViewportSize({ width, height });
         await picture(page, 'shape-large-' + width);
-        const trial = (await button(page, 'Try it').boundingBox())!;
+        if (width === 820) {
+            await expect(preview).toHaveText('Preview moves Swim · Fly · Drive', { useInnerText: true });
+        }
+        const trial = (await button(page, 'Test as is').boundingBox())!;
+        if (width === 844) {
+            const life = button(page, 'Play in world');
+            await expect(life.locator('svg')).toBeVisible();
+            expect.soft(Math.abs((await life.boundingBox())!.y - trial.y)).toBeLessThanOrEqual(1);
+        }
         const side = (await button(page, 'Painted side').boundingBox())!;
         expect.soft(trial.x >= side.x + side.width || trial.y >= side.y + side.height, String(width)).toBe(true);
         for (
@@ -200,13 +222,13 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Focus',
                 'Create 3D',
                 'Guide',
-                'Try it',
-                'Bring to life',
-                'Place preview'
+                'Test as is',
+                'Play in world',
+                'Choose spot'
             ]
         ) {
             await fits(button(page, name));
-            if (name === 'Place preview') {
+            if (name === 'Choose spot') {
                 const placement = button(page, name);
                 const lines = await placement.evaluate(visibleLines);
                 expect.soft(lines, name).toBeGreaterThan(0);
@@ -214,13 +236,17 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 await expect(placement).toHaveCSS('font-size', '20px');
             }
         }
+        await fits(button(page, 'Blocky'));
+        await fits(button(page, 'Smooth'));
+        await fits(button(page, 'Draw in 3D'));
+        await fits(button(page, 'Change shape'));
+        await fits(button(page, 'Edit details'));
+        await button(page, 'Edit details').tap();
         const sculpt = button(page, 'Sculpt');
         await sculpt.scrollIntoViewIfNeeded();
         await fits(sculpt);
-        const round = button(page, 'Try round body');
+        const round = button(page, 'Round thickness');
         await round.scrollIntoViewIfNeeded();
-        await fits(button(page, 'Blocky'));
-        await fits(button(page, 'Smooth'));
         await fits(round);
         await round.tap();
         await button(page, 'Cancel preview').tap();

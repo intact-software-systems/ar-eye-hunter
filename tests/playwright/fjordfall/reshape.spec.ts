@@ -53,6 +53,7 @@ async function mug(page: Page) {
     await draw(page, { left: 37, top: 24, right: 49, bottom: 40 });
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
 }
 
 async function point(page: Page, column: number, row: number) {
@@ -85,6 +86,7 @@ async function savedPatch(page: Page, name: string) {
     const version: LibraryVersion = JSON.parse(await readFile(await (await download).path(), 'utf8'));
     await card.getByRole('button', { name: 'Edit a copy' }).click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await button(page, 'Stretch').click();
     await button(page, '3D').click();
     const frame = await page.getByLabel('Reshape preview').screenshot();
@@ -152,7 +154,7 @@ test('punch a mug handle through six layers and drive it offline', async ({ page
     await button(page, 'Undo').click();
     await expect(button(page, 'Undo')).toBeDisabled();
     await button(page, 'Redo').click();
-    for (const name of ['Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving']) {
+    for (const name of ['Play in world', 'Drive', 'Aqua', 'Copy here', 'Start driving']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
@@ -182,6 +184,7 @@ test('protect a locked drawing layer from Punch and Remove until unlocked in Dra
     const message = 'Unlock the drawing layer in Draw first.';
     async function punch() {
         await button(page, 'Shape').click();
+        await button(page, 'Edit details').click();
         await button(page, 'Stretch').click();
         await button(page, 'Punch').click();
         await page.getByLabel('Silhouette blocks').click({ position: await point(page, 32, 32) });
@@ -222,6 +225,7 @@ test('bend a single block tail without breaking its connection', async ({ page, 
     await draw(page, { left: 29, top: 32, right: 48, bottom: 32 });
     await button(page, 'Make 3D').click();
     await button(page, 'Shape').click();
+    await button(page, 'Edit details').click();
     await picture(page, 'tail-before');
     await button(page, 'Stretch').click();
     await button(page, 'Bend').click();

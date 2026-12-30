@@ -7,6 +7,7 @@ import type { Playback } from '../../use-play-session.ts';
 import {
     computeDisplay,
     shoreInvitation,
+    updateNavigation,
     type DisplayFrame
 } from './compute-display.ts';
 
@@ -87,7 +88,7 @@ export function createDisplayReader(playback: Playback) {
         display.controller = input.controller.connected;
         display.waitingForWater = play?.waitingForWater;
         display.trialSuccess = play?.trialSuccess;
-        display.directions = updateDirections(frame, playback);
+        updateNavigation(display, frame, playback);
         if (play && !view.testing && !demo && !input.view && view.portals.length) {
             display.portal = play.nearbyPortal(view.portals);
         }
@@ -95,16 +96,6 @@ export function createDisplayReader(playback: Playback) {
         display.jumping = input.view && input.view !== 'Fly' ? play?.jumping(input.view.id) : undefined;
         return display;
     };
-}
-
-function updateDirections(frame: PlayFrame, { session, sandbox, play }: Playback) {
-    const { input } = session;
-    if (sandbox) {
-        return input.navigation.update(frame, sandbox.walkingPosition(), input.view);
-    }
-    if (!play && input.navigation.target) {
-        return input.navigation.update(frame, undefined, undefined);
-    }
 }
 
 function createLightAfterglow() {

@@ -16,7 +16,7 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import { isRelicReloadSafePoint } from '../src/is-relic-reload-safe-point.ts';
-import { createRuntime, RelicRuntimeBackend, relicSnapshot } from './relic-runtime-backend.ts';
+import { createRuntime, playingTournamentSnapshot, RelicRuntimeBackend, relicSnapshot } from './relic-runtime-backend.ts';
 
 const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';
 const REPLACED = 'connection-replaced';
@@ -99,9 +99,9 @@ describe('a Relic Hunters tab the platform disconnected', () => {
     });
 
     describe('left by its player while no server answers', () => {
-        async function leaveWhileAway(): Promise<RelicHuntersRuntime> {
+        async function leaveWhileAway(expedition = joinedExpedition('room-1', 'alice-session')): Promise<RelicHuntersRuntime> {
             const runtime = await startInExpedition();
-            backend.deliverSnapshot(joinedExpedition('room-1', 'alice-session'));
+            backend.deliverSnapshot(expedition);
             const rooms = backend.roomState();
             const admitted = backend.enterRoom;
             failEntries(new Error('The network is unreachable.'));
@@ -138,6 +138,17 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
             expect(backend.commands).toMatchObject([{ roomId: 'room-1', command: { kind: 'leave-expedition' } }]);
             expect(left).toEqual(['room-1']);
+            expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        });
+
+        it('leaves a playing tournament match on the server once connected, and sends the game no command', async () => {
+            const left = observeLeaves();
+            const runtime = await leaveWhileAway(playingTournamentSnapshot('room-1', backend.session!.clientId));
+            expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', roomId: undefined });
+
+            await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+            expect(left).toEqual(['room-1']);
+            expect(backend.commands).toEqual([]);
             expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
         });
 
@@ -416,6 +427,56 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await waitUntilBack(runtime);
     });
 
+    it('leaves the room after the command that was in flight when its player chose to leave', async () => {
+        const runtime = await startInExpedition();
+        const command = Promise.withResolvers<undefined>();
+        const sendRestCommand = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = () => command.promise;
+        const left: string[] = [];
+        const leaveRoom = backend.leaveRoom.bind(backend);
+        backend.leaveRoom = async (roomId) => {
+            left.push(roomId);
+            await leaveRoom(roomId);
+        };
+        void runtime.getState().takeKeeper();
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBe('take-keeper'));
+        const leaving = runtime.getState().leaveRoom();
+        expect(runtime.getState()).toMatchObject({ error: undefined, diagnostics: { commandInFlight: 'leave-expedition' } });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(left).toEqual([]);
+
+        backend.sendRestCommand = sendRestCommand;
+        command.resolve(undefined);
+        await leaving;
+        expect(left).toEqual(['room-1']);
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+    });
+
+    it.each(['takeKeeper', 'joinExpedition'] as const)('leaves the room once connected when the connection ended before %s did', async (send) => {
+        const runtime = await startInExpedition();
+        const command = Promise.withResolvers<RelicPublicSnapshot>();
+        const sendRestCommand = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = () => command.promise;
+        void runtime.getState()[send]();
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBeDefined());
+        const left: string[] = [];
+        backend.leaveRoom = async (roomId) => {
+            left.push(roomId);
+        };
+        backend.fetchSnapshot = async () => undefined;
+        const leaving = runtime.getState().leaveRoom();
+        hidePage();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        setVisibility('visible');
+        // The page is on its way back before the command fails.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        backend.sendRestCommand = sendRestCommand;
+        command.reject(new TypeError('Failed to fetch'));
+        await leaving;
+        await vi.waitFor(() => expect(left).toEqual(['room-1']));
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, snapshot: undefined });
+    });
+
     it('does not enter the room again when the page was hidden while its player left', async () => {
         const runtime = await startInExpedition();
         backend.roomEntry.returnTo({ ...ROOM_SCOPE, groupId: 'room-1' }, 'client-1');
@@ -648,6 +709,17 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         );
         expect(runtime.getState()).toMatchObject({ roomId: 'room-1', diagnostics: { middlewareConnected: true } });
         expect(entries).not.toContain('room-2');
+    });
+
+    it('names Leave room to a competitor who chooses another room while the page is hidden', async () => {
+        backend.deliverSnapshot(playingTournamentSnapshot('room-1', backend.session!.clientId));
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        hidePage();
+        chooseRoom('room-2');
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().error).toBe('Use Leave room before entering or watching another expedition.'));
+        expect(runtime.getState().roomId).toBe('room-1');
     });
 
     it('goes to another room chosen while hidden when nothing keeps its player', async () => {
