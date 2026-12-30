@@ -7,7 +7,7 @@ From the repository root with workspace dependencies installed, run
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
-Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
+Black Hole, Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
 leaves openings for practice. Expert searches more replies before choosing a move.
 
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
@@ -63,10 +63,9 @@ The Vite dev and preview configurations attach that server automatically. A stat
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-Go, larger tables and private games run in memory outside player browsers. Everyone must vote
-to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
-In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
-the table, and a move made while the other player is away is sent when that player is back.
+For Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
+referees play and keeps each match in memory. Everyone must vote
+to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone
@@ -222,7 +221,7 @@ rules, board, colours and worker factory to ComputerMatch. Use runComputer in th
 controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
 to OnlineTable for seat checks, retries and snapshots.
 
-For more than two seats or hidden information, implement PartyGame with supported counts,
+For server-run games, including two-seat games such as Black Hole, implement PartyGame with supported counts,
 a rules factory, public move descriptions and a view for each seat. Use PartySetup and
 PartyMatch. Only the acting seat's view goes to the computer worker. Register the game in
 server/create-referee.ts as well as the catalogue. Keep server rules independent of browser

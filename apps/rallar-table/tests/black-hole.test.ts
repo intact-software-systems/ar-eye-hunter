@@ -19,12 +19,16 @@ function play(actions: readonly number[]) {
     return position;
 }
 
-it('counts only adjacent cells across the three corners, an edge and an interior point', () => {
-    expect(neighbours[0]).toEqual([1, 2]);
-    expect(neighbours[15]).toEqual([10, 16]);
-    expect(neighbours[20]).toEqual([14, 19]);
-    expect(neighbours[16]).toEqual([10, 11, 15, 17]);
-    expect(neighbours[7]).toEqual([3, 4, 6, 8, 11, 12]);
+it.each(
+    [
+        [0, [1, 2]],
+        [15, [10, 16]],
+        [20, [14, 19]],
+        [16, [10, 11, 15, 17]],
+        [7, [3, 4, 6, 8, 11, 12]]
+    ] as const
+)('counts only adjacent cells around cell %i', (cell, adjacent) => {
+    expect(neighbours[cell].toSorted((a, b) => a - b)).toEqual(adjacent);
 });
 
 it('places each number twice in order and awards the lower sum around the only empty cell', () => {
