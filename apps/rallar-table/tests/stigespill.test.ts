@@ -120,7 +120,7 @@ it.each([stigespillGame, stigespillTacticalGame])('finishes $name at every count
 
 it('on either seat Expert climbs instead of taking a slide and Beginner leaves the opening', () => {
     const rules = createStigespill(stigespillTacticalGame, [0, 1], () => 2);
-    for (const side of [0, 1]) {
+    for (const side of [0, 1] as const) {
         const pending = rules.apply({ ...rules.initial(), side, pawns: [[24, 1], [1, 24]] }, roll).right!;
         expect(chooseTurn(pending, 'Expert', 0.1)).toBe(1 - side);
         expect(chooseTurn(pending, 'Beginner', 0.9)).toBe(side);
