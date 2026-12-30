@@ -141,7 +141,7 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 
 ### Beside the other open trials
 
-Nothing here is measured by them, and no file of the product is changed by both, as far as read on 2026-12-30.
+Read on 2026-12-30. None of them measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
 
 - **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try.
 - **#1513**, a room stays online: it changes when a page ends a slow connection. Under it the queue is not thrown away after 70 s, so the server would hold even more for a weak player than the 5 MB above. S and N limit that.
