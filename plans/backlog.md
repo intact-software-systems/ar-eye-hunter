@@ -1213,6 +1213,9 @@ fault that was only read before building its repair.
   a range that touches a navigation product source, and that of the whole base when a navigation finding then looks new. Ruled
   by the maintainer (2026-11-13): scan base and head in parallel; the other half, scanning the changed files only, is #1477.
   [read in code, not run]
+- Three gaps in the style checker (`scripts/repo-style-check/`): it misses a `*Command` type whose `{` is on a later line, no rule
+  says that `validateXxx` must not throw, and a change of the checker alone does not list which findings it adds or removes.
+  [read in code, not run]
 - Layout-stamped hops: a frame carries the layout it was planned on, so a receiver can tell a replaced
   layout's frame from an unauthorized one without a time window. Later.
 - The two server re-plan paths without the tree-keeping gate, leader rooting after a failed update and the mesh
