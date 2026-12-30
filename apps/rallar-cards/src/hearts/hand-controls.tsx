@@ -11,6 +11,14 @@ export function Rules() {
     return (
         <details>
             <summary>How to play</summary>
+            <HeartsRules />
+        </details>
+    );
+}
+
+export function HeartsRules() {
+    return (
+        <>
             <p>
                 Pass three cards left, right, then across on successive hands. Keep all cards on the fourth and repeat.
             </p>
@@ -24,7 +32,7 @@ export function Rules() {
                 and the queen of spades costs 13. Collect all 26 and each opponent takes 26 instead.
             </p>
             <p>{publicDescription.objective} If lowest is tied, play another hand.</p>
-        </details>
+        </>
     );
 }
 

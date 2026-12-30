@@ -6,7 +6,7 @@ import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts'
 import { publicArtwork, publicDescription } from '../public-description.ts';
 import { HeartsPractice } from './hearts-practice.tsx';
 import { HeartsRoom, renderPublicHearts } from './hearts-room.tsx';
-import { Rules } from './hearts/hand-controls.tsx';
+import { HeartsRules, Rules } from './hearts/hand-controls.tsx';
 import { decodeHeartsView, scope } from './hearts/hearts-view.ts';
 
 const watching = hasPublicGameLink(location.search);
@@ -52,7 +52,7 @@ function cardLibrary(eightsEnabled: boolean) {
         rules: (
             <>
                 <h2>Hearts</h2>
-                <p>Pass three cards, follow suit and avoid penalty cards. {publicDescription.objective}</p>
+                <HeartsRules />
                 {eightsEnabled && (
                     <>
                         <h2>Crazy Eights</h2>

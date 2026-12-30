@@ -27,6 +27,7 @@ test('players can check the rules and paste an invitation without hosting', asyn
     await expect(page.getByRole('heading', { name: 'Card library' })).toBeVisible({ timeout: 20000 });
     await page.getByRole('button', { name: 'How to play' }).click();
     await expect(page.getByRole('dialog')).toContainText('queen of spades');
+    await expect(page.getByRole('dialog').getByText(/2 of clubs/)).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Join with link' }).click();
     await expect(page.getByLabel('Private invitation')).toBeFocused();

@@ -19,6 +19,7 @@ export async function selectPass(page: Page) {
     const hand = handButtons(page);
     for (const index of [0, 1, 2]) {
         await hand.nth(index).click();
+        await expect(page.getByRole('status').filter({ hasText: (index + 1) + ' of 3' })).toBeVisible();
     }
 }
 

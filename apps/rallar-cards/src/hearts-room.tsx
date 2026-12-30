@@ -107,6 +107,7 @@ function ChooseCards({ view, send, pending }: TemporaryGamePlay<HeartsView>) {
             <div className="action">
                 <p role="status">
                     {hand.pass.length ? 'Pass confirmed · ' : ''}
+                    {passing && !hand.pass.length && selected.length > 0 && !error && selected.length + ' of 3 · '}
                     {error || choice.map(toCardName).join(', ') ||
                         (disabled ? 'Waiting for players' : passing ? 'Select three cards' : 'Your turn')}
                 </p>
