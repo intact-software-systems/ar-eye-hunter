@@ -71,8 +71,10 @@ const isHealthyAfter = (epochMs: number) => (status: BackupStatus) => status.sta
 /** Hands everything saved by now over to the storage, without the wait for the minute that other cases measure. */
 async function copyNow(machine: ServerMachine): Promise<void> {
     const second = Math.floor(Date.now() / 1000) * 1000;
-    await machine.query('SELECT pg_switch_wal()');
-    await expect.poll(async () => isHealthyAfter(second)(await machine.recordStatus()), { timeout: 60_000, interval: 1_000 }).toBe(true);
+    await machine.expectRun('cd / && runuser -u postgres -- psql -Atqc "SELECT pg_switch_wal()"');
+    while (!isHealthyAfter(second)(await machine.recordStatus())) {
+        await delay(1_000);
+    }
 }
 
 async function startCopiedMachine(site: BackupSite, role: 'api' | 'games'): Promise<ServerMachine> {

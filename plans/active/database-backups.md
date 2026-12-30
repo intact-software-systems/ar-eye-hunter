@@ -1,6 +1,8 @@
 # Database backups with a tried restore
 
-Status: in progress. The pull request is the delivery record.
+Status: in progress. The code is built; [the open slice](#open-slice) is not done. The settled choices are in
+[D1476](../../docs/decisions/alm/d1476.md), the operator's page is the
+[runbook](../../docs/database-backup-runbook.md).
 
 ## Problem
 
@@ -55,6 +57,17 @@ Tried against pgBackRest 2.60.2: when the disk limit made it drop six WAL files,
 `missing: 0` and `status: ok`. It also exits 0 when it finds a damaged backup. So the status counts the WAL files since
 the newest backup itself, and reads the text of `verify`, not its exit code.
 
+### One history per server
+
+PostgreSQL begins a new timeline with each restore, and the next restore follows the newest one. Tried: a second machine
+restored without `--drill` while the first one ran. The first one's status stayed `healthy`, and its own next restore failed
+with pgBackRest's error 058. So:
+
+- a restore refuses while another server wrote to the storage in the last 5 minutes, and names the option for a server that is off;
+- the status counts only its own server's timeline, and reports a newer one, or an older one that is still written;
+- a restore to a moment follows the timeline that was in use then. Tried: a second try at a later moment gave the state of
+  the first try, or failed. The moment a timeline began is the time its history file was stored.
+
 ### A restore that stops early is a failure
 
 PostgreSQL takes any failed restore command for the end of the WAL, opens the database there and reports success. Tried:
@@ -62,10 +75,16 @@ the storage went away during a restore, and 18,000 of 1,500,000 rows came back w
 ends with a status above 125 unless pgBackRest says that the file is not in the storage. PostgreSQL then stops, and the
 restore puts back what was there.
 
+A damaged WAL file has the same effect, because PostgreSQL also takes a damaged record for the end of the WAL. Tried: with some
+damaged bytes pgBackRest 2.60.2 handed the file over without a complaint, and the restore ended with exit status 0 before
+the damage. So the restore compares each file with the SHA-1 checksum in its stored name. The backup job reads each new file
+back the same way within a quarter of an hour, and takes a new full backup when one is damaged; the daily verification
+alone would have found it a day later.
+
 ### What limits the disk
 
-PostgreSQL keeps each WAL file until it is copied. When the waiting files pass a tenth of the disk, pgBackRest drops the
-oldest instead of letting the disk fill. The database keeps running. The status says `wal-lost`, and a new full backup
+PostgreSQL keeps each WAL file until it is copied. When the waiting files pass a tenth of the whole disk, pgBackRest drops the
+oldest. The database keeps running, as long as more than that tenth was free; on a fuller disk it can stop first. The status says `wal-lost`, and a new full backup
 follows by itself when the storage answers again.
 
 ### A minute job
@@ -77,15 +96,24 @@ PostgreSQL closes no WAL file when nothing was written, so an idle database and 
 status job writes one mark into the WAL each minute. It is a log record, not a row: no table changes, and no
 application code is involved.
 
-## Slices
+## Costs
 
-1. Copying: settings, package, configuration, units, status, and the two controller scripts that install them.
-2. Restore: the command, the runbook, and the test that loses a machine.
+Hetzner Object Storage: € 6.49 a month without VAT, with 1 TB of storage and 1 TB of outgoing traffic for all buckets together. A kept
+server address: € 0.50 a month each. Both read on 2026-12-30 from
+[the storage page](https://www.hetzner.com/storage/object-storage/) and
+[the address prices](https://docs.hetzner.com/general/infrastructure-and-availability/ipv4-pricing/).
 
-Alerts on the status are other work. So are buying the storage and the first run on a real server.
+## Open slice
+
+**Bucket bought, first server set up, full recovery timed on a rented server.** It is done when a real server's status is
+`healthy`, and the runbook's "Practise" was followed to the smoke check on a rented server, with the time of each step
+written down and below 4 hours in all.
+
+Alerts on the status are other work.
 
 ## Acceptance
 
-- `packages/tests/hetzner/database-backup-restore.test.ts` passes: latest state, point in time, unreachable storage,
-  wrong keys, damaged and missing backups, a damaged WAL file, a lost WAL range, and an unconfigured server.
+- `packages/tests/hetzner/database-backup-restore.test.ts` passes: latest state, a moment, a later moment after it, back to the
+  kept database, unreachable storage, wrong keys, another role, a lost connection, damaged and missing backups, a damaged WAL
+  file, a lost WAL range, another server that copies, a drill, and an unconfigured server.
 - The measured loss is at most two minutes, and the measured restore leaves the 4 hours to the machine itself.

@@ -333,7 +333,7 @@ start_and_wait_for_end_of_recovery
 trap - ERR HUP INT TERM PIPE
 
 if [[ "${is_drill}" == 1 ]]; then
-	echo "Drill: this server never copies its database, also after a rollout."
+	echo "Drill: this server never copies its database. To practise the deploy as well, remove ${RALLAR_DATABASE_BACKUP_ENV_FILE} from it first."
 elif ! apply_rallar_database_backup; then
 	echo "The database is restored, but it is not copied yet. Repair what the lines above say, then deploy or roll out." >&2
 	exit 1
