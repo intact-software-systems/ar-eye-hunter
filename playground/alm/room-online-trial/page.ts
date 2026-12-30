@@ -74,7 +74,7 @@ window.WebSocket = class extends NativeWebSocket {
         this.addEventListener('message', (event) => {
             const kind = toFrameKind(event.data);
             tally(`ws|down|${kind}`, sizeOf(event.data));
-            const at = kind.includes('|shed.') ? /"at":(\d{13})/.exec(event.data)?.[1] : undefined;
+            const at = kind.includes('|shed.') ? /\bat\\*":(\d{13})/.exec(event.data)?.[1] : undefined;
             if (at) {
                 log.frameAges.push([kind.split('|')[1]!, Date.now(), Date.now() - Number(at)]);
             }
