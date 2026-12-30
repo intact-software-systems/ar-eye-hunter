@@ -21,6 +21,7 @@ and renew the copy when you change one. The first cannot be made again: without 
 | ---------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Backup settings and encryption key, in `/etc/rallar` | `database-backup.env`                      | `database-backup.env`, another one                             | no restore at all                                                                     |
 | Server settings, in `/etc/rallar`                    | `api-v1.env`                               | `relic-hunter-server-v1.env` and `ar-eye-hunter-server-v1.env` | the deploy refuses; see [Without the environment file](#without-the-environment-file) |
+| Addresses of the alerts, in `/etc/rallar`            | `alerts.secrets.env`, when it exists       | the same                                                       | set the alerts up again with `24-configure-alerts.sh`                                 |
 | TURN credentials, in `/etc/rallar`                   | `api-v1.secrets.env`, when it exists       | -                                                              | set them again with `13-configure-metered-turn.sh`                                    |
 | `/root/.ssh/authorized_keys`                         | with the public key of the deploy workflow | with its own                                                   | GitHub cannot roll out; make a new key pair and renew the secret                      |
 | Access                                               | the Hetzner project, the domain's DNS      | the same                                                       | no new server, or nobody reaches it                                                   |
@@ -121,6 +122,8 @@ Do these in order. Working in `tmux` keeps a command running when your connectio
    - Games server: `HETZNER_GAMES_KNOWN_HOSTS` alone. Its address is a name in `deploy-hetzner-games.yml`, which follows
      the DNS.
 8. Look at the status after a quarter of an hour: `healthy`, with a new backup.
+9. **Set the alerts up again** with `./24-configure-alerts.sh`: a deploy does not do that
+   ([alerts runbook](./hosted-server-alerts-runbook.md#set-up)).
 
 If you deployed before you restored, the backups are safe, because pgBackRest refuses to mix two databases. Restore with
 `--replace-existing-database`, then roll out.

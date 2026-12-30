@@ -123,7 +123,7 @@ server address: € 0.50 a month each. Both read on 2026-12-30 from
 `healthy`, and the runbook's "Practise" was followed to the smoke check on a rented server, with the time of each step
 written down and below 4 hours in all.
 
-Alerts on the status are other work.
+The [alerts](../../docs/hosted-server-alerts-runbook.md#database-backup) read the status.
 
 ## Acceptance
 

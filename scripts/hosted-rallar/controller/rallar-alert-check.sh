@@ -111,6 +111,20 @@ check_queue() {
 	[[ "${is_moving}" == true ]] || keep_check_state "the newest waiting ${type} entry is ${age} s old, and no later one was taken"
 }
 
+# The backups judge themselves. Only a minute job that stopped cannot say so; it may run for 5 minutes. A server without
+# backups writes its state once in a rollout, so its age says nothing.
+check_database_backup() {
+	local file="${RALLAR_ALERTS_BACKUP_STATUS_FILE}" answer state is_recent checked_at seen
+	[[ -e "${file}" ]] || fail_check 'Database backups are not configured'
+	answer="$(jq -r '[.state, (now - (.checkedAt | fromdate) < 600), .checkedAt,
+		"\(.problems | join(", ")). Newest copied change: \(.newestArchivedWal.archivedAt // "none")"] | join("\t")' "${file}" 2>/dev/null)" ||
+		fail_check 'The state of the backups cannot be read'
+	IFS=$'\t' read -r state is_recent checked_at seen <<<"${answer}"
+	[[ "${state}" != not-configured ]] || fail_check 'Database backups are not configured'
+	[[ "${is_recent}" == true ]] || fail_check "The state of the backups was last recorded at ${checked_at}"
+	[[ "${state}" == healthy ]] || fail_unless_postgres_is_away "${seen}"
+}
+
 case "${CHECK_KIND}" in
 server) check_server "$@" ;;
 postgres) check_postgres ;;
@@ -118,5 +132,6 @@ caddy) check_caddy "$@" ;;
 certificate) check_certificate "$@" ;;
 connections) check_connections "$@" ;;
 queue) check_queue "$@" ;;
+database-backup) check_database_backup ;;
 *) fail_check "Unknown kind of check: ${CHECK_KIND}" ;;
 esac

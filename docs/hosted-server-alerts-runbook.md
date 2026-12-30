@@ -20,15 +20,16 @@ A message during a rollout or a fault run is expected when a server was away for
 
 ## Limits
 
-| Alert                                                      | Limit                                       | Why this limit                                                                                                                                                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A server, PostgreSQL or Caddy does not answer              | 4 of the last 12 rounds, a round every 15 s | A rollout stops the servers for 9 to 13 s, which is one round or two. A server that stays away is told within 2 minutes, and one that is away for more than a third of the time, again and again, within 3 or 4.                                                                |
-| [Certificate](#certificate)                                | 10 days before its end                      | Caddy renews when a third of the lifetime is left: 30 days of 90, 21 of the [64 days](https://letsencrypt.org/2026/10/07/64-day-certs.html) from February 2027, 15 of the 45 days from 2028. At 10 days renewal has failed for at least 5 days, and there is time to repair it. |
-| [Connections](#connections)                                | 60 % of `max_connections`                   | Three API servers keep up to 6 configured connections each (`database` in `defaults-config.json`), and a local run counted 21. Ubuntu's PostgreSQL allows 100. At 60 something opens connections it does not close, and 40 are left for the repair.                             |
-| [Queue](#queue)                                            | an entry due for 60 s                       | A request waits at most 30 s for its queue entry (`RALLAR_APP_INBOX_WAIT_MAX_ELAPSED_MS`). An entry that waits twice that failed for its player already. A rollout holds entries up for 13 s.                                                                                   |
-| [Memory](#memory)                                          | 90 % without the cache, for 3 min           | A rollout builds the pages on the machine and needs more for a short time.                                                                                                                                                                                                      |
-| [Disk](#disk), [files](#inodes)                            | 85 %                                        | A build takes about 1 GB and about 70,000 files, and a rollout needs room for one more. PostgreSQL must keep room to write, and there must be time to clean up.                                                                                                                 |
-| [A machine is silent](#machine-silent), set at the service | 1 ping a minute, 3 minutes of grace         | A restart of the machine for an update takes about a minute.                                                                                                                                                                                                                    |
+| Alert                                                      | Limit                                                       | Why this limit                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A server, PostgreSQL or Caddy does not answer              | 4 of the last 12 rounds, a round every 15 s                 | A rollout stops the servers for 9 to 13 s, which is one round or two. A server that stays away is told within 2 minutes, and one that is away for more than a third of the time, again and again, within 3 or 4.                                                                |
+| [Certificate](#certificate)                                | 10 days before its end                                      | Caddy renews when a third of the lifetime is left: 30 days of 90, 21 of the [64 days](https://letsencrypt.org/2026/10/07/64-day-certs.html) from February 2027, 15 of the 45 days from 2028. At 10 days renewal has failed for at least 5 days, and there is time to repair it. |
+| [Connections](#connections)                                | 60 % of `max_connections`                                   | Three API servers keep up to 6 configured connections each (`database` in `defaults-config.json`), and a local run counted 21. Ubuntu's PostgreSQL allows 100. At 60 something opens connections it does not close, and 40 are left for the repair.                             |
+| [Queue](#queue)                                            | an entry due for 60 s                                       | A request waits at most 30 s for its queue entry (`RALLAR_APP_INBOX_WAIT_MAX_ELAPSED_MS`). An entry that waits twice that failed for its player already. A rollout holds entries up for 13 s.                                                                                   |
+| [Database backup](#database-backup)                        | what the backups report, for 3 min; or no report for 10 min | The backups own the limits behind their state and repeat a failed copy by themselves. Their report comes each minute and may take 5.                                                                                                                                            |
+| [Memory](#memory)                                          | 90 % without the cache, for 3 min                           | A rollout builds the pages on the machine and needs more for a short time.                                                                                                                                                                                                      |
+| [Disk](#disk), [files](#inodes)                            | 85 %                                                        | A build takes about 1 GB and about 70,000 files, and a rollout needs room for one more. PostgreSQL must keep room to write, and there must be time to clean up.                                                                                                                 |
+| [A machine is silent](#machine-silent), set at the service | 1 ping a minute, 3 minutes of grace                         | A restart of the machine for an update takes about a minute.                                                                                                                                                                                                                    |
 
 Stopping a server that still has work can take up to 70 s: 60 s for the server to finish and 10 s until systemd ends it
 (`TimeoutStopSec`). That holds for the control server too. Such a rollout can send a message, and one that it is over.
@@ -52,7 +53,7 @@ players notice nothing.
    cannot sign in, use the console's own screen, then restart it.
 3. If the machine is lost, build a new one with `scripts/hosted-rallar/controller/README.md`, from "Copy
    Scripts To The VM", in this order: `01-install-runtime.sh`, the files you keep outside the
-   machine back into `/etc/rallar`, the database from its backup (`api` and `games`), then
+   machine back into `/etc/rallar`, the [database from its backup](./database-backup-runbook.md#a-server-is-lost) (`api` and `games`), then
    `02-deploy-controller.sh`. A deploy before the restore makes an empty database.
 4. Set the alerts up on the new machine with `24-configure-alerts.sh`, see [Set up](#set-up). No deploy does that, and
    until then nothing watches it. The outside check can stay the same.
@@ -91,7 +92,7 @@ PostgreSQL does not answer. **Players:** nobody can sign in, join a room or save
 2. Is the disk full? `df -h /`. See [Disk](#disk) and free space first; PostgreSQL does not start without it.
 3. `systemctl restart postgresql`. Wait for `runuser -u postgres -- psql -c 'select 1'`.
 4. The API servers start again by themselves. If one does not within a minute: `./06-restart-controller.sh`.
-5. If the log speaks of damaged data, stop and do not try repairs. Copy the data folder and restore a backup.
+5. If the log speaks of damaged data, stop and do not try repairs. Copy the data folder and [restore a backup](./database-backup-runbook.md#undo-a-mistake).
 
 ## Caddy
 
@@ -135,6 +136,18 @@ although the servers answer.
 5. If one entry stays and new ones pass, players are fine. Do not delete it: it shows what no server can take. The
    alert is over after about 15 minutes, and a later stop of the queue is told again.
 
+## Database backup
+
+The copy of the database outside the machine is missing, old or damaged. **Players:** nothing yet. If the machine is lost
+now, saved work is lost with it.
+
+1. `./07-status-controller.sh` shows the state under "Database backups".
+2. "Seen" names the problem: do what [the backup runbook](./database-backup-runbook.md#is-it-working) says for it.
+3. "Not configured" is told once, and is over when the backups are [set up](./database-backup-runbook.md#set-it-up).
+4. "Last recorded" long ago: `systemctl status rallar-database-backup-status.timer rallar-database-backup-status.service`.
+
+A restore stops the servers and the copying for its time, so it sends messages too.
+
 ## Memory
 
 **Players:** slow answers. Linux may stop a server to free memory.
@@ -152,7 +165,8 @@ although the servers answer.
    units name.
 3. Logs: `journalctl --vacuum-size=500M`. Test runs: `/tmp/rallar-distributed-runs`.
 4. `/var/lib/postgresql` grows: look for WAL that is kept, `du -sh /var/lib/postgresql/*/main/pg_wal`. Never
-   delete files there by hand.
+   delete files there by hand. Files that wait for the backup storage may take a tenth of the disk: see
+   [Database backup](#database-backup).
 
 ## Inodes
 
@@ -198,6 +212,7 @@ there is room. When the alerts are stopped while they send a message, it can com
 Not covered: one API server that answers `/api/config` while its connections to the database are stuck. That address does
 not use the database, and the other API servers keep the queue moving, so only the players on that server notice.
 Nor are two queues watched: the entries that carry messages between players (types that begin with `AL_`), because it is
-not measured how long such an entry may rightly wait for a player who is away, and the queues of the `games` machine.
+not measured how long such an entry may rightly wait for a player who is away, and the queues of the `games` machine. And
+not the Cloudflare Workers that serve the web apps, nor that the internet cannot reach a machine which itself works.
 
 `npm run test:live-alerts` runs all of it against real servers.

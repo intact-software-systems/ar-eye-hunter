@@ -13,6 +13,8 @@ RALLAR_ALERTS_DISK_PATH="${RALLAR_ALERTS_DISK_PATH:-/}"
 RALLAR_ALERTS_HTTPS_PORT="${RALLAR_ALERTS_HTTPS_PORT:-443}"
 RALLAR_ALERTS_POSTGRES_SOCKET_DIR="${RALLAR_ALERTS_POSTGRES_SOCKET_DIR:-/var/run/postgresql}"
 RALLAR_ALERTS_POSTGRES_PORT="${RALLAR_ALERTS_POSTGRES_PORT:-5432}"
+# Written each minute by the database backups, which own every limit behind its state.
+RALLAR_ALERTS_BACKUP_STATUS_FILE="${RALLAR_ALERTS_BACKUP_STATUS_FILE:-/var/lib/rallar-database-backup/status.json}"
 RALLAR_ALERTS_RUNBOOK_URL="https://github.com/intact-software-systems/ar-eye-hunter/blob/main/docs/hosted-server-alerts-runbook.md"
 RALLAR_ALERTS_UNIT=rallar-alerts.service
 
@@ -23,6 +25,8 @@ RALLAR_ALERTS_ROUNDS=4
 RALLAR_ALERTS_WINDOW_ROUNDS=12
 # Memory rises for a moment during a build of a rollout: 3 minutes.
 RALLAR_ALERTS_MEMORY_ROUNDS=12
+# The backups repeat a copy that failed by themselves, so a short failure of the storage stays silent: 3 minutes.
+RALLAR_ALERTS_BACKUP_ROUNDS=12
 # A fault is over when it was not seen for 5 minutes. That must be more than the window above, in which a server that
 # keeps failing, or Monit after a start of its own, sees a fault again.
 RALLAR_ALERTS_OVER_SECONDS="${RALLAR_ALERTS_OVER_SECONDS:-300}"
@@ -34,13 +38,17 @@ print_rallar_alert_action() {
 		"${rounds}" "${RALLAR_ALERTS_WINDOW_ROUNDS}" "${RALLAR_ALERTS_PROGRAM_DIR}" "${name}" "$((rounds * RALLAR_ALERTS_ROUND_SECONDS))"
 }
 
-# A check by rallar-alert-check.sh: its name, then its kind and arguments.
-print_rallar_program_check() {
-	local name="$1"
-	shift
+# A check by rallar-alert-check.sh: the rounds until it is told, its name, then its kind and arguments.
+print_rallar_program_check_for() {
+	local rounds="$1" name="$2"
+	shift 2
 	printf 'check program %s with path "%s/rallar-alert-check.sh %s" with timeout 14 seconds\n\tif status != 0' \
 		"${name}" "${RALLAR_ALERTS_PROGRAM_DIR}" "${name} $*"
-	print_rallar_alert_action "${name}" "${RALLAR_ALERTS_ROUNDS}"
+	print_rallar_alert_action "${name}" "${rounds}"
+}
+
+print_rallar_program_check() {
+	print_rallar_program_check_for "${RALLAR_ALERTS_ROUNDS}" "$@"
 }
 
 # The checks of the host's role. A further check is one more line here, a text in rallar-alert-message.sh and a section
@@ -70,6 +78,7 @@ print_rallar_role_checks() {
 	if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == 1 ]]; then
 		print_rallar_program_check postgres postgres
 		print_rallar_program_check connections connections 60
+		print_rallar_program_check_for "${RALLAR_ALERTS_BACKUP_ROUNDS}" database-backup database-backup
 	fi
 }
 
@@ -101,7 +110,7 @@ EOF
 print_rallar_alerts_settings() {
 	local name
 	for name in RALLAR_CONTROLLER_ROLE RALLAR_ALERTS_SECRET_FILE RALLAR_ALERTS_STATE_DIR RALLAR_ALERTS_OVER_SECONDS RALLAR_ALERTS_HTTPS_PORT \
-		RALLAR_ALERTS_POSTGRES_SOCKET_DIR RALLAR_ALERTS_POSTGRES_PORT RALLAR_ALERTS_RUNBOOK_URL; do
+		RALLAR_ALERTS_POSTGRES_SOCKET_DIR RALLAR_ALERTS_POSTGRES_PORT RALLAR_ALERTS_BACKUP_STATUS_FILE RALLAR_ALERTS_RUNBOOK_URL; do
 		printf '%s=%q\n' "${name}" "${!name}"
 	done
 	printf 'RALLAR_ALERTS_HAS_POSTGRES=%q\n' "${RALLAR_ROLE_HAS_POSTGRES}"

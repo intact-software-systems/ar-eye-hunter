@@ -26,6 +26,7 @@ print_alert_texts() {
 	certificate) printf '%s\n' 'A certificate is not renewed' 'Nothing yet. After its end browsers refuse to connect.' ;;
 	connections) printf '%s\n' 'Too many database connections' 'Nothing yet. At the limit requests fail.' ;;
 	queue) printf '%s\n' 'The work queue does not drain' 'Commands time out: joining, inviting and saving fail or are slow.' ;;
+	database-backup) printf '%s\n' 'The database is not backed up' 'Nothing yet. If this machine is lost now, saved work is lost with it.' ;;
 	memory) printf '%s\n' 'Memory is nearly full' 'Slow answers. Linux may stop a server to free memory.' ;;
 	disk) printf '%s\n' 'The disk is nearly full' 'Nothing yet. On a full disk PostgreSQL stops.' ;;
 	inodes) printf '%s\n' 'The disk has nearly no room for more files' 'Nothing yet. Without room PostgreSQL stops.' ;;
