@@ -827,10 +827,7 @@ it('installs the real observer on the new ticket document and reads that page fr
         location,
         URL,
         URLSearchParams,
-        crypto,
-        AbortSignal,
-        setInterval: (tick: () => Promise<void>) => ticks.push(tick),
-        fetch: async () => Response.json({ accessToken: 'private', clientId: 'private', tickets: [{ agentId: 'cloudflare-02', ticket: 'private' }] })
+        setInterval: (tick: () => Promise<void>) => ticks.push(tick)
     };
     const evaluate = (callback: (arg: object) => object, arg: object) => callback(arg);
     const page = {

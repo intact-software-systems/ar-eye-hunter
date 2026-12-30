@@ -24,7 +24,7 @@ const room = vi.hoisted(() => ({
 
 vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
     resolvePrincipal: (_room: object, session: string) => room.disconnected.has(session) ? undefined : session,
-    connectRoom: async ({ username }: { username: string; }) => ({ own: username, director: 'host', epoch: 1, roomRef: room.ref }),
+    connectRoom: async ({ roomId }: { roomId: string; }) => ({ own: roomId ? 'guest' : 'host', director: 'host', epoch: 1, roomRef: room.ref }),
     disconnectRoom: async () => {}
 }));
 vi.mock('@shared-web/browser/rallar.ts', () => ({
@@ -59,7 +59,7 @@ afterEach(() => {
 
 it('rejects delayed edits across a complete play round even when the document revision has not changed', async () => {
     const world = createWorld('shared');
-    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    const host = await RoomSession.open({ roomId: '' }, world);
     try {
         const proposal = { id: 'late', base: host.head.revision, data: await packWorld({ ...world, name: 'Late' }) };
         const delayed = { kind: 'edit', round: host.round, proposal } as const;
@@ -91,7 +91,7 @@ async function startGuest(world = createWorld('shared')) {
         Promise.resolve(listener({ value: { head: { revision: 2, epoch: 1, data, author: 'host' } } })).then(() => loaded.resolve());
         return () => {};
     });
-    const joining = RoomSession.open({ username: 'guest', password: '', register: false, roomId: 'cove' }, world);
+    const joining = RoomSession.open({ roomId: 'cove' }, world);
     await loaded.promise;
     const snapshot = (revision: number) => room.subscribe.mock.calls[0][0]({ value: { head: { revision, epoch: 1, data, author: 'host' } } });
     return { joining, world, snapshot };
@@ -201,7 +201,7 @@ it('stays connected when each heartbeat leads its snapshot during continuous edi
 
 it('refuses nonbuilder and locked edits before a revision is published', async () => {
     const world = createWorld('shared');
-    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    const host = await RoomSession.open({ roomId: '' }, world);
     try {
         const command = { kind: 'edit', round: 0, proposal: { id: 'lock', base: 1, data: await packWorld({ ...world, name: 'Forbidden' }) } } as const;
         host.access.admit('guest', false);
@@ -219,7 +219,7 @@ it('refuses nonbuilder and locked edits before a revision is published', async (
 
 it('refreshes participant controls without replacing an unconfirmed edit', async () => {
     const world = createWorld('shared');
-    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    const host = await RoomSession.open({ roomId: '' }, world);
     try {
         const refresh = vi.fn();
         host.attach(refresh);
@@ -239,7 +239,7 @@ const drawing = { ...createWorld('shared'), sketch: createTrout() };
 const fish = createObject(drawing, 'fish', { x: -5, z: 3 });
 const dock = createObject(drawing, 'dock', { x: 5, z: 3 });
 const workshop = { ...drawing, objects: [fish, dock] };
-const login = { username: 'host', password: '', register: false, roomId: '' };
+const login = { roomId: '' };
 
 function claim(object: string, seq = 1) {
     return {
@@ -460,7 +460,7 @@ it('requires a host grant in the current room and epoch before publishing a boun
 
 it('does not re-admit a signed-out session on delayed presence or a queued edit', async () => {
     const world = createWorld('shared');
-    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    const host = await RoomSession.open({ roomId: '' }, world);
     try {
         host.signal('guest', { kind: 'presence' });
         expect(host.access.members.has('guest')).toBe(true);
@@ -481,7 +481,7 @@ it('does not re-admit a signed-out session on delayed presence or a queued edit'
 
 it('explains a view-only refusal for both complete edits and transfers without waiting for expiry', async () => {
     const world = createWorld('shared');
-    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '', invitation: 'View only' }, world);
+    const host = await RoomSession.open({ roomId: '', invitation: 'View only' }, world);
     try {
         const proposal = { id: 'blocked', base: 1, data: await packWorld({ ...world, name: 'Change' }) };
         const result = await host.command('guest', { kind: 'edit', round: 0, proposal });

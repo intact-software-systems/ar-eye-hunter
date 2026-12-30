@@ -142,7 +142,12 @@ export class CloudflareSessions {
         }
         this.sessions.set(session, agentId);
         signal.throwIfAborted();
-        const script = createCloudflareLaunchScript(this.runId, agentId, controlToken);
+        const script = await createCloudflareLaunchScript(controlToken, {
+            runId: this.runId,
+            agentId,
+            invitationCode: process.env.RALLAR_BLACK_BOX_INVITATION_CODE || undefined,
+            signal
+        });
         const launch = await runBrowserScript(session, script, signal);
         return isJsonObject(launch) && launch.launched === true;
     }

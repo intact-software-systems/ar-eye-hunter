@@ -13,10 +13,11 @@ info:
     Production deployments select the exact immutable profile with
     `RALLAR_API_CONFIGURATION_PROFILE=prod`. It uses PostgreSQL and PostgreSQL
     pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state read
-    authorization, public registration, bundled ordinary users, Metered TURN
-    credentials, and an explicit black-box operator-token issuer. Select
-    `prod-hardened` for admin-only registration, disabled static clients, and
-    forced production hardening.
+    authorization, Metered TURN credentials, and an explicit black-box
+    operator-token issuer. A new account there needs the invitation code or an
+    administrator, and the server accepts no bundled demo login and no session
+    of a bundled client. Select `prod-hardened` for forced production
+    hardening, which refuses to start without a named administrator.
 
     A JSON body has at most 1,000 levels of arrays and objects. A body of more levels is answered
     with 400 and the code `json-too-many-levels`.
@@ -458,9 +459,14 @@ paths:
       description: |
         Creates a runtime-backed user that can subsequently authenticate with
         `/api/auth/login`. Deployments can require an admin auth session for
-        this endpoint with `AUTH_REGISTRATION_MODE=admin`. In production,
-        disable bundled demo users with `AUTH_STATIC_CLIENTS_MODE=disabled` and
-        configure `AUTH_ADMIN_CLIENT_IDS` with real runtime admin client IDs.
+        this endpoint with `AUTH_REGISTRATION_MODE=admin`, as the
+        `prod-hardened` profile does, or an invitation code with
+        `AUTH_REGISTRATION_MODE=invitation`, as the `prod` profile does. A
+        registration without a valid code is then refused with 403 and the code
+        `invitation-code-required`, `invitation-code-refused` or, when the server
+        has no code, `registration-closed`; an admin auth session needs none.
+        `AUTH_ADMIN_CLIENT_IDS` names the admin clients; a bundled demo user
+        cannot be one in production.
       requestBody:
         required: true
         content:
@@ -9589,6 +9595,9 @@ components:
           type: string
         displayName:
           type: string
+        invitationCode:
+          type: string
+          description: Needed when `AUTH_REGISTRATION_MODE` is `invitation`.
 
     LoginResponse:
       type: object
