@@ -106,6 +106,9 @@ Three players, all sending, one of them weak, unless stated. 15 s settled, the b
 | Refusing silently | The same, and it may say so once a second only                                                                                              | None: all    | `ws`                | A, best           |
 | Reconnects        | Every 15 s for 120 s one player's network is silent for 4 s, then its connections end                                                       | The cut one  | `ws`                | A, best, R+S      |
 
+**"Refusing silently" is reported and judges nothing.** N waits 10 s there by definition, so it must bring fewer `command`s within 5 s than today, as R does (pilot: 57 %, today 88 %). The server is silent there only because its budget of answers is set to 1 a second for
+each connection; by default it is 10, so a page must have more than ten sends a second refused before one goes unanswered. The condition shows how large that price is. Decided before any run of N, and it eases the test for N.
+
 Five blocks each. If a way passes, one more is run for [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514): "narrow, fallback" on a build that adds its page code to this one, with and without the best way. It is reported, and judges nothing.
 
 ### Watched, and what counts as harm
@@ -152,6 +155,7 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 - **"Reconnects" cut a connection for 0.1 s and lost nothing that a second copy repairs.** Now the network is silent for 4 s first.
 - **New conditions:** "refusing silently" and "many senders", and the run beside #1514.
 - **Measures:** own definitions for the time in the room, the time until good again and the report that no `live` is kept; false acknowledgements and the time to a failure are new. A second look follows section 7 again; the first text narrowed it.
+- **"Refusing silently" judges nothing,** for the reason given under the conditions. Changed after the pilots of A and R + S and before any run of N.
 - A code name of a condition pointed at the wrong path, and the judge now refuses any number of blocks but 5 or 10.
 
 ### Beside the other open trials, and earlier rulings
