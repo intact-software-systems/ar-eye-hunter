@@ -19,7 +19,7 @@ export interface ALMessageId {
     readonly ts: number; // sender timestamp (epoch ms)
     readonly senderId: string; // stable sender identity (clientId / principalId / nodeId)
     readonly sessionId?: string; // reconnect/session tracing
-    readonly traceId: string; // the operation it belongs to; its own random part when the creator names none
+    readonly traceId: string; // the operation it belongs to; the builder takes its random part when none is named
 }
 
 // -------------------------------------------------------
