@@ -1,6 +1,9 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import type { TemporaryGameEntry } from '@shared-web/game/temporary-game-seat.ts';
 import {
     useState
 } from 'react';
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
@@ -12,6 +15,7 @@ import {
     createTable,
     joinTable,
     logout,
+    openPrivateTable,
     type TableRoom
 } from './table-room.ts';
 
@@ -58,6 +62,23 @@ export function useLobby() {
         );
     }
 
+    function enterPrivate(entry: TemporaryGameEntry) {
+        run(async (signal) => {
+            const result = await openPrivateTable(entry, signal);
+            current.current = result;
+            const principalId = rallar.session()?.clientId;
+            if (!signal.aborted && principalId) {
+                gameNightNavigation.rememberFriendTable({
+                    groupId: result.room.roomRef.groupId,
+                    principalId,
+                    series: '',
+                    privateSeat: 'waiting'
+                });
+                setTable(result);
+            }
+        }, 'Cannot open this private table. Check your connection or invitation and try again.');
+    }
+
     function login(form: FormData, register: boolean) {
         run(async (signal) => {
             const username = await authenticate(form, register, signal);
@@ -75,7 +96,7 @@ export function useLobby() {
             }
         }, 'Sign out failed.');
     }
-    return { user, busy, error, table, enter, login, signOut, clearError: () => setError('') };
+    return { user, busy, error, table, enter, enterPrivate, login, signOut, clearError: () => setError('') };
 }
 
 function accessFailure(error: Error, fallback: string) {

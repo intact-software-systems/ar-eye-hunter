@@ -77,7 +77,11 @@
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },
     "eventInvitationScopes": [],
-    "temporaryRoomPoliciesByApplication": { "dropworks": {}, "grumpy-town": {} },
+    "temporaryRoomPoliciesByApplication": {
+      "dropworks": {},
+      "grumpy-town": {},
+      "rallar-table": { "workspaceId": "default", "defaultCapacity": 6, "maximumCapacity": 6, "emptyReturnWindowMs": 14400000 }
+    },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,
     "admission": {

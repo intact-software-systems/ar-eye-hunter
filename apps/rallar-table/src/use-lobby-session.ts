@@ -56,7 +56,15 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
             await closed.promise;
             await pending.current;
             if (current.current) {
-                await leaveTable(current.current);
+                const table = current.current;
+                try {
+                    await leaveTable(table);
+                }
+                finally {
+                    if (table.temporary) {
+                        gameNightNavigation.returnToLibrary(false);
+                    }
+                }
             }
         }
 

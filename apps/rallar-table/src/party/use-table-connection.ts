@@ -180,7 +180,8 @@ function useFriendSocket({ table, attempt, socket, end, disconnect, update }: Fr
                     gameNightNavigation.rememberFriendTable({
                         groupId: table.room.roomRef.groupId,
                         principalId,
-                        series: view.series
+                        series: view.series,
+                        ...(table.temporary && { privateSeat: 'playing' })
                     });
                 }
                 admitted.current = true;
