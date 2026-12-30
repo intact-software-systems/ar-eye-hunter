@@ -40,13 +40,19 @@ export class RtcRttReceiptFamilyCleanupError extends RtcTopologyRepositoryInvari
     constructor(removedCount: number, failures: readonly RtcRttReceiptFamilyCleanupFailure[]) {
         super(
             'rtc-rtt:receipt-family-cleanup',
-            `RTC RTT receipt cleanup preserved ${failures.length} corrupt receipts ` +
-                `after removing ${removedCount}`
+            `RTC RTT receipt cleanup kept ${failures.length} receipts after removing ${removedCount} ` +
+                `(${toCauseCounts(failures)})`
         );
         this.removedCount = removedCount;
         this.failures = failures;
         this.name = 'RtcRttReceiptFamilyCleanupError';
     }
+}
+
+/** A log shows the message, and the failures only as objects. */
+function toCauseCounts(failures: readonly RtcRttReceiptFamilyCleanupFailure[]): string {
+    const byCause = Object.groupBy(failures, ({ error }) => error.name);
+    return Object.entries(byCause).map(([cause, kept = []]) => `${kept.length} ${cause}`).join(', ');
 }
 
 export async function cleanupExpiredRtcRttReceipts(repository: RtcRttRepository): Promise<number> {
