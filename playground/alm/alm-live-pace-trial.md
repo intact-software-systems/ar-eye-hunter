@@ -4,18 +4,20 @@ The trial of D1484, for the outcome "`live` slows before it fails" of the [Adapt
 
 **Forms of the adaptive pace tried: three. Runs seen: 68 uncounted pilot runs, and 10 more that were discarded. Counted runs: none.** The trial ended before them, by conditions written before the last form. So every figure here is of one or two runs, not a judged comparison.
 
+**The question:** when a player's upload is full, should Rallar by itself send that player's `live` values, of which only the newest counts, less often? The app would state the slowest pace it accepts. `rtc` goes from page to page, `ws` over the server, and "fallback" is `rtc` first and the server when that fails. "#1514's form" is another trial: it sends `live` over the server for 60 s once a peer link has stood still for 1 s.
+
 ## The answer
 
 **The harm that a slower pace did in the real AR Eye Hunter was not reproduced on this bench.** So no figure here says that a slower pace is good in general (see "Where the game shows harm").
 
-**None of the three forms tried is shown to be worth building. By the measure set beforehand a fixed slower pace did better in every place where the last form was run beside one.** That is a verdict on these forms, not on slowing in general: the last one has a weakness of its own, found only after its runs (see below).
+**None of the three forms tried is shown to be worth building. By the measure set beforehand a fixed slower pace did better at every full upload where the last form was run beside one.** On a good network the last form keeps values 0.04 to 0.05 s fresher than a fixed 200 ms. That is a verdict on these forms, not on slowing in general: the last one has a weakness of its own, found only after its runs (see below).
 
 - **The weakness of today is real on all three carriers.** While a sender's upload is full, the newest value that a receiver holds is mostly 2 to 5 s old, 1.3 to 1.7 s with fallback at 500 kbit/s.
 - **A fixed 200 ms repairs an upload of 500 kbit/s over `rtc`:** the newest value is younger than 500 ms for 99 to 100 % of the time, against 3 % today. It needs no code. On a good network it costs about 0.05 s of age.
 - **The last adaptive form reaches 9 to 37 % there.** It had to reach half of what the fixed pace does, a condition written before its code. So `rtc` ended.
 - **Over `ws` no place was found where it beats the fixed paces by the measure set beforehand,** so nothing was counted. By another measure, how long the picture stands still, it is the best way at 100 kbit/s.
 - **"Slower is fresher" does not hold everywhere.** A pace that does not fit the upload gains little, and in the real game half the frames did harm at 0.75 Mbit/s. See "Where the game shows harm".
-- **Best with fallback, one run:** a fixed 200 ms together with #1514's form, 84 and 86 % at 400 kbit/s, where today and the fixed pace alone give 2 to 7 %.
+- **Best with fallback at 400 kbit/s, one run:** a fixed 200 ms together with #1514's form, 84 and 86 %, where today and the fixed pace alone give 2 to 7 %.
 
 ## The figures
 
@@ -65,13 +67,13 @@ All three let the channel's turn pass while the path is full, up to the slowest 
 
 **Why the third fails.** Measured from the moment a value is handed over to its arrival, it is 380 to 450 ms on its way at the median, against 55 to 150 ms under the fixed pace, although both deliver about 5 values a second. So a queue stands. Two causes, not separated by a run:
 
-- **The detector forgets a late answer as soon as it comes** (found by the independent check, from the code and the send times). The next question then counts as free for about 150 ms, so two values follow into a queue that is still full. After every longer gap came one of 100 ms, no gap was above 400 ms, and the slowest pace of 800 ms was never used at 500 kbit/s. The check's rough simulation gives 39 and 9 %
+- **The detector forgets a late answer as soon as it comes** (found by the independent check, from the code and the send times). The next question then counts as free for about 150 ms, so two values follow into a queue that is still full. After every longer gap came one of 100 ms, no gap was above about 400 ms, and the slowest pace of 800 ms was never used at 500 kbit/s. The check's rough simulation gives 39 and 9 %
   for the code as it is, and 64 and 47 % if a late answer is remembered. That would be at the condition's edge, not above it, and still below the fixed pace. It would do worse at 160 kbit/s over `ws`. It was not built or run.
 - **It uses all of the upload,** 62.5 kB a second, where the fixed pace uses 59.
 
 **The pace flaps, and steps were not tried.** The plan's own wording is that `live` "recovers in steps"; all three forms came back at once. The rules said that steps are tried if this flaps. It does, but the trial was limited to a last form before that was known.
 
-**At 240 kbit/s the slowest pace alone fits, and the adaptive form still fails:** about 25 of 30 kB a second at 800 ms. The channels fill to 64 KiB in the first six seconds, before the pace is slow enough, and stay there to the end. Frames sent again and more receipts take most of the 5 kB a second that would be left to drain them. A pace that was slow from the start never fills them.
+**At 240 kbit/s the slowest pace alone fits, and the adaptive form still fails:** about 25 of 30 kB a second at 800 ms. The channels fill to 64 KiB in the first six seconds, before the pace is slow enough. One stays there to the end, the other swings between 10 and 68 KiB. Frames sent again and more receipts take most of the 5 kB a second that would be left to drain them. A pace that was slow from the start never fills them.
 
 **Harm seen under the last form:** the healthy player's values to the weak one. Their ping's answer waits in the weak player's full upload, so the healthy sender slows on that link for nothing. Their mean age rises from 0.14 to 0.23 s at 500 kbit/s, and at 240 kbit/s they are younger than 500 ms for 54 % of the time, not 97. The questions cost about 6 % more upload on a good network. In a room of 8 a relay with six links would send about 18 kB a second for them (calculated).
 
@@ -110,7 +112,7 @@ From the runs over `rtc`: a value of 2.5 kB costs about 4.5 kB on the link for e
 
 - Over `rtc` alone or `ws` alone: choose a `cadenceMs` that the narrowest upload it cares about carries with a little to spare. 200 ms instead of 100 costs about 0.05 s of age.
 - With fallback: measure first. A slower pace that still does not fit can be worse than none.
-- AR Eye Hunter's director sends its frame of positions on an ALM `live` channel, with fallback, and its own report (D1445) decides for it: build neither of the two changes tried there.
+- AR Eye Hunter's director sends its frame of positions on an ALM `live` channel, with fallback, and its own report (D1445, #1570, not merged) recommends to build neither of the two changes tried there.
 
 ## What this does not show
 

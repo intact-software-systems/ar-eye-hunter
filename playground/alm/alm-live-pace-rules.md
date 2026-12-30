@@ -6,7 +6,7 @@ measure only?" and answered "Start both trials" (2026-12-30). **Build and measur
 This page was committed before any product code and before any counted run. What had been run by then is the uncounted pilot below, on unchanged code. A later change of this page is dated and says why. No
 mark moves after its figures are seen.
 
-**The trial has ended before any counted run:** the last form over `rtc` did not meet its pilot's condition, and over `ws` no place was found to win. See [the report](alm-live-pace-trial.md), which also names the commit that holds the code and the harness.
+**The trial has ended before any counted run** (added on 2026-12-30): the last form over `rtc` did not meet its pilot's condition, and over `ws` no place was found to win. See [the report](alm-live-pace-trial.md), which also names the commit that holds the code and the harness.
 
 ## The question
 
@@ -26,6 +26,7 @@ Three players, one run a case on `main` f79f67a02. `live`: a value of 2.5 kB eac
 | 240 kbit/s           | fallback | 2, 2 %         | not run  | not run   | 21, 39  | 2, 2         |
 | 160 kbit/s           | `ws`     | 8, 8 %         | not run  | 97, 97    | not run | has no part  |
 
+- Added on 2026-12-30, after the trial's end: the figures for `rtc` at 500 kbit/s, those for `rtc` at 240 kbit/s with 100 and 400 ms, and #1514's form at 500 kbit/s come from the first ten runs, made two at a time on a busy machine. The report leaves these runs out, and they are not in its table of values.
 - **The weakness is there on all three carriers.** Over `ws` it needs a narrower upload, because each value leaves the page once.
 - **A fixed slower pace gives the whole gain where it fits the upload, and nothing where it does not.** On a good network it makes the newest value older: 0.11 s on average at 100 ms, 0.16 s at 200, 0.27 s at 400 and 0.46 s at 800.
 - So an adaptive pace can only be worth its code if one setting does well on every upload and costs nothing on a good network. That is what the marks ask.
