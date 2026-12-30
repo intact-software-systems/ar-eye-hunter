@@ -4,7 +4,8 @@ The rules are [the plan's](../../../plans/active/alm-command-kept-while-time-rem
 says what came out. A is `main` at 664c41f6, B is A with the plain correction (140148bb): a try is charged only for a copy that
 left the page for that player.
 
-**This verdict stands.** A [second trial](second-trial-rules.md) asks one question that this one could not answer. It is a trial of its own and corrects nothing here.
+**This verdict stands.** A [second trial](second-trial-rules.md) asks one question that this one could not answer. It is a trial of its own and corrects nothing here;
+[B does not pass it either](second-trial-result.md).
 
 ## In short
 

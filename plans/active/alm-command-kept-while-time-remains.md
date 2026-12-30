@@ -5,7 +5,7 @@ A part of [Adaptive ALM](alm-adaptiveness.md), for weaknesses 1, 2 and 5 of
 left, and its sender is told `failed` when it arrived. **This is a trial.** It does not merge before the maintainer has seen
 the comparison: ruling 4 of the plan and D1346, which keeps today's limit for ALM 1.0, are in force.
 
-**The result:** by these rules B does not pass. [The figures](../../playground/alm/command-kept/result.md).
+**The result:** by these rules B does not pass. [The figures](../../playground/alm/command-kept/result.md). Nor does it pass [a second trial](../../playground/alm/command-kept/second-trial-result.md), and there is no third.
 
 **This page was committed before any product code.** A later change is dated here and says why.
 
