@@ -22,6 +22,28 @@ export class Puppet {
         document.addEventListener('visibilitychange', this.reset);
     }
 
+    framing(bounds: THREE.Box3, width: number, height: number) {
+        if (this.eyes.length !== 2 || bounds.isEmpty()) {
+            return;
+        }
+        // Reserve the hint and the play button. Leave space above the ears for spring, lift and tilt.
+        const hint = 38;
+        const controls = 62;
+        const size = bounds.getSize(new THREE.Vector3());
+        const top = .26 * size.y + .07 * size.x;
+        const room = Math.max(1, height - hint - controls);
+        const unit = Math.min(
+            Math.min(width, height) / 6,
+            Math.max(1, width - 20) / (size.x * 1.12 + size.y * .28),
+            room / (size.y + top)
+        );
+        const center = bounds.getCenter(new THREE.Vector3());
+        return {
+            zoom: 6 * unit / Math.min(width, height),
+            x: center.x,
+            y: center.y + top / 2 + (hint - controls) / (2 * unit)
+        };
+    }
     fit(bounds: THREE.Box3, camera: THREE.OrthographicCamera, unit: number) {
         this.shadow.hidden = bounds.isEmpty();
         if (bounds.isEmpty()) {

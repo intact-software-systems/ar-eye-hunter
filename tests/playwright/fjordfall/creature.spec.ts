@@ -337,7 +337,7 @@ async function touchStroke(page: Page, path: readonly number[][]) {
 }
 
 async function silhouette(page: Page) {
-    const png = await page.locator('canvas').screenshot();
+    const png = await page.locator('canvas').screenshot({ style: '#cheer, #hint {visibility:hidden !important}' });
     return page.evaluate(async (bytes) => {
         const image = new Image();
         image.src = 'data:image/png;base64,' + bytes;
@@ -615,4 +615,24 @@ test('tap a shiny eye for a stationary response with reduced motion', async ({ p
     expect(await locateRightEye(page)).toEqual(rest);
     await page.clock.resume();
     expect(await draft(page)).toEqual(before);
+});
+
+test('tall ears clear the hint at the top of a landscape hop', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(studio);
+    await stroke(page, pear);
+    await stroke(page, [[.06, -.13], [.08, -.3], [.1, -.45]]);
+    await pausePlay(page);
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    await page.clock.runFor(350);
+    const hint = await page.locator('#hint').boundingBox();
+    const canvas = await page.locator('canvas').boundingBox();
+    if (!hint || !canvas) {
+        throw new Error('Missing studio layout');
+    }
+    const { rows } = await silhouette(page);
+    const first = rows.findIndex((width) => width > 3);
+    expect(first / rows.length * canvas.height).toBeGreaterThan(hint.y + hint.height - canvas.y);
+    await page.clock.resume();
 });

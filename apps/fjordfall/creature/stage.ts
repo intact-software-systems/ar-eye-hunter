@@ -28,6 +28,7 @@ export class Stage {
     private width = 1;
     private height = 1;
     private zoom = 1;
+    private arrange = false;
     private frame = 0;
     private drawing?: Creature;
     constructor(canvas: HTMLCanvasElement) {
@@ -80,6 +81,7 @@ export class Stage {
         this.draw();
     }
     front() {
+        this.arrange = true;
         this.model.rotation.set(0, 0, 0);
         this.model.position.set(0, 0, 0);
         this.camera.position.set(0, 0, 60);
@@ -136,7 +138,17 @@ export class Stage {
         }
         this.model.updateMatrixWorld();
         this.puppet.watch(this.attachments.show(creature, this.body, ghost));
-        this.puppet.fit(new THREE.Box3().setFromObject(this.model), this.camera, this.unit);
+        const bounds = new THREE.Box3().setFromObject(this.model);
+        if (this.arrange) {
+            const view = this.puppet.framing(bounds, this.width, this.height);
+            if (view) {
+                this.setZoom(view.zoom);
+                this.camera.position.set(view.x, view.y, 60);
+                this.camera.updateMatrixWorld();
+            }
+            this.arrange = false;
+        }
+        this.puppet.fit(bounds, this.camera, this.unit);
         this.draw();
     }
     get shell() {
