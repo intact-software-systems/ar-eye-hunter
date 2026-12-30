@@ -1,16 +1,12 @@
-import {
-    expect,
-    test,
-    type Page
-} from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
+import { test } from '../install/library-test.ts';
 import { reconnect } from '../players.ts';
 import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
-test('Signal Runs previews and undoes on a narrow keyboard or touch board and runs offline', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/');
+
+test('Signal Runs previews and undoes on a narrow keyboard or touch board and runs offline', async ({ installedPhone: page }) => {
     await page.getByRole('button', { name: 'Signal Runs' }).tap();
     await page.getByText('How to play').click();
     await expect(page.getByText(/Junction/)).toBeVisible();
@@ -37,6 +33,7 @@ test('Signal Runs previews and undoes on a narrow keyboard or touch board and ru
     await page.getByRole('region', { name: 'Play again' }).getByRole('link', { name: 'Signal Runs' }).click();
     await expect(page.getByRole('button', { name: 'Expert', pressed: true })).toBeVisible();
 });
+
 test('Signal Runs hides on handover, visibility loss and rotating rematch', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Signal Runs' }).click();
@@ -60,6 +57,7 @@ test('Signal Runs hides on handover, visibility loss and rotating rematch', asyn
     await expect(page.getByRole('button', { name: 'Ready · Bea' })).toBeVisible();
     await expect(rack).toHaveCount(0);
 });
+
 test('Signal Runs restores personal Friend racks and supports a unanimous switch', async ({ browser }) => {
     test.setTimeout(180000);
     const pages = await startParty(browser, /Signal Runs/, 2);

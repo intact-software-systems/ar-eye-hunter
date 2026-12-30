@@ -1,13 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
+import { test } from '../install/library-test.ts';
 import { reconnect } from '../players.ts';
 import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
 
-test('Mist Patrol supports private keyboard setup and offline Expert play at 320px', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/');
+test('Mist Patrol supports private keyboard setup and offline Expert play at 320px', async ({ installedPhone: page }) => {
     await page.getByRole('button', { name: 'Mist Patrol' }).tap();
     await page.getByText('How to play').click();
     await expect(page.getByText(/Lark beats Reed/)).toBeVisible();

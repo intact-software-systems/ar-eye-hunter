@@ -1,13 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
+import { test } from '../install/library-test.ts';
 import { reconnect } from '../players.ts';
 import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', hasTouch: true });
 
-test('Harbor Tiles rotates and flips a preview at 320px and plays the first worker turn offline', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/');
+test('Harbor Tiles rotates and flips a preview at 320px and plays the first worker turn offline', async ({ installedPhone: page }) => {
     await page.getByRole('button', { name: 'Harbor Tiles' }).tap();
     await page.getByText('How to play').click();
     await expect(page.getByText(/lighthouses/i)).toBeVisible();
