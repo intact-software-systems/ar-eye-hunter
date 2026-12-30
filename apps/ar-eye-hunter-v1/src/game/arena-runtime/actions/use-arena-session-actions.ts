@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { isApiUnreachable } from '@shared-web/browser/api/read-api-view.ts';
-import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { toSignInFailureWithoutCodeField } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import type {
     RallarCreateRoomInput,
     RallarRoomSummary,
@@ -177,7 +177,11 @@ async function signIn({ mode, username, password, displayName }: ArenaAuthentica
             : await rallar.auth.registerAndLogin({ username, password, displayName: displayName || username });
     }
     catch (error) {
-        throw toSignInFailure(toError(error));
+        throw toSignInFailureWithoutCodeField(
+            toError(error),
+            'New accounts are not made here. Make one with your invitation code in Grumpy Town, Rallar Table or ' +
+                'Fjordfall, then log in here.'
+        );
     }
 }
 

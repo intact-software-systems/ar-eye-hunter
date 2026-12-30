@@ -441,6 +441,7 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         'rollout-database-backup-refused',
         'rollout-database-backup-two-clusters',
         'rollout-configuration-refused',
+        'rollout-invitation-code-refused',
         'rollout-install-fail',
         'rollout-migration-fail',
         'rollout-secret-directory',

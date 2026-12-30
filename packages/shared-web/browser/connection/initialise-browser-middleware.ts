@@ -912,7 +912,6 @@ async function initialiseBrowserRtcConnection(
         rtcCaptureConfiguration: input.options.rtcCaptureConfiguration,
         connectionId: input.connectionId,
         webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
-        qboxEngine: input.webSocketTransport.qboxEngine,
         clientData: input.clientData,
         iceCandidates,
         dataChannelName: 'rtc-data-channel',

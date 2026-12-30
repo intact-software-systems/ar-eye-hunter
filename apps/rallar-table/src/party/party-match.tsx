@@ -1,7 +1,7 @@
 import { GameTable } from '../game-table.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
-import { TableInvitation } from '../table-invitation.tsx';
+import { TableInvitations } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
 import { GameChoice } from './game-choice.tsx';
 import type { PartyPresentation } from './party-game.ts';
@@ -27,9 +27,7 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
                         : 'Waiting for players · ' + (state?.ready ?? 0) + ' of ' + table.count + ' ready'}
                 </p>
                 {controls}
-                {table.invitation && (
-                    <TableInvitation count={table.count} invitation={table.invitation} key={table.invitation.link} />
-                )}
+                <TableInvitations table={table} />
             </main>
         );
     }

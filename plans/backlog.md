@@ -190,6 +190,18 @@ fault that was only read before building its repair.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
+- A page that sends more than about 20 messages a second loses most of its sends
+  over `rtc` alone. The peer links' limit of 20 a second counts every kind of
+  message together, and what it refuses has no other way. With 3 players, a full
+  upload and 37 messages a second, 838 of 900 such copies never arrived in the
+  five runs (row X2 of `playground/alm/alm-server-path-hold-comparison.md`, `main`
+  49f0f46690). Open: whether the limit should count by kind, and how an app learns
+  that it is over it.
+- A page on an upload too narrow for any path loses its session, and its `live`
+  sends then throw "Rallar is not connected". At 8.4 kB/s, 0.7 of what the page's
+  messages need over the server, the error came in all 30 runs, and sends threw in
+  14 of them. Same report, row C5. Open: whether what keeps the session alive
+  should go first on a full link; the trial of D1379 did not try that either.
 - After 1.0 (D903, D1458): a message with a receipt waits while the link is full, instead of more copies being sent. Today it is
   given up after about 8 to 10 s. Trying for the full 30 s lost 1, 2 and 0 of about 590 copies where it was 27, 15 and 9, but sent
   almost twice as many second copies and took longer. [run: D1458]
@@ -1942,6 +1954,13 @@ fault that was only read before building its repair.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`. [read in code, not run]
+- A page that has retained an ALM message after three lost writes refuses a
+  second relay's copy of it as `ALAdmissionCorruptionError`: `retainPending` in
+  `al-inbound-message-admission.ts` compares the copies with
+  `diagnostics.visitedPeerIds`, which differs by path. A player loses nothing;
+  an error is left on the console. Not seen in Chromium without forced lost
+  writes. Cause and figures are in `playground/alm/alm-shed-trial.md`, which names
+  the commit that holds the failing tests.
 - ALM, `subtree` receipts: a relay's receipt row names the children its layouts had when it took the message in
   (`compute-al-inbound-admission.ts`), but its copies are planned later (`web-rtc-overlay-multicast-manager.ts`, the relay's forward). A child
   served only over a replaced layout whose 7.5 s end in between gets no copy (`relay-forward-not-enqueued`, `no-route`) and stays owed, so the

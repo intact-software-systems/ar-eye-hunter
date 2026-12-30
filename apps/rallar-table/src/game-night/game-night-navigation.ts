@@ -22,6 +22,7 @@ export interface FriendVisit {
     readonly groupId: string;
     readonly principalId: string;
     readonly series: string;
+    readonly privateSeat?: 'waiting' | 'playing';
 }
 
 interface Destination {
@@ -80,7 +81,7 @@ class GameNightNavigation {
         const previous = this.current.friendTable;
         if (
             previous?.groupId === visit?.groupId && previous?.principalId === visit?.principalId &&
-            previous?.series === visit?.series
+            previous?.series === visit?.series && previous?.privateSeat === visit?.privateSeat
         ) {
             return;
         }
@@ -171,7 +172,8 @@ class GameNightNavigation {
     }
 
     takeInvitation() {
-        if (!this.browser.location.hash.startsWith('#rallar-')) {
+        const { hash } = this.browser.location;
+        if (!hash.startsWith('#rallar-') && !new URLSearchParams(hash.slice(1)).has('applicationId')) {
             return;
         }
         const link = this.browser.location.href;

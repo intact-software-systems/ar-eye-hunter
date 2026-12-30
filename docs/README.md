@@ -56,6 +56,7 @@ page, the operations runbook and the upgrade rule.
 - [Database Backup And Restore Runbook](./database-backup-runbook.md): the off-server copy, its status, and a restore
   onto a new server or to a moment in time.
 - [Environment Variables](./environment-variables.md)
+- [Accounts on the hosted servers](./hosted-accounts.md)
 - [Hosted Server Alerts Runbook](./hosted-server-alerts-runbook.md) — what each alert means for players, and what to do
   first.
 - [Production Env Hardening Checklist](./production-env-hardening-checklist.md)

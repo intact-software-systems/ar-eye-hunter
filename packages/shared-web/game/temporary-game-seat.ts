@@ -27,7 +27,7 @@ export interface TemporaryGameSeat {
 
 export type TemporaryGameEntry =
     | { readonly kind: 'court'; readonly lobby: GroupRef; readonly code: string; }
-    | { readonly kind: 'host'; readonly capacity: number; }
+    | { readonly kind: 'host'; readonly capacity: number; readonly displayName?: string; }
     | { readonly kind: 'return'; readonly roomRef: GroupRef; }
     | { readonly kind: 'join' | 'watch'; readonly roomRef: GroupRef; readonly secret: string; };
 
@@ -126,8 +126,14 @@ async function hostTemporaryGame(
     entry: Extract<TemporaryGameEntry, { kind: 'host'; }>,
     signal: AbortSignal
 ): Promise<GameAdmission> {
-    const creation = new TemporaryRoomCreation(scope);
+    // Named games can share an application with other temporary rooms, including gatherings.
+    const suffix = entry.displayName ? JSON.stringify([entry.displayName, entry.capacity]) : '';
+    const creation = new TemporaryRoomCreation(scope, {
+        readOrCreate: (key, candidate) => browserCredentialStore.readOrCreate(key + suffix, candidate),
+        removeIfEqual: (key, saved) => browserCredentialStore.removeIfEqual(key + suffix, saved)
+    });
     const { room, access, invitationSecret } = await creation.start({
+        displayName: entry.displayName,
         capacity: entry.capacity
     }, signal);
     const key = guestRoomProofKey(room);

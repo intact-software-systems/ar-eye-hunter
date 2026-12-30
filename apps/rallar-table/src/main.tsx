@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { takeAccountInvitationCode } from '@shared-web/browser/auth/take-account-invitation-code.ts';
+
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
@@ -36,6 +38,7 @@ const partiesEnabled = enabled && tableRollout.parties;
 const showDisplay = enabled && tableRollout.showStandings;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
+takeAccountInvitationCode();
 const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
 if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);

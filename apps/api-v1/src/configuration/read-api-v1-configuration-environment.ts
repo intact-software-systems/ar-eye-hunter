@@ -60,6 +60,7 @@ const SECRET_SETTING_KEYS = [
     ['DATABASE_URL', 'databaseUrl'],
     ['RALLAR_NEARBY_JSON', 'nearby'],
     ['RALLAR_AUTH_CREDENTIAL_SECRET', 'authenticationCredentialSecret'],
+    ['AUTH_REGISTRATION_INVITATION_CODE', 'registrationInvitationCode'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
     ['RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET', 'blackBoxOperatorTokenSecret']

@@ -6,6 +6,11 @@ There is no new site, service, identity system or data migration.
 
 ## Phase 1 — Prove reuse in Table
 
+Use a room-scoped temporary account by default for private games. Table keeps
+account invitations available separately. Reuse temporary game entry, guest
+grants and the signed-in account restoration path. A private seat cannot
+publish a match or save an opponent for later invitations.
+
 Keep participation, court admission, private display grants, scoring and
 publication checks with the existing server owners. Share reusable room
 controls, recovery and launch helpers through the existing web and React
