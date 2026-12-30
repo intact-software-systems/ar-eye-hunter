@@ -240,6 +240,17 @@ describe('hosted server alerts', () => {
         );
     });
 
+    it('installs its packages from the sources of Ubuntu alone', async (context) => {
+        const host = await createHost(context, 'control');
+        await host.setUp({ RALLAR_ALERTS_URL: MESSAGE_ADDRESS, RALLAR_ALERTS_HEARTBEAT_URL: '' });
+
+        const calls = (await readFile(path.join(host.directory, 'apt.log'), 'utf8')).trim().split('\n');
+        expect(calls).toEqual([
+            expect.stringMatching(/^APT_CONFIG=\S+\/ubuntu\.conf update$/u),
+            expect.stringMatching(/^APT_CONFIG=\S+\/ubuntu\.conf install -y monit apprise /u)
+        ]);
+    });
+
     it('says in words that the test message could not be delivered', async (context) => {
         const host = await createHost(context, 'control');
         await host.failCommand('apprise');

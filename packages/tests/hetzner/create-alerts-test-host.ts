@@ -58,6 +58,7 @@ export async function createHost(
     await mkdir(at('bin'));
     await mkdir(at('units'));
     await writeCommands(at('bin'));
+    await writeFile(at('bin/ubuntu.sources'), '');
     const environment = {
         PATH: `${at('bin')}:${process.env.PATH}`,
         LOG_DIR: directory,
@@ -66,6 +67,7 @@ export async function createHost(
         RALLAR_ALERTS_SECRET_FILE: at('alerts.secrets.env'),
         RALLAR_ALERTS_PROGRAM_DIR: at('programs'),
         RALLAR_ALERTS_STATE_DIR: at('state'),
+        RALLAR_APT_UBUNTU_SOURCES_FILE: at('bin/ubuntu.sources'),
         ...further
     };
     const run = async (args: readonly string[], addresses: Readonly<Record<string, string>>) =>
