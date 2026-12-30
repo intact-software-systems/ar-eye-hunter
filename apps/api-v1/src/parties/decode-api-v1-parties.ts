@@ -1,5 +1,5 @@
-import type { ApiV1Configuration, ApiV1PartiesConfiguration } from './api-v1-configuration.ts';
-import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configuration-values.ts';
+import type { ApiV1Configuration, ApiV1PartiesConfiguration } from '../configuration/api-v1-configuration.ts';
+import type { ApiV1ConfigurationValueDecoder } from '../configuration/decode-api-v1-configuration-values.ts';
 
 export function decodeApiV1Parties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesConfiguration {
     return {

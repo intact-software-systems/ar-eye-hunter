@@ -10,14 +10,10 @@ import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutatio
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
 import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
-import { decodeApiV1Group } from './decode-api-v1-group.ts';
-import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
-import { collectPartyOfferIssues, decodeApiV1Parties } from './decode-api-v1-parties.ts';
-import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
-import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
-
+import { collectPartyOfferIssues, decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -51,7 +47,11 @@ import {
     readApiV1ConfigurationSecrets,
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
+import { decodeApiV1Group } from './decode-api-v1-group.ts';
+import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1RoomWsTopics } from './decode-api-v1-room-ws-topics.ts';
+import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
