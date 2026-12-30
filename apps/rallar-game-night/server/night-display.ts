@@ -1,14 +1,18 @@
 import { randomInt } from 'node:crypto';
 
 import { ScreenPairing } from '../../../packages/shared-server/game/screen-pairing/screen-pairing.ts';
-import type { ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { isSameGroupRef } from '../../../packages/shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { decodeRoomEventView } from '../../../packages/shared/api/room-events/decode-room-event-view.ts';
 import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
+import { KeyedRateLimiter } from '../../../packages/shared/cache/keyed-rate-limiter.ts';
+import { LatestRepository } from '../../../packages/shared/cache/LatestRepository.ts';
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 
 import { isNightCourt, type activityNames } from '../night-activities.ts';
+
+import { isReaction, type Reaction } from '../reactions.ts';
 
 export interface NightTile {
     readonly activity: keyof typeof activityNames;
@@ -21,19 +25,58 @@ export interface NightTile {
 export interface NightDisplay {
     readonly status: 'live';
     readonly tiles: readonly NightTile[];
+    readonly burst?: { readonly id: string; readonly reaction: Reaction | 'arrival'; };
 }
 
 const scope = { applicationId: 'rallar-game-night', workspaceId: 'default' };
 
 export function createNightDisplay(target: string) {
-    return new ScreenPairing({
+    const timers = createDefaultBackgroundTimers();
+    const bursts = new LatestRepository<string, NightDisplay['burst']>({
+        maxEntries: 512,
+        ttlMs: 3000,
+        evictsPerWindow: 0
+    });
+    const limit = new KeyedRateLimiter({ maxKeys: 2048, burst: 3, refillWindowMs: 4500 });
+    const pairing = new ScreenPairing({
         onOrganizerChange: 'revoke',
-        timers: createDefaultBackgroundTimers(),
+        timers,
         code: () => String(randomInt(100000, 1000000)),
         paused: () => false,
         readEvent: (ticket) => readNightEvent(target, ticket),
-        publicView: toNightDisplay
+        publicView(event) {
+            const display = toNightDisplay(event);
+            const burst = bursts.readAt(event.lobby.groupId, timers.nowMs());
+            return display && burst ? { ...display, burst } : display;
+        }
     });
+    async function react(request: ApiJsonObject) {
+        const { reaction } = request;
+        if (!isReaction(reaction) && reaction !== 'arrival') {
+            return { ok: false };
+        }
+        const event = await readNightEvent(target, request);
+        if (
+            !event || (reaction === 'arrival' && !event.isOrganizer) ||
+            !limit.allowAt(event.principalId, timers.nowMs(), 1)
+        ) {
+            return { ok: false };
+        }
+        bursts.acceptAt({
+            key: event.lobby.groupId,
+            value: { id: crypto.randomUUID(), reaction },
+            nowEpochMs: timers.nowMs()
+        });
+        return { ok: true };
+    }
+    return {
+        expire: () => pairing.expire(),
+        respond(role: 'display', request: ApiJsonValue) {
+            return isApiJsonObject(request) && request.kind === 'react'
+                ? react(request)
+                : pairing.respond(role, request);
+        }
+    };
 }
 
 function toNightDisplay(event: RoomEvent.View): NightDisplay | undefined {
@@ -94,14 +137,14 @@ interface DisplaySocket {
     terminate(): void;
 }
 
-export function connectDisplay(ws: DisplaySocket, display: ScreenPairing) {
+export function connectDisplay(ws: DisplaySocket, display: ReturnType<typeof createNightDisplay>) {
     const timeout = setTimeout(() => ws.terminate(), 6000);
     ws.once('close', () => clearTimeout(timeout));
     ws.once('error', () => ws.terminate());
     ws.once('message', (frame) => reply(ws, display, frame.toString()));
 }
 
-async function reply(ws: DisplaySocket, display: ScreenPairing, frame: string) {
+async function reply(ws: DisplaySocket, display: ReturnType<typeof createNightDisplay>, frame: string) {
     try {
         const response = await display.respond('display', JSON.parse(frame));
         if (ws.readyState === 1) {

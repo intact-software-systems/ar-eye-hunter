@@ -1,4 +1,27 @@
+import { newApiRequestHeaders } from '@shared-web/browser/api/send-api-http-request.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
+import type { Reaction } from '../reactions.ts';
+
+type DisplayAction =
+    | { readonly kind: 'pair'; readonly code: string; }
+    | { readonly kind: 'revoke'; }
+    | { readonly kind: 'react'; readonly reaction: Reaction | 'arrival'; };
+
+export function sendToDisplay(lobbyId: string, action: DisplayAction, signal: AbortSignal) {
+    const session = rallar.session();
+    if (!session) {
+        throw new Error('Game Night session ended.');
+    }
+    return requestDisplay({
+        ...action,
+        lobbyId,
+        authorization: newApiRequestHeaders({ authSession: session }).get('authorization'),
+        principalId: session.clientId,
+        sessionId: session.sessionId
+    }, signal);
+}
 
 export async function requestDisplay(request: object, signal: AbortSignal): Promise<ApiJsonValue> {
     const url = new URL('/night-display', location.href);

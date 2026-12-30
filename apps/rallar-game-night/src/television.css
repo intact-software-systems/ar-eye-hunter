@@ -1,0 +1,82 @@
+body:has(.night-tv) { padding: 0; }
+main:has(.night-tv) {
+    background: radial-gradient(ellipse, #135337, #05281f);
+    color: var(--paper);
+    max-width: none;
+    min-height: 100svh;
+    border-radius: 0;
+    padding: 0 5vw 4vh;
+    text-align: center;
+}
+.night-tv { font-size: clamp(1.15rem, 2vw, 2.5rem); }
+.night-tv .brand { padding: 2vh 0; font-size: .85em; }
+.night-tv .brand strong { font-size: 1.3em; }
+.night-tv h1 { font-size: clamp(2.8rem, 10vh, 8rem); margin: 1vh 0 4vh; }
+.night-tv h1::before, .night-tv h1::after { content: ' ✦ '; color: var(--gold); font-size: .55em; vertical-align: middle; }
+.night-tv:not(:has(.tiles)) {
+    margin: 0 -5vw -4vh;
+    min-height: 100svh;
+    padding: 0 5vw;
+    background: linear-gradient(90deg, #05281f 44%, transparent 78%), url('/cafe.webp') right center / 56% auto no-repeat;
+    text-align: left;
+}
+.night-tv:not(:has(.tiles)) h1 { margin-top: 16vh; }
+.night-tv > p { max-width: 22em; }
+.night-tv output {
+    display: inline-block;
+    color: var(--ink);
+    font-size: clamp(2.2rem, 6vw, 8rem);
+    letter-spacing: .12em;
+    font-weight: 800;
+    background: var(--paper);
+    margin-top: 2vh;
+    padding: .16em .32em .16em .44em;
+    border-radius: .2em;
+}
+.tiles { display: flex; gap: 2vw; justify-content: center; }
+.tiles article {
+    flex: 1;
+    max-width: 48vw;
+    color: var(--ink);
+    background: var(--paper);
+    padding: 3.5vh 1vw;
+    box-shadow: 0 7px #05281f;
+    margin: 0;
+}
+.ribbon { background: var(--gold); font-weight: 750; padding: .25em .7em; border-radius: .4em; }
+.game-art { width: min(31vh, 90%); margin: 1.5vh auto; }
+.tiles h2 { font-size: clamp(2rem, 4vw, 5rem); }
+.tiles p { margin: .4em 0 0; }
+.places { display: flex; justify-content: center; gap: .3em; margin-top: 2.4vh; }
+.places span { width: min(3.8vw, 7vh); aspect-ratio: 1; border: 2px dashed #786845; border-radius: 50%; }
+.places .taken { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .places .taken { animation: arrive .65s both; }
+}
+@media (orientation: portrait) {
+    .tiles { flex-direction: column; }
+    .tiles article { max-width: none; }
+    .night-tv h1 { font-size: 10vw; }
+    .game-art { width: min(45vw, 15vh); }
+    .places span { width: 9vw; }
+    .night-tv:not(:has(.tiles)) {
+        background: linear-gradient(#05281f 50%, transparent 80%), url('/cafe.webp') bottom / 100% auto no-repeat;
+        text-align: center;
+    }
+    .night-tv:not(:has(.tiles)) h1 { margin-top: 7vh; }
+    .night-tv > p { margin: auto; }
+}
+@media (orientation: landscape) {
+    .night-tv .burst {
+        top: 13%;
+        left: 83%;
+        font-size: 2.4vw;
+        padding: .32em .6em;
+    }
+    .night-tv .burst:not([aria-label=arrival]) {
+        font-size: min(5.6vw, 9vh);
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+    }
+}

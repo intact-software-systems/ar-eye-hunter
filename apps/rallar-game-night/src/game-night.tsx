@@ -9,9 +9,11 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
+import { CafeHeader, Players } from './cafe.tsx';
 import { EveningSeating } from './evening-seating.tsx';
 import { enterEvening, readEntry, startEvening, type Entry, type Evening } from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
+import { Reactions } from './reactions.tsx';
 import { Television } from './television.tsx';
 
 function GameNight({ entry }: { readonly entry: Entry; }) {
@@ -82,7 +84,12 @@ function Welcome(props: WelcomeProps) {
     }
     return (
         <>
-            <h1>Game Night</h1>
+            <header className="welcome">
+                <CafeHeader showTv={entry.kind === 'host'} />
+                <h1>
+                    Game<br />Night
+                </h1>
+            </header>
             {failed && <p role="alert">Could not open the evening. Check your invitation and connection.</p>}
             {failed && <Home />}
             {entry.kind === 'return'
@@ -96,20 +103,22 @@ function Welcome(props: WelcomeProps) {
                     >
                         {entry.kind === 'join'
                             ? <InvitationPreview invitation={entry.invitation} />
-                            : <p>Invite friends to a private evening of games.</p>}
+                            : <p>Invite friends to a private evening.</p>}
                         <label>
-                            Display name<input name="name" required maxLength={64} autoComplete="nickname" />
+                            Display name<input
+                                name="name"
+                                placeholder="Your name"
+                                required
+                                maxLength={64}
+                                autoComplete="nickname"
+                            />
                         </label>
                         <button disabled={busy} className="primary">
                             {entry.kind === 'join' ? 'Join Game Night' : 'Host Game Night'}
                         </button>
                     </form>
                 )}
-            {entry.kind === 'host' && (
-                <p>
-                    <a href="/tv">Show on TV</a>
-                </p>
-            )}
+            {entry.kind === 'host' && <p className="hint">No sign-up needed. Join with an invite link.</p>}
         </>
     );
 }
@@ -137,29 +146,40 @@ function Lobby(visit: Evening) {
     }
     return (
         <>
-            <h1>Game Night</h1>
-            <p>
-                <bdi>{displayName}</bdi> {toParticipantCode(view.principalId)}
-            </p>
-            <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
+            <header className="lobby">
+                <CafeHeader />
+                <h1>
+                    {view.isOrganizer && <bdi>{displayName}’s</bdi>} Game Night
+                </h1>
+                <p>{view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}</p>
+                <Players view={view} name={displayName} />
+            </header>
+            <Reactions view={view} />
+            {view.isOrganizer && (
+                <div className="tools">
+                    <GameInvitation kind="join" roomRef={lobby} secret={invitationSecret} />
+                    <PairTelevision lobbyId={lobby.groupId} />
+                </div>
+            )}
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             <EveningProgress view={view} />
             {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
             {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
             <EveningSeating {...actions} view={view} event={event} takeSeat={takeSeat} />
-            {view.courts.map(({ groupId, occurrence }, index) => (
-                <DestinationCourt
-                    key={groupId + ':' + occurrence}
-                    {...actions}
-                    view={view}
-                    event={event}
-                    index={index}
-                />
+            {view.courts.map(({ groupId, occurrence, activity }, index) => (
+                <div key={groupId + ':' + occurrence} className="illustrated" data-game={activity}>
+                    <DestinationCourt
+                        {...actions}
+                        view={view}
+                        event={event}
+                        index={index}
+                    />
+                </div>
             ))}
+            {!view.isOrganizer && <p className="hint">Your player code · {toParticipantCode(view.principalId)}</p>}
             {view.isOrganizer && (
                 <OrganizerControls {...actions} visit={visit} event={event} view={view}>
-                    <GameInvitation kind="join" roomRef={lobby} secret={invitationSecret} />
-                    <PairTelevision lobbyId={lobby.groupId} />
+                    <p>Your player code · {toParticipantCode(view.principalId)}</p>
                 </OrganizerControls>
             )}
         </>

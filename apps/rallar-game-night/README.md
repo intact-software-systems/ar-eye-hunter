@@ -16,8 +16,16 @@ invitation with a second browser profile. Both players choose Checkers.
 Additional guests can queue. Table owns the board and result. Return to
 Game Night to collect the result and release the court for another round.
 
-The organizer can pair a separate read-only display. It shows court
-occupancy, round and result status. Transferring the evening ends this
+No registration is required. Use the same browser profile to reconnect.
+Choose **Show on TV** on the shared screen, then **Pair TV** on the
+host’s device and enter the code. The read-only display shows court
+occupancy, round and result status. Portraits on the TV represent occupied
+seats. They do not identify players.
+
+Players can send applause, hearts, laughter or confetti in the lobby.
+The TV receives only the latest short-lived symbol or an anonymous
+arrival cue. Reactions are best effort and expire after three seconds.
+Reduced motion keeps the cues still. Transferring the evening ends this
 pairing. Pair again as the new organizer. Table's own tournament stations
 retain their existing handover behavior.
 
@@ -76,3 +84,9 @@ Table launch and Game Night return links before enabling the Worker.
 The initial release offers Checkers only. The display Worker keeps pairing
 state in memory. Pair again after a restart. Check pairing and organizer
 handover before enabling the release.
+
+## Artwork and type
+
+The café and portrait illustrations are original generated artwork.
+Fraunces Black (Latin, Fontsource) is served locally under the
+[SIL Open Font License](public/fraunces-OFL.txt).

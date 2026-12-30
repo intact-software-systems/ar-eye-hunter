@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 
-import { newApiRequestHeaders } from '@shared-web/browser/api/send-api-http-request.ts';
-import { rallar } from '@shared-web/browser/rallar.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { requestDisplay } from './request-display.ts';
+import { sendToDisplay } from './request-display.ts';
 
 function usePairing(lobbyId: string) {
     const [busy, setBusy] = useState(false);
@@ -14,22 +12,10 @@ function usePairing(lobbyId: string) {
     useEffect(() => () => lifetime.abort(), [lifetime]);
 
     async function submit(kind: 'pair' | 'revoke') {
-        const session = rallar.session();
-        if (!session || busy) {
-            return report('Refresh the lobby and try again.');
-        }
         setBusy(true);
         report('');
         try {
-            const authorization = newApiRequestHeaders({ authSession: session }).get('authorization');
-            const response = await requestDisplay({
-                kind,
-                lobbyId,
-                authorization,
-                principalId: session.clientId,
-                sessionId: session.sessionId,
-                ...(kind === 'pair' && { code })
-            }, lifetime.signal);
+            const response = await sendToDisplay(lobbyId, kind === 'pair' ? { kind, code } : { kind }, lifetime.signal);
             if (isApiJsonObject(response) && response.ok === true) {
                 setCode('');
                 report(kind === 'pair' ? 'TV connected' : 'TV disconnected');

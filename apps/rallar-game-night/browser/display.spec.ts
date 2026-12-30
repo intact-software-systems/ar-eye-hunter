@@ -7,8 +7,7 @@ test('only the host pairs a seatless TV, which clears on disconnect, offline and
     const guest = await browser.newPage();
     await host(page);
     await page.getByText('Invite players').click();
-    await join(guest, await page.getByLabel('Private link').inputValue(), 'Bea');
-    await expect(guest.getByText('Pair TV')).toHaveCount(0);
+    const invitation = await page.getByLabel('Private link').inputValue();
     await page.getByText('Pair TV').click();
 
     await tv.goto('/');
@@ -18,7 +17,14 @@ test('only the host pairs a seatless TV, which clears on disconnect, offline and
         await pairTelevision(page, tv);
         if (action === 'disconnect') {
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
+            await Promise.all([join(guest, invitation, 'Bea'), expect(tv.getByLabel('arrival')).toBeVisible()]);
+            await expect(guest.getByText('Pair TV')).toHaveCount(0);
+            await expect(tv.getByText(/Alex|Bea/)).toHaveCount(0);
+            await guest.getByRole('button', { name: 'Send celebrate' }).click();
+            await expect(page.getByLabel('celebrate', { exact: true })).toBeVisible();
+            await expect(tv.getByLabel('celebrate')).toBeVisible();
             await takeSeat(guest, 'Checkers');
+            await expect(page.getByText('Bea', { exact: true })).toBeVisible();
             await expect(tv.getByText('1 of 2 seats taken')).toBeVisible();
             await tv.context().setOffline(true);
             await expect(tv.getByText('TV offline')).toBeVisible();

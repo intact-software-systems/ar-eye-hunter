@@ -50,6 +50,11 @@ it('rechecks organizer access on each private read and publishes only current al
         return Response.json(event);
     });
     expect(await display.respond('display', pair)).toEqual({ ok: false });
+    const reaction = { ...pair, kind: 'react', reaction: 'cheer' };
+    expect(await display.respond('display', { ...reaction, reaction: 'arrival' })).toEqual({ ok: false });
+    expect(await display.respond('display', { ...reaction, reaction: 'private text' })).toEqual({ ok: false });
+    expect(await display.respond('display', { ...reaction, lobbyId: 'other' })).toEqual({ ok: false });
+    expect(await display.respond('display', { ...reaction, authorization: 'Bearer wrong' })).toEqual({ ok: false });
     event.isOrganizer = true;
     lobby.applicationId = 'elsewhere';
     expect(await display.respond('display', pair)).toEqual({ ok: false });
@@ -78,6 +83,17 @@ it('rechecks organizer access on each private read and publishes only current al
         status: 'live',
         tiles: [{ activity: 'checkers', round: 2, seats: 0, capacity: 2, finished: false }]
     });
+    expect(await display.respond('display', reaction)).toEqual({ ok: true });
+    expect(await display.respond('display', screen)).toMatchObject({
+        burst: { id: expect.any(String), reaction: 'cheer' }
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 4000);
+    try {
+        expect(await display.respond('display', screen)).not.toHaveProperty('burst');
+    }
+    finally {
+        now.mockRestore();
+    }
     event.isOrganizer = false;
     expect(await display.respond('display', screen)).toEqual({ status: 'revoked' });
     event.isOrganizer = true;

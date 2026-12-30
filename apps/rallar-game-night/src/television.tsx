@@ -6,7 +6,10 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { activityNames, isNightCourt } from '../night-activities.ts';
+import { isReaction } from '../reactions.ts';
 import type { NightDisplay, NightTile } from '../server/night-display.ts';
+import { CafeHeader } from './cafe.tsx';
+import { Burst } from './reactions.tsx';
 import { requestDisplay } from './request-display.ts';
 
 type Screen = PendingDisplay | NightDisplay | { readonly status: 'offline' | 'revoked'; };
@@ -58,6 +61,7 @@ export function Television() {
     const { screen, replace } = useTelevision();
     return (
         <section className="night-tv">
+            <CafeHeader />
             <h1>Game Night</h1>
             {!screen && <p role="status">Connecting…</p>}
             {screen?.status === 'pending' && (
@@ -73,27 +77,46 @@ export function Television() {
                     <button onClick={() => replace(crypto.randomUUID())}>New code</button>
                 </>
             )}
-            {screen?.status === 'live' &&
-                screen.tiles.map((tile, index) => (
-                    <article key={index + ':' + tile.round} className="night-court">
-                        <h2>{activityNames[tile.activity]}</h2>
-                        <p>Round {tile.round}</p>
-                        <p>
-                            {tile.finished ? 'Result confirmed' : tile.seats + ' of ' + tile.capacity + ' seats taken'}
-                        </p>
-                    </article>
-                ))}
+            {screen?.status === 'live' && (
+                <div className="tiles">
+                    {screen.tiles.map((tile, index) => (
+                        <article key={index + ':' + tile.round} data-game={tile.activity}>
+                            <span className="ribbon">Table {index + 1} · Round {tile.round}</span>
+                            <div className="game-art" />
+                            <h2>{activityNames[tile.activity]}</h2>
+                            <div className="places" aria-hidden="true">
+                                {Array.from(
+                                    { length: tile.capacity },
+                                    (_, seat) => <span key={seat} className={seat < tile.seats ? 'taken' : ''} />
+                                )}
+                            </div>
+                            <p>
+                                {tile.finished
+                                    ? 'Result confirmed'
+                                    : tile.seats + ' of ' + tile.capacity + ' seats taken'}
+                            </p>
+                        </article>
+                    ))}
+                    {screen.burst && <Burst key={screen.burst.id} reaction={screen.burst.reaction} />}
+                </div>
+            )}
         </section>
     );
 }
 
 function toScreen(response: ApiJsonValue): Screen {
     if (isApiJsonObject(response)) {
-        const { status, code, expiresAt, tiles } = response;
+        const { status, code, expiresAt, tiles, burst } = response;
         if (status === 'pending' && typeof code === 'string' && /^\d{6}$/.test(code) && typeof expiresAt === 'number') {
             return { status, code, expiresAt };
         }
         if (status === 'live' && Array.isArray(tiles) && tiles.every(isTile)) {
+            if (
+                isApiJsonObject(burst) && typeof burst.id === 'string' &&
+                (burst.reaction === 'arrival' || isReaction(burst.reaction))
+            ) {
+                return { status, tiles, burst: { id: burst.id, reaction: burst.reaction } };
+            }
             return { status, tiles };
         }
     }
@@ -104,5 +127,6 @@ function isTile(value: unknown): value is NightTile {
     return isApiJsonObject(value) && typeof value.activity === 'string' && typeof value.capacity === 'number' &&
         isNightCourt(value.activity, value.capacity) &&
         typeof value.finished === 'boolean' && typeof value.round === 'number' &&
-        typeof value.seats === 'number';
+        typeof value.seats === 'number' && Number.isInteger(value.seats) && value.seats >= 0 &&
+        value.seats <= value.capacity;
 }
