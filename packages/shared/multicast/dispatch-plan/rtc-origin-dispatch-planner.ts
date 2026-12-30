@@ -259,10 +259,13 @@ export class RtcOriginDispatchPlanner {
             return peerId === undefined || health === undefined ? [] : [{ peerId, unsentBytes: health.bufferedAmount }];
         });
         const held = liveLinkPace.takeHeldPeerIds(msg.id.msgId, links, nowMs());
+        const isSent = (copy: ALMessage | undefined) => !held.has(copy?.forwarding?.nextHopPeerIds?.[0] ?? '');
         return held.size === 0 ? plan : {
             ...plan,
-            transportMessages: plan.transportMessages.filter((copy) =>
-                !held.has(copy.forwarding?.nextHopPeerIds?.[0] ?? '')
+            transportMessages: plan.transportMessages.filter(isSent),
+            // Stated copy by copy, in the order of the copies.
+            servedRecipientPeerIds: plan.servedRecipientPeerIds?.filter((_, index) =>
+                isSent(plan.transportMessages[index])
             )
         };
     }
