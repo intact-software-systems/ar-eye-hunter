@@ -464,6 +464,10 @@ starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-
 dispatch. It turns red unless every budget is within, and nothing waits for it (`scripts/platform/perf/README.md`,
 "The wire budgets").
 
+`fifty-players.yml` plays the four games with many players at once, divided over runners (`npm run perf:fifty-players`,
+`tests/playwright/fifty-players/README.md`). It starts on dispatch only, and nothing waits for it. A live run needs the
+maintainer's approval of that one run.
+
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the

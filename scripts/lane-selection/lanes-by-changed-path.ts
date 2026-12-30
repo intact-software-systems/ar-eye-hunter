@@ -105,7 +105,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
             /^apps\/(?:rallar-table|relic-hunters-v1)\/tests\//u,
-            /^tests\/playwright\/(?:alm|alm-upgrade-rehearsal|game-assets|wire-meter)\//u
+            /^tests\/playwright\/(?:alm|alm-upgrade-rehearsal|fifty-players|game-assets|wire-meter)\//u
         ],
         lanes: ['unit']
     },

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type Request } from '@playwright/test'
 
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 import { play } from '../players.ts';
+import { wonCheckersGame } from '../won-checkers-game.ts';
 
 export async function createGameNight(page: Page, tables?: 1 | 2 | 'mixed', game?: NightGame) {
     await page.goto('/');
@@ -97,10 +98,8 @@ export async function releaseTable(host: Page | Locator) {
 
 /** Continue after Red's opening c3–d4 through the winning capture. */
 export async function finishCheckers(red: Page, ivory: Page) {
-    const continuation =
-        'f6-e5 d4-f6 e7-g5 g3-h4 d8-e7 h4-f6-d8 g7-f6 b2-c3 d6-e5 a3-b4 e5-f4 e3-g5-e7 f8-d6 b4-a5 d6-e5 c1-b2 b6-c5 d8-b6-d4-f6 h6-g5 f6-h4 h8-g7 c3-d4 a7-b6 a5-c7 b8-d6 d2-c3 d6-e5 d4-f6-h8';
-    for (const [index, turn] of continuation.split(' ').entries()) {
-        await play(index % 2 ? red : ivory, turn.split('-'));
+    for (const [index, path] of wonCheckersGame.slice(1).entries()) {
+        await play(index % 2 ? red : ivory, path);
     }
     await expect(red.getByText('You won')).toBeVisible();
     await expect(ivory.getByText('You lost')).toBeVisible();

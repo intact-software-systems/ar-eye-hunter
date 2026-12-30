@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { joinGuestTown, openGuestTown, startGuestRound } from './guest-town.ts';
+
 test('retrying a lost private game creation recovers its room and working invitation', async ({ page, browser }) => {
     let committedRoom: string | undefined;
     await page.route('**/temporary-rooms/requests/*', async route => {
@@ -48,26 +50,14 @@ test('four fresh browsers play a private round, replace a disconnected director 
                 if (/\/api\/auth\/(register|login)/.test(request.url())) accountCalls.push(request.method());
             });
         }
-        await creator.goto('/');
-        await creator.getByRole('button', { name: 'Start a game', exact: true }).click();
-        const link = creator.getByLabel('Guest invitation link');
-        await expect(link).toHaveValue(/\/guest#/);
-        const invitation = await link.inputValue();
+        const invitation = await openGuestTown(creator);
         await creator.getByRole('button', { name: 'Host match', exact: true }).click();
-        for (const friend of friends) {
-            await friend.goto(invitation);
-            await friend.getByRole('button', { name: 'Join this town' }).click();
-            await expect(friend.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 25_000 });
-        }
+        for (const friend of friends) await joinGuestTown(friend, invitation);
         let players = [creator, ...friends];
         let director = creator;
         let previousRound: string | null = null;
         for (let round = 0; round < 2; round++) {
-            for (const player of players) await player.getByRole('button', { name: 'Ready', exact: true }).click();
-            await director.getByRole('button', { name: 'Start round' }).click();
-            for (const player of players) {
-                await expect(player.locator('#online-game')).toHaveAttribute('data-phase', 'playing', { timeout: 25_000 });
-            }
+            await startGuestRound(director, players);
             const matchId = await director.locator('#online-game').getAttribute('data-match-id');
             expect(matchId).toBeTruthy();
             for (const friend of friends) await expect(friend.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);

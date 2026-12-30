@@ -21,8 +21,12 @@ export async function register(page: Page) {
 export async function play(page: Page, path: string[]) {
     await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 15000 });
     for (const square of path) {
-        await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
+        await clickSquare(page, square);
     }
+}
+
+export async function clickSquare(page: Page, square: string) {
+    await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
 }
 
 export async function readBoard(page: Page, name = 'Checkers board', cellCount = 64) {

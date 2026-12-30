@@ -9,9 +9,12 @@ interface Player {
     readonly password: string;
 }
 
-export async function startPlayer(page: Page): Promise<Player> {
-    await page.goto('/#studio');
-    await expect(button(page, 'Draw mine')).toBeVisible();
+export async function startPlayer(
+    page: Page,
+    { address = '/#studio', loadedWithinMs = 5_000 } = {}
+): Promise<Player> {
+    await page.goto(address);
+    await expect(button(page, 'Draw mine')).toBeVisible({ timeout: loadedWithinMs });
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }
 

@@ -25,6 +25,7 @@ replaced impairment could not have delivered, and each test states its own timeo
 | Dropworks                                                     | `tests/playwright/dropworks`                             | `apps/dropworks/playwright.config.ts`                   | `npm run test:browser -w dropworks`                                       | SPA `4276`, API `18186`; env overrides both                |
 | Grumpy Town                                                   | `tests/playwright/grumpy-town`                           | `apps/grumpy-town/playwright.config.ts`                 | `npx playwright test --config apps/grumpy-town/playwright.config.ts`      | SPA `5182`, API `18084`                                    |
 | ALM durable-send harness, minimal and receipted-command plans | `tests/playwright/alm`                                   | `tests/playwright/alm/playwright.config.ts`             | `npm run perf:alm:durable-send`                                           | none: the page is served by a route                        |
+| Fifty players at once: four games, one shared API             | `tests/playwright/fifty-players`                         | none: a script (`README.md` there)                      | `npm run perf:fifty-players`                                              | API `19480`-`19482`, relay `19490`, SPAs `19591`-`19594`   |
 
 Avoid bare `npx playwright test` from the repository root. There is no root
 config because a root default can silently start the wrong app for a test path.
