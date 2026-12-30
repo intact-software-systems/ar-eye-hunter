@@ -109,3 +109,26 @@ keeps the document's history. So its rows are split by table: those of AppInbox 
 - Two senders, 5 messages a second each, about 3 kB each, on a good network, 60 s; rooms of 3 and 7; three seeds, the ways in turn. Ways: nothing sent; `live` always over the server; the append, one document for each sender.
 - Reported: rows inserted, updated and deleted for each message, by table, the server's CPU time for each message, each less what a room costs that sends nothing; and the age of the copies.
 - No mark decides here. The figures go to the maintainer with the question on the writes outside AppInbox.
+
+## Result in AR Eye Hunter: two marks missed (30 December)
+
+50 runs, five a way, 60 s each, 3 players, the director's page is the weak one. None void. Not yet recounted by someone else. "±" is the 95 % range of the paired difference.
+
+| Share that arrives within 1 s, director's page | A      | N      | W       | N − A      |
+| ---------------------------------------------- | ------ | ------ | ------- | ---------- |
+| 1,000 kbit/s: `live`                           | 37 %   | 94 %   | 100 %   | +57 ±23    |
+| 1,000 kbit/s: events                           | 35 %   | 95 %   | 100 %   | +60 ±25    |
+| 1,000 kbit/s: snapshots                        | 32 %   | 92 %   | 100 %   | +60 ±24    |
+| 625 kbit/s: `live`                             | 61.5 % | 61 %   | 98 %    | −0.5 ±5    |
+| 625 kbit/s: events                             | 60 %   | 17 %   | 99 %    | **−43 ±8** |
+| 625 kbit/s: snapshots                          | 52 %   | 10 %   | 97 %    | **−42 ±7** |
+| 625 kbit/s: `rtc`-only presence                | 48 %   | 10.5 % | 99 %    | **−38 ±9** |
+| No cap, with or without stalls: all kinds      | 100 %  | 100 %  | not run | none       |
+
+W sends all of the game's fallback sends over the server, not only `live`.
+
+- **Mark 5 is missed at 625 kbit/s.** Events and snapshots are `notification` sends with a fallback. Under A the links are so full that 83 % of the events and 42 % of the snapshots are refused there and go over the server. Under N `live` leaves, the links take the
+  events and snapshots again (81 % and 91 % of them) and still do not carry them in time: the median age of an event rises from 0.8 to 1.9 s. "Exactly as today" for the other kinds holds for the code, not for the outcome.
+- **Mark 2 is missed with stalls.** In 5 of 5 runs 71 % ±5 of the `live` sends go over the server, under A none. Each start is within 0.7 s after a stall ends. The page's clock runs on during the stall, but the page does not learn what left meanwhile, so bytes that left long ago
+  look unsent for 3 s. The bench's own stalls (`live` each 200 ms) did not show it. Nothing arrives late; the cost is the server's.
+- So N as built is not proposed. The first fault is in what moves, the second in how the wait is measured.
