@@ -15,6 +15,9 @@ import type { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-stream
 
 import { RtcRoomFrameWaits } from './rtc-room-frame-waits.ts';
 
+/** How long a room is not read again after a read of it failed. */
+const FAILED_READ_PAUSE_MS = 250;
+
 export namespace RtcGroupSnapshotRefresh {
     export interface Input {
         /** Resolves after a validated scoped read and authority adoption; rejects on failure or stale session. */
@@ -155,21 +158,40 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         }
         this.#roomsBeingRead.add(overlayId);
         for (let unread = this.#selectUnread(overlayId); unread.length > 0; unread = this.#selectUnread(overlayId)) {
-            const floor = Math.max(...unread.map(toSnapshotFloor));
-            unread.forEach((message) => this.#readFor.add(message));
+            // The lowest floor first, so each frame is judged as soon as the version it needs is there.
+            const floor = Math.min(...unread.map(toSnapshotFloor));
+            const asking = unread.filter((message) => toSnapshotFloor(message) === floor);
+            asking.forEach((message) => this.#readFor.add(message));
             try {
                 await this.#input.refreshGroupSnapshot(roomRef, floor, this.#controller.signal);
-                // The read serves the frames that came while it ran too, up to its floor.
-                const joined = this.#selectUnread(overlayId).filter((message) => toSnapshotFloor(message) <= floor);
-                joined.forEach((message) => this.#readFor.add(message));
-                const served = new Set([...unread, ...joined]);
+                // The read serves the frames that came while it ran too, up to the version it brought.
+                const version = Math.max(floor, findGroupStateSnapshotByRef(roomRef)?.group.snapshotVersion ?? 0);
+                const reached = this.#selectUnread(overlayId).filter((message) => toSnapshotFloor(message) <= version);
+                reached.forEach((message) => this.#readFor.add(message));
+                const served = new Set([...asking, ...reached]);
                 this.#waits.judgeAgain((frame) => served.has(frame.message));
             }
             catch {
-                // Its frames wait on for a change of the room.
+                // Its frames, none of which asks less, wait on for a change of the room.
+                unread.forEach((message) => this.#readFor.add(message));
+                await this.#pause();
             }
         }
         this.#roomsBeingRead.delete(overlayId);
+    }
+
+    async #pause(): Promise<void> {
+        const { signal } = this.#controller;
+        if (signal.aborted) {
+            return;
+        }
+        await new Promise<void>((resolve) => {
+            const cancel = this.#input.timers.schedule(() => {
+                signal.removeEventListener('abort', cancel);
+                resolve();
+            }, FAILED_READ_PAUSE_MS);
+            signal.addEventListener('abort', cancel, { once: true });
+        });
     }
 
     #selectUnread(overlayId: string): readonly ALMessage[] {

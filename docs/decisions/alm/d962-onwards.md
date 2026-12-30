@@ -15988,7 +15988,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1326
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by [D1476](d1476.md#d1476) (the version a room is read at, who gives way at a bound)
 - Other entries: none amended. D1144 (the fault runs that found it); D1230 (losses when the layout changes twice within a
   second: not covered, and seen in one of these runs); D1354 (below)
 - Question: What happens to a room frame that reaches a page over RTC before the page holds the room state or layout to
@@ -17851,7 +17851,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1387
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by [D1476](d1476.md#d1476) (who gives way at a bound)
 - Question to the maintainer, by the orchestrating session: "Should these six gaps stay as stated limits for 1.0?" The
   six, as put:
   1. unconfirmed updates do not reach every player while people keep joining and leaving, about 3 in 100;
