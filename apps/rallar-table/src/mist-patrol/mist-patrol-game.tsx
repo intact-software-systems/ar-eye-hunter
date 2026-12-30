@@ -44,8 +44,9 @@ export function MistPatrolHelp() {
                 on the target. Matching units both leave unless defending a beacon, where the defender stays.
             </p>
             <p>
-                Hold both gold beacons at A3 and C3 until your next turn. You also win by leaving your opponent without
-                units. If neither side has two units left, or after 20 rounds without a winner, draw.
+                Hold both gold beacons at A3 and C3 until your next turn to win. If neither patrol has enough units to
+                hold both beacons, the game is a draw, even if one patrol is gone. Otherwise, eliminating the last rival
+                also wins. After 20 rounds without a winner, the game ends in a draw.
             </p>
         </details>
     );

@@ -19,12 +19,11 @@ interface PatrolProps extends BoardProps<View, string, number> {
 export function MistPatrolBoard(props: PatrolProps) {
     const { position, lastMove } = props;
     const [zoom, setZoom] = useState(false);
+    const displayedTurn = position.result ? position.turn - 1 : position.turn;
     return (
         <div role="group" aria-label="Mist Patrol board" className="mist" data-zoom={zoom}>
             <div className="mist-tools">
-                <b>
-                    {position.turn < 2 ? 'Private deployment' : 'Round ' + Math.ceil((position.turn - 1) / 2) + ' / 20'}
-                </b>
+                <b>{displayedTurn < 2 ? 'Private deployment' : 'Round ' + Math.floor(displayedTurn / 2) + ' / 20'}</b>
                 <button onClick={() => setZoom(!zoom)}>{zoom ? 'Fit board' : 'Zoom in'}</button>
             </div>
             {lastMove && <div>{lastMove}</div>}
