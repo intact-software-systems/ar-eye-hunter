@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { Field } from './field.ts';
+import { separateDiagonalContacts } from './separate-diagonal-contacts.ts';
 
 interface Surface {
     readonly vertices: Uint32Array;
@@ -91,43 +92,4 @@ function toGeometry({ positions, counts, faces }: Surface, { origin, step }: Fie
     geometry.setIndex(faces);
     geometry.computeVertexNormals();
     return geometry;
-}
-
-// A checkerboard face would give four triangles the same edge. Remove the shallower
-// contact and repeat only if that removal could have exposed another diagonal.
-function separateDiagonalContacts({ width, height }: Field, values: Float32Array) {
-    const plane = width * height;
-    let changed;
-    do {
-        changed = false;
-        for (let i = 0; i < values.length - plane; i++) {
-            const inside = values[i] > 0;
-            const x = (values[i + 1] > 0) !== inside;
-            const y = (values[i + width] > 0) !== inside;
-            const z = (values[i + plane] > 0) !== inside;
-            let a: number;
-            let b: number;
-            if (x && y && (values[i + 1 + width] > 0) === inside) {
-                a = 1;
-                b = width;
-            }
-            else if (x && z && (values[i + 1 + plane] > 0) === inside) {
-                a = 1;
-                b = plane;
-            }
-            else if (y && z && (values[i + width + plane] > 0) === inside) {
-                a = width;
-                b = plane;
-            }
-            else {
-                continue;
-            }
-            const first = inside ? i : i + a;
-            const second = inside ? i + a + b : i + b;
-            const weak = values[first] < values[second] ? first : second;
-            values[weak] = -values[weak];
-            changed = true;
-        }
-    }
-    while (changed);
 }

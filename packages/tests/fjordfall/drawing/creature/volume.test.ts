@@ -43,10 +43,10 @@ it('cuts through both sides and leaves a continuous wall facing into the tunnel'
     expectClosed(geometry);
 });
 
-it('keeps the seam closed where a diagonal groove grazes the skin', () => {
+it.each([0.13, 0.02])('keeps a diagonal groove ending at z=%s free of open seams and pinches', (z) => {
     const geometry = sculptVolume(seed.geometry, [{
         from: { x: -0.2, y: -0.4, z: 0.7 },
-        to: { x: 0.9, y: 0.32, z: 0.13 },
+        to: { x: 0.9, y: 0.32, z },
         cut: true,
         radius: 0.18
     }]);
@@ -74,21 +74,34 @@ function expectClosed(geometry: THREE.BufferGeometry) {
     const index = geometry.index!;
     const normals = geometry.getAttribute('normal');
     const vertices = geometry.getAttribute('position').count;
-    const edges = new Set<number>();
+    const rings = Array.from({ length: vertices }, () => new Map<number, number>());
     expect(index.count).toBeGreaterThan(0);
     for (let i = 0; i < index.count; i++) {
         const from = index.getX(i);
         const to = index.getX(i % 3 === 2 ? i - 2 : i + 1);
-        edges.add(from * vertices + to);
-    }
-    expect(edges.size).toBe(index.count);
-    for (const edge of edges) {
-        if (!edges.has((edge % vertices) * vertices + Math.floor(edge / vertices))) {
-            throw Error('Open seam or reversed winding');
+        const third = index.getX(i % 3 === 0 ? i + 2 : i - 1);
+        if (rings[from].has(to)) {
+            throw Error('Duplicate directed edge');
         }
+        rings[from].set(to, third);
     }
     const normal = new THREE.Vector3();
     for (let i = 0; i < vertices; i++) {
+        const ring = rings[i];
+        const first = ring.keys().next().value!;
+        let next = first;
+        let count = 0;
+        do {
+            if (!rings[next]?.has(i) || !ring.has(next) || count >= ring.size) {
+                throw Error('Open seam or reversed winding');
+            }
+            next = ring.get(next)!;
+            count++;
+        }
+        while (next !== first);
+        if (count !== ring.size) {
+            throw Error('Pinched surface at vertex ' + i);
+        }
         if (!(Math.abs(normal.fromBufferAttribute(normals, i).length() - 1) < 0.001)) {
             throw Error('Invalid surface normal');
         }
