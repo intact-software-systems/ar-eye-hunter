@@ -2,7 +2,6 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
-import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import { EditCommands } from './channels/edit-commands.ts';
 import { receiveSignal } from './channels/receive-signal.ts';
 import { RoomLink } from './channels/room-link.ts';
@@ -17,14 +16,13 @@ import {
     connectRoom,
     disconnectRoom,
     resolvePrincipal,
-    type Login,
+    type RoomEntry,
     type RoomIdentity
 } from './connect-room.ts';
 import { HostPermissions } from './host-permissions.ts';
 import { RoomPointers } from './pointers/room-pointers.ts';
 import { RoomEdits, type RoomChange } from './publication/room-edits.ts';
 import { submitProposal } from './publication/submit-proposal.ts';
-import { RoomAdmissionError } from './publication/world-packet.ts';
 import { RoomDocument } from './room-document.ts';
 import { RoomPlay } from './room-play.ts';
 import { RoomLeases } from './workshop/room-leases.ts';
@@ -57,13 +55,13 @@ export class RoomSession {
     private constructor(
         identity: RoomIdentity,
         document: RoomDocument,
-        login: Login
+        entry: RoomEntry
     ) {
         this.access = new HostPermissions(
             identity.director,
-            login.capacity ?? 4,
+            entry.capacity ?? 4,
             (session) => resolvePrincipal(identity.roomRef, session),
-            login.roomId ? undefined : login.invitation
+            entry.roomId ? undefined : entry.invitation
         );
         this.identity = identity;
         this.document = document;
@@ -131,22 +129,19 @@ export class RoomSession {
         });
     }
 
-    static async open(login: Login, world: FjordWorld) {
-        if (!login.roomId && hasSoloDesign(world)) {
-            throw new RoomAdmissionError(soloDesignNotice);
-        }
+    static async open(entry: RoomEntry, world: FjordWorld) {
         let session: RoomSession | undefined;
         try {
-            const identity = await connectRoom(login);
+            const identity = await connectRoom(entry);
             const doc = await RoomDocument.open(
                 identity.roomRef,
                 identity.epoch,
-                (entry, restored) => {
+                (published, restored) => {
                     session?.pointers.prune();
-                    session?.edits.receive(entry, restored);
+                    session?.edits.receive(published, restored);
                 }
             );
-            session = new RoomSession(identity, doc, login);
+            session = new RoomSession(identity, doc, entry);
             await session.start(world);
             return session;
         }

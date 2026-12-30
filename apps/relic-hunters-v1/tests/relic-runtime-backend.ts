@@ -9,6 +9,7 @@ import {
     type RelicPublicSnapshot,
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
+import { startRelicTournament } from '@relic-hunters/src/tournament-expedition.ts';
 import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension,
@@ -424,4 +425,24 @@ export function stateFor(roomId: string): RallarRoomState {
 
 export function relicSnapshot(roomId: string, atEpochMs: number): RelicPublicSnapshot {
     return toPublicRelicSnapshot(createRelicGame(roomId, roomId, atEpochMs));
+}
+
+/** A tournament match being played in the room, whose first competitor is the account given. */
+export function playingTournamentSnapshot(roomId: string, clientId: string): RelicPublicSnapshot {
+    const principalIds = [clientId, 'opponent'] as const;
+    return {
+        ...toPublicRelicSnapshot(startRelicTournament(roomId, principalIds, 20)),
+        tournament: {
+            status: 'playing',
+            binding: {
+                tournamentRef: { applicationId: 'rallar-server', workspaceId: 'default', tournamentId: 'cup' },
+                slot: 'semifinal-1',
+                attemptId: 'attempt',
+                gameId: roomId,
+                roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: roomId },
+                rulesId: 'relic-native-10-rounds-v1',
+                principalIds
+            }
+        }
+    };
 }

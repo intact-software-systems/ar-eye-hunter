@@ -5,7 +5,8 @@ import {
     readGameNightInvitation,
     readInvitation,
     readPairingSecret,
-    readPartyInvitation
+    readPartyInvitation,
+    readPrivateTableLink
 } from './read-invitation.ts';
 
 interface ScanProps {
@@ -20,7 +21,7 @@ export function ScanInvitation({ cancel, open }: ScanProps) {
     function onLink(link: string) {
         if (
             !readGameNightInvitation(link) && !readPartyInvitation(link) && !readPairingSecret(link) &&
-            !readInvitation(link)
+            !readPrivateTableLink(link) && !readInvitation(link)
         ) {
             return false;
         }

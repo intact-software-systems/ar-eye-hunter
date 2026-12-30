@@ -402,9 +402,9 @@ export type ALOutboundRuntimeDiagnosticsEvent =
             /** The store pair this commit read and wrote; only the IndexedDB lane's timings describe the runner. */
             lane: ALStoreDurability;
             senderId: string;
-            /** The message this commit admitted, so one signaling offer can be followed across the phases. */
+            /** The message this commit admitted, so one message can be followed across the phases. */
             msgId: string;
-            /** The message's payload type: which lane the commit belongs to (RTC signaling, app traffic, control). */
+            /** The message's payload type: which lane the commit belongs to (app traffic, control). */
             typeId: string;
             origin: ALOutboundCommitOrigin;
             readDurationMs: number;

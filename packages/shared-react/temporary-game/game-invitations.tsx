@@ -8,6 +8,8 @@ import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 
 import { toTemporaryGameLink, type TemporaryGameLink } from './temporary-game-link.ts';
 
+export const privateHostingNotice = 'Host with a temporary account. No sign-up needed.';
+
 const privateOnly = 'Private · Hidden from discovery. Public listing is unavailable for guest games.';
 const separatePublication =
     'Private invitation · Hidden from discovery. Arena publication is a separate choice for each match.';

@@ -77,8 +77,11 @@ describe('Relic controls', () => {
 
         await renderLobby('submit-action');
         expect(findButton('Leave room').disabled).toBe(false);
+        expect(findButton('Leave room').nextElementSibling?.textContent).toContain('Leave room removes you');
         await renderLobby('leave-expedition');
         expect(findButton('Leave room').disabled).toBe(true);
+        // The leave can wait for the other command to end.
+        expect(findButton('Leave room').nextElementSibling?.textContent).toBe('Leaving…');
     });
 
     it('keeps the present hunters it shows while the page holds no server time', async () => {

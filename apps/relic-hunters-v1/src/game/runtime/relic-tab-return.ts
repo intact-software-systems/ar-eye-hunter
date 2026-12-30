@@ -14,9 +14,9 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 import { isRelicDisconnected } from './is-relic-disconnected.ts';
 import type { RelicDeparture } from './relic-departure.ts';
+import { toUnfinishedExpeditionRefusal } from './unfinished-expedition-refusal.ts';
 import type { UntoldRelicLeave } from './untold-relic-leave.ts';
 
-export const UNFINISHED_EXPEDITION = 'Use Leave expedition before entering or watching another expedition.';
 const INTERRUPTED_ROOM_CHANGE = 'Changing rooms was interrupted. Choose the room again if you are not in it.';
 
 /** The platform ended the page's connection: it returns by itself, another tab took over, or it could not return. */
@@ -211,7 +211,7 @@ export class RelicTabReturn {
     private keepOwnRoom(chosen: RallarRoomEntry.State): void {
         const blocked = this.page.blocksEntry(chosen);
         if (blocked) {
-            this.refusal = UNFINISHED_EXPEDITION;
+            this.refusal = toUnfinishedExpeditionRefusal(this.page.connection().snapshot);
         }
         if (blocked || chosen.destination?.intent === 'preview-session') {
             this.saveRoomToEnter(this.page.connection().roomId);

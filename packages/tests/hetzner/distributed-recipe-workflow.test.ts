@@ -1278,7 +1278,9 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(manual.jobs.run.with?.agent_count).toBe('${{ inputs.agent_count }}');
     });
 
-    it('registers per-agent users by default at the manual and reusable boundaries', async () => {
+    it('registers per-agent users by default at every boundary that starts agents', async () => {
+        const browsers = await readWorkflow('.github/workflows/hetzner-headless-browsers.yml');
+        expect(browsers.on.workflow_dispatch?.inputs?.register_before_login).toMatchObject({ default: true });
         const manual = await readWorkflow(distributedWorkflowPath);
         const runner = await readWorkflow(distributedRunnerWorkflowPath);
         expect(manual.on.workflow_dispatch?.inputs?.register_before_login).toMatchObject({ default: true });

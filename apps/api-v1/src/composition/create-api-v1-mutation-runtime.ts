@@ -120,6 +120,8 @@ export interface CreateApiV1MutationRuntimeInput {
     readonly groupFormationRecomputeDebounceMs: number;
     readonly groupFormationRecomputeMaxWaitMs: number;
     readonly adminClientIds: readonly string[];
+    /** The clients whose stored sessions this server does not accept. */
+    readonly refusedClientIds: readonly string[];
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
     readonly resilience: ApiV1MutationRuntimeResilience;
     /** Relays a completion no local waiter observed to the other instances; undefined on a single instance. */
@@ -204,7 +206,7 @@ interface CreateAppClientInboxServiceFactoryInput extends ApiV1StateMutationDepe
 }
 
 interface CreateAppAuthInboxServiceFactoryInput extends ApiV1StateMutationDependencies {
-    readonly authCredentialSecret: string;
+    readonly runtime: Pick<CreateApiV1MutationRuntimeInput, 'authCredentialSecret' | 'refusedClientIds'>;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
 }
 
@@ -263,7 +265,7 @@ export function createApiV1MutationRuntime(
         }),
         createAppAuthInboxService: createAppAuthInboxServiceFactory({
             ...stateDependencies,
-            authCredentialSecret: input.authCredentialSecret,
+            runtime: input,
             passwordDerivationAdmission
         }),
         passwordDerivationAdmission,
@@ -327,7 +329,7 @@ function createApiV1MutationResources(
     const resourceInboxRepository = createPSqlResourceInboxRepository(database, () => new Date(nowEpochMs()));
     const resourceInboxResultsRepository = new ResourceInboxResultsRepository(database);
     const runtimeStateRepository = new PSqlRuntimeStateRepository(database);
-    const authSessionRepository = new AuthSessionRepository(runtimeStateRepository);
+    const authSessionRepository = new AuthSessionRepository(runtimeStateRepository, input.refusedClientIds);
     const clientStateEventStore = new PSqlClientStateEventRepository(database);
     const groupStateEventStore = new PSqlGroupStateEventRepository(database);
     const clientsRepository = new ClientStateRepository(runtimeStateRepository, clientStateEventStore);
@@ -508,7 +510,7 @@ function createAppClientInboxServiceFactory(
 function createAppAuthInboxServiceFactory(
     input: CreateAppAuthInboxServiceFactoryInput
 ): RallarAuthInboxServiceFactory {
-    const credentialIssuer = createHmacAuthCredentialIssuer(input.authCredentialSecret);
+    const credentialIssuer = createHmacAuthCredentialIssuer(input.runtime.authCredentialSecret);
     const { passwordDerivationAdmission } = input;
 
     return ({ inboxQueueReader, wakeQueueEngine }) =>
@@ -520,7 +522,8 @@ function createAppAuthInboxServiceFactory(
                 database: input.database,
                 authMutationService: createAuthMutationService({
                     runtimeRepository: input.runtimeStateRepository,
-                    serviceId: input.serviceId
+                    serviceId: input.serviceId,
+                    refusedClientIds: input.runtime.refusedClientIds
                 }),
                 credentialIssuer: credentialIssuer,
                 passwordDerivationAdmission

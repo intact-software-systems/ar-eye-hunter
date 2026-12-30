@@ -1,12 +1,23 @@
 import { useMemo, useState } from 'react';
 import { renderSVG } from 'uqr';
 
+import { GameInvitation } from '@shared-react/temporary-game/game-invitations.tsx';
 import { Try } from '@shared/resilience/Either.ts';
 
-import type { Invitation } from './table-room.ts';
+import type { Invitation, TableRoom } from './table-room.ts';
 import './table-invitation.css';
 
-export function TableInvitation(
+export function TableInvitations({ table }: { readonly table: TableRoom; }) {
+    const secret = table.temporary?.invitationSecret;
+    if (secret) {
+        return <GameInvitation roomRef={table.room.roomRef} kind="join" secret={secret} />;
+    }
+    return table.invitation
+        ? <TableInvitation invitation={table.invitation} count={table.count} key={table.invitation.link} />
+        : null;
+}
+
+function TableInvitation(
     { invitation, count = 2 }: { readonly invitation: Invitation; readonly count?: number; }
 ) {
     const [revealed, setRevealed] = useState(false);

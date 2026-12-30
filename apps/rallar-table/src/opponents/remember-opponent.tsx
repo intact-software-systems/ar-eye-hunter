@@ -9,7 +9,7 @@ interface Names {
 
 export function RememberOpponent({ principals, colours }: Names) {
     const me = rallar.session()?.clientId;
-    if (!me || !principals.includes(me)) {
+    if (rallar.session()?.guestRoom || !me || !principals.includes(me)) {
         return null;
     }
     return (

@@ -6,7 +6,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import { subscribeViewRecovery } from '@shared-web/browser/api/subscribe-view-recovery.ts';
-import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
+import { toSignInFailureWithoutCodeField } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import {
@@ -256,5 +256,5 @@ function createRelicRoomCapabilities(
 }
 
 function rejectSignIn(error: Error): never {
-    throw toSignInFailure(error);
+    throw toSignInFailureWithoutCodeField(error, 'New accounts are not made here. Log in with an account you have.');
 }
