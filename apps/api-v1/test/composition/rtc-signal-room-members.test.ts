@@ -3,8 +3,8 @@ import { expect, onTestFinished, spyOn, test } from 'bun:test';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
-import { SessionOwnershipProofSocket } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-proof-socket.mts';
 import { SessionOwnershipMessageBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-message-batch.mts';
+import { SessionOwnershipProofSocket } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-proof-socket.mts';
 import { waitForOutcome } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/wait-for-outcome.mts';
 import {
     ApiV1RtcTopologyProofApi,

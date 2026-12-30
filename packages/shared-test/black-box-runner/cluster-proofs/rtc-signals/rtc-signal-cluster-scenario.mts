@@ -47,13 +47,12 @@ const LINK_DOWN_WITHIN_MS = 2_000;
 /** How long a room read answers for messages, and so how long who was removed may still be sent to and send (D1278). */
 const ROOM_MEMORY_MS = 1_000;
 
-type Counts = AdminOperationsDirectMessageCounts;
 type Deliveries = Readonly<Record<ProofDirectMessageKind, DirectMessageProofSocket.Delivery>>;
 
 /** What a process says of its two deliveries; that of the fast messages has both kinds of them. */
 interface CountsByDelivery {
-    readonly signals: Counts;
-    readonly fast: Counts;
+    readonly signals: AdminOperationsDirectMessageCounts;
+    readonly fast: AdminOperationsDirectMessageCounts;
 }
 
 /** A socket of the session that receives, and what it is to have taken of a batch. */
@@ -538,7 +537,7 @@ export class RtcSignalClusterScenario {
         before: CountsByDelivery,
         sent: Readonly<Record<keyof CountsByDelivery, number>>
     ): Promise<CountsByDelivery> {
-        const isSettled = ({ accepted, waiting }: Counts, count: number): boolean =>
+        const isSettled = ({ accepted, waiting }: AdminOperationsDirectMessageCounts, count: number): boolean =>
             accepted === count && waiting.messages === 0;
         const readSince = async (): Promise<CountsByDelivery> => {
             const { signals, fast } = await this.#readCounts(plan);
@@ -605,13 +604,16 @@ function toBaseUrls({ baseUrl }: ManagedApiServerPlan): Pick<ProofSession, 'apiB
     return { apiBaseUrl: baseUrl, wsBaseUrl: baseUrl.replace(/^http/u, 'ws') };
 }
 
-function computeCountsSince(after: Counts, before: Counts): Counts {
+function computeCountsSince(
+    after: AdminOperationsDirectMessageCounts,
+    before: AdminOperationsDirectMessageCounts
+): AdminOperationsDirectMessageCounts {
     const dropped = Object.fromEntries(
         Object.entries(after.dropped).map(([reason, count]) => [
             reason,
-            count - before.dropped[reason as keyof Counts['dropped']]
+            count - before.dropped[reason as keyof AdminOperationsDirectMessageCounts['dropped']]
         ])
-    ) as Counts['dropped'];
+    ) as AdminOperationsDirectMessageCounts['dropped'];
     return {
         accepted: after.accepted - before.accepted,
         received: after.received - before.received,
