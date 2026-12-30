@@ -331,6 +331,7 @@ export class RtcSignedPublicationCarrier {
                 ownSubscriptionActive: groupRef !== undefined &&
                     topicSubscriptions.isSubscriptionActive(groupRef, msg.route.topicId),
                 frozenRecipient: admission.kind === 'authorized' && admission.deliversLocally,
+                senderLeftSinceAdmission: admission.kind === 'authorized' && admission.senderLeftSinceAdmission,
                 nowEpochMs: input.nowMs
             }),
             input.fromPeerId
