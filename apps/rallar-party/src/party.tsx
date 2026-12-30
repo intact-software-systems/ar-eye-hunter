@@ -1,11 +1,12 @@
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { CatalogueBrand, CatalogueCard } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { hasPublicGameLink } from '@shared-react/temporary-game/temporary-game-link.ts';
 import { TemporaryGame, type TemporaryGamePlay } from '@shared-react/temporary-game/temporary-game.tsx';
 import { readTemporaryGameCourt } from '@shared-web/game/temporary-game-seat.ts';
 
-import { publicDescription } from '../public-description.ts';
+import { publicArtwork, publicDescription } from '../public-description.ts';
 import {
     capacity,
     decodeTriviaView,
@@ -19,14 +20,47 @@ import {
 } from '../trivia.ts';
 import { renderPublicTrivia, TriviaRound } from './trivia-round.tsx';
 import { useRoundTimer } from './use-round-timer.ts';
+import '@shared-react/game-catalogue/game-catalogue.css';
+import '@shared-react/game-catalogue/guest-catalogue.css';
 import './trivia.css';
 
 const sketchEnabled = import.meta.env.VITE_PARTY_SKETCH === 'true' ||
     import.meta.env.DEV && import.meta.env.VITE_PARTY_SKETCH === undefined;
 const Sketch = sketchEnabled ? lazy(() => import('./sketch-entry.tsx')) : undefined;
 const drawing = location.pathname === '/sketch';
-const landing = !location.search && !location.hash;
 const court = drawing || hasPublicGameLink(location.search) ? undefined : readTemporaryGameCourt();
+
+const partyGames = {
+    title: 'Party games',
+    rules: (
+        <>
+            <h2>Trivia</h2>
+            <p>Choose and confirm an answer in 20 seconds. {publicDescription.objective}</p>
+            {sketchEnabled && (
+                <>
+                    <h2>Sketch</h2>
+                    <p>Draw a secret word and share the picture. Your partner guesses the word before time runs out.</p>
+                </>
+            )}
+        </>
+    ),
+    host: {
+        title: publicDescription.name,
+        category: 'Quiz · Up to ' + capacity + ' players',
+        image: publicArtwork,
+        description: 'Pick your answer before time runs out.'
+    },
+    otherGames: sketchEnabled && (
+        <CatalogueCard
+            image="/sketch.webp"
+            title="Sketch"
+            category="Drawing · 2 players"
+            description="Draw a clue for your friend to guess."
+            action="Open Sketch"
+            href="/sketch"
+        />
+    )
+};
 
 function Party() {
     if (drawing) {
@@ -47,6 +81,7 @@ function Party() {
     }
     return (
         <TemporaryGame
+            catalogue={partyGames}
             court={court}
             scope={triviaScope}
             capacity={capacity}
@@ -201,14 +236,13 @@ function Question({ round, phone }: QuestionProps) {
 const root = document.getElementById('root');
 if (root) {
     createRoot(root).render(
-        <>
-            {landing && sketchEnabled && (
-                <nav aria-label="Party games">
-                    <a href="/" aria-current={!drawing ? 'page' : undefined}>Trivia</a>
-                    <a href="/sketch" aria-current={drawing ? 'page' : undefined}>Sketch</a>
-                </nav>
-            )}
-            <Party />
-        </>
+        <div className="game-catalogue">
+            <CatalogueBrand name="Rallar Party">
+                {drawing && <a href="/">Trivia</a>}
+            </CatalogueBrand>
+            <div className="party">
+                <Party />
+            </div>
+        </div>
     );
 }

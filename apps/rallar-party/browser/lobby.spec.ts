@@ -9,3 +9,17 @@ test('the host can check scoring and player capacity before inviting friends', a
     await expect(page.getByText(/Up to 6 players/)).toBeVisible();
     await expect(page.getByText(/one point for each correct answer/)).toBeVisible();
 });
+
+test('players can check the rules and paste an invitation without hosting', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Party games' })).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'How to play' }).click();
+    await expect(page.getByRole('dialog')).toContainText('one point for each correct answer');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Join with link' }).click();
+    await expect(page.getByLabel('Private invitation')).toBeFocused();
+    await page.getByRole('button', { name: 'Join game' }).click();
+    await expect(page.getByRole('alert')).toContainText('private invitation');
+    await expect(page).toHaveURL('/');
+});

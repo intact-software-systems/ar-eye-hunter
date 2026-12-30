@@ -134,14 +134,7 @@ export function decodeTriviaState(raw: JsonWireValue, expectedRoom: GroupRef): T
     ) {
         throw new TypeError('Invalid Trivia game');
     }
-    const players = value.players.map((player) => decodePlayer(player, { position, closed, court: !!courtOccurrence }));
-    if (
-        new Set(players.map((player) => player.sessionId)).size !== players.length ||
-        (courtOccurrence && new Set(players.map((player) => player.principalId)).size !== capacity) ||
-        players.some((player, index) => player.alias !== names[index])
-    ) {
-        throw new TypeError('Duplicate Trivia player');
-    }
+    const players = decodeRoster(value.players, { position, closed, court: !!courtOccurrence });
     const base: TriviaState = {
         ...(courtOccurrence && { courtOccurrence }),
         roomRef,
@@ -175,6 +168,18 @@ interface TriviaProgress {
     readonly position: number;
     readonly closed: boolean;
     readonly court: boolean;
+}
+
+function decodeRoster(roster: readonly JsonWireValue[], progress: TriviaProgress): readonly TriviaPlayer[] {
+    const players = roster.map((player) => decodePlayer(player, progress));
+    if (
+        new Set(players.map((player) => player.sessionId)).size !== players.length ||
+        (progress.court && new Set(players.map((player) => player.principalId)).size !== capacity) ||
+        players.some((player, index) => player.alias !== names[index])
+    ) {
+        throw new TypeError('Duplicate Trivia player');
+    }
+    return players;
 }
 
 function decodePlayer(raw: unknown, { position, closed, court }: TriviaProgress): TriviaPlayer {
