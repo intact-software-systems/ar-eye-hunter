@@ -3,7 +3,6 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { initialiseRtcConnectionService } from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
@@ -95,7 +94,6 @@ async function offerFromNewConnect(serverTime: ServerTimeReading): Promise<Extra
         readServerExpiryEpochMs: () => serverTime.latestEpochMs,
         resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
         webSocketQueueBox: queueBox,
-        qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: RETURNING, sessionId: RETURNING, isOnline: true },
         iceCandidates: { iceServers: [], expiresAtEpochMs: 10_000_000 },
         dataChannelName: 'test',
