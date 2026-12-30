@@ -795,8 +795,10 @@ If credentials are provided, the smoke script also verifies login, CORS headers,
 WS ticket creation, and the public `wss://.../api/ws/{sessionId}` upgrade:
 
 ```sh
-RALLAR_SMOKE_USERNAME=alice RALLAR_SMOKE_PASSWORD=secret ./03-smoke-controller.sh
+RALLAR_SMOKE_USERNAME=<name> RALLAR_SMOKE_PASSWORD=<password> ./03-smoke-controller.sh
 ```
+
+Use an account made on this server; [the hosted accounts page](../../../docs/hosted-accounts.md) says how to make one.
 
 Override the paths of the clone and of the builds:
 
