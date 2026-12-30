@@ -105,10 +105,32 @@ What these single rounds suggest, for stage 2 to test:
 
 **Joins and leaves.** One join or leave every 6.5 s at 7 and 15 pages and with the closed link; else a mean stay of 10 minutes: 4 and 4 in the 90 s at 30 pages, 7 and 7 at 50, 14 and 15 at 100.
 
-### Joining confirmations at the relays, for E
+### Joining confirmations at the relays: the way EB
 
-**Not built; by calculation it matters with one sender at 100 pages.** There 47 of the 69 kB of E's busiest page are 29 confirmation frames for each message. If a relay joined those that leave over one link within 25 ms, as O does, about 2 frames would stay. At about 0.33 kB for each further confirmation, as O's frames need, the page would send about 35 kB in place of 69, less than O.
-Over the whole room 53 % of the frames would go; at 30 and 50 pages 39 and 35 %. **It needs new code at the relay**, which today forwards such a send unread. It keeps no state beyond the 25 ms. So it is a variant of its own and a question for the coordinating session.
+The maintainer was asked "Shall I also test the edge design with bundled confirmations?" and answered "Test edge with bundling" (2026-12-30).
+
+**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A page's own confirmation does not wait, but goes along when others leave for that neighbour anyway. Nothing is kept once the frame is sent. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
+
+- **It is built in the trial's harness, at the data channel** (arm `ends-joining`). No line of `packages/shared` changes, so T, O, E and EQ are not touched. A shipped form would need the join in the RTC carrier, a frame of its own with its limits and checks, and one timer for each link that holds something. **So the relays get a small job back**: up to 25 ms of memory and a timer, but no receipt state.
+- **O's frame could not be used:** it names one message and its receipts between two neighbours. E's confirmation is a signed room message that may answer several senders. Taken over from O are the marks, what waits, and the limits of a frame.
+- **An earlier calculation here was wrong.** It took 0.33 kB for each further confirmation, as in O, and promised 35 kB in place of 69 for the busiest page at 100 pages with one sender. On real frames it is about 1.0 kB, somewhat less with one sender. The number of frames falls as calculated, the bytes much less.
+
+**What fills one confirmation of E**, the mean of 18 frames for one sender, 1,537 bytes:
+
+| Bytes | What                                       | Needed for trust?           |
+| ----: | ------------------------------------------ | --------------------------- |
+|   301 | Message ids, trace and times               | One time                    |
+|   231 | Room, versions and recipients              | No, but it routes the frame |
+|   206 | Delivery policy                            | No                          |
+|   147 | The answer: sender, its stream, the ranges | **Yes**                     |
+|   135 | Pages passed                               | No                          |
+|   121 | Next hop and layout                        | No, it routes the frame     |
+|   116 | Route                                      | No                          |
+|   178 | Signature 101, key and algorithm 77        | **Yes**                     |
+|   ~95 | Type names                                 | One of them                 |
+
+**An adjustment for the plan, by calculation only:** a confirmation as a small signed statement of its own kind, as today's receipt is (`al-receipt-proof.ts`). It signs who confirms, to whom, which stream, the ranges and the time. The sender then knows as much as now: that this player says it has these positions.
+In a joined frame each further one would take about **0.29 kB for one sender and 0.38 for several**, against 1.0 now. What the frame says of room, route and policy it needs once, and a relay can route by the sender it answers. It needs a new kind of control message, a rule how a relay passes it on without a row, and it was not built.
 
 ## What each way costs
 
