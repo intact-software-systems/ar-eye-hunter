@@ -1,7 +1,6 @@
 import type { Context, Hono } from 'hono';
 
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
@@ -26,14 +25,14 @@ import {
     type GuestEventMatch
 } from '@shared/api/room-guests/temporary-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
 import { requireGatheringSession } from '../../matchmaking/read-matchmaking-actor.ts';
-import { toApiMutationRateLimitResponse, toApiMutationRouteFailure } from '../../routes/api-mutation-route-failure.ts';
+import { toApiMutationRouteFailure } from '../../routes/api-mutation-route-failure.ts';
 import { readApiRequestTraceId } from '../../services/read-api-request-trace-id.ts';
 import { toGroupStateRouteScope, type GroupStateRouteDependencies } from '../group-state-route-contracts.ts';
 import { toGroupMutationErrorResponse } from '../group-state-route-errors.ts';
 import { readGroupStateRouteRequest } from '../read-group-state-route-request.ts';
+import { admitGuestCreationWithinLimits } from './admit-guest-creation-within-limits.ts';
 import { readAdmittedGuestAccess } from './read-admitted-guest-access.ts';
 
 type GuestCreationPolicy =
@@ -208,13 +207,9 @@ async function prepareGuestCreation(
         : null;
     const existing = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
     if (!existing) {
-        const limiter = readRateLimiter(
-            kind + '-creation',
-            scope.applicationId,
-            new RateLimiterPolicy(policy.creationWindowMs, policy.creationLimit)
-        );
-        if (!limiter.allow()) {
-            return toApiMutationRateLimitResponse(context, 'Guest creation limit reached.', policy.creationWindowMs);
+        const refused = admitGuestCreationWithinLimits({ context, scope, kind, policy });
+        if (refused) {
+            return refused;
         }
     }
     const creation = {

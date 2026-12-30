@@ -43,6 +43,9 @@ names and configuration paths without reporting secret values.
   dissemination settings.
 - Keep IPv6 disabled on the hosts: limits per address count the whole address, so IPv6 needs counting by its first
   64 bits first.
+- Terminate client traffic behind a trusted reverse proxy that sets the client address header (`Cf-Connecting-Ip`,
+  `X-Real-IP`, `X-Forwarded-For`, or `Forwarded`) from the connection and strips whatever the caller sent: the
+  per-address limits, temporary-room creation among them, count by the address the proxy states.
 
 ## Relic Server Production
 

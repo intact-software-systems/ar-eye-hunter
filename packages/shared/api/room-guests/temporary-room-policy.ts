@@ -8,7 +8,10 @@ export interface TemporaryRoomPolicy {
     readonly maximumCapacity: number;
     readonly lifetimeMs: number;
     readonly emptyReturnWindowMs: number;
+    /** The most rooms any one application may have created within a creation window. */
     readonly creationLimit: number;
+    /** The most rooms any one client address may have created within a creation window. */
+    readonly creationLimitPerAddress: number;
     readonly creationWindowMs: number;
 }
 
@@ -22,7 +25,8 @@ const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
     maximumCapacity: 4,
     lifetimeMs: ROOM_GUEST_LIFETIME_MS,
     emptyReturnWindowMs: 900_000,
-    creationLimit: 10,
+    creationLimit: 60,
+    creationLimitPerAddress: 20,
     creationWindowMs: 60_000
 };
 
