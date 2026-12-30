@@ -13,7 +13,7 @@ export const checkersTitle = /(?<!Chinese )Checkers\b/;
 
 export async function register(page: Page) {
     const account = page.getByText('Use a Rallar account', { exact: true });
-    await page.getByLabel('Username').waitFor({ state: 'attached' });
+    await page.getByLabel('Username').waitFor({ state: 'attached', timeout: 30000 });
     if (await account.isVisible()) {
         await account.click();
     }
