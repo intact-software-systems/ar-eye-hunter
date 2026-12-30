@@ -27,6 +27,7 @@ import {
 } from '../edge-trial-contract.ts';
 import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
@@ -138,6 +139,7 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'ends-and-cache':
         case 'ends-and-server':
         case 'ends-asking':
+        case 'ends-joining':
             return createEdgeSend(input);
     }
 }
@@ -205,7 +207,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
 
 function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
     const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
-    if (arm !== 'ends-and-server' && arm !== 'ends-asking') {
+    if (arm === 'ends-only' || arm === 'ends-and-cache') {
         const wait = { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs };
         return { ...shared, wait, refusedRetryMs: undefined, handOverAfterMs: undefined, asking: undefined };
     }
@@ -278,6 +280,14 @@ const page: EdgeTrialPage = {
         roomId = input.roomId;
         cost.lossShare = input.lossShare;
         peerConnections.startSampling(input.apiBaseUrl);
+        if (input.arm === 'ends-joining') {
+            joinRelayedConfirmations({
+                channels: RTCDataChannel.prototype,
+                readSelfSessionId: () => sessionId,
+                nowMs: Date.now,
+                schedule: (delayMs, run) => setTimeout(run, delayMs)
+            });
+        }
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
         rallar.setDefaults(ROOM_SCOPE);
         await rallar.auth.registerAndLogin({

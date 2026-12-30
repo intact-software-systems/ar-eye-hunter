@@ -1,6 +1,6 @@
 import type { EdgeTrialRepairInput } from '../edge-trial-contract.ts';
 
-/** The options of the arms `ends-and-server` and `ends-asking` beside `--ack-timeout` and `--resends`, and one of today's. `off` takes a rule out. */
+/** The options of the arms `ends-and-server`, `ends-asking` and `ends-joining` beside `--ack-timeout` and `--resends`, and one of today's. `off` takes a rule out. */
 export const EDGE_TRIAL_REPAIR_OPTIONS = {
     /** `500x2`: a wait of 500 ms for each copy, and two resends. */
     'today-receipt': { type: 'string', default: 'as-shipped' },

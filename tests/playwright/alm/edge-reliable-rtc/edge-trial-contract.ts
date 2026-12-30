@@ -5,7 +5,7 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
  * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache, and
  * `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and the server for who is
  * still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once and hold every other
- * confirmation longer.
+ * confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for one neighbour together.
  */
 export const EDGE_TRIAL_ARMS = [
     'today',
@@ -13,7 +13,8 @@ export const EDGE_TRIAL_ARMS = [
     'ends-only',
     'ends-and-cache',
     'ends-and-server',
-    'ends-asking'
+    'ends-asking',
+    'ends-joining'
 ] as const;
 
 export type EdgeTrialArm = typeof EDGE_TRIAL_ARMS[number];
@@ -41,7 +42,7 @@ export interface EdgeTrialPageInput {
     /** How long the sender's ledger waits before each resend, and after the last one before it gives up. */
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
-    /** What the arms `ends-and-server` and `ends-asking` add to the two values above; no other arm reads it. */
+    /** What the arms `ends-and-server`, `ends-asking` and `ends-joining` add to the two values above; no other arm reads it. */
     readonly repair: EdgeTrialRepairInput;
     /** How long a page waits for a missing position before it asks its neighbour's cache, or in `ends-asking` the sender. */
     readonly gapWaitMs: number;
