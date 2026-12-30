@@ -517,6 +517,20 @@ slice's evidence select it.
   guide, the limits page and the OpenAPI document where it names the envelope. No decoder for the
   old version remains. About 250 files build or parse `payload.resource` as a string today. It
   lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
+  - **Proposal of 2026-12-30, not decided: a small version, in this order.** Worked out on `main` at ba8373f579 from the recorded frames, with
+    today's longer message ids put in. All figures are Derived, as shares of the bytes before compression and on the wire.
+    1. _Shared ids, no change of format._ A message carries three unrelated random ids. When the trace and resource id default to the message
+       id's random part, a Town guest receives 10% less on the wire, a Town host sends 13.5% less and a small note costs a third less.
+    2. _One encode and one decode function_ for every carrier, first writing today's text.
+    3. _The lean form on the socket and data channel only_: the payload text unescaped behind a short header, repeats and defaults left out,
+       smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
+       costs half. The message in memory, its signatures and every stored row stay as they are, so no pending row is lost, and about 9
+       production files change instead of 48. This departs from RW4's payload as a value, so it needs the maintainer's agreement.
+    - It is decided after step 1 has been measured. Step 3 must still save 10% on the wire or 20% before compression.
+    - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
+      gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
+    - Open for the maintainer then: RW9's 300 B (today about 990 B, lean and readable about 520 to 570 B), readable or short keys, and the switch: with
+      a strict switch the games cannot exchange messages until each is deployed, about 35 minutes in the recorded example.
   - **Head start, asked for by the maintainer on 2026-12-27.** RW7 stands: nothing that changes a byte lands before ALM 1.0. Two
     preparations are worth doing now, each proved by comparing every producer's exact text and signing input before and
     after: one reader for a message's creation time (10 uses in 7 files, merged as PR 1469), then one builder and one decoder for `resource`
