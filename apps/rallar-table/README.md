@@ -60,7 +60,7 @@ itself cannot referee a game. Use one process for a room's lifetime. Restarting 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
 Go, larger tables and private games run in memory outside player browsers. Everyone must vote
 to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
-In the games that trust the creator's browser, the guest waits 8 seconds for a creator who is gone.
+In the games that trust the creator's browser, the guest waits one minute for a creator who is gone.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone

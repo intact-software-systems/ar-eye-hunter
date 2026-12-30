@@ -33,7 +33,7 @@ export type { OnlineView } from './online-view.ts';
 const protocol = 'rallar-table/v1';
 const retryMs = 2_000;
 const idleSyncMs = 5_000;
-const hostLossMs = 8_000;
+const hostLossMs = 60_000;
 const matchClock = createRallarGameMatchClock({
     server: rallar,
     nowMonotonicMs: () => performance.now(),

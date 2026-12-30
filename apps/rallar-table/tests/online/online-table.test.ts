@@ -228,7 +228,7 @@ it.each(['room', 'session'])('waits for server time without losing the host, the
     room.serverEpochMs = lease === 'room' ? 15_000 : 60_000;
     await vi.advanceTimersByTimeAsync(500);
     expect(room.view(host).canPlay).toBe(false);
-    await vi.advanceTimersByTimeAsync(9000);
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(room.view(guest).ended).toBe(true);
     owner.stop();
     friend.stop();
@@ -435,7 +435,9 @@ it('rejects commands from the wrong room or generation and terminates when the c
     expect(room.view(host).match?.history).toEqual([]);
     owner.stop();
     room.fresh = false;
-    await vi.advanceTimersByTimeAsync(9000);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(room.view(guest)).toMatchObject({ ended: false, connected: false, status: 'Waiting for the host…' });
+    await vi.advanceTimersByTimeAsync(2000);
     expect(room.view(guest).ended).toBe(true);
     expect(room.view(guest).match?.result).toBeUndefined();
     const last = room.view(guest);

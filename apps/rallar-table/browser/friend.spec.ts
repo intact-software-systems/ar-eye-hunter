@@ -40,7 +40,7 @@ test('resigning during a multi-jump restores the last accepted board', async ({ 
 });
 
 test('two accounts share complete turns, recover and rematch', async ({ browser }) => {
-    test.setTimeout(120000);
+    test.setTimeout(180000);
     const host = await browser.newPage();
     const guest = await browser.newPage();
     const { link, code } = await startTable(host, guest);
@@ -96,7 +96,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await guest.setViewportSize({ width: 390, height: 844 });
     await host.getByRole('button', { name: 'Game library' }).click();
     const status = guest.getByRole('status');
-    await expect(status).toContainText(/host is gone.*create a new game/i, { timeout: 25000 });
+    await expect(status).toContainText(/host is gone.*create a new game/i, { timeout: 80000 });
     const ink = await guest.getByRole('heading').evaluate((heading) => getComputedStyle(heading).color);
     expect(ink).not.toBe(await guest.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
     await expect.soft(status).toHaveCSS('color', ink);
