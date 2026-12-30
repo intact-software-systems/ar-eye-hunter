@@ -8,7 +8,8 @@ import {
 
 test('choose a Build task and keep the selected creation when changing tools', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Deselect').click();
     await picture(page, 'toolbox');

@@ -54,7 +54,8 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
     const terrain = await openLake(page, 8);
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Launch as…',
@@ -142,7 +143,8 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Launch as…',
@@ -165,7 +167,7 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
 
 test('try a distant building site, back out of a map change and cancel without creating the world', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', 'Building', 'Blank world']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Launch as…', 'Building', 'Blank world']) {
         await button(page, name).click();
     }
     await button(page, 'Position').click();
@@ -217,7 +219,7 @@ test('try a distant building site, back out of a map change and cancel without c
 });
 
 async function chooseLake(page: Page) {
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'My worlds']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'My worlds']) {
         await button(page, name).click();
     }
 }
@@ -364,7 +366,15 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
 test('choose a distant painted swimming home and keep that lake after turning', async ({ page }) => {
     const terrain = await openLake(page, 8);
     for (
-        const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Swim', 'Moon lake · 0 objects']
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Bring to life',
+            'Make a friend',
+            'Swim',
+            'Moon lake · 0 objects'
+        ]
     ) {
         await button(page, name).click();
     }
@@ -396,7 +406,7 @@ test('choose a distant painted swimming home and keep that lake after turning', 
 
 test('take a swimmer directly into this lake, polish the fish and keep the spot offline', async ({ page, context }) => {
     await openLake(page, 8);
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Next spot']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Next spot']) {
         await button(page, name).click();
     }
     const position = page.getByLabel('Release position');
@@ -435,7 +445,7 @@ async function openSwimArea(page: Page, ...route: string[]) {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Archipelago');
-    await followRoute(page, 'Try the trout', ...route, 'Place in water', 'Choose area');
+    await followRoute(page, 'Ideas', 'Use starter', ...route, 'Place in water', 'Choose area');
     return page.getByRole('combobox', { name: 'Landmark' });
 }
 

@@ -8,7 +8,8 @@ test('take a private postcard from play and find the same picture offline', asyn
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Step ashore in new Archipelago',

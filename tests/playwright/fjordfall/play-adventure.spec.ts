@@ -232,7 +232,8 @@ test('Play starts Rescue in two taps and driving advances the quest', async ({ p
 test('Play keeps the project after cancellation and a failed starter save', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
     const original = (await worldFile(page)).world;

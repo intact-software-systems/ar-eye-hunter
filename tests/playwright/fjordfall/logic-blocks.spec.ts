@@ -54,7 +54,8 @@ async function reorderActions(page: Page) {
 
 test('build a conditional rule with logic blocks, switch views and reorder its actions', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Advanced rules · 0').click();
     await reorderActions(page);

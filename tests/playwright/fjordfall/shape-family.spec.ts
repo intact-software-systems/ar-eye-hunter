@@ -6,7 +6,7 @@ import { button, worldFile } from './studio-controls.ts';
 test('try two bodies on the same drawing, cancel and undo without changing its paint', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const step of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, step).click();
     }
     const original = (await worldFile(page)).world;

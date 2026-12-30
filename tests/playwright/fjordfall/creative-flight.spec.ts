@@ -9,7 +9,8 @@ test('fly above the lagoon and return to the avatar before following a fish', as
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Swim',

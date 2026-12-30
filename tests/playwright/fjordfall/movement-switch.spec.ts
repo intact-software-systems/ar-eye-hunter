@@ -15,7 +15,7 @@ import {
 test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const picker = page.getByRole('group', { name: 'Movement', exact: true });
@@ -48,7 +48,7 @@ test('Powers explains water and size before a still drawing swims or a car float
 
 test('Powers names a moving platform and explains what switching removes before I decide', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'More recipes']) {
         await button(page, name).click();
     }
     await page.getByLabel('Motion recipe', { exact: true }).selectOption('Moving platform');
@@ -69,7 +69,7 @@ test('Powers names a moving platform and explains what switching removes before 
 for (const stage of ['Create', 'Placement']) {
     test(stage + ' cancels a proposed switch before leaving Powers and restores keyboard focus', async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Drive']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Powers', 'Drive']) {
             await button(page, name).click();
         }
         if (stage === 'Placement') {
@@ -105,7 +105,7 @@ for (const stage of ['Create', 'Placement']) {
 
 test('switching a custom swimmer warns about its path, personality and rests before Back', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Personality').selectOption('Social');
@@ -134,7 +134,7 @@ test('switching a custom swimmer warns about its path, personality and rests bef
 
 async function walkAshore(page: Page) {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Swim']) {
         await button(page, name).click();
     }
     await page.getByLabel('Personality').selectOption('Social');

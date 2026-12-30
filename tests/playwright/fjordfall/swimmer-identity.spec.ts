@@ -38,7 +38,8 @@ for (const [action, chosen] of [['Watch', 'Guppy'], ['Edit', 'Guppy'], ['Watch',
         const name = page.getByLabel('Object name');
         for (const fish of ['Guppy', 'Minnow']) {
             await button(page, fish === 'Guppy' ? 'Start drawing' : 'Draw').click();
-            await button(page, 'Try the trout').click();
+            await button(page, 'Ideas').click();
+            await button(page, 'Use starter').click();
             await button(page, 'Make 3D').click();
             await name.fill(fish);
             await name.press('Enter');
