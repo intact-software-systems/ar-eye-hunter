@@ -286,6 +286,19 @@ update_api_rtc_topology_env() {
 	done
 }
 
+# Hosted test runs register their users with the code in the GitHub secret, so a rollout from GitHub gives the server the
+# same one. Without that secret the server keeps the code it has.
+write_api_invitation_code() {
+	local code="${RALLAR_BLACK_BOX_INVITATION_CODE:-}" effective_code
+	[[ -n "${code}" ]] || return 0
+	update_env_value "${RALLAR_API_ENV_FILE}" "AUTH_REGISTRATION_INVITATION_CODE" "${code}"
+	effective_code="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" AUTH_REGISTRATION_INVITATION_CODE)" || return $?
+	if [[ "${effective_code}" != "${code}" ]]; then
+		echo "Remove AUTH_REGISTRATION_INVITATION_CODE from ${RALLAR_API_SECRET_FILE}: it overrides the code in the GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE." >&2
+		return 1
+	fi
+}
+
 require_writable_api_diagnostic_configuration() {
 	local key status server_timing requested=0
 	server_timing="$(printf '%s' "${RALLAR_API_SERVER_TIMING}" | tr '[:upper:]' '[:lower:]')"
@@ -355,6 +368,10 @@ run_rollout_self_test() {
 	write-api-optional-environment)
 		update_api_rtc_topology_env
 		echo "wroteApiOptionalEnvironment=true"
+		;;
+	write-api-invitation-code)
+		write_api_invitation_code
+		echo "wroteApiInvitationCode=true"
 		;;
 	write-role-units)
 		write_rallar_role_units
@@ -490,6 +507,9 @@ update_api_environment() {
 
 	echo "==> Updating API RTC topology env"
 	update_api_rtc_topology_env
+
+	echo "==> Writing the invitation code of the GitHub secret, when there is one"
+	write_api_invitation_code
 
 	echo "==> Writing API timing env"
 	write_api_timing_environment

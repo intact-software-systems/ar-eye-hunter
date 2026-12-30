@@ -326,6 +326,12 @@ rollout-success)
 	[[ "$(grep -c '^RALLAR_WS_COMPRESSION=shared$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_ADMIN_CLIENT_IDS=client-7$' /etc/rallar/api-v1.env)" == 1 ]]
 	[[ "$(grep -c '^AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027$' /etc/rallar/api-v1.env)" == 1 ]]
+	RALLAR_BLACK_BOX_INVITATION_CODE=winter-party-2028 bash "${script}" >>/fixture/output.log 2>&1
+	[[ "$(grep '^AUTH_REGISTRATION_INVITATION_CODE=' /etc/rallar/api-v1.env)" == AUTH_REGISTRATION_INVITATION_CODE=winter-party-2028 ]]
+	if grep -Fq winter-party-2028 /fixture/output.log; then
+		echo 'The rollout printed the invitation code.' >&2
+		exit 1
+	fi
 	;;
 deploy-success)
 	bash "${script}" >/fixture/output.log 2>&1

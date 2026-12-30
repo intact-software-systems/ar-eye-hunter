@@ -3,20 +3,11 @@
 Accounts on the hosted servers are made with an invitation code ([D1469](decisions/alm/d1469.md)). The bundled demo
 logins do not work there ([D1468](decisions/alm/d1468.md)). A player who has an account signs in without the code.
 
-The settings below go into `/etc/rallar/api-v1.secrets.env` on the API host. Every API process there reads the file,
-and deploys and rollouts leave it as it is. Relic Hunters and AR Eye Hunter have game servers of their own, which read
-`/etc/rallar/relic-hunter-server-v1.env` and `/etc/rallar/ar-eye-hunter-server-v1.env`; both files keep these two
-settings as well.
-
-A server reads its settings when it starts. After a change, restart from the folder with the controller scripts, on the
-API host:
-
-```sh
-cd ~/rallar-controller && RALLAR_CONTROLLER_ROLE=api ./06-restart-controller.sh
-```
-
-The script first asks the build whether it accepts the settings, and stops nothing when it does not. A restart
-disconnects every player once.
+The code has one home: the GitHub secret `RALLAR_BLACK_BOX_INVITATION_CODE` of the environment `production`. Every
+rollout of the API from GitHub writes it to `/etc/rallar/api-v1.env` on the API host, and hosted test runs use the same
+secret. Relic Hunters and AR Eye Hunter have game servers of their own, which read
+`/etc/rallar/relic-hunter-server-v1.env` and `/etc/rallar/ar-eye-hunter-server-v1.env`; both files keep a code or an
+administrator that is set there by hand.
 
 AR Eye Hunter's page signs in at the shared API, so an account made in Grumpy Town, Rallar Table or Fjordfall works
 there too; the page itself makes none, because it has no field for the code. Relic Hunters keeps accounts of its own on
@@ -25,18 +16,41 @@ its game server. Its page has no field either, so only an administrator of that 
 ## Set the code
 
 1. Make a code: `openssl rand -hex 12`. It must have 12 to 128 letters, digits, dots, dashes or underscores.
-2. Add `AUTH_REGISTRATION_INVITATION_CODE=<code>` to the file. Keep the file at `chmod 600`.
-3. Restart, and make an account with the code in one of the games. A server that has a code logs no
-   `registration-closed` warning when it starts.
-4. Put the same code in the GitHub secret `RALLAR_BLACK_BOX_INVITATION_CODE`. Hosted test runs make a user for each
-   agent and need it.
+2. Save it as the GitHub secret `RALLAR_BLACK_BOX_INVITATION_CODE`, in the environment `production`.
 
-Without a code, new accounts are closed: the games say so, and the server logs a `registration-closed` warning when it
+The next rollout gives it to the API: a merge to `main` that changes the API, or the workflow **Deploy Hetzner
+Controller** with the action `rollout`. The new build checks the code before anything stops, so a code of the wrong form
+ends the rollout with the servers still running. A server that has a code logs no `registration-closed` warning when it
 starts.
 
-A merge to `main` that changes the API rolls the servers out and can start hosted test runs by itself. So for the first
-merge that brings the code, do steps 1, 2 and 4 before it. An older build ignores the line, and the rollout restarts the
-servers with it.
+Without the secret a rollout leaves the server's code as it is. A server that never got one makes no new accounts: the
+games say so, and the server logs a `registration-closed` warning when it starts.
+
+Do not put `AUTH_REGISTRATION_INVITATION_CODE` in `/etc/rallar/api-v1.secrets.env`. That file overrides the other one,
+so a rollout stops when the code there is a different one.
+
+## Test against the hosted servers
+
+No test needs an account made by hand.
+
+- **Hosted test runs from GitHub** make a user for each agent, with the code from the secret, before a page opens. This
+  covers the runs that a merge starts and those that a person or an AI agent starts, for example with
+  `scripts/hosted-rallar/dispatch-distributed-recipe.sh`. The secret `RALLAR_BLACK_BOX_USERNAME` names the account of a
+  run only when the run is started with `register_before_login` off.
+- **A script or an AI agent that calls the API itself** makes its own user. It needs the code once, in the environment
+  variable `RALLAR_BLACK_BOX_INVITATION_CODE` of the place where it runs, and sends it as `invitationCode` when it
+  registers:
+
+  ```sh
+  read -rp 'API address: ' api
+  name="agent-$(openssl rand -hex 6)" password="$(openssl rand -hex 16)"
+  NAME="$name" PASSWORD="$password" jq -nc '{username: env.NAME, password: env.PASSWORD,
+    invitationCode: env.RALLAR_BLACK_BOX_INVITATION_CODE}' |
+    curl -fsS -H 'content-type: application/json' --data @- \
+      "$api/api/auth/register/requests/$(openssl rand -hex 16)"
+  ```
+
+- **Local servers** need no code and keep the bundled demo logins.
 
 ## Invite people
 
@@ -57,7 +71,15 @@ shared computer.
        "$api/api/auth/login/requests/$(openssl rand -hex 16)" | jq -r .clientId
    ```
 
-3. Add `AUTH_ADMIN_CLIENT_IDS=<clientId>` to the file, with commas between several, and restart.
+3. Add `AUTH_ADMIN_CLIENT_IDS=<clientId>` to `/etc/rallar/api-v1.secrets.env` on the API host, with commas between
+   several. Keep the file at `chmod 600`; rollouts leave it as it is. Then restart, from the folder with the controller
+   scripts. The script first asks the build whether it accepts the settings, and stops nothing when it does not. A
+   restart disconnects every player once.
+
+   ```sh
+   cd ~/rallar-controller && RALLAR_CONTROLLER_ROLE=api ./06-restart-controller.sh
+   ```
+
 4. Check it. The server also accepts an id that no account has, and then there is no administrator. With the variables of
    step 2 still set, this prints `200` for an administrator and `403` for anyone else:
 
@@ -73,11 +95,11 @@ refused as administrators.
 
 ## Replace the code
 
-Change the line, restart, and change the GitHub secret. The old code stops working at once. Accounts made with it stay
-valid, and nobody has to sign in again.
+Change the GitHub secret and start **Deploy Hetzner Controller** with the action `rollout`. The old code stops working
+with that rollout. Until then hosted test runs are refused when they make new users, because they already send the new
+code. Accounts made with the old code stay valid, and nobody has to sign in again.
 
 ## When the code spreads
 
-Replace it, or remove the line to close new accounts. That stops new accounts only: accounts that strangers already made
-keep working. Attempts are limited for each address and name (`RALLAR_REGISTRATION_IP_RATE_LIMIT` and
+Replace it. That stops new accounts with the old code only: accounts that strangers already made keep working. Attempts are limited for each address and name (`RALLAR_REGISTRATION_IP_RATE_LIMIT` and
 `RALLAR_REGISTRATION_USER_RATE_LIMIT`).
