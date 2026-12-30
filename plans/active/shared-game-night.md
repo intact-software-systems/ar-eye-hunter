@@ -107,7 +107,11 @@ listing, invitation, player alias or display grant to static site content.
 
 Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
 The foundation (#1560) lands first and owns reusable UI, middleware,
-API startup and deployment checks. Keep physical-device validation deferred.
+discovery contracts, API startup and deployment checks. Keep physical-device
+validation deferred.
+
+The host uses shared party membership and invitation checks. A public
+listing never supplies a guest seat or a display grant.
 
 Game Night lands second, after #1560. Phases 1 and 2 describe the
 foundation's shared controls and server checks. Verify those behaviors in
