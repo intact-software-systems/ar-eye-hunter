@@ -1,7 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { RoomCopies } from '../../library/room-copies.ts';
 import type { RoomChange } from '../../multiplayer/publication/room-edits.ts';
-import { RoomAdmissionError } from '../../multiplayer/publication/world-packet.ts';
 import type { RoomSession } from '../../multiplayer/room-session.ts';
 import { type FjordWorld } from '../fjord-world.ts';
 import { openStudioView } from '../studio-view.ts';
@@ -19,12 +18,10 @@ export async function join(session: StudioSession, open: (world: FjordWorld) => 
     try {
         room = await open(view.world);
     }
-    catch (error) {
+    catch {
         session.publish({
             busy: false,
-            notice: error instanceof RoomAdmissionError
-                ? error.message
-                : 'Cannot open room. Check the server, account, room code and drawing size.'
+            notice: 'Cannot open room. Check the server, account, room code and drawing size.'
         });
         return;
     }

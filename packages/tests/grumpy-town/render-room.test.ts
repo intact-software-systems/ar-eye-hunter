@@ -37,6 +37,7 @@ function toLobbyState(rooms: RallarRoomState): OnlineSession.State {
     return {
         ownsTown: false,
         invitation: null,
+        asksInvitationCode: false,
         username: 'friend',
         connected: true,
         connection: { kind: 'steady' },

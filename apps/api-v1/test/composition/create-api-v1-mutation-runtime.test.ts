@@ -141,6 +141,7 @@ function createProbedMutationRuntime(database: PSqlSql): ApiV1MutationRuntime {
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1_000,
         adminClientIds: ['admin-1'],
+        refusedClientIds: [],
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         resilience: {
             inbox: createApiV1TestQueueResilience(),

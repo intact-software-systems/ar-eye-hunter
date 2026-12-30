@@ -199,6 +199,7 @@ export interface CreateApiV1RuntimeInput {
     /** The link listener, this process's certificate and the address it publishes; absent, it starts no links. */
     readonly replicaLink?: ApiReplicaLinkSettings;
     readonly adminClientIds: readonly string[];
+    readonly refusedClientIds: readonly string[];
     readonly rtcTopologyOptions: CreateApiV1TopologyServicesInput['rtcTopologyOptions'];
     readonly rttRefinementGateConfig: CreateApiV1TopologyServicesInput['rttRefinementGateConfig'];
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
@@ -675,6 +676,7 @@ function toMutationRuntimeInput(
         groupFormationRecomputeDebounceMs: input.groupFormationRecomputeDebounceMs,
         groupFormationRecomputeMaxWaitMs: input.groupFormationRecomputeMaxWaitMs,
         adminClientIds: input.adminClientIds,
+        refusedClientIds: input.refusedClientIds,
         crdtPolicies: input.crdtPolicies,
         resilience: input.resilience
     };
