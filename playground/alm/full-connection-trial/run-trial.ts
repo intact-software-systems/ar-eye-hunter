@@ -13,10 +13,12 @@ import type { Carrier, Stream } from './page.ts';
 import {
     closePlayerNetworks,
     cutServerSocket,
+    endSilence,
     HOST_ADDRESS,
     openPlayerNetworks,
     readPathBytes,
     restorePath,
+    silencePath,
     toNamespace,
     weakenPath
 } from './player-networks.ts';
@@ -46,8 +48,8 @@ export interface TrialRun {
     /** Settings of the server beside the trial's own, for a way or a condition. */
     readonly serverEnvironment?: Readonly<Record<string, string>>;
     readonly label: string;
-    /** One player's open WebSocket is cut this often in the bad phase, as a lost network or a restarted server cuts it. */
-    readonly cutSocket?: Readonly<{ player: number; everyMs: number; }>;
+    /** This often in the bad phase a player's network is silent for `silentMs`, and then its connections end. */
+    readonly cutSocket?: Readonly<{ player: number; everyMs: number; silentMs: number; }>;
     /** A page whose processor is slowed this many times in the bad phase. */
     readonly slowPage?: Readonly<{ player: number; times: number; }>;
 }
@@ -113,23 +115,23 @@ try {
     );
     const observer = [...pages.keys()].find((player) => !run.weak.includes(player)) ?? 0;
     const readings = startRosterReadings(groupId, sessions[observer]!);
-    const processorBefore = readProcessor();
     await sleepUntil(badAt);
     const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs, lossShare: run.lossShare ?? 0 };
     run.weak.forEach((player) => weakenPath(toNamespace(lane, player), weakPath));
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
+    const processorBefore = readProcessor();
     await slowPage(run.slowPage?.times ?? 1);
     const cuts = startSocketCuts();
     await sleepUntil(goodAt);
     clearInterval(cuts);
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
+    const processorAfter = readProcessor();
     await slowPage(1);
     run.weak.forEach((player) => restorePath(toNamespace(lane, player)));
     // The last commands get their time to end.
     await sleepUntil(endAt + 5000);
-    const processorAfter = readProcessor();
     const logs = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.read())));
     writeFileSync(
         output!,
@@ -168,7 +170,13 @@ process.exit(process.exitCode ?? 0);
 function startSocketCuts(): NodeJS.Timeout | undefined {
     const { cutSocket } = run;
     return cutSocket === undefined ? undefined : setInterval(
-        () => cutServerSocket(toNamespace(lane, cutSocket.player), HOST_ADDRESS, apiPort),
+        async () => {
+            const namespace = toNamespace(lane, cutSocket.player);
+            silencePath(namespace);
+            await sleep(cutSocket.silentMs);
+            endSilence(namespace);
+            cutServerSocket(namespace, HOST_ADDRESS, apiPort);
+        },
         cutSocket.everyMs
     );
 }

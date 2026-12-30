@@ -45,105 +45,122 @@ One run each unless two figures are given, on the condition above. **None of the
 
 - **The limit on `live` alone brought nothing:** second copies took the freed room.
 - **The price of R is a server that refuses.** With the server's send limits set low on a good network, half of the `notification`s came within 4.1 s today
-  and within 20.0 s under R, because a refused send also waits 10 s for its next try.
+  and within 20.0 s under R, because a refused send also waits 10 s for its next try. In the same two runs more `command`s came in time under R, 70 % and not 47 %: which sends that server refused was chance, and the condition was rebuilt (below). In the rebuilt one 86 % of the `command`s came within 5 s today and 52 % under R + S.
 - **5 % lost packets cost R nothing**, neither over `rtc` nor over `ws` (all `command`s in time, 95 % within 0.2 s): a data channel and a WebSocket repair a lost packet themselves.
 
 ## The rules
 
-Written and committed before any product code of this trial and before any counted run. A later change is dated and says why. No mark moves after a figure is seen.
+First written and committed on 2026-12-30 before any product code (a822c4a55). An independent reviewer then found 23 points in them, and the plan's coordinating session named three conditions.
+**What follows is the changed form, of the same day, before any counted run.** "What changed" lists every change. From here on no mark moves after a figure is seen.
 
 ### The ways compared
 
-| Way   | What it does                                                                                                                                                             |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A     | Today                                                                                                                                                                    |
-| S     | The server writes no `live` copy to a player's WebSocket that holds 8 KiB or more unsent                                                                                 |
-| N     | No second copy while the first still waits, at both ends of the WebSocket, see below                                                                                     |
-| N + S | Both                                                                                                                                                                     |
-| R + S | The earlier trial's way, for reference: a receipt is awaited 10 s, not 2 s, by the option an application already has, with S. Only where the table of conditions says so |
+| Way   | What it does                                                                                                                                                   |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | Today                                                                                                                                                          |
+| S     | The server writes no `live` copy to a player's WebSocket that holds 8 KiB or more unsent                                                                       |
+| N     | No second copy while the first still waits, at both ends of the WebSocket, see below                                                                           |
+| N + S | Both                                                                                                                                                           |
+| R + S | The earlier trial's way: a receipt is awaited 10 s, not 2 s, by the option an application already has, with S. **For reference only; it is never chosen here** |
 
-**N at the server.** A connection remembers which messages were written to it since it last held nothing unsent. A second copy of one of them is not
-written: the first one is still in the queue or was so a moment ago. A new connection starts with nothing remembered. No figure, no timer.
+**N at the server.** While a connection holds unsent bytes the server remembers which receipted messages it wrote to it. A second copy of one of them is not written, and counts as sent: like today, it uses up one of the server's three tries. When a write finds the connection
+empty, or on a new connection, nothing is remembered. So the memory is bounded by what one connection may hold before the runtime closes it.
 
-**N at the page.** Today a page that hears nothing from the server for 2 s sends the message again, three times at most. Under N the try is not made and not charged
-while the WebSocket the copy was handed to is still the open one, no refusal came, and less than 10 s have passed. So the three cases which D1379's report names are handled:
+**N at the page.** Today a page that hears nothing from the server for 2 s sends the message again, three times at most. Under N the try is not made and not charged while the WebSocket the copy was handed to is still the open one, no refusal came, and less than 10 s have
+passed. So the three cases which D1379's report names are handled: a refused send and a send on a lost connection go again at the next 2 s mark, as today; one that the server took and never answered, or refused without a word, goes again after 10 s.
 
-- **Refused as `overloaded`:** sent again at the next 2 s mark, as today.
-- **A new connection** (reconnect, server restart): sent again at the next 2 s mark, as today.
-- **Taken and never answered, or refused without an answer:** sent again after 10 s. The 10 s are R's figure.
-
-N is taken instead of R because of R's price above. It covers sends that ask a `receiver` or `leader` receipt in a room over `ws`, which `command` and `notification` do. It does not touch `rtc`.
-
-- S drops a copy without telling its sender, as D1379 states. `live` asks for no receipt.
-- Neither needs a public option, a wire or id format, a limit made weaker, or a database write. If that turns out wrong, the trial stops and the maintainer is asked.
+- N covers sends that ask a `receiver` or `leader` receipt in a room over `ws`, which `command` and `notification` do. It does not touch `rtc`.
+- **Stated prices.** S drops a copy without telling its sender. Since the player then refuses fewer copies as too old, its report that it keeps no `live` (D1432) may come more rarely; that is watched. Under N a page gives a silent send up later, at its deadline and not after 8 s.
+- Neither needs a public option, a wire or id format or a database write. If that turns out wrong, the trial stops and the maintainer is asked.
 
 ### What decides
 
-- **Named measure:** the share of the `command` copies to and from the weak player, due in the bad time, that arrive within their 30 s. One the page could not offer because it was away counts as due.
+- **Counted copies.** On a narrow path only messages due in the first 120 s of its 150 s, so that the whole 30 s of a `command`'s life lie on the bad network. What was due in the last 30 s is reported apart and judges nothing.
+- **Named measure:** the share of `command` copies that arrive within their 30 s, taken for those from the weak player and those to it, and then the plain mean of the two. One the page could not offer because it was away counts as due.
 - **Smallest gain worth having:** 10 percentage points over A.
-- **Deciding places:** "narrow" and "narrow, game text", both over `ws`. A way passes only if its gain is clear and 10 points or more in **both**, and it does no harm in **any** condition.
-- **The simplest wins.** S or N alone is taken over N + S unless N + S is clearly better by 5 points or more in a deciding place. R + S is taken over N + S if N + S is not clearly better by 5 points in
-  "narrow" and R + S does no harm on "refusing" and "reconnects".
-- If no way passes in the deciding places, the other conditions are not run, except "refusing" and "reconnects", which show the price.
+- **Deciding places:** "narrow" and "narrow, game text", both over `ws`. A way passes only if its gain is clear and its mean 10 points or more in **both**, and it does no harm in any condition.
+- **The simplest wins,** in the order S, N, N + S. A later one is taken over an earlier one that passes only if it is better by a clear mean of 5 points or more in a deciding place.
+- **"Best"** is the way so chosen, or N + S if none passes. If it does harm in a later condition, it does not pass. The next way in that order that passed the deciding places is then run in all conditions.
+- If no way passes in the deciding places, only "refusing", "refusing silently" and "reconnects" are run besides, which show the price.
+
+The two places are alike: both paths are full downwards, and in the pilots both connections were ended after 65 to 70 s by the page's own 50 s rule. So two passes are not two independent proofs. #1513 would take that rule away, and what is found here may not hold after it.
 
 ### Conditions
 
-Three players, one weak, all send. 15 s settled, 120 s bad, 30 s good again. Everything the weak player sends and receives passes one queue in each direction. Hard text is random letters, which shrink to three quarters.
-Game text is records of a game's entities. "Mostly `live`": each player sends 8 `live` of 2,600 bytes and one `notification` and one `command` of 600 bytes a second.
+Three players, all sending, one of them weak, unless stated. 15 s settled, the bad time, 30 s good again. All traffic of the weak player passes one queue in each direction. Hard text is random letters, which shrink to three quarters; game text is records of a game's entities.
+"Mostly `live`": each player sends 8 `live` of 2,600 bytes and one `notification` and one `command` of 600 bytes a second. The **named player** is the one that the condition spoils.
 
-| Condition         | What is bad                                                                       | Carrier             | Ways              | Blocks |
-| ----------------- | --------------------------------------------------------------------------------- | ------------------- | ----------------- | ------ |
-| Narrow            | 160 kbit/s each way, 1 s of queue                                                 | `ws`                | A, S, N, N+S, R+S | 5      |
-| Narrow, game text | 40 kbit/s each way, 1 s of queue, game text                                       | `ws`                | A, S, N, N+S      | 5      |
-| Narrow, fallback  | As "narrow"                                                                       | `rtc` with fallback | A, best           | 5      |
-| Too much          | As "narrow", 8 `live`, 2 `notification`, 2 `command` a second of 1,400 bytes each | `ws`                | A, best           | 5      |
-| Short queue       | As "narrow", 300 ms of queue                                                      | `ws`                | A, best           | 5      |
-| Room of 8         | As "narrow", eight players of whom three send                                     | `ws`                | A, best           | 5      |
-| Lossy             | 1,000 kbit/s, 5 % of the packets lost each way                                    | `ws`                | A, best           | 5      |
-| Good              | Nothing, 60 s                                                                     | `ws`                | A, best           | 5      |
-| Slow page         | One page's processor slowed six times, 60 s, good network                         | `ws`                | A, best           | 5      |
-| Refusing          | The server's send limits set low, 60 s, good network                              | `ws`                | A, best, R+S      | 5      |
-| Reconnects        | One player's WebSocket is cut every 15 s, 60 s, good network                      | `ws`                | A, best, R+S      | 5      |
+| Condition         | What is bad                                                                                                                                 | Named player | Carrier             | Ways              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------- | ----------------- |
+| Narrow            | 160 kbit/s each way, 1 s of queue, 150 s                                                                                                    | The weak one | `ws`                | A, S, N, N+S, R+S |
+| Narrow, game text | 40 kbit/s, 1 s of queue, 150 s, game text                                                                                                   | The weak one | `ws`                | A, S, N, N+S      |
+| Narrow, fallback  | As "narrow"                                                                                                                                 | The weak one | `rtc` with fallback | A, best           |
+| Too much          | As "narrow", 8 `live`, 2 `notification`, 2 `command` a second of 1,400 bytes each                                                           | The weak one | `ws`                | A, best           |
+| Short queue       | As "narrow", 300 ms of queue                                                                                                                | The weak one | `ws`                | A, best           |
+| Room of 8         | As "narrow", eight players of whom three send. More receivers; the weak path is no fuller                                                   | The weak one | `ws`                | A, best           |
+| Many senders      | As "narrow", five players send 4 `live` a second to a sixth, weak one that only receives. Seven senders were more than this machine carries | The weak one | `ws`                | A, best           |
+| Lossy             | 1,000 kbit/s, 5 % of the packets lost each way, no added delay, 150 s                                                                       | The weak one | `ws`                | A, best           |
+| Good              | Nothing, 60 s                                                                                                                               | None: all    | `ws`                | A, best           |
+| Slow page         | One page's processor slowed six times, 60 s                                                                                                 | The slowed   | `ws`                | A, best           |
+| Refusing          | The server admits 5 sends a second and one more of each stream, 60 s, so it refuses now and then                                            | None: all    | `ws`                | A, best, R+S      |
+| Refusing silently | The same, and it may say so once a second only                                                                                              | None: all    | `ws`                | A, best           |
+| Reconnects        | Every 15 s for 120 s one player's network is silent for 4 s, then its connections end                                                       | The cut one  | `ws`                | A, best, R+S      |
 
-"Best" is the simplest way that passes in the deciding places, or N + S if none does. The 5 % loss over `rtc` is not run again: N and S do not touch that carrier.
+Five blocks each. If a way passes, one more is run for [#1514](https://github.com/intact-software-systems/ar-eye-hunter/pull/1514): "narrow, fallback" on a build that adds its page code to this one, with and without the best way. It is reported, and judges nothing.
 
 ### Watched, and what counts as harm
 
-Against A, clear by the interval below, in any condition:
+The named player's copies, or everybody's where none is named. Harm is a clear difference against A whose mean is at least the mark. A share that has nothing to count in a condition is not judged there.
 
-| Watched                                                                                                | Harm from                              |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| `command`s in time, weak player's or, on a good network, everybody's                                   | 1 point fewer on good networks, else 5 |
-| `command`s that arrive within 5 s, the same players                                                    | 5 points fewer                         |
-| `notification`s in time, the weak player's own and those to it, each alone                             | 5 points fewer                         |
-| `live` in time to and from the weak player                                                             | 5 points fewer                         |
-| Healthy players among themselves: `live`, `command`, `notification` in time                            | 1 point fewer, each                    |
-| Share of the bad time the weak player is in the room                                                   | 5 points less                          |
-| `command`s reported failed that every player had, in % of the `command`s                               | 5 points more                          |
-| Seconds after the bad time until at most one `live` or `command` copy in twenty is late or missing     | 5 s more                               |
-| Runs in which the weak player kept under 5 % of a healthy player's `live` and that player was not told | More runs than under A                 |
+| Watched                                                                                                                                     | Harm from                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `command`s in time from the named player, and to it, each alone                                                                             | 1 point fewer on "good", "slow page" and "lossy", else 5                             |
+| `command`s that arrive within 5 s                                                                                                           | 5 points fewer                                                                       |
+| `notification`s in time from it, and to it, each alone                                                                                      | As `command`s                                                                        |
+| `live` in time from it, and to it, each alone                                                                                               | 5 points fewer. To a narrow path about 1 % come today, so it can fail only elsewhere |
+| Players not named, among themselves: `live`, `command`, `notification` in time                                                              | 1 point fewer, each                                                                  |
+| Share of the bad time it is in the room: away is from the moment the application is told that it left until it has entered again            | 5 points less                                                                        |
+| Share of the server's own room lists, read once a second, that name it                                                                      | 5 points less                                                                        |
+| `command`s said to have failed that everybody had, of all `command`s                                                                        | 5 points more                                                                        |
+| `command`s said to be acknowledged that somebody never got                                                                                  | 5 points more                                                                        |
+| Seconds after the bad time, 30 at most, until no later second has more than one `live` or `command` copy in twenty over 1 s late or missing | 5 s more                                                                             |
+| Longest time in which a sender had no `live` value kept by it and was not told so                                                           | 30 s more, which is how soon the report repeats                                      |
 
-- Reported without a mark: second copies and `live` copies the server wrote, the most bytes it held unsent, the processor's load.
-- With this many watched measures one is expected to look worse by chance, so a clear harm is run a second time before it counts (section 7).
+- Reported without a mark: `command`s due in the last 30 s; seconds until a failed `command` is said to have failed; second copies and `live` copies written, and the most bytes the server held unsent; the processor's load in the bad time.
+- A watched measure whose interval reaches past its mark without a clear harm is listed as "not shown to be harmless".
+- With this many measures one is expected to look worse by chance, so a harm is run a second time before it counts.
 
 ### Runs
 
 - One run of every way makes a block. A run has no seed, so blocks take the place of seeds; the order turns by one place from block to block. Lost packets are drawn by the firewall, without a seed.
-- A difference is **clear** when the mean of the five differences, block by block, is further from zero than 2.78 times their standard deviation divided by the square root of 5.
-- Where the named measure is close, or a watched one is clearly worse, five more blocks are run in the reverse order. Each block is averaged with its second run first, so five values remain. That judgement is final. The named measure is **close**
-  when its interval holds 10 points, or holds zero with a mean of 5 points or more.
-- One run at a time on this container's machine, four processors, nothing else running. The load is recorded in each file.
-- A run is void only when a player did not get into the room before the bad time, a page crashed, or the machine was more than 90 % busy. Void runs are listed and run again. No other run is left out.
+- A difference is **clear** when the mean of the five differences, block by block, is further from zero than 2.78 times their standard deviation divided by the square root of 5. Otherwise it is close (section 7).
+- Five more blocks, each in the reverse order of its first, follow where the named measure against A, or a comparison of 5 points between two ways that both pass, is close in a deciding place, and for a harm. Each block is averaged with its second run first, so five values remain.
+  That judgement is final.
+- One run at a time on this container's machine, four processors, nothing else running.
+- A run is void only when a player did not get into the room, a page crashed, with fallback a peer link was missing before the bad time, or the machine was more than 90 % busy in the bad time. Void runs are listed and run again. No other run is left out.
 - The figures are recomputed from the raw files by someone else's code.
 
 **Deviations from section 7 of the plan**, as in D1379: a network of its own in the operating system for each player and not the severe profile's relays, since those limit each connection by itself; blocks in place of seeds; no added
 delay, which this kernel cannot make. All ways run from one commit, switched by settings that exist only on the trial's branch.
 
-### Beside the other open trials
+### What changed, 2026-12-30, before any counted run
 
-Read on 2026-12-30. None of them measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
+- **The bad time of a narrow path is 150 s, of which 120 count.** In the pilots 42 of 68 and 60 of 92 `command`s that reached the weak player in time under A came after its path was free again. Without that tail 10 and 18 % of those due came in time, not 28 and 38 %.
+- **The two directions are averaged and also judged alone.** One pooled share let a gain one way hide a loss the other way.
+- **R + S can no longer win.** It is not run in most conditions, so it could have won untested.
+- **"Refusing" was a lottery:** one stream of each player had a reserved place and the others none. Now every stream has the same.
+- **"Reconnects" cut a connection for 0.1 s and lost nothing that a second copy repairs.** Now the network is silent for 4 s first.
+- **New conditions:** "refusing silently" and "many senders", and the run beside #1514.
+- **Measures:** own definitions for the time in the room, the time until good again and the report that no `live` is kept; false acknowledgements and the time to a failure are new. A second look follows section 7 again; the first text narrowed it.
+- A code name of a condition pointed at the wrong path, and the judge now refuses any number of blocks but 5 or 10.
+
+### Beside the other open trials, and earlier rulings
+
+Read on 2026-12-30. None of the trials measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
 
 - **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try.
 - **#1513**, a room stays online: it changes when a page ends a slow connection. Under it the queue is not thrown away after 70 s, so the server would hold even more for a weak player than the 5 MB above. S and N limit that.
 - **#1514**, `live` goes over the server while a peer link stands still: a healthy player whose link to the weak one is full then sends all its `live` through the server, which writes a copy to the weak player's connection. That is the case S is for. Today, with
   fallback, S has nothing to drop.
+- **D828**, "Keep 2 s, state the limit", is about the server's own resend. N at the server keeps the 2 s and skips a try whose first copy still waits, but it changes what that ruling left alone, and question 7 of the plan's section 9 is open. So N and S are the maintainer's to decide, whatever the figures.
+- An application that sets its own time to wait for a receipt: whether N's 10 s may stand above it (ruling 1) is part of that question.

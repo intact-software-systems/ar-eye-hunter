@@ -85,6 +85,19 @@ export function restorePath(namespace: string): void {
     run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');
 }
 
+/** Nothing the player sends or is sent passes, and neither end is told. */
+export function silencePath(namespace: string): void {
+    for (const chain of ['INPUT', 'OUTPUT']) {
+        inside(namespace, 'iptables', '-I', chain, '-j', 'DROP');
+    }
+}
+
+export function endSilence(namespace: string): void {
+    for (const chain of ['INPUT', 'OUTPUT']) {
+        inside(namespace, 'iptables', '-D', chain, '-j', 'DROP');
+    }
+}
+
 /** Ends every connection the player has open to the server, the WebSocket among them; both ends are told at once. */
 export function cutServerSocket(namespace: string, address: string, port: number): void {
     inside(namespace, 'ss', '-K', 'dst', address, 'dport', '=', String(port));

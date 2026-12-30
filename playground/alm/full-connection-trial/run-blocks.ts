@@ -7,7 +7,8 @@ import type { TrialRun } from './run-trial.ts';
 
 /**
  * Runs blocks of a condition one after the other, each block one run of every way, the order turned by one place from
- * block to block. A run whose file exists is not repeated.
+ * block to block; blocks 6 to 10 are the second runs of 1 to 5, each in the reverse order of its first. A run whose file
+ * exists is not repeated.
  * Usage: tsx run-blocks.ts <directory> <condition> <carrier> <way,way,...> <first block> <last block>
  */
 type Condition = Omit<TrialRun, 'lane' | 'carrier' | 'rule' | 'label'>;
@@ -27,36 +28,43 @@ const NARROW: Condition = {
     lossShare: 0,
     streams: toStreams('hard', MOSTLY_LIVE),
     settledMs: 15_000,
-    badMs: 120_000,
+    badMs: 150_000,
     recoveryMs: 30_000
 };
 
 /** Nobody's path is narrowed; every player is judged. */
 const GOOD: Condition = { ...NARROW, weak: [], badMs: 60_000 };
 
+/** Every stream has the same reserved rate, just what a `command` stream sends, so its sends are refused now and then. */
+const LOW_SEND_RATES = { sendRate: { perSecond: 5, burst: 10 }, streamSendRate: { perSecond: 1, burst: 1 } };
+const toCapacityEnvironment = (limits: object) => ({ RALLAR_WS_CAPACITY_LIMITS_JSON: JSON.stringify(limits) });
+
 const CONDITIONS: Readonly<Record<string, Condition>> = {
     narrow: NARROW,
-    'narrow-game-text': { ...NARROW, streams: toStreams('game', MOSTLY_LIVE) },
-    'narrower-game-text': { ...NARROW, streams: toStreams('game', MOSTLY_LIVE), bytesPerSecond: 5000 },
+    'narrow-game-text': { ...NARROW, streams: toStreams('game', MOSTLY_LIVE), bytesPerSecond: 5000 },
     'too-much': { ...NARROW, streams: toStreams('hard', TOO_MUCH) },
     'short-queue': { ...NARROW, queueMs: 300 },
     'room-of-8': { ...NARROW, players: 8 },
     lossy: { ...NARROW, bytesPerSecond: 125_000, lossShare: 0.05 },
     good: GOOD,
     'slow-page': { ...GOOD, slowPage: { player: 2, times: 6 } },
-    refusing: {
+    refusing: { ...GOOD, serverEnvironment: toCapacityEnvironment({ sender: LOW_SEND_RATES }) },
+    'refusing-silently': {
         ...GOOD,
-        serverEnvironment: {
-            RALLAR_WS_CAPACITY_LIMITS_JSON: JSON.stringify({
-                sender: {
-                    sendRate: { perSecond: 5, burst: 10 },
-                    streamSendRate: { perSecond: 1, burst: 1 },
-                    streams: 1
-                }
-            })
-        }
+        serverEnvironment: toCapacityEnvironment({
+            sender: LOW_SEND_RATES,
+            connection: { refusalNackRate: { perSecond: 1, burst: 1 } }
+        })
     },
-    reconnects: { ...GOOD, cutSocket: { player: 2, everyMs: 15_000 } },
+    /** As many senders as four processors carry; together they send the weak player three times what its path takes. */
+    'many-senders': {
+        ...NARROW,
+        players: 6,
+        weak: [5],
+        senders: [0, 1, 2, 3, 4],
+        streams: toStreams('hard', [['live', 4, 2600], ['notification', 1, 600], ['command', 1, 600]])
+    },
+    reconnects: { ...GOOD, badMs: 120_000, cutSocket: { player: 2, everyMs: 15_000, silentMs: 4000 } },
     smoke: { ...NARROW, settledMs: 5000, badMs: 20_000, recoveryMs: 5000 }
 };
 
@@ -76,7 +84,9 @@ const condition = CONDITIONS[conditionName!]!;
 const ways = wayNames!.split(',');
 for (let block = Number(first); block <= Number(last); block += 1) {
     for (const index of ways.keys()) {
-        const way = ways[(index + block - 1) % ways.length]!;
+        const firstRunsOrder = (block - 1) % 5;
+        const place = block > 5 ? ways.length - 1 - index : index;
+        const way = ways[(place + firstRunsOrder) % ways.length]!;
         const output = path.join(directory!, conditionName!, `${carrier}-${way}-${block}.json`);
         if (existsSync(output)) {
             continue;
@@ -96,6 +106,7 @@ for (let block = Number(first); block <= Number(last); block += 1) {
         );
         if (status !== 0) {
             console.log(`failed ${output} status ${status}`);
+            process.exit(1);
         }
     }
 }

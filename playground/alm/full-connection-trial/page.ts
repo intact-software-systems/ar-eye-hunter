@@ -102,7 +102,9 @@ function recordFrame(carrier: 'ws' | 'rtc', direction: 'out' | 'in', data: unkno
     second[label] = (second[label] ?? 0) + data.length;
 }
 const handles: RallarMessageHandle[] = [];
+/** When each send first ended, and the event that ended it. */
 const ends: Record<number, [number, string]> = {};
+const ENDED_STATES = new Set(['acknowledged', 'failed', 'expired', 'rejected', 'superseded']);
 const sockets: WebSocket[] = [];
 const channels: RTCDataChannel[] = [];
 let away = false;
@@ -346,7 +348,10 @@ function offer({ kind, text, bytes }: Pick<Stream, 'kind' | 'text' | 'bytes'>, s
         const index = handles.push(handle) - 1;
         row[4] = index;
         handle.onEvent((event) => {
-            ends[index] = [Date.now(), JSON.stringify(event).slice(0, 60)];
+            const { state } = handle.lifecycle();
+            if (ends[index] === undefined && ENDED_STATES.has(state)) {
+                ends[index] = [Date.now(), JSON.stringify(event).slice(0, 60)];
+            }
         });
     }, (error) => void log.errors.push([Date.now(), `${kind}: ${String(error)}`]));
 }

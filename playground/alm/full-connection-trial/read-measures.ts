@@ -6,8 +6,13 @@ import type { TrialRun } from './run-trial.ts';
 
 /** The measures of the rules in `../alm-full-connection-trial.md`, of one run's file. Shares are in percent. */
 export interface Measures {
-    /** Copies between a player the condition names and any other; between all players when it names none. */
+    /** The named measure: the plain mean of the next two. */
     readonly commandInTime: number;
+    /** From, and to, the players the condition names; from and to everybody when it names none. */
+    readonly commandOwn: number;
+    readonly commandTo: number;
+    /** `command`s of the last 30 s of a narrow path, which may arrive after it is free; no other share counts them. */
+    readonly commandTail: number;
     readonly commandWithin5s: number;
     readonly notificationOwn: number;
     readonly notificationTo: number;
@@ -17,11 +22,18 @@ export interface Measures {
     readonly healthyLive: number;
     readonly healthyCommand: number;
     readonly healthyNotification: number;
+    /** From `app-away` until the application has entered the room again, a player is not in it. */
     readonly inRoom: number;
+    /** By the server's own list of the room, read once a second. */
+    readonly listed: number;
+    /** `command`s said to have failed that everybody had, and said to be acknowledged that somebody never got. */
     readonly wronglyFailed: number;
+    readonly wronglyAcknowledged: number;
+    /** Median seconds from the send to the end of a `command` that did not reach everybody. */
+    readonly secondsToFailure: number;
     readonly secondsUntilGoodAgain: number;
-    /** Senders that were not told although the named player kept under 5 % of their `live`. */
-    readonly untoldSenders: number;
+    /** The longest time, in seconds, a sender neither had a `live` value kept by the named player nor was told so. */
+    readonly longestSilence: number;
     readonly secondCopies: number;
     readonly liveCopies: number;
     readonly mostUnsentKiB: number;
@@ -35,6 +47,8 @@ interface RunFile {
     readonly badStartedAt: number;
     readonly badEndedAt: number;
     readonly processorBusy: number;
+    readonly sessionIds: readonly string[];
+    readonly roster: readonly (readonly [number, readonly string[] | null])[];
 }
 interface PlayerLog {
     readonly sends: readonly (readonly [Kind, number, number, number, number])[];
@@ -59,28 +73,39 @@ export function readMeasures(file: string): Measures {
     const { run, badStartedAt, badEndedAt } = trial;
     const named = toNamedPlayers(run);
     const copies = toCopies(trial);
-    const bad = copies.filter(({ due }) => due >= badStartedAt && due < badEndedAt);
+    const inBad = copies.filter(({ due }) => due >= badStartedAt && due < badEndedAt);
+    const judgedUntil = run.weak.length > 0 ? badEndedAt - LIFETIME_MS.command : badEndedAt;
+    const bad = inBad.filter(({ due }) => due < judgedUntil);
     const isNamed = (player: number) => named.length === 0 || named.includes(player);
     const touches = ({ sender, receiver }: Copy) => isNamed(sender) || isNamed(receiver);
+    const isOwn = ({ sender }: Copy) => isNamed(sender);
+    const isTo = ({ receiver }: Copy) => isNamed(receiver);
     const share = (kind: Kind, isCounted: (copy: Copy) => boolean, withinMs = LIFETIME_MS[kind]) =>
         toPercent(bad.filter((copy) => copy.kind === kind && isCounted(copy)), ({ age }) => age <= withinMs);
     const writes = named.length === 0 ? undefined : readServerWrites(file, named[0]!);
     return {
-        commandInTime: share('command', touches),
+        commandInTime: toMean([share('command', isOwn), share('command', isTo)]),
+        commandOwn: share('command', isOwn),
+        commandTo: share('command', isTo),
+        commandTail: toPercent(
+            inBad.filter((copy) => copy.kind === 'command' && copy.due >= judgedUntil && touches(copy)),
+            ({ age }) => age <= LIFETIME_MS.command
+        ),
         commandWithin5s: share('command', touches, 5000),
-        notificationOwn: share('notification', ({ sender }) => isNamed(sender)),
-        notificationTo: share('notification', ({ receiver }) => isNamed(receiver)),
-        liveOwn: share('live', ({ sender }) => isNamed(sender)),
-        liveTo: share('live', ({ receiver }) => isNamed(receiver)),
+        notificationOwn: share('notification', isOwn),
+        notificationTo: share('notification', isTo),
+        liveOwn: share('live', isOwn),
+        liveTo: share('live', isTo),
         healthyLive: share('live', (copy) => !touches(copy)),
         healthyCommand: share('command', (copy) => !touches(copy)),
         healthyNotification: share('notification', (copy) => !touches(copy)),
         inRoom: toMean(
             (named.length === 0 ? trial.logs.keys().toArray() : named).map((player) => toShareInRoom(trial, player))
         ),
-        wronglyFailed: toShareWronglyFailed(trial, bad),
+        listed: toShareListed(trial, named),
+        ...toCommandEnds(trial, inBad),
         secondsUntilGoodAgain: toSecondsUntilGoodAgain(copies.filter(touches), badEndedAt),
-        untoldSenders: toUntoldSenders(trial, named, bad),
+        longestSilence: toLongestSilence(trial, named, inBad),
         secondCopies: (writes?.command?.again ?? 0) + (writes?.notification?.again ?? 0),
         liveCopies: writes?.live?.copies ?? 0,
         mostUnsentKiB: writes?.unsentKiB.max ?? 0,
@@ -131,17 +156,38 @@ function toShareInRoom({ logs, badStartedAt, badEndedAt }: RunFile, player: numb
     return 100 - awayMs / (badEndedAt - badStartedAt) * 100;
 }
 
-function toShareWronglyFailed({ logs, badStartedAt, badEndedAt }: RunFile, bad: readonly Copy[]): number {
+function toShareListed({ roster, sessionIds, badStartedAt, badEndedAt }: RunFile, named: readonly number[]): number {
+    const players = named.length === 0 ? [...sessionIds.keys()] : named;
+    const readings = roster.filter(([at, ids]) => at >= badStartedAt && at < badEndedAt && ids !== null);
+    return toPercent(
+        readings.flatMap(([, ids]) => players.map((player) => ids!.includes(sessionIds[player]!))),
+        (isListed) => isListed
+    );
+}
+
+function toCommandEnds(
+    { logs, badStartedAt, badEndedAt }: RunFile,
+    inBad: readonly Copy[]
+): Pick<Measures, 'wronglyFailed' | 'wronglyAcknowledged' | 'secondsToFailure'> {
     const missed = new Set(
-        bad.filter(({ kind, age }) => kind === 'command' && age === Infinity).map(({ sender, due }) =>
+        inBad.filter(({ kind, age }) => kind === 'command' && age === Infinity).map(({ sender, due }) =>
             `${sender}/${due}`
         )
     );
     const commands = logs.flatMap((log, sender) =>
         log.sends.filter(([kind, , due]) => kind === 'command' && due >= badStartedAt && due < badEndedAt)
-            .map(([, , due, , handle]) => ({ key: `${sender}/${due}`, state: log.states[handle]?.[0] ?? '' }))
+            .map(([, , due, offeredAt, handle]) => {
+                const [state, , endedAt] = log.states[handle] ?? ['', '', 0];
+                return { isMissed: missed.has(`${sender}/${due}`), state, seconds: (endedAt - offeredAt) / 1000 };
+            })
     );
-    return toPercent(commands, ({ key, state }) => FAILED_STATES.has(state) && !missed.has(key));
+    const failures = commands.filter(({ isMissed, state }) => isMissed && FAILED_STATES.has(state))
+        .map(({ seconds }) => seconds).toSorted((left, right) => left - right);
+    return {
+        wronglyFailed: toPercent(commands, ({ isMissed, state }) => FAILED_STATES.has(state) && !isMissed),
+        wronglyAcknowledged: toPercent(commands, ({ isMissed, state }) => state === 'acknowledged' && isMissed),
+        secondsToFailure: failures[Math.floor(failures.length / 2)] ?? NaN
+    };
 }
 
 /** The first whole second after which at most one copy in twenty of every later second is late or missing. */
@@ -158,16 +204,28 @@ function toSecondsUntilGoodAgain(copies: readonly Copy[], badEndedAt: number): n
     return Math.max(-1, ...[...slots].filter(([, { copies, late }]) => late > copies / 20).map(([slot]) => slot)) + 1;
 }
 
-function toUntoldSenders({ logs, badStartedAt }: RunFile, named: readonly number[], bad: readonly Copy[]): number {
-    return named.flatMap((receiver) =>
-        [...logs.keys()].filter((sender) => {
-            const values = bad.filter((copy) =>
-                copy.kind === 'live' && copy.sender === sender && copy.receiver === receiver
-            );
-            const isTold = logs[sender]!.noneKept.some(([at]) => at >= badStartedAt);
-            return values.length > 0 && toPercent(values, ({ age }) => age <= LIFETIME_MS.live) < 5 && !isTold;
-        })
-    ).length;
+function toLongestSilence(
+    { logs, badStartedAt, badEndedAt }: RunFile,
+    named: readonly number[],
+    inBad: readonly Copy[]
+): number {
+    const silences = named.flatMap((receiver) =>
+        [...logs.keys()].filter((sender) =>
+            logs[sender]!.sends.some(([kind]) => kind === 'live') && sender !== receiver
+        )
+            .map((sender) => {
+                const kept = inBad.filter((copy) =>
+                    copy.kind === 'live' && copy.sender === sender && copy.receiver === receiver &&
+                    copy.age <= LIFETIME_MS.live
+                ).map(({ due, age }) => due + age);
+                const told = logs[sender]!.noneKept.map(([at]) => at).filter((at) =>
+                    at >= badStartedAt && at < badEndedAt
+                );
+                const moments = [badStartedAt, ...kept, ...told, badEndedAt].toSorted((left, right) => left - right);
+                return Math.max(...moments.slice(1).map((at, index) => at - moments[index]!)) / 1000;
+            })
+    );
+    return silences.length === 0 ? NaN : Math.max(...silences);
 }
 
 /** NaN, and so no measure, where there is nothing to count. */

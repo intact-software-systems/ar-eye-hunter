@@ -17,6 +17,15 @@ const runs = globSync(path.join(directory!, '*.json')).map((file) => {
     const [, carrier, way, block] = /^(.+)-([A-Z]+)-(\d+)\.json$/.exec(path.basename(file))!;
     return { carrier: carrier!, way: way!, block: Number(block), measures: readMeasures(file) };
 });
+for (
+    const [key, count] of Object.entries(Object.groupBy(runs, ({ carrier, way }) => `${carrier}-${way}`)).map(
+        ([key, all]) => [key, all!.length] as const
+    )
+) {
+    if (count !== BLOCKS && count !== 2 * BLOCKS) {
+        console.log(`NOT JUDGED: ${key} has ${count} runs, not ${BLOCKS} or ${2 * BLOCKS}`);
+    }
+}
 const names = Object.keys(runs[0]!.measures) as (keyof Measures)[];
 
 for (const carrier of new Set(runs.map((run) => run.carrier))) {
