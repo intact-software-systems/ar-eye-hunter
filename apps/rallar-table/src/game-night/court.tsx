@@ -1,10 +1,13 @@
 import { useState } from 'react';
 
+import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
+import type { EventActions } from '@shared-react/room-event/seat-controls.tsx';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
-import { ReleaseTable, type EventActions } from './seating.tsx';
+import { courtGames } from './table-layout.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
@@ -20,9 +23,15 @@ export function Court({ view, game, event, index, selection, select, ...actions 
     const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
+    if (court.activity === 'hearts') {
+        return <DestinationCourt {...actions} event={event} view={view} index={index} />;
+    }
+    const fixed = view.courts.some((c) => c.activity === 'hearts');
     const occupied = capacity - availableSeats;
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
+    const canWatch = occupied > 0 && !seated && !visible;
+    const canRelease = view.isOrganizer && (occupied > 0 || !fixed && !!court.activity);
     const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
@@ -41,14 +50,78 @@ export function Court({ view, game, event, index, selection, select, ...actions 
             {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
                 <OtherTableStatus {...connection} />
             )}
-            {occupied > 0 && (
+            {(canWatch || canRelease) && (
                 <div className="night-actions">
-                    {!seated && !visible && (
-                        <button onClick={() => select({ groupId, occurrence, watch: true })}>Watch</button>
+                    {canWatch && (
+                        <button
+                            disabled={actions.disabled}
+                            onClick={() => select({ groupId, occurrence, watch: true })}
+                        >
+                            Watch
+                        </button>
                     )}
-                    {view.isOrganizer && <ReleaseTable court={court} interrupted={interrupted} {...actions} />}
+                    {canRelease && (
+                        <ReleaseTable
+                            key={occupied ? 'release' : 'change'}
+                            court={fixed ? { ...court, activity: undefined } : court}
+                            interrupted={interrupted}
+                            {...actions}
+                        />
+                    )}
                 </div>
             )}
         </section>
+    );
+}
+
+interface ReleaseProps extends EventActions {
+    readonly court: RoomEvent.View['courts'][number];
+    readonly interrupted: boolean;
+}
+
+function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
+    const [activity, setActivity] = useState<string>();
+    const empty = court.capacity === court.availableSeats;
+    if (activity === undefined) {
+        return (
+            <button disabled={disabled} onClick={() => setActivity(court.activity ?? '')}>
+                {empty ? 'Change game' : 'Release table'}
+            </button>
+        );
+    }
+    function release() {
+        setActivity(undefined);
+        act('releasing the table', {
+            action: 'release',
+            groupId: court.groupId,
+            occurrence: court.occurrence,
+            ...(activity && { activity }),
+            requeue: false
+        });
+    }
+    return (
+        <div>
+            {!empty && (
+                <p>
+                    {interrupted
+                        ? 'End this round without a winner and give the table to the next pair?'
+                        : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
+                </p>
+            )}
+            {activity && (
+                <label>
+                    Next game
+                    <select disabled={disabled} value={activity} onChange={(event) => setActivity(event.target.value)}>
+                        {courtGames.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                    </select>
+                </label>
+            )}
+            <div className="night-actions">
+                <button disabled={disabled || (empty && activity === court.activity)} onClick={release}>
+                    {empty ? 'Confirm change' : interrupted ? 'End interrupted round' : 'Confirm release'}
+                </button>
+                <button onClick={() => setActivity(undefined)}>Cancel</button>
+            </div>
+        </div>
     );
 }
