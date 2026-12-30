@@ -70,7 +70,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         vi.restoreAllMocks();
     });
 
-    it('says that it does not know the version of a control', async () => {
+    it('leaves a control of an unknown version to the admission, under any id', async () => {
         const endpoint = createReceivingEndpoint();
         const message = createReceivedMessage();
 
@@ -93,6 +93,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         }
 
         await expect.poll(() => endpoint.delivered).toEqual(ids.slice(0, 2));
+        expect(endpoint.admissionEvents.filter((event) => event.kind === 'undecoded-rejection')).toHaveLength(2);
     });
 
     it('answers a heartbeat ping without admitting it as an AL message', async () => {

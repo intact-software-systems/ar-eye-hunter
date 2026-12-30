@@ -4945,7 +4945,9 @@ The server application exposes:
   its own `/api/config` states it there.
 - `ws.removeTopic(selector)`
 - `ws.on(selector, handler)`
-- `ws.proxy(rule)`
+- `ws.proxy(rule)`; a message a rule or a publish sends on under another sender is built as a new message, since the id
+  it came with, kept beside another sender, is refused as `malformed`; an id the application states itself must not be
+  a UUID, a dot and something other than its sender ([D1475](decisions/alm/d1475.md#d1475))
 - `ws.publish({ message, scope?, fanout?, producerId? })`; on a granted or server topic a room publish whose `producerId` the topic does not list returns `status: 'refused'` with `refusal: 'topic-not-granted'` when the router has a `readServerPublishAudience` (API-v1 wires it; a `none` fanout sends nothing anyway), one that names no room `refusal: 'unsupported'`, and a refused publish writes nothing; `scope` is only for a unicast that names no group, and a message that names a group takes its scope from `targets.groupRef`; a message whose `ordering` states `orderingKey` (and `epoch`) without `seq` is sequenced by the server at `outbox` admission and refused at `live-only` and `none` (see "Ordering, Repair And Resynchronization"); an `outbox` publish result's message is the admitted one and carries the minted `seq`, while a `live-only` or `none` publish returns the caller's message
 - `ws.status()`
 - `appData.define/open/lookup/close(...)`
