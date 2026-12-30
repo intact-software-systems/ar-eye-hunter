@@ -47,6 +47,14 @@ unrelated code alone. Raise incompatible contract changes separately.
 
 ## Implementation order and parallel work
 
+Follow the [shared foundation order](./rallar-game-foundation.md#phase-3--integrate-independent-consumers).
+The foundation (#1560) lands first and owns reusable UI, middleware,
+API startup and deployment checks. Keep physical-device validation deferred.
+
+Cards lands third, after Game Night (#1508). Build private hands and the
+Hearts adapter against the foundation in parallel with the host. Use the host
+for the joint launch proof. Party (#1521) and Arena (#1517) follow.
+
 - **Wave 1.** Prepare Hearts rules, deterministic deals and hand controls
   while Game Night phases 1–2 verify entry and admission in Table.
 - **Wave 2.** Use those verified operations for phases 1–3 in sequence.
