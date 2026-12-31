@@ -109,6 +109,7 @@ test('a hold on the walking friend brings the same clay closer', async ({ page }
     const x = width / 2 - 4.2 * unit * Math.cos(angle);
     const y = height / 2 + unit * (4.2 * Math.sin(angle) * Math.sin(.76) - .34 * Math.cos(.76));
     await expect(page.getByText('♥')).toBeHidden();
+    await expect(page.locator('canvas[data-moving]')).toHaveCount(0);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await expect(page.getByText('Lift to shape your friend.')).toBeVisible({ timeout: 5000 });
