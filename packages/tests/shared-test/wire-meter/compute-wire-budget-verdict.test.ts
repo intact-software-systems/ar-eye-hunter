@@ -10,7 +10,7 @@ const BUDGET: WireBudget = {
     workload: 'game',
     unit: { kind: 'message', role: 'guest', topicId: 'game.move' },
     maximumBytes: { wire: 100, plain: undefined },
-    plausibleUnitsPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
+    plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }
 };
 const NO_HTTP = { count: 0, receivedBytes: 0, sentBytes: 0 };
 const NO_EXCHANGES = {
@@ -148,8 +148,8 @@ it.each([
 });
 
 it.each([
-    { messageCount: 79, outcome: 'not-measured' },
-    { messageCount: 80, outcome: 'exceeded' }
+    { messageCount: 69, outcome: 'not-measured' },
+    { messageCount: 70, outcome: 'exceeded' }
 ])('gives $outcome for a dear window of $messageCount messages in 10 s', ({ messageCount, outcome }) => {
     expect(computeGuestOutcome({ messageCount, wireBytes: 9_000 })).toBe(outcome);
 });

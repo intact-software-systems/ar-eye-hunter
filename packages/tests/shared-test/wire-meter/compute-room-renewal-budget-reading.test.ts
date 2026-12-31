@@ -10,7 +10,7 @@ const BUDGET: WireBudget = {
     workload: 'idle',
     unit: { kind: 'room-renewal', memberCount: 2 },
     maximumBytes: { wire: 500, plain: 1_000 },
-    plausibleUnitsPerSecond: { minimum: 0.8, minimumToExceed: 0.8, maximum: 1.1 }
+    plausibleUnitsPerSecond: { minimum: 0.8, maximum: 1.1 }
 };
 const RENEWALS = 100;
 

@@ -22,7 +22,7 @@ function toVerdict(verdict: Pick<WireBudgetVerdict, 'outcome' | 'runs'>): WireBu
             workload: 'game',
             unit: { kind: 'message', role: 'guest', topicId: 'game.move' },
             maximumBytes: { wire: 100, plain: undefined },
-            plausibleUnitsPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
+            plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }
         },
         ...verdict
     };

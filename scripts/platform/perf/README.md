@@ -125,13 +125,13 @@ first: to compare before and after a change, copy that folder away before the se
 
 ### The wire budgets
 
-`npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts` (RW26). It
-measures each budget's workload three times on servers of its own, takes about eight minutes, writes
+`npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts` (RW26,
+RW28). It measures each budget's workload three times on servers of its own, takes about eight minutes, writes
 `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is **within**:
 
 | Budget                                                                                                  | Limit for each                                     |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 700 B on the wire                                  |
+| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 460 B on the wire                                  |
 | All that a member of an idle room of two receives, WebSocket and HTTP, for each renewal of its presence | 2,250 B on the wire and 7,500 B before compression |
 
 - **Exceeded**: at least one run was above a limit. A median would hide it, and the limits already stand above the highest
@@ -146,9 +146,9 @@ measures each budget's workload three times on servers of its own, takes about e
 
 **Grumpy Town.** The moving Town window without the window of standing still.
 
-- A run is not measured when fewer than 7 or more than 15 match frames came a second, when it was above the limit at fewer
-  than 8 a second, or when the proxy counted more than 3% less than the recorded frames compress to. The same traffic reads
-  higher at a slower pace, so from 7 a second a figure within the limit counts.
+- A run is not measured when fewer than 7 or more than 15 match frames came a second, or when the proxy counted more than
+  3% less than the recorded frames compress to. The same traffic reads higher at a slower pace, and below 6.5 a second today's can
+  pass the limit by itself.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
 - Lost compression shows as exceeded, with the wire figure near the one before compression.
@@ -156,8 +156,8 @@ measures each budget's workload three times on servers of its own, takes about e
   however many frames come, together 410 to 437 B a frame (24 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
   a second lower the bytes a frame while the guest receives more, so the report gives both parts and the total a second. Read
   them before you say what grew.
-- The limit and the paces were set before those two, at 608 to 662 B a frame with 1,800 to 2,070 B a second of everything else.
-  That traffic could pass the limit by itself below 8 a second; today's does not.
+- The limit stands 5% above the highest of those runs. On 2026-12-31 the same traffic read 460 to 470 B without PR 1574 and 558 to
+  583 B without PR 1474 (nine runs each), so the loss of either shows in three runs.
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
   lower on 2026-12-28 (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
 
