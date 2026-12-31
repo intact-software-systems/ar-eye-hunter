@@ -625,10 +625,21 @@ slice's evidence select it.
      resets, but is reported.
    - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
      12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
-   - Since PR 1474 a frame falls to about 440 to 470 B (old workload) and 700 B would then miss both renewals announced again and PR 1401
-     undone (Derived). Both that change and PR 1574 are merged since 2026-12-31. The next step is to measure Town on `main` with walking players and put a lower
-     limit to the maintainer. Until then the check would not catch those two setbacks. Two
-     limits, one a frame and one a second for the rest, are the proposal to weigh then.
+   - **Measured with walking players after both merges, 2026-12-31** (the repo's own check, sides rotated, the rule for the new limit fixed
+     before the runs):
+
+     | Version                              | Runs | B on the wire per match frame |
+     | ------------------------------------ | ---- | ----------------------------- |
+     | `main` at ec30a367a2, one machine    | 9    | 414 to 428                    |
+     | `main` at 324101ffb5, GitHub machine | 3    | 419 to 437                    |
+     | `main` with PR 1574 taken out        | 9    | 460 to 470                    |
+     | `main` with PR 1474 taken out        | 9    | 558 to 583                    |
+
+     One run without PR 1474 failed its own check for walking (59% of the time, more than 60% asked). Everything that is not a match frame
+     costs 399 to 422 B a second, against 1,819 to 2,013 without PR 1474.
+   - **Proposed to the maintainer, not decided: 460 B instead of 700 B.** It stands 5% above the highest run on `main`. Every set of three runs
+     without PR 1474 or without PR 1574 had at least two runs above it, so the check would have turned red each time. Single runs without
+     PR 1574 were as low as 459.5 B. A second limit for the rest of the traffic is not needed for these two setbacks.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
