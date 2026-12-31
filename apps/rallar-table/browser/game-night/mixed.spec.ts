@@ -114,6 +114,7 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByLabel('Display name').fill('Alex');
     await page.getByLabel('Two tables').check();
+    await expect(page.getByLabel('Game at Table 2').locator('option[value=hearts]')).toHaveCount(1);
     await page.getByLabel('Game at Table 2').selectOption('hex');
     await page.getByRole('button', { name: /^Create/ }).click();
     const link = await copyInvitation(page);

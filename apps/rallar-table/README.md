@@ -404,11 +404,8 @@ device loses the place. Choose notifications again on the receiving device.
 
 ## Checkers and Hex together
 
-Update every API server and Table referee before enabling new mixed evenings.
-Add `"courtActivities":["checkers","hex"]` to Table's guest event policy,
-then build Table with `VITE_TABLE_COURT_GAMES=true` and extra games enabled.
-Leave this setting off during a rolling update. Earlier readers reject the new
-rooms. Existing single-game invitations and saved requests keep their format.
+Include Checkers and Hex in the Table guest event policy’s `courtActivities`
+for two human tables with different games.
 
 Choose Checkers or Hex, then **Two tables** and a different **Game at Table 2**.
 Each player selects **Play Checkers** or **Play Hex**. Only a matching table
@@ -419,16 +416,14 @@ hosting to keep the ordinary queue, computer and tournament options.
 
 ## Checkers and Hearts together
 
-Keep `VITE_TABLE_HEARTS` off until every event server supports destination
-grants and receipts. Deploy both origins with the same API and an explicit
+Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
 the trusted Cards launch URL, Table return URL, Cards scope, server authority,
 protocol and room-owned save binding. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
-Build Table with `VITE_GAME_NIGHT=true`, `VITE_TABLE_COURT_GAMES=true` and
-`VITE_TABLE_HEARTS=true`, leaving extra games enabled. Choose Checkers,
+Choose Checkers,
 **Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
 and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
 reopen the event on the original device and choose **Open Hearts** again.

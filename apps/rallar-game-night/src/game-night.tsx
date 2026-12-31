@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { CatalogueBrand } from '@shared-react/game-catalogue/game-catalogue.tsx';
 import { DestinationCourt } from '@shared-react/room-event/destination-court.tsx';
 import { HostingOffer, OrganizerControls } from '@shared-react/room-event/organizer-controls.tsx';
+import { SeatControls } from '@shared-react/room-event/seat-controls.tsx';
 import { useEventActions } from '@shared-react/room-event/use-event-actions.ts';
 import {
     GameInvitation
@@ -12,7 +13,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { EveningSeating } from './evening-seating.tsx';
+import { activityNames, isNightCourt } from '../night-activities.ts';
 import { readEntry, startEvening, type Entry, type Evening } from './evening.ts';
 import { PairTelevision } from './pair-television.tsx';
 import { Players } from './players.tsx';
@@ -99,7 +100,18 @@ function Lobby(visit: Evening) {
             <EveningProgress view={view} />
             {(error || failure) && <p role="alert">{failure || 'Check your connection and refresh the lobby.'}</p>}
             {retryPending && <button disabled={busy} onClick={() => location.reload()}>Reopen lobby</button>}
-            <EveningSeating {...actions} view={view} event={event} takeSeat={takeSeat} />
+            <SeatControls
+                {...actions}
+                view={{
+                    ...view,
+                    courts: view.courts.filter(({ activity, capacity }) => isNightCourt(activity, capacity))
+                }}
+                event={event}
+                takeSeat={takeSeat}
+                activityNames={activityNames}
+                fallback="Game"
+                playing
+            />
             {view.courts.map(({ groupId, occurrence, activity }, index) => (
                 <div key={groupId + ':' + occurrence} className="illustrated" data-game={activity}>
                     <DestinationCourt

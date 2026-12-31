@@ -8,9 +8,6 @@ import { proxyPageSettings } from '../../scripts/proxy-page-settings.ts';
 const target = process.env.PARTY_API_TARGET ?? 'http://127.0.0.1:18282';
 
 export default defineConfig({
-    define: process.env.PARTY_API_TARGET && !process.env.VITE_PARTY_SKETCH
-        ? { 'import.meta.env.VITE_PARTY_SKETCH': JSON.stringify('false') }
-        : {},
     plugins: [{
         name: 'party-settings',
         configureServer(server) {

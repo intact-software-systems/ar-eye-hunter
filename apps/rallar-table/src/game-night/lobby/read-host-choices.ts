@@ -17,8 +17,8 @@ export function readHostChoices(form: FormData, displayName: string): GameNightC
     const secondGame = second && second !== game ? second : undefined;
     if (
         secondGame !== undefined && (match || !form.has('twoTables') || form.has('computer') ||
-            !tableRollout.hostCourtGames || !tableRollout.hostExtraGames || !isCourtGame(game) ||
-            (!isCourtGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers' && tableRollout.hostHearts)))
+            !tableRollout.hostExtraGames || !isCourtGame(game) ||
+            (!isCourtGame(secondGame) && !(secondGame === 'hearts' && game === 'checkers')))
     ) {
         return 'Choose supported games for two human tables.';
     }

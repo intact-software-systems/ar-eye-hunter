@@ -31,13 +31,14 @@ afterEach(async () => {
 });
 
 it('explains the opening lead, pass rotation and penalties in the library rules', async () => {
-    await act(() => root.render(createElement(HeartsEntry, { eightsEnabled: true })));
+    await act(() => root.render(createElement(HeartsEntry)));
     const rules = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'How to play');
     await act(() => rules?.click());
     const dialog = container.querySelector('dialog[open]');
     expect(dialog?.textContent).toContain('2 of clubs');
     expect(dialog?.textContent).toContain('left, right, then across');
     expect(dialog?.textContent).toContain('queen of spades costs 13');
+    expect(dialog?.textContent).toContain('Crazy Eights');
 });
 
 it('reports progress beside selected cards until the player can confirm a pass', async () => {

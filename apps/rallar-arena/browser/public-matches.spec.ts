@@ -6,8 +6,10 @@ import {
     type Page
 } from '@playwright/test';
 
+import { playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
+
 import { holdNextRead } from './hold-next-read.ts';
-import { invitePlayers, readCardsFixtures } from './private-games.ts';
+import { invitePlayers } from './private-games.ts';
 import { register, signIn } from './register.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off', actionTimeout: 45000 });
@@ -184,13 +186,12 @@ async function readExhibition(viewer: Page) {
 }
 
 async function checkHearts(viewer: Page, players: readonly Page[]) {
-    const fixtures = await readCardsFixtures();
-    await Promise.all(players.map(fixtures.selectPass));
+    await Promise.all(players.map(selectPass));
     await Promise.all(players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
     await expect(players[0].getByText(/^(North|East|South|West) to play$/)).toBeVisible();
     const zeros = [0, 0, 0, 0];
     expect(await readExhibition(viewer)).toEqual({ view: { trick: [], penalties: zeros, scores: zeros } });
-    await fixtures.playTrick(players);
+    await playTrick(players);
     await expect(viewer.getByRole('group', { name: 'Last trick' })).toBeVisible();
     const move = { seat: expect.any(Number), card: expect.stringMatching(/^[♣♦♥♠](10|[2-9JQKA])$/) };
     expect(await readExhibition(viewer)).toEqual({

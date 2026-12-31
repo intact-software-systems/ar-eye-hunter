@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 const baseURL = 'http://127.0.0.1:5481';
-const target = 'http://127.0.0.1:18481';
+const target = 'http://127.0.0.1:18381';
 export default defineConfig({
     testDir: './browser',
     outputDir: '../../tmp/game-night-playwright',
@@ -12,8 +12,7 @@ export default defineConfig({
     use: { baseURL, actionTimeout: 30000, trace: 'off', screenshot: 'off', video: 'off' },
     webServer: [
         {
-            cwd: '../rallar-table',
-            command: 'bun run --no-env-file server/local-checkers-api.ts',
+            command: 'bun run --no-env-file mixed/local-night-api.ts',
             url: target + '/api/config'
         },
         {
