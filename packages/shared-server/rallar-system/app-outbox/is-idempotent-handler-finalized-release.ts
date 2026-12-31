@@ -19,7 +19,7 @@ import { isCanonicalRtcTopologyWorkEntry } from '@shared/queuebox/rtc-topology-w
 import {
     COALESCED_APP_OUTBOX_WORK_FIELD,
     tryReadCoalescedAppOutboxWorkEnvelope
-} from '../../rallar-system/app-outbox/coalesced-app-outbox-work-envelope.ts';
+} from './coalesced-app-outbox-work-envelope.ts';
 
 /**
  * What `PSqlQueueBox` accepts of a release it finds already settled: besides its remote delivery's requeue, an

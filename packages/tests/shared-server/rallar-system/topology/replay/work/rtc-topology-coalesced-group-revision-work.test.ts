@@ -5,13 +5,13 @@ import {
     it
 } from 'vitest';
 
-import { isIdempotentHandlerFinalizedRelease } from '@shared-server/queuebox/postgres/is-idempotent-handler-finalized-release.ts';
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import {
     COALESCED_APP_OUTBOX_WORK_FIELD,
     type CoalescedAppOutboxWorkData,
     type CoalescedAppOutboxWorkEnvelope
 } from '@shared-server/rallar-system/app-outbox/coalesced-app-outbox-work.ts';
+import { isIdempotentHandlerFinalizedRelease } from '@shared-server/rallar-system/app-outbox/is-idempotent-handler-finalized-release.ts';
 import {
     toRtcRttMutationReceiptId,
     toRtcRttTopologyOutboxId
