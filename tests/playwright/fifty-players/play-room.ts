@@ -77,19 +77,12 @@ export async function gatherRoom(
     try {
         for (let player = 0; player < room.players; player++) {
             const browser = await chromium.launch({
-                args: process.env.PLAY_MACHINE?.startsWith('3/') ? GRUMPY_TOWN_ARGUMENTS : CHROMIUM_ARGUMENTS
+                args: room.game === 'grumpy-town' ? GRUMPY_TOWN_ARGUMENTS : CHROMIUM_ARGUMENTS
             });
             const page = await browser.newPage({
                 baseURL: origins[room.game],
                 viewport: { width: 1024, height: 700 }
             });
-            if (!process.env.PLAY_MACHINE?.startsWith('3/')) {
-                await page.addInitScript(() => {
-                    const sheet = new CSSStyleSheet();
-                    sheet.replaceSync('.pause-overlay { backdrop-filter: none !important; }');
-                    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-                });
-            }
             seats.push({ browser, page, watch: watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
@@ -127,16 +120,6 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
     const actions: PlayedAction[] = [];
     let { fromEpochMs: untilEpochMs } = window;
     let failure: string | null = null;
-    for (const { page } of seats) {
-        console.log(
-            'BLUR',
-            await page.evaluate(() => getComputedStyle(document.querySelector('#round-results')!).backdropFilter),
-            await page.evaluate(() => {
-                const c = document.querySelector<HTMLCanvasElement>('#online-game canvas');
-                return `${c?.width}x${c?.height}`;
-            })
-        );
-    }
     seats.forEach(({ watch }) => watch.startPlay());
     try {
         let turn = firstTurn;
