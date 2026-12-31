@@ -76,6 +76,7 @@ const { run, cost, serverLog } = await runRoomBench({
     churnEveryMs: Number(values.churn),
     sendIntervalMs: Number(values.interval),
     payloadBytes: 200,
+    messagesAtOnce: 1,
     ackDelayMs: Number(values['ack-delay']),
     confirmationTtlMs: Number(values['confirmation-ttl']),
     ackTimeoutMs: Number(values['ack-timeout']),

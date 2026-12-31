@@ -52,6 +52,7 @@ export interface EdgeTrialRunInput {
     readonly churnEveryMs: number;
     readonly sendIntervalMs: number;
     readonly payloadBytes: number;
+    readonly messagesAtOnce: number;
     readonly ackDelayMs: number;
     readonly confirmationTtlMs: number;
     readonly ackTimeoutMs: number;
@@ -433,9 +434,14 @@ class EdgeTrialRoom {
     }
 
     private async startSending({ page }: OpenParticipant): Promise<void> {
-        const { sendIntervalMs, payloadBytes } = this.input;
+        const { sendIntervalMs, payloadBytes, messagesAtOnce } = this.input;
         const delayMs = this.random() * sendIntervalMs;
-        await evaluateTrialPage(page, 'startSending', { delayMs, intervalMs: sendIntervalMs, payloadBytes });
+        await evaluateTrialPage(page, 'startSending', {
+            delayMs,
+            intervalMs: sendIntervalMs,
+            payloadBytes,
+            messagesAtOnce
+        });
     }
 
     private async waitUntilRoomFormed(): Promise<void> {

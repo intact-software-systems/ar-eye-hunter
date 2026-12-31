@@ -20,6 +20,7 @@ const INPUT: RoomBenchInput = {
     churnEveryMs: 4_000,
     sendIntervalMs: 1_000,
     payloadBytes: 200,
+    messagesAtOnce: 1,
     ackDelayMs: 50,
     confirmationTtlMs: 30_000,
     ackTimeoutMs: 2_000,

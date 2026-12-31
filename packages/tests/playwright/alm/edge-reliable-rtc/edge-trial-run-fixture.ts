@@ -79,6 +79,7 @@ export function createTrialRun(
             churnEveryMs: 6_500,
             sendIntervalMs: 1_000,
             payloadBytes: 200,
+            messagesAtOnce: 1,
             ackDelayMs: 250,
             confirmationTtlMs: 5_000,
             ackTimeoutMs: 2_000,

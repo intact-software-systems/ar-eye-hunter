@@ -318,10 +318,10 @@ export class SimulatedRoom {
     }
 
     private startSending({ name, simulated }: PresentPlayer): void {
-        const { sendIntervalMs, payloadBytes, senders } = this.input;
+        const { sendIntervalMs, payloadBytes, messagesAtOnce, senders } = this.input;
         const delayMs = this.random() * sendIntervalMs;
         if (senders === 'every-page' || name === 'p1') {
-            simulated.page.startSending({ delayMs, intervalMs: sendIntervalMs, payloadBytes });
+            simulated.page.startSending({ delayMs, intervalMs: sendIntervalMs, payloadBytes, messagesAtOnce });
         }
     }
 

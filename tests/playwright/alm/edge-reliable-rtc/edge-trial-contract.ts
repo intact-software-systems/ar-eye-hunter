@@ -270,7 +270,13 @@ export interface EdgeTrialPage {
     enter(input: EdgeTrialPageInput): Promise<string>;
     readActiveSessionCount(): number;
     startSending(
-        input: { readonly delayMs: number; readonly intervalMs: number; readonly payloadBytes: number; }
+        input: {
+            readonly delayMs: number;
+            readonly intervalMs: number;
+            readonly payloadBytes: number;
+            /** How many messages leave in one task each time. */
+            readonly messagesAtOnce: number;
+        }
     ): void;
     stopSending(): void;
     readLayout(): Readonly<Record<string, readonly string[]>>;

@@ -112,4 +112,16 @@ describe('a channel of Chromium, which tells its unsent bytes in steps', () => {
 
         expect([refused, channel.sendJson({ value: 2 }).status]).toEqual(['dropped', 'sent']);
     });
+
+    it('takes a frame larger than its limit as soon as nothing is left, and the next one after that', async () => {
+        const { channel, native } = await openChannel({ highWatermarkBytes: 16 * KIB, lowWatermarkBytes: 4 * KIB });
+        const largeFrame = { value: 'x'.repeat(60 * KIB) };
+        const first = channel.sendJson(largeFrame).status;
+        const stepped = new SteppedChannel(native, 60 * KIB);
+        const whileFirstLeaves = channel.sendJson(largeFrame).status;
+
+        await stepped.sendOn(60 * KIB);
+
+        expect([first, whileFirstLeaves, channel.sendJson(largeFrame).status]).toEqual(['sent', 'dropped', 'sent']);
+    });
 });

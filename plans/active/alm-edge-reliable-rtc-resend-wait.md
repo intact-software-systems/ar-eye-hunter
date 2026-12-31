@@ -312,6 +312,8 @@ The void rules are those of the first look; a void round takes its pair with it,
 8. **Large frames,** by reading and a test: if one larger than the limit could never leave, that rules 16 KiB out.
 9. **A link that hangs:** a channel on which nothing arrives for 20 s while copies are refused is named with its round. Not searched for.
 
+**Large frames, added after the twenty pairs were read and before these runs.** Good network, 7 pages, 60 s, every page each 10 s, nobody is spared: **64000 and 64001**, sixteen messages of 2,000 bytes in one task, about 60 kB on each link, as a match's start sends; **64100 and 64101**, one message of 55,000 bytes. Each with 64 and with 16 KiB. 16 KiB is **ruled out** if a message is missed, given twice or told wrongly because of it, or if the share later than 3 s rises by more than 0.3 points in both rounds of a kind. Told besides: refusals, messages that go to the server for them, and the time to arrive.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.

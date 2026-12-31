@@ -33,6 +33,9 @@ const { values } = parseArgs({
         degree: { type: 'string', default: '5' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
+        payload: { type: 'string', default: '200' },
+        /** How many messages a page sends in one task, each interval. */
+        burst: { type: 'string', default: '1' },
         /** Half of the leavers close their tab and half crash; otherwise the browser context closes. */
         'tab-and-crash': { type: 'boolean', default: false },
         /** Notes the rows that the server's database inserts, changes and deletes. */
@@ -86,7 +89,8 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             pairStayMs: Number(values['pair-stay']),
             churnEveryMs: Number(values.churn),
             sendIntervalMs: Number(values.interval),
-            payloadBytes: 200,
+            payloadBytes: Number(values.payload),
+            messagesAtOnce: Number(values.burst),
             ackDelayMs: Number(values['ack-delay']),
             confirmationTtlMs: Number(values['confirmation-ttl']),
             ackTimeoutMs: Number(values['ack-timeout']),

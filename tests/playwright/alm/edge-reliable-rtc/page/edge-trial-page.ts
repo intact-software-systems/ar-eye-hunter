@@ -290,11 +290,16 @@ const page: EdgeTrialPage = {
         return sessionId;
     },
     readActiveSessionCount: () => rallar.rooms.current()?.activeSessions.length ?? 0,
-    startSending: ({ delayMs, intervalMs, payloadBytes }) => {
+    startSending: ({ delayMs, intervalMs, payloadBytes, messagesAtOnce }) => {
         const filler = 'x'.repeat(payloadBytes);
+        const sendAll = () => {
+            for (let message = 0; message < messagesAtOnce; message += 1) {
+                sendOne(filler);
+            }
+        };
         sending = setTimeout(() => {
-            sendOne(filler);
-            sending = setInterval(() => sendOne(filler), intervalMs);
+            sendAll();
+            sending = setInterval(sendAll, intervalMs);
         }, delayMs);
     },
     stopSending: () => {
