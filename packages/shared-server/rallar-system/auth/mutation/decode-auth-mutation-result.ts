@@ -69,6 +69,13 @@ function validateDiscriminatedResult(result: JsonWireObject): void {
             requireString(result.username, 'Auth result username');
             requireTimestamp(result.endedSessionCount, 'Auth result endedSessionCount');
             return;
+        case 'password-reset-issued':
+            requireExactKeys(result, ['requestId', 'kind', 'clientId', 'username', 'codeDigest', 'expiresAtEpochMs']);
+            for (const field of ['clientId', 'username', 'codeDigest'] as const) {
+                requireString(result[field], `Auth result ${field}`);
+            }
+            requireTimestamp(result.expiresAtEpochMs, 'Auth result expiresAtEpochMs');
+            return;
         case 'session-issued':
         case 'agent-ticket-consumed':
             validateSessionResult(result);

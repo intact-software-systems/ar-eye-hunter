@@ -8,6 +8,7 @@ import { assertMatchingAuthKind } from '../validate/auth-mutation-validation.ts'
 import { computeAuthAccountAccess } from './compute-auth-account-access.ts';
 import { computeAuthAgentTicketMutation } from './compute-auth-agent-ticket-mutation.ts';
 import { computeAuthPasswordReplacement } from './compute-auth-password-replacement.ts';
+import { computeAuthPasswordResetIssue } from './compute-auth-password-reset-issue.ts';
 import { computeAuthPersistence } from './compute-auth-persistence.ts';
 import { computeAuthSessionMutation } from './compute-auth-session-mutation.ts';
 import { computeAuthTicketMutation } from './compute-auth-ticket-mutation.ts';
@@ -64,11 +65,20 @@ export function computeAuthMutation(input: ComputeAuthMutationInput): AuthMutati
                     facts: input.facts
                 });
             case 'change-password':
+            case 'reset-password':
                 return computeAuthPasswordReplacement({
-                    command: input.command as Extract<AuthMutationCommand, { kind: 'change-password'; }>,
-                    read: input.read as Extract<AuthMutationRead, { kind: 'change-password'; }>,
+                    command: input.command as Extract<
+                        AuthMutationCommand,
+                        { kind: 'change-password' | 'reset-password'; }
+                    >,
+                    read: input.read as Extract<AuthMutationRead, { kind: 'change-password' | 'reset-password'; }>,
                     facts: input.facts
                 });
+            case 'issue-password-reset':
+                return computeAuthPasswordResetIssue(
+                    input.command as Extract<AuthMutationCommand, { kind: 'issue-password-reset'; }>,
+                    input.read as Extract<AuthMutationRead, { kind: 'issue-password-reset'; }>
+                );
         }
     })();
     return { ...computed, persistence: computeAuthPersistence(computed, commandKind) };

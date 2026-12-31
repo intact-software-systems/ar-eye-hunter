@@ -9,11 +9,24 @@ import { decodePersistedAuthSession } from '../persistence/persisted-auth-sessio
 
 /** Checks the fields that the intent and the command to block or unblock an account have in common. */
 export function decodeAuthAccountAccess(input: JsonWireObject): void {
-    decodePersistedAuthSession(input.administrator);
-    decodeAuthAccountTarget(input.target);
+    decodeAuthAdministeredAccount(input);
     if (input.status !== 'active' && input.status !== 'disabled') {
         throw new TypeError('Auth account status is invalid');
     }
+}
+
+/** Checks the administrator and the account that each of their commands names. */
+export function decodeAuthAdministeredAccount(input: JsonWireObject): void {
+    decodePersistedAuthSession(input.administrator);
+    decodeAuthAccountTarget(input.target);
+}
+
+export function decodeNormalizedAuthUsername(input: JsonWireValue, label: string): string {
+    const username = decodeAuthPersistenceString(input, label);
+    if (normalizeAuthUsername(username) !== username) {
+        throw new TypeError(`${label} is not normalized`);
+    }
+    return username;
 }
 
 function decodeAuthAccountTarget(input: JsonWireValue): void {
@@ -27,11 +40,5 @@ function decodeAuthAccountTarget(input: JsonWireValue): void {
         throw new TypeError('Auth account target kind is invalid');
     }
     assertExactAuthPersistenceKeys(target, ['kind', 'normalizedUsername'], 'Auth account target');
-    const normalizedUsername = decodeAuthPersistenceString(
-        target.normalizedUsername,
-        'Auth account target normalizedUsername'
-    );
-    if (normalizeAuthUsername(normalizedUsername) !== normalizedUsername) {
-        throw new TypeError('Auth account target username is not normalized');
-    }
+    decodeNormalizedAuthUsername(target.normalizedUsername, 'Auth account target username');
 }

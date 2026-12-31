@@ -5,8 +5,8 @@ import {
 } from '../../protocol/json-wire-identity.ts';
 import { decodePersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { AuthMutationIntent } from './auth-mutation-contracts.ts';
-import { decodeAuthAccountAccess } from './decode-auth-account-access.ts';
-import { decodeAuthPasswordChange } from './decode-auth-password-replacement.ts';
+import { decodeAuthAccountAccess, decodeAuthAdministeredAccount } from './decode-auth-account-access.ts';
+import { decodeAuthPasswordChange, decodeAuthPasswordReset } from './decode-auth-password-replacement.ts';
 import {
     decodeAuthPasswordVerifier,
     decodeAuthUserVerifierUpgradeExpected
@@ -65,6 +65,15 @@ function validateAuthMutationIntent(intent: JsonWireObject): void {
         case 'change-password':
             requireExactKeys(intent, ['version', 'kind', 'requestId', 'session', 'provedPasswordHash', 'verifier']);
             decodeAuthPasswordChange(intent);
+            return;
+        case 'reset-password':
+            requireExactKeys(intent, ['version', 'kind', 'requestId', 'normalizedUsername', 'codeDigest', 'verifier']);
+            decodeAuthPasswordReset(intent);
+            return;
+        case 'issue-password-reset':
+            requireExactKeys(intent, ['version', 'kind', 'requestId', 'administrator', 'target', 'ttlMs']);
+            decodeAuthAdministeredAccount(intent);
+            requirePositiveInteger(intent.ttlMs, 'Auth password reset ttlMs');
             return;
         default:
             throw new TypeError('Auth mutation intent kind is invalid');

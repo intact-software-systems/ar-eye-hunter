@@ -224,6 +224,13 @@ export interface ChangePasswordRequest {
     readonly newPassword: string;
 }
 
+/** A new password for a player who forgot theirs, with the code an administrator gave them. */
+export interface ResetPasswordRequest {
+    readonly username: string;
+    readonly code: string;
+    readonly newPassword: string;
+}
+
 export interface PasswordReplacedResponse {
     readonly username: string;
     /** How many signed-in sessions this request ended. */

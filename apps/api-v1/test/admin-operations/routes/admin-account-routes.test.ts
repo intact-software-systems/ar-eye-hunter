@@ -9,6 +9,7 @@ import { registerAdminAccountRoutes } from '../../../src/admin-operations/regist
 import { createTracedApiTestApp } from '../../services/create-traced-api-test-app.ts';
 
 type SetAccountAccessInput = Parameters<AppAuthInboxService['setAccountAccess']>[0];
+type IssuePasswordResetInput = Parameters<AppAuthInboxService['issuePasswordReset']>[0];
 
 const session: IssuedAuthSession = {
     clientId: 'admin',
@@ -19,8 +20,16 @@ const session: IssuedAuthSession = {
     expiresAtEpochMs: 30_000
 };
 
+const ISSUED_RESET = {
+    clientId: 'client-player',
+    username: 'Player',
+    code: 'ABCD-EFGH-JKMN-PQRS',
+    expiresAtEpochMs: 3_600_000
+};
+
 function createApp(clientId: string) {
     const received: SetAccountAccessInput[] = [];
+    const resets: IssuePasswordResetInput[] = [];
     const app = createTracedApiTestApp();
     registerAdminAccountRoutes(app, {
         adminClientIds: ['admin'],
@@ -34,16 +43,20 @@ function createApp(clientId: string) {
                     blocked: input.status === 'disabled',
                     endedSessionCount: 1
                 }));
+            },
+            issuePasswordReset: (input) => {
+                resets.push(input);
+                return Promise.resolve(Either.ofRight(ISSUED_RESET));
             }
         }
     });
-    const post = async (operation: 'block' | 'unblock', body: Readonly<Record<string, string | number | undefined>>) =>
+    const post = async (operation: 'block' | 'unblock' | 'password-reset', body: Readonly<Record<string, string | number | undefined>>) =>
         await app.request(`/api/admin/operations/accounts/${operation}/requests/request-00000000000001`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(body)
         });
-    return { post, received };
+    return { post, received, resets };
 }
 
 test('an administrator blocks and unblocks an account by username or client id', async () => {
@@ -93,4 +106,20 @@ test('a caller who is no administrator and an unclear account are refused before
         assert.equal((await admin.post('block', body)).status, 400, JSON.stringify(body));
     }
     assert.equal(admin.received.length, 0);
+});
+
+test('an administrator gets a code for a player who forgot their password', async () => {
+    const { post, resets } = createApp('admin');
+
+    const response = await post('password-reset', { username: ' PLAYER ' });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), ISSUED_RESET);
+    assert.deepEqual(resets.map(({ target, administrator }) => [target, administrator.clientId]), [
+        [{ kind: 'username', normalizedUsername: 'player' }, 'admin']
+    ]);
+
+    const player = createApp('player');
+    assert.equal((await player.post('password-reset', { username: 'player' })).status, 403);
+    assert.equal(player.resets.length, 0);
 });

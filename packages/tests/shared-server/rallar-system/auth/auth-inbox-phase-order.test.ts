@@ -273,6 +273,9 @@ function createCredentialIssuer(actions: string[]): AuthCredentialIssuer {
         issueWebSocketTicket: async () => {
             throw new Error('WebSocket ticket issuance must not run');
         },
+        issuePasswordResetCode: async () => {
+            throw new Error('Unexpected password reset code');
+        },
         issueAgentTicket: async () => {
             throw new Error('Agent ticket issuance must not run');
         }

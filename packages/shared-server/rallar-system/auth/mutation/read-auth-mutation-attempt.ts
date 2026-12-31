@@ -1,6 +1,7 @@
 import type { AuthMutationService } from '../auth-mutation-service.ts';
 import type { AuthCredentialIssuer } from '../credentials/auth-credential-issuer.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
+import { hashPasswordResetCode } from '../credentials/password-reset-code.ts';
 import { materializeAuthUserRegistration } from '../login/prepare-auth-user-registration.ts';
 import type {
     AuthMutationCommand,
@@ -9,6 +10,7 @@ import type {
     AuthMutationRead
 } from './auth-mutation-contracts.ts';
 import { deriveAuthMutationId } from './derive-auth-mutation-id.ts';
+import { toAuthAccountTargetIdentity } from './to-auth-account-target-identity.ts';
 
 /** What one handling attempt knows of its own AppInbox row before it reads state. */
 export interface AuthMutationAttempt {
@@ -162,7 +164,22 @@ async function readAuthMutationCommand(
             };
         case 'set-account-access':
             return toAccountAccessCommand(intent, capturedAtEpochMs);
+        case 'issue-password-reset': {
+            const { version, kind, requestId, administrator, target, ttlMs } = intent;
+            const code = await credentialIssuer.issuePasswordResetCode(requestId, toAuthAccountTargetIdentity(target));
+            return {
+                version,
+                kind,
+                requestId,
+                capturedAtEpochMs,
+                administrator,
+                target,
+                codeDigest: await hashPasswordResetCode(code),
+                expiresAtEpochMs: capturedAtEpochMs + ttlMs
+            };
+        }
         case 'change-password':
+        case 'reset-password':
             return { ...intent, capturedAtEpochMs };
     }
 }

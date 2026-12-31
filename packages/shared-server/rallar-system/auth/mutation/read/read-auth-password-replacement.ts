@@ -3,8 +3,10 @@ import type { AuthUserRepository } from '../../persistence/auth-user-repository.
 import type {
     AuthMutationRead,
     AuthPasswordReplacementRead,
-    ChangeAuthPasswordCommand
+    ChangeAuthPasswordCommand,
+    ResetAuthPasswordCommand
 } from '../auth-mutation-contracts.ts';
+import { AuthMutationRejectedError, PASSWORD_RESET_CODE_REFUSAL } from '../auth-mutation-rejected-error.ts';
 import { readAccountSessions } from './read-auth-account-access.ts';
 import { readAuthSessionEntries } from './read-auth-session-entries.ts';
 
@@ -28,6 +30,22 @@ export async function readAuthPasswordChange(
     };
 }
 
+export async function readAuthPasswordReset(
+    repositories: AuthPasswordRepositories,
+    command: ResetAuthPasswordCommand,
+    adminClientIds: readonly string[]
+): Promise<Extract<AuthMutationRead, { kind: 'reset-password'; }>> {
+    const clientId = (await repositories.users.findByNormalizedUsername(command.normalizedUsername))?.clientId;
+    if (clientId === undefined) {
+        throw new AuthMutationRejectedError(PASSWORD_RESET_CODE_REFUSAL, 403);
+    }
+    return {
+        kind: command.kind,
+        targetIsAdministrator: adminClientIds.includes(clientId),
+        ...await readAuthPasswordReplacement(repositories, clientId)
+    };
+}
+
 async function readAuthPasswordReplacement(
     { users, sessions }: AuthPasswordRepositories,
     clientId: string
@@ -41,6 +59,7 @@ async function readAuthPasswordReplacement(
         byUsername: byClientId === null
             ? null
             : await users.findByNormalizedUsernameEntry(byClientId.value.normalizedUsername) ?? null,
+        passwordReset: (await users.readPasswordResetEntry(clientId)).value ?? null,
         sessions: byClientId === null ? [] : await readAccountSessions(sessions, clientId)
     };
 }

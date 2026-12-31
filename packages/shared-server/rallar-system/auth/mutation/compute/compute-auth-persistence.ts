@@ -31,7 +31,8 @@ import {
     computeAuthAccountWrites,
     toAccountSessionLogout
 } from './compute-auth-account-writes.ts';
-import { toAuthUserWithVerifier } from './compute-auth-password-replacement.ts';
+import { computeAuthPasswordReplacementWrites, toAuthUserWithVerifier } from './compute-auth-password-replacement.ts';
+import { computeAuthPasswordResetWrites } from './compute-auth-password-reset-issue.ts';
 import { toAuthLogoutProvenanceFacts } from './to-auth-logout-provenance-facts.ts';
 import { toAuthRuntimeDelete, toAuthRuntimeWrite } from './to-auth-persistence-operation.ts';
 
@@ -98,11 +99,10 @@ function computeAuthPersistenceOperations(
                 toUser: (user) => toAuthUserWithStatus(user, authCommand(computed, kind))
             });
         case 'change-password':
-            return computeAuthAccountWrites({
-                command: computed.command,
-                read: requireAuthRead(computed, kind),
-                toUser: (user) => toAuthUserWithVerifier(user, authCommand(computed, kind))
-            });
+        case 'reset-password':
+            return computeAuthPasswordReplacementWrites(authCommand(computed, kind), requireAuthRead(computed, kind));
+        case 'issue-password-reset':
+            return computeAuthPasswordResetWrites(authCommand(computed, kind), requireAuthRead(computed, kind));
     }
 }
 
@@ -241,7 +241,8 @@ function computeLogoutOutboxes(
                 : computed.logoutOutboxes.map((entry) => toLogoutOutboxInsert(authCommand(computed, kind), entry));
         }
         case 'set-account-access':
-        case 'change-password': {
+        case 'change-password':
+        case 'reset-password': {
             const { sessions } = requireAuthRead(computed, kind);
             return computed.logoutOutboxes.map((entry, index) =>
                 toLogoutOutboxInsert(

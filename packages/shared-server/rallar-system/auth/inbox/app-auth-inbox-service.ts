@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { AL_MESSAGE_ENVELOPE_VERSION, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import type { AdminAccountAccessResponse } from '@shared/api/admin-moderation/admin-account-access.ts';
+import type { AdminPasswordResetResponse } from '@shared/api/admin-moderation/admin-password-reset.ts';
 import type {
     AgentSessionTicketResponse,
     AuthSession,
@@ -9,6 +10,7 @@ import type {
     PasswordReplacedResponse,
     RegisterRequest,
     RegisterResponse,
+    ResetPasswordRequest,
     WebSocketTicketResponse
 } from '@shared/api/api-config.ts';
 import { toAppQueueCreatedBy, toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -61,6 +63,8 @@ import {
 } from '../credentials/auth-password-verifier.ts';
 import { constantTimeAuthDigestEqual } from '../credentials/constant-time-auth-digest-equal.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
+import { normalizeAuthUsername } from '../credentials/normalize-auth-username.ts';
+import { hashPasswordResetCode, PASSWORD_RESET_CODE_TTL_MS } from '../credentials/password-reset-code.ts';
 import type { LoginClientData } from '../login/authenticate-auth-user.ts';
 import { prepareAuthUserRegistrationVerifier, validatePassword } from '../login/prepare-auth-user-registration.ts';
 import type {
@@ -73,14 +77,16 @@ import type {
     ChangeAuthPasswordIntent,
     ConsumeAuthAgentTicketIntent,
     IssueAuthAgentTicketsIntent,
+    IssueAuthPasswordResetIntent,
     IssueAuthSessionIntent,
     IssueAuthWsTicketIntent,
     LogoutAuthSessionIntent,
     RegisterAuthUserIntent,
+    ResetAuthPasswordIntent,
     SetAuthAccountAccessIntent,
     UpgradeAuthUserVerifierIntent
 } from '../mutation/auth-mutation-contracts.ts';
-import { AuthMutationRejectedError } from '../mutation/auth-mutation-rejected-error.ts';
+import { AuthMutationRejectedError, PASSWORD_RESET_CODE_REFUSAL } from '../mutation/auth-mutation-rejected-error.ts';
 import { NO_PASSWORD_REFUSAL } from '../mutation/compute/compute-auth-password-replacement.ts';
 import { decodeAuthMutationIntent } from '../mutation/decode-auth-mutation-intent.ts';
 import { decodeAuthMutationResult } from '../mutation/decode-auth-mutation-result.ts';
@@ -88,6 +94,7 @@ import { toAuthMutationPublicResult } from '../mutation/to-auth-mutation-public-
 import type { IssuedAuthSession } from '../persistence/auth-session-types.ts';
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { AuthUserStatus, PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
+import { isPasswordResetAccepted } from '../persistence/persisted-password-reset.ts';
 import {
     AUTH_STATE_APP_INBOX_TOPIC,
     toAuthAccountTargetContextId,
@@ -117,7 +124,9 @@ const AUTH_TYPES = [
     AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE,
     AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
     AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
-    AppInboxType.AUTH_PASSWORD_CHANGE
+    AppInboxType.AUTH_PASSWORD_CHANGE,
+    AppInboxType.AUTH_PASSWORD_RESET_ISSUE,
+    AppInboxType.AUTH_PASSWORD_RESET
 ] as const;
 
 export namespace AppAuthInboxService {
@@ -213,7 +222,7 @@ export class AppAuthInboxService {
                 staticClients?: readonly LoginClientData[];
             }>
     ): Promise<Either<AppInboxFailure, RegisterResponse>> {
-        const normalizedUsername = readNormalizedUsername(input.request.username);
+        const normalizedUsername = normalizeAuthUsername(input.request.username);
         const reserved = await this.reserveAuthIntent(
             {
                 type: AppInboxType.AUTH_USER_REGISTER,
@@ -558,7 +567,7 @@ export class AppAuthInboxService {
                 type: AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
                 requestId: input.requestId,
                 traceId: input.traceId,
-                contextId: toAuthAccountTargetContextId(target),
+                contextId: toAuthAccountTargetContextId('set-account-access', target),
                 senderId: administrator.clientId
             },
             async () => ({
@@ -572,7 +581,7 @@ export class AppAuthInboxService {
             (intent) =>
                 intent.kind === 'set-account-access' &&
                 intent.administrator.clientId === administrator.clientId &&
-                toAuthAccountTargetContextId(intent.target) === toAuthAccountTargetContextId(target) &&
+                toAuthIntentContextId(intent) === toAuthAccountTargetContextId('set-account-access', target) &&
                 intent.status === status
         );
         if (reserved.left !== undefined) {
@@ -622,6 +631,88 @@ export class AppAuthInboxService {
         return await this.waitForReservedAuthIntent(requireReservedIntent(reserved, 'change-password'));
     }
 
+    /** Gives an administrator a one-time code with which the player sets a new password. */
+    async issuePasswordReset(
+        input:
+            & AppAuthInboxService.RequestIdentity
+            & Readonly<{ administrator: IssuedAuthSession; target: AuthAccountTarget; }>
+    ): Promise<Either<AppInboxFailure, AdminPasswordResetResponse>> {
+        const { administrator, target } = input;
+        const contextId = toAuthAccountTargetContextId('issue-password-reset', target);
+        const reserved = await this.reserveAuthIntent(
+            {
+                type: AppInboxType.AUTH_PASSWORD_RESET_ISSUE,
+                requestId: input.requestId,
+                traceId: input.traceId,
+                contextId,
+                senderId: administrator.clientId
+            },
+            async () => ({
+                version: 1,
+                kind: 'issue-password-reset',
+                requestId: input.requestId,
+                administrator: await toIntentSession(administrator),
+                target,
+                ttlMs: PASSWORD_RESET_CODE_TTL_MS
+            }),
+            (intent) =>
+                intent.kind === 'issue-password-reset' &&
+                intent.administrator.clientId === administrator.clientId &&
+                toAuthIntentContextId(intent) === contextId
+        );
+        if (reserved.left !== undefined) {
+            return Either.ofLeft(reserved.left);
+        }
+        return await this.waitForReservedAuthIntent(requireReservedIntent(reserved, 'issue-password-reset'));
+    }
+
+    /** Sets a new password with an administrator's code, and ends every session of the account. */
+    async resetPassword(
+        input: AppAuthInboxService.RequestIdentity & ResetPasswordRequest
+    ): Promise<Either<AppInboxFailure, PasswordReplacedResponse>> {
+        validatePassword(input.newPassword);
+        const normalizedUsername = normalizeAuthUsername(input.username);
+        const codeDigest = await hashPasswordResetCode(input.code);
+        const reserved = await this.reserveAuthIntent(
+            {
+                type: AppInboxType.AUTH_PASSWORD_RESET,
+                requestId: input.requestId,
+                traceId: input.traceId,
+                contextId: toAuthUsernameContextId('reset-password', normalizedUsername),
+                senderId: normalizedUsername
+            },
+            async () => {
+                await this.provePasswordResetCode(normalizedUsername, codeDigest);
+                return {
+                    version: 1,
+                    kind: 'reset-password',
+                    requestId: input.requestId,
+                    normalizedUsername,
+                    codeDigest,
+                    verifier: await this.createPasswordVerifier(input.newPassword)
+                };
+            },
+            async (intent) =>
+                intent.kind === 'reset-password' &&
+                constantTimeAuthDigestEqual(intent.codeDigest, codeDigest) &&
+                await this.verifyPassword(input.newPassword, intent.verifier)
+        );
+        if (reserved.left !== undefined) {
+            return Either.ofLeft(reserved.left);
+        }
+        return await this.waitForReservedAuthIntent(requireReservedIntent(reserved, 'reset-password'));
+    }
+
+    /** Before a password is derived and before anything is queued; the transaction's own check decides. */
+    private async provePasswordResetCode(normalizedUsername: string, codeDigest: string): Promise<void> {
+        const { users } = this.authMutationService;
+        const clientId = (await users.findByNormalizedUsername(normalizedUsername))?.clientId;
+        const reset = clientId === undefined ? undefined : (await users.readPasswordResetEntry(clientId)).value?.value;
+        if (!isPasswordResetAccepted(reset, { codeDigest, atEpochMs: this.authFactNowEpochMs() })) {
+            throw new AuthMutationRejectedError(PASSWORD_RESET_CODE_REFUSAL, 403);
+        }
+    }
+
     private async proveCurrentPassword(clientId: string, currentPassword: string): Promise<string> {
         const user = await this.authMutationService.users.findByClientId(clientId);
         if (user === undefined) {
@@ -668,7 +759,10 @@ export class AppAuthInboxService {
         reserved: ReservedAuthIntent<SetAuthAccountAccessIntent>
     ): Promise<Either<AppInboxFailure, AdminAccountAccessResponse>>;
     private async waitForReservedAuthIntent(
-        reserved: ReservedAuthIntent<ChangeAuthPasswordIntent>
+        reserved: ReservedAuthIntent<IssueAuthPasswordResetIntent>
+    ): Promise<Either<AppInboxFailure, AdminPasswordResetResponse>>;
+    private async waitForReservedAuthIntent(
+        reserved: ReservedAuthIntent<ChangeAuthPasswordIntent | ResetAuthPasswordIntent>
     ): Promise<Either<AppInboxFailure, PasswordReplacedResponse>>;
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<AuthMutationIntent>
@@ -893,10 +987,6 @@ async function toIntentSession(session: IssuedAuthSession): Promise<PersistedAut
         issuedAtEpochMs: session.issuedAtEpochMs,
         expiresAtEpochMs: session.expiresAtEpochMs
     };
-}
-
-function readNormalizedUsername(username: string): string {
-    return username.trim().toLowerCase();
 }
 
 function readRegistrationDisplayName(displayName: string | undefined): string | null {

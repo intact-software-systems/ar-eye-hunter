@@ -306,6 +306,21 @@ function toStableAuthIntent(intent: AuthMutationIntent): JsonWireValue {
             };
         case 'set-account-access':
             return toStableAccountAccess(intent);
+        case 'issue-password-reset':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                administratorClientId: intent.administrator.clientId,
+                target: intent.target,
+                ttlMs: intent.ttlMs
+            };
+        case 'reset-password':
+            return {
+                kind: intent.kind,
+                requestId: intent.requestId,
+                normalizedUsername: intent.normalizedUsername,
+                codeDigest: intent.codeDigest
+            };
         case 'change-password':
             return {
                 kind: intent.kind,

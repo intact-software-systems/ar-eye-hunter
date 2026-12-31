@@ -11,8 +11,8 @@ import {
 import { decodePersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 import { requireIssueSessionLifecycle } from '../sessions/require-issue-session-lifecycle.ts';
 import type { AuthMutationCommand } from './auth-mutation-contracts.ts';
-import { decodeAuthAccountAccess } from './decode-auth-account-access.ts';
-import { decodeAuthPasswordChange } from './decode-auth-password-replacement.ts';
+import { decodeAuthAccountAccess, decodeAuthAdministeredAccount } from './decode-auth-account-access.ts';
+import { decodeAuthPasswordChange, decodeAuthPasswordReset } from './decode-auth-password-replacement.ts';
 import {
     decodeAuthPasswordVerifier,
     decodeAuthUserVerifierUpgradeExpected
@@ -79,6 +79,33 @@ function validateAuthMutationCommand(command: JsonWireObject): void {
                 'verifier'
             ]);
             decodeAuthPasswordChange(command);
+            return;
+        case 'reset-password':
+            requireExactKeys(command, [
+                'version',
+                'kind',
+                'requestId',
+                'capturedAtEpochMs',
+                'normalizedUsername',
+                'codeDigest',
+                'verifier'
+            ]);
+            decodeAuthPasswordReset(command);
+            return;
+        case 'issue-password-reset':
+            requireExactKeys(command, [
+                'version',
+                'kind',
+                'requestId',
+                'capturedAtEpochMs',
+                'administrator',
+                'target',
+                'codeDigest',
+                'expiresAtEpochMs'
+            ]);
+            decodeAuthAdministeredAccount(command);
+            requireString(command.codeDigest, 'Auth password reset codeDigest');
+            requireTimestamp(command.expiresAtEpochMs, 'Auth password reset expiresAtEpochMs');
             return;
         default:
             throw new TypeError('Auth mutation command kind is invalid');

@@ -1,6 +1,7 @@
 import { validateRuntimeStateExpiredAuthority } from '../../../../runtime-state/runtime-state-expired-entry.ts';
 import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
 import {
+    authClientIdKey,
     authSessionKey,
     authTicketDigestKey,
     authTokenDigestKey
@@ -134,7 +135,21 @@ export function assertAuthRuntimeStateAuthority(
         case 'consume-agent-ticket':
         case 'set-account-access':
         case 'change-password':
+        case 'reset-password':
             return;
+        case 'issue-password-reset': {
+            const { byClientId, passwordReset, expiredPasswordResetEntry } = read as Extract<
+                AuthMutationRead,
+                { kind: 'issue-password-reset'; }
+            >;
+            validateRuntimeStateExpiredAuthority({
+                live: passwordReset,
+                expiredEntry: expiredPasswordResetEntry,
+                expectedKey: authClientIdKey(byClientId?.value.clientId ?? ''),
+                label: 'Password reset read'
+            });
+            return;
+        }
     }
 }
 

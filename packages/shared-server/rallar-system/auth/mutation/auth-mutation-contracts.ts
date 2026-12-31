@@ -1,4 +1,5 @@
 import type { AdminAccountAccessResponse } from '@shared/api/admin-moderation/admin-account-access.ts';
+import type { AdminPasswordResetResponse } from '@shared/api/admin-moderation/admin-password-reset.ts';
 import type {
     AgentSessionTicketResponse,
     AuthSession,
@@ -20,6 +21,7 @@ import type { PersistedAccountSessionFence } from '../persistence/persisted-acco
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { PersistedAgentSessionTicket, PersistedWebSocketTicket } from '../persistence/persisted-auth-ticket.ts';
 import type { AuthUserStatus, PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
+import type { PersistedPasswordReset } from '../persistence/persisted-password-reset.ts';
 
 interface CommandBase {
     readonly version: 1;
@@ -133,6 +135,24 @@ interface ChangeAuthPassword {
 
 export type ChangeAuthPasswordIntent = IntentBase & ChangeAuthPassword;
 
+interface ResetAuthPassword {
+    readonly kind: 'reset-password';
+    readonly normalizedUsername: string;
+    readonly codeDigest: string;
+    readonly verifier: AuthPasswordVerifier;
+}
+
+export type ResetAuthPasswordIntent = IntentBase & ResetAuthPassword;
+
+export type IssueAuthPasswordResetIntent =
+    & IntentBase
+    & Readonly<{
+        kind: 'issue-password-reset';
+        administrator: PersistedAuthSession;
+        target: AuthAccountTarget;
+        ttlMs: number;
+    }>;
+
 export type AuthMutationIntent =
     | RegisterAuthUserIntent
     | UpgradeAuthUserVerifierIntent
@@ -142,7 +162,9 @@ export type AuthMutationIntent =
     | IssueAuthAgentTicketsIntent
     | ConsumeAuthAgentTicketIntent
     | SetAuthAccountAccessIntent
-    | ChangeAuthPasswordIntent;
+    | ChangeAuthPasswordIntent
+    | IssueAuthPasswordResetIntent
+    | ResetAuthPasswordIntent;
 
 export type RegisterAuthUserCommand =
     & CommandBase
@@ -217,6 +239,18 @@ export type SetAuthAccountAccessCommand =
 
 export type ChangeAuthPasswordCommand = CommandBase & ChangeAuthPassword;
 
+export type ResetAuthPasswordCommand = CommandBase & ResetAuthPassword;
+
+export type IssueAuthPasswordResetCommand =
+    & CommandBase
+    & Readonly<{
+        kind: 'issue-password-reset';
+        administrator: PersistedAuthSession;
+        target: AuthAccountTarget;
+        codeDigest: string;
+        expiresAtEpochMs: number;
+    }>;
+
 export type AuthMutationCommand =
     | RegisterAuthUserCommand
     | UpgradeAuthUserVerifierCommand
@@ -226,7 +260,9 @@ export type AuthMutationCommand =
     | IssueAuthAgentTicketsCommand
     | ConsumeAuthAgentTicketCommand
     | SetAuthAccountAccessCommand
-    | ChangeAuthPasswordCommand;
+    | ChangeAuthPasswordCommand
+    | IssueAuthPasswordResetCommand
+    | ResetAuthPasswordCommand;
 
 /** `passwordHash` is the verifier this request proposed; a caller checks the stored row carries it. */
 export interface AuthUserVerifierUpgradeResponse {
@@ -238,6 +274,7 @@ export type AuthUserVerifierUpgradeOutcome = 'upgraded' | 'superseded';
 
 export type AuthMutationPublicResult =
     | AdminAccountAccessResponse
+    | AdminPasswordResetResponse
     | PasswordReplacedResponse
     | RegisterResponse
     | AuthUserVerifierUpgradeResponse
@@ -272,6 +309,13 @@ export type AuthMutationResult =
             kind: 'password-replaced';
             username: string;
             endedSessionCount: number;
+        }>
+        | Readonly<{
+            kind: 'password-reset-issued';
+            clientId: string;
+            username: string;
+            codeDigest: string;
+            expiresAtEpochMs: number;
         }>
         | Readonly<{
             kind: 'session-issued';
@@ -368,28 +412,50 @@ export type AuthMutationRead =
         ticket: RuntimeStateEntryValue<PersistedAgentSessionTicket> | null;
         session: RuntimeStateEntryValue<PersistedAuthSession> | null;
     }>
-    | Readonly<{
-        kind: 'set-account-access';
-        administrator: AuthSessionEntries;
-        /** Whether the configuration names the caller, and the account, as an administrator. */
-        callerIsAdministrator: boolean;
-        targetIsAdministrator: boolean;
-        sessionFence: AccountSessionFenceEntry | null;
-        byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
-        byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
-        /** The live sessions a block ends; empty for an unblock. */
-        sessions: readonly AuthAccountSessionEntries[];
-    }>
+    | (
+        & Readonly<{
+            kind: 'set-account-access';
+            sessionFence: AccountSessionFenceEntry | null;
+            /** The live sessions a block ends; empty for an unblock. */
+            sessions: readonly AuthAccountSessionEntries[];
+        }>
+        & AuthAdministeredAccountRead
+    )
+    | (
+        & Readonly<{
+            kind: 'issue-password-reset';
+            /** The account's present code, which the new one replaces. */
+            passwordReset: RuntimeStateEntryValue<PersistedPasswordReset> | null;
+            expiredPasswordResetEntry: RuntimeStateEntry | null;
+        }>
+        & AuthAdministeredAccountRead
+    )
+    | (
+        & Readonly<{ kind: 'reset-password'; targetIsAdministrator: boolean; }>
+        & AuthPasswordReplacementRead
+    )
     | (
         & Readonly<{ kind: 'change-password'; caller: AuthSessionEntries; }>
         & AuthPasswordReplacementRead
     );
+
+/** An administrator's session, and the account that their command names. */
+export interface AuthAdministeredAccountRead {
+    readonly administrator: AuthSessionEntries;
+    /** Whether the configuration names the caller, and the account, as an administrator. */
+    readonly callerIsAdministrator: boolean;
+    readonly targetIsAdministrator: boolean;
+    readonly byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    readonly byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+}
 
 /** The account whose password is replaced, and what the replacement ends. */
 export interface AuthPasswordReplacementRead {
     readonly sessionFence: AccountSessionFenceEntry | null;
     readonly byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
     readonly byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    /** The code that no longer works afterwards. */
+    readonly passwordReset: RuntimeStateEntryValue<PersistedPasswordReset> | null;
     /** The live sessions that end; the caller's own goes on. */
     readonly sessions: readonly AuthAccountSessionEntries[];
 }

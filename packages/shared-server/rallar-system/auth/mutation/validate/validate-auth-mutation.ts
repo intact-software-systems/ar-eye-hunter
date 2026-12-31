@@ -8,15 +8,17 @@ import type {
     AuthMutationFacts,
     AuthMutationRead
 } from '../auth-mutation-contracts.ts';
+import { ADMINISTRATOR_TARGET_REFUSAL } from '../compute/compute-auth-account-access.ts';
 import { computeAuthMutation } from '../compute/compute-auth-mutation.ts';
+import { ADMINISTRATOR_RESET_REFUSAL } from '../compute/compute-auth-password-reset-issue.ts';
 import {
     toAuthMutationTypeValidationIssue,
     toAuthMutationValidationIssue,
     type AuthMutationValidationIssue
 } from './auth-mutation-validation.ts';
-import { validateAuthAccountAccess } from './validate-auth-account-access.ts';
+import { validateAuthAdministeredAccount } from './validate-auth-administered-account.ts';
 import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mutation.ts';
-import { validateAuthPasswordChange } from './validate-auth-password-replacement.ts';
+import { validateAuthPasswordChange, validateAuthPasswordReset } from './validate-auth-password-replacement.ts';
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
 import { validateAuthUserMutation } from './validate-auth-user-mutation.ts';
@@ -73,9 +75,23 @@ export function validateAuthMutation(
             issues.push(...validateAuthAgentTicketMutation({ kind: commandKind, command, read, computed }));
             break;
         case 'set-account-access':
-            issues.push(...validateAuthAccountAccess(
+            issues.push(...validateAuthAdministeredAccount({
                 command,
-                read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>
+                read: read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>,
+                administratorRefusal: ADMINISTRATOR_TARGET_REFUSAL
+            }));
+            break;
+        case 'issue-password-reset':
+            issues.push(...validateAuthAdministeredAccount({
+                command,
+                read: read as Extract<AuthMutationRead, { kind: 'issue-password-reset'; }>,
+                administratorRefusal: ADMINISTRATOR_RESET_REFUSAL
+            }));
+            break;
+        case 'reset-password':
+            issues.push(...validateAuthPasswordReset(
+                command,
+                read as Extract<AuthMutationRead, { kind: 'reset-password'; }>
             ));
             break;
         case 'change-password':

@@ -302,6 +302,32 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
     },
     {
         transport: 'HTTP',
+        entrypoint: 'POST /api/auth/password/reset/requests/:requestId',
+        type: 'AUTH_PASSWORD_RESET',
+        source: 'authPasswords',
+        registrationMarker: '\'/api/auth/password/reset/requests/:requestId\'',
+        enqueueSource: 'authPasswords',
+        enqueueMarker: 'resetPassword',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
+        entrypoint: 'POST /api/admin/operations/accounts/password-reset/requests/:requestId',
+        type: 'AUTH_PASSWORD_RESET_ISSUE',
+        source: 'adminAccounts',
+        registrationMarker: '\'/api/admin/operations/accounts/password-reset/requests/:requestId\'',
+        enqueueSource: 'adminAccounts',
+        enqueueMarker: 'issuePasswordReset',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
         entrypoint: 'POST /api/admin/operations/accounts/block/requests/:requestId',
         type: 'AUTH_ACCOUNT_ACCESS_SET',
         source: 'adminAccounts',

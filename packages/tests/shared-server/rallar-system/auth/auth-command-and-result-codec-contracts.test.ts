@@ -23,7 +23,9 @@ type ExpectedAuthMutationDiscriminant =
     | 'consume-agent-ticket'
     | 'upgrade-user-verifier'
     | 'set-account-access'
-    | 'change-password';
+    | 'change-password'
+    | 'issue-password-reset'
+    | 'reset-password';
 
 type ExpectedAuthMutationResultDiscriminant =
     | 'registeredAtEpochMs'
@@ -34,7 +36,8 @@ type ExpectedAuthMutationResultDiscriminant =
     | 'agent-ticket-consumed'
     | 'user-verifier-upgrade'
     | 'account-access-set'
-    | 'password-replaced';
+    | 'password-replaced'
+    | 'password-reset-issued';
 
 const user = {
     clientId: 'client-1',
@@ -170,6 +173,30 @@ const commandFixtures = [
             passwordAlgorithm: 'pbkdf2-sha256',
             passwordIterations: 600_000
         }
+    },
+    {
+        version: 1,
+        kind: 'issue-password-reset',
+        requestId: 'password-reset-issue-request',
+        capturedAtEpochMs: 1_006,
+        administrator: session,
+        target: { kind: 'username', normalizedUsername: 'bob' },
+        codeDigest: 'code-digest',
+        expiresAtEpochMs: 2_006
+    },
+    {
+        version: 1,
+        kind: 'reset-password',
+        requestId: 'password-reset-request',
+        capturedAtEpochMs: 1_007,
+        normalizedUsername: 'bob',
+        codeDigest: 'code-digest',
+        verifier: {
+            passwordHash: 'new-password-hash',
+            passwordSalt: 'new-password-salt',
+            passwordAlgorithm: 'pbkdf2-sha256',
+            passwordIterations: 600_000
+        }
     }
 ] as const;
 
@@ -222,7 +249,15 @@ const resultFixtures = [
         status: 'disabled',
         endedSessionCount: 1
     },
-    { requestId: 'password-change-request', kind: 'password-replaced', username: 'alice', endedSessionCount: 1 }
+    { requestId: 'password-change-request', kind: 'password-replaced', username: 'alice', endedSessionCount: 1 },
+    {
+        requestId: 'password-reset-issue-request',
+        kind: 'password-reset-issued',
+        clientId: 'client-2',
+        username: 'bob',
+        codeDigest: 'code-digest',
+        expiresAtEpochMs: 2_006
+    }
 ] as const;
 
 const [

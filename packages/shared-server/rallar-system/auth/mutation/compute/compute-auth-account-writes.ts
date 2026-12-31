@@ -15,17 +15,15 @@ import type { PersistedAuthUser } from '../../persistence/persisted-auth-user.ts
 import type {
     AccountSessionFenceEntry,
     AuthMutationCommand,
-    AuthMutationRead,
+    AuthPasswordReplacementRead,
     AuthPersistenceOperation,
     LogoutAuthSessionCommand
 } from '../auth-mutation-contracts.ts';
 import { toAuthRuntimeDelete, toAuthRuntimeWrite } from './to-auth-persistence-operation.ts';
 
-type AuthAccountRead = Extract<AuthMutationRead, { kind: 'set-account-access' | 'change-password'; }>;
-
 interface ComputeAuthAccountWritesInput {
     readonly command: Pick<AuthMutationCommand, 'capturedAtEpochMs'>;
-    readonly read: Pick<AuthAccountRead, 'byUsername' | 'byClientId' | 'sessionFence' | 'sessions'>;
+    readonly read: Pick<AuthPasswordReplacementRead, 'byUsername' | 'byClientId' | 'sessionFence' | 'sessions'>;
     readonly toUser: (user: PersistedAuthUser) => PersistedAuthUser;
 }
 

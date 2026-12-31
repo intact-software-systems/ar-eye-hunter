@@ -56,6 +56,7 @@ export async function createAuthPasswordTestWorld() {
     }
     adminClientIds.push(requireStored(await users.findByUsername('operator')).clientId);
     return {
+        adminClientIds,
         clock,
         login,
         repository,
@@ -70,7 +71,15 @@ export async function createAuthPasswordTestWorld() {
                 .filter((message) => message.route.topicId === 'auth.session.logout')
                 .map((message) => message.targets.toPeerId)
                 .sort(),
-        queuedCommands: async () => await Promise.all((await runtime.queue.getAllKeys()).map((key) => runtime.queue.getItem(key)))
+        queuedCommands: async () => await Promise.all((await runtime.queue.getAllKeys()).map((key) => runtime.queue.getItem(key))),
+        /** Every stored text that a reset touches: commands, results, notices and the account's rows. */
+        storedText: async () =>
+            JSON.stringify([
+                await Promise.all((await runtime.queue.getAllKeys()).map((key) => runtime.queue.getItem(key))),
+                runtime.results.allEntries(),
+                [...runtime.database.outboxEntries.values()],
+                await repository.findEntriesByPrefixPage('auth-users:password-reset', '', { limit: 10 })
+            ])
     };
 }
 

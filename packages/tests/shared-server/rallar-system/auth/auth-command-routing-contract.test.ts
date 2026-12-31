@@ -92,6 +92,22 @@ const routingFixtures = [
         AppInboxType.AUTH_PASSWORD_CHANGE,
         'client=client-session:session=session-1',
         'client-session'
+    ],
+    [
+        {
+            kind: 'issue-password-reset',
+            administrator: { clientId: 'client-admin' },
+            target: { kind: 'username', normalizedUsername: 'player' }
+        },
+        AppInboxType.AUTH_PASSWORD_RESET_ISSUE,
+        'operation=issue-password-reset:username=player',
+        'client-admin'
+    ],
+    [
+        { kind: 'reset-password', normalizedUsername: 'player' },
+        AppInboxType.AUTH_PASSWORD_RESET,
+        'operation=reset-password:username=player',
+        'player'
     ]
 ] as const;
 
