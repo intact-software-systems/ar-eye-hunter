@@ -9,7 +9,7 @@ if (!directory || !key) {
 }
 Object.assign(
     process.env,
-    localEnvironment,
+    localEnvironment(),
     { RALLAR_AUTH_CREDENTIAL_SECRET: key, RALLAR_SQL_BACKEND: 'pglite-file' }
 );
 

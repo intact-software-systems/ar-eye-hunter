@@ -1,6 +1,5 @@
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { randomBytes } from 'node:crypto';
 
 import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
@@ -10,60 +9,12 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1-configuration-environment.ts';
 import { readApiV1Configuration } from '../configuration/read-api-v1-configuration.ts';
 import { createApiProcessConfigurationInput } from '../runtime/create-api-process-configuration-input.ts';
 import { startConfiguredApi, type ConfiguredApi } from '../runtime/start-configured-api.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { gameFailure, requireGuest } from './game-http.ts';
 import { registerGamePublicationRoutes } from './register-game-publication-routes.ts';
-
-interface LocalGames {
-    readonly origin: string;
-    readonly port: number;
-    readonly rooms: readonly LocalRoom[];
-    readonly eventBindings?: readonly RoomOwnedAppData.Binding[];
-}
-
-interface LocalRoom {
-    readonly binding: RoomOwnedAppData.Binding;
-    readonly capacity: number;
-    readonly spectatorCapacity?: 1;
-}
-
-export function temporaryPlayerRoomPolicy(
-    { capacity, spectatorCapacity }: Pick<LocalRoom, 'capacity' | 'spectatorCapacity'>
-) {
-    return {
-        defaultCapacity: capacity,
-        maximumCapacity: capacity,
-        spectatorCapacity,
-        emptyReturnWindowMs: 14_400_000
-    };
-}
-
-export function createTemporaryGameEnvironment(
-    { origin, port, rooms, eventBindings = [] }: LocalGames
-): ApiV1ConfigurationEnvironment {
-    return {
-        RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
-        RALLAR_STATE_STRICT_READ_AUTH: 'true',
-        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
-            Object.fromEntries(rooms.map((room) => [room.binding.applicationId, temporaryPlayerRoomPolicy(room)]))
-        ),
-        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify([
-            ...rooms.map((room) => room.binding),
-            ...eventBindings
-        ]),
-        RALLAR_HTTP_HOSTNAME: '127.0.0.1',
-        PORT: String(port),
-        RALLAR_API_BASE_URL: origin,
-        RALLAR_WS_BASE_URL: origin.replace(/^http/, 'ws'),
-        CORS_ORIGINS: origin,
-        RALLAR_AUTH_CREDENTIAL_SECRET: randomBytes(32).toString('hex'),
-        RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: randomBytes(32).toString('hex')
-    };
-}
 
 export async function serveTemporaryGame<States extends [object, ...object[]]>(
     ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }

@@ -29,7 +29,7 @@ export default defineConfig({
     },
     webServer: [{
         command:
-            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../api-v1/src/main.ts',
+            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../rallar-cards/server/api.ts',
         url: upstream + '/api/config',
         env: {
             TABLE_ORIGIN: baseURL,

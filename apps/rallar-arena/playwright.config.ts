@@ -67,7 +67,8 @@ export default defineConfig({
             : []),
         ...(eyeApi ? [{ ...eyeApi, cwd: '../ar-eye-hunter-v1', env: { ...eyeApi.env, CORS_ORIGINS: baseURL } }] : []),
         {
-            command: `npm run build -- --mode ${preview} && vite preview --mode ${preview} --host 127.0.0.1 --port 5384 --strictPort`,
+            command:
+                `npm run build -- --mode ${preview} && vite preview --mode ${preview} --host 127.0.0.1 --port 5384 --strictPort`,
             url: baseURL,
             timeout: 120000
         }

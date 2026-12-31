@@ -14,7 +14,8 @@ import { sketchCapacity } from '../../../rallar-party/sketch.ts';
 import { capacity } from '../../../rallar-party/trivia.ts';
 import { checkersCourt } from '../../../rallar-table/server/checkers-court.ts';
 import type { ConfiguredApi } from '../runtime/start-configured-api.ts';
-import { installTemporaryGame, temporaryPlayerRoomPolicy } from './serve-temporary-game.ts';
+import { installTemporaryGame } from './serve-temporary-game.ts';
+import { temporaryPlayerRoomPolicy } from './temporary-game-environment.ts';
 
 export interface HostedGame {
     readonly binding: RoomOwnedAppData.Binding;

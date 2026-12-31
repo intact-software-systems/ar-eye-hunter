@@ -1,4 +1,4 @@
-import { createTemporaryGameEnvironment } from '../../api-v1/src/game/serve-temporary-game.ts';
+import { createTemporaryGameEnvironment } from '../../api-v1/src/game/temporary-game-environment.ts';
 import { sketchCapacity } from '../sketch.ts';
 import { capacity } from '../trivia.ts';
 import { sketchGame } from './sketch-game.ts';

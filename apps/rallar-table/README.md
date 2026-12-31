@@ -416,6 +416,17 @@ hosting to keep the ordinary queue, computer and tournament options.
 
 ## Checkers and Hearts together
 
+For local play, run these three commands in separate terminals at the repository root.
+The Table API serves both games on the port used by Cards.
+
+```sh
+TABLE_API_PORT=18381 npm --workspace rallar-table run dev:api
+TABLE_API_TARGET=http://127.0.0.1:18381 VITE_GAME_NIGHT=true npm --workspace rallar-table run dev -- --host 127.0.0.1
+npm --workspace rallar-cards run dev -- --host 127.0.0.1
+```
+
+Open Table at `http://127.0.0.1:5181` and leave Cards running on port 5381.
+
 Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
@@ -423,8 +434,8 @@ the trusted Cards launch URL, Table return URL, Cards scope, server authority,
 protocol and room-owned save binding. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
-Choose Checkers,
-**Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
+Choose Checkers, **Two tables**, then Hearts.
+Each player chooses **Play Hearts**, **Take seat**
 and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
 reopen the event on the original device and choose **Open Hearts** again.
 The return link selects an existing local visit. It cannot transfer a seat.

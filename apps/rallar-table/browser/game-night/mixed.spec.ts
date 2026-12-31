@@ -108,15 +108,24 @@ async function choose(page: Page, game: string, table: number) {
     await page.getByRole('button', { name: 'Take seat' }).click();
 }
 
-test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
-    test.setTimeout(300000);
+async function startTwoTables(page: Page, secondGame: 'hearts' | 'hex') {
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByLabel('Display name').fill('Alex');
     await page.getByLabel('Two tables').check();
-    await expect(page.getByLabel('Game at Table 2').locator('option[value=hearts]')).toHaveCount(1);
-    await page.getByLabel('Game at Table 2').selectOption('hex');
+    await page.getByLabel('Game at Table 2').selectOption(secondGame);
     await page.getByRole('button', { name: /^Create/ }).click();
+}
+
+test('a Checkers host can take a seat at the second table and open Hearts', async ({ page }) => {
+    await startTwoTables(page, 'hearts');
+    await choose(page, 'Hearts', 2);
+    await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
+});
+
+test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
+    test.setTimeout(300000);
+    await startTwoTables(page, 'hex');
     const link = await copyInvitation(page);
     const bea = await browser.newPage();
     const cam = await browser.newPage();

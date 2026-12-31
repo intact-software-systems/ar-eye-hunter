@@ -1,5 +1,6 @@
 import { hostedGames } from '../../api-v1/src/game/hosted-games.ts';
-import { createTemporaryGameEnvironment, serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.ts';
+import { serveTemporaryGame } from '../../api-v1/src/game/serve-temporary-game.ts';
+import { createTemporaryGameEnvironment } from '../../api-v1/src/game/temporary-game-environment.ts';
 import { eightsGame } from '../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../rallar-cards/server/hearts-game.ts';
 import { sketchGame } from '../../rallar-party/server/sketch-game.ts';
