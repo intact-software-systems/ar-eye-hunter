@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -135,6 +136,10 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         await pictureLostRoom(room, seats);
         failure = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
     }
+    await traceFrames(seats, 1);
+    await seats[0].browser.stopTracing().catch((error) => console.log('NOTRACE', String(error)));
+    try { for (const l of execSync('python3 -I tests/playwright/fifty-players/sumtrace.py /tmp/chrome-trace.json', { encoding: 'utf8', maxBuffer: 1e8 }).split('\n')) console.log('SUM', l.slice(0, 300)); } catch (error) { console.log('NOSUM', String(error)); }
+    for (const { page } of seats) console.log('TRACE', await page.evaluate(() => JSON.stringify((window as any).keyTrace)).catch(String));
     seats.forEach(({ watch }) => watch.stopPlay());
     const pages = await closeSeats(seats);
     const inPlay = {
@@ -159,6 +164,8 @@ async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages'
 }
 
 async function pictureLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
+    await traceFrames(seats, 12);
+    for (const { page } of seats) console.log('DIAG', await page.evaluate(() => JSON.stringify({ now: Date.now(), k: (window as any).keyTrace?.slice(-60), d: { ...document.querySelector<HTMLElement>('#online-game')?.dataset }, f: document.activeElement?.outerHTML.slice(0, 120), h: document.hasFocus(), t: document.body.innerText.slice(0, 500) })).catch(String));
     // A page that crashed gives no picture, which the reason already tells.
     await Promise.allSettled(
         seats.map(({ page }, index) =>
@@ -184,7 +191,16 @@ async function playTurn(
         })
     );
     const startedAtEpochMs = Date.now();
+    console.log('TURN', player, watchers, readShownAt.expected);
     const acted = asPlayer(player, 'act', () => settleWithin(act(), shownWithinMs, 'act'));
     const [, ...shownAt] = await Promise.all([acted, ...shown]);
     return { player, startedAtEpochMs, shownAfterMs: Math.max(...shownAt) - startedAtEpochMs };
+}
+
+async function traceFrames(seats: readonly PlayerSeat[], looks: number): Promise<void> {
+    for (let look = 0; look < looks; look++) {
+        console.log(execSync('top -H -b -n1 -w 160 | sed -n 1,22p', { encoding: 'utf8' }).replace(/^/gm, 'TOP '));
+        for (const [seat, { page }] of seats.entries()) console.log('FRAMES', seat + 1, await page.evaluate(() => { const w = window as any; const n = Date.now(); const f = (w.drawnAt ?? []) as number[]; const d = document.querySelector<HTMLElement>('#online-game')?.dataset; return JSON.stringify({ n, lastFrameAgo: n - (f.at(-1) ?? 0), last10s: f.filter((t) => t > n - 10000).length, last30s: f.filter((t) => t > n - 30000).length, tick: d?.tick, x: d?.x, clock: document.querySelector('#round-clock')?.textContent, vis: document.visibilityState, gaps: (w.gaps ?? []).slice(-15), slowFrames: (w.slowFrames ?? []).slice(-6), slowBeats: (w.slowBeats ?? []).slice(-6) }); }).catch(String));
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
 }
