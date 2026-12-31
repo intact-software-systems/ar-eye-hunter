@@ -762,7 +762,8 @@ async function createOwnReceiptServer(receiptClock: ReceiptClock, options: OwnRe
             durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
             local: keepAll,
             socket: keepAll,
-            roomAudience: keepAll
+            roomAudience: keepAll,
+            keptCopy: keepAll
         },
         receiptObserver: (observation) => observations.push(observation),
         cluster: undefined,
