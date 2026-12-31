@@ -518,6 +518,11 @@ meter and the two budgets.
   three and nothing in a room of eight, for about 180 lines and 11 to 12 KB more for each remaining page and departure in rooms of
   three and eight. With the default lease of 120 s it gained 4.9 s in a room of two (Measured, 2026-12-30). A smaller version was not
   built or measured.
+- Reviewed again the same day for Rallar as a whole, at the maintainer's request; the recommendation stays. The path runs only for a
+  page that vanishes without closing its connection. The lease is nearly the whole wait: with the default policy the notice came about
+  120 to 122 s after the last renewal instead of 122 to 131 s, and with 11 s about 11.3 instead of 11.5 s in a room of two (Derived from
+  the same runs). A product that needs a quicker notice sets a shorter lease, as Grumpy Town (11 s) and Dropworks (15 s) do. A reason to
+  open it again: a product that keeps a long lease and is hurt by those seconds.
 - Other entries: confirms RM12
 - Code and tests: none; the repair was never published
 - Source: the maintainer's answer in the session that works on the plan
