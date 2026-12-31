@@ -549,8 +549,28 @@ slice's evidence select it.
        smaller receipts. With step 1 a Town guest receives 32% less before compression and 22 to 24% less on the wire (about 1 KiB/s); a note
        costs half. The message in memory, its signatures and every stored row stay as they are, so no pending row is lost, and about 9
        production files change instead of 48. This departs from RW4's payload as a value, so it needs the maintainer's agreement.
-    - The 22 to 24% counted on 10% from step 1. It is worked out again with the measured figures.
-    - It is decided after step 1 has been measured. Step 3 must still save 10% on the wire or 20% before compression.
+    - Step 3 must still save 10% on the wire or 20% before compression.
+    - **Worked out again on 2026-12-31, not decided: step 3 passes its bar, by a little on the wire.** The 22 to 24% above counted step 1's saving
+      too. New frames of `main` at 139d6f1ae8 or later, three rounds a workload, each frame written in the lean form and read back: 9,930 of 9,930 came back
+      exactly. The model's bytes for today's form match the socket within 1.1%. Medians, shares saved (Derived):
+
+      | Traffic                      | Before compression | On the wire | Wire now, KiB/s | Lean, KiB/s |
+      | ---------------------------- | ------------------ | ----------- | --------------- | ----------- |
+      | Walking Town guest, received | 32%                | 12%         | 5.09            | 4.48        |
+      | Town host, sent              | 32%                | 24%         | 3.29            | 2.49        |
+      | Small notes, sent            | 42%                | 26%         | 0.41            | 0.31        |
+      | Small notes, received        | 40%                | 24%         | 0.49            | 0.37        |
+
+      The receipts are in today's form there. An idle room gains nothing. One-letter keys add about 1 point on the wire for a guest, so readable keys are the
+      better choice. The random message id is the dearest header part left (about 9 points); written shorter it gives 1 to 2 points more.
+    - **Step 2 goes into step 3.** Read from the code: each live carrier already encodes in one place and all share one decoder. Alone it removes
+      30 to 50 lines and a second decode of each message to a guest. Stored rows and the links between servers keep today's form.
+    - An absent signed field and one that holds its default sign differently, and the payload is signed as its exact text. So the lean form marks an
+      absent field and never writes the payload anew.
+    - Header size: a small note's envelope goes from 1,151 to 654 B with readable keys, so RW9's 300 B needs a new number (700 B proposed).
+    - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
+      that long. Proposed: a first release that reads both forms and still writes today's, a second that writes the lean one, a third that deletes
+      the old reader.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
       gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
     - Open for the maintainer then: RW9's 300 B (today about 990 B, lean and readable about 520 to 570 B), readable or short keys, and the switch: with
