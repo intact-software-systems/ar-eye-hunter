@@ -4868,6 +4868,8 @@ Write routes are intentionally narrow:
   `confirmUsername`. It removes the account and what is stored about the person, and cannot be undone. The answer names
   the account id, until when history events name it (`historyKeptUntilEpochMs`), and the rooms it could not leave
   (`keptRooms`). Repeat the same request after an interruption: it continues, or gives the first answer.
+  An account has one removal at a time: a new request takes it over, and the older one gets a 409 that asks to send the
+  removal again. That needs a new `requestId`.
 - `POST /api/admin/operations/rooms/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/close/requests/:requestId`
   archives this room only, temporary or lasting: everyone leaves it and nobody can join it again.
 - `POST /api/admin/operations/maintenance/prune-expired/requests/:requestId`

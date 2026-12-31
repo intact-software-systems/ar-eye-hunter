@@ -162,9 +162,11 @@ Built as slice 4; the choices are in [D1505](../../docs/decisions/alm/d1505.md),
 [hosted accounts](../../docs/hosted-accounts.md#delete-a-players-data). One request runs these steps, each an AppInbox command of its own:
 
 1. Block the account and end its sessions.
-2. Leave the party and the rooms with the existing commands. An owned room goes to another member, or closes.
-3. Remove the entry in the friends of others, 50 lists a transaction, and the personal documents, 5 a transaction.
-4. Remove the friends profile, principal, devices, an unused code for a new password and the account, 100 rows a transaction.
+2. Remove the entry in the friends of others, 50 lists a transaction.
+3. Leave the party, a match search and the rooms with the existing commands. An owned room goes to another member, or closes.
+4. Remove the personal documents, 5 a transaction.
+5. Remove the friends profile, principal, devices, an unused code for a new password and the account, 100 rows a transaction. The
+   account and its username go together, last.
 
 A search of every table on PostgreSQL, before and after, for a player with a friend, a party, two owned rooms, a joined room, a personal and a
 shared document:
@@ -177,6 +179,7 @@ shared document:
 | room, member, presence-admission and layout rows of `runtime_state_store`                     | id                   | with the room; a lasting room's rows stay            |
 | `crdt_updates` of documents shared with others                                                | name, id and content | **stays**, question 2                                |
 | tournaments and results (read in code, not run)                                               | id                   | **stays**, the default of question 1                 |
+| weekly series and tournaments the player organized (read, not run)                            | id                   | **stays**; nobody can change them afterwards         |
 | device consents of room events: in the event's rows and its seat reservations (read, not run) | id                   | with the seat or the end of the event                |
 
 The player events are not removed early after R: that would need a second command a day later, and they go after 90 days anyway.
