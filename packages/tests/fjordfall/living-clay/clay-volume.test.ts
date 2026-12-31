@@ -65,6 +65,7 @@ it('rejects detached, zero, nonfinite and out-of-bounds gestures without adding 
     const clay = new ClayVolume();
     for (const method of ['pull', 'bend'] as const) {
         expect(clay[method](tip, bent)).toBe(false);
+        expect(clay[method]({ ...root, y: 1.0625 }, { ...root, y: 1.4 })).toBe(false);
         expect(clay[method](root, root)).toBe(false);
         expect(clay[method](root, { ...tip, y: NaN })).toBe(false);
         expect(clay[method](root, { ...tip, y: 2 })).toBe(false);

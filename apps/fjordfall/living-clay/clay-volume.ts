@@ -71,7 +71,7 @@ export class ClayVolume {
 
     pull(from: Point3, to: Point3) {
         const axis = new Vector3().subVectors(to, from);
-        if (!inside(from, .29) || !inside(to, .17) || axis.length() < step || this.sample(from) < -step) {
+        if (!inside(from, .29) || !inside(to, .17) || axis.length() < step || this.sample(from) < 0) {
             return false;
         }
         const offset = new Vector3();
@@ -89,7 +89,7 @@ export class ClayVolume {
         const motion = new Vector3().subVectors(to, from);
         if (
             !inside(from, .1) || !inside(to, .1) || motion.length() < step || motion.length() > .6 ||
-            this.sample(from) < -step
+            this.sample(from) < 0
         ) {
             return false;
         }
