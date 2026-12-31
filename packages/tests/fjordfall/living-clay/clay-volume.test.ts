@@ -160,3 +160,26 @@ it('keeps repeated pulls and bends joined to the drawing and undoes each gesture
     expect(clay.snapshot().every((value, i) => value === original[i])).toBe(true);
     expect(clay.undo()).toBe(false);
 });
+
+it('rejects a neck lost between sculpting samples and keeps a continuous bridge', () => {
+    const bridge = (top: number) => [
+        { x: -1, y: -.75 },
+        { x: -.25, y: -.75 },
+        { x: -.25, y: .01 },
+        { x: .25, y: .01 },
+        { x: .25, y: -.75 },
+        { x: 1, y: -.75 },
+        { x: 1, y: .75 },
+        { x: .25, y: .75 },
+        { x: .25, y: top },
+        { x: -.25, y: top },
+        { x: -.25, y: .75 },
+        { x: -1, y: .75 }
+    ];
+    const clay = ClayVolume.fromOutline(bridge(.2));
+    assert(clay);
+    const mesh = clay.surface();
+    expectOneClosedSkin(mesh);
+    mesh.dispose();
+    expect(ClayVolume.fromOutline(bridge(.05))).toBeUndefined();
+});

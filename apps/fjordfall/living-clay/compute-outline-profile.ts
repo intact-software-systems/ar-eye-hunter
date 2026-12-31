@@ -23,7 +23,27 @@ export function computeOutlineProfile(points: readonly Point[], field: Field): O
         distances[i] = computeRimDistance(outline, x, y);
         radius = Math.max(radius, distances[i]);
     }
-    return radius >= step ? { distances, radius } : undefined;
+    if (radius < step || !hasConnectedProfile(distances, width)) {
+        return;
+    }
+    return { distances, radius };
+}
+
+// The puff is widest at z=0. Edges in this
+// slice must still connect the shape after sampling at sculpting resolution.
+function hasConnectedProfile(distances: Float32Array, width: number) {
+    const first = distances.findIndex((distance) => distance > 0);
+    const reached = new Set([first]);
+    const offsets = [-width, -1, 1, width];
+    for (const index of reached) {
+        for (const offset of offsets) {
+            // The field's empty border prevents row wrap.
+            if (distances[index + offset] > 0) {
+                reached.add(index + offset);
+            }
+        }
+    }
+    return distances.every((distance, index) => distance <= 0 || reached.has(index));
 }
 
 function computeRimDistance(outline: readonly Point[], x: number, y: number) {
