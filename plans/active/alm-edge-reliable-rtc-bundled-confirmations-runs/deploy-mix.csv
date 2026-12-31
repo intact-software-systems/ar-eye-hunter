@@ -1,0 +1,25 @@
+base,newPages,round,way,messagesCounted,missedPairs,latePairs,acknowledged,failed,expired,open,duplicates,ackFramesPerMessage
+main,all,0,rtc,141,7,4,133,8,0,0,0,22.22
+main,all,1,rtc,141,8,1,131,10,0,0,0,17.79
+main,all,0,rtc-with-ws-fallback,141,0,11,140,0,1,0,0,22.21
+main,all,1,rtc-with-ws-fallback,141,0,9,139,0,2,0,0,17.82
+main,every second (even),0,rtc,141,5,6,0,141,0,0,0,42.87
+main,every second (even),1,rtc,141,7,2,19,122,0,0,0,31.81
+main,every second (even),0,rtc-with-ws-fallback,141,0,8,96,0,43,2,0,41.94
+main,every second (even),1,rtc-with-ws-fallback,141,0,9,99,0,42,0,0,31.52
+main,none,0,rtc,141,9,3,131,10,0,0,0,48.83
+main,none,1,rtc,141,8,1,131,10,0,0,0,44.33
+main,none,2,rtc,141,7,2,134,7,0,0,0,47.49
+main,none,0,rtc-with-ws-fallback,141,0,12,140,0,1,0,0,48.83
+main,none,1,rtc-with-ws-fallback,141,0,9,139,0,2,0,0,44.04
+main,none,2,rtc-with-ws-fallback,141,0,9,141,0,0,0,0,47.83
+main,every second (odd),0,rtc,141,8,4,11,130,0,0,0,29.84
+main,every second (odd),1,rtc,141,5,4,0,141,0,0,0,30.3
+main,every second (odd),0,rtc-with-ws-fallback,141,0,8,96,0,44,1,0,30.06
+main,every second (odd),1,rtc-with-ws-fallback,141,0,9,100,0,41,0,0,29.93
+main,all but p3,0,rtc,141,7,5,0,141,0,0,0,24.01
+main,all but p3,1,rtc,141,8,1,122,19,0,0,0,17.78
+main,all but p3,0,rtc-with-ws-fallback,141,0,8,111,0,28,2,0,24.07
+main,all but p3,1,rtc-with-ws-fallback,141,0,9,136,0,5,0,0,17.87
+first release,every second (even),0,rtc,141,8,4,132,9,0,0,0,38.66
+first release,every second (even),0,rtc-with-ws-fallback,141,0,12,140,0,1,0,0,38.66

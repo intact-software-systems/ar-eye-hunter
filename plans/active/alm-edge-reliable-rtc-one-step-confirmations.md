@@ -252,3 +252,7 @@ Highest confirmations a second kept up with before the first failure, and what a
 - **Not run:** the conformance lane, Bun and PostgreSQL suites, any hosted run.
 
 The figures of every run are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/): `one-step-page-limit.csv`, `one-step-bench.csv` and `one-step-browsers-15-pages.csv`, each with its commit; `one-step-diagnostics.csv` (B on `81b9fb7a`, O on `e546972a`); and `one-step-parked-count.csv`, with the counting change to `6f93ccaa` in `one-step-parked-count.patch`.
+
+## Rooms of old and new tabs, for the draft pull request
+
+Run on 2026-12-31 for [#1612](https://github.com/intact-software-systems/ar-eye-hunter/pull/1612), on the bench without a browser: 15 pages, one message about every 4 s from each, 40 s of sending, rounds 0 to 2. The old pages run `main` as it was at `894c8f8a7`, the new ones the same with the patch of `4f8e891e6`. Figures in `deploy-mix.csv`, the change of the bench in `deploy-mix-bench.patch` (`MIX` names the new pages, `NEW_ROOT` their checkout) in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/). "First release" is a page that reads the frame and sends none.

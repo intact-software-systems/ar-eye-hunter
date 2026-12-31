@@ -1,0 +1,118 @@
+diff --git a/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts b/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
+index b3aa6c1ce..5c40491f0 100644
+--- a/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
++++ b/tests/playwright/alm/edge-reliable-rtc/room-bench/run-room-bench.ts
+@@ -4,6 +4,7 @@ import { toError } from '@shared/resilience/to-error.ts';
+ import { runClosedLink, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+ import type { EdgeTrialPage } from '../edge-trial-contract.ts';
+ import { runEdgeTrialChurn } from '../run/run-edge-trial-churn.ts';
++import { isNewPage } from '../run/bundle-edge-trial-page.ts';
+ import type { EdgeTrialParticipant, EdgeTrialRun, EdgeTrialRunInput } from '../run/run-edge-trial.ts';
+ import { SimulatedNetwork } from './simulated-network.ts';
+ import {
+@@ -86,15 +87,16 @@ interface PresentPlayer extends OpenedPage {
+ export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun> {
+     const clock = new VirtualClock(STARTED_AT_MS);
+     const serverLog: string[] = [];
+-    const [server, programs] = await Promise.all([
++    const [server, programs, newPrograms] = await Promise.all([
+         SimulatedServer.start({
+             ...input,
+             realm: new SimulatedRealm('server', clock, input.seed),
+             log: createServerLog(serverLog)
+         }),
+-        compileSimulatedPagePrograms(input.arm)
++        compileSimulatedPagePrograms(input.arm),
++        compileSimulatedPagePrograms(input.arm, process.env.NEW_ROOT)
+     ]);
+-    return { ...await new SimulatedRoom(input, { clock, server, programs }).run(), serverLog };
++    return { ...await new SimulatedRoom(input, { clock, server, programs, newPrograms }).run(), serverLog };
+ }
+ 
+ export class SimulatedRoom {
+@@ -102,6 +104,7 @@ export class SimulatedRoom {
+     private readonly clock: VirtualClock;
+     private readonly server: SimulatedApi;
+     private readonly programs: SimulatedPagePrograms;
++    private readonly newPrograms: SimulatedPagePrograms;
+     private readonly network: SimulatedNetwork;
+     private readonly peers: SimulatedPeerNetwork;
+     private readonly random: () => number;
+@@ -123,12 +126,14 @@ export class SimulatedRoom {
+             readonly clock: VirtualClock;
+             readonly server: SimulatedApi;
+             readonly programs: SimulatedPagePrograms;
++            readonly newPrograms: SimulatedPagePrograms;
+         }
+     ) {
+         this.input = input;
+         this.clock = host.clock;
+         this.server = host.server;
+         this.programs = host.programs;
++        this.newPrograms = host.newPrograms;
+         this.network = new SimulatedNetwork(host.clock);
+         // The other networks have delays of their own once the room has formed.
+         if (input.condition === 'good') {
+@@ -306,7 +311,7 @@ export class SimulatedRoom {
+             network: this.network,
+             peers: this.peers,
+             server: this.server,
+-            programs: this.programs
++            programs: isNewPage(name) ? this.newPrograms : this.programs
+         });
+         return { name, simulated };
+     }
+diff --git a/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts b/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
+index 83b17b0fc..72cea07f8 100644
+--- a/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
++++ b/tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-page.ts
+@@ -95,14 +95,14 @@ export interface SimulatedPage {
+     close(afterMs: number): void;
+ }
+ 
+-export async function compileSimulatedPagePrograms(arm: EdgeTrialArm): Promise<SimulatedPagePrograms> {
++export async function compileSimulatedPagePrograms(arm: EdgeTrialArm, root?: string): Promise<SimulatedPagePrograms> {
+     const [page, database] = await Promise.all([
+         bundleBrowserScript({
+             ...toEdgeTrialPageEntry(arm),
+             format: 'iife',
+             // The page puts counting classes in place of these, and all its code must then find those.
+             define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
+-        }),
++        }, root),
+         bundleBrowserScript({
+             stdin: {
+                 contents: `export { IDBFactory, IDBKeyRange } from 'fake-indexeddb';`,
+diff --git a/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts b/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
+index 080b3975f..ca2dcd6ee 100644
+--- a/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
++++ b/tests/playwright/alm/edge-reliable-rtc/run/bundle-edge-trial-page.ts
+@@ -15,10 +15,16 @@ export function toEdgeTrialPageEntry(arm: EdgeTrialArm): BuildOptions {
+ }
+ 
+ /** One script of `entry` and all it imports, for a browser. */
+-export async function bundleBrowserScript(entry: BuildOptions): Promise<string> {
++export function isNewPage(name: string): boolean {
++    const mix = process.env.MIX ?? 'none';
++    const n = Number(name.slice(1));
++    return mix === 'all' || (mix === 'one' && n !== 3) || (mix === 'even' && n % 2 === 0) || (mix === 'odd' && n % 2 === 1);
++}
++
++export async function bundleBrowserScript(entry: BuildOptions, root = REPOSITORY_ROOT): Promise<string> {
+     const { outputFiles } = await build({
+-        absWorkingDir: REPOSITORY_ROOT,
+-        tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
++        absWorkingDir: root,
++        tsconfig: join(root, 'tsconfig.json'),
+         bundle: true,
+         platform: 'browser',
+         target: 'es2022',
+@@ -29,6 +35,6 @@ export async function bundleBrowserScript(entry: BuildOptions): Promise<string>
+     return outputFiles[0]!.text;
+ }
+ 
+-export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
+-    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm), format: 'esm' });
++export async function bundleEdgeTrialPage(arm: EdgeTrialArm, root?: string): Promise<string> {
++    return await bundleBrowserScript({ ...toEdgeTrialPageEntry(arm), format: 'esm' }, root);
+ }
