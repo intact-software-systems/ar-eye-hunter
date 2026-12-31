@@ -1,7 +1,7 @@
 import { afterEach, setSystemTime, spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { toAccountSessionLogout } from '@shared-server/rallar-system/auth/mutation/compute/compute-auth-account-access.ts';
+import { toAccountSessionLogout } from '@shared-server/rallar-system/auth/mutation/compute/compute-auth-account-writes.ts';
 import { toAuthLogoutOutbox } from '@shared-server/rallar-system/auth/mutation/compute/to-auth-logout-outbox.ts';
 import { toAuthLogoutProvenanceFacts } from '@shared-server/rallar-system/auth/mutation/compute/to-auth-logout-provenance-facts.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
@@ -1632,15 +1632,7 @@ async function failFirstSendToCarol(harness: GrantedDeliveryHarness, message: AL
 function logOutBlockedAccount(service: WsQueueBoxServerService, sessionId: string): void {
     const capturedAtEpochMs = Date.now();
     const session = toAuthSession(sessionId, capturedAtEpochMs);
-    const command = toAccountSessionLogout({
-        version: 1,
-        kind: 'set-account-access',
-        requestId: 'block-account',
-        capturedAtEpochMs,
-        administrator: toAuthSession('administrator', capturedAtEpochMs),
-        target: { kind: 'client-id', clientId: session.clientId },
-        status: 'disabled'
-    }, session);
+    const command = toAccountSessionLogout({ requestId: 'block-account', capturedAtEpochMs }, session);
     const message = decodePersistedALMessage(toAuthLogoutOutbox(command, { serviceId: SERVER_PEER_ID, traceId: 'trace-block-account' }).resource);
     const { target } = toAuthLogoutProvenanceFacts(command, message);
     if (target.kind !== 'exact-invalidated-session') {
