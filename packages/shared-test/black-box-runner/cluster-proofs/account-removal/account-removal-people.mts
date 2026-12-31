@@ -35,13 +35,17 @@ export class AccountRemovalPeople {
     private readonly baseUrl: string;
     private requestCount = 0;
 
-    constructor(baseUrl: string) {
+    private readonly label: string;
+
+    /** Two instances for the same people need two labels, so no request of one repeats a request of the other. */
+    constructor(baseUrl: string, label: string) {
         this.baseUrl = baseUrl;
+        this.label = label;
     }
 
     nextRequestId(): string {
         this.requestCount += 1;
-        return `account-removal-proof-request-${this.requestCount}`;
+        return `account-removal-proof-${this.label}-${this.requestCount}`;
     }
 
     async post(person: ProofPerson | null, path: string, body: JsonWireObject): Promise<ProofAnswer> {

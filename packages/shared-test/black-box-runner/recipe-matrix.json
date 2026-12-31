@@ -2594,7 +2594,7 @@
           }
         ]
       },
-      "description": "An administrator removes an account after naming it twice: its session and sign-in end, its friend forgets it, its room goes to the other member, and the username is free again. A repeat answers the first result, and other callers are refused."
+      "description": "An administrator removes an account after naming it twice: its session and sign-in end, its friend forgets it, its room goes to the other member, its match search ends without holding up anybody else's, and the username is free again. A repeat answers the first result, and other callers are refused."
     },
     {
       "id": "api-v1-cluster-account-block",

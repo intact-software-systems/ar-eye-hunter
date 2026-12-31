@@ -13,6 +13,7 @@ import {
     type ConnectedPerson,
     type ProofPerson
 } from './account-removal-people.mts';
+import { proveOverlappingRemovals } from './prove-overlapping-removals.mts';
 
 const ROOMS_PATH = `/api/state/apps/${PROOF_SCOPE.applicationId}/workspaces/${PROOF_SCOPE.workspaceId}/groups`;
 const PARTY_PATH = `/api/parties/apps/${PROOF_SCOPE.applicationId}/workspaces/${PROOF_SCOPE.workspaceId}`;
@@ -39,7 +40,7 @@ interface PreparedPeople {
 async function proveAccountRemoval({ plans, databaseUrl }: ManagedClusterProof.ScenarioInput): Promise<void> {
     const [primary, secondary] = plans;
     assert.ok(primary && secondary);
-    const people = new AccountRemovalPeople(primary.baseUrl);
+    const people = new AccountRemovalPeople(primary.baseUrl, 'request');
     const { leaver, friend, blocker } = await preparePeople(people);
     const sql = postgres(databaseUrl, { max: 1 });
     try {
@@ -60,6 +61,7 @@ async function proveAccountRemoval({ plans, databaseUrl }: ManagedClusterProof.S
         await assertNothingNamesThePerson(sql, leaver);
         await assertOthersKeepTheirs(sql, friend, blocker);
         assert.notEqual((await people.register(leaver.username)).clientId, leaver.clientId);
+        await proveOverlappingRemovals({ sql, admin, baseUrls: [primary.baseUrl, secondary.baseUrl] });
         console.log(JSON.stringify({ outcome: 'proved', keptIds: await readKeptNamespaces(sql, leaver.clientId) }));
     }
     finally {
