@@ -1,7 +1,6 @@
 import { assertDestinationCapacity } from '@shared/api/room-guests/court-destination-policy.ts';
 import type { Context, Hono } from 'hono';
 
-import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
