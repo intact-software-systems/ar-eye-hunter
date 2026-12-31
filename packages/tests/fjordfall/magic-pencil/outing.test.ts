@@ -57,3 +57,19 @@ it('rejects invalid saves and prevents moving onto unmade land', () => {
     expect(Outing.restore({ ...game.record, awake: true })).toBeUndefined();
     expect(Outing.restore({ ...game.record, position: { x: NaN, z: 0 } })).toBeUndefined();
 });
+it('resumes on land through an interrupted walk and never removes the ground while walking', () => {
+    const game = new Outing();
+    game.outline(loop);
+    game.keep();
+    const before = game.record;
+    game.travel({ x: 0, z: 0 });
+    game.step(.25);
+    expect(game.record).toEqual(before);
+    game.undo();
+    expect(game.shore).toBeDefined();
+    game.step(10);
+    expect(game.onIsland).toBe(true);
+});
+it('rejects a broken shoreline without throwing', () => {
+    expect(Outing.restore(JSON.parse('{"version":1,"wakeAt":-1,"awake":false,"position":{"x":0,"z":0},"shore":[null],"friend":null}'))).toBeUndefined();
+});

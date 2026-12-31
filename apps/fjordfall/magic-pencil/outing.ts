@@ -20,6 +20,7 @@ export class Outing {
     pencil = false;
     book = false;
     position = jetty;
+    private departure = jetty;
     private path: Spot[] = [];
     private wakeAt = -1;
     get awake() {
@@ -35,7 +36,7 @@ export class Outing {
         return {
             version: 1,
             shore: this.shore?.rim ?? null,
-            position: this.position,
+            position: this.moving ? this.departure : this.position,
             friend: this.friend?.record ?? null,
             awake: this.awake,
             wakeAt: this.wakeAt
@@ -47,7 +48,7 @@ export class Outing {
         }
         const game = new Outing();
         if (save.shore !== null) {
-            if (!Array.isArray(save.shore)) {
+            if (!Array.isArray(save.shore) || save.shore.length > 512 || save.shore.some((point) => !point)) {
                 return;
             }
             game.shore = Shore.draw(save.shore);
@@ -120,6 +121,9 @@ export class Outing {
         this.book = false;
     }
     undo() {
+        if (this.moving) {
+            return;
+        }
         if (this.islandPreview || this.clayPreview) {
             this.cancel();
             return;
@@ -147,6 +151,7 @@ export class Outing {
         if (!this.shore || this.moving || this.pencil || this.book) {
             return false;
         }
+        this.departure = this.position;
         this.path = walk(this.shore, this.position, target);
         return this.moving;
     }
