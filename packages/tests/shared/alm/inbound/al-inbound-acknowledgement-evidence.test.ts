@@ -424,8 +424,8 @@ class AcknowledgementClaimClockScenario {
 }
 
 class FailingAcknowledgementEvidence extends ALInboundAcknowledgementEvidence {
-    constructor(identity: ALInboundAcknowledgementEvidence.Identity, sink: ALInboundRuntimeDiagnosticsSink, workerId: string) {
-        super(identity, sink, workerId);
+    constructor(controls: readonly ALInboundAcknowledgementEvidence.Identity[], sink: ALInboundRuntimeDiagnosticsSink, workerId: string) {
+        super(controls, sink, workerId);
         throw new Error('optional evidence constructor');
     }
 }
