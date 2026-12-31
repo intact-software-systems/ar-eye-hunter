@@ -23,6 +23,7 @@ import {
 import type { EdgeRelayCachePolicy } from '../ledger/edge-relay-cache.ts';
 import {
     EdgeSenderStream,
+    type EdgeHandOver,
     type EdgeOpenMessage,
     type EdgeResend,
     type EdgeRoomStays,
@@ -73,6 +74,7 @@ export namespace EdgeReliableRoomChannel {
         readonly deliver: (payload: TPayload, way: EdgeTrialArrivalWay) => void;
         readonly reportEnd: (end: EdgeSendEnd) => void;
         readonly reportResend: (message: EdgeOpenMessage<TPayload>, recipients: readonly string[]) => void;
+        readonly reportHandOver: (message: EdgeHandOver<TPayload>) => void;
         /** How long after its due time the shared engine ran the ledger's work. */
         readonly reportWorkDelay: (delayMs: number) => void;
         /** Each frame's handle, so the page can count what the carrier refused. */
@@ -219,7 +221,10 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
                 void this.followCopy(message, this.sendCopy(message, present), resend);
             }
         }
-        handOvers.forEach((message) => this.sendToServer(message));
+        for (const message of handOvers) {
+            this.dependencies.reportHandOver(message);
+            this.sendToServer(message);
+        }
         if (this.exchange !== undefined) {
             this.receiver.takeDueGapNeighbours(nowMs).forEach((neighbourId) => this.askForGap(neighbourId));
         }

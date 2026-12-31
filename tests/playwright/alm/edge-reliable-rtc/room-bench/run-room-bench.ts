@@ -37,6 +37,7 @@ export interface RoomBenchInput extends
         | 'profilePathPrefix'
         | 'lossShare'
         | 'cacheForgetShare'
+        | 'slowStretch'
     > {
     readonly senders: 'every-page' | 'first-page';
     readonly peerTimes: SimulatedPeerTimes;
@@ -173,13 +174,15 @@ export class SimulatedRoom {
                     port: 0,
                     profilePathPrefix: undefined,
                     lossShare: 0,
-                    cacheForgetShare: 0
+                    cacheForgetShare: 0,
+                    slowStretch: undefined
                 },
                 startedAtMs,
                 stoppedAtMs,
                 participants: this.ended,
                 failedJoins: this.failedJoins,
                 load: [],
+                slowPage: undefined,
                 network: { condition, stalls: [], stretches: [], bypassIssues: [] },
                 hostBusyShare: 0,
                 closedLink

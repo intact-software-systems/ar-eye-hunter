@@ -55,6 +55,13 @@ export interface EdgeOpenMessage<TPayload> {
     readonly answeredAtMs: ReadonlyMap<string, number>;
 }
 
+/** RTC refused the first copy; it refused a resend until the last moment for it; or the last wait ran out unanswered. */
+export type EdgeHandOverReason = 'first-copy-refused' | 'resend-refused' | 'unanswered';
+
+export interface EdgeHandOver<TPayload> extends EdgeOpenMessage<TPayload> {
+    readonly handOverReason: EdgeHandOverReason;
+}
+
 export interface EdgeResend<TPayload> {
     readonly message: EdgeOpenMessage<TPayload>;
     readonly recipients: readonly string[];
@@ -81,7 +88,7 @@ export interface EdgeSendEnd {
 
 export interface EdgeDueWork<TPayload> {
     readonly resends: readonly EdgeResend<TPayload>[];
-    readonly handOvers: readonly EdgeOpenMessage<TPayload>[];
+    readonly handOvers: readonly EdgeHandOver<TPayload>[];
     readonly ends: readonly EdgeSendEnd[];
 }
 
@@ -229,7 +236,7 @@ export class EdgeSenderStream<TPayload> {
     takeDueWork(stays: EdgeRoomStays, nowMs: number): EdgeDueWork<TPayload> {
         const work = {
             resends: this.takeDueAnswers(nowMs),
-            handOvers: [] as EdgeOpenMessage<TPayload>[],
+            handOvers: [] as EdgeHandOver<TPayload>[],
             ends: [] as EdgeSendEnd[]
         };
         for (const message of [...this.open.values()].filter((held) => held.nextDueAtMs <= nowMs)) {
@@ -309,15 +316,16 @@ export class EdgeSenderStream<TPayload> {
      * Names those still missing, and whoever confirmed and is in the room under another stay: its page may be a new one
      * that lost the message (D1440).
      */
-    private handOver(message: EdgeOpenMessage<TPayload>, stays: EdgeRoomStays): EdgeOpenMessage<TPayload> {
+    private handOver(message: EdgeOpenMessage<TPayload>, stays: EdgeRoomStays): EdgeHandOver<TPayload> {
         const owed = new Set(message.audience.filter((recipient) =>
             message.owed.has(recipient) ||
             (stays.has(recipient) && stays.get(recipient) !== message.staysAtSend.get(recipient))
         ));
-        const handedOver: EdgeOpenMessage<TPayload> = {
+        const handedOver: EdgeHandOver<TPayload> = {
             ...message,
             owed,
             stage: 'handed-over',
+            handOverReason: toHandOverReason(message.stage),
             nextDueAtMs: message.expiresAtMs
         };
         this.open.set(message.position, handedOver);
@@ -349,4 +357,11 @@ export class EdgeSenderStream<TPayload> {
         this.open.delete(message.position);
         return { position: message.position, state, missing: [...message.owed] };
     }
+}
+
+function toHandOverReason(stage: EdgeOpenMessage<never>['stage']): EdgeHandOverReason {
+    if (stage === 'refused-at-once') {
+        return 'first-copy-refused';
+    }
+    return stage === 'refused' ? 'resend-refused' : 'unanswered';
 }

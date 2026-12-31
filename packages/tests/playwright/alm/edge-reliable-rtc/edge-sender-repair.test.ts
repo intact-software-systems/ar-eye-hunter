@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EdgeRoundTrips } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-round-trips.ts';
 import {
     EdgeSenderStream,
+    type EdgeHandOver,
     type EdgeOpenMessage,
     type EdgeSenderPolicy
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-sender-stream.ts';
@@ -116,7 +117,10 @@ describe('a copy that its carrier refused', () => {
         sender.acceptRefusal(1, 1, 20);
 
         expect(sender.readEarliestDueAtMs()).toBe(20);
-        expect(toNames(sender.takeDueWork(STAYS, 20).handOvers)).toEqual([['b', 'c']]);
+        const { handOvers } = sender.takeDueWork(STAYS, 20);
+
+        expect(toNames(handOvers)).toEqual([['b', 'c']]);
+        expect(handOvers).toMatchObject([{ handOverReason: 'first-copy-refused' }]);
     });
 
     it('is tried again soon when it was a resend, and counts as none', () => {
@@ -135,7 +139,7 @@ describe('a copy that its carrier refused', () => {
     it('is tried again until the hand-over is due, however often it is refused', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage(SEND, STAYS, 0);
-        let handOvers: readonly EdgeOpenMessage<string>[] = [];
+        let handOvers: readonly EdgeHandOver<string>[] = [];
         for (let atMs = sender.readEarliestDueAtMs()!; handOvers.length === 0; atMs = sender.readEarliestDueAtMs()!) {
             const work = sender.takeDueWork(STAYS, atMs);
             handOvers = work.handOvers;
@@ -144,6 +148,7 @@ describe('a copy that its carrier refused', () => {
         }
 
         expect(toNames(handOvers)).toEqual([['b', 'c']]);
+        expect(handOvers).toMatchObject([{ handOverReason: 'resend-refused' }]);
     });
 
     it('does not disturb the copy after it when the refusal comes late', () => {
@@ -177,6 +182,7 @@ describe('the hand-over to the server', () => {
         const { handOvers, ends } = sender.takeDueWork(STAYS, 7_000);
 
         expect(toNames(handOvers)).toEqual([['c']]);
+        expect(handOvers).toMatchObject([{ handOverReason: 'unanswered' }]);
         expect(ends).toEqual([]);
         expect(sender.readEarliestDueAtMs()).toBe(30_000);
     });

@@ -101,13 +101,16 @@ export interface EdgeTrialSendRecord {
     missing: readonly string[];
     /** The platform's id of the message; undefined in the arms of the two ends and for a send that failed at the call. */
     msgId: string | undefined;
-    /** When and why today's carrier handed the message to the server; undefined when it did not. */
+    /** When and why today's carrier or the ledger handed the message to the server; undefined when it did not. */
     handedOver: EdgeTrialHandOver | undefined;
 }
 
 export interface EdgeTrialHandOver {
     readonly atMs: number;
-    /** `receipt-exhausted` or another end of an RTC leg, or why RTC did not take the message at all, as `no-route`. */
+    /**
+     * In today's arms `receipt-exhausted` or another end of an RTC leg, or why RTC did not take the message at all, as
+     * `no-route`. In those of the two ends an `EdgeHandOverReason`.
+     */
     readonly reason: string;
     /** Who had not confirmed to the sender at that moment. */
     readonly unconfirmed: readonly string[];
@@ -302,6 +305,8 @@ export interface EdgeTrialPageRecord {
 export interface EdgeTrialPage {
     enter(input: EdgeTrialPageInput): Promise<string>;
     readActiveSessionCount(): number;
+    /** The sessions this page has an open link to. */
+    readNeighbourIds(): readonly string[];
     startSending(
         input: {
             readonly delayMs: number;

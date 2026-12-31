@@ -25,7 +25,9 @@ import {
 import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork } from './edge-trial-network.ts';
 import { evaluateTrialPage } from './evaluate-trial-page.ts';
+import type { EdgeTrialLinks } from './resolve-most-relied-page.ts';
 import { runEdgeTrialChurn } from './run-edge-trial-churn.ts';
+import { runSlowStretch, type EdgeTrialSlowPage, type EdgeTrialSlowStretch } from './run-slow-stretch.ts';
 import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 
 const PAGE_ORIGIN = `http://localhost:${EDGE_TRIAL_PAGE_PORT}`;
@@ -82,6 +84,8 @@ export interface EdgeTrialRunInput {
     readonly profilePathPrefix: string | undefined;
     /** Undefined for the browser Playwright itself installed. */
     readonly chromiumPath: string | undefined;
+    /** Undefined when every page keeps its speed. */
+    readonly slowStretch: EdgeTrialSlowStretch | undefined;
 }
 
 /** A `closed-tab` hears `pagehide`; a page that `crashed` hears nothing. The server finds its socket closed either way. */
@@ -121,6 +125,8 @@ export interface EdgeTrialRun {
     /** The share of the machine's CPU in use while the room was sending; near 1, the run measures the machine. */
     readonly hostBusyShare: number;
     readonly load: readonly EdgeTrialLoadSample[];
+    /** Undefined when no page was slowed. */
+    readonly slowPage: EdgeTrialSlowPage | undefined;
     /** Undefined in a run that closed no link. */
     readonly closedLink: ClosedLinkRecord | undefined;
 }
@@ -250,8 +256,9 @@ class EdgeTrialRoom {
             await Promise.all(this.present.map(({ cdp }) => startProfile(cdp)));
         }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
-        const [closedLink] = await Promise.all([
+        const [closedLink, slowPage] = await Promise.all([
             this.closeLink(startedAtMs),
+            this.slowOnePage(startedAtMs),
             this.churnUntil(startedAtMs + durationMs)
         ]);
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
@@ -284,6 +291,7 @@ class EdgeTrialRoom {
             network,
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
             load: load.samples,
+            slowPage,
             closedLink
         };
     }
@@ -301,6 +309,32 @@ class EdgeTrialRoom {
                 new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to)),
             keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
         });
+    }
+
+    private async slowOnePage(startedAtMs: number): Promise<EdgeTrialSlowPage | undefined> {
+        const stretch = this.input.slowStretch;
+        return stretch && await runSlowStretch({
+            stretch,
+            startedAtMs,
+            nowMs: () => Date.now(),
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            readLinks: async () => await this.readLinks(),
+            slowPage: async (name, timesSlower) => {
+                const { cdp } = this.present.find((participant) => participant.name === name)!;
+                await cdp.send('Emulation.setCPUThrottlingRate', { rate: timesSlower });
+            },
+            join: async () => await this.joinRunningRoom()
+        });
+    }
+
+    private async readLinks(): Promise<EdgeTrialLinks> {
+        const nameById = new Map(this.present.map(({ sessionId, name }) => [sessionId, name]));
+        return Object.fromEntries(
+            await Promise.all(this.present.map(async ({ name, page }) => {
+                const neighbourIds = await evaluateTrialPage(page, 'readNeighbourIds');
+                return [name, neighbourIds.flatMap((id) => nameById.get(id) ?? [])] as const;
+            }))
+        );
     }
 
     private readPage(sessionId: string): Page {

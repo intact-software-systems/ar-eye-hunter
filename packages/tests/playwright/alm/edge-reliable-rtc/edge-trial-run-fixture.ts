@@ -107,7 +107,8 @@ export function createTrialRun(
             profilePathPrefix: undefined,
             chromiumPath: undefined,
             leavesAs: 'closed-context',
-            rowsPath: undefined
+            rowsPath: undefined,
+            slowStretch: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,
         stoppedAtMs: TRIAL_STARTED_AT_MS + 90_000,
@@ -116,6 +117,7 @@ export function createTrialRun(
         network: { condition: 'good', stalls: [], stretches: [], bypassIssues: [] },
         hostBusyShare: 0.5,
         load: [],
+        slowPage: undefined,
         closedLink: undefined,
         ...observed
     };

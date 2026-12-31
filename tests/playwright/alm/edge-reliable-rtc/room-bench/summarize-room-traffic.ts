@@ -1,11 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { EDGE_TRIAL_DATA_TYPE_ID } from '../edge-trial-contract.ts';
+import { computeBusiestPage, toPageLoads } from '../run/compute-busiest-page.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
-import { CONTROL_ACK_TYPE } from '../run/compute-edge-trial-load-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
-import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
+import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
 import { FIRST_COPY_ENDS_MS } from './compute-long-tail-cause.ts';
 
 /**
@@ -47,15 +46,6 @@ interface RoomTraffic extends RoomResends {
     readonly errors: string;
 }
 
-interface PageLoad {
-    readonly name: string;
-    /** Messages that any page sent while this one was in the room. */
-    readonly messagesSeen: number;
-    readonly dataBytes: number;
-    readonly ackBytes: number;
-    readonly frames: number;
-}
-
 for (const directory of process.argv.slice(2)) {
     for (const name of (await readdir(directory)).filter((file) => file.endsWith('.json')).sort()) {
         const run = JSON.parse(await readFile(join(directory, name), 'utf8')) as EdgeTrialRun;
@@ -71,12 +61,9 @@ function computeRoomTraffic(run: EdgeTrialRun): RoomTraffic {
     );
     const messages = sends.length;
     const recipients = sends.reduce((sum, { audience }) => sum + audience.length, 0) / messages;
-    const loads = participants.map((participant) => toPageLoad(participant, sends.map(({ atMs }) => atMs)));
+    const loads = toPageLoads(participants);
     const sum = (field: 'dataBytes' | 'ackBytes') => loads.reduce((total, load) => total + load[field], 0) / messages;
-    // A page that saw few messages says little about one.
-    const busiest = loads.filter(({ messagesSeen }) => messagesSeen >= messages / 2)
-        .map((load) => ({ ...load, bytesPerMessage: (load.dataBytes + load.ackBytes) / load.messagesSeen }))
-        .reduce((left, right) => right.bytesPerMessage > left.bytesPerMessage ? right : left);
+    const busiest = computeBusiestPage(loads, messages);
     return {
         condition: input.condition,
         pages: input.pageCount,
@@ -103,20 +90,6 @@ function computeRoomTraffic(run: EdgeTrialRun): RoomTraffic {
         failedJoins: run.failedJoins.length,
         refusals: JSON.stringify(figures.refusals),
         errors: JSON.stringify(figures.errors)
-    };
-}
-
-function toPageLoad(participant: EdgeTrialParticipant, sentAtMs: readonly number[]): PageLoad {
-    const { name, joinedAtMs, leftAtMs = Infinity, sentFrames } = participant;
-    const counts = Object.entries(sentFrames);
-    const data = sentFrames[EDGE_TRIAL_DATA_TYPE_ID] ?? { frames: 0, bytes: 0 };
-    const acks = counts.filter(([typeId]) => CONTROL_ACK_TYPE.test(typeId)).map(([, count]) => count);
-    return {
-        name,
-        messagesSeen: sentAtMs.filter((atMs) => atMs >= joinedAtMs && atMs < leftAtMs).length,
-        dataBytes: data.bytes,
-        ackBytes: acks.reduce((total, { bytes }) => total + bytes, 0),
-        frames: data.frames + acks.reduce((total, { frames }) => total + frames, 0)
     };
 }
 

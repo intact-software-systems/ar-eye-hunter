@@ -46,7 +46,7 @@ export interface SenderHistory {
 }
 
 /** A copy on one link, and the receipt wait it goes back to. */
-interface TracedCopy {
+export interface TracedCopy {
     readonly from: string;
     readonly to: string;
     readonly atMs: number;
@@ -125,7 +125,8 @@ function toArrival({ player, send, copies }: {
     return { afterMs, broughtBy: first === undefined ? FIRST_TRY : resolveTry(first, copies) };
 }
 
-function toTry({ attemptId }: Pick<EdgeTrialSettlement, 'attemptId'>): number {
+/** 0 for a first copy, else the number of the receipt wait that sent it again. */
+export function toTry({ attemptId }: Pick<EdgeTrialSettlement, 'attemptId'>): number {
     return Number(TIMEOUT_TRY.exec(attemptId ?? '')?.[1] ?? FIRST_TRY);
 }
 
@@ -149,7 +150,9 @@ function resolveTry(copy: TracedCopy, copies: readonly TracedCopy[]): number {
 }
 
 /** A link keeps its order and loses nothing while it lives, so the nth copy it brings is the nth it was given. */
-function traceCopies(participants: readonly EdgeTrialParticipant[]): ReadonlyMap<string, readonly TracedCopy[]> {
+export function traceCopies(
+    participants: readonly EdgeTrialParticipant[]
+): ReadonlyMap<string, readonly TracedCopy[]> {
     const sent = participants.flatMap((page) => toSentCopies(page).map((copy) => copy));
     const byLink = Map.groupBy(sent, ({ frameId, copy }) => `${copy.from}/${copy.to}/${frameId}`);
     for (const { sessionId, framesArrived } of participants) {

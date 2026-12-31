@@ -141,11 +141,11 @@ function sumFrames(
         .reduce((sum, [typeId, count]) => sum + (isCounted(typeId) ? count[field] : 0), 0);
 }
 
-function isDataType(typeId: string): boolean {
+export function isDataType(typeId: string): boolean {
     return typeId === EDGE_TRIAL_DATA_TYPE_ID;
 }
 
-function isAckType(typeId: string): boolean {
+export function isAckType(typeId: string): boolean {
     return typeId === EDGE_TRIAL_CONFIRMATION_TYPE_ID || CONTROL_ACK_TYPE.test(typeId);
 }
 

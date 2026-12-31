@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+
+import type { EdgeTrialSettlement } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
+import { computeJointTrialFigures } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/joint-trial/compute-joint-trial-figures.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
+import {
+    createTrialParticipant,
+    createTrialRun,
+    createTrialSend,
+    TRIAL_SENT_AT_MS,
+    TRIAL_STARTED_AT_MS
+} from '../edge-trial-run-fixture.ts';
+
+const DATA_TYPE_ID = 'edge.trial.data.v1';
+const SLOW_PAGE = {
+    name: 'c',
+    shareOfPairs: 0.6,
+    linksBefore: {},
+    linksAfter: {},
+    slowedAtMs: TRIAL_STARTED_AT_MS + 15_000,
+    freedAtMs: TRIAL_STARTED_AT_MS + 45_000
+};
+
+function toReceipt(afterMs: number, way: EdgeTrialParticipant['receipts'][number]['way'] = 'rtc', key = 'a-1') {
+    return { key, atMs: TRIAL_SENT_AT_MS + afterMs, way };
+}
+
+function toHandOver(reason: string, afterMs: number) {
+    return { atMs: TRIAL_SENT_AT_MS + afterMs, reason, unconfirmed: [] };
+}
+
+function toFigures(participants: readonly EdgeTrialParticipant[], observed: Partial<EdgeTrialRun> = {}) {
+    return computeJointTrialFigures(createTrialRun(participants, observed), undefined);
+}
+
+describe('the truth of one run', () => {
+    it('counts a player who got nothing as missed and its sender as wrongly told, and says who and which copies', () => {
+        const { figures, cases } = toFigures([
+            createTrialParticipant('a', {
+                sends: [createTrialSend()],
+                framesSent: [
+                    { frameId: 'message-a-1', keys: ['a-1'], toSessionId: 'c', atMs: TRIAL_SENT_AT_MS + 5, unsentBytes: 0 }
+                ]
+            }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c')
+        ]);
+
+        expect(figures.truth).toMatchObject({ pairs: 2, missed: 1, wronglyAcknowledged: 1 });
+        expect(figures.shareLaterThan['15s']).toBe(0.5);
+        expect(figures.p99Ms).toBe('never');
+        expect(cases.map(({ kind }) => kind)).toEqual(['missed', 'wrongly-acknowledged']);
+        expect(cases[0]).toMatchObject({
+            key: 'a-1',
+            sender: 'a',
+            state: 'acknowledged',
+            endedAfterMs: 100,
+            players: [{ name: 'c', joinedAfterMs: -30_000, leftAfterMs: undefined, got: [] }],
+            copies: [{ from: 'a', to: 'c', afterMs: 5, arrivedAfterMs: undefined }]
+        });
+    });
+
+    it('counts a second copy that reached the application', () => {
+        const { figures, cases } = toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend({ audience: ['b'] })] }),
+            createTrialParticipant('b', { receipts: [toReceipt(100), toReceipt(8_100, 'ws')] })
+        ]);
+
+        expect(figures.truth).toMatchObject({ pairs: 1, missed: 0, givenTwice: 1 });
+        expect(cases).toMatchObject([
+            { kind: 'given-twice', players: [{ name: 'b', got: [{ afterMs: 100, way: 'rtc' }, { afterMs: 8_100, way: 'ws' }] }] }
+        ]);
+    });
+
+    it('tells a wrong undelivered of a room that stayed from one in which somebody had left', () => {
+        const failed = createTrialSend({ state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000 });
+        const stayed = [
+            createTrialParticipant('a', { sends: [failed] }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] })
+        ];
+        const c = { receipts: [toReceipt(100)] };
+
+        expect(toFigures([...stayed, createTrialParticipant('c', c)]).figures.truth)
+            .toMatchObject({ undeliveredThoughAllHadItAndStayed: 1, undeliveredThoughAllHadItOneLeft: 0 });
+        expect(toFigures([...stayed, createTrialParticipant('c', { ...c, leftAtMs: TRIAL_SENT_AT_MS + 200 })]).figures.truth)
+            .toMatchObject({ undeliveredThoughAllHadItAndStayed: 0, undeliveredThoughAllHadItOneLeft: 1 });
+    });
+
+    it('counts acknowledged apart when only a player who left has no record of the message', () => {
+        const { figures, cases } = toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend()] }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c', { leftAtMs: TRIAL_SENT_AT_MS - 40, leftBy: 'closed-tab' })
+        ]);
+
+        expect(figures.truth).toMatchObject({ pairs: 1, missed: 0, wronglyAcknowledged: 0, acknowledgedThoughALeaverLacksIt: 1 });
+        expect(cases[0]!.players).toMatchObject([{ name: 'c', leftAfterMs: -40, leftBy: 'closed-tab' }]);
+    });
+
+    it('counts who stayed without the message of a sender that left, and no pair of it', () => {
+        const { figures } = toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend()], leftAtMs: TRIAL_SENT_AT_MS + 50 }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c'),
+            createTrialParticipant('d', { sends: [createTrialSend({ key: 'd-1', audience: ['b'] })] })
+        ]);
+
+        expect(figures.lostToALeaver).toBe(1);
+        expect(figures.truth.pairs).toBe(1);
+    });
+});
+
+describe('a room with a slowed page', () => {
+    it('keeps the pairs with that page apart, as recipient and as sender', () => {
+        const { figures, cases } = toFigures([
+            createTrialParticipant('a', { sends: [createTrialSend()] }),
+            createTrialParticipant('b', { receipts: [toReceipt(100)] }),
+            createTrialParticipant('c', { sends: [createTrialSend({ key: 'c-1', audience: ['a', 'b'] })] })
+        ], { slowPage: SLOW_PAGE });
+
+        expect(figures.truth).toMatchObject({ pairs: 1, missed: 0, wronglyAcknowledged: 0 });
+        expect(figures.ofSlowedPage).toMatchObject({ name: 'c', shareOfPairs: 0.6, pairs: 3, missed: 3, wronglyAcknowledged: 2 });
+        expect(figures.pairsLaterThan3s).toBe(0);
+        expect(cases.every(({ isOfSlowedPage }) => isOfSlowedPage)).toBe(true);
+    });
+
+    it('puts a wrong undelivered aside when only the slowed page had not confirmed, as the two ends name it', () => {
+        const toCases = (missing: readonly string[]) =>
+            toFigures([
+                createTrialParticipant('a', {
+                    sends: [createTrialSend({ msgId: undefined, state: 'expired', endedAtMs: TRIAL_SENT_AT_MS + 30_000, missing })]
+                }),
+                createTrialParticipant('b', { receipts: [toReceipt(100, 'first-copy')] }),
+                createTrialParticipant('c', { receipts: [toReceipt(9_000, 'ws')] })
+            ], { slowPage: SLOW_PAGE }).figures;
+
+        expect(toCases(['c']).truth.undeliveredThoughAllHadItAndStayed).toBe(0);
+        expect(toCases(['c']).ofSlowedPage!.undeliveredThoughAllHadItAndStayed).toBe(1);
+        expect(toCases(['b', 'c']).truth.undeliveredThoughAllHadItAndStayed).toBe(1);
+    });
+});
+
+describe('the hand-overs and resends of one run', () => {
+    it('reads today\'s from the carrier: a wait, a first copy refused, and a resend refused', () => {
+        const toTried = (msgId: string): EdgeTrialSettlement => ({
+            atMs: TRIAL_SENT_AT_MS + 2_000,
+            msgId,
+            carrier: 'rtc',
+            kind: 'attempt-settled',
+            attemptId: 'x/ack-timeout%3A1%3Ay',
+            outcome: 'sent'
+        });
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [
+                    createTrialSend({ key: 'a-1', msgId: 'm1', handedOver: toHandOver('receipt-exhausted', 8_000) }),
+                    createTrialSend({ key: 'a-2', msgId: 'm2', handedOver: toHandOver('no-route', 15) }),
+                    createTrialSend({ key: 'a-3', msgId: 'm3', handedOver: toHandOver('not-ready', 2_200) })
+                ],
+                settlements: [toTried('m1'), toTried('m3')]
+            }),
+            createTrialParticipant('b', { receipts: [toReceipt(100), toReceipt(300, 'rtc', 'a-3')] }),
+            createTrialParticipant('c', { receipts: [toReceipt(100), toReceipt(2_190, 'ws', 'a-3')] })
+        ]);
+
+        expect(figures.resends).toEqual({ afterWait: 2, afterRefusal: 0 });
+        expect(figures.handOvers).toMatchObject({
+            count: 3,
+            byReason: { 'receipt-exhausted': 1, 'no-route': 1, 'not-ready': 1 },
+            afterWait: { count: 1, medianAfterMs: 8_000, needless: 1 },
+            refusedAtOnce: { count: 1, medianAfterMs: 15, needless: 0 },
+            // The server's own copy came before the note of the hand-over, and does not make it needless.
+            refusedLater: { count: 1, medianAfterMs: 2_200, needless: 0 }
+        });
+    });
+
+    it('reads those of the two ends from their ledger', () => {
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [
+                    createTrialSend({ msgId: undefined, handedOver: toHandOver('unanswered', 1_500) }),
+                    createTrialSend({ key: 'a-2', msgId: undefined, handedOver: toHandOver('first-copy-refused', 12) }),
+                    createTrialSend({ key: 'a-3', msgId: undefined, handedOver: toHandOver('resend-refused', 8_000) })
+                ],
+                resends: [500, 760, 1_010].map((afterMs) => ({ key: 'a-3', atMs: TRIAL_SENT_AT_MS + afterMs, owed: ['b'] }))
+            }),
+            createTrialParticipant('b', { receipts: [toReceipt(100, 'first-copy')] }),
+            createTrialParticipant('c', { leftAtMs: TRIAL_SENT_AT_MS + 1_000 })
+        ], { input: { ...createTrialRun([]).input, maxResends: 1 } });
+
+        expect(figures.resends).toEqual({ afterWait: 1, afterRefusal: 2 });
+        expect(figures.handOvers).toMatchObject({
+            afterWait: { count: 1, needless: 0, onlyForLeavers: 1 },
+            refusedAtOnce: { count: 1 },
+            refusedLater: { count: 1 }
+        });
+    });
+});
+
+describe('the price of one run', () => {
+    it('counts the confirmations of the two ends into the busiest page, with that page\'s own processor share', () => {
+        const { figures } = toFigures([
+            createTrialParticipant('a', {
+                sends: [createTrialSend({ audience: ['b'] })],
+                sentFrames: { [DATA_TYPE_ID]: { frames: 1, bytes: 700 } },
+                taskMs: 45_000
+            }),
+            createTrialParticipant('b', {
+                receipts: [toReceipt(100, 'first-copy')],
+                sentFrames: {
+                    [DATA_TYPE_ID]: { frames: 1, bytes: 500 },
+                    'edge.trial.confirmation.v1': { frames: 1, bytes: 300 },
+                    'other.v1': { frames: 9, bytes: 9_000 }
+                }
+            })
+        ]);
+
+        expect(figures.busiestPage).toEqual({ name: 'b', bytesPerMessage: 800, processorShare: 0.1, largestProcessorShare: 0.5 });
+    });
+
+    it('counts the rows inserted from the note nearest to the start of the sending, by table', () => {
+        const toNote = (afterMs: number, inbox: number, store: number) => ({
+            atMs: TRIAL_STARTED_AT_MS + afterMs,
+            rows: [{ relname: 'inbox', n_tup_ins: inbox }, { relname: 'store', n_tup_ins: store }]
+        });
+        const { figures } = computeJointTrialFigures(
+            createTrialRun([
+                createTrialParticipant('a', {
+                    sends: [createTrialSend({ audience: ['b'] }), createTrialSend({ key: 'a-2', audience: ['b'] })]
+                }),
+                createTrialParticipant('b')
+            ]),
+            [toNote(-6_000, 1, 1), toNote(-1_000, 10, 4), toNote(4_000, 12, 4), toNote(120_000, 20, 4)]
+        );
+
+        expect(figures.rows).toEqual({ insertedPerMessage: 5, insertedPerMessageByTable: { inbox: 5 } });
+    });
+
+    it('is collapsed with more than a thousand pairs later than 3 s, missed ones among them', () => {
+        const toRoom = (count: number) =>
+            toFigures([
+                createTrialParticipant('a', {
+                    sends: Array.from({ length: count }, (_, index) => createTrialSend({ key: `a-${index}`, audience: ['b'] }))
+                }),
+                createTrialParticipant('b', { receipts: [toReceipt(3_001, 'ws', 'a-0')] })
+            ]).figures.isCollapsed;
+
+        expect([toRoom(1_000), toRoom(1_001)]).toEqual([false, true]);
+    });
+});
