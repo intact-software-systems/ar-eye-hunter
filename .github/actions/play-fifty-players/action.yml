@@ -45,7 +45,7 @@ runs:
         PLAY_MACHINE_COUNT: ${{ inputs.machine-count }}
         GITHUB_TOKEN: ${{ github.token }}
         WAIT_POLL_SECONDS: 120
-      run: node tests/playwright/fifty-players/wait-for-machines.ts 3
+      run: node tests/playwright/fifty-players/wait-for-machines.ts "$PLAY_MACHINE_COUNT"
 
     - name: Play the rooms of this machine
       shell: bash

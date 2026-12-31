@@ -135,7 +135,6 @@ export async function playRoom(ready: ReadyRoom, window: PlayWindow, plan: PlayP
         await pictureLostRoom(room, seats);
         failure = `while playing, after ${actions.length} actions, ${toPublicReason(error as Error)}`;
     }
-    for (const { page } of seats) console.log('TRACE', await page.evaluate(() => JSON.stringify((window as any).keyTrace)).catch(String));
     seats.forEach(({ watch }) => watch.stopPlay());
     const pages = await closeSeats(seats);
     const inPlay = {
@@ -160,7 +159,6 @@ async function closeSeats(seats: readonly PlayerSeat[]): Promise<RoomRun['pages'
 }
 
 async function pictureLostRoom({ roomId }: PlayerRoom, seats: readonly PlayerSeat[]): Promise<void> {
-    for (const { page } of seats) console.log('DIAG', await page.evaluate(() => JSON.stringify({ now: Date.now(), k: (window as any).keyTrace?.slice(-60), d: { ...document.querySelector<HTMLElement>('#online-game')?.dataset }, f: document.activeElement?.outerHTML.slice(0, 120), h: document.hasFocus(), t: document.body.innerText.slice(0, 500) })).catch(String));
     // A page that crashed gives no picture, which the reason already tells.
     await Promise.allSettled(
         seats.map(({ page }, index) =>
@@ -186,7 +184,6 @@ async function playTurn(
         })
     );
     const startedAtEpochMs = Date.now();
-    console.log('TURN', player, watchers, readShownAt.expected);
     const acted = asPlayer(player, 'act', () => settleWithin(act(), shownWithinMs, 'act'));
     const [, ...shownAt] = await Promise.all([acted, ...shown]);
     return { player, startedAtEpochMs, shownAfterMs: Math.max(...shownAt) - startedAtEpochMs };
