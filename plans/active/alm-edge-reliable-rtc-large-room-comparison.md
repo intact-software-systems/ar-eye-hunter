@@ -498,3 +498,32 @@ The second reader gets 42 in place of 41 in the last column. It would help, and 
   - the hold dropped when a link closes or the page stops;
   - the routing case in which a confirmation finds no path, since [E's worst rounds](#why-e-needs-twice-the-confirmation-frames-in-some-rounds) come from it.
 - That code was not written, so its number of lines is not known. The 192 are a lower bound.
+
+## One busy page in real Chromium: what is run and how it is judged
+
+Written and committed before its first counted run. The bench takes no time for work, so it cannot say whether a page's processor keeps up. This does, for one page.
+
+**How.** The trial's own page runs in real Chromium with real signatures, a real WebSocket and real data channels to a second page in its own process. It gets the frames that one page of a judged bench run received, whole and at their times. Nothing is joined or made up by the replay. Replaced in the measured page: the clock (moved to the recorded time), the random ids, the signing key and the handshake.
+
+**A trial of the method came first**, on round 40002 with 30 pages (page p24), and judges nothing. The page gave the application all 90 messages once in each way and sent the same data as on the bench. T and O sent the same confirmation frames, within 6 of 488. EB sent 289 frames in place of 448 with the same number of confirmations, since a real page takes time to check them and so more meet in one frame.
+
+| Pages | Round | T's busiest page | O's | EB's | The same page for all |
+| ----: | ----: | ---------------- | --- | ---- | --------------------- |
+|    30 | 40000 | p5               | p6  | p5   | p5                    |
+|    50 | 40100 | p28              | p30 | p45  | p45                   |
+|   100 | 40200 | p16              | p16 | p29  | p16                   |
+
+The first judged round of each size, one sender, one message a second. The busiest page is the one with the most bytes among those in the room from the first message to the end. The last column has the highest sum of shares of each way's highest.
+
+**Then higher rates**, on the common page, each from a bench run of its own at that rate with about 100 messages: 10 and 20 a second at 30 pages, 5 and 10 at 50, 4 at 100. No recording is played faster than it was made.
+
+**Counted, three runs each, the ways in turn, nothing else running on the machine:** the main thread's share, the share of all threads of the page's process, ms from a message's arrival to its last confirmation sent, and tries refused by a full channel. For EB also the frames its joining sends although the channel is over the product's limit: it holds frames above the native channel, so the product's check does not see them.
+
+**Marks:**
+
+1. **A page keeps up** when, in at least two of three runs, 95 % of the confirmations due are sent while messages still come and half of the messages have their last one within 500 ms.
+2. **A way is lighter for the processor** than another at a size when both its main thread and its whole process are lower in all three runs, by more than a tenth in the mean. If the two figures disagree, that is said and neither is lighter.
+3. A way whose busiest page does not keep up at one message a second at a size is **not good enough at that size**.
+4. Higher rates are stated as "kept up" or "did not", and are no mark: nobody has set a rate that must be reached.
+
+**What it cannot show:** one page, one machine, one round a size; the neighbours answer as on the bench and take no time to work, which makes EB and O join too little; no limit on the network's upload; no phone and no game beside it. EQ is not run.
