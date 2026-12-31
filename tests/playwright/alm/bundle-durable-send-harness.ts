@@ -1,10 +1,5 @@
-import { build } from 'esbuild';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { bundlePageScript } from '../bundle-page-script.ts';
 
-import { pageBundleAlias } from '../../../packages/shared-web/page-bundle/page-bundle-alias.ts';
-
-const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const HARNESS_ENTRY = 'tests/playwright/alm/harness/durable-send-harness-page.ts';
 /** esbuild opens every module of an unminified bundle with a `// <path>` line naming its source. */
 const MODULE_MARKER = /^\/\/ (\S+\.[cm]?[jt]sx?)$/;
@@ -20,21 +15,7 @@ export interface DurableSendHarnessBundle {
 }
 
 export async function bundleDurableSendHarness(): Promise<DurableSendHarnessBundle> {
-    const result = await build({
-        absWorkingDir: REPOSITORY_ROOT,
-        entryPoints: [HARNESS_ENTRY],
-        tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
-        alias: pageBundleAlias,
-        bundle: true,
-        format: 'esm',
-        platform: 'browser',
-        target: 'es2022',
-        minify: false,
-        keepNames: true,
-        write: false,
-        logLevel: 'silent'
-    });
-    const script = result.outputFiles[0]!.text;
+    const script = await bundlePageScript(HARNESS_ENTRY);
     return { script, modules: toBundledModules(script) };
 }
 
