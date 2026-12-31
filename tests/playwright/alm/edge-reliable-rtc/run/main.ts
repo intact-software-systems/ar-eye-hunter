@@ -39,6 +39,8 @@ const { values } = parseArgs({
         'count-rows': { type: 'boolean', default: false },
         /** What a copy waits, in ms, before it asks a full channel again; left out, the product's own wait. */
         'full-channel-retry': { type: 'string' },
+        /** From how many unsent bytes on a channel counts as full; left out, the product's own limit. */
+        'channel-limit': { type: 'string' },
         /** Notes the layouts, links and frames of each page. */
         observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
@@ -101,6 +103,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             fullChannelRetryMs: values['full-channel-retry'] === undefined
                 ? undefined
                 : Number(values['full-channel-retry']),
+            channelLimitBytes: values['channel-limit'] === undefined ? undefined : Number(values['channel-limit']),
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,

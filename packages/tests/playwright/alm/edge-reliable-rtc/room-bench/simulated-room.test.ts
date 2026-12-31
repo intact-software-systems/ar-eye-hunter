@@ -31,6 +31,7 @@ const INPUT: RoomBenchInput = {
     closedLink: undefined,
     observesLinks: false,
     fullChannelRetryMs: undefined,
+    channelLimitBytes: undefined,
     leavesAs: 'closed-context',
     rowsPath: undefined,
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },

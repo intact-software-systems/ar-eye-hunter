@@ -43,6 +43,8 @@ export interface EdgeTrialPageInput {
     readonly observesLinks: boolean;
     /** What a copy waits before it asks a full channel again; undefined for the product's own wait. */
     readonly fullChannelRetryMs: number | undefined;
+    /** From how many unsent bytes on a channel counts as full; undefined for the product's own limit. */
+    readonly channelLimitBytes: number | undefined;
     /** Lets the run hold and close links of the page, and send probes over them. */
     readonly closesLinks: boolean;
 }

@@ -165,6 +165,38 @@ Two bare pages, one ordered data channel, messages of 1,400 bytes, **no Rallar c
 3. **A real silence** is one of more than 3 s in which nothing arrives though something is on its way. The browser's own back-off matters if such silences outside the stalls take over a tenth of the time in at least two seeds.
 4. **A part of the poor network brings it about** if leaving that part out halves the figure in all three seeds.
 
+### Why the links stand still: they do not, the browser's number does
+
+48 runs on 2026-12-31, read by the rules above. Measured, if not marked otherwise.
+
+| Seeds 1 to 3, channel kept at 64 KiB  | Arrived, kB a second | Page told that nothing leaves | More had arrived than "had left" | Real silence over 3 s |
+| ------------------------------------- | -------------------- | ----------------------------- | -------------------------------- | --------------------- |
+| Our relay, poor                       | 7.6, 6.3, 10.2       | 99, 99, 96 % of the time      | 93, 93, 86 % of the samples      | 24, 37, 13 %          |
+| Second relay, poor                    | 7.4, 8.2, 9.0        | 99, 99, 96 %                  | 90, 81, 94 %                     | 32, 27, 20 %          |
+| Second relay, poor, nothing overtakes | 7.1, 7.7, 7.2        | 99, 99, 99 %                  | 82, 93, 84 %                     | 22, 24, 28 %          |
+| Second relay, no stalls               | 10.9, 11.6, 11.6     | 98, 98, 93 %                  | 91, 89, 84 %                     | none                  |
+| Second relay, no loss                 | 13.3, 11.7, 14.9     | 89, 85, 78 %                  | 81, 90, 91 %                     | 19, 31, 19 %          |
+| Our relay, no delay                   | about 1,000          | 9, 19, 10 %                   | 28, 0, 37 %                      | 10, 20, 10 %          |
+| Kernel, no delay                      | about 1,000          | 9, 19, 10 %                   | 49, 16, 17 %                     | 10, 20, 10 %          |
+
+The same networks with 28 kB a second offered, whatever the number said, give the same picture ([all 48](alm-edge-reliable-rtc-resend-wait-replay/standing-link/figures.jsonl)).
+
+1. **Our relay is not at fault.** It carries 0.8 to 1.1 times what the second one does, and what the kernel does.
+2. **The browser's number is wrong for seconds.** Up to 63 kB more had arrived than the page was told had left. It handed 387 to 614 large packets a run to the relay in the time in which the page was told that nothing left, never more than 3.0 s apart.
+3. **Why:** WebRTC tells the page of a drop only after more than 100 KiB, or at zero: `kMinBufferedAmountDiffToTriggerCallback = 100 * 1024` in `pc/sctp_data_channel.cc` (read from a mirror of its main; the commit and the Chrome version that began it were not found). The mark a page sets, `bufferedAmountLowThreshold`, stays in the page's part of the browser. So `bufferedamountlow` came at zero with a mark of 0, 16 and 48 KiB alike. **A limit below 100 KiB is all or nothing.** The coordinating session saw the same steps with a script of its own.
+4. **There are real silences too,** 13 to 37 % of the time on poor. All but two of those counted touch a stall and outlast it, up to 10 s for one of 4.9 s, since the browser then tries again only every 3 s at most. Without stalls there was none. By the rule set before, the back-off outside stalls does not matter.
+5. **What makes these links slow is the delay:** 250 ms on average each way and loss leave about 10 kB a second. Without loss it is a third to a half more, without delay a hundred times.
+
+**In the poor rooms the links also had real work waiting.** Only in 1 to 8 % of the refusals had every earlier copy arrived at that child. So the wrong number is not shown to be what makes messages late there; the next rounds are to tell.
+
+### A higher limit: how it is read, set before the runs
+
+Poor, 7 pages, settings as before, `main` at 8d7f955d3, numbers 62000 to 62002, each twice in turning order: the product's limit of 64 KiB, and 256 KiB by a patch in the page. 256 KiB is more than two of the browser's steps.
+
+1. The wrong number or the low limit **causes the refusals** if they fall under a tenth in all three rounds.
+2. It **explains lateness** if the share of pairs later than 3 s falls by 10 points or more in all three rounds. Less is reported and called not shown.
+3. **The price** is told for all three: pairs missed and given twice, messages lost when a sender leaves, hand-overs, pairs later than 8 s, the slowest pair, the most bytes unsent. Three rounds do not decide it.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.

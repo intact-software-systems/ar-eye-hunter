@@ -29,6 +29,7 @@ import { observeFullChannels } from './observe-full-channels.ts';
 import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
+import { replaceChannelLimit } from './replace-channel-limit.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
@@ -279,6 +280,9 @@ const page: EdgeTrialPage = {
         sendTrialMessage = createSend(input);
         linkFaults = input.closesLinks ? startLinkFaults() : undefined;
         fullChannels = observeFullChannels(input.fullChannelRetryMs);
+        if (input.channelLimitBytes !== undefined) {
+            replaceChannelLimit(input.channelLimitBytes);
+        }
         linkObserver = input.observesLinks ? startLinkObserver() : undefined;
         if (!input.createsRoom) {
             await rallar.rooms.join(input.roomId);

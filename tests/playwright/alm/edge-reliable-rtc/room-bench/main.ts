@@ -64,6 +64,7 @@ const { run, cost, serverLog } = await runRoomBench({
     }),
     observesLinks: values.observe,
     fullChannelRetryMs: undefined,
+    channelLimitBytes: undefined,
     leavesAs: 'closed-context',
     rowsPath: undefined,
     condition: values.condition as AlmSevereConditionName,

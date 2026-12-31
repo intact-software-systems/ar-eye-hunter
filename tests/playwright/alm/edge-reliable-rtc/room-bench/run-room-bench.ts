@@ -306,6 +306,7 @@ export class SimulatedRoom {
             cacheForgetShare: 0,
             observesLinks: this.input.observesLinks || this.input.closedLink !== undefined,
             fullChannelRetryMs: this.input.fullChannelRetryMs,
+            channelLimitBytes: this.input.channelLimitBytes,
             closesLinks: this.input.closedLink !== undefined,
             apiBaseUrl: SIMULATED_API_ORIGIN,
             pageName: name,

@@ -91,6 +91,7 @@ export function createTrialRun(
             closedLink: undefined,
             observesLinks: false,
             fullChannelRetryMs: undefined,
+            channelLimitBytes: undefined,
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
