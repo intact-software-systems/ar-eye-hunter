@@ -37,7 +37,7 @@ describe('hosted api host compression', () => {
         await writeHostedApiCaddyfile({ destination: caddyfile, apiHost: ':80', apiReplicaPorts });
         const replicaAddresses = apiReplicaPorts.map((replicaPort) => `:${replicaPort}`).join(', ');
         await appendFile(caddyfile, `\n${replicaAddresses} {\n\theader Content-Type application/json\n\trespond ${'x'.repeat(4000)}\n}\n`);
-        container = await startCaddyContainer({ caddyfile, network: ['--publish', '127.0.0.1::80'] });
+        container = await startCaddyContainer({ caddyfile, network: ['--publish', '127.0.0.1::80'], hostPorts: [] });
         const { stdout } = await execFileAsync('docker', ['port', container.name, '80/tcp']);
         port = Number(stdout.trim().split(':').at(-1));
         await vi.waitFor(async () => expect((await readAnswer('GET', '/', undefined)).statusCode).toBe(200), { timeout: 20_000 });

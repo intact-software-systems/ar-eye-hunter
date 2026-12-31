@@ -37,7 +37,11 @@ test.beforeAll(async ({ playwright }, testInfo) => {
     const ports = `\thttp_port ${caddyHttpPort}\n\thttps_port ${advertisedPort}\n`;
     const globalOptions = `{\n\tadmin off\n\tlocal_certs\n\tskip_install_trust\n${ports}}\n`;
     await writeFile(caddyfile, globalOptions + await readFile(caddyfile, 'utf8'));
-    caddy = await startCaddyContainer({ caddyfile, network: ['--network', 'host'] });
+    caddy = await startCaddyContainer({
+        caddyfile,
+        network: ['--network', 'host'],
+        hostPorts: [advertisedPort, caddyHttpPort]
+    });
 
     const request = await playwright.request.newContext({ ignoreHTTPSErrors: true });
     await expect(async () => expect((await request.get(`${IDLE_ROOM_API_BASE_URL}/api/config`)).ok()).toBe(true))
