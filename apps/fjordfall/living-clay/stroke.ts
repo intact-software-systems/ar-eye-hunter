@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
+
 import type { Point, Point3 } from '../creature/clay.ts';
 import type { Edit } from './creation.ts';
 import type { Lagoon } from './lagoon.ts';
+
 export interface Stroke {
     points: Point[];
     anchor?: Point3;
@@ -54,8 +56,10 @@ export function sculpt(view: Lagoon, s: Stroke, p: Point): Edit {
         s.pull = true;
     }
     if (!s.held && !s.pull && surface) {
-        if (s.ink.length < 256) {
-            s.ink.push({ x: surface.x, y: surface.y, z: surface.z });
+        const mark = { x: surface.x, y: surface.y, z: surface.z };
+        const lastMark = s.ink.at(-1);
+        if (!lastMark || squaredDistance(lastMark, mark) > 0) {
+            s.ink = computeStrokePoints(s.ink, mark, 256);
         }
         trace(s.points);
         return { kind: 'paint', points: s.ink } as const;
@@ -73,4 +77,31 @@ export function sculpt(view: Lagoon, s: Stroke, p: Point): Edit {
     }
     const to = delta.add(from).clampScalar(-1.68, 1.68);
     return { kind, from, to: { x: to.x, y: to.y, z: to.z } };
+}
+
+function squaredDistance(a: Point | Point3, b: Point | Point3) {
+    const dz = 'z' in a && 'z' in b ? a.z - b.z : 0;
+    return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + dz ** 2;
+}
+
+export function computeStrokePoints<T extends Point>(points: readonly T[], next: T, limit: number): T[] {
+    const samples = [...points, next];
+    if (samples.length <= limit) {
+        return samples;
+    }
+
+    // Thin the densest interior span, preserving both endpoints and sparse stretches.
+    let remove = 1;
+    let smallest = Infinity;
+    let previous = squaredDistance(samples[0], samples[1]);
+    for (let i = 1; i < samples.length - 1; i++) {
+        const following = squaredDistance(samples[i], samples[i + 1]);
+        if (previous + following < smallest) {
+            smallest = previous + following;
+            remove = i;
+        }
+        previous = following;
+    }
+    samples.splice(remove, 1);
+    return samples;
 }

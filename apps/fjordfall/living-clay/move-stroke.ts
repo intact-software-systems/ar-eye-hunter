@@ -1,6 +1,13 @@
 import type { Point } from '../creature/clay.ts';
 import type { Journey } from './journey.ts';
-import { ring, sculpt, trace, type Stroke } from './stroke.ts';
+import {
+    computeStrokePoints,
+    ring,
+    sculpt,
+    trace,
+    type Stroke
+} from './stroke.ts';
+
 interface Motion {
     point: Point;
     timer: number;
@@ -14,15 +21,12 @@ export function moveStroke(game: Journey, stroke: Stroke, input: Motion) {
     if (Math.hypot(p.x - last.x, p.y - last.y) < 2) {
         return;
     }
-    if (points.length === 512) {
-        points.splice(1, 2, points[2]);
-    }
-    points.push(p);
+    stroke.points = computeStrokePoints(points, p, 512);
     if (Math.hypot(p.x - a.x, p.y - a.y) > 8) {
         clearTimeout(input.timer);
     }
     if (view.mode === 'draw') {
-        trace(points);
+        trace(stroke.points);
     }
     if (view.mode === 'shape') {
         if (!stroke.anchor) {
@@ -42,6 +46,6 @@ export function moveStroke(game: Journey, stroke: Stroke, input: Motion) {
         else {
             view.previewStones = 0;
         }
-        trace(points);
+        trace(stroke.points);
     }
 }

@@ -2,7 +2,12 @@ import type { Edit } from './creation.ts';
 import { finishStroke } from './finish-stroke.ts';
 import type { Journey } from './journey.ts';
 import { moveStroke } from './move-stroke.ts';
-import { halo, resetTrace, ring, type Stroke } from './stroke.ts';
+import {
+    halo,
+    resetTrace,
+    ring,
+    type Stroke
+} from './stroke.ts';
 
 export class TouchInput {
     private readonly game: Journey;
@@ -88,7 +93,7 @@ export class TouchInput {
         this.stroke = {
             points: [p],
             anchor,
-            ink: [],
+            ink: anchor && contact ? [{ x: contact.x, y: contact.y, z: contact.z }] : [],
             yaw: this.view.yaw,
             held: false,
             onFriend: !!contact,
@@ -141,6 +146,9 @@ export class TouchInput {
         }
     };
     private readonly release = (event: PointerEvent) => {
+        if (!this.fingers.has(event.pointerId)) {
+            return;
+        }
         this.move(event);
         this.fingers.delete(event.pointerId);
         if (!this.stroke) {
