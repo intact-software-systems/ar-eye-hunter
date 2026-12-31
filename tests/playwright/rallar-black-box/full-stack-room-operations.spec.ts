@@ -297,6 +297,7 @@ test.describe('a player sets a new password', () => {
             await expect(page.getByRole('alert')).toContainText('Account not found');
             await makeCode(page, username);
             await expect(page.getByText(`Code for ${username}:`)).toBeVisible();
+            await page.getByRole('button', { name: 'Copy link', exact: true }).scrollIntoViewIfNeeded();
             await page.screenshot({ path: testInfo.outputPath('console-code.png'), fullPage: true });
             const [link, code] = [await copy(page, 'link'), await copy(page, 'code')];
             expect(new URL(link).search).toBe('');
@@ -327,6 +328,7 @@ test.describe('a player sets a new password', () => {
             await player.goto(link);
             await setPassword(player, 'yet another password');
             await expect(player.getByRole('alert')).toContainText('This code does not work.');
+            await player.screenshot({ path: testInfo.outputPath('refused-code.png'), fullPage: true });
             await expectFitsWidth(player);
             expect(await signIn(request, username, NEW_PASSWORD)).toBe(200);
             await phone.close();
