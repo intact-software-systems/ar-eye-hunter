@@ -1982,7 +1982,7 @@ closes" says why.
 - **The choice of who opens a lane** in `ensurePeerLaneOpen`. Only tests made it. The product's rule is the order of the two session ids.
 - **The second copy of the relay's duration** in its timing row (`socketSendMs`).
 - **The retry replay** (`RALLAR_BLACK_BOX_RETRY_REPLAY`). It held the second offer and answer of a pair to test how long an answering side waits. No lane,
-  script or document named it, and with 9 agents it found no pair to hold. Unit tests hold the rule: `rtc-answering-window.test.ts`,
+  script or document named the setting, and with 9 agents it found no pair to hold. Unit tests hold the rule: `rtc-answering-window.test.ts`,
   `rtc-retry-establishment.test.ts` (an answer 0.4 s before and 0.4 s after the deadline) and `rtc-staggered-answer.test.ts`.
 
 The rig asks its question in every run now, no longer only with `RALLAR_BLACK_BOX_SCHEDULING_DELAY=dispatch-control`. The answer comes from the pages' own
@@ -1998,12 +1998,12 @@ the same 4 cores as in step 6, and 30 sessions in one room, ten on each process.
 - **"Three times"** lays three of these replays over each other. **"While 30 more join"** is one replay while 30 further sessions enter the same room within 6 s.
 - The two ends of each time are those of step 6. Every signal arrived.
 
-| Mean of a run, ms, 8 runs of each               | Objective | At that rate | Three times the rate | While 30 more join | Step 6, with browsers |
-| ----------------------------------------------- | --------: | -----------: | -------------------: | -----------------: | --------------------: |
-| Local relay, arrival to socket                  |   below 1 | 0.26 to 0.69 |         0.24 to 0.45 |       0.62 to 1.47 |              13 to 39 |
-| Relay between processes, the handoff            |   below 5 | 0.52 to 1.04 |         0.52 to 0.79 |       3.10 to 6.82 |              43 to 96 |
-| Relay between processes, from arrival to socket |         - | 0.81 to 1.59 |         0.75 to 1.10 |       3.82 to 7.76 |                     - |
-| API timer lag, all three processes              |  below 20 | 0.22 to 0.51 |         0.24 to 0.35 |       1.63 to 4.07 |              19 to 34 |
+| Mean of a run, ms, 8 runs of each               | Objective | At that rate | Three times the rate | While 30 more join |  Step 6, with browsers |
+| ----------------------------------------------- | --------: | -----------: | -------------------: | -----------------: | ---------------------: |
+| Local relay, arrival to socket                  |   below 1 | 0.26 to 0.69 |         0.24 to 0.45 |       0.62 to 1.47 |               13 to 39 |
+| Relay between processes, the handoff            |   below 5 | 0.52 to 1.04 |         0.52 to 0.79 |       3.10 to 6.82 |               43 to 96 |
+| Relay between processes, from arrival to socket |         - | 0.81 to 1.59 |         0.75 to 1.10 |       3.82 to 7.76 |                      - |
+| API timer lag, all three processes              |  below 20 | 0.22 to 0.51 |         0.24 to 0.35 |       1.63 to 4.07 | 19 to 34, each process |
 
 - **Signals alone meet all three objectives,** also at three times the rate.
 - **While others join, the timer lag does. The two relay times are at the edge:** the local mean was below 1 ms in 2 of 8 runs and the handoff below 5 ms in 4 of 8.

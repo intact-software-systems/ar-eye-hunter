@@ -1263,7 +1263,8 @@ fault that was only read before building its repair.
   [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
 - The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
   version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
-  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, its protocol and scripts are in
+  #1219's description, and the comparison with 30 agents does not replace it.
 - How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
   timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
   with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
