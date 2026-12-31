@@ -1,5 +1,3 @@
-import { checkOffline } from '../../creature/check-offline.ts';
-
 export function waitForPages(worker: EventTarget & { state: string; }): Promise<boolean> {
     return new Promise((resolve) => {
         function finish(ready: boolean) {
@@ -23,9 +21,6 @@ export function waitForPages(worker: EventTarget & { state: string; }): Promise<
 
 export async function checkPages() {
     try {
-        if (!await checkOffline()) {
-            return false;
-        }
         const registration = await navigator.serviceWorker.ready;
         const latest = registration.installing ?? registration.waiting ?? registration.active;
         if (!latest || !await waitForPages(latest)) {

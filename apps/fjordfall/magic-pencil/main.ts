@@ -1,4 +1,5 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { checkOffline } from '../creature/check-offline.ts';
 import { button, element } from '../creature/elements.ts';
 import { SaveStatus } from '../creature/save-status.ts';
 import { Hand } from './hand.ts';
@@ -47,7 +48,7 @@ void start().catch(() => {
     button('retry').hidden = false;
     button('retry').onclick = () => location.reload();
 });
-void checkPages().then((ready) => {
+void checkOffline().then((ready) => ready && checkPages()).then((ready) => {
     element('offline').textContent = ready ? 'Ready offline' : 'Stay online';
     element('offline').classList.toggle('ready', ready);
 });
