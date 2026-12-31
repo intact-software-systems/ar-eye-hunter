@@ -18,7 +18,8 @@ import type {
     ALDeliveryDurabilityDowngrade,
     ALDeliveryHopAcceptance,
     ALDeliverySettlement,
-    ALDeliverySettlementSink
+    ALDeliverySettlementSink,
+    ALDeliveryState
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     isALDeliveryAdmissionFallbackVerdict,
@@ -60,7 +61,6 @@ import {
 } from './fast/write-browser-fast-message.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
-    RallarMessageHandle,
     RallarStorageUnavailablePolicy,
     RallarTypedMessageChannelDefinition
 } from './rallar-message-contracts.ts';
@@ -169,8 +169,8 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), durable or restored by the
-     * checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
+     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload or a reconnect resumed (P4, D1490), durable or restored
+     * by the checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
      * does, its WS re-admission built from the stored envelope. The carrier's durable and checkpoint lanes claim none of
      * their work before these watches exist. No caller holds a resumed send's handle, so its end is stated as a
      * `resumed-send-outcome` diagnostic (ruling 4). A stored row the read refuses is skipped alone and stated as
@@ -188,8 +188,7 @@ export class BrowserRallarMessageDispatch {
         if (lifetime === undefined) {
             return;
         }
-        // A send this page already observes keeps its own entry and watch, and its caller holds its handle.
-        for (const message of resumed.filter(({ id }) => !this.input.deliveries.observes(id.msgId))) {
+        for (const message of resumed) {
             const wsLeg = toResumedWsLeg(context, message);
             const handle = this.input.deliveries.watchResumed({
                 message,
@@ -198,21 +197,18 @@ export class BrowserRallarMessageDispatch {
                     await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
                 }
             }, (lifecycle) => this.input.sessionDeliveries.readDeadlineEpochMs(context, lifecycle));
-            void this.writeResumedSendOutcome(context, message, handle);
+            void handle?.wait().then(({ lifecycle }) =>
+                this.writeResumedSendOutcome(context, message, lifecycle.state)
+            );
         }
     }
 
     /** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
-    private async writeResumedSendOutcome(
-        context: ApiMiddleware,
-        message: ALMessage,
-        handle: RallarMessageHandle
-    ): Promise<void> {
-        const { lifecycle } = await handle.wait();
+    private writeResumedSendOutcome(context: ApiMiddleware, message: ALMessage, state: ALDeliveryState): void {
         writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
             kind: 'resumed-send-outcome',
             msgId: message.id.msgId,
-            state: lifecycle.state,
+            state,
             atMs: this.input.sessionDeliveries.readWorkEpochMs(context),
             ...toALMessageTrace(message)
         });

@@ -167,19 +167,19 @@ export class BrowserRallarDeliveryRegistry {
         }
     }
 
-    /** Whether this page already observes the lifecycle of `msgId`. */
-    observes(msgId: string): boolean {
-        return this.entries.has(msgId);
-    }
-
     /**
      * Observes an RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), which no caller holds a handle for,
-     * and watches it as `watchFallback` does a live leg.
+     * and watches it as `watchFallback` does a live leg. A send this page already observes keeps its handle and gets no
+     * second one; only a watch an earlier connection left moves to this one (D1490).
      */
     watchResumed(
         candidate: BrowserMessageFallbackCandidate,
         readDeadlineEpochMs: (lifecycle: ALDeliveryLifecycle) => number | undefined
-    ): RallarMessageHandle {
+    ): RallarMessageHandle | undefined {
+        if (this.entries.has(candidate.message.id.msgId)) {
+            this.startHandOvers(this.fallback.resume(candidate));
+            return undefined;
+        }
         const handle = this.open({ message: candidate.message, carrier: 'rtc', readDeadlineEpochMs });
         this.fallback.watch(candidate);
         return handle;
@@ -214,9 +214,11 @@ export class BrowserRallarDeliveryRegistry {
     record(settlement: ALDeliverySettlement): void {
         const recorded = this.fallback.recordSettlement(settlement);
         this.recordEach(recorded.settlements);
-        if (recorded.handOver !== undefined) {
-            void this.writeHandOver(recorded.handOver);
-        }
+        this.startHandOvers(recorded.handOvers);
+    }
+
+    private startHandOvers(candidates: readonly BrowserMessageFallbackCandidate[]): void {
+        candidates.forEach((candidate) => void this.writeHandOver(candidate));
     }
 
     private async writeHandOver(candidate: BrowserMessageFallbackCandidate): Promise<void> {
