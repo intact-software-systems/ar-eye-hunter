@@ -77,3 +77,27 @@ test.describe('touch shapes', () => {
         expect(computeVolume(world.objects[0].sketch)).toMatchObject({ minX: 24, maxX: 39, minZ: 0, maxZ: 15 });
     });
 });
+
+test('review a recoloured cube and cancel a mark that would undo its fit', async ({ page }) => {
+    await drawSquare(page);
+    for (const label of ['Make 3D', 'Shape', 'Change shape', 'Cube', 'Use shape', 'Draw', 'Colour #ffad3c', 'Fill']) {
+        await button(page, label).click();
+    }
+    const canvas = page.getByLabel('Drawing canvas');
+    await canvas.click();
+    await button(page, 'Make 3D').click();
+    const review = page.getByRole('dialog', { name: 'Review changes' });
+    await expect(review.getByText(/4096 blocks/)).toHaveCount(2);
+    await button(page, 'Update creation').click();
+    for (const label of ['Draw', 'Colour #cc4144', 'Pencil']) {
+        await button(page, label).click();
+    }
+    await canvas.click();
+    await button(page, 'Make 3D').click();
+    await expect(review.getByText(/fitted Cube/)).toBeVisible();
+    await review.getByRole('button', { name: 'Cancel' }).click();
+    await expect(canvas).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.sketch.grid.filter(Boolean)).toHaveLength(400);
+    expect(new Set(world.sketch.grid.filter(Boolean)).size).toBe(2);
+});

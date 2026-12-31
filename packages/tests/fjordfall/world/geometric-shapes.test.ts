@@ -169,3 +169,82 @@ it('recognises a filled disk with a rounded rim but leaves an opening clear', as
     expect(choices.map(({ name }) => name)).not.toContain('Cylinder');
     await ring.dispose();
 });
+
+it.each(['Rectangle', 'Ellipse'] as const)('recolours a fitted %s without rebuilding its walls', async (tool) => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool, points: [0, 19 * 65], ink: 3 });
+    const grid = computeStroke(rim, { tool: 'Fill', points: [650], ink: 3 });
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline('try shapes');
+    studio.outline(tool === 'Rectangle' ? 'Cube' : 'Ball');
+    studio.outline('accept');
+    const fitted = studio.selection!.sketch;
+    studio.paint({ ...fitted, overrides: { ...fitted.overrides, [649]: 7, [651]: 0, [648]: 9 } });
+    const original = studio.selection!;
+    studio.mode('Draw');
+    const recoloured = computeStroke(grid, { tool: 'Fill', points: [650], ink: 5 });
+    studio.paint({ ...drawing, grid: recoloured });
+    studio.create();
+    const revision = studio.snapshot().revision!;
+    const expected = computeVolume(original.sketch).cells.map((ink) => ink === 3 ? 5 : ink);
+    const preview = computeVolume(revision.after.sketch);
+    expect(preview.count).toBe(computeVolume(original.sketch).count);
+    expect(preview.cells).toEqual(expected);
+    expect(revision.destructive).toBe(false);
+    await studio.resolveRevision('update');
+    expect(studio.snapshot().draftSource?.grid).toEqual(recoloured);
+    studio.history(false);
+    expect(studio.selection).toEqual(original);
+    expect(studio.snapshot().draftSource?.grid).toEqual(grid);
+    studio.history(true);
+    expect(studio.selection).toEqual(revision.after);
+    expect(studio.snapshot().draftSource?.grid).toEqual(recoloured);
+
+    studio.mode('Draw');
+    const marked = recoloured.with(650, 8);
+    studio.paint({ ...drawing, grid: marked });
+    studio.create();
+    const warning = studio.snapshot().revision!;
+    expect(warning.destructive).toBe(true);
+    expect(warning.details.join(' ')).toMatch(/fitted (Cube|Ball)/);
+    expect(warning.after.sketch.grid).toEqual(marked);
+    await studio.resolveRevision('cancel');
+    expect(studio.snapshot().draft).toEqual(revision.after);
+    expect(studio.snapshot().world.sketch.grid).toEqual(marked);
+    await studio.dispose();
+});
+
+it('keeps the fitted ball and its automatic fill when recolouring just the drawn rim', async () => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool: 'Ellipse', points: [0, 19 * 65], ink: 3 });
+    studio.paint({ ...drawing, grid: rim });
+    studio.create();
+    studio.outline('try shapes');
+    studio.outline('Ball');
+    studio.outline('accept');
+    const original = studio.selection!.sketch;
+    studio.mode('Draw');
+    const grid = computeStroke(rim, { tool: 'Ellipse', points: [0, 19 * 65], ink: 5 });
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    expect(studio.snapshot().revision!.after.sketch.grid).toEqual(original.grid.map((ink) => ink === 3 ? 5 : ink));
+    await studio.dispose();
+});
+
+it('reviews a larger footprint instead of fitting the new border away', async () => {
+    const studio = await openStudio();
+    const grid = drawing.grid.map((_, i) => i % 64 < 20 && i < 20 * 64 ? 4 : 0);
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline('try shapes');
+    studio.outline('Cube');
+    studio.outline('accept');
+    studio.mode('Draw');
+    const grown = grid.map((_, i) => i % 64 < 21 && i < 21 * 64 ? 4 : 0);
+    studio.paint({ ...drawing, grid: grown });
+    studio.create();
+    expect(studio.snapshot().revision!.details.join(' ')).toMatch(/fitted Cube/);
+    expect(studio.snapshot().revision!.after.sketch.grid).toEqual(grown);
+    await studio.dispose();
+});

@@ -7,6 +7,7 @@ import { computeVolume } from '../extrusion.ts';
 import { protectedPartIssue, reconcileParts } from './reconcile-parts.ts';
 import { reconcileRules } from './reconcile-rules.ts';
 import { reshapeSketch } from './reshape-sketch.ts';
+import { resolveRedrawFit } from './resolve-redraw-fit.ts';
 
 export interface CreationRevision {
     readonly kind: 'Redraw' | 'Depth' | 'Blocks';
@@ -30,7 +31,8 @@ function computeFaceMove(depth: number, move: (block: number) => number) {
 }
 
 export function reconcileCreation(before: WorldObject, change: number | Drawing, source?: Drawing): CreationRevision {
-    const { sketch: reshaped, move, lost } = reshapeSketch(before.sketch, change, source);
+    const fit = typeof change !== 'number' && source ? resolveRedrawFit(before.sketch, source, change) : undefined;
+    const { sketch: reshaped, move, lost } = reshapeSketch(before.sketch, fit?.sketch ?? change, source);
     const volume = computeVolume(reshaped);
     const moveFace = computeFaceMove(before.sketch.depth, move);
     const sketch = before.sketch.faceInks || before.sketch.faceFinishes
@@ -41,6 +43,9 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
         )
         : reshaped;
     const { parts, blocked: pivotIssue, details } = reconcileParts(before, volume.cells, move);
+    if (fit && !fit.sketch) {
+        details.push('Keeping these marks will replace the fitted ' + fit.name + ' with the full drawing.');
+    }
     details.push(...describeLostEdits(before.sketch, sketch, lost));
     const { camera, parts: originalParts, ...rest } = before;
     const mount = camera && { ...camera, block: move(camera.block) };
