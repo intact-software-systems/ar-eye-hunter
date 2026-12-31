@@ -152,3 +152,37 @@ it('retains the private invitation and pending request when resuming a manual jo
     expect(await readAdmissionAccess(pending, signal)).toEqual(access);
     expect(await readAdmission(lobby)).toEqual({ visit });
 });
+
+it('a return from Cards selects a local visit without adding access or following a supplied redirect', async () => {
+    window.location.hash = '#returnCourt=unknown&next=https://other.example';
+    expect(gameNightNavigation.takeCourtReturn()).toBe(false);
+    window.location.hash = '#returnCourt=unknown';
+    expect(gameNightNavigation.takeCourtReturn()).toBe(true);
+    expect(gameNightNavigation.active).toBe('unknown');
+    expect(await readAdmission({ ...scope, groupId: 'unknown' })).toBeUndefined();
+    window.location.hash = '';
+    gameNightNavigation.returnToLibrary(false);
+});
+
+it('an installed Table window can resume its saved visit on a later Cards return', async () => {
+    const lobby = { ...scope, groupId: 'returning' };
+    await saveEventGuestAccess(guestRoomProofKey(lobby), access);
+    await saveApprovedVisit(lobby, 'Ada', signal);
+    gameNightNavigation.returnToLibrary(false);
+    for (const fragment of ['#returnCourt=', '#returnCourt=../outside', '#returnCourt=returning&returnCourt=other']) {
+        window.location.hash = fragment;
+        expect(gameNightNavigation.takeCourtReturn()).toBe(false);
+        expect(gameNightNavigation.active).toBeUndefined();
+    }
+    window.location.hash = '#returnCourt=returning';
+    expect(gameNightNavigation.takeCourtReturn()).toBe(true);
+    expect(gameNightNavigation.shortcut(new URLSearchParams(), false, false)).toEqual({ mode: 'night', link: '' });
+    expect(activeVisit).toEqual({ gameNight: lobby.groupId });
+    const saved = await readAdmission(lobby);
+    if (!saved) {
+        throw new Error('Missing previous visit.');
+    }
+    expect(await readAdmissionAccess(saved, signal)).toEqual(access);
+    window.location.hash = '';
+    gameNightNavigation.returnToLibrary(false);
+});

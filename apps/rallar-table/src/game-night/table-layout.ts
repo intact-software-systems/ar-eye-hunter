@@ -15,6 +15,7 @@ export function supportsNightActivity(matchedActivity: string | undefined) {
 }
 
 export const tableLayouts = {
+    hearts: { capacities: [2, 4], label: 'Checkers and Hearts' },
     single: { capacities: [2], label: 'one table' },
     double: { capacities: [2, 2], label: 'two tables' },
     mixed: { capacities: [2, 1], label: 'two tables with a computer at Table 2' }
@@ -22,7 +23,7 @@ export const tableLayouts = {
 
 export function readLayout(capacities: ApiJsonValue | undefined) {
     if (Array.isArray(capacities)) {
-        for (const layout of ['single', 'double', 'mixed'] as const) {
+        for (const layout of ['single', 'double', 'mixed', 'hearts'] as const) {
             const expected = tableLayouts[layout].capacities;
             if (capacities.length === expected.length && expected.every((value, i) => value === capacities[i])) {
                 return layout;

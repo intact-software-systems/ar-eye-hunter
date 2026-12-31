@@ -43,6 +43,7 @@ export default defineConfig({
         url: baseURL,
         env: {
             TABLE_API_TARGET: upstream,
+            VITE_TABLE_COURT_GAMES: 'true',
             VITE_GAME_NIGHT: 'true',
             VITE_TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
             VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',

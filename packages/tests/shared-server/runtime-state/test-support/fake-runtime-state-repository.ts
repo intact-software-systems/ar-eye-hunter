@@ -103,6 +103,12 @@ export class FakeRuntimeStateRepository
         );
     }
 
+    async findExpiredKeys(namespace: string, atEpochMs: number): Promise<readonly string[]> {
+        return (await this.findAllEntries(namespace))
+            .filter((entry) => entry.expireAtTimestamp <= atEpochMs)
+            .map((entry) => entry.key);
+    }
+
     async readRuntimeStateBatch(
         input: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {

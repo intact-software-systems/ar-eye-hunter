@@ -1,5 +1,5 @@
-import { type PlayFrame } from '../../play/solo-play.ts';
-import { type Signal, type Snapshot } from '../channels/room-protocol.ts';
+import type { PlayFrame } from '../../play/solo-play.ts';
+import type { Snapshot } from '../channels/room-protocol.ts';
 import type { RoomIdentity } from '../connect-room.ts';
 import { PoseStream } from './pose-stream.ts';
 
@@ -11,33 +11,9 @@ export class FrameStream {
         this.identity = identity;
         this.round = round;
     }
-    publish(
-        frames: ReadonlyMap<string, PlayFrame>,
-        sounds: PlayFrame['sounds'],
-        send: (signal: Signal, to?: string) => void
-    ) {
+    sample(frames: ReadonlyMap<string, PlayFrame>, sounds: PlayFrame['sounds']): Snapshot {
         const own = frames.get(this.identity.own)!;
         const { poses, retained } = this.stream.sample(own, [...frames.values()]);
-        if (frames.size > 4) {
-            send({ ...this.snapshot(frames, own, sounds), poses, retained });
-        }
-        else {
-            for (const [sender, frame] of frames) {
-                if (sender !== this.identity.own) {
-                    send(
-                        {
-                            kind: 'frame',
-                            round: this.round,
-                            retained,
-                            frame: { ...frame, camera: cameraPose(frame.camera), poses, sounds }
-                        },
-                        sender
-                    );
-                }
-            }
-        }
-    }
-    private snapshot(frames: ReadonlyMap<string, PlayFrame>, own: PlayFrame, sounds: PlayFrame['sounds']): Snapshot {
         const players = new Map(own.players.map((player) => [player.id, player]));
         const views = [];
         for (const [id, frame] of frames) {
@@ -55,7 +31,8 @@ export class FrameStream {
             kind: 'snapshot',
             round: this.round,
             tick: own.tick,
-            poses: own.poses,
+            poses,
+            retained,
             sounds,
             players: [...players.values()],
             views

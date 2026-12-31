@@ -17,8 +17,8 @@ import {
 } from '@shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts';
 import type { RallarServerAi } from '@shared-server/rallar-ai/rallar-server-ai-contracts.ts';
 import {
+    newALEventRoute,
     newALPrincipalBroadcastMessage,
-    newALRoute,
     readALTargetGroupRef,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
@@ -142,7 +142,7 @@ async function showToOtherSessions(
             message: newALPrincipalBroadcastMessage({
                 senderId: input.serverSenderId,
                 createdAtEpochMs: Date.now(),
-                route: newALRoute(RELIC_TOPICS.aiPlanning, groupId, crypto.randomUUID()),
+                route: newALEventRoute(RELIC_TOPICS.aiPlanning, groupId),
                 typeId: RELIC_TYPES.aiPlanningProposal,
                 resource: transitionRallarAiResultLifecycle(JSON.parse(reply.payload.resource), 'proposed'),
                 target: { groupRef: roomRef, principalRef: { applicationId, workspaceId, principalId } },

@@ -60,7 +60,8 @@ describe('AppInbox conflict redelivery', () => {
         const resilience = ResourceInboxResilience.create({
             circuitBreakerPolicy: createResilience().circuitBreaker.policy,
             reservationLeaseMs: 60_000,
-            retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 8, maxDelayMs: 400 }
+            retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 8, maxDelayMs: 400 },
+            isServerFailure: () => true
         });
         harness.service.onStateMessage(AppInboxType.GROUP_CREATE, async (_data, context) => {
             attempts += 1;

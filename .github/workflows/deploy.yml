@@ -68,6 +68,12 @@ jobs:
             worker: ar-eye-hunter
             api_variable: API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-game-night
+            worker: rallar-game-night
+            prebuilt: true
+            release_variable: RALLAR_GAME_NIGHT_DEPLOY
+            api_variable: GAME_NIGHT_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: relic-hunters-v1
             worker: relic-hunters-v1
             api_variable: API_BASE_URL

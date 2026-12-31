@@ -52,6 +52,7 @@ export type GameNightEntry =
     | {
         readonly kind: 'join';
         readonly game: NightGame;
+        readonly secondGame?: NightGame | 'hearts';
         readonly invitation: GameNightInvitation;
         readonly host: string;
         readonly timed: boolean;
@@ -159,7 +160,8 @@ export async function hostGameNight(
             sourceParty = recovery.sourceParty;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
-                recovery.choices.layout !== choices.layout || recovery.choices.timed !== choices.timed
+                recovery.choices.secondGame !== choices.secondGame || recovery.choices.layout !== choices.layout ||
+                recovery.choices.timed !== choices.timed
             ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
@@ -173,7 +175,8 @@ export async function hostGameNight(
     let created: TemporaryRoomCreation.Created;
     try {
         created = await creation.startEvent({
-            displayName: nightTitle(choices.game, choices.displayName, choices.timed),
+            displayName: nightTitle(choices.game, choices.displayName, choices),
+            courtActivities: choices.secondGame ? [choices.game, choices.secondGame] : undefined,
             match: choices.match,
             capacity: gameNightCapacity,
             courtCapacities: tableLayouts[choices.layout].capacities
