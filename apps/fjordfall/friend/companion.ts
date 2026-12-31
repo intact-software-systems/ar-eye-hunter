@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ClayBody } from '../creature/clay.ts';
 import { Attachments } from '../creature/play/attachments.ts';
 import { awake } from '../creature/play/eyes.ts';
+import { isStripe } from './skin-stroke.ts';
 
 import type { Creature } from '../creature/sketchbook.ts';
 import { gaitFor, type Gait } from './walk.ts';
@@ -10,6 +11,7 @@ export class Companion {
     readonly model = new THREE.Group();
     readonly eyes: THREE.Mesh[] = [];
     readonly gait?: Gait;
+    readonly height: number = 1.1;
     private readonly limbs: THREE.Mesh[] = [];
 
     constructor(body: Creature) {
@@ -37,7 +39,7 @@ export class Companion {
         this.eyes = attachments.show(body, shell);
         for (const [id, { mesh, part }] of attachments.parts) {
             mesh.name = id;
-            if (part.points.length > 1) {
+            if (part.points.length > 1 && !isStripe(part)) {
                 const root = part.points[0];
                 mesh.geometry.translate(-root.x, -root.y, -root.z);
                 mesh.position.add(new THREE.Vector3(root.x, root.y, root.z));
@@ -49,6 +51,7 @@ export class Companion {
         const size = bounds.getSize(new THREE.Vector3());
         const centre = bounds.getCenter(new THREE.Vector3());
         const scale = Math.min(1.85 / size.x, 1.5 / size.y, 1.85 / size.z);
+        this.height = size.y * scale;
         shape.scale.setScalar(scale);
         shape.position.set(-centre.x, -bounds.min.y, -centre.z).multiplyScalar(scale);
     }

@@ -122,6 +122,8 @@ function createGarden(): THREE.BufferGeometry[] {
     const plants: THREE.BufferGeometry[] = [];
     for (
         const [x, z, colour] of [
+            [-2.8, -1.6, 0xfffaf2],
+            [2.8, -1.6, 0xff7299],
             [-4.5, 0.58, 0xff7299],
             [-4.39, 1.18, 0xfffaf2],
             [-1.52, -4.25, 0xffde52],

@@ -133,3 +133,36 @@ test('a generous gap still puffs up, with a continuous island and a butterfly to
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
 });
+
+test('a line becomes a creature by choice and undo returns the exact line', async ({ page }) => {
+    await page.goto(island);
+    await page.getByRole('button', { name: 'Draw a friend' }).click();
+    await draw(page, [[-.27, .1], [-.12, .03], [.02, -.04], [.22, -.08]]);
+    const puff = page.getByRole('button', { name: 'Puff up' });
+    await expect(puff).toBeVisible();
+    const trace = page.locator('#trace');
+    const original = await trace.getAttribute('points');
+    await puff.click();
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(puff).toBeVisible();
+    await expect(trace).toHaveAttribute('points', original!);
+    await puff.click();
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
+});
+
+test('a clear belly takes colour, then an outward pull grows a limb', async ({ page }) => {
+    await page.goto(island);
+    await page.getByRole('button', { name: 'Draw a friend' }).click();
+    await draw(page, [[0, -.24], [.22, -.15], [.22, .15], [0, .24], [-.22, .15], [-.22, -.15], [0, -.24]]);
+    await expect(page.getByRole('button', { name: 'Fullness' })).toBeHidden();
+    await page.getByRole('button', { name: 'Ocean', exact: true }).click();
+    await draw(page, [[-.1, .015], [0, .035], [.11, .015]]);
+    await expect(page.getByText('Draw across to paint · Draw out to grow', { exact: true })).toBeVisible();
+    await draw(page, [[-.12, -.11], [-.15, -.2], [-.17, -.36]]);
+    await expect(page.getByRole('button', { name: /Sparkle/ })).toBeVisible();
+    await page.getByRole('button', { name: /Sparkle/ }).click();
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(page.getByText('3 parts', { exact: true })).toBeVisible();
+});

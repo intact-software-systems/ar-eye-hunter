@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { button } from '../creature/elements.ts';
 import type { Creature } from '../creature/sketchbook.ts';
+import { Butterfly } from './butterfly.ts';
 import { Companion } from './companion.ts';
 import { Explorer } from './explorer.ts';
 import { Fetch } from './fetch.ts';
 import { scenery } from './scenery.ts';
+import { bindShore } from './shore-input.ts';
 import { Walk, type Spot } from './walk.ts';
 
 function shadow() {
@@ -36,6 +39,10 @@ function move(actor: THREE.Group, { from, to, dt }: { from: Spot; to: Spot; dt: 
 }
 
 export class Playground {
+    private readonly butterfly = new Butterfly();
+    private readonly visitor = button('visitor');
+    private body?: Creature;
+    private readonly cancelHold: () => void;
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.OrthographicCamera(-6, 6, 6, -6, .1, 50);
     private readonly renderer: THREE.WebGLRenderer;
@@ -77,6 +84,7 @@ export class Playground {
         this.marker.rotation.x = -Math.PI / 2;
         this.scene.add(
             scenery(),
+            this.butterfly.model,
             this.player,
             this.pet,
             this.ball,
@@ -84,37 +92,64 @@ export class Playground {
             new THREE.HemisphereLight(0xfffaff, 0xffe5e0, 1.88),
             sun
         );
-        canvas.onclick = (event) => this.tap(event, edit);
-        canvas.onkeydown = (event) => {
-            const offset = new Map([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], [
-                'ArrowDown',
-                [0, 1]
-            ]]).get(event.key);
-            if (offset) {
-                event.preventDefault();
-                const from = this.walk.destination;
-                this.walk.go({ x: from.x + offset[0], z: from.z + offset[1] });
-            }
-            if (event.key === 'Enter') {
-                edit();
-            }
+        this.cancelHold = bindShore({
+            canvas,
+            edit,
+            walk: this.walk,
+            hitsFriend: (event) => this.hitsFriend(this.aim(event)),
+            tap: (event) => this.tap(this.aim(event), edit)
+        });
+        this.visitor.onclick = () => {
+            const { x, z } = this.butterfly.model.position;
+            this.walk.go({ x, z });
         };
         new ResizeObserver(() => this.resize()).observe(canvas);
         document.addEventListener('visibilitychange', () => this.schedule());
     }
 
-    private tap(event: MouseEvent, edit: () => void) {
+    private visit(dt: number) {
+        const pet = this.companion;
+        if (!pet) {
+            return;
+        }
+        const perched = this.butterfly.perched;
+        const y = (pet.height * pet.model.scale.y + pet.model.position.y) * this.pet.scale.y;
+        const friend = { ...this.walk.friend, y };
+        this.butterfly.step({ dt, friend, body: this.game ? undefined : this.body, reduced: this.reduced.matches });
+        if (!perched && this.butterfly.perched) {
+            this.joy = 2.4;
+            this.hint.textContent = 'A new friend!';
+        }
+        const position = this.butterfly.model.position.clone().project(this.camera);
+        this.visitor.hidden = !this.body || !!this.game || this.butterfly.perched;
+        this.visitor.style.left = (1 + position.x) * 50 + '%';
+        this.visitor.style.top = (1 - position.y) * 50 + '%';
+    }
+
+    private aim(event: MouseEvent) {
+        const rect = this.canvas.getBoundingClientRect();
         const aim = new THREE.Vector2(
-            2 * event.offsetX / this.canvas.clientWidth - 1,
-            1 - 2 * event.offsetY / this.canvas.clientHeight
+            2 * (event.clientX - rect.left) / rect.width - 1,
+            1 - 2 * (event.clientY - rect.top) / rect.height
         );
         const ray = new THREE.Raycaster();
         ray.setFromCamera(aim, this.camera);
+        return ray;
+    }
+
+    private hitsFriend(ray: THREE.Raycaster) {
         const centre = this.pet.position.clone();
-        centre.y = .8;
-        if (ray.ray.distanceToPoint(centre) < 1) {
+        centre.y = .8 * this.pet.scale.y;
+        return ray.ray.distanceToPoint(centre) < this.pet.scale.y;
+    }
+
+    private tap(ray: THREE.Raycaster, edit: () => void) {
+        if (this.hitsFriend(ray)) {
             if (this.companion?.gait) {
                 this.celebrate();
+                if (!this.game) {
+                    this.hint.textContent = 'Hold your friend to shape it';
+                }
             }
             else {
                 edit();
@@ -153,6 +188,7 @@ export class Playground {
         const firstSteps = this.companion && !this.companion.gait;
         this.companion?.dispose();
         this.companion = new Companion(body);
+        this.body = this.companion.gait ? body : undefined;
         this.pet.add(this.companion.model);
         this.canvas.dataset.gait = this.companion.gait ?? 'sleeping';
         this.hint.textContent = this.companion.gait ? 'Tap to walk together' : 'Tap the island to walk';
@@ -161,12 +197,20 @@ export class Playground {
         if (firstSteps && this.companion.gait) {
             this.celebrate();
         }
+        this.player.visible = this.pet.visible = true;
         this.active = true;
         this.resize();
         this.schedule();
     }
 
     pause() {
+        this.cancelHold();
+        this.player.visible = false;
+        this.pet.visible = false;
+        this.ball.visible = false;
+        this.marker.visible = false;
+
+        this.renderer.render(this.scene, this.camera);
         this.active = false;
         this.schedule();
     }
@@ -192,6 +236,7 @@ export class Playground {
         this.joy = 1.45;
         if (!this.game) {
             this.hint.textContent = 'Best friends!';
+            this.joy = 1.6;
         }
     }
 
@@ -251,6 +296,7 @@ export class Playground {
         this.companion?.pose(time, following || this.joy > 0);
         this.marker.visible = walking;
         this.marker.position.set(destination.x, .03, destination.z);
+        this.visit(dt);
         this.badge();
         this.renderer.render(this.scene, this.camera);
     };

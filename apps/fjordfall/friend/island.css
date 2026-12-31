@@ -235,3 +235,72 @@
     cursor: pointer;
     pointer-events: auto;
 }
+#visitor {
+    position: absolute;
+    translate: -50% -50%;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    width: 48px;
+    height: 48px;
+}
+#island.closeup > :not(canvas) {
+    visibility: hidden;
+}
+#island.closeup #shore {
+    scale: 1.38;
+    filter: blur(2px);
+}
+#workshop {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+}
+#studio {
+    background: radial-gradient(ellipse closest-side, #fffceb 24%, #fffbe8da 58%, #fffceb72 94%, #efffe831 157%);
+}
+#studio:before {
+    opacity: 0.25;
+}
+#studio header button,
+#studio #view button {
+    background: #fffdf3;
+}
+#studio #view button[aria-pressed="true"] {
+    background: #16594f;
+}
+#studio .info {
+    background: #fffdf3d9;
+    border-radius: 16px;
+    padding-inline: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #shore {
+        transition:
+            scale 0.43s ease,
+            filter 0.3s ease;
+    }
+    #workshop {
+        animation: arrive 0.4s ease-out;
+    }
+}
+#studio #puff {
+    background: #16594f;
+    color: white;
+}
+#studio #home {
+    width: auto;
+    min-width: 54px;
+    padding-inline: 7px;
+}
+#studio #hint {
+    background: #fffdf3eb;
+}
+#studio #welcome p {
+    background: #fffdf396;
+    border-radius: 12px;
+    padding-inline: 7px;
+}
+#studio #welcome h1 {
+    text-shadow: 0 1px 2px #fff;
+}

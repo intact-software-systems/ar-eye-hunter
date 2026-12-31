@@ -1,4 +1,5 @@
 import type { Creature } from '../creature/sketchbook.ts';
+import { isStripe } from './skin-stroke.ts';
 
 export interface Spot {
     readonly x: number;
@@ -61,6 +62,9 @@ export function gaitFor(body: Creature): Gait {
     const lowerQuarter = bottom + (Math.max(...heights) - bottom) / 4;
     let legs = 0;
     for (const part of body.parts) {
+        if (isStripe(part)) {
+            continue;
+        }
         const root = part.points[0];
         if (part.points.some((point) => point.y <= lowerQuarter && root.y - point.y > part.radius)) {
             legs++;

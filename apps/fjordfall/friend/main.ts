@@ -1,4 +1,5 @@
 import { awake } from '../creature/play/eyes.ts';
+import { IslandStudio } from './island-studio.ts';
 import { Playground } from './playground.ts';
 import '../creature/studio.css';
 import '../creature/lesson.css';
@@ -11,7 +12,7 @@ import template from '../creature/index.html?raw';
 import { SaveStatus } from '../creature/save-status.ts';
 import { Sketchbook } from '../creature/sketchbook.ts';
 import { Stage } from '../creature/stage.ts';
-import { Studio } from '../creature/studio.ts';
+import type { Studio } from '../creature/studio.ts';
 
 const connection = element('connection');
 const workshop = element('workshop');
@@ -24,6 +25,11 @@ back.textContent = 'Island';
 const markup = new DOMParser().parseFromString(template, 'text/html');
 workshop.append(markup.querySelector('main')!);
 workshop.querySelector('.brand')!.replaceWith(back);
+const puff = document.createElement('button');
+puff.id = 'puff';
+puff.hidden = true;
+puff.textContent = 'Puff up';
+element('actions').append(puff);
 const canvas = workshop.querySelector('canvas')!;
 
 async function start() {
@@ -45,14 +51,6 @@ async function start() {
     void reportConnection();
 }
 
-class IslandStudio extends Studio {
-    override refresh() {
-        if (!workshop.hidden) {
-            super.refresh();
-        }
-    }
-}
-
 function bindIsland(book: Sketchbook, saves: SaveStatus) {
     let editor: Studio | undefined;
     const play = button('play');
@@ -68,7 +66,8 @@ function bindIsland(book: Sketchbook, saves: SaveStatus) {
         cancelReturn();
         editor?.stage.puppet.watch([]);
         workshop.hidden = true;
-        island.hidden = false;
+        island.inert = false;
+        island.classList.remove('closeup');
         const body = book.current;
         play.hidden = !awake(body);
         create.querySelector('span')!.textContent = awake(body)
@@ -81,7 +80,8 @@ function bindIsland(book: Sketchbook, saves: SaveStatus) {
     create.onclick = () => {
         world.pause();
         workshop.hidden = false;
-        island.hidden = true;
+        island.inert = true;
+        island.classList.add('closeup');
         if (!editor) {
             editor = new IslandStudio(book, new Stage(canvas), saves);
             bindControls(editor, canvas);
