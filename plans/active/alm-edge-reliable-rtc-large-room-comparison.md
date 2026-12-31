@@ -346,7 +346,7 @@ The truth rows and the last row are sums over the five rounds.
 | Pairs later than 3 s (stated, not judged)     | 148 | 147 |  0 |  0 |            0 |
 
 - **The first reading of the truth mark all five hold. The second EQ does not, and E and EB do not hold it cleanly either.** EQ's 194 are 18, 37 and 93 of 450 with one sender at 30, 50 and 100 pages, and 5 of 178, 14 of 175 and 27 of 174 with all sending.
-- **E and EB also tell a few more senders "undelivered" than T, about a player who left.** A closed page still runs for 68 ms and can take a message after its record was read. Counted with that, E has 2 and 5 and EB 2 and 6 such ends at 30 and 100 pages with all sending, where T has none and O has 2 at 100. That is 8 of EB's 2,682 messages. The arrival is estimated from the slowest delay seen on each link. **The likely cause is a cost of the design:** T confirms at once, E waits up to 50 ms, and EB holds a confirmation up to 25 ms more at a relay.
+- **E and EB also tell a few more senders "undelivered" than T, about a player who left.** A closed page still runs for 68 ms and can take a message after its record was read. Counted with that, E has 2 and 5 and EB 2 and 6 such ends at 30 and 100 pages with all sending, where T has none and O has 2 at 100. That is 8 of EB's 2,682 messages. The arrival is estimated from the slowest delay seen on each link. **The cause is the wait before confirming**, [tested below](#why-e-and-eb-tell-more-undelivered-about-a-leaver).
 - **The 15 `acknowledged` without a record at a leaver were looked at one by one**, and again by a second reader together with part B's. In each the player left between 54 ms before the send and 4 ms after it, inside the 68 ms. None speaks against a way.
 - **With one sender the zeros say little about leavers.** Sends and leaves both fall on whole-second steps, so in one run nearly all leaves lie equally far from a send. The 15 rounds are 15 draws and not 130 leaves. The late pairs of T and O come in the same clumps.
 - Share of messages that ended `acknowledged` at 100 pages with all sending: T 99.3 %, O 98.9, E 98.2, EB 98.0, EQ 81.0.
@@ -394,6 +394,29 @@ The truth rows and the last row are sums over the five rounds.
 - **Not read:** the server logs of the four runs of T and O at the high pace with 30 pages all sending, and of E, EB and EQ.
 
 **An open question about today's code, from reading only.** When the server has taken a message and a player on its list leaves before confirming, the server may record the player as outside the audience. `compute-al-delivery-lifecycle.ts` then reads the message as `acknowledged` once nobody else is missing. Both are on purpose: the ruling S4-R9 ([D532](../../docs/decisions/alm/d477-d681.md#d532)) records a session the server did not send to as outside and not as unconfirmed. So a sender in T and O could read `acknowledged` for a player who left without the message. No run showed it. It would need a test before any change. E, EB and EQ count only the players the server names as having confirmed.
+
+### Why E and EB tell more "undelivered" about a leaver
+
+**Because they wait before confirming.** T confirms at once, E after 50 ms, and in EB a relay holds a confirmation up to 25 ms more. A page that closes runs on for 68 ms, so the confirmation often comes too late.
+
+In 13 of the 15 cases at MEDIUM the 50 ms ended only after the leaver's page had stopped. The other two are EB's in round 40214, where E has neither. Two rounds that hold such cases were run again with the 50 ms set to 0 (`--ack-delay 0`), and E also with its 50 ms at the high pace, where it had not run. Five runs, 30 pages, no code changed:
+
+| Round, load, pace                | Figure                             |    T |    O | E, 50 ms | E, 0 | EB, 50 ms | EB, 0 |
+| -------------------------------- | ---------------------------------- | ---: | ---: | -------: | ---: | --------: | ----: |
+| 40012, all, 10 minutes (87 sent) | Told undelivered, leaver no record |    0 |    0 |        2 |    0 |         2 |     0 |
+|                                  | Busiest page, kB a second          | 31.0 | 21.3 |     17.0 | 16.8 |      15.2 |  15.1 |
+|                                  | Confirmation frames a message      |  288 |  124 |       76 |   77 |        49 |    49 |
+|                                  | ms to `acknowledged`, median       |   37 |   88 |       77 |   30 |       121 |    75 |
+| 42001, one, 90 seconds (90 sent) | Told undelivered, leaver no record |    0 |    0 |        3 |    2 |        29 |     2 |
+|                                  | Busiest page, kB a second          | 47.0 | 22.1 |     33.3 | 33.3 |      26.0 |  26.5 |
+|                                  | Confirmation frames a message      |  282 |  114 |       76 |   76 |        49 |    52 |
+|                                  | ms to `acknowledged`, median       |   42 |  104 |       77 |   29 |       121 |    71 |
+
+- **Without the 50 ms the wrong ends are gone in both rounds.** The two that stay are true: no frame was sent to that player before the page was gone. In T another neighbour had sent one.
+- **In round 42001 it is the two waits together:** E with 50 ms alone tells 3, EB with 50 and up to 25 tells 29. All leaves there fall 1 ms after a send, so that is one coincidence and not 29 events.
+- **The 50 ms save nothing here:** the traffic is the same without them. The room sends one message a second, so there is seldom a second message to confirm with the first. In a room that sends more they may save something; that was not run.
+- **Adjustments for the plan, not built:** confirm at once, or after a wait that only starts to count when messages come thick. A page that sends on `pagehide` what it holds would help in the same place, for its own confirmations and those it holds for others; whether a browser still sends it then was not tried.
+- **Against it:** two rounds, chosen because they hold such cases. The judged figures of E and EB stay those with 50 ms.
 
 ### Would joining help EQ?
 
