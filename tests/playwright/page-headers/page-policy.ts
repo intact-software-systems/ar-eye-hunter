@@ -31,6 +31,32 @@ export async function expectPageHeaders(response: Response | null): Promise<void
 
 /** For the trial: what the page reports, without the parts of an address that hold an invitation. */
 function logPageErrors(page: Page): void {
+    void page.addInitScript(() => {
+        const stamp = () => Math.round(performance.now());
+        document.addEventListener('securitypolicyviolation', (event) => {
+            const at = event.target instanceof Element ? event.target.outerHTML.slice(0, 200) : String(event.target);
+            console.warn(`violation ${stamp()} ${event.violatedDirective} blocked=${event.blockedURI} source=${event.sourceFile}:${event.lineNumber}:${event.columnNumber} sample=${event.sample} at=${at}`);
+        }, true);
+        for (const name of ['setAttribute', 'appendChild', 'insertBefore', 'append'] as const) {
+            const owner = (name === 'setAttribute' || name === 'append' ? Element : Node).prototype as unknown as Record<string, (...rest: unknown[]) => unknown>;
+            const original = owner[name];
+            owner[name] = function(this: Element, ...rest: unknown[]) {
+                if ((name === 'setAttribute' && rest[0] === 'style') || (rest[0] instanceof Element && rest[0].matches('style'))) {
+                    console.warn(`style ${stamp()} ${name} on ${this.nodeName} ${new Error().stack?.replaceAll('\n', ' < ').slice(0, 400)}`);
+                }
+                return original.apply(this, rest);
+            };
+        }
+        new MutationObserver((records) => {
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (node instanceof Element && (node.matches('style,[style]') || node.querySelector('style'))) {
+                        console.warn(`added ${stamp()} ${node.outerHTML.slice(0, 160)}`);
+                    }
+                }
+            }
+        }).observe(document, { childList: true, subtree: true });
+    });
     const log = (kind: string, text: string) =>
         console.log(
             `[${kind}]`,

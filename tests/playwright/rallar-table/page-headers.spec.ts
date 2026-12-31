@@ -20,11 +20,14 @@ test('the page headers refuse nothing in a computer match, a scan or a match wit
         await host.getByRole('button', { name: 'Cancel' }).click();
     });
 
+    console.log('[step] reversi');
     await host.getByRole('button', { name: /Reversi/ }).click();
+    console.log('[step] chosen');
     await host.getByRole('button', { name: 'White' }).click();
     await host.getByRole('button', { name: /Start game/ }).click();
     await expect(host.getByText('Black 4 · White 1')).toBeVisible();
 
+    console.log('[step] with a friend');
     await startTable(host, guest);
     await play(host, ['a3', 'b4']);
     await expect(guest.getByRole('listitem')).toHaveCount(1);

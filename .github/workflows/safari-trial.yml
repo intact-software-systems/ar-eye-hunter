@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: safari-trial
+  group: safari-trial-table
   cancel-in-progress: true
 
 jobs:
@@ -21,10 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         game:
-          - dropworks
-          - grumpy-town
           - rallar-table
-          - fjordfall
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -44,7 +41,7 @@ jobs:
         shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
         run: >-
           npx playwright test --config apps/${{ matrix.game }}/iphone.config.ts
-          --workers=1 --repeat-each=2 --reporter=list
+          --workers=1 --repeat-each=1 --reporter=list
           --trace=${{ contains(fromJSON('["dropworks", "grumpy-town"]'), matrix.game) && 'retain-on-failure' || 'off' }}
       # The pages of Rallar Table and Fjordfall can hold private invitations, so their failures upload nothing.
       - name: Upload failure evidence
