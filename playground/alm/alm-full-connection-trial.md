@@ -125,7 +125,7 @@ So N alone takes a wrong answer away and gives none. "No end told" means that th
 **The cause is a fault of `main`; N makes it show far more often.** Under A 126 of the 999 `command`s that the weak player's page sent in the whole 150 s of the ten runs had no end, 82 of 751 in the first 120 s ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
 The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered.
 
-Under N 135 of the 314 `command`s without an end had passed their 30 s while the connection still stood. The same fault explains them: a sent `command` turns `expired` only when somebody reads its state or waits for it, and the trial's page read all states once, at the end of the run, when that connection was gone. Tried on the page's own register of sends: read once after the deadline while the clock stands, it says `expired`; read only afterwards, it never does.
+Under N 135 of the 314 `command`s without an end had passed their 30 s while the connection still stood. The same fault explains them: a sent `command` turns `expired` only when somebody reads its state or waits for it, and the trial's page read a state when an event of that send came, otherwise once, at the end of the run. For these no event came after their deadline, and at the end that connection was gone. Tried on the page's own register of sends: read once after the deadline while the clock stands, it says `expired`; read only afterwards, it never does.
 So an application that waits for the end of its `command` would have been told about those. Today few are left open, because a wrong "failed" comes after 8 s. With the repair N's 17.4 % would probably read `expired`, although everybody had them; that is not measured.
 
 ### The price where a server refuses and where a connection breaks
@@ -167,7 +167,7 @@ The server answers at most 10 refusals a second on one connection. Past that it 
 
 "Refusing" and "reconnects" had no silent refusal under any way. The record of a refusal names no message, so the last column shows the weak player's sends nearby (all players' in "refusing silently"), not proven to be the refused ones; most refused copies are `live`.
 
-- **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it. Under R + S that word came late, a median of 60 s after the `command` was due.
+- **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it. Under R + S those read `expired` only because the page read them at the end of the run, while the connection stood; by the register of sends, an application that waits is told at 30 s.
 - **On the full path the sender under N and N + S hears nothing.** Nothing gives the send up, and its deadline is seen only by who asks while the connection stands (the fault above). Today about half of them end as failed.
 
 ### Why game text gains so little
