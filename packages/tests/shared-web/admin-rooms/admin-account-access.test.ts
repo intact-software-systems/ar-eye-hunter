@@ -19,9 +19,9 @@ afterEach(() => {
 });
 
 it('blocks and unblocks an account by username and shows the answer', async () => {
-    const requests: { path: string; body: unknown; }[] = [];
+    const requests: { path: string; body: string; }[] = [];
     const fetch: typeof globalThis.fetch = async (url, init) => {
-        requests.push({ path: new URL(String(url)).pathname.replace(/requests\/.*/u, 'requests/'), body: JSON.parse(String(init?.body)) });
+        requests.push({ path: new URL(String(url)).pathname.replace(/requests\/.*/u, 'requests/'), body: String(init?.body) });
         return Response.json(answer(String(url).includes('/block/')));
     };
     const access = await startAccess(fetch);
@@ -33,8 +33,8 @@ it('blocks and unblocks an account by username and shows the answer', async () =
     expect(access.getState()).toMatchObject({ view: { outcome: answer(false) }, error: null });
 
     expect(requests).toEqual([
-        { path: '/api/admin/operations/accounts/block/requests/', body: { username: 'player' } },
-        { path: '/api/admin/operations/accounts/unblock/requests/', body: { username: 'player' } }
+        { path: '/api/admin/operations/accounts/block/requests/', body: JSON.stringify({ username: 'player' }) },
+        { path: '/api/admin/operations/accounts/unblock/requests/', body: JSON.stringify({ username: 'player' }) }
     ]);
 });
 
