@@ -106,5 +106,4 @@ export async function reconnect(page: Page) {
     await page.context().setOffline(true);
     await expect(page.getByText(/Reconnecting/).first()).toBeVisible();
     await page.context().setOffline(false);
-    await page.getByRole('button', { name: 'Reconnect' }).click();
 }

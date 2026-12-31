@@ -279,10 +279,6 @@ test('configuration decoder validates every numeric policy boundary without fall
         ['stateApi.rateLimits.request', 1],
         ['stateApi.rateLimits.eventList', 1],
         ['stateApi.rateLimits.refusedLogin', 1],
-        ['stateApi.circuitBreaker.failureThreshold', 1],
-        ['stateApi.circuitBreaker.openDurationMs', 1],
-        ['stateApi.circuitBreaker.resetDurationMs', 1],
-        ['stateApi.circuitBreaker.samplingDurationMs', 1],
         ['group.defaultMaxMembers', 0],
         ['group.currentSnapshotCacheMaxEntries', 1],
         ['group.admission.windowMs', 1],
@@ -506,6 +502,33 @@ test('roomScopedWsTopics defaults to empty, decodes the JSON environment value a
         assert.deepEqual(error.issues.map((issue) => [issue.source, issue.path, issue.code]), [
             ['defaults', 'roomScopedWsTopics', 'invalid-room-scoped-ws-topic']
         ], JSON.stringify(topics));
+    }
+});
+
+test('allowsFast is taken on a live-only room-scoped topic, and refused beside another fanout, as another type and on a granted topic', () => {
+    const live = { topicId: 'app.input', fanout: 'live-only' };
+    const input = validDecodeApiV1ConfigurationInput();
+    setPath(input.defaultsSource, 'roomScopedWsTopics', [
+        { ...live, allowsFast: true },
+        { topicId: 'app.chat', fanout: 'outbox', allowsFast: false }
+    ]);
+    assert.deepEqual(decodeApiV1Configuration(input).roomScopedWsTopics, [
+        { ...live, allowsFast: true },
+        { topicId: 'app.chat', fanout: 'outbox', allowsFast: false }
+    ]);
+
+    for (
+        const [field, topic] of [
+            ['roomScopedWsTopics', { ...live, fanout: 'outbox', allowsFast: true }],
+            ['roomScopedWsTopics', { ...live, fanout: 'none', allowsFast: true }],
+            ['roomScopedWsTopics', { ...live, allowsFast: 'yes' }],
+            ['grantedWsTopics', { ...live, serverProducerIds: [], allowsFast: true }]
+        ] as const
+    ) {
+        const refused = validDecodeApiV1ConfigurationInput();
+        setPath(refused.defaultsSource, field, [topic]);
+        const error = captureConfigurationError(() => decodeApiV1Configuration(refused));
+        assert.deepEqual(error.issues.map((issue) => issue.path), [field], JSON.stringify(topic));
     }
 });
 

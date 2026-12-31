@@ -1,9 +1,9 @@
 # Adaptive ALM
 
 A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
-changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
-[1.0 readiness plan](https://github.com/intact-software-systems/ar-eye-hunter/blob/deb50f9787f3d3f38191806ff78b757ccc77daa5/plans/active/alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
-(section 5.8). The pull request is the delivery record; this file is not a status list.
+changes, and the order the work is done in. ALM 1.0 was ruled ready on 2026-12-29
+([D1463](../../docs/decisions/alm/d1463.md)) and its plan is deleted, so nothing here waits on it: a mechanism lands once its
+evidence is clear and its branch is green ([D1449](../../docs/decisions/alm/d1449.md)). The pull request is the delivery record; this file is not a status list.
 
 ## 1. The product statement
 
@@ -66,7 +66,11 @@ and the maintainer's answer.
    - "Weaken automatically": ALM may downgrade receipts or durability on its own to keep data
      flowing, and reports it in diagnostics.
    - Answer: **"Never weaken; fail typed (Recommended)"**.
-4. **Timing against 1.0.** "Where does adaptiveness sit relative to ALM 1.0, which is scoped but
+4. **Timing against 1.0. Replaced on 2026-12-28 by [D1449](../../docs/decisions/alm/d1449.md):** "I think we should go ahead with the adaptive
+   behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." A
+   mechanism may land when it has passed the benefit gate (section 7), an independent review has recomputed its
+   figures, and its gate is green. ALM 1.0 was ruled ready a day later
+   ([D1463](../../docs/decisions/alm/d1463.md)). The ruling it replaces, kept as history: "Where does adaptiveness sit relative to ALM 1.0, which is scoped but
    not yet called?"
    - "After 1.0, measure now (Recommended)": adaptiveness is a post-1.0 product line. Only
      measurement-only slices that change no behaviour (link estimates, a severe-environment
@@ -75,10 +79,6 @@ and the maintainer's answer.
    - "Selected slices in 1.0": pull the slices that reduce a stated 1.0 limit into the 1.0 work,
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
-   - One exception, ruled on 2026-12-28 ([D1432](../../docs/decisions/alm/d1432.md)): the report that tells a sender of a
-     player that keeps none of its `live` values changes behaviour and lands before 1.0. The maintainer: "I think we
-     should put it in to main as soon as possible. We can always rerun the tests at any moment." It opens the way for no
-     other slice.
 
 Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
 
@@ -447,8 +447,7 @@ The proposal, until a mechanism's design says otherwise:
 
 ## 6. Delivery horizon
 
-Only the next two slices are concrete. Both are measurement only and change no behaviour, so by
-ruling 4 they may land before 1.0 is called. Each is a pull request of its own with its own design.
+Only the next two slices are concrete. Both are measurement only and change no behaviour. Each is a pull request of its own with its own design.
 
 ### Slice 1: link estimates, observed and reported
 
@@ -710,11 +709,17 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 - Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
   1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
      every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone
-     else skipped, it still reads `acknowledged`.
-  2. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
+     else skipped, it still reads `acknowledged`; on a granted topic `rtc` alone refuses the second as `unsupported`.
+     The server refuses before it stores anything: "A: Refuse first". **Built** (D1433).
+  2. Two wrong reports on `ws`, evidence first. The orchestrating session, not the maintainer, agreed them as small pull
+     requests of their own after D1433:
+     - A command that the server handled can read `expired`, because its receipt waits for players who are never sent it.
+       The players a receipt expects and the refusal of a list that names nobody come from the same function
+       (`toWsQueueBoxServerFrozenAudience`), so a change there must not refuse a list on a server-only topic by mistake.
+     - Suspected, not yet run: a send to one player that arrived reads `failed` when the player has left by the time a copy
+       is sent again, because the server refuses the copy instead of answering it from the receipt it holds.
+  3. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
      2026-12-26.
-  3. Evidence first: on `ws`, a command that the server handled can read `expired`, because its receipt waits for players
-     who are never sent it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
@@ -724,10 +729,10 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 - Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane, which runs in
   the gate at each pull request's handoff.
 
-### Later outcomes, after 1.0
+### Later outcomes
 
-The report of D1432 is the one behaviour change that lands before 1.0 (ruling 4's exception). It adapts nothing by
-itself: it tells the application, which sets the lifetime.
+None waits on ALM 1.0 ([D1449](../../docs/decisions/alm/d1449.md)). The report of D1432, the first change of behaviour,
+adapts nothing by itself: it tells the application, which sets the lifetime.
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
 benefit gate, and the order follows what slice 2 measures. A mechanism that touches `rtc` delivery
@@ -758,7 +763,10 @@ not show. The weaknesses it looks for:
   figure does not reach.
 - **`live` slows before it fails.** A `live` channel's cadence stretches toward a declared ceiling
   under backpressure and recovers in steps, so "slow down while overloaded" becomes the platform's
-  work.
+  work. **Three forms tried, none shown to be worth building** (D1484, [report](../../playground/alm/alm-live-pace-trial.md), uncounted pilots only). With 500 kbit/s of upload over `rtc` the newest value was younger than 500 ms for 9 to 37 % of the time under the last form, against 3 % today and 99 to 100 % at a fixed 200 ms.
+  Over `ws` it beat no fixed pace by that measure, but its picture stood still least at 100 kbit/s. The last form forgets a late answer and comes back at once; recovery in steps, as worded here, was not tried, nor a pace that stays below what the path carries. A fixed slower pace is no general answer either: with fallback, one that does not fit
+  the upload keeps values from the server path, and the harm of a slower pace in AR Eye Hunter (D1445) was not reproduced. On the trial's bench, with fallback at 400 kbit/s, one run of
+  a fixed 200 ms with the form of #1514 gave 84 and 86 %, against 2 to 7 % for today and for the fixed pace alone.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
@@ -877,9 +885,9 @@ not show. The weaknesses it looks for:
 
 None blocks the two slices above. Each is put to the maintainer when its slice is designed.
 
-1. `exp-backoff` is a fixed interval today (section 4). Before 1.0, is the name kept and the
-   behaviour stated in the limits page, or is the algorithm renamed? The behaviour itself changes
-   only after 1.0, by ruling 4.
+1. `exp-backoff` is a fixed interval today (section 4). Is the name kept and the
+   behaviour stated in the limits page, or is the algorithm renamed? A change of the behaviour itself
+   passes the benefit gate first (ruling 4).
 2. The default bounds of each figure, and whether a developer overrides them per channel, per
    send or both.
 3. How a channel declares itself essential, and whether the count of essential channels is capped
@@ -903,11 +911,9 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
     needs no signal: no second copy into a socket on which the first is unanswered.
 11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379).
 12. Does section 1 keep "a room stays online" as a promise? The trial of D1379 did not show it.
-13. May two repairs of the measuring go in? Each changes one existing test, so each waits for the maintainer. They are commits on the
-    branch of [#1415](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415), found by the trial of D1379:
-    - "RTC: a page goes on probing a peer that stays silent" ([`90a9e5b1c`](https://github.com/intact-software-systems/ar-eye-hunter/commit/90a9e5b1cf0e9205ad6a46cd3ac99566a93eb897), its test corrected in [`630e6545e`](https://github.com/intact-software-systems/ar-eye-hunter/commit/630e6545e9738ab27723faa62f3b2f6c29678642)). Today a page never probes a
-      peer again after five pings without an answer, also when the link is good again. It would report each silence once and go on. It takes away the last line of "reports a missing peer after exactly the
-      configured unanswered ping threshold" in `webrtc-heartbeat.test.ts`, that no further ping leaves.
+13. May the second of two repairs of the measuring go in? The trial of D1379 found both. The first is ruled and in (D1485): a page goes on
+    pinging a peer that stays silent. The second changes one existing test, so it waits for the maintainer. It is a commit on the
+    branch of [#1415](https://github.com/intact-software-systems/ar-eye-hunter/pull/1415):
     - "RTC: a page measures the links of the layout in use" ([`43d354d3f`](https://github.com/intact-software-systems/ar-eye-hunter/commit/43d354d3fb1c28652cde925dc979e5c322f1b00f)). Once a layout is accepted, a page picks the peers it measures by a hash over the whole room, so in rooms of more than 6 many links
       are never measured: 71 % are measured at 8 players, 17 % at 30 (calculated). It would read the accepted layout. It changes "notifies with final desired and canonical degree-limited RTT peers" in
       `webrtc-group-manager.test.ts`: the limit goes from 1 to 2, and the expected peer is the layout's neighbour. It also makes `plannedOverlayCache` of the exported peer ledger private. Not to go in without a change of the

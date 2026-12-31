@@ -21,6 +21,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
@@ -85,6 +86,7 @@ export function createLiveRoomRuntime(nowEpochMs: number): LiveRoomTestRuntime {
     });
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: createApiV1RoomWsAuthorizer(state.groupStateService, {
             readLifecyclePolicy: async () => ({ status: 'absent' })
         }),

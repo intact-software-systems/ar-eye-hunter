@@ -1,4 +1,8 @@
+import { RtcTopologyDeliveryDatabaseUnreachableError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
+/** The database cannot answer the steps that wait for it, and players need a server that is ready when it returns. */
+const UNREACHABLE_DATABASE_STOP_DEADLINE_MS = 5_000;
 
 export type RtcTopologyDeliveryShutdownStep =
     | 'health-report'
@@ -23,6 +27,12 @@ interface StopApiAfterHealthFailureOptions {
         step: RtcTopologyDeliveryShutdownStep,
         error: Error
     ) => void;
+}
+
+export function computeHealthStopDeadlineMs(healthFailure: Error, shutdownDeadlineMs: number): number {
+    return healthFailure instanceof RtcTopologyDeliveryDatabaseUnreachableError
+        ? Math.min(UNREACHABLE_DATABASE_STOP_DEADLINE_MS, shutdownDeadlineMs)
+        : shutdownDeadlineMs;
 }
 
 /**

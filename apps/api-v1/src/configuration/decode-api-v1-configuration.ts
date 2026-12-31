@@ -478,20 +478,18 @@ function decodeStateApi(
             request: decoder.replicaLimitShare('stateApi.rateLimits.request', 1),
             eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1),
             refusedLogin: decoder.replicaLimitShare('stateApi.rateLimits.refusedLogin', 1)
-        },
-        circuitBreaker: decodeCircuitBreaker(decoder, 'stateApi.circuitBreaker')
+        }
     };
 }
 
-function decodeCircuitBreaker(
-    decoder: ApiV1ConfigurationValueDecoder,
-    path: 'stateApi.circuitBreaker' | 'topology.queueResilience'
+function decodeQueueResilience(
+    decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1CircuitBreakerConfiguration {
     return {
-        failureThreshold: decoder.integer(`${path}.failureThreshold`, 1),
-        openDurationMs: decoder.integer(`${path}.openDurationMs`, 1),
-        resetDurationMs: decoder.integer(`${path}.resetDurationMs`, 1),
-        samplingDurationMs: decoder.integer(`${path}.samplingDurationMs`, 1)
+        failureThreshold: decoder.integer('topology.queueResilience.failureThreshold', 1),
+        openDurationMs: decoder.integer('topology.queueResilience.openDurationMs', 1),
+        resetDurationMs: decoder.integer('topology.queueResilience.resetDurationMs', 1),
+        samplingDurationMs: decoder.integer('topology.queueResilience.samplingDurationMs', 1)
     };
 }
 
@@ -524,7 +522,7 @@ function decodeTopology(
                 ['enabled', 'disabled'] as const
             )
         },
-        queueResilience: decodeCircuitBreaker(decoder, 'topology.queueResilience'),
+        queueResilience: decodeQueueResilience(decoder),
         delivery: decodeTopologyDelivery(decoder)
     };
 }
