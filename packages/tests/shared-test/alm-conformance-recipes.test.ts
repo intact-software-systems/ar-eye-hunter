@@ -45,6 +45,7 @@ const CONFORMANCE_TOPIC_ID = 'room.alm-conformance';
 const WORLD_TOPIC_ID = 'app.alm-conformance.world';
 
 const ROOM_SCOPED_TOPIC_ID = 'app.alm-conformance-room-scoped';
+const FAST_TOPIC_ID = 'app.alm-conformance-fast';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 /** Matches the lane's deadline (`hetzner-alm-manifest-entries.ts`'s `ALM_CONFORMANCE_DEADLINE_MS`). */
 const ALM_CONFORMANCE_DEADLINE_MS = 18_000;
@@ -168,6 +169,9 @@ const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
 /** The topic-policy cell whose refused send addresses the world on the lane server's room-scoped `app.` topic. */
 const ROOM_SCOPED_KEY = 'room-scoped-send-without-room';
 
+/** The cell whose sends and arrivals are fast messages, on the topic the lane's server lets one pass on. */
+const FAST_KEY = 'fast-delivery';
+
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
     'granted-rtc-forged-sender',
@@ -277,12 +281,12 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
 }
 
 /**
- * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
- * members one.
+ * A cell's topics: the world cells' own app topic, the fast cell's, the granted one of the subscription and granted rtc
+ * cells, or the members one.
  */
 function toTopicCell(
     scenario: AlmConformanceScenario
-): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'room-scoped' | 'members' {
+): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'room-scoped' | 'fast' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-') ||
@@ -292,6 +296,8 @@ function toTopicCell(
         ? 'declared-limit'
         : scenario.scenarioId === ROOM_SCOPED_KEY
         ? 'room-scoped'
+        : scenario.scenarioId === FAST_KEY
+        ? 'fast'
         : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
         ? 'topic-policy'
         : 'members';
@@ -616,7 +622,8 @@ describe('alm-conformance recipe family', () => {
                     ...[
                         ...LEADER_ACK_KEYS_BY_CARRIER[carrier],
                         ...CLAIM_KEYS_BY_CARRIER[carrier],
-                        ...REPLY_THREE_AGENT_KEYS_BY_CARRIER[carrier]
+                        ...REPLY_THREE_AGENT_KEYS_BY_CARRIER[carrier],
+                        FAST_KEY
                     ].flatMap((key) => ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)),
                     ...['sender', 'receiver', 'successor'].map((role) => `alm-${carrier}-durable-takeover-${role}`),
                     ...(carrier === 'rtc-with-ws-fallback'
@@ -635,7 +642,7 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('declares recipient-b on the receipted-audience, membership fence, leader, claim, reply-first-wins, paced-isolation-lists and repair-exhausted scenarios, successor on durable-takeover, flush-on-hide and subscription-successor, sibling on the audiences and publisher-b with sibling on the four-role cells; every other scenario keeps one sender and one receiver', () => {
+    it('declares recipient-b on the receipted-audience, membership fence, leader, claim, reply-first-wins, fast-delivery, paced-isolation-lists and repair-exhausted scenarios, successor on durable-takeover, flush-on-hide and subscription-successor, sibling on the audiences and publisher-b with sibling on the four-role cells; every other scenario keeps one sender and one receiver', () => {
         const threeAgentIds = [
             'receipted-audience',
             'fenced-delivery',
@@ -649,6 +656,7 @@ describe('alm-conformance recipe family', () => {
             'claim-expires-reclaims',
             'claim-refused-on-rtc',
             'reply-first-wins',
+            FAST_KEY,
             'paced-isolation-lists',
             'repair-exhausted',
             'hand-over-mid-stream',
@@ -852,7 +860,7 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, the declared-limit cell onto the CRDT topic, and the room-scoped cell\'s world send onto the room-scoped topic', () => {
+    it('routes every carrier over one room WS topic the product admits, the world and the fast cell each over an app topic of its own, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, the declared-limit cell onto the CRDT topic, and the room-scoped cell\'s world send onto the room-scoped topic', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
             const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
@@ -866,6 +874,7 @@ describe('alm-conformance recipe family', () => {
             expect(topicIdsOf('members').length).toBeGreaterThan(0);
             expect(new Set(topicIdsOf('members'))).toEqual(new Set([CONFORMANCE_TOPIC_ID]));
             expect(new Set(topicIdsOf('world'))).toEqual(new Set([WORLD_TOPIC_ID]));
+            expect(new Set(topicIdsOf('fast'))).toEqual(new Set([FAST_TOPIC_ID]));
             // A world send names no room, so every cell but the room-scoped one publishes it on the world topic.
             expect(new Set(worldSends.flatMap(toRoutedTopicIds))).toEqual(new Set([WORLD_TOPIC_ID]));
             // A cell's cues travel on the members topic, beside its granted publications.
@@ -882,6 +891,7 @@ describe('alm-conformance recipe family', () => {
             const topicId of [
                 CONFORMANCE_TOPIC_ID,
                 WORLD_TOPIC_ID,
+                FAST_TOPIC_ID,
                 GRANTED_TOPIC_ID,
                 RALLAR_CRDT_ROOM_TOPIC_ID,
                 ROOM_SCOPED_TOPIC_ID
@@ -1061,6 +1071,7 @@ describe('alm-conformance recipe family', () => {
             ...AUDIENCE_KEYS,
             ...LEADER_ACK_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
+            FAST_KEY,
             'durable-takeover',
             ...FOUR_ROLE_KEYS,
             ...ROOM_RTC_KEYS
@@ -1144,7 +1155,9 @@ describe('alm-conformance recipe family', () => {
             // The receipted relay-path cell, after the granted relay cells.
             ['full'],
             // The gap renewal cells, after the granted relay cells.
-            ...RELAYED_GAP_RENEWAL_KEYS.map(() => ['full'])
+            ...RELAYED_GAP_RENEWAL_KEYS.map(() => ['full']),
+            // The fast cell, after the claim refused on rtc.
+            ['full']
         ]);
     });
 

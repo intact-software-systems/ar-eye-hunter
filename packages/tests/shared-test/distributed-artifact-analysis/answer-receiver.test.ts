@@ -431,3 +431,19 @@ it('unions volatile worker drains in the admission window including batches endi
     ]);
     expect(evidence.answerReceivers[0].inbound).toMatchObject({ workerBusyMs: 5, windowEndAtEpochMs: 23 });
 });
+
+it('counts the signals of every type that a page put in its inbox, and says when a journal does not tell', () => {
+    const offer = { ...admitted, msgId: 'an-offer', traceId: 'an-offer' };
+    const signals = [event(16, admitted, { topic }), event(17, offer, { topic })];
+    const queuedOffer = { ...queued, effectId: 'dispatch:private-b:an-offer' };
+    const ofAnother = { ...queued, effectId: 'dispatch:private-b:snapshot-page' };
+    const journal = (...rows: object[]) => rows.map((row) => JSON.stringify(row)).join('\n');
+    const readInbox = (claims: string | undefined) => trace(signals, undefined, claims === undefined ? undefined : new Map([['a', claims]])).signalInboxes;
+
+    expect(readInbox(journal(ofAnother))).toEqual([{ admitted: 2, queued: 0 }]);
+    expect(readInbox(''), 'a probe that saw nothing at all').toEqual([{ admitted: 2, queued: null }]);
+    expect(readInbox(journal(ofAnother, queuedOffer))).toEqual([{ admitted: 2, queued: 1 }]);
+    expect(readInbox(journal(ofAnother, queued, queuedOffer))).toEqual([{ admitted: 2, queued: 2 }]);
+    expect(readInbox(journal(ofAnother) + '\n{"effectId":')).toEqual([{ admitted: 2, queued: null }]);
+    expect(readInbox(undefined)).toEqual([{ admitted: 2, queued: null }]);
+});

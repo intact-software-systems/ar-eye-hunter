@@ -2,7 +2,7 @@ import { isApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
 import type { Negotiation, RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
 import type { BrowserSample } from '../decode-browser-sample.ts';
 import { activeLifetime, connectionId, unique, type Lifetime } from '../rtc-answer-timing.ts';
-import { RtcInboundTimeline } from './rtc-inbound-timeline.ts';
+import { RtcInboundTimeline, type SignalInbox } from './rtc-inbound-timeline.ts';
 
 export interface AnswerReceiver {
     readonly inbound: NonNullable<ReturnType<RtcInboundTimeline['measure']>>['inbound'] | null;
@@ -72,6 +72,11 @@ export class RtcAnswerReceivers {
         lifetime[action].push(atEpochMs);
         pair.set(connection, lifetime);
         this.lifetimes.set(key, pair);
+    }
+
+    readSignalInboxes(): readonly SignalInbox[] {
+        return Array.from(this.timelines.values(), (timeline) => timeline.readSignalInbox())
+            .filter(({ admitted }) => admitted > 0);
     }
 
     // Only co-clocked artifacts support comparing these timestamps across processes.

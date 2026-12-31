@@ -111,6 +111,23 @@ describe('full-stack API timing stdio capture', () => {
         }
     );
 
+    it('keeps the changes of the replica links in a file of their own', async () => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-timing-'));
+        const fixture = path.join(directory, 'test-only-child.cjs');
+        try {
+            const line = JSON.stringify({ event: 'api-v1.replica-link', peerStreamId: 'stream-b', status: 'down', reason: 'heartbeat-timeout' });
+            await writeFile(fixture, `console.log(${JSON.stringify(line)});`);
+            const result = runCapture({ directory, fixture, appInboxPhaseTiming: 'true' });
+            expect(result.status).toBe(0);
+            const changes = await readFile(path.join(directory, 'replica-links.jsonl'), 'utf8');
+            expect(toTimingCaptureObject(changes)).toMatchObject({ peerStreamId: 'stream-b', status: 'down', reason: 'heartbeat-timeout' });
+            expect((await readCapture(directory)).records).toBe('');
+        }
+        finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
+
     it('retains chunked safe timing projections and the actual nonzero child exit without raw logs', async () => {
         const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-timing-'));
         const fixture = path.join(directory, 'test-only-child.cjs');

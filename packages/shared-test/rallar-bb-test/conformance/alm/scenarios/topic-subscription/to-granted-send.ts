@@ -3,13 +3,9 @@ import type { RallarBlackBoxTestMessagesSendCommand } from '../../../../rallar-b
 import { NON_EXPIRING_TTL_MS } from '../../alm-conformance-budgets.ts';
 import type { AlmConformanceSendAudience } from '../../alm-conformance-receipt-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import {
-    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
-    toConnectionName,
-    toRoomRef,
-    toScenarioTypeId
-} from '../../alm-conformance-step-identities.ts';
+import { toConnectionName, toRoomRef, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { SUBSCRIPTION_COMMAND_TIMEOUT_MS } from '../../granted-topic/subscription-phase-budgets.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 
 interface GrantedSendInput {
     readonly step: AlmConformanceStepInput;

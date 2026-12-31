@@ -18,6 +18,7 @@ import {
 import { waitForProofCondition, writeClusterProofSocketTarget } from '../cluster-proof-socket.mts';
 import { countUpReplicaLinks, ManagedAdminRealtimeReader } from '../replica-link/managed-admin-realtime-reader.mts';
 import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
+import { computeDirectMessageCountsSince } from './compute-direct-message-counts-since.mts';
 import type { ProofDirectMessageKind } from './create-proof-direct-message.mts';
 import { DirectMessageProofSocket } from './direct-message-proof-socket.mts';
 import { DirectMessageSenders, mapEachKind } from './direct-message-senders.mts';
@@ -371,7 +372,7 @@ export class RtcSignalClusterScenario {
         });
         await filling;
         const delivery = await this.#expectWhole({ socket: healthy, sent: alongside });
-        const counts = computeCountsSince((await this.#readCounts(plan)).signals, before);
+        const counts = computeDirectMessageCountsSince((await this.#readCounts(plan)).signals, before);
         this.#result['stalledRecipient'] = { counts, healthy: delivery };
         assert.ok(
             counts.dropped['not-written'] + counts.dropped['recipient-not-here'] + counts.forwarded > 0,
@@ -571,10 +572,10 @@ export class RtcSignalClusterScenario {
             const { signals, fast } = await this.#readCounts(plan);
             return {
                 signals: {
-                    ...computeCountsSince(signals, before.signals),
+                    ...computeDirectMessageCountsSince(signals, before.signals),
                     lateRoomReads: signals.lateRoomReads - before.signals.lateRoomReads
                 },
-                fast: computeCountsSince(fast, before.fast)
+                fast: computeDirectMessageCountsSince(fast, before.fast)
             };
         };
         let counts = await readSince();
@@ -633,28 +634,6 @@ export class RtcSignalClusterScenario {
 
 function toBaseUrls({ baseUrl }: ManagedApiServerPlan): Pick<ProofSession, 'apiBaseUrl' | 'wsBaseUrl'> {
     return { apiBaseUrl: baseUrl, wsBaseUrl: baseUrl.replace(/^http/u, 'ws') };
-}
-
-function computeCountsSince(
-    after: AdminOperationsDirectMessageCounts,
-    before: AdminOperationsDirectMessageCounts
-): AdminOperationsDirectMessageCounts {
-    const dropped = Object.fromEntries(
-        Object.entries(after.dropped).map(([reason, count]) => [
-            reason,
-            count - before.dropped[reason as keyof AdminOperationsDirectMessageCounts['dropped']]
-        ])
-    ) as AdminOperationsDirectMessageCounts['dropped'];
-    return {
-        accepted: after.accepted - before.accepted,
-        received: after.received - before.received,
-        written: after.written - before.written,
-        forwarded: after.forwarded - before.forwarded,
-        notHere: after.notHere - before.notHere,
-        dropped,
-        // What waits is of the moment it was read at.
-        waiting: after.waiting
-    };
 }
 
 function readEachKind(socket: DirectMessageProofSocket, sent: DirectMessageSenders.Sent): Deliveries {
