@@ -13,9 +13,10 @@ export function allowsGuestStateSync(message: ALMessage, guest: RoomGuestRequest
         try {
             const notice = decodeViewInvalidationMessage(message);
             // Event participants may be on a court while the event is in its lobby.
-            // An access change belongs only to the exact admitted room.
+            // An access or move list change belongs only to the exact admitted room.
             return (notice.resource === 'room-event' ||
-                (notice.resource === 'room-access' && notice.groupId === guest.roomRef.groupId)) &&
+                ((notice.resource === 'room-access' || notice.resource === 'room-move-list') &&
+                    notice.groupId === guest.roomRef.groupId)) &&
                 notice.principalId === guest.clientId && isSameGroupScope(notice.scope, guest.roomRef);
         }
         catch (error) {

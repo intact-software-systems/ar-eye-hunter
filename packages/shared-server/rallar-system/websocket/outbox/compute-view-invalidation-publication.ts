@@ -17,7 +17,13 @@ export type ViewInvalidationPublicationInput =
             & (
                 | Pick<ViewInvalidation.ScopedAccount, 'resource' | 'scope'>
                 | Pick<ViewInvalidation.Account, 'resource' | 'scope'>
-                | Pick<ViewInvalidation.GuestBooking | ViewInvalidation.RoomAccess | ViewInvalidation.RoomEvent, 'resource' | 'scope' | 'groupId'>
+                | Pick<
+                    | ViewInvalidation.GuestBooking
+                    | ViewInvalidation.RoomAccess
+                    | ViewInvalidation.RoomEvent
+                    | ViewInvalidation.RoomMoveList,
+                    'resource' | 'scope' | 'groupId'
+                >
                 | Pick<ViewInvalidation.RoomProgram, 'resource' | 'scope' | 'groupId' | 'name'>
             )
             & { readonly principalIds: readonly string[]; }

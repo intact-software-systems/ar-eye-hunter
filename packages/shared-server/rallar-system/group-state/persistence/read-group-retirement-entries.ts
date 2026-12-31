@@ -8,6 +8,12 @@ import { groupStateScopeStorageKey } from './aggregate/group-aggregate-storage-k
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import {
+    canonicalStoredRoomMove,
+    canonicalStoredRoomMoveList,
+    ROOM_MOVE_LISTS_NAMESPACE,
+    ROOM_MOVES_NAMESPACE
+} from '../../room-move-lists/room-move-list-storage.ts';
+import {
     canonicalStoredGroupSessionReservations,
     GROUP_SESSION_RESERVATIONS_NAMESPACE
 } from '../schedule/reservations/group-session-reservation-storage.ts';
@@ -62,7 +68,8 @@ export async function readGroupRetirementEntries(
             SESSIONS_NAMESPACE,
             PUBLICATION_GRANTS_NAMESPACE,
             SUBSCRIPTIONS_NAMESPACE,
-            GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE
+            GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE,
+            ROOM_MOVES_NAMESPACE
         ].map((namespace) => ({
             selectorId: namespace,
             kind: 'prefix' as const,
@@ -73,7 +80,8 @@ export async function readGroupRetirementEntries(
             PRESENCE_SUMMARIES_NAMESPACE,
             GROUP_LIFECYCLE_POLICIES_NAMESPACE,
             GROUP_SESSION_RESERVATIONS_NAMESPACE,
-            GROUP_CHECKPOINTS_NAMESPACE
+            GROUP_CHECKPOINTS_NAMESPACE,
+            ROOM_MOVE_LISTS_NAMESPACE
         ].map(
             (namespace) => ({
                 selectorId: namespace,
@@ -119,6 +127,12 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
             case GROUP_CHECKPOINTS_NAMESPACE:
                 canonicalStoredGroupCheckpoint(stored, ref);
                 return;
+            case ROOM_MOVE_LISTS_NAMESPACE:
+                canonicalStoredRoomMoveList(stored, ref);
+                return;
+            case ROOM_MOVES_NAMESPACE:
+                canonicalStoredRoomMove(stored, ref);
+                return;
             case SUBSCRIPTIONS_NAMESPACE:
                 canonicalStoredTopicSubscription(stored, ref);
                 return;
@@ -128,19 +142,9 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
                 }
                 decodeStoredGroupLifecyclePolicy(stored.value, ref);
                 return;
-            case GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE: {
-                const prefix = `${groupStateGroupStorageKey(ref)}:epoch=`;
-                if (!entry.key.startsWith(prefix)) {
-                    throw new TypeError('Latch key differs from room');
-                }
-                const [epoch, generation] = entry.key.slice(prefix.length).split(':generation=');
-                decodeGroupConnectTriggerLatchRow(entry, {
-                    groupRef: ref,
-                    formationEpoch: Number(epoch),
-                    triggerGeneration: decodeURIComponent(generation)
-                });
+            case GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE:
+                validateConnectTriggerLatch(entry, ref);
                 return;
-            }
             default:
                 throw new TypeError('Unknown room-owned namespace');
         }
@@ -151,4 +155,17 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
             error instanceof Error ? error.message : 'Invalid retirement child'
         );
     }
+}
+
+function validateConnectTriggerLatch(entry: RuntimeStateEntry, ref: GroupRef): void {
+    const prefix = `${groupStateGroupStorageKey(ref)}:epoch=`;
+    if (!entry.key.startsWith(prefix)) {
+        throw new TypeError('Latch key differs from room');
+    }
+    const [epoch, generation] = entry.key.slice(prefix.length).split(':generation=');
+    decodeGroupConnectTriggerLatchRow(entry, {
+        groupRef: ref,
+        formationEpoch: Number(epoch),
+        triggerGeneration: decodeURIComponent(generation)
+    });
 }
