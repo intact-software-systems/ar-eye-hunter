@@ -9,7 +9,7 @@ It answers two questions with the same rounds:
 
 ## In short
 
-- **Two of the four ways have run in browser rooms: T and O.** EB is built but was found in no browser room. F has no code on today's base. F and probably EB need the maintainer's answer on their writes first. None of O, EB and F runs on the newest `main` yet.
+- **Before the trial two of the four ways had run in browser rooms: T and O.** EB had not, and F had no code. Since then [all four stand on one `main`](#the-build).
 - **45 rounds** are needed to see 2 in 7 against 1 in 14 in 8 of 10 trials, 58 for 9 of 10 (calculated). For all four ways that is 7.1 and 9.1 hours at 15 pages alone.
 - **It can be had for less:** 20 rounds of all four, and rounds 21 to 45 of T and F only if F collapsed twice or more by then. That is 3.1 to 5.1 hours.
 - **The whole trial takes 11.3 to 13.3 hours** of runs (calculated), one after the other on this machine, without void rounds and without the building.
@@ -46,6 +46,23 @@ Merges were tried without writing them, against `main` at 139d6f1ae. That a merg
 - **EB's setting is given in full,** since the browser harness has other defaults than the bench: `--ack-timeout 500 --min-wait 500 --max-wait 8000 --resends 1 --refused-retry 250 --hand-over 8000 --ack-delay 50 --confirmation-ttl 30000 --joining-counts-held on`. Its session confirmed the line against a judged run (2026-12-31); the last option is the limit above.
 
 **On this branch F is a switch that is off by default,** and it never ships.
+
+## The build
+
+Done on 2026-12-31, before any browser round. The table above shows the state before it.
+
+| Way    | Where it is                                                                                                     | Shown to be the same or right by                                                                                                                                                                                                                                                                          |
+| ------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **T**  | `main` at 894c8f8a7, unchanged                                                                                  |                                                                                                                                                                                                                                                                                                           |
+| **O**  | [`o.patch`](alm-edge-reliable-rtc-joint-trial/o.patch) over this branch: 18 files, 513 lines added, 152 removed | On the bench at rounds 30100, 30101 and 30150 it sends 0.54, 0.58 and 0.43 times T's confirmation frames; in its own trial it was 0.64, 0.51 and 0.43. No pair missed or told wrongly. Compared with ddc4113be only one block differs: `main` had made the same repair itself (#1516), so `main`'s stands |
+| **F**  | On this branch, `FALLBACK_LEG_MAX_RECEIPT_RESENDS`, undefined as shipped; the page of its arm is built with 0   | Tests seen failing first. With the value undefined a bench run is identical to today's. On the bench it hands over after 2.0 s at the median                                                                                                                                                              |
+| **EB** | On this branch, in the harness                                                                                  | The same three rounds: nothing missed. 7.5 and 18.3 confirmation frames a message at 7 and 15 pages against 7.0 and 17.7 when judged, 4 to 7 % more bytes. The limit changes nothing on the good network                                                                                                  |
+
+- **All ways send somewhat more bytes than in the stored rounds.** Likely because a message's id now names its sender (D1475). Not traced.
+- **O leaves tests of `main` red,** four to six, changing from run to run: `al-inbound-acknowledgement-evidence` expects no wait of 25 ms, and `rtc-control-boundary-observation` a record for each confirmation. Its own page names them. For a pull request they would have to be settled.
+- **F still answers a player who asks for a copy** (not in sync), as T does. Such a copy opens a new wait of 2 s. Stored and hop-ordered messages go to the server for the whole room, as today, but after 2 s.
+- **`main` now refuses a list on which nobody is in the room** (D1433). So a hand-over of EB that lacks only a leaver writes less at the server than when it was judged.
+- One agent that wrote none of it reviewed F, O and the harness. It found no fault in F and O, and five in the driver and the figures.
 
 ## How many rounds
 
