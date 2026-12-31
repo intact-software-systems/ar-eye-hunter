@@ -19,6 +19,8 @@ type StateEventHttpApiModule = typeof import('@shared-web/browser/state-read/sta
 
 export interface RoomEventEnvelopeOptions {
     readonly omitGroup?: boolean;
+    /** The group row the delta carries; absent, one the runtime makes up. */
+    readonly group?: GroupStateDeltaEnvelope['group'];
 }
 
 export interface RoomEventFixtureInput {
@@ -158,7 +160,7 @@ export function toRoomEventEnvelopeMessage(
         sessions: [],
         removedSessionIds: [],
         activeSessionIds: snapshot.activeSessions.map((session) => session.sessionId),
-        group: snapshot.group,
+        group: options.group ?? snapshot.group,
         memberCount: snapshot.memberCount,
         onlineMemberCount: snapshot.onlineMemberCount,
         audienceSessionIds: [],

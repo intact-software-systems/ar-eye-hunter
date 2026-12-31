@@ -6,7 +6,6 @@ import type {
 import { seatOf, type TableSnapshot } from './table-protocol.ts';
 
 export interface OnlineView<P extends TurnState> {
-    readonly moveError: string | undefined;
     readonly boardGeneration: number;
     readonly principals?: readonly string[];
     readonly match: Match<P> | undefined;
@@ -20,7 +19,6 @@ export interface OnlineView<P extends TurnState> {
 }
 
 interface OnlineViewState<P extends TurnState> {
-    readonly moveError: string | undefined;
     readonly boardGeneration: number;
     readonly snapshot: TableSnapshot<P> | undefined;
     readonly principal: string;
@@ -43,7 +41,6 @@ export function computeOnlineView<P extends TurnState>(state: OnlineViewState<P>
     const active = connected && !pending && seat !== undefined;
     const canRematch = active && snapshot?.phase === 'finished' && !snapshot.votes.includes(principal);
     return {
-        moveError: state.moveError,
         boardGeneration: state.boardGeneration,
         principals: active && snapshot?.phase === 'finished'
             ? snapshot.seats.flatMap((player) => player ? [player.principalId] : [])
