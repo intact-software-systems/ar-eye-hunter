@@ -45,12 +45,12 @@ export class AccountPartyDeparture {
         return Either.ofRight(true);
     }
 
-    private async readCommands({ session, requestId }: AccountDeparture): Promise<readonly PartyCommand[]> {
+    private async readCommands({ session }: AccountDeparture): Promise<readonly PartyCommand[]> {
         const commands: PartyCommand[] = [];
         for (const scope of await this.readScopes(session.clientId)) {
             const { party, invitedParties } = await this.dependencies.parties.readCurrent(scope, session.clientId);
             if (party !== null) {
-                commands.push(toPartyCommand(session, requestId, {
+                commands.push(toPartyCommand(session, {
                     ref: party.ref,
                     expectedRosterRevision: party.rosterRevision,
                     intent: { action: 'leave' }
@@ -58,7 +58,7 @@ export class AccountPartyDeparture {
             }
             for (const { ref, invitations } of invitedParties) {
                 for (const { invitationId } of invitations.filter((entry) => entry.principalId === session.clientId)) {
-                    commands.push(toPartyCommand(session, requestId, {
+                    commands.push(toPartyCommand(session, {
                         ref,
                         expectedRosterRevision: null,
                         intent: { action: 'decline', invitationId }
@@ -80,18 +80,14 @@ export class AccountPartyDeparture {
     }
 }
 
-function toPartyCommand(
-    session: PersistedAuthSession,
-    requestId: string,
-    request: PartyCommand['request']
-): PartyCommand {
+function toPartyCommand(session: PersistedAuthSession, request: PartyCommand['request']): PartyCommand {
     return {
         principalId: session.clientId,
         sessionId: session.sessionId,
         sessionIssuedAtEpochMs: session.issuedAtEpochMs,
         sessionExpiresAtEpochMs: session.expiresAtEpochMs,
         requestId: computeSha256CanonicalJson({
-            requestId,
+            removalSessionId: session.sessionId,
             partyId: request.ref.partyId,
             rosterRevision: request.expectedRosterRevision,
             action: request.intent.action

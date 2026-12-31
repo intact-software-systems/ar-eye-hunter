@@ -3,7 +3,10 @@ import { AccountPartyDeparture } from '@shared-server/rallar-system/account-remo
 import { AccountRemovalReader } from '@shared-server/rallar-system/account-removal/account-removal-reader.ts';
 import { AccountRemovalService } from '@shared-server/rallar-system/account-removal/account-removal-service.ts';
 import { AccountRoomDeparture } from '@shared-server/rallar-system/account-removal/account-room-departure.ts';
+import { AccountSearchDeparture } from '@shared-server/rallar-system/account-removal/account-search-departure.ts';
 import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
+import type { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
+import type { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
 import type { PartyService } from '@shared-server/rallar-system/parties/party-service.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
@@ -17,6 +20,8 @@ export interface ApiV1AccountRemovalInput {
     readonly runtimeStateRepository: RuntimeStateRepositoryLike;
     readonly database: PSqlSql;
     readonly authUserRepository: AuthUserRepository;
+    readonly matchmakingRepository: MatchmakingRepository;
+    readonly matchmakingMutation: Pick<MatchmakingService['mutate'], 'submit'>;
     readonly partyMutation: Pick<PartyService['mutate'], 'submit'>;
     readonly nowEpochMs: () => number;
 }
@@ -36,7 +41,10 @@ export function createApiV1AccountRemoval(input: ApiV1AccountRemovalInput): Acco
             serviceId: runtime.wsQBoxServerService.name,
             finishedRetentionMs: configuration.appInbox.finishedRetentionMs
         }),
+        sessions: runtime.authSessionRepository,
         rooms: new AccountRoomDeparture({
+            sessions: runtime.authSessionRepository,
+            nowEpochMs,
             runtime: runtimeStateRepository,
             rooms: runtime.groupsRepository,
             inbox: runtime.groupStateInboxService
@@ -45,6 +53,13 @@ export function createApiV1AccountRemoval(input: ApiV1AccountRemovalInput): Acco
             runtime: runtimeStateRepository,
             parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
             mutation: input.partyMutation
+        }),
+        searches: new AccountSearchDeparture({
+            runtime: runtimeStateRepository,
+            searches: input.matchmakingRepository,
+            mutation: input.matchmakingMutation,
+            sessions: runtime.authSessionRepository,
+            nowEpochMs
         }),
         nowEpochMs
     }, { historyMs: configuration.stateEventRetention.historyMs });

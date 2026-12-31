@@ -34,12 +34,12 @@ import {
 import type { PersistedAuthUser } from '../auth/persistence/persisted-auth-user.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import {
-    computeAdministratorObservations,
+    computeSessionObservations,
     validateAccountRemovalAuthority,
     type AccountRemovalAuthorityRead
 } from './account-removal-authority.ts';
 import type { AccountClosed, CloseAccountCommand } from './account-removal-command.ts';
-import { toAccountRemovalSession } from './account-removal-session.ts';
+import { isAccountRemovalSession, toAccountRemovalSession } from './account-removal-session.ts';
 
 export interface AccountClosureRead extends AccountRemovalAuthorityRead {
     readonly byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
@@ -83,10 +83,11 @@ export function computeAccountClosure(command: CloseAccountCommand, read: Accoun
     if (byClientId === null || byUsername === null) {
         throw new TypeError('An account closure needs both account rows');
     }
+    const playerSessions = read.sessions.filter(({ bySession }) => !isAccountRemovalSession(bySession.value));
     const result: AccountClosed = {
         clientId: byClientId.value.clientId,
         username: byClientId.value.username,
-        endedSessionCount: read.sessions.length,
+        endedSessionCount: playerSessions.length,
         closedAtEpochMs: read.nowEpochMs
     };
     const value = encodeRuntimeStateJsonValue({
@@ -117,8 +118,8 @@ export function computeAccountClosure(command: CloseAccountCommand, read: Accoun
             ]
         }),
         documents: [],
-        observations: computeAdministratorObservations(read),
-        outbox: read.sessions.map((session) => toSessionEndNotice(session, command, read)),
+        observations: computeSessionObservations([read.administrator]),
+        outbox: playerSessions.map((session) => toSessionEndNotice(session, command, read)),
         result
     };
 }

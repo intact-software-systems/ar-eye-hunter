@@ -14,7 +14,11 @@ import {
     groupStateMemberStorageKeySuffix
 } from '../group-state/persistence/membership/group-membership-storage-key.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { toAccountRemovalAuthority } from './account-removal-session.ts';
+import {
+    readLostRemovalSession,
+    toAccountRemovalAuthority,
+    type RemovalSessionReader
+} from './account-removal-session.ts';
 import { isFinalRefusal } from './is-final-refusal.ts';
 
 /** A closed account on its way out, and the administrator who removes it. */
@@ -31,12 +35,15 @@ interface RoomActor {
     readonly actorSessionId: string;
 }
 
+type RoomOutcome = 'left' | 'kept';
 type RoomEnvelope = Pick<AuthenticatedGroupMutationEnqueue, 'resourceId' | 'contextId' | 'senderId' | 'traceId'>;
 
 export namespace AccountRoomDeparture {
-    export interface Dependencies {
+    export interface Dependencies extends RemovalSessionReader {
         readonly runtime: Pick<RuntimeStateRepositoryLike, 'readRuntimeStateBatch'>;
-        readonly rooms: Readonly<{ readSnapshot(ref: GroupRef): Promise<GroupSnapshot | undefined>; }>;
+        readonly rooms: Readonly<{
+            readSnapshot(ref: GroupRef): Promise<Pick<GroupSnapshot, 'group' | 'members'> | undefined>;
+        }>;
         readonly inbox: Pick<
             GroupStateInboxService,
             'writeAuthenticatedGroupEntryUntilCompletion' | 'closeGroupUntilCompletion'
@@ -59,37 +66,59 @@ export class AccountRoomDeparture {
     async leave(departure: AccountDeparture): Promise<Either<AppInboxFailure, readonly GroupRef[]>> {
         const kept: GroupRef[] = [];
         for (const ref of await this.readRooms(departure.session.clientId)) {
-            const snapshot = await this.dependencies.rooms.readSnapshot(ref);
-            const member = snapshot?.members.find(({ principalId }) => principalId === departure.session.clientId);
-            if (snapshot?.group.status !== 'active' || member?.status !== 'active') {
-                continue;
+            const outcome = await this.leaveRoom(departure, ref, null);
+            if (outcome.right === undefined) {
+                return Either.ofLeft(outcome.left!);
             }
-            const failure = member.role === 'owner'
-                ? await this.leaveOwnedRoom(departure, snapshot)
-                : await this.submitLeave(departure, ref);
-            if (failure !== null && !isFinalRefusal(failure)) {
-                return Either.ofLeft(failure);
-            }
-            if (failure !== null) {
+            if (outcome.right === 'kept') {
                 kept.push(ref);
             }
         }
         return Either.ofRight(kept);
     }
 
-    private async leaveOwnedRoom(
+    /** Decides from the room as it is now, also after each transfer: a refusal can mean that the room has changed. */
+    private async leaveRoom(
         departure: AccountDeparture,
-        snapshot: GroupSnapshot
-    ): Promise<AppInboxFailure | null> {
-        const ref = toRoomRef(snapshot.group);
-        const nextOwner = resolveNextRoomOwner(snapshot.members, departure.session.clientId);
-        if (nextOwner !== null) {
-            const refusal = await this.submitTransfer(departure, ref, nextOwner) ??
-                await this.submitLeave(departure, ref);
-            if (refusal === null || !isFinalRefusal(refusal)) {
-                return refusal;
-            }
+        ref: GroupRef,
+        refusedOwner: string | null
+    ): Promise<Either<AppInboxFailure, RoomOutcome>> {
+        const lost = await readLostRemovalSession(this.dependencies, departure.session);
+        if (lost !== null) {
+            return Either.ofLeft(lost);
         }
+        const snapshot = await this.dependencies.rooms.readSnapshot(ref);
+        const member = snapshot?.members.find(({ principalId }) => principalId === departure.session.clientId);
+        if (snapshot?.group.status !== 'active' || member?.status !== 'active') {
+            return Either.ofRight('left');
+        }
+        if (member.role !== 'owner') {
+            return await this.toOutcome(departure, await this.submitLeave(departure, ref));
+        }
+        const nextOwner = resolveNextRoomOwner(snapshot.members, departure.session.clientId);
+        if (nextOwner === null || nextOwner === refusedOwner) {
+            return await this.toOutcome(departure, await this.submitClosure(departure, ref));
+        }
+        const failure = await this.submitTransfer(departure, ref, nextOwner);
+        return failure === null || isFinalRefusal(failure)
+            ? await this.leaveRoom(departure, ref, nextOwner)
+            : Either.ofLeft(failure);
+    }
+
+    private async toOutcome(
+        departure: AccountDeparture,
+        failure: AppInboxFailure | null
+    ): Promise<Either<AppInboxFailure, RoomOutcome>> {
+        if (failure === null) {
+            return Either.ofRight('left');
+        }
+        const stopped = isFinalRefusal(failure)
+            ? await readLostRemovalSession(this.dependencies, departure.session)
+            : failure;
+        return stopped === null ? Either.ofRight('kept') : Either.ofLeft(stopped);
+    }
+
+    private async submitClosure(departure: AccountDeparture, ref: GroupRef): Promise<AppInboxFailure | null> {
         const closed = await this.dependencies.inbox.closeGroupUntilCompletion({
             groupRef: ref,
             requestId: toRoomRequestId(departure, ref, 'close'),
@@ -172,7 +201,9 @@ function toRoomRef({ applicationId, workspaceId, groupId }: GroupRef): GroupRef 
 }
 
 function toRoomRequestId(departure: AccountDeparture, ref: GroupRef, action: string): string {
-    return `account-removal-${computeSha256CanonicalJson({ requestId: departure.requestId, ref, action })}`;
+    return `account-removal-${
+        computeSha256CanonicalJson({ removalSessionId: departure.session.sessionId, ref, action })
+    }`;
 }
 
 function toRoomActor(departure: AccountDeparture, ref: GroupRef, action: string): RoomActor {

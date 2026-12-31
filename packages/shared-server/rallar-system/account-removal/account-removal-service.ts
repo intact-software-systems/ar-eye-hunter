@@ -13,6 +13,7 @@ import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts
 import type { AppInboxFailure } from '../app-inbox/app-inbox-failure.ts';
 import { writeAppOutboxInserts, type AppOutboxInsert } from '../app-outbox/app-outbox-insert.ts';
 import type { IssuedAuthSession } from '../auth/persistence/auth-session-types.ts';
+import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-session.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import type { AccountPartyDeparture } from './account-party-departure.ts';
@@ -29,18 +30,23 @@ import {
     type EraseAccountPageCommand
 } from './account-removal-command.ts';
 import type { AccountRemovalReader } from './account-removal-reader.ts';
-import { toAccountRemovalSession } from './account-removal-session.ts';
-import type { AccountRoomDeparture } from './account-room-departure.ts';
+import {
+    readLostRemovalSession,
+    toAccountRemovalSession,
+    type RemovalSessionReader
+} from './account-removal-session.ts';
+import type { AccountDeparture, AccountRoomDeparture } from './account-room-departure.ts';
+import type { AccountSearchDeparture } from './account-search-departure.ts';
 import { computeAccountClosure, validateAccountClosure } from './compute-account-closure.ts';
 import { computeAccountPageErasure, validateAccountPageErasure } from './compute-account-page-erasure.ts';
 
 export namespace AccountRemovalService {
-    export interface Dependencies {
-        readonly appInbox: RallarServerAppInbox;
-        readonly reader: Pick<AccountRemovalReader, 'readClosure' | 'readPage'>;
+    export interface Dependencies extends RemovalSessionReader {
+        readonly appInbox: Pick<RallarServerAppInbox, 'register' | 'commit'>;
+        readonly reader: Pick<AccountRemovalReader, 'readClosure' | 'readPage' | 'isAccountStored'>;
         readonly rooms: Pick<AccountRoomDeparture, 'leave'>;
         readonly parties: Pick<AccountPartyDeparture, 'leave'>;
-        readonly nowEpochMs: () => number;
+        readonly searches: Pick<AccountSearchDeparture, 'leave'>;
     }
     export interface Config {
         readonly historyMs: number;
@@ -81,21 +87,25 @@ export class AccountRemovalService {
     async remove(input: AccountRemovalService.Input): Promise<Either<AppInboxFailure, AdminAccountRemovalResponse>> {
         const { traceId, username, confirmUsername } = input;
         const closed = await this.close.submit({
-            command: { ...toCommandBase(input), username, confirmUsername },
+            command: { ...toCommandBase(input), username, confirmUsername, continuation: null },
             traceId
         });
         if (closed.right === undefined) {
             return Either.ofLeft(closed.left!);
         }
         const account = closed.right;
-        const keptRooms = await this.erase.readReplay(toPageCommand(input, account, { scope: 'account', page: 0 })) ===
-                undefined
-            ? await this.leaveOthers(input, account)
-            : Either.ofRight<AppInboxFailure, readonly GroupRef[]>([]);
-        if (keptRooms.right === undefined) {
+        const session = await this.openSession(input, account);
+        if (session.right === undefined) {
+            return Either.ofLeft(session.left!);
+        }
+        const { administrator, requestId } = input;
+        const departure = { session: session.right, administrator, requestId, traceId };
+        const keptRooms = await this.leaveOthers(departure);
+        // A repeat beside the first delivery can lose its session because the other one finished; it has the answer.
+        if (keptRooms.right === undefined && await this.dependencies.reader.isAccountStored(account.clientId)) {
             return Either.ofLeft(keptRooms.left!);
         }
-        const erased = await this.erasePages(input, account, { scope: 'account', keptRooms: keptRooms.right });
+        const erased = await this.erasePages(departure, { scope: 'account', keptRooms: keptRooms.right ?? [] });
         return erased.right === undefined ? Either.ofLeft(erased.left!) : Either.ofRight({
             clientId: account.clientId,
             username: account.username,
@@ -106,40 +116,68 @@ export class AccountRemovalService {
         });
     }
 
-    private async leaveOthers(
+    /** A repeat after the first session ended closes the account again under a new one, unless the account is gone. */
+    private async openSession(
         input: AccountRemovalService.Input,
         account: AccountClosed
-    ): Promise<Either<AppInboxFailure, readonly GroupRef[]>> {
-        const { administrator, requestId, traceId } = input;
-        const departure = { session: toAccountRemovalSession(account, requestId), administrator, requestId, traceId };
-        const left = await this.dependencies.parties.leave(departure);
-        if (left.right === undefined) {
-            return Either.ofLeft(left.left!);
+    ): Promise<Either<AppInboxFailure, PersistedAuthSession>> {
+        const { requestId, traceId, username, confirmUsername } = input;
+        const { reader, nowEpochMs } = this.dependencies;
+        const session = toAccountRemovalSession(account, requestId);
+        if (
+            await readLostRemovalSession(this.dependencies, session) === null ||
+            !(await reader.isAccountStored(account.clientId))
+        ) {
+            return Either.ofRight(session);
         }
-        const keptRooms = await this.dependencies.rooms.leave(departure);
+        const continuation = { clientId: account.clientId, continuedAtEpochMs: nowEpochMs() };
+        const reopened = await this.close.submit({
+            command: { ...toCommandBase(input), username, confirmUsername, continuation },
+            traceId
+        });
+        return reopened.mapRight((closedAgain) => toAccountRemovalSession(closedAgain, requestId));
+    }
+
+    /**
+     * The friend lists go first: only a friend can invite somebody to a party, so afterwards nobody can bring the
+     * account back into one. Once the account's own rows have begun to go there is nothing left to leave.
+     */
+    private async leaveOthers(departure: AccountDeparture): Promise<Either<AppInboxFailure, readonly GroupRef[]>> {
+        const { parties, searches, rooms } = this.dependencies;
+        if (await this.erase.readReplay(toPageCommand(departure, { scope: 'account', page: 0 })) !== undefined) {
+            return Either.ofRight([]);
+        }
+        const beforeRooms = [
+            async () => await this.erasePages(departure, { scope: 'friend-lists', keptRooms: [] }),
+            async () => await parties.leave(departure),
+            async () => await searches.leave(departure)
+        ];
+        for (const leave of beforeRooms) {
+            const { left } = await leave();
+            if (left !== undefined) {
+                return Either.ofLeft(left);
+            }
+        }
+        const keptRooms = await rooms.leave(departure);
         if (keptRooms.right === undefined) {
             return keptRooms;
         }
-        for (const scope of ['friend-lists', 'documents'] as const) {
-            const erased = await this.erasePages(input, account, { scope, keptRooms: [] });
-            if (erased.right === undefined) {
-                return Either.ofLeft(erased.left!);
-            }
-        }
-        return keptRooms;
+        const erased = await this.erasePages(departure, { scope: 'documents', keptRooms: keptRooms.right });
+        return erased.mapRight((page) => page.keptRooms);
     }
 
     private async erasePages(
-        input: AccountRemovalService.Input,
-        account: AccountClosed,
+        departure: AccountDeparture,
         erasure: Pick<EraseAccountPageCommand, 'scope' | 'keptRooms'>
     ): Promise<Either<AppInboxFailure, AccountPageErased>> {
+        let { keptRooms } = erasure;
         for (let page = 0;; page++) {
-            const command = { ...toPageCommand(input, account, { scope: erasure.scope, page }), ...erasure };
-            const erased = await this.erase.submit({ command, traceId: input.traceId });
+            const command = { ...toPageCommand(departure, { scope: erasure.scope, page }), keptRooms };
+            const erased = await this.erase.submit({ command, traceId: departure.traceId });
             if (erased.right?.finished !== false) {
                 return erased;
             }
+            keptRooms = erased.right.keptRooms;
         }
     }
 
@@ -151,13 +189,20 @@ export class AccountRemovalService {
             encodeEnvelope: (command) => ({ data: decodeJsonWireValue(command, 'Close account command') }),
             toBinding: (command) => ({
                 contextId: `administrator=${computeSha256CanonicalJson({ id: command.administrator.clientId })}`,
-                resourceId: command.requestId
+                resourceId: command.continuation === null
+                    ? command.requestId
+                    : computeSha256CanonicalJson({
+                        requestId: command.requestId,
+                        continuedAtEpochMs: command.continuation.continuedAtEpochMs
+                    })
             }),
-            toLogicalCommand: ({ administrator, username, confirmUsername }) => ({
-                administrator: administrator.clientId,
-                username,
-                confirmUsername
-            }),
+            toLogicalCommand: ({ administrator, username, confirmUsername, continuation }) =>
+                decodeJsonWireValue({
+                    administrator: administrator.clientId,
+                    username,
+                    confirmUsername,
+                    continuation
+                }, 'Logical close account command'),
             materialize: (command) => ({ ...command, capturedAtEpochMs: nowEpochMs() }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Closed account'),
             decodeResult: decodeAccountClosed,
@@ -235,7 +280,9 @@ function assertNoIssue(issues: readonly Error[]): void {
     }
 }
 
-function toCommandBase({ administrator, requestId }: AccountRemovalService.Input): AccountRemovalCommandBase {
+function toCommandBase(
+    { administrator, requestId }: Pick<AccountRemovalService.Input, 'administrator' | 'requestId'>
+): AccountRemovalCommandBase {
     return {
         administrator: {
             clientId: administrator.clientId,
@@ -250,9 +297,9 @@ function toCommandBase({ administrator, requestId }: AccountRemovalService.Input
 }
 
 function toPageCommand(
-    input: AccountRemovalService.Input,
-    account: AccountClosed,
+    departure: AccountDeparture,
     page: Pick<EraseAccountPageCommand, 'scope' | 'page'>
 ): EraseAccountPageCommand {
-    return { ...toCommandBase(input), clientId: account.clientId, ...page, keptRooms: [] };
+    const { clientId, sessionId } = departure.session;
+    return { ...toCommandBase(departure), clientId, ...page, removalSessionId: sessionId, keptRooms: [] };
 }

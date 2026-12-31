@@ -471,6 +471,8 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
             runtimeStateRepository,
             database: rest.input.databaseLifecycle.database,
             authUserRepository,
+            matchmakingRepository,
+            matchmakingMutation: social.matchmaking.mutation,
             partyMutation: parties.mutation,
             nowEpochMs
         }),

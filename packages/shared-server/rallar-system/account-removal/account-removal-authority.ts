@@ -36,13 +36,15 @@ export function validateAccountRemovalAuthority(
     return issues;
 }
 
-/** The write holds only while the administrator's session is the one that was read. */
-export function computeAdministratorObservations(read: AccountRemovalAuthorityRead): RuntimeStateObservations {
+/** The write holds only while each of these sessions, the administrator's first, is the one that was read. */
+export function computeSessionObservations(
+    sessions: readonly (RuntimeStateEntryValue<PersistedAuthSession> | null)[]
+): RuntimeStateObservations {
     return computeRuntimeStateObservations(
-        read.administrator === null ? [] : [{
+        sessions.filter((session) => session !== null).map(({ entry }) => ({
             namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
-            key: read.administrator.entry.key,
-            entry: read.administrator.entry
-        }]
+            key: entry.key,
+            entry
+        }))
     );
 }

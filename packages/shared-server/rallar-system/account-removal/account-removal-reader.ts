@@ -1,15 +1,14 @@
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import { assertRuntimeStateReadBatchResult } from '../../runtime-state/read-batch/assert-runtime-state-read-batch-result.ts';
 import type { RuntimeStateReadBatchSelector } from '../../runtime-state/read-batch/runtime-state-read-batch.ts';
-import type { RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
+import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
 import type { AuthAccountSessionEntries } from '../auth/mutation/auth-mutation-contracts.ts';
 import type { AuthSessionRepository } from '../auth/persistence/auth-session-repository.ts';
 import {
     AUTH_SESSIONS_BY_SESSION_NAMESPACE,
     AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
     AUTH_USERS_BY_USERNAME_NAMESPACE,
-    authClientIdKey,
-    authNormalizedUsernameKey
+    authClientIdKey
 } from '../auth/persistence/auth-storage-keys.ts';
 import type { AuthUserRepository } from '../auth/persistence/auth-user-repository.ts';
 import { AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE } from '../auth/persistence/persisted-account-session-fence.ts';
@@ -29,13 +28,28 @@ import { readAccountPersonalDocuments } from './account-personal-documents.ts';
 import type { AccountRemovalAuthorityRead } from './account-removal-authority.ts';
 import type { CloseAccountCommand, EraseAccountPageCommand } from './account-removal-command.ts';
 import type { AccountClosureRead } from './compute-account-closure.ts';
-import { isNamedInFriendList, type AccountPageRead, type AccountRow } from './compute-account-page-erasure.ts';
+import {
+    computeAccountRowPage,
+    isNamedInFriendList,
+    type AccountPageRead,
+    type AccountRow,
+    type AccountRows
+} from './compute-account-page-erasure.ts';
+import { isAccountStillNamed } from './is-account-still-named.ts';
 
 const FRIEND_LISTS_PER_PAGE = 50;
 /** A document can hold thousands of edits, which go in the same transaction. */
 const DOCUMENTS_PER_PAGE = 5;
 const ACCOUNT_ROWS_PER_PAGE = 100;
 const SCAN_PAGE_SIZE = 200;
+
+type StoredAccountRow = AccountRow & RuntimeStateEntry;
+
+interface AccountRowsRead extends Pick<AccountPageRead, 'stillNamed'> {
+    readonly rows: AccountRows;
+}
+
+const NO_ROWS: AccountRowsRead = { rows: { before: [], last: [] }, stillNamed: false };
 
 export namespace AccountRemovalReader {
     export interface Dependencies {
@@ -64,7 +78,8 @@ export class AccountRemovalReader {
 
     async readClosure(command: CloseAccountCommand, traceId: string): Promise<AccountClosureRead> {
         const { users, sessions } = this.dependencies;
-        const clientId = (await users.findByUsername(command.username))?.clientId ?? null;
+        const clientId = command.continuation?.clientId ??
+            (await users.findByUsername(command.username))?.clientId ?? null;
         // Before the sessions: a sign-in that commits after this read then conflicts with the closure.
         const fence = clientId === null ? null : await sessions.findAccountSessionFenceEntry(clientId) ?? null;
         const byClientId = clientId === null ? null : await users.findByClientIdEntry(clientId) ?? null;
@@ -82,21 +97,32 @@ export class AccountRemovalReader {
         };
     }
 
+    async isAccountStored(clientId: string): Promise<boolean> {
+        return await this.dependencies.users.findByClientIdEntry(clientId) !== undefined;
+    }
+
     async readPage(command: EraseAccountPageCommand, traceId: string): Promise<AccountPageRead> {
         const account = await this.dependencies.users.findByClientIdEntry(command.clientId) ?? null;
         const friendLists = command.scope === 'friend-lists' ? await this.readFriendLists(command.clientId) : [];
-        const rows = command.scope === 'account' && account !== null ? await this.readRows(account.value) : [];
+        const authority = await this.readAuthority(command, command.clientId);
+        const { rows, stillNamed } = command.scope === 'account' && account !== null
+            ? await this.readRows(account.value, authority.nowEpochMs)
+            : NO_ROWS;
+        const page = computeAccountRowPage(rows, ACCOUNT_ROWS_PER_PAGE);
         const documents = command.scope === 'documents'
             ? await readAccountPersonalDocuments(this.dependencies.database, command.clientId, DOCUMENTS_PER_PAGE + 1)
             : [];
         return {
-            ...await this.readAuthority(command, command.clientId),
+            ...authority,
             account,
+            removalSession: await this.dependencies.sessions.findSessionBySessionIdEntry(command.removalSessionId) ??
+                null,
+            stillNamed,
             friendLists: friendLists.slice(0, FRIEND_LISTS_PER_PAGE),
-            rows: rows.slice(0, ACCOUNT_ROWS_PER_PAGE),
+            rows: page.rows,
             documents: documents.slice(0, DOCUMENTS_PER_PAGE),
             finished: friendLists.length <= FRIEND_LISTS_PER_PAGE && documents.length <= DOCUMENTS_PER_PAGE &&
-                rows.length <= ACCOUNT_ROWS_PER_PAGE,
+                page.finished,
             serviceId: this.config.serviceId,
             traceId,
             finishedRetentionMs: this.config.finishedRetentionMs
@@ -150,18 +176,18 @@ export class AccountRemovalReader {
     }
 
     /** Device rows first and the account rows last, so an interrupted removal keeps the account it continues from. */
-    private async readRows(user: PersistedAuthUser): Promise<readonly AccountRow[]> {
+    private async readRows(user: PersistedAuthUser, nowEpochMs: number): Promise<AccountRowsRead> {
         const { clientId } = user;
         const keySuffix = `:principal=${encodeURIComponent(clientId)}`;
         const scoped = [PARTY_ACCOUNTS_NAMESPACE, MATCHMAKING_ACCOUNTS_NAMESPACE, CLIENT_STATE_PRINCIPALS_NAMESPACE];
-        const scopedRows = await this.readSelected(scoped.map((namespace) => ({
+        const [parties = [], searches = [], principals = []] = await this.readSelections(scoped.map((namespace) => ({
             selectorId: namespace,
             kind: 'suffix',
             namespace,
             keySuffix
         })));
-        const devices = await this.readSelected(
-            scopedRows.filter((row) => row.namespace === CLIENT_STATE_PRINCIPALS_NAMESPACE).flatMap(({ key }) =>
+        const devices = await this.readSelections(
+            principals.flatMap(({ key }) =>
                 [CLIENT_STATE_SESSIONS_NAMESPACE, CLIENT_STATE_INSTANCES_NAMESPACE].map((namespace) => ({
                     selectorId: `${namespace}/${key}`,
                     kind: 'prefix' as const,
@@ -171,18 +197,34 @@ export class AccountRemovalReader {
             )
         );
         const sessions = await this.dependencies.sessions.listSessionEntriesForClient(clientId);
-        const own = await this.readSelected([
+        const byUsername = await this.dependencies.users.findByNormalizedUsernameEntry(user.normalizedUsername);
+        const own = await this.readSelections([
             toKeySelector(FRIENDS_PROFILE_NAMESPACE, friendsProfileKey(clientId)),
+            toKeySelector(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId))
+        ]);
+        const last = await this.readSelections([
             ...sessions.map(({ entry }) => toKeySelector(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry.key)),
-            toKeySelector(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId)),
             toKeySelector(AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE, authClientIdKey(clientId)),
-            toKeySelector(AUTH_USERS_BY_USERNAME_NAMESPACE, authNormalizedUsernameKey(user.normalizedUsername)),
             toKeySelector(AUTH_USERS_BY_CLIENT_ID_NAMESPACE, authClientIdKey(clientId))
         ]);
-        return [...devices, ...scopedRows, ...own];
+        return {
+            rows: {
+                before: [...devices.flat(), ...parties, ...searches, ...principals, ...own.flat()],
+                last: [
+                    ...last.flat(),
+                    // The username belongs to somebody else once another account has registered it.
+                    ...byUsername?.value.clientId === clientId
+                        ? [{ ...byUsername.entry, namespace: AUTH_USERS_BY_USERNAME_NAMESPACE }]
+                        : []
+                ]
+            },
+            stillNamed: isAccountStillNamed({ parties, searches }, nowEpochMs)
+        };
     }
 
-    private async readSelected(selectors: readonly RuntimeStateReadBatchSelector[]): Promise<readonly AccountRow[]> {
+    private async readSelections(
+        selectors: readonly RuntimeStateReadBatchSelector[]
+    ): Promise<readonly (readonly StoredAccountRow[])[]> {
         if (selectors.length === 0) {
             return [];
         }
@@ -190,8 +232,8 @@ export class AccountRemovalReader {
             selectors,
             await this.dependencies.runtime.readRuntimeStateBatch(selectors)
         );
-        return selections.flatMap(({ entries }, index) =>
-            entries.map(({ key, revision }) => ({ namespace: selectors[index]!.namespace, key, revision }))
+        return selections.map(({ entries }, index) =>
+            entries.map((entry) => ({ ...entry, namespace: selectors[index]!.namespace }))
         );
     }
 }

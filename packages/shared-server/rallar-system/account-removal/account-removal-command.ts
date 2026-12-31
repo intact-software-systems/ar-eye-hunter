@@ -27,6 +27,13 @@ export interface AccountRemovalCommandBase {
 export interface CloseAccountCommand extends AccountRemovalCommandBase {
     readonly username: string;
     readonly confirmUsername: string;
+    readonly continuation: AccountRemovalContinuation | null;
+}
+
+/** Closes the account of an unfinished removal once more, under its id: the name may belong to somebody else by then. */
+export interface AccountRemovalContinuation {
+    readonly clientId: string;
+    readonly continuedAtEpochMs: number;
 }
 
 export interface AccountClosed {
@@ -41,7 +48,8 @@ export interface EraseAccountPageCommand extends AccountRemovalCommandBase {
     readonly clientId: string;
     readonly scope: 'friend-lists' | 'documents' | 'account';
     readonly page: number;
-    /** A fact of the first delivery and no part of the command's identity. */
+    /** The removal's session. Like the rooms below a fact of the first delivery, no part of the command's identity. */
+    readonly removalSessionId: string;
     readonly keptRooms: readonly GroupRef[];
 }
 
@@ -55,7 +63,7 @@ export function decodeCloseAccountCommand(value: unknown): CloseAccountCommand {
     const command = requireRecord(value, label);
     requireExactKeys(
         command,
-        ['administrator', 'requestId', 'capturedAtEpochMs', 'username', 'confirmUsername'],
+        ['administrator', 'requestId', 'capturedAtEpochMs', 'username', 'confirmUsername', 'continuation'],
         label
     );
     requireString(command.username, `${label} username`);
@@ -63,8 +71,18 @@ export function decodeCloseAccountCommand(value: unknown): CloseAccountCommand {
     return {
         ...decodeCommandBase(command, label),
         username: command.username,
-        confirmUsername: command.confirmUsername
+        confirmUsername: command.confirmUsername,
+        continuation: command.continuation === null ? null : decodeContinuation(command.continuation)
     };
+}
+
+function decodeContinuation(value: unknown): AccountRemovalContinuation {
+    const label = 'Close account continuation';
+    const continuation = requireRecord(value, label);
+    requireExactKeys(continuation, ['clientId', 'continuedAtEpochMs'], label);
+    requireString(continuation.clientId, `${label} clientId`);
+    requireEpoch(continuation.continuedAtEpochMs, `${label} continuedAtEpochMs`);
+    return { clientId: continuation.clientId, continuedAtEpochMs: continuation.continuedAtEpochMs };
 }
 
 export function decodeEraseAccountPageCommand(value: unknown): EraseAccountPageCommand {
@@ -72,16 +90,27 @@ export function decodeEraseAccountPageCommand(value: unknown): EraseAccountPageC
     const command = requireRecord(value, label);
     requireExactKeys(
         command,
-        ['administrator', 'requestId', 'capturedAtEpochMs', 'clientId', 'scope', 'page', 'keptRooms'],
+        [
+            'administrator',
+            'requestId',
+            'capturedAtEpochMs',
+            'clientId',
+            'scope',
+            'page',
+            'removalSessionId',
+            'keptRooms'
+        ],
         label
     );
     requireString(command.clientId, `${label} clientId`);
     requireEpoch(command.page, `${label} page`);
+    requireString(command.removalSessionId, `${label} removalSessionId`);
     return {
         ...decodeCommandBase(command, label),
         clientId: command.clientId,
         scope: requireOneOf(command.scope, ['friend-lists', 'documents', 'account'], `${label} scope`),
         page: command.page,
+        removalSessionId: command.removalSessionId,
         keptRooms: decodeKeptRooms(command.keptRooms, label)
     };
 }
