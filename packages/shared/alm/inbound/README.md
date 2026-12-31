@@ -530,7 +530,7 @@ bundle travels over WS.
   of work produced leaves in one round, and `toALAckBundles` joins it by message and neighbour. A leaf's own
   `delivered` has nobody below it to wait for and leaves at once.
 - _Admission._ A relay admits a frame in one step: one read, a fold that judges each ACK against the state
-  the ones before it left, and one commit with one row for all that goes up. A refused ACK leaves
+  the ones before it left, and one commit with one row for all that goes up over RTC. A refused ACK leaves
   the others theirs. A conflict parks the whole frame, which is judged again from fresh state. The relay's
   own terminal ACK keeps a row of its own, since it is signed. One ACK alone takes the same path as a list
   of one.
