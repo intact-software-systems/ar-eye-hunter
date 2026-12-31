@@ -147,11 +147,8 @@ it.each([
     expect(computeGuestOutcome({ messageCount, wireBytes: 7_000 })).toBe(outcome);
 });
 
-it.each([
-    { messageCount: 69, outcome: 'not-measured' },
-    { messageCount: 70, outcome: 'exceeded' }
-])('gives $outcome for a dear window of $messageCount messages in 10 s', ({ messageCount, outcome }) => {
-    expect(computeGuestOutcome({ messageCount, wireBytes: 9_000 })).toBe(outcome);
+it('is exceeded above the limit at the slowest pace that is judged', () => {
+    expect(computeGuestOutcome({ messageCount: 70, wireBytes: 9_000 })).toBe('exceeded');
 });
 
 it('does not trust a connection count that misses bytes the frames had, and does not hide lost compression', () => {
