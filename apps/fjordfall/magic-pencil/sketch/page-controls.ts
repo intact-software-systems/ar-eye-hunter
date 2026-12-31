@@ -52,9 +52,19 @@ export function pageControls(play: Play) {
     }, { icon: 'magnet', primary: book.snap });
     snap.setAttribute('aria-pressed', String(book.snap));
     snap.append(book.snap ? ' on' : ' off');
-    if (book.canUndo) {
-        button('Undo', () => play.undo(), { icon: 'undo', compact: true });
-    }
+    button('Undo', () => play.undo(), { icon: 'undo' }).disabled = !book.canUndo;
+    button('Redo', () => play.redo(), { icon: 'redo' }).disabled = !book.canRedo;
+    const eraser = button('Eraser', () => {
+        if (play.erasing) {
+            play.update();
+            return;
+        }
+        play.erasing = true;
+        eraser.setAttribute('aria-pressed', 'true');
+        play.say('Tap one part to erase it. Tap the eraser again to cancel.');
+    }, { icon: 'eraser' });
+    eraser.setAttribute('aria-pressed', 'false');
+    eraser.disabled = !page.parts.length;
     if (book.number > 1) {
         button('Previous page', () => turn(false), { icon: 'previous', compact: true });
     }

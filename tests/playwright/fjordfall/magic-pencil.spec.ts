@@ -223,7 +223,7 @@ test('the direct link opens flat pages even when a clay sculpture exists, then r
 });
 
 test('optional Snap previews a square and a cube and remembers freehand offline', async ({ page, context }) => {
-    await page.goto(new URL('sketchbook.html', island).href);
+    await page.goto(new URL('sketchbook.html?version=7', island).href);
     await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
     await context.setOffline(true);
     const magnet = page.getByRole('button', { name: 'Snap', exact: true });
@@ -254,4 +254,58 @@ test('optional Snap previews a square and a cube and remembers freehand offline'
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await page.reload();
     await expect(magnet).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a stale open tab offers the installed update and keeps the same page', async ({ page, context }) => {
+    const url = new URL('sketchbook.html', island).href;
+    await page.route(url, async (route) => {
+        const response = await route.fetch();
+        const html = await response.text();
+        const path = html.match(/src="(\/assets\/[^"]+\.js)"/)![1];
+        await page.route(
+            '**/assets/old.js',
+            async (asset) => asset.fulfill({ response: await asset.fetch({ url: new URL(path, island).href }) })
+        );
+        await route.fulfill({ response, body: html.replace(path, '/assets/old.js') });
+    }, { times: 1 });
+    await page.goto(url);
+    await expect(page.getByRole('button', { name: 'Open update' })).toBeVisible();
+    await click(page, 'Snap');
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await click(page, 'Open update');
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Snap', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('erase one part, undo after reopening, and redo in both views', async ({ page, context }) => {
+    await page.goto(new URL('sketchbook.html', island).href);
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    const redo = page.getByRole('button', { name: 'Redo', exact: true });
+    await expect(undo).toBeVisible({ timeout: 4000 });
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeDisabled();
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await context.setOffline(true);
+    const { width, height } = page.viewportSize()!;
+    const x = width / 2, y = height / 2;
+    await loop(page);
+    await click(page, 'Eraser');
+    await page.mouse.click(x, y);
+    await expect(page.getByRole('button', { name: 'Make 3D' })).toHaveCount(0);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await click(page, 'Undo');
+    await click(page, 'Redo');
+    await click(page, 'Undo');
+    await click(page, 'Make 3D');
+    await expect(redo).toBeDisabled();
+    await click(page, 'Eraser');
+    await page.mouse.click(x, y);
+    await expect(page.getByRole('button', { name: 'Edit lines' })).toHaveCount(0);
+    await click(page, 'Undo');
+    await expect(page.getByRole('button', { name: 'Edit lines' })).toBeVisible();
+    await shot(page, 'tools');
+    await click(page, 'Redo');
+    await expect(page.getByRole('button', { name: 'Eraser' })).toBeDisabled();
 });

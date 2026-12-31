@@ -37,7 +37,7 @@ export class PageStroke {
         this.play = play;
         this.start = p;
         this.yaw = play.view.paper.yaw;
-        if (play.game.sketchbook.page.solid) {
+        if (play.erasing || play.game.sketchbook.page.solid) {
             this.contact = play.view.pickPart(p);
         }
     }
@@ -49,6 +49,10 @@ export class PageStroke {
         const book = game.sketchbook;
         const dx = p.x - this.start.x, dy = p.y - this.start.y;
         if (Math.hypot(dx, dy) < 5 && !this.moved) {
+            return;
+        }
+        if (this.play.erasing) {
+            this.moved ||= Math.hypot(dx, dy) > 12;
             return;
         }
         this.moved = true;
@@ -84,6 +88,12 @@ export class PageStroke {
     finish(points: Point[]) {
         const play = this.play;
         const book = play.game.sketchbook;
+        if (play.erasing) {
+            const erased = !this.moved && this.contact !== undefined && book.erase(this.contact.index);
+            play.update(erased);
+            play.say(erased ? 'Part erased. Tap Undo to bring it back.' : 'Nothing erased.');
+            return;
+        }
         if (!book.page.solid) {
             const shape = book.snap ? this.outline : profile(points.map((p) => play.view.onPaper(p)), false);
             if (!shape || !book.add(shape)) {

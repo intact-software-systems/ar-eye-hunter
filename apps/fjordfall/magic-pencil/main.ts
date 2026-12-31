@@ -1,5 +1,4 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { checkOffline } from '../creature/check-offline.ts';
 import { button, element } from '../creature/elements.ts';
 import { SaveStatus } from '../creature/save-status.ts';
 import { Hand } from './hand.ts';
@@ -48,7 +47,22 @@ void start().catch(() => {
     button('retry').hidden = false;
     button('retry').onclick = () => location.reload();
 });
-void checkOffline().then((ready) => ready && checkPages()).then((ready) => {
-    element('offline').textContent = ready ? 'Ready offline' : 'Stay online';
-    element('offline').classList.toggle('ready', ready);
+void (import.meta.env.PROD ? checkPages() : Promise.resolve('online')).then((status) => {
+    const offline = element('offline');
+    if (status === 'update') {
+        const refresh = document.createElement('button');
+        refresh.textContent = 'Open update';
+        refresh.onclick = () => {
+            const saved = element('saved').textContent;
+            if (saved && saved !== 'Saved') {
+                element('cue').textContent = 'Save your drawing before opening the update.';
+                return;
+            }
+            location.reload();
+        };
+        offline.replaceChildren(refresh);
+        return;
+    }
+    offline.textContent = status === 'ready' ? 'Ready offline' : 'Stay online';
+    offline.classList.toggle('ready', status === 'ready');
 });

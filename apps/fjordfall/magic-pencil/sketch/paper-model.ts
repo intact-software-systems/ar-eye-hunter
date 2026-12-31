@@ -6,7 +6,7 @@ import { solid } from './solid.ts';
 const paints = [0x3d7982, 0xcb623e, 0xeab860, 0x517462, 0xc8dce2, 0x775645];
 
 function piece(part: Part, index: number, flat: boolean) {
-    const color = paints[index % paints.length];
+    const color = paints[part.colorIndex ?? index % paints.length];
     const depth = flat ? .01 : part.depth;
     const shape = solid(part.points, depth);
     const surface = flat

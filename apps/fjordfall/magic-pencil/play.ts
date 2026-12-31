@@ -12,6 +12,7 @@ export class Play {
     readonly game: Outing;
     readonly view: View;
     private readonly save: () => void;
+    erasing = false;
     suggestion?: Idea;
     private previous = 0;
     constructor(game: Outing, save: () => void) {
@@ -28,6 +29,7 @@ export class Play {
         element('cue').textContent = message;
     }
     update(write = false) {
+        this.erasing = false;
         const main = document.querySelector('main')!;
         main.toggleAttribute('data-sheet', this.game.sheets);
         main.toggleAttribute('data-flat', this.game.sheets && !this.game.sketchbook.page.solid);
@@ -152,6 +154,12 @@ export class Play {
             this.game.undo();
         }
         this.update(true);
+    }
+    redo() {
+        if (this.game.sheets && this.game.sketchbook.canRedo) {
+            this.game.sketchbook.redo();
+            this.update(true);
+        }
     }
     greet() {
         if (!this.game.awake) {

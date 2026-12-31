@@ -52,3 +52,12 @@ nav button[aria-label="Previous page"]{right:calc(var(--edge) + 52px)}
 
 nav button[aria-label="Snap"]{position:fixed;left:max(var(--edge),env(safe-area-inset-left));top:calc(var(--head) + 54px);height:46px;font-size:13px;gap:4px;padding:0 8px}
 nav button[aria-label="Snap"][aria-pressed="false"]{background:#f7fbfa;color:#193b49;border-color:#637d84}
+#offline:has(button):before{display:none}
+#offline button{height:44px;font-size:13px;padding:0 9px;background:#0b514f}
+
+main[data-sheet] button:is([aria-label="Undo"],[aria-label="Redo"],[aria-label="Eraser"]){position:fixed;top:var(--head);width:46px;min-width:46px;padding:0;flex-direction:column;font-size:11px;gap:1px;height:46px;left:max(var(--edge),env(safe-area-inset-left))}
+main[data-sheet] button[aria-label="Redo"]{margin-left:50px}
+main[data-sheet] button[aria-label="Eraser"]{margin-left:100px}
+main[data-sheet] button[aria-label="Eraser"][aria-pressed="true"]{background:#983e29;border-color:white}
+main[data-sheet] button:disabled{background:#5a6c76;color:#fff;box-shadow:none;cursor:default;transform:none}
+@media(max-width:640px){main[data-sheet] #status{flex-direction:column}main[data-sheet] #saved:not(:empty){border:none;padding:0}}

@@ -7,7 +7,10 @@ export function shortcuts(play: Play, interrupt: () => void) {
         const key = event.key.toLowerCase();
         if (key === 'escape') {
             interrupt();
-            if (play.pending) {
+            if (play.erasing) {
+                play.update();
+            }
+            else if (play.pending) {
                 play.cancel();
             }
             else if (play.game.book) {
@@ -17,10 +20,15 @@ export function shortcuts(play: Play, interrupt: () => void) {
                 play.togglePencil();
             }
         }
-        else if (key === 'z' && (event.ctrlKey || event.metaKey)) {
+        else if ((key === 'z' || key === 'y' && play.game.sheets) && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             interrupt();
-            play.undo();
+            if (key === 'y' || event.shiftKey) {
+                play.redo();
+            }
+            else {
+                play.undo();
+            }
         }
     });
 }
