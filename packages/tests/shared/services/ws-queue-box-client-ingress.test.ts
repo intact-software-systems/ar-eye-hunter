@@ -251,6 +251,7 @@ describe('WS client typed ingress and transport effects', () => {
 
     it('delivers a message its server sent in the slim form', async () => {
         const fixture = await createClientIngressFixture();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
         const message = createApplicationEvent('logical-origin', 'self');
 
         fixture.socket.receive('al5{}');

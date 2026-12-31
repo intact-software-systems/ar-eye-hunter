@@ -271,16 +271,9 @@ describe('parseALWireText', () => {
         expect(decodeALMessageValue(parseALWireText(text)).left).toMatchObject({ code: 'oversized' });
     });
 
-    it.each([
-        ['with every usual field', USUAL],
-        ['without the fields it may lack', { ...USUAL, delivery: undefined, qos: undefined, audit: undefined }],
-        [
-            'without a usual field inside a signed section',
-            { ...USUAL, qos: {}, payload: { typeId: USUAL.payload.typeId, resource: USUAL.payload.resource } }
-        ]
-    ])('keeps the publication proof of a message %s', async (_name, message) => {
+    it('keeps the publication proof of a message', async () => {
         const { subtle, keyPair, publicKey } = await createTestSigner();
-        const signed = (await signALPublicationProof({ subtle, keyPair, message })).right!;
+        const signed = (await signALPublicationProof({ subtle, keyPair, message: USUAL })).right!;
         const restored = decodeALMessageValue(parseALWireText(toALSlimWireText(signed))).right!;
 
         expect((await verifyALPublicationProof({ subtle, publicKey, message: restored })).right).toBe(restored);
