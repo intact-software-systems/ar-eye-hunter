@@ -34,10 +34,15 @@ and its destination. A mill prompts for a removal before the turn is sent. For e
 
 For a local friend match, start `npm --workspace rallar-table run dev:api` in another
 terminal first. This uses Bun and the real API with ephemeral in-memory accounts and rooms.
-Use a separate browser profile or device per player. Choose **Friend**, sign in, select
-the table size where offered and create a table. Have each guest scan the QR using a phone
-camera or **Scan QR code**. The same link works by paste. Reveal and share the code separately.
-Sign in, enter the code, join and select **Ready**. Camera frames are decoded locally.
+Use a separate browser profile or device per player. Choose **Friend**, select
+the table size where offered and choose **Host private table**. Hosting and
+joining use temporary accounts scoped to one unlisted room. Open **Invite
+players** to share the private link or QR code. Guests choose **Join private
+table**. Everyone chooses **Ready**. Reload in the same browser to recover an
+active seat. Keep the invitation private. Camera frames are decoded locally.
+
+For account play, choose **Use a Rallar account**, sign in and create a table.
+Share its link and join code separately. The recipient signs in and enters the code.
 
 After a result, use **Remember opponent on this device** and give the person a local name.
 Both players can open **Play with friends**. Select a title and invite a saved player.
@@ -119,9 +124,10 @@ still works. Rebuild without the relevant override to resume offering the featur
 
 ## Gather two parties
 
-Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The local API
-accepts `TABLE_PARTIES=true`. On a deployed API, enable temporary room creation explicitly
-for `rallar-table`, including a return window covering the evening. Enable guest events
+Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The default API policy allows private tables in the `rallar-table` default workspace.
+If overriding `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`, keep that entry
+with capacity six and the four-hour return window. Party invitations also need
+`TABLE_PARTIES=true` locally. Enable guest events
 and `RALLAR_EVENT_INVITATION_SCOPES_JSON` for the `rallar-table` / `default` scope.
 The local API uses six places per room and a four-hour lifetime and return window for parties.
 
@@ -261,6 +267,49 @@ hand over hosting first, and a seated player must finish the round and queue aga
 Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
 lost, retry on the same device with the same code. After a successful move the old
 device loses the place. Choose notifications again on the receiving device.
+
+## Checkers and Hex together
+
+Update every API server and Table referee before enabling new mixed evenings.
+Add `"courtActivities":["checkers","hex"]` to Table's guest event policy,
+then build Table with `VITE_TABLE_COURT_GAMES=true` and extra games enabled.
+Leave this setting off during a rolling update. Earlier readers reject the new
+rooms. Existing single-game invitations and saved requests keep their format.
+
+Choose Checkers or Hex, then **Two tables** and a different **Game at Table 2**.
+Each player selects **Play Checkers** or **Play Hex**. Only a matching table
+can offer the player a seat. The host may select **Next game** on release.
+If both tables now play the same game, waiting players keep their original
+choice until it returns or they leave the queue. Use **Same as Table 1** when
+hosting to keep the ordinary queue, computer and tournament options.
+
+## Checkers and Hearts together
+
+Keep `VITE_TABLE_HEARTS` off until every event server supports destination
+grants and receipts. Deploy both origins with the same API and an explicit
+Table guest-event policy for workspace `default`. Allow `hearts` in
+`courtActivities` and register its four-seat `courtDestinations` entry with
+the trusted Cards launch URL, Table return URL, Cards scope, server authority,
+protocol and room-owned save binding. Configure each proxy to serve its own
+HTTP and WebSocket origin. Allow both origins on the API.
+
+Build Table with `VITE_GAME_NIGHT=true`, `VITE_TABLE_COURT_GAMES=true` and
+`VITE_TABLE_HEARTS=true`, leaving extra games enabled. Choose Checkers,
+**Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
+and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
+reopen the event on the original device and choose **Open Hearts** again.
+The return link selects an existing local visit. It cannot transfer a seat.
+
+After the game, choose **Collect Hearts result**. Each player receives
+four minus their native rank in evening points, including equal points for
+tied ranks. The host can then **Release Hearts**. To end an interrupted hand
+without points, choose **Abandon Hearts** and confirm. The next hand needs
+fresh seat claims. Cards keeps hands private on Table and on public displays.
+
+The event server verifies Hearts results against the Cards referee’s saved
+match and records each player's award once. The Table referee continues to
+count Checkers wins, draws and losses in Evening standings. This release
+shows Hearts points separately and has no combined ranking.
 
 ## A computer at the second table
 

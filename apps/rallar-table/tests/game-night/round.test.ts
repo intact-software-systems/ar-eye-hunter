@@ -11,6 +11,18 @@ interface StartedMatch {
     readonly opening: ApiJsonObject;
 }
 
+it('refuses a watcher with a mismatched session or lost presence even with private event access', async () => {
+    const table = await startTable();
+    const wrongSession = await table.connect('visitor', true, { sessionId: 'session-organizer' });
+    expect(await wrongSession.read()).toEqual({ closed: 4001 });
+
+    const watcher = await table.connect('visitor', true);
+    expect(await watcher.read()).toMatchObject({ seat: null });
+    table.event.inactive = 'visitor';
+    watcher.send({ kind: 'interrupt' });
+    expect(await watcher.read()).toEqual({ closed: 4001 });
+});
+
 it('refuses an unverified watcher before disclosing any board', async () => {
     const table = await startTable();
     const visitor = await table.connect('outsider', true);
@@ -114,6 +126,17 @@ it('counts a claimed seat only once and binds colors to the offers even when the
     const red = await table.connect('player-a', false);
     expect(await red.read()).toMatchObject({ seat: 0, ready: 2, match: { revision: 0 } });
     expect(await ivory.read()).toMatchObject({ seat: 1, ready: 2, match: { revision: 0 } });
+});
+
+it('rejects a replacement offer for the same principal on the same occurrence, including on reconnect', async () => {
+    const table = await startTable();
+    const { red, opening } = await startMatch(table);
+    // The fixture awards revisions in order of allocation.
+    table.event.players.reverse();
+    red.send(opening);
+    expect(await red.read()).toEqual({ closed: 4001 });
+    const replacement = await table.connect('player-a', false);
+    expect(await replacement.read()).toEqual({ closed: 4001 });
 });
 
 it('refuses a revoked player command and prevents substitution in the live match', async () => {

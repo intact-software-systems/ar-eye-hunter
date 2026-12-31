@@ -50,6 +50,7 @@ import { recordMatchmakingOutcomes } from './record-matchmaking-outcomes.ts';
 
 export namespace MatchmakingService {
     export interface Config {
+        readonly partyOffersEnabled: boolean;
         readonly lobbyPoliciesByApplication?: Readonly<Record<string, RoomLobby.Policy>>;
         readonly serviceId: string;
         readonly finishedRetentionMs: number;
@@ -80,6 +81,7 @@ export namespace MatchmakingService {
     }
 
     export interface Read {
+        readonly partyOffersEnabled: boolean;
         readonly command: MatchmakingCommand;
         readonly attempt: AppInboxCommandAttempt;
         readonly nowEpochMs: number;
@@ -292,6 +294,7 @@ export class MatchmakingService {
         const { admission, sessions } = await this.readAdmission({ ...observed, actor, proposal });
         return {
             ...observed,
+            partyOffersEnabled: this.config.partyOffersEnabled,
             eventAuthority,
             finished,
             sessions,

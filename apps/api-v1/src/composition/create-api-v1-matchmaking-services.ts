@@ -11,6 +11,7 @@ import type { ApiV1Configuration } from '../configuration/api-v1-configuration.t
 import { resolveEventMatchScopes } from '../configuration/decode-api-v1-matchmaking.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
+import { arePartyOffersEnabled } from './create-api-v1-party-services.ts';
 
 export interface ApiV1MatchmakingServicesInput {
     readonly repository: MatchmakingRepository;
@@ -38,6 +39,7 @@ export function createApiV1MatchmakingServices(
         nowEpochMs,
         timing: input.timing
     }, {
+        partyOffersEnabled: arePartyOffersEnabled(configuration),
         serviceId: input.serviceId,
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs,
         defaultPolicy: configuration.matchmaking.defaultPolicy,

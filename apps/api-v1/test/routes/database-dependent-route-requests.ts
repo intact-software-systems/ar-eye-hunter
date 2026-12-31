@@ -117,6 +117,7 @@ export const ROUTE_REQUEST_BODIES: ReadonlyMap<string, ApiJsonValue> = new Map<s
         source: PARTY_REF,
         request: { action: 'invite', recipientId: 'other', lobby: ROOM_REF }
     }],
+    [`POST ${GROUP_PATH}/event/launch/:action`, { groupId: 'court', occurrence: 1 }],
     [`POST ${GROUP_PATH}/event/guest/status`, { guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/event/guest/requests/:requestId`, { action: 'cancel-transfer', guestSecret: SECRET }],
     [`POST ${GROUP_PATH}/event/requests/:requestId`, { action: 'claim-organizer', lossId: 'loss' }],
@@ -182,6 +183,7 @@ export function toRouteRequestPath(routePath: string, session: AuthSession): str
         clientInstanceId: 'browser',
         sessionId: session.sessionId,
         family: 'tournament',
+        action: 'collect',
         ordinal: '1',
         outboxId: '00000000-0000-4000-8000-000000000002',
         seriesId: 'series',

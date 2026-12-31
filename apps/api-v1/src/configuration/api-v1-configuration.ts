@@ -2,6 +2,7 @@ import type { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-da
 import type { LoginClientData } from '@shared-server/rallar-system/auth/login/authenticate-auth-user.ts';
 import type { FriendsConfig } from '@shared-server/rallar-system/friends/friends-mutation-contracts.ts';
 import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import type { TournamentGameProfile } from '@shared-server/rallar-system/tournaments/tournament-game-profile.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
@@ -373,6 +374,7 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
+    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;
@@ -403,6 +405,8 @@ export interface ApiV1Configuration {
     readonly database: ApiV1DatabaseConfiguration;
     readonly authentication: ApiV1AuthenticationConfiguration;
     readonly clientSessions: ApiV1ClientSessionsConfiguration;
+    /** How long room and player events stay (D1472). Each limit outlasts `appInbox.finishedRetentionMs` by a day. */
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly stateApi: ApiV1StateApiConfiguration;
     readonly friends: ApiV1FriendsConfiguration;
     readonly matchmaking: ApiV1MatchmakingConfiguration;

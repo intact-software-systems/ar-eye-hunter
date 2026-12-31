@@ -27,6 +27,7 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
     groupRetention: 'packages/shared-server/rallar-system/group-state/retention/group-retention-inbox.ts',
     topologyInbox: 'packages/shared-server/rallar-system/topology/inbox/topology-inbox-service.ts',
     rtcRttInbox: 'packages/shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts',
+    stateEventRetentionInbox: 'packages/shared-server/rallar-system/state-events/retention/state-event-retention-inbox-service.ts',
     rtcDeadLinkReportInbox: 'packages/shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts',
     groupContracts: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts',
     groupHandler: 'packages/shared-server/rallar-system/group-state/inbox/group-state-inbox-handler.ts',
@@ -65,6 +66,7 @@ export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
     writeQueuedGroupRetention: 'writeQueuedGroupRetention',
     'RtcRttAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
     'RtcDeadLinkReportInboxService.writeQueuedReport': 'writeQueuedReport',
+    'StateEventRetentionInboxService.writeQueuedRetention': 'writeQueuedRetention',
     'TopologyAppInboxHandler.writeQueuedMutation': 'handler.writeQueuedMutation',
     writeGroupSessionCleanup: 'writeGroupSessionCleanup'
 } as const;
@@ -1041,6 +1043,17 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueMarker: 'input.enqueue',
         ownerSource: 'groupRetention',
         owner: 'writeQueuedGroupRetention'
+    },
+    {
+        transport: 'MAINTENANCE',
+        entrypoint: 'state event retention',
+        type: 'STATE_EVENT_RETENTION',
+        source: 'stateEventRetention',
+        registrationMarker: 'enqueueStateEventRetention',
+        enqueueSource: 'stateEventRetention',
+        enqueueMarker: 'input.enqueue',
+        ownerSource: 'stateEventRetentionInbox',
+        owner: 'StateEventRetentionInboxService.writeQueuedRetention'
     },
     {
         transport: 'MAINTENANCE',

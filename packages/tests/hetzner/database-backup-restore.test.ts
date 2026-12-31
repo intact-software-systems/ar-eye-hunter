@@ -158,6 +158,15 @@ describe.concurrent('database backups when a server is lost', () => {
         const damaged = await machine.restore('--replace-existing-database');
         expect(damaged.exitCode, damaged.output).toBe(1);
         expect(damaged.output).toContain('PostgreSQL here does not answer, so they may be the copies of this server itself.');
+        // After five starts in vain systemd refuses the next one, here for ten minutes, and that must not end the restore.
+        const refusedStart = await machine.run([
+            'mkdir -p /run/systemd/system/postgresql@.service.d',
+            'printf \'[Unit]\\nStartLimitIntervalSec=600\\n\' >/run/systemd/system/postgresql@.service.d/start-limit.conf',
+            'systemctl daemon-reload',
+            'for try in 1 2 3 4 5 6; do systemctl start postgresql@16-main || true; done',
+            'journalctl -u postgresql@16-main -n 5 --no-pager'
+        ].join(' && '));
+        expect(refusedStart.output).toContain('Start request repeated too quickly');
         const repaired = await machine.restore('--replace-existing-database --old-server-is-off');
         expect(repaired.exitCode, repaired.output).toBe(0);
         expect(await readSaved(machine)).toMatchObject({ count: 1, lastId: 3 });

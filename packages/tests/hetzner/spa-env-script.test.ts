@@ -28,7 +28,10 @@ const cloudflareWorkerOrigins = [
     'https://grumpy-town.intact-software-systems.workers.dev',
     'https://dropworks.intact-software-systems.workers.dev',
     'https://fjordfall.intact-software-systems.workers.dev',
-    'https://rallar-table.intact-software-systems.workers.dev'
+    'https://rallar-table.intact-software-systems.workers.dev',
+    'https://rallar-game-night.intact-software-systems.workers.dev',
+    'https://rallar-cards.intact-software-systems.workers.dev',
+    'https://rallar-party.intact-software-systems.workers.dev'
 ];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
@@ -249,6 +252,7 @@ ar-eye.example.test {
             `DATABASE_URL=${databaseUrl}`,
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
         expect((await stat(envFile)).mode & 0o777).toBe(0o600);
@@ -269,6 +273,7 @@ ar-eye.example.test {
             'RALLAR_LOGIN_IP_RATE_LIMIT=200',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });
@@ -288,6 +293,7 @@ ar-eye.example.test {
             'AUTH_REGISTRATION_INVITATION_CODE=summer-party-2027',
             'RALLAR_API_CONFIGURATION_PROFILE=prod',
             'RALLAR_ICE_MODE=local',
+            'RALLAR_HOSTED_GAMES=installed',
             ''
         ].join('\n'));
     });

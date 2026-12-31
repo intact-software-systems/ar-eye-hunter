@@ -59,9 +59,12 @@ test('party HTTP refuses unauthenticated access, cross-scope commands and inject
     assert.equal((await anonymous.request(`${path}/requests/create-party-request-2`, { method: 'POST' })).status, 401);
     const authenticated = createTracedApiTestApp();
     registerPartyRoutes(authenticated, dependencies());
+    assert.equal((await authenticated.request(path + '/offers')).status, 404);
+    assert.equal((await authenticated.request(path + '/offer-settings')).status, 404);
     for (
         const body of [
             { ...request, principalId: 'admin' },
+            { ref, expectedRosterRevision: 0, intent: { action: 'publish-offer', expectedPartyRevision: 1 } },
             { ...request, ref: { ...ref, workspaceId: 'foreign' } },
             { ...request, expectedRosterRevision: -1 },
             { ...request, policy: { maxMembers: 100 } }
@@ -78,6 +81,7 @@ test('party HTTP refuses unauthenticated access, cross-scope commands and inject
 
 function dependencies(): PartyRouteDependencies {
     return {
+        offers: null,
         requireSession: async () => ({
             clientId: 'alice',
             username: 'alice',

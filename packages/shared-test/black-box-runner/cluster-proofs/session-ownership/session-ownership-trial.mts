@@ -6,17 +6,19 @@ import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { PROOF_DIRECT_MESSAGE_KINDS } from '../rtc-signals/create-proof-direct-message.mts';
+import { SessionOwnershipMessageBatch } from './session-ownership-message-batch.mts';
 import { SessionOwnershipProcessFaults } from './session-ownership-process-faults.mts';
 import type { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES, SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
-import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
 import type { SessionRouteClaimLog } from './session-route-claim-log.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
-const SIGNALS_PER_BATCH = 5;
+/** Five of each kind, one kind after the other. */
+const KINDS_OF_A_BATCH = PROOF_DIRECT_MESSAGE_KINDS.flatMap((kind) => Array.from({ length: 5 }, () => kind));
 /** How long a settled batch has to arrive whole on the session's current socket before the counts are read. */
-const SIGNAL_DELIVERY_TIMEOUT_MS = 5_000;
-/** How long every socket is watched after a batch for a repeated or misdirected signal. */
+const MESSAGE_DELIVERY_TIMEOUT_MS = 5_000;
+/** How long every socket is watched after a batch for a repeated or misdirected message. */
 const QUIET_WINDOW_MS = 1_000;
 /** How many settled batches a recovery may take before one arrives whole on a socket that stayed open. */
 const RECOVERY_BATCH_LIMIT = 3;
@@ -52,12 +54,12 @@ export namespace SessionOwnershipTrial {
 
     /** One batch: who may take it, and what ends the wait for it before the quiet window. */
     export interface BatchPlan {
-        readonly phase: SessionOwnershipSignalBatch.Phase;
+        readonly phase: SessionOwnershipMessageBatch.Phase;
         readonly recipientSockets: readonly SessionOwnershipProofSocket[];
-        readonly isSettled: (batch: SessionOwnershipSignalBatch) => boolean;
+        readonly isSettled: (batch: SessionOwnershipMessageBatch) => boolean;
         readonly timeoutMs: number;
         /**
-         * What a signal the sender's own server refused means: `fails-setup` where the server owes admission, so a
+         * What a message the sender's own server refused means: `fails-setup` where the server owes admission, so a
          * refusal observes nothing about the recipient; `allowed` where a correct server may refuse.
          */
         readonly senderRefusal: 'fails-setup' | 'allowed';
@@ -70,19 +72,19 @@ export namespace SessionOwnershipTrial {
     }
 
     export interface SentBatch {
-        readonly batch: SessionOwnershipSignalBatch;
+        readonly batch: SessionOwnershipMessageBatch;
         readonly recipientSockets: readonly SessionOwnershipProofSocket[];
     }
 
     /** A measurement a scenario adds to its evidence beside the sockets and batches. */
     export type Reading = string | number | boolean | null | Readonly<Record<string, number>>;
 
-    /** What a trial observed, read when it is asked: a signal that arrives late still counts. */
+    /** What a trial observed, read when it is asked: a message that arrives late still counts. */
     export interface Evidence {
         /** When the session's later connect, or the last of its simultaneous ones, had settled; `null` before it. */
         readonly handoverAtEpochMs: number | null;
         readonly sockets: readonly SessionOwnershipProofSocket.State[];
-        readonly batches: readonly SessionOwnershipSignalBatch.Observation[];
+        readonly batches: readonly SessionOwnershipMessageBatch.Observation[];
         readonly readings: Readonly<Record<string, Reading>>;
         /** Parts of the property the scenario could not put to the server: neither held nor violated. */
         readonly notExercised: readonly string[];
@@ -95,7 +97,7 @@ export namespace SessionOwnershipTrial {
  */
 export class SessionOwnershipTrial {
     readonly scope: StateScope = { applicationId: 'session-ownership-proof', workspaceId: crypto.randomUUID() };
-    /** The room every signal of the trial names: each session the trial logs in is live in its presence (D1256). */
+    /** The room every message of the trial names: each session the trial logs in is live in its presence (D1256). */
     readonly room: GroupRef = { ...this.scope, groupId: 'session-ownership-room' };
     readonly #roomMembers = new Set<string>();
     readonly #input: SessionOwnershipTrial.Input;
@@ -139,7 +141,7 @@ export class SessionOwnershipTrial {
     }
 
     /** Every batch as its recipient's sockets hold it now. */
-    getBatches(): readonly SessionOwnershipSignalBatch.Observation[] {
+    getBatches(): readonly SessionOwnershipMessageBatch.Observation[] {
         return this.#sent.map((sent) => sent.batch.toObservation(sent.recipientSockets));
     }
 
@@ -323,18 +325,18 @@ export class SessionOwnershipTrial {
 
     /**
      * Sends one batch from the sender's socket, waits until the plan calls it settled or its time ran out, then
-     * watches the quiet window. A signal the sender's server refused observes nothing about the recipient: it
+     * watches the quiet window. A message the sender's server refused observes nothing about the recipient: it
      * throws, as a setup failure, after the batch is on record.
      */
     async sendBatch(
         parties: SessionOwnershipTrial.Parties,
         plan: SessionOwnershipTrial.BatchPlan
-    ): Promise<SessionOwnershipSignalBatch.Observation> {
+    ): Promise<SessionOwnershipMessageBatch.Observation> {
         // A closed sender observes nothing about the recipient: a setup failure, never a violation.
         assert.ok(parties.sender.open, `The socket of ${parties.senderSession.label} is open to send`);
-        const batch = SessionOwnershipSignalBatch.send({
+        const batch = SessionOwnershipMessageBatch.send({
             phase: plan.phase,
-            signalCount: SIGNALS_PER_BATCH,
+            kinds: KINDS_OF_A_BATCH,
             sender: parties.sender,
             senderSessionId: parties.senderSession.sessionId,
             recipientSessionId: parties.recipient.sessionId,
@@ -343,10 +345,10 @@ export class SessionOwnershipTrial {
         this.#sent.push({ batch, recipientSockets: plan.recipientSockets });
         await waitForOutcome(() => plan.isSettled(batch), plan.timeoutMs);
         await pauseFor(QUIET_WINDOW_MS);
-        // The relay sends no NACK for a signal it could not deliver, so a NACK here is the sender's own refusal.
-        // A view that NACKs a signal it drops on an uncertain route needs this check to tell the two apart.
+        // The relay sends no NACK for a message it could not deliver, so a NACK here is the sender's own refusal.
+        // A view that NACKs a message it drops on an uncertain route needs this check to tell the two apart.
         if (plan.senderRefusal === 'fails-setup') {
-            assert.deepEqual(batch.getRefusedMessageIds(), [], 'The server admits every signal of the sender');
+            assert.deepEqual(batch.getRefusedMessageIds(), [], 'The server admits every message of the sender');
         }
         return batch.toObservation(plan.recipientSockets);
     }
@@ -365,11 +367,11 @@ export class SessionOwnershipTrial {
                 phase: 'settled',
                 recipientSockets: [...recipients.retired, ...recipients.survivors],
                 isSettled: (sent) => recipients.survivors.some((socket) => sent.isWholeOn(socket)),
-                timeoutMs: SIGNAL_DELIVERY_TIMEOUT_MS,
+                timeoutMs: MESSAGE_DELIVERY_TIMEOUT_MS,
                 senderRefusal: 'fails-setup'
             });
             const whole = batch.deliveries.some((delivery) =>
-                survivorProcesses.includes(delivery.process) && delivery.distinctSignals === batch.signalsSent
+                survivorProcesses.includes(delivery.process) && delivery.distinctMessages === batch.messagesSent
             );
             if (whole) {
                 return true;

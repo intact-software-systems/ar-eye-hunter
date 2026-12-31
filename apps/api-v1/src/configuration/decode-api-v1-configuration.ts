@@ -4,19 +4,17 @@ import {
     MIN_APP_INBOX_FINISHED_RETENTION_MS
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
 import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
-import { decodeApiV1Group } from './decode-api-v1-group.ts';
-import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
-import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
-import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
-
+import { collectPartyOfferIssues, decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -32,7 +30,6 @@ import type {
     ApiV1IceConfiguration,
     ApiV1ObservabilityConfiguration,
     ApiV1OperatorTokenConfiguration,
-    ApiV1PartiesConfiguration,
     ApiV1PGliteEvidenceConfiguration,
     ApiV1PublicApiConfiguration,
     ApiV1ReplicaLinkConfiguration,
@@ -51,7 +48,11 @@ import {
     readApiV1ConfigurationSecrets,
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
+import { decodeApiV1Group } from './decode-api-v1-group.ts';
+import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1RoomWsTopics } from './decode-api-v1-room-ws-topics.ts';
+import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
@@ -113,12 +114,13 @@ export function decodeApiV1Configuration(
         database,
         authentication,
         clientSessions: decodeClientSessions(decoder, authentication),
+        stateEventRetention: decodeStateEventRetention(decoder),
         stateApi: decodeStateApi(decoder),
         group: decodeApiV1Group(decoder),
         friends: decodeFriends(decoder),
         matchmaking: decodeApiV1Matchmaking(decoder),
         tournaments: decodeApiV1Tournaments(decoder),
-        parties: decodeParties(decoder),
+        parties: decodeApiV1Parties(decoder),
         topology: decodeTopology(decoder),
         appInbox: decodeAppInbox(decoder),
         ice: decodeIce(decoder, secrets),
@@ -136,6 +138,7 @@ export function decodeApiV1Configuration(
         productionHardening: configuration.profile.productionHardening,
         bundledClientIds: bundledClients.map((client) => client.clientId)
     });
+    collectPartyOfferIssues(decoder, configuration);
     decoder.throwIfIssues();
     return configuration;
 }
@@ -467,6 +470,13 @@ function decodeClientSessions(
     return { disconnectedRetentionMs };
 }
 
+function decodeStateEventRetention(decoder: ApiV1ConfigurationValueDecoder): StateEventRetention.Limits {
+    return {
+        historyMs: decoder.integer('stateEventRetention.historyMs', 1),
+        heartbeatMs: decoder.integer('stateEventRetention.heartbeatMs', 1)
+    };
+}
+
 function decodeStateApi(
     decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1StateApiConfiguration {
@@ -794,17 +804,6 @@ function decodeFriends(decoder: ApiV1ConfigurationValueDecoder): ApiV1FriendsCon
         rateLimit: {
             windowMs: decoder.integer('friends.rateLimit.windowMs', 1, 3_600_000),
             requests: decoder.replicaLimitShare('friends.rateLimit.requests', 1, 10_000)
-        }
-    };
-}
-
-function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesConfiguration {
-    return {
-        maxInvitations: decoder.integer('parties.maxInvitations', 1, 256),
-        invitationLifetimeMs: decoder.integer('parties.invitationLifetimeMs', 1000, 86400000),
-        rateLimit: {
-            windowMs: decoder.integer('parties.rateLimit.windowMs', 1, 3600000),
-            requests: decoder.replicaLimitShare('parties.rateLimit.requests', 1, 10000)
         }
     };
 }

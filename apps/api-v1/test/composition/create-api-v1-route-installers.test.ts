@@ -3,6 +3,7 @@ import { test } from 'bun:test';
 import { Hono } from 'hono';
 import { WSContext, type WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
@@ -338,6 +339,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         },
         ...createGroupPolicyInputs(),
         strictReadAuthorization: false,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         nowEpochMs: () => 1_000,
         createTokenId: () => 'token-id'
     };
@@ -346,6 +348,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
 function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
     return {
         parties: {
+            offers: null,
             reader: { read: rejectUnusedOperation },
             mutation: { submit: rejectUnusedOperation },
             mutationQuota: { timebasedFilterMs: 60000, maxNumberToAllow: 60 }

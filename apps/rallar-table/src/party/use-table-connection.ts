@@ -228,10 +228,15 @@ function useFriendSocket({ table, socket, end, disconnected, returning, failed, 
     return wayBack;
 }
 
-function rememberTable({ room }: TableRoom, series: string) {
+function rememberTable({ room, temporary }: TableRoom, series: string) {
     const principalId = rallar.session()?.clientId;
     if (principalId) {
-        gameNightNavigation.rememberFriendTable({ groupId: room.roomRef.groupId, principalId, series });
+        gameNightNavigation.rememberFriendTable({
+            groupId: room.roomRef.groupId,
+            principalId,
+            series,
+            ...(temporary && { privateSeat: 'playing' })
+        });
     }
 }
 

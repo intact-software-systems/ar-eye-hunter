@@ -23,6 +23,7 @@ const PATHS = {
     groupTopicSubscription: 'apps/api-v1/src/group-state/register-group-topic-subscription-routes.ts',
     quickJoin: 'apps/api-v1/src/group-state/register-group-quick-join-route.ts',
     groupRetentionReconciliation: 'packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts',
+    stateEventRetention: 'packages/shared-server/rallar-system/state-events/retention/start-state-event-retention.ts',
     groupRoot: 'apps/api-v1/src/group-state/register-group-state-routes.ts',
     groupLifecycle: 'apps/api-v1/src/group-state/register-group-lifecycle-routes.ts',
     groupMutations: 'apps/api-v1/src/group-state/register-group-state-mutation-routes.ts',

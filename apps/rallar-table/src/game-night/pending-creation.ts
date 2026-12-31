@@ -30,6 +30,7 @@ export interface PendingParty {
 export interface GameNightChoices {
     readonly match?: GuestEventMatch;
     readonly game: NightGame;
+    readonly secondGame?: NightGame | 'hearts';
     readonly displayName: string;
     readonly layout: keyof typeof tableLayouts;
     readonly timed: boolean;
@@ -134,6 +135,19 @@ function toPendingGameNight(saved: CreationRequest, discard: () => Promise<void>
     if (saved.capacity !== gameNightCapacity || !layout || !title || !isRoomGuestDisplayName(title.host)) {
         return;
     }
+    if (title.secondGame) {
+        if (
+            layout !== (title.secondGame === 'hearts' ? 'hearts' : 'double') || saved.match !== undefined ||
+            !Array.isArray(saved.courtActivities) ||
+            saved.courtActivities.length !== 2 || saved.courtActivities[0] !== title.game ||
+            saved.courtActivities[1] !== title.secondGame
+        ) {
+            return;
+        }
+    }
+    else if (layout === 'hearts' || saved.courtActivities !== undefined) {
+        return;
+    }
     let match: GuestEventMatch | undefined;
     if (saved.match !== undefined) {
         try {
@@ -148,6 +162,13 @@ function toPendingGameNight(saved: CreationRequest, discard: () => Promise<void>
         discard,
         sourceParty: match?.source.groupId ?? readPartyId(saved.sourceParty),
         requestId: saved.requestId,
-        choices: { match, game: title.game, displayName: title.host, layout, timed: title.timed }
+        choices: {
+            match,
+            game: title.game,
+            secondGame: title.secondGame,
+            displayName: title.host,
+            layout,
+            timed: title.timed
+        }
     };
 }

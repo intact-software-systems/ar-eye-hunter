@@ -4,9 +4,6 @@ import type { MatchmakingMutationResult, MatchmakingRefusal } from '@shared/api/
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
-import type {
-    RuntimeStateGuardedBatchEffect
-} from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { RuntimeStateWriteConflictError } from '../../runtime-state/optimistic-runtime-state-write.ts';
 import {
     writeRuntimeStateConditionalBatch,
@@ -32,6 +29,7 @@ import {
     computeMatchmakingPartyPresence,
     computeMatchmakingPartyStart,
     findActiveMatchmakingLogin,
+    type MatchmakingAuthority,
     type MatchmakingPartyPresence
 } from './matchmaking-party-authority.ts';
 import type { MatchmakingPartyStart } from './matchmaking-party-search.ts';
@@ -86,7 +84,7 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
 export function computeMatchmakingSettlement(
     read: MatchmakingSettlementRead,
     transition: MatchmakingTransition,
-    authority: readonly RuntimeStateGuardedBatchEffect[] = []
+    authority: MatchmakingAuthority = { guards: [], partySettingsPrincipalIds: [] }
 ): MatchmakingSettlement {
     const storage = computeMatchmakingStorage({
         read: read.pool,
@@ -103,14 +101,14 @@ export function computeMatchmakingSettlement(
             createdAtEpochMs: read.nowEpochMs,
             retentionMs: read.finishedRetentionMs
         }
-    });
+    }, authority.partySettingsPrincipalIds);
     return {
         transition,
         storage: {
             ...storage,
             batch: computeRuntimeStateGuardedBatchWrite({
                 ...storage.batch,
-                effects: [...storage.batch.effects, ...authority, ...publication.provenance]
+                effects: [...storage.batch.effects, ...authority.guards, ...publication.provenance]
             })
         },
         outbox: publication.outbox
@@ -246,17 +244,21 @@ function toMatchmakingIntent(
 function computeMatchmakingAuthority(
     read: MatchmakingService.Read,
     presence: MatchmakingPartyPresence | undefined
-): readonly RuntimeStateGuardedBatchEffect[] {
-    const authority = read.sessions.map(({ entry }) =>
+): MatchmakingAuthority {
+    const party = computeMatchmakingPartyGuards(read);
+    const sessions = read.sessions.map(({ entry }) =>
         fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry)
     );
-    return [
-        ...authority,
-        ...presence?.guards ?? [],
-        ...read.eventAuthority?.manager.fences ?? [],
-        ...read.eventAuthority?.opponent?.fences ?? [],
-        ...computeMatchmakingPartyGuards(read.partyAuthority)
-    ];
+    return {
+        guards: [
+            ...sessions,
+            ...presence?.guards ?? [],
+            ...read.eventAuthority?.manager.fences ?? [],
+            ...read.eventAuthority?.opponent?.fences ?? [],
+            ...party.guards
+        ],
+        partySettingsPrincipalIds: party.partySettingsPrincipalIds
+    };
 }
 
 export function validateMatchmakingMutation(

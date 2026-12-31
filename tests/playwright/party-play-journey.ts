@@ -211,7 +211,7 @@ async function submitPartyPlans(host: Page, guest: Page): Promise<void> {
     }
 }
 
-async function becomeFriends(host: Page, guest: Page): Promise<void> {
+export async function becomeFriends(host: Page, guest: Page): Promise<void> {
     for (const page of [host, guest]) {
         await page.getByRole('region', { name: 'Friends and invitations', exact: true }).locator('summary').click();
     }

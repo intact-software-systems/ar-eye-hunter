@@ -26,7 +26,7 @@ const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'A', senderOn:
  * (a) The recipient connects on B while its socket on A stays open. The handover batch leaves at once and is held
  * only to at-most-once; settled batches leave once the server closed the socket on A, or once the bound passed
  * without that close, so what the socket on A then still takes is on record. A view that answers the
- * sender with a NACK for a signal it drops while the route is uncertain makes the handover batch a setup failure
+ * sender with a NACK for a message it drops while the route is uncertain makes the handover batch a setup failure
  * as written: that batch must then allow the sender's refusal.
  */
 async function proveStaleSocket(trial: SessionOwnershipTrial): Promise<readonly string[]> {
@@ -247,7 +247,7 @@ async function runLateDisconnect(
 export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'stale-socket',
-        property: 'within the bound the server closes the socket on A the session left for B; signals arrive at ' +
+        property: 'within the bound the server closes the socket on A the session left for B; messages arrive at ' +
             'most once, never on A after the handover, and a batch sent after it arrives whole on B',
         waitsOutLossBound: false,
         prove: proveStaleSocket
@@ -255,7 +255,7 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'simultaneous-reconnect',
         property: 'within the bound one of the sockets on B and C stays open and the server closes the other and ' +
-            'the socket on A; signals arrive at most once, never on a socket the session left, and a batch arrives ' +
+            'the socket on A; messages arrive at most once, never on a socket the session left, and a batch arrives ' +
             'whole on the surviving socket',
         waitsOutLossBound: false,
         prove: proveSimultaneousReconnect
@@ -263,7 +263,7 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'delayed-close',
         property: 'the late disconnect of the socket on A leaves the session connected under the generation of its ' +
-            'socket on B, which stays open and takes a batch whole, each signal once; while A is frozen the ' +
+            'socket on B, which stays open and takes a batch whole, each message once; while A is frozen the ' +
             'server\'s own unicast to the session arrives once on B and never on A',
         waitsOutLossBound: false,
         prove: proveDelayedClose

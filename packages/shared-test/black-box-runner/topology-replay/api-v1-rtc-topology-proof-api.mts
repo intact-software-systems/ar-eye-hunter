@@ -107,6 +107,19 @@ export class ApiV1RtcTopologyProofApi {
         );
     }
 
+    async removeMember(
+        input: ProofGroupInput & Readonly<{ actor: ProofSession; memberClientId: string; }>
+    ): Promise<void> {
+        await requestJson(
+            input.actor.apiBaseUrl,
+            toApiMutationRequestPath(
+                `${groupPath(input)}/members/${encodeURIComponent(input.memberClientId)}/remove`,
+                `${input.proofId}-remove-${input.memberClientId}`
+            ),
+            { method: 'POST', session: input.actor, body: {} }
+        );
+    }
+
     async connectPresence(
         input: ProofGroupInput & Readonly<{ actor: ProofSession; }>
     ): Promise<ProofCausalRevision> {

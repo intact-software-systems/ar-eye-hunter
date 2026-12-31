@@ -12,17 +12,32 @@ import type { Invitation } from '../src/table-room.ts';
 export const checkersTitle = /(?<!Chinese )Checkers\b/;
 
 export async function register(page: Page) {
+    const account = page.getByText('Use a Rallar account', { exact: true });
+    await page.getByLabel('Username').waitFor({ state: 'attached', timeout: 30000 });
+    if (await account.isVisible()) {
+        await account.click();
+    }
     await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
     await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 15000 });
 }
 
+const turns =
+    'c3-d4 f6-e5 d4-f6 e7-g5 g3-h4 d8-e7 h4-f6-d8 g7-f6 b2-c3 d6-e5 a3-b4 e5-f4 e3-g5-e7 f8-d6 b4-a5 d6-e5 c1-b2 b6-c5 d8-b6-d4-f6 h6-g5 f6-h4 h8-g7 c3-d4 a7-b6 a5-c7 b8-d6 d2-c3 d6-e5 d4-f6-h8';
+
+/** Every turn of a game of checkers that Red, who opens it, wins by capture: the squares each turn passes. */
+export const wonCheckersGame: readonly string[][] = turns.split(' ').map((turn) => turn.split('-'));
+
 export async function play(page: Page, path: string[]) {
     await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 15000 });
     for (const square of path) {
-        await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
+        await clickSquare(page, square);
     }
+}
+
+export async function clickSquare(page: Page, square: string) {
+    await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
 }
 
 export async function readBoard(page: Page, name = 'Checkers board', cellCount = 64) {
@@ -33,16 +48,23 @@ export async function readBoard(page: Page, name = 'Checkers board', cellCount =
     );
 }
 
+interface InvitationOptions {
+    readonly path?: string;
+    readonly count?: number;
+    /** Absent, the limit of the suite's configuration. */
+    readonly shownWithinMs?: number;
+}
+
 export async function createInvitation(
     host: Page,
     title: RegExp,
-    { path = '/', count = 2 }: { readonly path?: string; readonly count?: number; } = {}
+    { path = '/', count = 2, shownWithinMs }: InvitationOptions = {}
 ): Promise<Invitation> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
-    await expect(host.getByRole('heading', { name: title })).toBeVisible();
+    await expect(host.getByRole('heading', { name: title })).toBeVisible({ timeout: shownWithinMs });
     if (count > 2) {
         await host.getByRole('button', { name: count + ' players' }).click();
     }
@@ -51,7 +73,7 @@ export async function createInvitation(
         host.getByRole('heading', {
             name: count === 2 ? 'Share with one friend' : 'Share with ' + (count - 1) + ' friends'
         })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: shownWithinMs });
     const link = await readInvitationQr(host);
     await expect(host.getByLabel('Join code')).toBeHidden();
     await host.getByRole('button', { name: 'Reveal code' }).click();

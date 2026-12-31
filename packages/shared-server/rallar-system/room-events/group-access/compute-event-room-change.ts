@@ -1,5 +1,6 @@
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
 import type { Group, GroupRef } from '@shared/api/group-types.ts';
+import type { CourtDestination } from '@shared/api/room-events/court-destination.ts';
 import type { RoomEventBinding } from '@shared/api/room-events/room-event-binding.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toRoomGuestInvitation } from '@shared/api/room-guests/invitation.ts';
@@ -19,7 +20,7 @@ import { transferEventRoom } from './transfer-event-room.ts';
 
 export type RoomChange =
     | { readonly kind: 'handover'; readonly priorOrganizer: string; }
-    | { readonly kind: 'open'; readonly capacity: number; }
+    | { readonly kind: 'open'; readonly destination?: CourtDestination; readonly capacity: number; }
     | { readonly kind: 'attach' | 'close'; }
     | { readonly kind: 'rotate'; readonly verifier: string; }
     | { readonly kind: 'admit' | 'release' | 'remove'; readonly principal: string; };
@@ -38,7 +39,8 @@ export function computeEventRoomChange(
 ): GroupMutationComputed | null {
     const { command, read, facts } = data;
     const binding: RoomEventBinding = {
-        ...(input.after.guestHosted && { guestHosted: true }),
+        ...(change.kind === 'open' && change.destination && { destination: change.destination }),
+        ...((input.after.guestHosted || change.kind === 'open' && change.destination) && { guestHosted: true }),
         ...(input.after.opposingInvitationId && { opposing: true }),
         ...(input.after.organizerRecovery && { recoverOrganizer: true }),
         lobbyGroupId: input.lobbyRef.groupId,

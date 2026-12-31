@@ -2,9 +2,11 @@ import {
     BUN_MAX_IDLE_TIMEOUT_SECONDS,
     computeHttpIdleTimeoutSeconds
 } from '@shared-server/http/compute-http-idle-timeout-seconds.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { validateEffectiveGroupTopologyConfigRules } from '@shared-server/rallar-system/topology/config/group-topology-config.ts';
 import { validateWebSocketHost } from '@shared/websocket/validate-web-socket-host.ts';
 
+import { validateStateEventRetentionLimits } from '../state-event-retention/validate-state-event-retention-limits.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -41,6 +43,7 @@ export interface ValidateApiV1ConfigurationInvariantsInput {
     readonly group: ApiV1GroupConfiguration;
     readonly topology: ApiV1TopologyConfiguration;
     readonly appInbox: ApiV1AppInboxConfiguration;
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly ice: ApiV1IceConfiguration;
     readonly blackBox: ApiV1BlackBoxConfiguration;
 }
@@ -65,6 +68,7 @@ export function validateApiV1ConfigurationInvariants(
         );
     }
     validateHttpWaitBoundInvariants(collector, configuration);
+    validateStateEventRetentionLimits(collector, configuration);
     validateDatabaseModeInvariants(collector, configuration);
     validateStateReadAuthorization(collector, configuration);
     collectEventMatchHostingIssues(collector, configuration.group, configuration.matchmaking);

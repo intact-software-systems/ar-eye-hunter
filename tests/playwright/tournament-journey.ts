@@ -245,7 +245,7 @@ export function tournamentMatch(page: Page, slot: TournamentMatch['slot']) {
     return panel(page).getByRole('article', { name: slot, exact: true });
 }
 
-async function registerHunter(page: Page, game: 'arena' | 'relic', index: number): Promise<void> {
+export async function registerHunter(page: Page, game: 'arena' | 'relic', index: number) {
     page.setDefaultTimeout(20000);
     const baseURL = test.info().project.use.baseURL;
     if (!baseURL) {
@@ -256,11 +256,14 @@ async function registerHunter(page: Page, game: 'arena' | 'relic', index: number
         await openArenaOperations(page);
     }
     await page.getByRole('button', { name: 'Register', exact: true }).click();
-    await page.getByLabel('Username', { exact: true }).fill(`cup-${index}-${crypto.randomUUID().slice(0, 8)}`);
+    const username = `cup-${index}-${crypto.randomUUID().slice(0, 8)}`;
+    const password = 'Tournament-test-123!';
+    await page.getByLabel('Username', { exact: true }).fill(username);
     await page.getByLabel('Display name', { exact: true }).fill(`Cup hunter ${index + 1}`);
-    await page.getByLabel('Password', { exact: true }).fill('Tournament-test-123!');
+    await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Create Hunter', exact: true }).click();
     await expect(panel(page)).toBeVisible();
+    return { username, password };
 }
 
 function panel(page: Page) {

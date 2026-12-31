@@ -82,7 +82,8 @@ export const AppInboxType = {
     CRDT_SNAPSHOT_COMPACT: 'CRDT_SNAPSHOT_COMPACT',
     CRDT_LIFECYCLE_UPDATE: 'CRDT_LIFECYCLE_UPDATE',
     CRDT_ERASE: 'CRDT_ERASE',
-    ADMIN_PRUNE_EXPIRED: 'ADMIN_PRUNE_EXPIRED'
+    ADMIN_PRUNE_EXPIRED: 'ADMIN_PRUNE_EXPIRED',
+    STATE_EVENT_RETENTION: 'STATE_EVENT_RETENTION'
 } as const;
 
 /** App-owned operations use their own namespace and an exact operation-named topic. */
@@ -111,7 +112,8 @@ const FIRE_AND_FORGET_APP_INBOX_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_GUEST_EXPIRE,
     AppInboxType.GROUP_ACTIVATION_STATUS,
     AppInboxType.RTC_RTT_SUBMIT,
-    AppInboxType.RTC_DEAD_LINK_REPORT
+    AppInboxType.RTC_DEAD_LINK_REPORT,
+    AppInboxType.STATE_EVENT_RETENTION
 ]);
 
 export function toAppInboxCompletionAwaitability(
