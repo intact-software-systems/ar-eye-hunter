@@ -5,6 +5,7 @@ export const PAGE_POLICY_REFUSAL = /content[- ]security[- ]policy|permissions?[-
 
 /** Fails the test with each message or uncaught error in which Chromium or WebKit says that a header of the page refused something, also in its workers. */
 export function failOnPagePolicyRefusal(page: Page): void {
+    logPageErrors(page);
     page.on('console', (message) => {
         expect.soft(message.text()).not.toMatch(PAGE_POLICY_REFUSAL);
     });
@@ -26,4 +27,20 @@ export async function expectPageHeaders(response: Response | null): Promise<void
         'strict-transport-security': expect.stringMatching(/^max-age=31536000/u),
         'x-content-type-options': 'nosniff'
     });
+}
+
+/** For the trial: what the page reports, without the parts of an address that hold an invitation. */
+function logPageErrors(page: Page): void {
+    const log = (kind: string, text: string) =>
+        console.log(
+            `[${kind}]`,
+            text.split('\n')[0].replaceAll(/((?:https?|wss?|blob):[^\s#?]*)[#?][^\s'"]*/gu, '$1').slice(0, 600)
+        );
+    page.on('console', (message) => {
+        if (['error', 'warning'].includes(message.type())) {
+            log(message.type(), message.text());
+        }
+    });
+    page.on('pageerror', (error) => log('pageerror', String(error)));
+    page.on('crash', () => log('crash', 'the page crashed'));
 }

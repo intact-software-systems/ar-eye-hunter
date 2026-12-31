@@ -1,0 +1,57 @@
+name: Safari trial
+
+on:
+  push:
+    branches:
+      - claude/safari-game-tests
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-trial
+  cancel-in-progress: true
+
+jobs:
+  game:
+    name: ${{ matrix.game }} in WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        game:
+          - dropworks
+          - grumpy-town
+          - rallar-table
+          - fjordfall
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+      - name: Install WebKit
+        run: npx playwright install --with-deps webkit
+      - name: Show what WebKit offers here and how it words a refusal
+        run: node tests/playwright/page-headers/webkit-probe.ts
+      - name: Run the journey twice
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
+        run: >-
+          npx playwright test --config apps/${{ matrix.game }}/iphone.config.ts
+          --workers=1 --repeat-each=2 --reporter=list
+          --trace=${{ contains(fromJSON('["dropworks", "grumpy-town"]'), matrix.game) && 'retain-on-failure' || 'off' }}
+      # The pages of Rallar Table and Fjordfall can hold private invitations, so their failures upload nothing.
+      - name: Upload failure evidence
+        if: ${{ failure() && contains(fromJSON('["dropworks", "grumpy-town"]'), matrix.game) }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: safari-trial-${{ matrix.game }}
+          path: tmp/${{ matrix.game }}-playwright-iphone
+          if-no-files-found: warn
+          retention-days: 7
