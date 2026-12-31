@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { ClayVolume } from './clay-volume.ts';
+import { paintMask } from './features.ts';
 
 import { blossom } from './channel.ts';
 const sphere = new T.SphereGeometry(1, 20, 14);
@@ -61,6 +62,7 @@ export class ClayFriend {
         const berry = new T.Color(0xe4476b);
         const peach = new T.Color(0xff9950);
         const paint = new T.Color(0xffef9e);
+        const painted = paintMask(ink);
         let face = -Infinity;
         const centre = new T.Vector3();
         for (let i = 0; i < p.count; i++) {
@@ -72,7 +74,7 @@ export class ClayFriend {
                 centre.copy(point);
             }
             color.copy(berry).lerp(peach, T.MathUtils.clamp(.54 + point.y * .48 + point.z * .15, 0, 1));
-            if (ink.some((mark) => point.distanceToSquared(mark) < .011)) {
+            if (painted(point)) {
                 color.copy(paint);
             }
             color.toArray(colors, i * 3);
