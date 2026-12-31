@@ -1,22 +1,28 @@
-import { EnqueuedType } from '../api/api-config.ts';
-import {
-    COALESCED_APP_OUTBOX_WORK_FIELD,
-    tryReadCoalescedAppOutboxWorkEnvelope
-} from './coalesced-app-outbox-work-envelope.ts';
+import { EnqueuedType } from '@shared/api/api-config.ts';
 import {
     hasSameGroupPresenceSummaryImmutableEntry,
     isCanonicalGroupPresenceSummaryEntry
-} from './GroupPresenceSummaryEntryContract.ts';
+} from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import {
     isIdempotentRemoteDeliveryRequeue,
     type HandlerFinalizedReleaseObservation,
     type ResourceInboxReleaseDisposition
-} from './queue-box-types.ts';
-import { EntityStatus, isExpiredResourceEntry, isKeysEqual, type ResourceEntry } from './ResourceEntry.ts';
-import { isCanonicalRtcTopologyWorkEntry } from './rtc-topology-work-entry-contract.ts';
+} from '@shared/queuebox/queue-box-types.ts';
+import {
+    EntityStatus,
+    isExpiredResourceEntry,
+    isKeysEqual,
+    type ResourceEntry
+} from '@shared/queuebox/ResourceEntry.ts';
+import { isCanonicalRtcTopologyWorkEntry } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
+
+import {
+    COALESCED_APP_OUTBOX_WORK_FIELD,
+    tryReadCoalescedAppOutboxWorkEnvelope
+} from '../../rallar-system/app-outbox/coalesced-app-outbox-work-envelope.ts';
 
 /**
- * What the server's queue accepts of a release it finds already settled: besides its remote delivery's requeue, an
+ * What `PSqlQueueBox` accepts of a release it finds already settled: besides its remote delivery's requeue, an
  * APP_OUTBOX row that its handler finalized. No page and no ALM store holds APP_OUTBOX rows.
  */
 export function isIdempotentHandlerFinalizedRelease(input: HandlerFinalizedReleaseObservation): boolean {

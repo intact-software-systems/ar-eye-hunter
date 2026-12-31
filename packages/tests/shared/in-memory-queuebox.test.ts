@@ -83,6 +83,35 @@ describe('InMemoryQueueBox', () => {
         expect([...claimed.values()].map((entry) => entry.key.resourceId)).toEqual(['older']);
     });
 
+    it.each([
+        { typeId: EnqueuedType.WS_OUTBOX, status: EntityStatus.RETRY, accepted: true },
+        { typeId: EnqueuedType.APP_OUTBOX, status: EntityStatus.COMPLETED, accepted: false }
+    ])('takes the late release of a $typeId row already $status: $accepted', async ({ typeId, status, accepted }) => {
+        const queue = new InMemoryQueueBox();
+        await queue.enqueue(createEntry(typeId, 'resource-1'));
+        const reserved = firstValue(
+            await queue.reserveEntries({
+                typeIds: new Set([typeId]),
+                statusIds: new Set([EntityStatus.NEW]),
+                reservationInput: 1
+            })
+        );
+        const settled = await queue.replaceIfObserved(reserved, { ...reserved, status });
+
+        const release = queue.releaseEntries([{
+            entry: reserved,
+            disposition: { status: EntityStatus.COMPLETED, delayMs: null }
+        }]);
+
+        if (accepted) {
+            expect(firstValue(await release)).toEqual(settled);
+        }
+        else {
+            await expect(release).rejects.toMatchObject({ code: 'resource-inbox-lost-reservation' });
+        }
+        expect(await queue.getItem(reserved.key)).toEqual(settled);
+    });
+
     it('replaces an entry only while its complete observed value is current', async () => {
         const queue = new InMemoryQueueBox();
         const original = createEntry('presence.state.v1', 'resource-1', {

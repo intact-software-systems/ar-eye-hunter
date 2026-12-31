@@ -35,7 +35,6 @@ export * from './rtc/rtt-reporting-policy.ts';
 export * from './queuebox/dequeue/dequeue-controller.ts';
 export * from './queuebox/in-memory-queue-box.ts';
 export * from './queuebox/indexed-db-queue-box.ts';
-export { isIdempotentHandlerFinalizedRelease } from './queuebox/is-idempotent-handler-finalized-release.ts';
 export * from './queuebox/queue-box-types.ts';
 export { toResourceEntrySnapshot } from './queuebox/resource-entry-observations.ts';
 export * from './queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';

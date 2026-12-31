@@ -321,8 +321,6 @@ describe('shared-web browser bundle boundaries', () => {
     it('keeps the release rules of the server work queue out of the full facade (D1506)', () => {
         const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
         expect(bundled).toContain('packages/shared/queuebox/queue-box-types.ts');
-        expect(bundled).not.toContain('packages/shared/queuebox/is-idempotent-handler-finalized-release.ts');
-        expect(bundled).not.toContain('packages/shared/queuebox/coalesced-app-outbox-work-envelope.ts');
         expect(bundled).not.toContain('packages/shared/queuebox/GroupPresenceSummaryEntryContract.ts');
         expect(bundled).not.toContain('packages/shared/queuebox/rtc-topology-work-entry-contract.ts');
     });

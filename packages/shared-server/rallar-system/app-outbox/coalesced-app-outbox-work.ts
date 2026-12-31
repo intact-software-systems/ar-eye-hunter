@@ -1,3 +1,4 @@
+import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     COALESCED_APP_OUTBOX_WORK_FIELD,
     isMutableCoalescedStatus,
@@ -6,8 +7,7 @@ import {
     type CoalescedAppOutboxWorkData,
     type CoalescedAppOutboxWorkEnvelope,
     type CoalescedAppOutboxWorkMetadata
-} from '@shared/queuebox/coalesced-app-outbox-work-envelope.ts';
-import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+} from './coalesced-app-outbox-work-envelope.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import {
