@@ -242,9 +242,17 @@ test('recover a crossed loop without losing the sketch or the saved friend', asy
         await page.mouse.move(x + dx * r, y + dy * r, { steps: 4 });
     }
     await page.mouse.up();
-    const sketch = page.locator('#trace polyline');
+    const sketch = page.locator('#trace polyline').first();
     await expect(sketch).toBeVisible();
     const original = await sketch.getAttribute('points');
+    await click(page, 'Show me');
+    await click(page, 'Show me');
+    await expect(sketch).toHaveAttribute('points', original!);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await click(page, 'Show me');
+    await click(page, 'Show a loop');
+    await expect(page.getByRole('button', { name: 'Show a loop' })).toBeHidden();
+    await expect(sketch).toHaveAttribute('points', original!);
     await click(page, 'Try outer shape');
     await click(page, 'Back to sketch');
     await expect(sketch).toHaveAttribute('points', original!);
