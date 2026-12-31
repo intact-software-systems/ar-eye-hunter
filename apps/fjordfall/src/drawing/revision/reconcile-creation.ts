@@ -61,15 +61,7 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
         ...(keepCamera ? { camera: mount } : {})
     }, reconcileRules(before, parts, details));
     const blocked = pivotIssue || protectedPartIssue(before, after) || (volume.count ? '' : 'Keep at least one block.');
-    const layered = typeof change !== 'number' && !!(change.layers || source?.layers);
-    return describeRevision({
-        before,
-        after,
-        blocked,
-        details,
-        layered,
-        kind: typeof change === 'number' ? 'Depth' : 'Redraw'
-    });
+    return describeRevision({ before, after, blocked, details, source: source ?? before.sketch, change });
 }
 
 function describeLostEdits(original: Drawing, sketch: Drawing, lost: number) {
@@ -96,26 +88,28 @@ interface RevisionDescription {
     readonly after: WorldObject;
     readonly blocked: string;
     readonly details: string[];
-    readonly layered: boolean;
-    readonly kind: 'Depth' | 'Redraw';
+    readonly source: Drawing;
+    readonly change: number | Drawing;
 }
 
-function describeRevision({ before, after, blocked, details, layered, kind }: RevisionDescription): CreationRevision {
+function describeRevision({ before, after, blocked, details, source, change }: RevisionDescription): CreationRevision {
     const { sketch } = after;
+    const kind = typeof change === 'number' ? 'Depth' : 'Redraw';
+    const layered = typeof change !== 'number' && (change.layers || source.layers);
     if (layered && before.sketch.depth !== sketch.depth) {
         details.push('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
     }
     const destructive = details.length > 0;
-    if (kind === 'Redraw') {
-        const changed = sketch.grid.filter((ink, index) => ink !== before.sketch.grid[index]).length;
-        details.unshift(
-            layered
-                ? 'Rebuild the drawing at ' + sketch.depth + ' blocks deep.'
-                : changed + ' drawing pixels changed. The depth stays at ' + sketch.depth + '.'
-        );
+    if (typeof change === 'number') {
+        details.unshift('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
+    }
+    else if (layered) {
+        details.unshift('Rebuild the drawing at ' + sketch.depth + ' blocks deep.');
     }
     else {
-        details.unshift('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
+        const changed = change.grid.filter((ink, index) => ink !== source.grid[index]).length;
+        const pixels = changed === 1 ? ' drawing pixel' : ' drawing pixels';
+        details.unshift(changed + pixels + ' changed. The depth stays at ' + sketch.depth + '.');
     }
     return { kind, before, after, details, blocked, destructive };
 }

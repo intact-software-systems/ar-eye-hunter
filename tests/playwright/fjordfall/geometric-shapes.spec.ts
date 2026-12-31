@@ -88,6 +88,7 @@ test('review a recoloured cube and cancel a mark that would undo its fit', async
     await button(page, 'Make 3D').click();
     const review = page.getByRole('dialog', { name: 'Review changes' });
     await expect(review.getByText(/4096 blocks/)).toHaveCount(2);
+    await expect(review.getByText(/\b400 drawing pixels changed/)).toBeVisible();
     await button(page, 'Update creation').click();
     for (const label of ['Draw', 'Colour #cc4144', 'Pencil']) {
         await button(page, label).click();
@@ -95,6 +96,7 @@ test('review a recoloured cube and cancel a mark that would undo its fit', async
     await canvas.click();
     await button(page, 'Make 3D').click();
     await expect(review.getByText(/fitted Cube/)).toBeVisible();
+    await expect(review.getByText(/\b1 drawing pixel changed/)).toBeVisible();
     await review.getByRole('button', { name: 'Cancel' }).click();
     await expect(canvas).toBeVisible();
     const { world } = await worldFile(page);

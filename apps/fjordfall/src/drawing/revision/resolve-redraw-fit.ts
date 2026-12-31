@@ -7,6 +7,7 @@ import {
     type Sketch
 } from '../extrusion.ts';
 import { geometricForms, type GeometricForm } from '../forms/geometric-forms.ts';
+import { computeExterior } from '../outline-regions.ts';
 
 interface RedrawFit {
     readonly name: GeometricForm['name'];
@@ -21,7 +22,7 @@ export function resolveRedrawFit(before: Sketch, source: Drawing, change: Drawin
     // Automatic fills live only in the model. Recover the chosen ink before comparing the two grids.
     const centre = Math.ceil((minRow + maxRow) / 2) * GRID_SIZE + Math.ceil((minX + maxX) / 2);
     function filled(drawing: Drawing) {
-        if (source.grid[centre] || drawing.grid[centre]) {
+        if (source.grid[centre] || drawing.grid[centre] || computeExterior(drawing.grid).has(centre)) {
             return drawing;
         }
         const grid = computeStroke(drawing.grid, { tool: 'Fill', points: [centre], ink: before.grid[centre] });

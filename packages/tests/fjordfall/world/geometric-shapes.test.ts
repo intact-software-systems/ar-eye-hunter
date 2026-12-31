@@ -192,6 +192,9 @@ it.each(['Rectangle', 'Ellipse'] as const)('recolours a fitted %s without rebuil
     expect(preview.count).toBe(computeVolume(original.sketch).count);
     expect(preview.cells).toEqual(expected);
     expect(revision.destructive).toBe(false);
+    if (tool === 'Rectangle') {
+        expect.soft(revision.details.join(' ')).toMatch(/\b400 drawing pixels changed/);
+    }
     await studio.resolveRevision('update');
     expect(studio.snapshot().draftSource?.grid).toEqual(recoloured);
     studio.history(false);
@@ -208,6 +211,7 @@ it.each(['Rectangle', 'Ellipse'] as const)('recolours a fitted %s without rebuil
     const warning = studio.snapshot().revision!;
     expect(warning.destructive).toBe(true);
     expect(warning.details.join(' ')).toMatch(/fitted (Cube|Ball)/);
+    expect(warning.details.join(' ')).toMatch(/\b1 drawing pixel changed/);
     expect(warning.after.sketch.grid).toEqual(marked);
     await studio.resolveRevision('cancel');
     expect(studio.snapshot().draft).toEqual(revision.after);
@@ -246,5 +250,31 @@ it('reviews a larger footprint instead of fitting the new border away', async ()
     studio.create();
     expect(studio.snapshot().revision!.details.join(' ')).toMatch(/fitted Cube/);
     expect(studio.snapshot().revision!.after.sketch.grid).toEqual(grown);
+    await studio.dispose();
+});
+
+it('warns before replacing an auto-filled full-sheet cube with a single dot', async () => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool: 'Rectangle', points: [0, 4095], ink: 3 });
+    studio.paint({ ...drawing, grid: rim });
+    studio.create();
+    const ink = studio.snapshot().outline!.choice.ink;
+    studio.outline('try shapes');
+    studio.outline('Cube');
+    studio.outline('accept');
+    const cube = studio.selection!;
+    expect(computeVolume(cube.sketch).count).toBe(4096);
+
+    studio.mode('Draw');
+    const dot = drawing.grid.with(650, ink);
+    studio.paint({ ...drawing, grid: dot });
+    studio.create();
+    const warning = studio.snapshot().revision!;
+    expect(warning.destructive).toBe(true);
+    expect(warning.details.join(' ')).toMatch(/fitted Cube/);
+    expect(warning.after.sketch.grid).toEqual(dot);
+    await studio.resolveRevision('cancel');
+    expect(studio.snapshot().draft).toEqual(cube);
+    expect(studio.snapshot().world.sketch.grid).toEqual(dot);
     await studio.dispose();
 });
