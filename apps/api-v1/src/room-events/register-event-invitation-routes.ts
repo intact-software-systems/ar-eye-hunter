@@ -91,7 +91,7 @@ interface InvitationHttpInput {
     readonly body: ApiJsonObject;
 }
 async function submitInvitation({ context, routes, actor, body }: InvitationHttpInput) {
-    const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
+    const requestId = assertApiMutationRequestId(context.req.param('requestId'));
     const { request, credential } = await invitationRequest(
         actor,
         requestId,

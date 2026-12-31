@@ -14,7 +14,6 @@ import type {
 } from '@shared/api/admin-operations-types.ts';
 import { ADMIN_METRICS_RESET_CATEGORIES } from '@shared/api/admin-operations-types.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarCrdtDebugBundle, RallarCrdtIntegrityReport } from '@shared/crdt/mod.ts';
 import { type Context, type Hono } from 'hono';
 
@@ -23,6 +22,7 @@ import {
     decodeCrdtDebugExportRequest,
     decodeCrdtDocumentRequest
 } from '../crdt/crdt-admin-route-request-codec.ts';
+import { readClientStateRouteScope } from '../routes/read-client-state-route-scope.ts';
 import {
     requireApiAdminSession as defaultRequireApiAdminSession,
     type ApiAdminAuthDependencies
@@ -98,7 +98,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(context, dependencies, (adminSession) =>
                 dependencies.operations.state.run({
                     adminSession,
-                    scope: readStateScope(context)
+                    scope: readClientStateRouteScope(context)
                 }))
     );
     app.get(
@@ -116,7 +116,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(context, dependencies, (adminSession) =>
                 dependencies.operations.crdt.run({
                     adminSession,
-                    scope: readStateScope(context)
+                    scope: readClientStateRouteScope(context)
                 }))
     );
     app.get(
@@ -239,13 +239,6 @@ async function readOptionalJsonBody(context: Context): Promise<JsonWireValue> {
         error.status = 400;
         throw error;
     }
-}
-
-function readStateScope(context: Context): StateScope {
-    return {
-        applicationId: context.req.param('applicationId')!,
-        workspaceId: context.req.param('workspaceId')!
-    };
 }
 
 function toAdminReadErrorResponse(

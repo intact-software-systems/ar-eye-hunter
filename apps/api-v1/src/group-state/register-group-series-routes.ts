@@ -75,7 +75,7 @@ export function registerGroupSeriesRoutes(app: Hono, dependencies: SeriesRouteDe
         context.header('Cache-Control', 'no-store');
         try {
             const ref = seriesRef(context);
-            const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
+            const requestId = assertApiMutationRequestId(context.req.param('requestId'));
             const command = decodeSeriesCommand(await context.req.json());
             if (command.action === 'publish') requireGuestBookingApplication(dependencies, ref.applicationId);
             const actor = await seriesActor({ context, ref, dependencies, ordinal: command.action === 'accept-host' ? command.ordinal : undefined });

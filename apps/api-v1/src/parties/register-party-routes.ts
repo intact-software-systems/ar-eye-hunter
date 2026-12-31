@@ -99,7 +99,7 @@ async function changeParty(context: Context, dependencies: PartyRouteDependencie
                 sessionId: session.sessionId,
                 sessionIssuedAtEpochMs: session.issuedAtEpochMs,
                 sessionExpiresAtEpochMs: session.expiresAtEpochMs,
-                requestId: assertApiMutationRequestId(context.req.param('requestId')!),
+                requestId: assertApiMutationRequestId(context.req.param('requestId')),
                 request,
                 capturedAtEpochMs: null,
                 policy: null

@@ -53,7 +53,7 @@ async function readMatchmakingCommand(
         sessionId: session.sessionId,
         sessionIssuedAtEpochMs: session.issuedAtEpochMs,
         sessionExpiresAtEpochMs: session.expiresAtEpochMs,
-        requestId: assertApiMutationRequestId(context.req.param('requestId')!),
+        requestId: assertApiMutationRequestId(context.req.param('requestId')),
         capturedAtEpochMs: null,
         policy: null,
         serviceId: null
