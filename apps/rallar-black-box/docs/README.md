@@ -35,7 +35,9 @@ work result; the console also refreshes while active. Completion does not prove 
 If a response is lost, **Retry same request** recovers that command instead of creating another.
 
 **Close room** closes this room only, after a confirmation: everyone leaves it and nobody can join it again.
-**Block or unblock an account**, the panel below, takes a username. A block ends every session of the account.
+**Player accounts**, the panel below, takes a username. A block ends every session of the account. **Make a code** shows a
+one-time code for a new password, and **Copy link** the address to send to the player. That address is the page
+`/password/` of the same build, which loads none of the console's code (`src/password-page/`).
 **Remove account for good** in the same panel deletes the account and what is stored about the person, after the username
 is typed a second time ([hosted accounts](../../../docs/hosted-accounts.md#delete-a-players-data)).
 **Copy account id** copies the id of the signed-in account, which names an administrator on a hosted server

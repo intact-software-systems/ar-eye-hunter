@@ -24,6 +24,8 @@ import { AuthUserRepository } from './persistence/auth-user-repository.ts';
 
 export interface AuthMutationService {
     readonly serviceId: string;
+    /** The accounts that the mutations read and write. */
+    readonly users: AuthUserRepository;
     readonly read: (command: AuthMutationCommand) => Promise<AuthMutationRead>;
     readonly compute: (
         command: AuthMutationCommand,
@@ -53,6 +55,7 @@ export function createAuthMutationService(
     const sessions = new AuthSessionRepository(input.runtimeRepository, input.refusedClientIds);
     return {
         serviceId: input.serviceId,
+        users,
         read: async (command) => {
             const read = await readAuthMutation({
                 users,

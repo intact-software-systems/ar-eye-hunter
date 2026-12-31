@@ -34,20 +34,6 @@ export function computeAuthUserVerifierUpgrade(
     };
 }
 
-export function toUpgradedAuthUser(
-    user: PersistedAuthUser,
-    command: UpgradeAuthUserVerifierCommand
-): PersistedAuthUser {
-    return {
-        ...user,
-        passwordHash: command.verifier.passwordHash,
-        passwordSalt: command.verifier.passwordSalt,
-        passwordAlgorithm: command.verifier.passwordAlgorithm,
-        passwordIterations: command.verifier.passwordIterations,
-        updatedAtEpochMs: command.capturedAtEpochMs
-    };
-}
-
 function computeUpgradeOutcome(
     command: UpgradeAuthUserVerifierCommand,
     read: UpgradeAuthUserVerifierRead

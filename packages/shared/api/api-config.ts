@@ -219,6 +219,26 @@ export interface LoginResponse {
     readonly expiresAtEpochMs: number;
 }
 
+export interface ChangePasswordRequest {
+    readonly currentPassword: string;
+    readonly newPassword: string;
+}
+
+/** A new password for a player who forgot theirs, with the code an administrator gave them. */
+export interface ResetPasswordRequest {
+    readonly username: string;
+    readonly code: string;
+    readonly newPassword: string;
+}
+
+export interface PasswordReplacedResponse {
+    readonly username: string;
+    /** An administrator blocked the account: the new password holds, and no sign-in is accepted until it is unblocked. */
+    readonly blocked: boolean;
+    /** How many signed-in sessions this request ended. */
+    readonly endedSessionCount: number;
+}
+
 export interface RegisterResponse {
     readonly clientId: PeerId;
     readonly username: string;

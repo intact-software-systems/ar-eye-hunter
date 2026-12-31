@@ -598,6 +598,81 @@ paths:
                 $ref: '#/components/schemas/LogoutResponse'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/auth/password/change/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Auth]
+      summary: Change your own password
+      description: >-
+        Replaces the password of the signed-in account and ends its other sessions; the caller's own session goes on.
+        A wrong current password is refused with 403. Attempts are limited for each account as logins are.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: The password is replaced. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordReplacedResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/RateLimitedApiMutationFailure'
+  /api/auth/password/reset/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Auth]
+      summary: Set a new password with a code
+      description: >-
+        For a player who forgot theirs, with the one-time code an administrator gave them. Every session of the account
+        ends, and a blocked account stays blocked. A wrong, used or late code is refused with 403, and so is an account
+        without one. Attempts are limited for each address and account as logins are.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: The password is replaced. A repeated request answers its first result.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordReplacedResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/RateLimitedApiMutationFailure'
   /api/auth/ws-ticket/requests/{requestId}:
     post:
       parameters:
@@ -5711,6 +5786,46 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/admin/operations/accounts/password-reset/requests/{requestId}:
+    post:
+      parameters:
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      tags: [Admin Operations]
+      summary: Get a one-time code for a new password
+      description: >-
+        The code works once, for one hour, and replaces an earlier code of the account. The account of an administrator is
+        refused with 409, and a caller who is no administrator with 403. Requires a platform admin auth session from
+        `AUTH_ADMIN_CLIENT_IDS`.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAccountTargetRequest'
+      responses:
+        '200':
+          description: The code to pass on. A repeated request answers the same code.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPasswordResetResponse'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/admin/operations/accounts/block/requests/{requestId}:
     post:
       parameters:
@@ -9309,6 +9424,21 @@ components:
             clientId:
               type: string
               minLength: 1
+    AdminPasswordResetResponse:
+      type: object
+      additionalProperties: false
+      required: [clientId, username, code, expiresAtEpochMs]
+      properties:
+        clientId:
+          type: string
+        username:
+          type: string
+        code:
+          type: string
+          pattern: '^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$'
+        expiresAtEpochMs:
+          type: integer
+          format: int64
     AdminAccountAccessResponse:
       type: object
       additionalProperties: false
@@ -10164,6 +10294,46 @@ components:
         registeredAtEpochMs:
           type: integer
           format: int64
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+
+    ResetPasswordRequest:
+      type: object
+      required: [username, code, newPassword]
+      properties:
+        username:
+          type: string
+        code:
+          type: string
+          description: Read without regard to case, spaces and dashes.
+        newPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+
+    PasswordReplacedResponse:
+      type: object
+      additionalProperties: false
+      required: [username, blocked, endedSessionCount]
+      properties:
+        username:
+          type: string
+        blocked:
+          type: boolean
+          description: Whether the account is blocked, so that no sign-in is accepted until an administrator unblocks it.
+        endedSessionCount:
+          type: integer
+          minimum: 0
+          description: How many sessions this request ended.
 
     LogoutRequest:
       type: object

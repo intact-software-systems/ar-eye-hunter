@@ -18,6 +18,12 @@ const games = {
     'Stigespill Tactical': [2, 3, 4],
     Sugoroku: [2, 3, 4],
     'Harbor Tiles': [2, 3, 4],
+    'Festival Faces': [2, 3, 4],
+    'Ridge Lines': [2, 3, 4],
+    'Night Market': [2, 3, 4],
+    Waypoints: [2, 3, 4],
+    'Lantern Case': [2, 3, 4],
+    'Word Ferries': [2, 3, 4],
     'Signal Runs': [2, 3, 4],
     'Mist Patrol': [2],
     'Chinese Checkers': [2, 3, 4, 6],
@@ -57,7 +63,9 @@ for (const [game, counts] of Object.entries(games)) {
                     await page.getByRole('button', { name: /Start game/ }).tap();
 
                     if (
-                        game === 'Mist Patrol' || game === 'Signal Runs' || game === 'Battleship' || game === 'Dominoes'
+                        game === 'Mist Patrol' || game === 'Festival Faces' || game === 'Waypoints' ||
+                        game === 'Lantern Case' || game === 'Word Ferries' || game === 'Signal Runs' ||
+                        game === 'Battleship' || game === 'Dominoes'
                     ) {
                         await page.getByRole('button', { name: /^Ready/ }).tap();
                     }

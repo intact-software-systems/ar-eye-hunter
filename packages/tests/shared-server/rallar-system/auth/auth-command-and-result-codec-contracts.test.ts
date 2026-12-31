@@ -22,7 +22,10 @@ type ExpectedAuthMutationDiscriminant =
     | 'issue-agent-tickets'
     | 'consume-agent-ticket'
     | 'upgrade-user-verifier'
-    | 'set-account-access';
+    | 'set-account-access'
+    | 'change-password'
+    | 'issue-password-reset'
+    | 'reset-password';
 
 type ExpectedAuthMutationResultDiscriminant =
     | 'registeredAtEpochMs'
@@ -32,7 +35,9 @@ type ExpectedAuthMutationResultDiscriminant =
     | 'agent-tickets-issued'
     | 'agent-ticket-consumed'
     | 'user-verifier-upgrade'
-    | 'account-access-set';
+    | 'account-access-set'
+    | 'password-replaced'
+    | 'password-reset-issued';
 
 const user = {
     clientId: 'client-1',
@@ -154,6 +159,44 @@ const commandFixtures = [
         administrator: session,
         target: { kind: 'username', normalizedUsername: 'bob' },
         status: 'disabled'
+    },
+    {
+        version: 1,
+        kind: 'change-password',
+        requestId: 'password-change-request',
+        capturedAtEpochMs: 1_005,
+        session,
+        provedPasswordHash: 'password-hash',
+        verifier: {
+            passwordHash: 'new-password-hash',
+            passwordSalt: 'new-password-salt',
+            passwordAlgorithm: 'pbkdf2-sha256',
+            passwordIterations: 600_000
+        }
+    },
+    {
+        version: 1,
+        kind: 'issue-password-reset',
+        requestId: 'password-reset-issue-request',
+        capturedAtEpochMs: 1_006,
+        administrator: session,
+        target: { kind: 'username', normalizedUsername: 'bob' },
+        codeDigest: 'code-digest',
+        expiresAtEpochMs: 2_006
+    },
+    {
+        version: 1,
+        kind: 'reset-password',
+        requestId: 'password-reset-request',
+        capturedAtEpochMs: 1_007,
+        normalizedUsername: 'bob',
+        codeDigest: 'code-digest',
+        verifier: {
+            passwordHash: 'new-password-hash',
+            passwordSalt: 'new-password-salt',
+            passwordAlgorithm: 'pbkdf2-sha256',
+            passwordIterations: 600_000
+        }
     }
 ] as const;
 
@@ -205,6 +248,15 @@ const resultFixtures = [
         username: 'bob',
         status: 'disabled',
         endedSessionCount: 1
+    },
+    { requestId: 'password-change-request', kind: 'password-replaced', username: 'alice', status: 'active', endedSessionCount: 1 },
+    {
+        requestId: 'password-reset-issue-request',
+        kind: 'password-reset-issued',
+        clientId: 'client-2',
+        username: 'bob',
+        codeDigest: 'code-digest',
+        expiresAtEpochMs: 2_006
     }
 ] as const;
 

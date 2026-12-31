@@ -2551,6 +2551,29 @@
       "description": "An administrator blocks an account, which ends its sessions, socket, tickets and room presence and refuses its login, and unblocks it again; then closes a lasting room, which takes nobody in. Repeats answer their first result, and other callers are refused."
     },
     {
+      "id": "api-v1-password-change",
+      "recipe": "tests/api-v1/api-v1-password-change.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-password-change",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "A player changes their own password, which ends the account's other session and keeps the caller's. Then an administrator gives a one-time code, with which the player sets a new password: the code works once, a repeated command answers the same code, every session ends and a blocked account stays blocked."
+    },
+    {
       "id": "api-v1-account-removal",
       "recipe": "tests/api-v1/api-v1-account-removal.json",
       "category": "api-v1-black-box",
