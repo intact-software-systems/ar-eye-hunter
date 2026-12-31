@@ -1,7 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import {
@@ -9,6 +8,7 @@ import {
     ClusterProofSocket,
     writeClusterProofSocketTarget
 } from '../cluster-proof-socket.mts';
+import { isProofDirectMessage } from '../rtc-signals/create-proof-direct-message.mts';
 
 /** The run's API processes in plan order: A is the primary, B the secondary, C the tertiary. */
 export const SESSION_OWNERSHIP_PROCESSES = ['A', 'B', 'C'] as const;
@@ -40,12 +40,12 @@ export namespace SessionOwnershipProofSocket {
         readonly framesByTopic: Readonly<Record<string, number>>;
     }
 
-    /** What one socket took of one batch of signals. */
+    /** What one socket took of one batch of messages. */
     export interface Delivery {
         readonly process: Process;
-        /** Frames of the batch, a repeated signal counted each time. */
-        readonly signalFrames: number;
-        readonly distinctSignals: number;
+        /** Frames of the batch, a repeated message counted each time. */
+        readonly messageFrames: number;
+        readonly distinctMessages: number;
     }
 }
 
@@ -129,14 +129,12 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
             .map((frame) => decodeALNackPayload(JSON.parse(frame.payload.resource)).msgId);
     }
 
-    toDelivery(messageIds: ReadonlySet<string>): SessionOwnershipProofSocket.Delivery {
-        const signals = this.frames.filter((frame) =>
-            frame.route.topicId === AppTopics.rtcSignaling && messageIds.has(frame.id.msgId)
-        );
+    toDelivery(messageIds: Pick<ReadonlySet<string>, 'has'>): SessionOwnershipProofSocket.Delivery {
+        const messages = this.frames.filter((frame) => isProofDirectMessage(frame) && messageIds.has(frame.id.msgId));
         return {
             process: this.process,
-            signalFrames: signals.length,
-            distinctSignals: new Set(signals.map((frame) => frame.id.msgId)).size
+            messageFrames: messages.length,
+            distinctMessages: new Set(messages.map((frame) => frame.id.msgId)).size
         };
     }
 
@@ -148,6 +146,11 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     /** Where each frame of the topic stands in the order the socket received its frames. */
     getFramePositions(topicId: string): readonly number[] {
         return this.frames.flatMap((frame, position) => (frame.route.topicId === topicId ? [position] : []));
+    }
+
+    /** Where each direct message stands in that order, of whichever kind it is. */
+    getDirectMessagePositions(): readonly number[] {
+        return this.frames.flatMap((frame, position) => (isProofDirectMessage(frame) ? [position] : []));
     }
 
     /** When each frame of the topic arrived, in arrival order. */

@@ -9954,7 +9954,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1263
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by [D1488](d1488.md#d1488) (after a standstill the waiting bytes do not outrun the timer)
 - Other entries: follows D1123 ("Independent transport heartbeats (recommended)"); changes none.
 - Question: live delivery, slice 3. How long may a frozen API process go unnoticed on a link? That
   is the heartbeat timeout.

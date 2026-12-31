@@ -17,7 +17,7 @@ import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './se
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
-/** How long a signal sent while a route is uncertain is given to arrive before the counts are read. */
+/** How long a message sent while a route is uncertain is given to arrive before the counts are read. */
 const UNCERTAIN_DELIVERY_TIMEOUT_MS = 5_000;
 /** How long past the loss bound a scenario waits, so the bound has passed on every clock involved. */
 const LOSS_BOUND_MARGIN_MS = 2_000;
@@ -76,7 +76,7 @@ function toUncertainBatchPlan(
  * pause, settled batches must arrive whole on C. Then B resumes: it is fenced, so the socket it still holds takes
  * no frame at all from then on, least of all one of the new generation, and B closes it within the bound.
  *
- * Before 6979daa (#1225) this was red: resumed B wrote 7 frames to the socket, the settled batch's 5 signals and
+ * Before 6979daa (#1225) this was red: resumed B wrote 7 frames to the socket, the settled batch's 5 messages and
  * the new generation's snapshot and event, the last 61 to 65 ms after the resume, and closed it at 101 to 116 ms.
  * Since then B closes the socket first: no frame, closed within 25 ms.
  *
@@ -85,7 +85,7 @@ function toUncertainBatchPlan(
  *
  * A second sender is on B itself, and sends to the session just before the resume: its batch waits in B's socket
  * buffer and is the first thing resumed B could read. The fence closes the sender's socket before B reads it, so no
- * signal of it reaches any socket of the session, and the sender loses what it sent. That is the fence at work
+ * message of it reaches any socket of the session, and the sender loses what it sent. That is the fence at work
  * (#1225): the unicast rule's own refusal on a lapsed lease is behind it and is reached by no cluster run.
  */
 async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<readonly string[]> {
@@ -145,7 +145,7 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
 }
 
 /**
- * What resumed B did with the batch its own sender sent while it was frozen: it may write no signal of it to the
+ * What resumed B did with the batch its own sender sent while it was frozen: it may write no message of it to the
  * socket it held, relay none to C, and must close the sender's socket within the bound of the resume.
  */
 function computeLapsedSenderViolations(
@@ -157,15 +157,15 @@ function computeLapsedSenderViolations(
     const state = sender.toState();
     const close = state.closes[0];
     trial.setReadings({
-        lapsedSenderSignalFrames: batch.deliveries.reduce((sum, delivery) => sum + delivery.signalFrames, 0),
+        lapsedSenderMessageFrames: batch.deliveries.reduce((sum, delivery) => sum + delivery.messageFrames, 0),
         lapsedSenderClose: close === undefined ? 'open' : `${close.code} ${close.reason}`,
         lapsedSenderClosedAfterResumeMs: close === undefined ? null : close.closedAtEpochMs - resumedAtEpochMs
     });
     return [
         ...batch.deliveries
-            .filter((delivery) => delivery.signalFrames > 0)
+            .filter((delivery) => delivery.messageFrames > 0)
             .map((delivery) =>
-                `the socket on ${delivery.process} received ${delivery.signalFrames} frames of the batch a sender on ` +
+                `the socket on ${delivery.process} received ${delivery.messageFrames} frames of the batch a sender on ` +
                 'paused B sent before the resume; expected none, B\'s lease having lapsed'
             ),
         ...computeRetirementViolations(state, {
@@ -225,7 +225,7 @@ async function resumePausedProcess(
  * plan lets a session move only on that acknowledgement or on safe expiry: a restart of B is a new process that
  * proves nothing about the lease of the old one. So until the loss bound has passed since the crash, batches from
  * the sender on A and from the sender on restarted B are held only to at-most-once; once it has passed, settled
- * batches from both must arrive whole on C, each signal once.
+ * batches from both must arrive whole on C, each message once.
  */
 async function proveRestart(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     const parties = await trial.connectParties(PLACEMENT);
@@ -260,10 +260,10 @@ async function proveRestart(trial: SessionOwnershipTrial): Promise<readonly stri
  * (g) B is partitioned from the database, and stays so, holding the recipient's socket. The partition is the
  * proof's relay refusing B: B's reads throw. A silent partition, where reads hang, is not covered.
  *
- * At once a second sender on B itself sends to the recipient's socket on B, which no signal may reach twice.
+ * At once a second sender on B itself sends to the recipient's socket on B, which no message may reach twice.
  * Before 470e525 (#1236, D1142) one did: the relay sent to the local socket, then awaited the currentness read, a
  * read that threw rethrew, and the inbound lane handed the failed copy to the relay again, so the socket took 34
- * to 45 frames for 5 signals. Since then it takes each signal once. Then the recipient connects on C and
+ * to 45 frames for 5 messages. Since then it takes each message once. Then the recipient connects on C and
  * the sender on A sends, held only to at-most-once. Once the loss bound has passed since the cut, B is past its
  * own deadline to fail closed, so it has closed the socket, and settled batches from A arrive whole on C.
  */
@@ -319,9 +319,9 @@ async function sendOnCutOffProcess(trial: SessionOwnershipTrial, local: SessionO
     const batch = await trial.sendBatch(local, toUncertainBatchPlan([local.predecessor], local.predecessor));
     const [delivery] = batch.deliveries;
     trial.setReadings({
-        localSignalFrames: delivery?.signalFrames ?? 0,
-        localDistinctSignals: delivery?.distinctSignals ?? 0,
-        localSignalsRefused: batch.signalsRefused
+        localMessageFrames: delivery?.messageFrames ?? 0,
+        localDistinctMessages: delivery?.distinctMessages ?? 0,
+        localMessagesRefused: batch.messagesRefused
     });
 }
 
@@ -329,7 +329,7 @@ async function sendOnCutOffProcess(trial: SessionOwnershipTrial, local: SessionO
 export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'pause-past-expiry',
-        property: 'a session moves from paused B to C: signals arrive at most once; once the loss bound has ' +
+        property: 'a session moves from paused B to C: messages arrive at most once; once the loss bound has ' +
             'passed a batch arrives whole on C; and after B resumes, the socket B held takes no frame and B ' +
             'closes it within the bound, and what a sender on B sent just before the resume reaches no socket ' +
             'of the session',
@@ -339,14 +339,14 @@ export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[
     {
         name: 'restart',
         property: 'a session moves from crashed B to C and B restarts: its socket on C is its one open socket, ' +
-            'signals arrive at most once, and once the loss bound has passed batches from the sender on A and ' +
+            'messages arrive at most once, and once the loss bound has passed batches from the sender on A and ' +
             'from a sender on restarted B arrive whole on C',
         waitsOutLossBound: true,
         prove: proveRestart
     },
     {
         name: 'partition',
-        property: 'a session moves from B, partitioned from the database, to C: no socket takes a signal twice, ' +
+        property: 'a session moves from B, partitioned from the database, to C: no socket takes a message twice, ' +
             'the one on cut-off B included; once the loss bound has passed B has closed the socket it held, and ' +
             'a batch arrives whole on C',
         waitsOutLossBound: true,

@@ -47,9 +47,9 @@ export namespace SessionOwnershipClusterScenario {
 
 /**
  * States what a session's single connection owner must provide across three API processes: the server closes a
- * socket the session left, a signal never arrives twice, after a handover the session's one current socket takes
- * each signal once, a process that was paused or partitioned past its lease sends nothing more to the socket it
- * held, and a logged-out session's sockets are closed. A signal sent while a route is uncertain may be dropped.
+ * socket the session left, a message never arrives twice, after a handover the session's one current socket takes
+ * each message once, a process that was paused or partitioned past its lease sends nothing more to the socket it
+ * held, and a logged-out session's sockets are closed. A message sent while a route is uncertain may be dropped.
  * A socket the session left that stays open untold takes no client-state frame of its newer connection (D1154).
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
