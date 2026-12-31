@@ -141,7 +141,8 @@ measures each budget's workload three times on servers of its own, takes about e
 - Either workload can fail without the other: each budget is judged by its own runs.
 - The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
   replaces it, and the report then names that value.
-- It does not see RTC, what the players or members send, or a room of more than two.
+- It does not see RTC, what the players or members send, a room of more than two, a renewal at the platform's default of 20 s,
+  or a director's renewals and whether they are announced to the room.
 
 **Grumpy Town.** The moving Town window without the window of standing still.
 
@@ -149,29 +150,35 @@ measures each budget's workload three times on servers of its own, takes about e
   than 8 a second, or when the proxy counted more than 3% less than the recorded frames compress to. The same traffic reads
   higher at a slower pace, so from 7 a second a figure within the limit counts.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
-  frames took unchanged traffic down to 480 to 500 B a frame.
+  frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
 - Lost compression shows as exceeded, with the wire figure near the one before compression.
-- The figure depends on the pace: a frame alone is 415 to 445 B compressed, and everything else 1,800 to 2,070 B a second
-  however many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
-  and the total a second. Read them before you say what grew.
+- The figure depends on the pace: a frame alone is 376 to 392 B compressed, and everything else 391 to 436 B a second
+  however many frames come, together 410 to 437 B a frame (18 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
+  a second lower the bytes a frame while the guest receives more, so the report gives both parts and the total a second. Read
+  them before you say what grew.
+- The limit and the paces were set before those two, at 608 to 662 B a frame with 1,800 to 2,070 B a second of everything else.
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
-  lower (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
+  lower on 2026-12-28 (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
 
 **The idle room.** Two members of a room with nobody else, each a page with the platform and no app, renew their presence every
-second for 60 s, 15 s after the last one joined. They reach the API as a user of the hosted one does: over TLS and HTTP/2,
-through the api role's own Caddyfile in the hosted Caddy version. This needs Docker; Caddy runs in a container on the
-machine's network.
+second for 60 s, 15 s after the last one joined. They reach the API over TLS and HTTP/2, through the api role's own Caddyfile.
 
+- Unlike a user of the hosted API, they do not use the HTTP/3 that Caddy offers, the API is one process in memory and not replicas
+  on PostgreSQL, Caddy signs its certificate itself, and the network adds no delay.
+- Caddy 2.11.9 was on the hosts on 2026-12-28. They install the newest of the stable channel, so theirs can be a later one.
+- This needs Docker on Linux, or Docker Desktop with host networking turned on: Caddy runs on the machine's network, where it
+  listens on every interface. The run fails when something else has its ports, such as a container left behind.
 - On the wire: every byte of a member's connections, counted by a proxy between its browser and Caddy, so with TLS records,
   HTTP headers and preflights. Before compression: the WebSocket's texts and frame headers, and of every HTTP answer, also a
   preflight's, the headers as HTTP/1.1 text and the body. Both are divided by the room renewals answered in the window, and the two
-  members are taken together.
+  members are taken together. The report's "one alone" is the renewal's answer; "everything else" includes the preflights.
 - The limits were set from 2,047 to 2,060 B and 7,068 to 7,074 B, counted the same way. A member also renews its client session two
   or three times in a window; one more adds 1 to 3% to its figures, so both members with three read about 2,080 B and
   7,180 B.
 - A run is not measured unless both members were there, every room renewal's answer listed two sessions, every answer came whole
-  over HTTP/2, a preflight came for each renewal, a member renewed 0.75 to 1.05 times a second, and the proxy
-  counted at least 97% of what the browser says it received.
+  over HTTP/2, a preflight came for each renewal, each member renewed 0.75 to 1.05 times a second, and the proxy counted at least
+  97% of the HTTP bytes and 75% of the WebSocket bytes expected from what the browser received.
+- A change that saves preflights must also change "a preflight came for each renewal", or its saving reads "not measured".
 - When a renewal's answer came uncompressed, or the WebSocket did not compress, a run is never within: it is exceeded if it is
   above a limit, and else not measured.
 
