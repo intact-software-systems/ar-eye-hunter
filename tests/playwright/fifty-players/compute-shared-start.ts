@@ -9,7 +9,7 @@ export interface WorkflowJobState {
 const MACHINE_JOB = / on machine \d+$/u;
 
 /** For a machine to start its servers and to gather its room. */
-const PREPARATION_MS = 12 * 60_000;
+const PREPARATION_MS = 8 * 60_000;
 
 /** Machines that wait hold their runners, so nobody plays when the last one comes later than this after the first. */
 const LONGEST_WAIT_MS = 60 * 60_000;

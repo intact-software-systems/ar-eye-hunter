@@ -83,6 +83,18 @@ export async function gatherRoom(
                 baseURL: origins[room.game],
                 viewport: { width: 1024, height: 700 }
             });
+            await page.addInitScript(() => {
+                const w = window as any;
+                w.drawnAt = [];
+                const beat = (): void => {
+                    w.drawnAt.push(Date.now());
+                    if (w.drawnAt.length > 3000) {
+                        w.drawnAt.splice(0, 1500);
+                    }
+                    requestAnimationFrame(beat);
+                };
+                requestAnimationFrame(beat);
+            });
             seats.push({ browser, page, watch: watchPage(page) });
         }
         const [first, ...others] = seats.map(({ page }) => page);
@@ -193,6 +205,52 @@ async function playTurn(
     );
     const startedAtEpochMs = Date.now();
     const acted = asPlayer(player, 'act', () => settleWithin(act(), shownWithinMs, 'act'));
-    const [, ...shownAt] = await Promise.all([acted, ...shown]);
+    let shownAt: number[];
+    try {
+        [, ...shownAt] = await Promise.all([acted, ...shown]) as [unknown, ...number[]];
+    }
+    catch (error) {
+        console.log('LOST', player, readShownAt.expected, String(error).slice(0, 120));
+        for (let look = 0; look < 14; look++) {
+            if (look === 8) {
+                console.log('PRESSAGAIN', player);
+                await act();
+            }
+            await logPages(seats, readShownAt.expected, look);
+            await sleep(5000);
+        }
+        throw error;
+    }
+    if (Math.random() < .15) {
+        await logPages(seats, readShownAt.expected, -1);
+    }
     return { player, startedAtEpochMs, shownAfterMs: Math.max(...shownAt) - startedAtEpochMs };
+}
+
+async function logPages(seats: readonly PlayerSeat[], expected: string, look: number): Promise<void> {
+    for (const [index, { page }] of seats.entries()) {
+        console.log(
+            'PAGE',
+            look,
+            index + 1,
+            expected,
+            await page.evaluate(() => {
+                const n = Date.now();
+                const f = (window as any).drawnAt as number[];
+                const recent = f.filter((t) => t > n - 10000);
+                const gaps = recent.slice(1).map((t, i) => t - recent[i]);
+                const seat = [...document.querySelectorAll('button')].filter((c) => c.checkVisibility()).map((c) =>
+                    c.textContent?.trim()
+                ).filter((t) => t && /Drive|Leave|Exit|Seat|Reset|Pause|Resume/.test(t));
+                return JSON.stringify({
+                    frames10s: recent.length,
+                    longest: Math.max(0, ...gaps),
+                    ago: n - (f[f.length - 1] ?? 0),
+                    canvas: [...document.querySelectorAll('canvas')].map((c) => c.width + 'x' + c.height),
+                    seat,
+                    text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)
+                });
+            }).catch(String)
+        );
+    }
 }

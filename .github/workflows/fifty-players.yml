@@ -97,7 +97,7 @@ jobs:
           node tests/playwright/fifty-players/check-plan.ts --target "$PLAY_TARGET" "${words[@]}" \
             --players "$PLAY_PLAYERS" --play-seconds "$PLAY_SECONDS" --machine "1/$PLAY_MACHINES" \
             --start-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          echo "machines=[$(seq -s, 1 "$PLAY_MACHINES")]" >>"$GITHUB_OUTPUT"
+          echo "machines=[$(seq -s, 1 12)]" >>"$GITHUB_OUTPUT"
 
   rehearsal:
     name: Rehearse on machine ${{ matrix.machine }}
