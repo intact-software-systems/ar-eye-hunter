@@ -64,6 +64,26 @@ Done on 2026-12-31, before any browser round. The table above shows the state be
 - **`main` now refuses a list on which nobody is in the room** (D1433). So a hand-over of EB that lacks only a leaver writes less at the server than when it was judged.
 - One agent that wrote none of it reviewed F, O and the harness. It found no fault in F and O, and five in the driver and the figures.
 
+## The pilot, which does not count
+
+One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 16 runs, none failed, none void ([figures](alm-edge-reliable-rtc-joint-trial/pilot.jsonl)). **One run a cell shows that the ways work, and ranks nothing.** All measured.
+
+| Room            | Figure                        |         T |         O |         F |        EB |
+| --------------- | ----------------------------- | --------: | --------: | --------: | --------: |
+| Slowed page, 10 | Pairs later than 3 s          |      44 % |      47 % |     1.0 % |      17 % |
+|                 | Server copies; rows a message | 6.4; 16.7 | 5.6; 14.8 |  1.2; 7.7 |  1.7; 7.8 |
+| Poor, 7         | Pairs later than 3 s          |      49 % |      45 % |      11 % |      38 % |
+|                 | Server copies; rows a message | 3.0; 24.6 | 3.0; 24.2 | 3.7; 26.5 | 1.9; 22.6 |
+| Mobile-like, 7  | Pairs later than 3 s          |     3.9 % |     6.5 % |     0.2 % |     2.5 % |
+|                 | Server copies; rows a message | 0.34; 6.2 | 0.48; 6.8 | 0.94; 8.5 | 0.08; 4.7 |
+| Good, 15        | Pairs later than 3 s          |     0.3 % |     0.4 % |         0 |         0 |
+|                 | Server copies; rows a message | 0.12; 7.9 | 0.13; 7.8 | 0.24; 8.0 | 0.24; 7.6 |
+
+- **No case of truth in any room by the rules above.** No counted pair was missed, given twice or told wrongly.
+- **EB is not late because of its limit.** It got 0 full-channel answers on the good network and 283 on mobile-like, and on poor 7,250 against T's 16,230. 6 and 7 of its confirmations were refused for good. Its late pairs on poor and with the slowed page wait for the server, which there takes over after 8.0 s at the median, the latest that its setting allows.
+- **EB made the server insert fewer rows than today in all four rooms,** in this one run each. F inserted more on the two bad networks and fewer with the slowed page.
+- **The slowed page itself,** whose pairs do not count: T, O and F told 5, 16 and 6 of its messages undelivered though all had them. **Under O it also missed 40 messages.** Its connection to the server ended 77 s after the start, about 30 s after it had been freed, and for 23 s it got nothing. Why the connection ended is not known, and one run cannot say whether O had a part in it. It is watched in the counted rounds.
+
 ## How many rounds
 
 ### What is known at 15 pages
