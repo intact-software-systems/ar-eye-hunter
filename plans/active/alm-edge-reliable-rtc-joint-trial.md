@@ -82,7 +82,7 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 - **No case of truth in any room by the rules above.** No counted pair was missed, given twice or told wrongly.
 - **EB is not late because of its limit.** It got 0 full-channel answers on the good network and 283 on mobile-like, and on poor 7,250 against T's 16,230. 6 and 7 of its confirmations were refused for good. Its late pairs on poor and with the slowed page wait for the server, which there takes over after 8.0 s at the median, the latest that its setting allows.
 - **EB made the server insert fewer rows than today in all four rooms,** in this one run each. F inserted more on the two bad networks and fewer with the slowed page.
-- **The slowed page itself,** whose pairs do not count: T, O and F told 5, 16 and 6 of its messages undelivered though all had them. **Under O it also missed 40 messages.** Its connection to the server ended 77 s after the start, about 30 s after it had been freed, and for 23 s it got nothing. Why the connection ended is not known, and one run cannot say whether O had a part in it. It is watched in the counted rounds.
+- **The slowed page itself,** whose pairs do not count: under T, O and F 5, 18 and 6 messages from it or to it were told undelivered though all had them, under O 2 `acknowledged` that it lacked. **Under O it also missed 40 messages.** Its connection to the server ended 77 s after the start, about 30 s after it had been freed, and for 23 s it got nothing. Why the connection ended is not known, and one run cannot say whether O had a part in it. It is watched in the counted rounds.
 
 ## How many rounds
 
