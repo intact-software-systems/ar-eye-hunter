@@ -104,13 +104,16 @@ What it does not show:
 
 - The players of one room share a runner and its network.
 - A runner has no graphics card, and live it draws the full picture of Grumpy Town. One room of four such pages was tried,
-  and played for five minutes.
-- Fjordfall plays with its low graphics setting in a small window, and still a runner draws only a few pictures a second.
+  and played for five minutes. A rehearsal draws the small test picture instead.
+- Grumpy Town plays with a browser option that keeps its pages from standing still when a round ends. A player whose
+  browser has no graphics card may meet that standstill.
+- Fjordfall plays with its low graphics setting in a small window. In a larger one, the host's page drew about one picture
+  a second.
 - The clocks of the runners are trusted: they decide when all start, and whether all played at once.
 
 ## What a local run does not show
 
 - Servers and pages share one machine: no distance, no slow network, no phone.
-- Grumpy Town uses its test picture (`coarse-picture`), since a full one is too heavy without a graphics card.
+- Grumpy Town uses its test picture (`coarse-picture`), since servers and pages share one machine.
 - A local API lets anyone register, has other request limits than the hosted one, and no certificate or edge network in
   front of it.
