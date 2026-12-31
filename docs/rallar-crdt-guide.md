@@ -232,6 +232,11 @@ The bridge validates document refs, operation paths, payload shape, payload
 size, room target `groupRef`, and document type/version policy. Room messages
 also go through the existing room authorizer.
 
+An update may be up to 16 KiB (`maxUpdateBytes`), as it is sent and as it is
+stored. The server refuses one over that before it reaches the mutation path. A
+page refuses its own larger update before it applies it
+([A refused update](#a-refused-update)).
+
 `authorizeDocument` decides who may read a document over the live connection, and
 `readSenderPrincipalId` tells the bridge which client id a session is signed in as.
 API-v1 passes the rule its HTTP catch-up uses: the session is signed in, and live in
@@ -302,6 +307,21 @@ Append behavior:
 
 Catch-up uses snapshot plus update pages by append sequence/cursor over WS and
 `POST /api/crdt/catch-up`.
+
+One answer over WS is one message, and a page drops a message over 64 KiB of
+payload or 128 KiB of envelope. The server therefore puts into an answer the
+most updates that fit and says `hasMore` for the rest, which the page asks for
+next. Pages built before 2026-12-23 don't ask for the next part over WS: they
+apply the first and stop. The server reads at most 100 updates for one request,
+over WS and HTTP alike, whatever `maxUpdateCount` asks for, and says `hasMore`
+there too.
+
+It sends the snapshot over WS only where an update fits beside it. A page that
+gets no snapshot misses nothing of one the server made, because the log keeps
+every update such a snapshot was made from. It does miss what stands only in a
+snapshot an operator supplied to compaction. Destructive compaction would need
+another way to send a large snapshot first. A long history takes one round
+trip for each 64 KiB. HTTP answers have no size limit of their own.
 
 ## Diagnostics
 

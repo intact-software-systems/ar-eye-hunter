@@ -87,7 +87,7 @@ async function createFriendsRuntime(revokeDuringRead = false): Promise<FriendsRu
         accounts,
         groups: { readSnapshotWithAuthorityGuard: async () => undefined },
         nowEpochMs: () => now
-    }, { serviceId: 'friends-test', finishedRetentionMs: 60000, maxContacts: 20, maxInvitations: 20, invitationLifetimeMs: 60000 });
+    }, { serviceId: 'friends-test', finishedRetentionMs: 60000, partyOffersEnabled: false, maxContacts: 20, maxInvitations: 20, invitationLifetimeMs: 60000 });
     inbox.start();
     const command: FriendsCommand = {
         principalId: 'alice',

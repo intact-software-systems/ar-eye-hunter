@@ -1,8 +1,8 @@
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import {
     REPLICA_LINK_PROTOCOL_VERSION,
-    type ReplicaLinkReceivedNotice,
-    type ReplicaLinkReceivedSignal
+    type ReplicaLinkReceivedDirectMessage,
+    type ReplicaLinkReceivedNotice
 } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type {
     ReplicaLinkIdentityPort,
@@ -32,7 +32,9 @@ export interface TestProcess {
     readonly timers: ManualTimers;
     readonly changes: ReplicaLinkState[];
     /** Every signal this process received over a link. */
-    readonly signals: ReplicaLinkReceivedSignal[];
+    readonly signals: ReplicaLinkReceivedDirectMessage[];
+    /** Every fast message this process received over a link. */
+    readonly fastMessages: ReplicaLinkReceivedDirectMessage[];
     /** Every notice this process received over a link. */
     readonly notices: ReplicaLinkReceivedNotice[];
     /** The stream ids this process's verifier refuses. */
@@ -66,6 +68,7 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         timers,
         changes: [],
         signals: [],
+        fastMessages: [],
         notices: [],
         refused: new Set<string>(),
         claims: [],
@@ -92,8 +95,11 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
             }
         )
     };
-    process.service.onSignalDo((signal) => {
+    process.service.onDirectMessageDo('signal', (signal) => {
         process.signals.push(signal);
+    });
+    process.service.onDirectMessageDo('fast', (message) => {
+        process.fastMessages.push(message);
     });
     process.service.onNoticeDo((notice) => {
         process.notices.push(notice);

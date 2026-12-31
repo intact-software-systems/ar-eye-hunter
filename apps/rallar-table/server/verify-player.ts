@@ -4,7 +4,7 @@ import { decodePartyView } from '../../../packages/shared/api/parties/party-view
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
-import { readTableParticipants, scope } from '../src/table-participants.ts';
+import { readTableParticipants, scope, tableRules } from '../src/table-participants.ts';
 
 export interface VerifiedPlayer {
     readonly groupId: string;
@@ -86,7 +86,11 @@ export async function verifySeat(target: string, groupId: string, credentials: T
             return;
         }
         const { group } = snapshot;
-        const { gameId, rulesVersion, playerCount } = group.metadata;
+        const rules = tableRules(group);
+        if (!rules) {
+            return;
+        }
+        const { gameId, rulesVersion, playerCount } = rules;
         if (
             typeof gameId !== 'string' || typeof rulesVersion !== 'number' || typeof playerCount !== 'number' ||
             group.maxMembers !== playerCount || group.maxSessionsPerMember !== 1

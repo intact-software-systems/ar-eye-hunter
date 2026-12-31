@@ -94,14 +94,14 @@ export async function dequeueResourceInbox(input: ResourceInboxDequeueInput): Pr
 
 /**
  * Counts each pass's claims and tells the observer of every claimed entry, and gives the breaker each released
- * batch's verdict: an operational failure fails it, and any entry completed as other than a conflict succeeds it.
+ * batch's verdict: a failure of the server fails it, and any entry completed as other than a conflict succeeds it.
  */
 function withDequeueOutcomeListeners(
     dequeuer: DequeueController<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined>,
     input: ResourceInboxDequeueInput,
     onClaimedCount: (claimed: number) => void
 ): DequeueController<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined> {
-    const { resilience, options, handlerObserver } = input;
+    const { resilience, handlerObserver } = input;
     return dequeuer
         .onClaimedEntries((claimed) => {
             onClaimedCount(claimed.size);
@@ -110,7 +110,7 @@ function withDequeueOutcomeListeners(
             }
         })
         .onFailedEntries((failures) => {
-            if ([...failures.values()].some((failure) => isOperationalDequeueFailure(failure.exception, options))) {
+            if ([...failures.values()].some((failure) => isServerDequeueFailure(failure.exception, input))) {
                 resilience.failure();
             }
         })
@@ -127,7 +127,12 @@ function withDequeueOutcomeListeners(
         });
 }
 
-/** A handler failure the queue cannot explain as not-ready or an expected conflict; a typed rejection is a value. */
-function isOperationalDequeueFailure(exception: Error, options: DequeueResourceEntryOptions): boolean {
-    return !isNotReadyException(exception) && !(options.isRetryableConflict?.(exception) ?? false);
+/** Not-ready and an expected conflict say nothing about the server; any other failure is the resilience's to judge. */
+function isServerDequeueFailure(
+    exception: Error,
+    { options, resilience }: Pick<ResourceInboxDequeueInput, 'options' | 'resilience'>
+): boolean {
+    return !isNotReadyException(exception) &&
+        !(options.isRetryableConflict?.(exception) ?? false) &&
+        resilience.isServerFailure(exception);
 }

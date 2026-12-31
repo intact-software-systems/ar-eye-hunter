@@ -4,10 +4,13 @@ import {
     it
 } from 'vitest';
 
+import { computeMatchmakingPublication } from '@shared-server/rallar-system/matchmaking/compute-matchmaking-publication.ts';
 import { computeMatchmaking, computeMatchmakingInvalidation } from '@shared-server/rallar-system/matchmaking/compute-matchmaking.ts';
 import type { MatchmakingInput, MatchmakingTransition } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
 import { recordMatchmakingOutcomes } from '@shared-server/rallar-system/matchmaking/record-matchmaking-outcomes.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
+import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 
 const scope = { applicationId: 'game', workspaceId: 'default' };
 const policy = { players: 4, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 };
@@ -59,6 +62,22 @@ function startSolo(input: MatchmakingInput, principalId: string) {
 }
 
 describe('indivisible party matchmaking', () => {
+    it('notifies the leader and every member when a party starts searching', () => {
+        const before = initial();
+        const transition = startParty(before, { partyId: 'friends', principals: ['alice', 'bob'] });
+        const publication = computeMatchmakingPublication({
+            before: before.pool,
+            previousRevision: 0,
+            transition,
+            publication: { serviceId: 'api', traceId: 'search', createdAtEpochMs: 1000, retentionMs: 60000 }
+        });
+        const notices = publication.outbox.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageRow(row.entry)));
+        expect(notices).toMatchObject([
+            { resource: 'matchmaking', scope, principalId: 'alice' },
+            { resource: 'matchmaking', scope, principalId: 'bob' }
+        ]);
+    });
+
     it('counts one wait per side and one expiry per proposal even when the timer runs late', () => {
         const waiting = startParty({ ...initial(), policy: opposingPolicy }, {
             partyId: 'first',

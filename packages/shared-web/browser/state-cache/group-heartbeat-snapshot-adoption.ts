@@ -1,6 +1,7 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { compareGroupCausalRevision } from '@shared/api/group-client-views.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { isRoomDirectorLeaseRenewal } from '@shared/api/room-directors/room-director-lease.ts';
 import {
     isGroupSnapshotCausalRevisionCovered,
     isTuplePreservingGroupLivenessReduction,
@@ -31,20 +32,14 @@ export function adoptGroupSnapshotsFromHeartbeat(
                 adoptDivergentGroupSnapshot(observed, returned);
                 continue;
             }
-            const renewed = isGroupHeartbeatSnapshotRenewal(observed, returned);
-            const restoredSession = !renewed &&
-                isGroupHeartbeatSessionReappearance(observed, returned);
-            if (renewed || restoredSession) {
-                const replacement = Object.is(observed, returned)
-                    ? { ...returned }
-                    : returned;
-                const replaced = groupStateSnapshotsRepository.replaceGroupStateSnapshotIfUnchanged(
+            const replaced = (isGroupHeartbeatSnapshotRenewal(observed, returned) ||
+                isGroupHeartbeatSessionReappearance(observed, returned)) &&
+                groupStateSnapshotsRepository.replaceGroupStateSnapshotIfUnchanged(
                     observed,
-                    replacement
+                    Object.is(observed, returned) ? { ...returned } : returned
                 );
-                if (!replaced) {
-                    adoptLaterLeases(returned);
-                }
+            if (!replaced) {
+                adoptLaterLeases(returned);
             }
             continue;
         }
@@ -58,6 +53,7 @@ export function adoptGroupSnapshotsFromHeartbeat(
 /**
  * Another member's delta can overtake this response, and it carries only the sessions that changed. Without the leases
  * of the response, a page whose heartbeats take longer than the other member's would see its own renewed lease expire.
+ * Responses can overtake each other too, so one at the held revision can hold one later lease and one older.
  */
 function adoptLaterLeases(returned: GroupSnapshot): void {
     const held = groupStateSnapshotsRepository.findGroupStateSnapshotByRef(returned.group);
@@ -93,7 +89,7 @@ export function isGroupHeartbeatSnapshotRenewal(
     observed: GroupSnapshot,
     returned: GroupSnapshot
 ): boolean {
-    if (!isTuplePreservingGroupLivenessReduction(returned, observed)) {
+    if (!isTuplePreservingGroupLivenessReduction(returned, observed) || isDirectorLeaseOlder(observed, returned)) {
         return false;
     }
 
@@ -119,7 +115,8 @@ export function isGroupHeartbeatSnapshotRenewal(
 function isGroupHeartbeatSessionReappearance(observed: GroupSnapshot, returned: GroupSnapshot): boolean {
     if (
         returned.activeSessions.length <= observed.activeSessions.length ||
-        !isTuplePreservingGroupLivenessReduction(observed, returned)
+        !isTuplePreservingGroupLivenessReduction(observed, returned) ||
+        isDirectorLeaseOlder(observed, returned)
     ) {
         return false;
     }
@@ -129,4 +126,8 @@ function isGroupHeartbeatSessionReappearance(observed: GroupSnapshot, returned: 
             current.lastHeartbeatAtEpochMs >= previous.lastHeartbeatAtEpochMs &&
             current.expiresAtEpochMs >= previous.expiresAtEpochMs;
     });
+}
+
+function isDirectorLeaseOlder(observed: GroupSnapshot, returned: GroupSnapshot): boolean {
+    return isRoomDirectorLeaseRenewal(returned.group.metadata, observed.group.metadata);
 }

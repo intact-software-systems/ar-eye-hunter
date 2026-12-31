@@ -4,6 +4,18 @@ RALLAR_API_PROD_PROFILE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "${RALLAR_API_PROD_PROFILE_DIR}/rallar-apt-sources.sh"
 source "${RALLAR_API_PROD_PROFILE_DIR}/rallar-api-effective-env.sh"
 
+# A subset or off in the controller environment survives both provisioning and a rollout.
+read_rallar_hosted_games() {
+	local file="$1" games
+	if [[ -f "${file}" ]] && grep -q '^RALLAR_HOSTED_GAMES=' "${file}"; then
+		games="$(read_rallar_api_file_value "${file}" RALLAR_HOSTED_GAMES)" || return 1
+		[[ "${games}" =~ ^[a-z]+(,[a-z]+)*$ ]] || return 1
+		printf '%s' "${games}"
+	else
+		printf '%s' installed
+	fi
+}
+
 RALLAR_API_DATABASE_ROLE="rallar"
 RALLAR_API_DATABASE_NAME="rallar_api_v1"
 RALLAR_API_STORE_FAILURE_FILE="${RALLAR_API_STORE_FAILURE_FILE:-/etc/rallar/api-v1.store-failure}"

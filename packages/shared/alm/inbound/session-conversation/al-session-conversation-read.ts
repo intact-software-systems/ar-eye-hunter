@@ -96,7 +96,8 @@ export interface ALSessionConversationStore {
     /**
      * Each change a commit on this store object made to its conversation records, after the commit, to every lane over
      * it: the page's lanes of both carriers and its memory pair share the object, so each learns what the others wrote
-     * without reading it.
+     * without reading it. It is told after every bundle and every delivery completion that commits, also one that wrote
+     * no conversation record: the lanes' readiness memory relies on that, as such a commit may write another lane's rows.
      */
     onConversationsChanged(listener: (change: ALSessionConversationChange) => void): Unsubscribe;
 }

@@ -16,6 +16,7 @@ import type { GroupSnapshot } from '../../api/group-types.ts';
 import type { ReadableKeyedValues } from '../../cache/RepositoryInterfaces.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { PublicationCrypto } from '../../signature/publication-crypto.ts';
+import { computeRtcUnreachableListRefusal } from '../compute-rtc-unreachable-list-refusal.ts';
 import { readRtcGroupSnapshotByRef } from '../read-rtc-outbound-observation.ts';
 import {
     toRtcPublicationHandlingPlan,
@@ -53,7 +54,8 @@ export namespace RtcSignedPublicationCarrier {
     /**
      * Why a granted leg is refused before admission. `unsupported`: RTC cannot carry it as it was asked, which a
      * fallback carrier takes over. `unauthorized`: the origin's judgement, from its cached snapshot, that the addressee
-     * of a `receiver` unicast may not receive it; the leg decides whether a fallback carrier may ask its server instead.
+     * of a `receiver` unicast, or every session a receipted list states (D1433), may not receive it; the leg decides
+     * whether a fallback carrier may ask its server instead.
      */
     export interface LegRefusal {
         readonly reason: Extract<ALDeliveryRefusalReason, 'unsupported' | 'unauthorized'>;
@@ -142,8 +144,9 @@ export class RtcSignedPublicationCarrier {
      * no `subscribe`, then when its origin cannot sign at all, then as unauthorized for a `receiver` unicast to its
      * own sender or to any session but one its room's authority admits that holds `subscribe`, so the addressee is
      * judged as the freeze draws its audience; else a unicast is listed as a broadcast of one and the leg is frozen as
-     * `toAdmittedMessage` carries it, to the holders of `toFreezingOrigin`, then refused when that frozen audience passes the
-     * RTC room limit. Its admission signs that narrowed audience (`signAdmitted`).
+     * `toAdmittedMessage` carries it, to the holders of `toFreezingOrigin`, then refused as unauthorized when a receipted
+     * list froze to none of them (D1433), and as unsupported when that frozen audience passes the RTC room limit. Its
+     * admission signs that narrowed audience (`signAdmitted`).
      */
     admitLeg(
         msg: ALMessage,
@@ -181,6 +184,10 @@ export class RtcSignedPublicationCarrier {
             return Either.ofLeft({ reason: 'unauthorized', detail: addresseeRefusal });
         }
         const admitted = toAdmittedMessage(toRtcGrantedListedLeg(msg));
+        const listRefusal = computeRtcUnreachableListRefusal(admitted, msg, false).left;
+        if (listRefusal !== undefined) {
+            return Either.ofLeft({ reason: 'unauthorized', detail: listRefusal.dropReason ?? '' });
+        }
         return computeRtcFrozenAudienceRefusal(admitted, msg).fold(
             (refusal) => Either.ofLeft({ reason: 'unsupported', detail: refusal.dropReason ?? '' }),
             () => Either.ofRight(admitted)
@@ -324,6 +331,7 @@ export class RtcSignedPublicationCarrier {
                 ownSubscriptionActive: groupRef !== undefined &&
                     topicSubscriptions.isSubscriptionActive(groupRef, msg.route.topicId),
                 frozenRecipient: admission.kind === 'authorized' && admission.deliversLocally,
+                senderLeftSinceAdmission: admission.kind === 'authorized' && admission.senderLeftSinceAdmission,
                 nowEpochMs: input.nowMs
             }),
             input.fromPeerId

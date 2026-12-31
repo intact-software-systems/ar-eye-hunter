@@ -1,4 +1,5 @@
 import type { ALMessage, ALTargets } from './al-contract.ts';
+import { resolveALRequestedAckAlgo } from './normalize-al-qos-policy.ts';
 
 export type ALAudienceNarrowing =
     | Readonly<{ kind: 'principal'; principalId: string; }>
@@ -52,6 +53,18 @@ export function toALLeaderNarrowing(
     return leaderSessionId === undefined
         ? { kind: 'list', recipientPeerIds: [] }
         : { kind: 'leader', sessionId: leaderSessionId };
+}
+
+/**
+ * Whether a message is a room send that states the sessions it is for and asks them for a `receiver` receipt
+ * (`all-logical-recipients` asks the same). Such a send is refused when its list leaves nobody who is in the room (D1433);
+ * a whole room, a principal, or an audience an origin already froze may be empty. A receipt that a provider's default
+ * adds is not read.
+ */
+export function isALReceiptedListSend(message: Pick<ALMessage, 'targets' | 'delivery' | 'qos'>): boolean {
+    const targets = message.targets;
+    return targets?.mode === 'broadcast' && targets.scope === 'room' && targets.recipientPeerIds !== undefined &&
+        resolveALRequestedAckAlgo(message) === 'receiver';
 }
 
 /**

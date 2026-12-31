@@ -31,6 +31,8 @@ export interface RuntimeStateEntryPageOptions {
 export interface RuntimeStateRepositoryLike {
     findEntry(namespace: string, key: string): Promise<RuntimeStateEntry | undefined>;
     findAllEntries(namespace: string): Promise<readonly RuntimeStateEntry[]>;
+    /** The keys, in no set order, of the rows whose expiry is at or before the given time. */
+    findExpiredKeys(namespace: string, atEpochMs: number): Promise<readonly string[]>;
     findEntriesByPrefixPage(
         namespace: string,
         keyPrefix: string,

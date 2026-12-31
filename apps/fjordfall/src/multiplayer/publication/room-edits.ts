@@ -1,5 +1,5 @@
 import type { FjordWorld } from '../../world/fjord-world.ts';
-import type { Verdict } from '../channels/room-protocol.ts';
+import { absentSender, type Verdict } from '../channels/room-protocol.ts';
 import type { Proposal, Revision } from '../room-document.ts';
 import { mergeWorld } from './merge-world.ts';
 import { packWorld, transferLimit } from './world-packet.ts';
@@ -14,6 +14,11 @@ interface PendingEdit {
     latest: FjordWorld;
     expires: number;
     accepted?: number;
+    proposal?: Proposal;
+    /** The proposal, or a part of it, is still going out. */
+    sending?: boolean;
+    /** The proposal did not reach the host. The next heartbeat sends it again, until the edit expires. */
+    undelivered?: Proposal;
 }
 export type PeerEdit = 'gap' | { readonly before: FjordWorld; readonly after: FjordWorld; };
 
@@ -47,6 +52,9 @@ export class RoomEdits {
     expire(now: number) {
         if (this.pending && now > this.pending.expires) {
             this.reject(this.pending.id, 'Edit unconfirmed. Check the room and try again.');
+        }
+        else if (this.pending?.undelivered && !this.pending.sending) {
+            void this.send(this.pending, this.pending.undelivered);
         }
     }
     get lastConfirmation() {
@@ -95,7 +103,22 @@ export class RoomEdits {
         if (data.length > transferLimit) {
             return this.reject(edit.id, 'Too large for a room. Simplify the drawing.');
         }
-        await this.submitProposal({ base, data, id: edit.id, ...(edit.lease ? { lease: edit.lease } : {}) });
+        const proposal = { base, data, id: edit.id, ...(edit.lease ? { lease: edit.lease } : {}) };
+        edit.proposal = proposal;
+        await this.send(edit, proposal);
+    }
+    private async send(edit: PendingEdit, proposal: Proposal) {
+        edit.undelivered = undefined;
+        edit.sending = true;
+        try {
+            await this.submitProposal(proposal);
+        }
+        catch {
+            edit.undelivered = proposal;
+        }
+        finally {
+            edit.sending = false;
+        }
     }
     private reject(id: string, notice: string) {
         if (this.pending?.id !== id) {
@@ -152,6 +175,10 @@ export class RoomEdits {
     }
     verdict(result: Verdict) {
         if (this.pending?.id !== result.id) {
+            return;
+        }
+        if (result.error === absentSender) {
+            this.pending.undelivered = this.pending.proposal;
             return;
         }
         if (result.error) {

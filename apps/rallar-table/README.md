@@ -34,10 +34,15 @@ and its destination. A mill prompts for a removal before the turn is sent. For e
 
 For a local friend match, start `npm --workspace rallar-table run dev:api` in another
 terminal first. This uses Bun and the real API with ephemeral in-memory accounts and rooms.
-Use a separate browser profile or device per player. Choose **Friend**, sign in, select
-the table size where offered and create a table. Have each guest scan the QR using a phone
-camera or **Scan QR code**. The same link works by paste. Reveal and share the code separately.
-Sign in, enter the code, join and select **Ready**. Camera frames are decoded locally.
+Use a separate browser profile or device per player. Choose **Friend**, select
+the table size where offered and choose **Host private table**. Hosting and
+joining use temporary accounts scoped to one unlisted room. Open **Invite
+players** to share the private link or QR code. Guests choose **Join private
+table**. Everyone chooses **Ready**. Reload in the same browser to recover an
+active seat. Keep the invitation private. Camera frames are decoded locally.
+
+For account play, choose **Use a Rallar account**, sign in and create a table.
+Share its link and join code separately. The recipient signs in and enters the code.
 
 After a result, use **Remember opponent on this device** and give the person a local name.
 Both players can open **Play with friends**. Select a title and invite a saved player.
@@ -59,7 +64,9 @@ itself cannot referee a game. Use one process for a room's lifetime. Restarting 
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
 Go, larger tables and private games run in memory outside player browsers. Everyone must vote
-to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
+to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
+In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
+the table, and a move made while the other player is away is sent when that player is back.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone
@@ -117,9 +124,10 @@ still works. Rebuild without the relevant override to resume offering the featur
 
 ## Gather two parties
 
-Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The local API
-accepts `TABLE_PARTIES=true`. On a deployed API, enable temporary room creation explicitly
-for `rallar-table`, including a return window covering the evening. Enable guest events
+Enable `VITE_GAME_NIGHT=true` and `VITE_TABLE_PARTIES=true` for parties. The default API policy allows private tables in the `rallar-table` default workspace.
+If overriding `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`, keep that entry
+with capacity six and the four-hour return window. Party invitations also need
+`TABLE_PARTIES=true` locally. Enable guest events
 and `RALLAR_EVENT_INVITATION_SCOPES_JSON` for the `rallar-table` / `default` scope.
 The local API uses six places per room and a four-hour lifetime and return window for parties.
 

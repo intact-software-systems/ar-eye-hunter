@@ -178,6 +178,53 @@ describe('durable WS outbox owner misses', () => {
         expectNativeUnicast(socket, 'durable-reply-1');
     });
 
+    it('counts no other failure of a message as one of the server', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const outbox = new InMemoryQueueBox();
+        const socket = createSocket();
+        const engine = new InboxOutboxEngine();
+        const service = createDefaultWsQueueBoxServerService({
+            inboundVolatileStores: undefined,
+            outbox,
+            outboundStores: createSharedOutboundStores(outbox),
+            socket: socket.socket,
+            name: 'server',
+            readAuthenticatedConnectionScope: () => ({ scope: RECIPIENT_SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }),
+            targetResolver: {
+                requiresFrozenAudience: () => false,
+                resolvePeerRecipients: (peerId) => {
+                    if (peerId !== 'writer-session') {
+                        throw new Error('Row refused');
+                    }
+                    return [{ peerId, connectionId: peerId }];
+                }
+            },
+            dequeueResilience: createResilience((error) => error.message !== 'Row refused'),
+            queueEngine: engine
+        });
+        onTestFinished(() => service.dispose());
+        const failing: ResourceEntry[] = [];
+        for (let index = 0; index < 12; index += 1) {
+            failing.push(
+                await enqueueDurableOutboxEntry(service, {
+                    ...createUnicastMessage(`refused-${index}`, `refused-${index}`),
+                    targets: { mode: 'unicast', toPeerId: 'refused-session' }
+                })
+            );
+        }
+
+        await drainEngine(engine);
+        await expect.poll(async () =>
+            (await Promise.all(failing.map(async (row) => (await readEntry(outbox, row.key)).status)))
+                .every((status) => status === EntityStatus.RETRY || status === EntityStatus.FAILED)
+        ).toBe(true);
+        const deliverable = await enqueueDurableOutboxEntry(service, createUnicastMessage());
+        await drainEngine(engine);
+
+        await expect.poll(async () => (await readEntry(outbox, deliverable.key)).status).toBe(EntityStatus.COMPLETED);
+        expectNativeUnicast(socket, 'durable-reply-1');
+    });
+
     it('redrives a durable send after a shared admission claim conflict', async () => {
         const outbox = new InMemoryQueueBox();
         const ownerSocket = createSocket();
@@ -670,12 +717,13 @@ function createDelayedSecondSubscriberBridgeBus(): DelayedBridgeBus {
     };
 }
 
-function createResilience(): ResourceInboxResilience {
+function createResilience(isServerFailure: (error: Error) => boolean = () => true): ResourceInboxResilience {
     const duration = Temporal.Duration.from({ seconds: 10 });
     return ResourceInboxResilience.create({
         circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
         retryPolicy: { maxAttempts: 3, delaysAfterAttemptMs: [1, 1], maxDelayMs: 1, jitterRatio: 0, staleDueThresholdMs: 1 },
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+        isServerFailure
     });
 }
 
