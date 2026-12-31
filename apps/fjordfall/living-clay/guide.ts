@@ -89,6 +89,7 @@ function example(game: Journey, kind: Edit['kind']) {
             paint: 'Tap to paint a spot.'
         };
         const edits = [edit];
+        game.view.settle();
         game.suggest({ name: kind === 'pull' ? 'ear' : kind === 'paint' ? 'spot' : kind, edits }, hints[kind]);
         if (game.suggestion === edits && !game.view.reduced.matches) {
             animateExample(game, edits);
@@ -105,7 +106,6 @@ function animateExample(game: Journey, edits: Edit[]) {
     const from = edit.kind === 'paint' ? edit.points[0] : edit.from;
     const to = edit.kind === 'paint' ? from : edit.to;
     const start = performance.now();
-    game.view.settle();
     game.refresh();
     let step = -1;
     function show(now: number) {

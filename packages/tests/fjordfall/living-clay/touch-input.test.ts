@@ -93,3 +93,18 @@ it('leaves one pigment mark for a stationary tap', () => {
     pointer('pointerup', 0);
     expect(game.friend!.ink).toHaveLength(1);
 });
+
+it('pins the displayed friend while holding and only moves closer on lift', () => {
+    const game = startDrawing();
+    game.blob();
+    game.show('play');
+    const settle = vi.fn();
+    Object.assign(game.view, { transitioning: true, settle });
+    pointer('pointerdown', 20);
+    vi.advanceTimersByTime(500);
+    expect(settle).not.toHaveBeenCalled();
+    expect(game.view.held).toBe(true);
+    expect(game.view.mode).toBe('play');
+    pointer('pointerup', 20);
+    expect(game.view.mode).toBe('shape');
+});

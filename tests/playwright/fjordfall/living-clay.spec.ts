@@ -80,6 +80,7 @@ test('reshape directly and undo before waking the friend', async ({ page }) => {
     await page.goto(island);
     await click(page, 'Draw a friend');
     await click(page, 'Start with a blob');
+    await expect(page.locator('canvas[data-moving]')).toHaveCount(0);
     const { width, height } = page.viewportSize()!;
     const unit = Math.min(width / 4.4, height / 4.55);
     await page.mouse.move(width / 2, height / 2 - .65 * unit);
@@ -107,7 +108,7 @@ test('a hold on the walking friend brings the same clay closer', async ({ page }
     await expect(page.getByText('♥')).toBeHidden();
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await expect(page.getByRole('button', { name: 'Back together' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Lift to shape your friend.')).toBeVisible({ timeout: 5000 });
     await page.mouse.up();
     await click(page, 'Back together');
     await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
@@ -136,6 +137,7 @@ test('@chromium-touch second contact cancels a pull without leaving an undo step
     await page.goto(island);
     await click(page, 'Draw a friend');
     await click(page, 'Start with a blob');
+    await expect(page.locator('canvas[data-moving]')).toHaveCount(0);
     const { width, height } = page.viewportSize()!;
     const session = await page.context().newCDPSession(page);
     await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
@@ -170,6 +172,7 @@ test('a second finger on a button cancels a grab before the scene changes', asyn
     await page.goto(island);
     await click(page, 'Draw a friend');
     await click(page, 'Start with a blob');
+    await expect(page.locator('canvas[data-moving]')).toHaveCount(0);
     const { width, height } = page.viewportSize()!;
     await page.mouse.move(width / 2, height / 2);
     await page.mouse.down();
@@ -196,8 +199,18 @@ test('learn by watching an ear grow, then mirror it and change your mind', async
     await click(page, 'Draw a friend');
     await click(page, 'Start with a blob');
     await click(page, 'Show me');
-    await click(page, 'Grow an ear');
-    await click(page, 'Go back');
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 1500));
+    await page.getByRole('button', { name: 'Grow an ear' }).dispatchEvent('click');
+    await page.clock.fastForward(100);
+    const ring = page.locator('#trace circle');
+    await expect(ring).toBeVisible();
+    const start = Number(await ring.getAttribute('cy'));
+    await page.clock.fastForward(400);
+    expect(Number(await ring.getAttribute('cy'))).toBeLessThan(start);
+    await page.getByRole('button', { name: 'Go back' }).dispatchEvent('click');
+    await expect(ring).toBeHidden();
+    await page.clock.resume();
     await expect(page.getByRole('button', { name: 'Suggest wings' })).toBeVisible();
     await click(page, 'Show me');
     await click(page, 'Grow an ear');

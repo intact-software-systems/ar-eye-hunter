@@ -86,10 +86,10 @@ export class TouchInput {
             return;
         }
         const p = { x: event.clientX, y: event.clientY };
-        if (this.view.transitioning && (this.view.mode === 'shape' || this.view.mode === 'play')) {
-            this.view.settle();
-        }
         const contact = this.view.hit(p);
+        if (this.view.transitioning && !contact && (this.view.mode === 'play' || this.view.mode === 'shape')) {
+            return;
+        }
         const anchor = contact && this.game.friend?.volume.contact(contact);
         this.clear();
         this.view.held = true;
@@ -104,8 +104,10 @@ export class TouchInput {
         };
         if (this.view.mode === 'play' && contact && !this.game.trip.moving) {
             this.timer = window.setTimeout(() => {
-                this.clear();
-                this.game.show('shape');
+                if (this.stroke) {
+                    this.stroke.held = true;
+                    this.game.say('Lift to shape your friend.');
+                }
             }, 440);
         }
         if (this.view.mode === 'shape' && anchor) {
@@ -132,6 +134,15 @@ export class TouchInput {
             }
             return;
         }
+        if (this.view.mode === 'play' && (this.stroke.held || this.view.transitioning)) {
+            if (
+                Math.hypot(event.clientX - this.stroke.points[0].x, event.clientY - this.stroke.points[0].y) > 8 &&
+                !this.stroke.held
+            ) {
+                this.cancel();
+            }
+            return;
+        }
         const next = moveStroke(this.game, this.stroke, {
             point: { x: event.clientX, y: event.clientY },
             timer: this.timer
@@ -155,6 +166,11 @@ export class TouchInput {
         this.move(event);
         this.fingers.delete(event.pointerId);
         if (!this.stroke) {
+            return;
+        }
+        if (this.view.mode === 'play' && this.stroke.held) {
+            this.clear();
+            this.game.show('shape');
             return;
         }
         finishStroke(this.game, this.stroke, this.edit);

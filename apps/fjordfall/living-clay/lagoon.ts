@@ -171,6 +171,7 @@ export class Lagoon {
 
     render(seconds: number, dt: number) {
         this.advance(dt);
+        this.canvas.toggleAttribute('data-moving', this.transitioning);
         this.frame();
         if (!this.held || this.reduced.matches) {
             this.time = this.reduced.matches ? 0 : seconds;
