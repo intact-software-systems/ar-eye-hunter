@@ -549,9 +549,9 @@ It performs:
 9. Put the systemd units that name the new folder in place, with the store failure
    file of each server on api/games, so that nothing starts as the new build before
    its store is migrated. On games, each game's unit follows right before that
-   game's migration. On api: install the environment file that was checked in step
-   6, with the API-v1 browser origin policy and timing settings; on control:
-   refresh control-server browser origin policy.
+   game's migration. On api/games: install the environment file that was checked in
+   step 6 with the units that read it. It has the browser origins of this rollout and,
+   on api, the timing settings. On control: refresh control-server browser origin policy.
 10. On api/games: retain the validated databases, credentials, and operator
     allowlist, and run `bunx prisma migrate deploy` in the new build's `apps/api-v1`
     as the `rallar` user (api) or per game store (games). It removes the store
@@ -625,7 +625,8 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
 
 A rollout that is killed keeps the controller lock until the command it was running
 has ended. A rollout started in that time says `Controller mutation already in progress.`
-On api, one that is killed right after the stop can leave `/etc/rallar/api-v1.env.new`, with
+On api and games, one that is killed after the stop can leave `api-v1.env.new`,
+`relic-hunter-server-v1.env.new` or `ar-eye-hunter-server-v1.env.new` in `/etc/rallar`, with
 the same secrets and the same mode 0600 as the live file; the next rollout replaces it.
 
 #### The configuration check
@@ -634,8 +635,8 @@ the same secrets and the same mode 0600 as the live file; the next rollout repla
 build once per unit, through `systemd-run` with that unit's own properties: the
 same user, sandbox and environment files. The build reads its configuration as it
 does at a start and reads its link certificate, and opens no database and no port.
-The units, the link certificates and, on api, `api-v1.env` are prepared in a
-temporary folder for it, so a refusal changes neither these live files nor a
+The units, the link certificates and, on api and games, the environment files are
+prepared in a temporary folder for it, so a refusal changes neither these live files nor a
 service:
 
 ```text
@@ -783,8 +784,9 @@ both API-v1 CORS and `rallar-black-box-control-server` browser-origin policy.
 If you provide custom `RALLAR_API_CORS_ORIGINS`, the SPA origin is appended so
 headless browser login, API calls, and control-server orchestration still work.
 
-As role `games`, a rollout writes the browser origins of both game servers. Override them for one
-rollout, each with its whole list:
+As role `games`, every rollout sets `CORS_ORIGINS` of both game servers back to the defaults, so an
+origin added by hand on the server, or given to `02-deploy-controller.sh`, is lost. Override them for
+one rollout, each with its whole list:
 
 ```sh
 RALLAR_RELIC_CORS_ORIGINS=https://relic.example.test \
@@ -1367,6 +1369,10 @@ commit whose pages it has just put live (D1319). It does nothing when:
 The summary of the run says which commit the servers ran and what was decided. A
 failed update makes the run red. Run its failed jobs again; the next deployment
 only tries again when a server does not answer or states an older build.
+
+Each update sets `CORS_ORIGINS` of both game servers back to the defaults, so an origin added by
+hand on the server, or given to `02-deploy-controller.sh`, is lost. An origin that must stay
+belongs in the defaults in `rallar-controller-role.sh`.
 
 **After going back by hand**, the next deployment updates the servers forward
 again. To stay on the older commit, switch the automatic update off first: in

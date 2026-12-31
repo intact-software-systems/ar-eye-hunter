@@ -374,6 +374,16 @@ fi`
         expect((await readdir(host.unitDir)).filter((name) => !/^rallar-[\w-]+\.service$/.test(name))).toEqual([]);
     });
 
+    it('leaves the environment of the old build with its unit', async (context) => {
+        const host = await createHostRunning(context, []);
+        const before = await readFile(host.relicEnvironmentFile, 'utf8');
+        await fillDisk(host, `"${host.unitDir}"/*"${relicService}"`);
+
+        await expect(host.rollOut(GOOD_RUN)).rejects.toThrow('No space left on device');
+
+        expect(await readFile(host.relicEnvironmentFile, 'utf8')).toBe(before);
+    });
+
     it.for([relicService, arEyeService])('ends the rollout before the stop when the check cannot write %s', async (service, context) => {
         const host = await createHostRunning(context, []);
         await host.merge('second', true);

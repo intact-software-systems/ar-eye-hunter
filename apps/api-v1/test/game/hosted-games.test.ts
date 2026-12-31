@@ -67,9 +67,10 @@ describe('private games on the controller API', () => {
             return;
         }
         await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
-        for (const address of [0, 1]) {
-            const oneAddress = workers.map((worker) => publicOrigins(worker)[address]).join(',');
-            await expect(read({ CORS_ORIGINS: oneAddress })).rejects.toThrow('Worker origin');
+        const origins = workers.flatMap(publicOrigins);
+        for (const missing of origins) {
+            const others = origins.filter((origin) => origin !== missing).join(',');
+            await expect(read({ CORS_ORIGINS: others }), missing).rejects.toThrow('Worker origin');
         }
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({

@@ -102,8 +102,9 @@ The API and the game servers accept the new address from their next rollout:
   the pages are out. That is accepted while no players are invited (D1503).
 - An API rollout that keeps the server's settings, as every run of **Run Hetzner Supported
   Distributed Manifests** started by hand does, keeps the old origins too. The new build
-  refuses it with `Missing game Worker origin` and the running API stays, until one
-  rollout from a push has succeeded. When the push's rollout failed, run that run again
+  refuses it with `Missing game Worker origin` and the running API stays, until a
+  rollout that does not keep them has succeeded: one from a push, or **Deploy Hetzner
+  Controller** by hand with its default settings. When the push's rollout failed, run that run again
   instead of starting one by hand; [which jobs to run again][api-red] depends on what it selected.
 
 To remove the workers.dev addresses:
