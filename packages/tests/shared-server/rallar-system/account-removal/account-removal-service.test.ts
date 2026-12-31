@@ -11,7 +11,9 @@ import { AccountRemovalService } from '@shared-server/rallar-system/account-remo
 import type { AccountDeparture } from '@shared-server/rallar-system/account-removal/account-room-departure.ts';
 import { toTerminalAppInboxFailure, type AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import { authClientIdKey } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
+import { AUTH_PASSWORD_RESETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/persisted-password-reset.ts';
 import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey } from '@shared-server/rallar-system/friends/friends-profile.ts';
 import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
@@ -46,6 +48,23 @@ describe('the removal of an account', { timeout: 60_000 }, () => {
             expect((await world.profiles.readProfile('friend-7')).profile.contacts).toEqual([]);
             expect((await world.remove()).right).toEqual(first.right);
             expect(world.departures).toHaveLength(1);
+        }
+        finally {
+            await world.close();
+        }
+    });
+
+    it('removes the unused code for a new password with the account', async () => {
+        const world = await createRemovalWorld();
+        try {
+            await world.putPasswordReset('client-player');
+            await world.putPasswordReset('operator');
+
+            expect((await world.remove()).right?.clientId).toBe('client-player');
+
+            expect((await world.users.readPasswordResetEntry('client-player')).value).toBeUndefined();
+            expect(await world.readRowsNaming('client-player')).toEqual([]);
+            expect((await world.users.readPasswordResetEntry('operator')).value).toBeDefined();
         }
         finally {
             await world.close();
@@ -131,6 +150,7 @@ async function createRemovalWorld() {
         interruptNextDeparture: () => {
             interrupted = true;
         },
+        putPasswordReset: async (clientId: string) => await putPasswordReset(runtime, clientId),
         befriendEveryone: async () => {
             const friendIds = Array.from({ length: FRIEND_COUNT }, (_, index) => `friend-${index}`);
             await putFriends(runtime, 'client-player', friendIds);
@@ -221,6 +241,16 @@ async function putSession(sessions: AuthSessionRepository, clientId: string, use
     };
     await sessions.putSession(session);
     return session;
+}
+
+async function putPasswordReset(runtime: PSqlRuntimeStateRepository, clientId: string): Promise<void> {
+    const expiresAtEpochMs = NOW + 600_000;
+    await runtime.upsert({
+        namespace: AUTH_PASSWORD_RESETS_NAMESPACE,
+        key: authClientIdKey(clientId),
+        value: JSON.stringify({ clientId, codeDigest: 'digest', issuedAtEpochMs: NOW, expiresAtEpochMs }),
+        expireAtTimestamp: expiresAtEpochMs
+    });
 }
 
 async function putFriends(

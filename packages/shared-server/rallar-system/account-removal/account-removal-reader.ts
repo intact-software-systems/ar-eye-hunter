@@ -14,6 +14,7 @@ import {
 import type { AuthUserRepository } from '../auth/persistence/auth-user-repository.ts';
 import { AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE } from '../auth/persistence/persisted-account-session-fence.ts';
 import type { PersistedAuthUser } from '../auth/persistence/persisted-auth-user.ts';
+import { AUTH_PASSWORD_RESETS_NAMESPACE } from '../auth/persistence/persisted-password-reset.ts';
 import {
     CLIENT_STATE_INSTANCES_NAMESPACE,
     CLIENT_STATE_PRINCIPALS_NAMESPACE,
@@ -173,6 +174,7 @@ export class AccountRemovalReader {
         const own = await this.readSelected([
             toKeySelector(FRIENDS_PROFILE_NAMESPACE, friendsProfileKey(clientId)),
             ...sessions.map(({ entry }) => toKeySelector(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry.key)),
+            toKeySelector(AUTH_PASSWORD_RESETS_NAMESPACE, authClientIdKey(clientId)),
             toKeySelector(AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE, authClientIdKey(clientId)),
             toKeySelector(AUTH_USERS_BY_USERNAME_NAMESPACE, authNormalizedUsernameKey(user.normalizedUsername)),
             toKeySelector(AUTH_USERS_BY_CLIENT_ID_NAMESPACE, authClientIdKey(clientId))

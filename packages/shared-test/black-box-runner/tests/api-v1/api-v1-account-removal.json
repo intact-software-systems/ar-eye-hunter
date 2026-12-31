@@ -402,6 +402,37 @@
       }
     },
     {
+      "name": "thePlayerHasAnUnusedCode",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/password-reset/requests/bb-removal-reset-issue-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}"
+        },
+        "outputs": {
+          "resetCode": {
+            "path": "body.code",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{playerClientId}",
+          "username": "removal-player-{runId}",
+          "code": "string",
+          "expiresAtEpochMs": "integer"
+        }
+      }
+    },
+    {
       "name": "administratorRemovesThePlayer",
       "type": "http",
       "connection": "api",
@@ -536,6 +567,29 @@
       }
     },
     {
+      "name": "theUnusedCodeEndsWithTheAccount",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/password/reset/requests/bb-removal-reset-removed-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "code": "{resetCode}",
+          "newPassword": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 403
+        }
+      }
+    },
+    {
       "name": "theHostOwnsTheRoom",
       "type": "http",
       "connection": "api",
@@ -605,6 +659,29 @@
         "status": 201,
         "body": {
           "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "theUnusedCodeDoesNotOpenTheNewAccount",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/password/reset/requests/bb-removal-reset-new-account-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "code": "{resetCode}",
+          "newPassword": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 403
         }
       }
     }
