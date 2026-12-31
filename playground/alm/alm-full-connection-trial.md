@@ -87,8 +87,25 @@ One run each unless two figures are given, on the condition above. **None of the
 
 - Second blocks were run where the rules ask for them: A, S and N in game text, whose first five blocks were close, and A and S in "narrow", for S's harm.
 - **Harm of S:** the longest time in which a sender had no `live` value kept by the weak player and was not told so grew by 31.8 ± 11.9 s in "narrow" (mark 30); after the first five blocks it was 35.5 ± 23.4.
-- **N + S is not shown to be harmless there:** 29.4 ± 12.7 s, just under the mark.
+- **N + S comes close to the same harm:** 29.4 ± 12.7 s, just under the mark. What else is not shown to be harmless stands in a list below.
+- R + S, for reference, was good again 7.2 ± 5.2 s later than today in "narrow", which is over the mark of 5 s. Its harms were not run a second time, since it can never be chosen.
 - The players on a good path were served as before under every way, in both places.
+
+### Not shown to be harmless
+
+No clear harm, but the interval reaches past the mark, so harm is not ruled out. Points or seconds against today.
+
+| Condition         | Way   | Watched                                                                                                                                                                 |
+| ----------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Narrow            | S     | `command`s from the weak player -1.8 ± 5.2, within 5 s -1.1 ± 4.0; `notification`s from it -1.0 ± 4.9; wrongly failed +4.1 ± 4.2                                        |
+|                   | N     | Good again +5.0 ± 5.8 s                                                                                                                                                 |
+|                   | N + S | Longest silence +29.4 ± 12.7 s; good again +4.2 ± 7.8 s                                                                                                                 |
+| Narrow, game text | S     | Longest silence +23.1 ± 28.5 s; in the room -2.8 ± 6.3; in the server's lists +4.1 ± 13.5                                                                               |
+|                   | N     | In the room -2.8 ± 6.3; in the server's lists -0.5 ± 13.3                                                                                                               |
+|                   | N + S | Longest silence +10.9 ± 65.9 s; `command`s from the weak player +4.5 ± 10.0; in the room -2.8 ± 6.4; in the server's lists +2.3 ± 11.6; wrongly acknowledged +1.1 ± 5.0 |
+| Refusing          | N + S | `notification`s +2.2 ± 8.3                                                                                                                                              |
+
+"Refusing silently", which judges nothing, has one more for N + S: `command`s within 5 s, +3.9 ± 13.4. "Reconnects" has none.
 
 ### A price of N that no mark measures: silence in place of a wrong "failed"
 
@@ -102,9 +119,9 @@ What the weak player's page was told in the end about its own `command`s that ev
 | N + S | 16.2 %       | 0.7 %    | 6.7 %       |
 | R + S | 15.3 %       | 0 %      | 7.0 %       |
 
-So N alone takes a wrong answer away and gives none. "No end told" means that the handle still read `transport-accepted` 35 to 155 s after the `command` was due, though its life is 30 s. The rules say that N gives such a send up "at its deadline"; it did not.
+So N alone takes a wrong answer away and gives none. "No end told" means that the handle still read `transport-accepted` one to nearly three minutes after the `command` was due, though its life is 30 s. The rules say that N gives such a send up "at its deadline"; it did not.
 
-**The cause is a fault of `main`, and it is not N's.** Under A 126 of the 999 `command`s that the weak player's page sent in the bad time of the ten runs had no end ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
+**The cause is a fault of `main`, and it is not N's.** Under A 126 of the 999 `command`s that the weak player's page sent in the whole 150 s of the ten runs had no end, 82 of 751 in the first 120 s ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
 The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered. N's 17.4 % would then probably read `expired` too, although everybody had them; that is not measured.
 
 ### The price where a server refuses and where a connection breaks
@@ -122,7 +139,7 @@ Five blocks each, all three players judged in the first two, the cut player in t
 | Reconnects        | `command`s in time, %      | 98.5 to 100  | 98.3 to 100  | -0.1 ± 1.9 | 0.1 ± 1.0            |
 |                   | `command`s within 5 s, %   | 97.1 to 100  | 96.5 to 100  | 0.2 ± 2.9  | **-22.5 ± 1.8**      |
 
-- **N + S does no clear harm in any of them.** "Not shown to be harmless": `notification`s under "refusing", whose interval reaches down to -6.1 with the mark at -5.
+- **N + S does no clear harm in any of them.** One is not shown to be harmless: `notification`s under "refusing", whose interval reaches down to -6.1 with the mark at -5. "Good again" says nothing in the two refusing conditions, since that server goes on refusing after the bad time.
 - **Waiting 10 s for every receipt (R + S) is slow where something is refused or lost:** a quarter of the `command`s no longer came within 5 s. N avoids that, which is what it was built for.
 - In "reconnects" the server wrote 13 % fewer `live` copies under N + S, 1,617 to 1,682 and not 1,890 to 1,900, and held at most 18 KiB unsent for the cut player, not 113.
 
@@ -146,7 +163,7 @@ The server answers at most 10 refusals a second on one connection. Past that it 
 
 "Refusing" and "reconnects" had no silent refusal under any way. The record of a refusal names no message, so the last column shows the weak player's sends nearby (all players' in "refusing silently"), not proven to be the refused ones; most refused copies are `live`.
 
-- **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it.
+- **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it. Under R + S that word came late, a median of 60 s after the `command` was due.
 - **On the full path the sender under N and N + S hears nothing.** The connection ends before the page gives the send up, and then the fault above leaves it without an end. Today about half of them end as failed.
 
 ### Why game text gains so little
@@ -171,6 +188,18 @@ It is not proven: that needs runs with the compression repaired. Those would be 
 
 - **It is lost when a page offers more than its upload takes**, here about 67 and 44 kbit/s. The download, in kbit/s, then grows 4 to 9 times.
 - While a frame of the page was arriving, 97 to 100 % of the server's frames went out plain; at other times 0 to 7 %.
+
+### The recount
+
+An independent agent computed every measure of the 110 runs from the full files, with code of its own written from the rules, before it looked at these figures. It had seen the verdict in the log of the runs. **All gains, harms, tables of ends and refusals agree, and so does the verdict.** Three errors were found and are repaired here:
+
+- The judge took "wrongly failed" and "wrongly acknowledged" over all 150 s of a narrow path and not over the 120 s that count. No harm came or went. The small tables carry the repaired figures.
+- The list "not shown to be harmless" had two entries, not all of them.
+- The time for which a `command` had shown no end was given as 35 to 155 s.
+
+One choice the rules leave open: a way with five blocks is compared with the first five of today's ten. Compared with all ten, N + S gains 3.5 ± 2.0 and not 5.2 ± 4.0 points with game text, and 30.5 ± 7.1 in "narrow". No verdict changes.
+"Seconds until a failed `command` is said to have failed" is taken only over `command`s that somebody missed, so it says little about the weak player: its own failures were told after 8.0 s at the median today and under S, nearly all of them wrong.
+Not recounted: the pilots, the runs that kept every frame, the runs with a narrow upload, and the cost at the server.
 
 ### What it costs the server
 

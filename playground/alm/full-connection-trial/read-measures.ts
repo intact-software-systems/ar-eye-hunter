@@ -106,7 +106,7 @@ export function readMeasures(file: string): Measures {
             (named.length === 0 ? trial.logs.keys().toArray() : named).map((player) => toShareInRoom(trial, player))
         ),
         listed: toShareListed(trial, named),
-        ...toCommandEnds(trial, inBad),
+        ...toCommandEnds(trial, bad, judgedUntil),
         secondsUntilGoodAgain: toSecondsUntilGoodAgain(copies.filter(touches), badEndedAt),
         longestSilence: toLongestSilence(trial, named, inBad),
         refused: refusals.refused,
@@ -171,16 +171,17 @@ function toShareListed({ roster, sessionIds, badStartedAt, badEndedAt }: RunFile
 }
 
 function toCommandEnds(
-    { logs, badStartedAt, badEndedAt }: RunFile,
-    inBad: readonly Copy[]
+    { logs, badStartedAt }: RunFile,
+    bad: readonly Copy[],
+    judgedUntil: number
 ): Pick<Measures, 'wronglyFailed' | 'wronglyAcknowledged' | 'secondsToFailure'> {
     const missed = new Set(
-        inBad.filter(({ kind, age }) => kind === 'command' && age === Infinity).map(({ sender, due }) =>
+        bad.filter(({ kind, age }) => kind === 'command' && age === Infinity).map(({ sender, due }) =>
             `${sender}/${due}`
         )
     );
     const commands = logs.flatMap((log, sender) =>
-        log.sends.filter(([kind, , due]) => kind === 'command' && due >= badStartedAt && due < badEndedAt)
+        log.sends.filter(([kind, , due]) => kind === 'command' && due >= badStartedAt && due < judgedUntil)
             .map(([, , due, offeredAt, handle]) => {
                 const [state, , endedAt] = log.states[handle] ?? ['', '', 0];
                 return { isMissed: missed.has(`${sender}/${due}`), state, seconds: (endedAt - offeredAt) / 1000 };
