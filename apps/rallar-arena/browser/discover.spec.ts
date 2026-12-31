@@ -18,7 +18,8 @@ test(
             }
             if (
                 url.origin !== testInfo.project.use.baseURL ||
-                !['document', 'script', 'stylesheet', 'image'].includes(request.resourceType())
+                // The tab icon is the only request of type "other".
+                !['document', 'script', 'stylesheet', 'image', 'other'].includes(request.resourceType())
             ) {
                 unexpected.push(url.href);
                 return route.abort();
@@ -30,6 +31,7 @@ test(
         await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
         for (const title of ['Checkers', 'Relic Hunters', 'Hearts', 'Trivia']) {
             const game = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
+            await game.scrollIntoViewIfNeeded();
             await expect.poll(() => game.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
                 .toBeGreaterThan(0);
         }
@@ -108,3 +110,18 @@ test('jump from discovery to tournaments and return to the games', async ({ page
     await page.getByRole('link', { name: 'Games', exact: true }).click();
     await expect(page.getByRole('searchbox')).toBeInViewport();
 });
+
+for (const path of ['/', '/apps/']) {
+    test(`${path} loads a far picture only when its card comes near`, async ({ page }) => {
+        // A low window puts the last card beyond the distance at which a browser starts to load a lazy picture.
+        await page.setViewportSize({ width: 375, height: 200 });
+        await page.goto(path);
+        const last = page.getByRole('article').locator('img').last();
+        const isLoaded = (picture: HTMLImageElement) => picture.complete && picture.naturalWidth > 0;
+        await expect(page.getByRole('article').first()).toBeVisible();
+        await page.waitForLoadState('load');
+        expect(await last.evaluate(isLoaded)).toBe(false);
+        await last.scrollIntoViewIfNeeded();
+        await expect.poll(() => last.evaluate(isLoaded)).toBe(true);
+    });
+}
