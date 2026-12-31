@@ -151,18 +151,8 @@ async function createRemovalWorld() {
             interrupted = true;
         },
         putPasswordReset: async (clientId: string) => await putPasswordReset(runtime, clientId),
-        befriendEveryone: async () => {
-            const friendIds = Array.from({ length: FRIEND_COUNT }, (_, index) => `friend-${index}`);
-            await putFriends(runtime, 'client-player', friendIds);
-            for (const friendId of friendIds) {
-                await putFriends(runtime, friendId, ['client-player']);
-            }
-        },
-        readRowsNaming: async (text: string) =>
-            (await storage.sql<readonly { store_namespace: string; }[]>`
-                select store_namespace from runtime_state_store
-                where store_key || store_value::text like ${`%${text}%`} and store_namespace <> 'ws-outbox-provenance'`)
-                .map((row) => row.store_namespace),
+        befriendEveryone: async () => await befriendEveryone(runtime),
+        readRowsNaming: async (text: string) => await readRowsNaming(storage.sql, text),
         remove: async (changes: Partial<AccountRemovalService.Input> = {}) =>
             await runWithQueue(
                 reader,
@@ -176,6 +166,21 @@ async function createRemovalWorld() {
                 })
             )
     };
+}
+
+async function befriendEveryone(runtime: PSqlRuntimeStateRepository): Promise<void> {
+    const friendIds = Array.from({ length: FRIEND_COUNT }, (_, index) => `friend-${index}`);
+    await putFriends(runtime, 'client-player', friendIds);
+    for (const friendId of friendIds) {
+        await putFriends(runtime, friendId, ['client-player']);
+    }
+}
+
+async function readRowsNaming(database: PSqlSql, text: string): Promise<readonly string[]> {
+    const rows = await database<readonly { store_namespace: string; }[]>`
+        select store_namespace from runtime_state_store
+        where store_key || store_value::text like ${`%${text}%`} and store_namespace <> 'ws-outbox-provenance'`;
+    return rows.map((row) => row.store_namespace);
 }
 
 function createRemovalQueue(database: PSqlSql) {
