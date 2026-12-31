@@ -9,7 +9,6 @@ const softwareRendering = {
 };
 const chromium = {
     ...devices['Desktop Chrome'],
-    actionTimeout: 15000,
     launchOptions: chromiumLaunch
 };
 
@@ -17,7 +16,7 @@ export default defineConfig({
     testDir: '../../tests/playwright/fjordfall',
     outputDir: '../../tmp/fjordfall-playwright',
     timeout: 60000,
-    use: { baseURL: origin, actionTimeout: 7500, trace: 'retain-on-failure' },
+    use: { baseURL: origin, actionTimeout: 15000, trace: 'retain-on-failure' },
     projects: [
         {
             name: 'desktop',

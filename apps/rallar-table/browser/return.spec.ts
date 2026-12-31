@@ -6,8 +6,10 @@ test('A phone player can pin a game and return to the last setup without an acco
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
     await page.goto('/');
+    const scan = page.getByRole('button', { name: 'Scan QR code' });
+    await expect(scan).toBeVisible();
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Scan QR code' })).toBeFocused();
+    await expect(scan).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Join with code' })).toBeFocused();
     const favorite = page.getByRole('checkbox', { name: 'Favorite Ludo' });

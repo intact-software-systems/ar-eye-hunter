@@ -1,4 +1,5 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import type { Hono } from 'hono';
 
 import { type AppInboxEnqueueInput } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
@@ -18,7 +19,10 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import type { ApiV1Runtime } from '../../composition/api-v1-runtime.ts';
 import type { ApiV1GroupAdmissionConfiguration } from '../../configuration/api-v1-configuration.ts';
-import type { GroupStateRouteAuthSession, GroupStateRouteDependencies } from '../../group-state/group-state-route-contracts.ts';
+import type {
+    GroupStateRouteAuthSession,
+    GroupStateRouteDependencies
+} from '../../group-state/group-state-route-contracts.ts';
 import * as groupStateRoutes from '../../group-state/register-group-state-routes.ts';
 import { createGroupAdmissionQuota } from '../../services/group-admission-rate-limit.ts';
 import { toApiMutationRouteFailure } from '../api-mutation-route-failure.ts';
@@ -95,6 +99,7 @@ export interface ApiV1StateSnapshotRoutePolicy {
     readonly groupAdmission: ApiV1GroupAdmissionConfiguration;
     readonly strictReadAuthorization: boolean;
     readonly groupDefaultMaxMembers: number | null;
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly nowEpochMs: () => number;
 }
 
@@ -106,23 +111,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
     const groupAdmissionQuota = createGroupAdmissionQuota(policy.groupAdmission);
     return {
         groupAdmissionQuota,
-        client: (app: Hono) =>
-            clientStateRoutes.registerClientStateRoutes(app, {
-                clientStateService: runtime.clientStateService,
-                readGuestRoom: async ref => availableGuestSnapshot(await runtime.groupStateService.readCurrentSnapshot(ref), policy.nowEpochMs(), operations.isTemporaryGroupAvailable),
-                nowEpochMs: policy.nowEpochMs,
-                strictReadAuthorization: policy.strictReadAuthorization,
-                requireApiAuthSession: (request) =>
-                    operations.requireApiAuthSession(request, runtime.authSessionRepository),
-                hydrateStateSyncSnapshotCaches,
-                writeClientAppInbox: async (
-                    enqueue: AppInboxEnqueueInput,
-                    authority: IssuedAuthSession
-                ): Promise<Either<AppInboxFailure, ClientStateWritten>> =>
-                    await runtime.appClientInboxService
-                        .writeAuthenticatedEntryUntilCompletion(enqueue, authority),
-                readClientSnapshot: (ref, options) => runtime.clientRestSnapshotReadSelector.read(ref, options)
-            }),
+        client: createClientRouteRegistrar(runtime, operations, policy),
         group: (app: Hono) =>
             groupStateRoutes.registerGroupStateRoutes(app, {
                 groupStateService: runtime.groupStateService,
@@ -134,6 +123,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 strictReadAuthorization: policy.strictReadAuthorization,
                 groupDefaultMaxMembers: policy.groupDefaultMaxMembers,
                 nowEpochMs: policy.nowEpochMs,
+                stateEventRetention: policy.stateEventRetention,
                 requireApiAuthSession: (request) =>
                     operations.requireApiAuthSession(request, runtime.authSessionRepository),
                 groupAdmissionQuota,
@@ -146,9 +136,11 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 guestEventPolicies: policy.guestEventPolicies,
                 createGuestEvent: operations.createGuestEvent,
                 temporaryRoomPolicies: policy.temporaryRoomPolicies,
-                writeGuestBooking: input => runtime.groupStateInboxService.writeGuestBookingUntilCompletion(input),
-                writeTemporaryRoomCreation: input => runtime.groupStateInboxService.writeTemporaryGroupCreationUntilCompletion(input),
-                writeGuestAdmission: input => runtime.groupStateInboxService.writeGuestAdmissionUntilCompletion(input),
+                writeGuestBooking: (input) => runtime.groupStateInboxService.writeGuestBookingUntilCompletion(input),
+                writeTemporaryRoomCreation: (input) =>
+                    runtime.groupStateInboxService.writeTemporaryGroupCreationUntilCompletion(input),
+                writeGuestAdmission: (input) =>
+                    runtime.groupStateInboxService.writeGuestAdmissionUntilCompletion(input),
                 writeQuickJoin: (input, authority) =>
                     runtime.groupStateInboxService.writeQuickJoinUntilCompletion(input, authority),
                 writeGroupAppInbox: (authority, enqueue) => writeGroupAppInbox(runtime, authority, enqueue),
@@ -160,6 +152,36 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
             readCurrentSnapshot: (ref: GroupRef) => runtime.groupStateService.readCurrentSnapshot(ref)
         }
     };
+}
+
+function createClientRouteRegistrar<Runtime extends ApiV1StateSnapshotRouteRuntime>(
+    runtime: Runtime,
+    operations: ApiV1StateSnapshotRouteOperations<Runtime>,
+    policy: ApiV1StateSnapshotRoutePolicy
+) {
+    return (app: Hono) =>
+        clientStateRoutes.registerClientStateRoutes(app, {
+            clientStateService: runtime.clientStateService,
+            readGuestRoom: async (ref) =>
+                availableGuestSnapshot(
+                    await runtime.groupStateService.readCurrentSnapshot(ref),
+                    policy.nowEpochMs(),
+                    operations.isTemporaryGroupAvailable
+                ),
+            nowEpochMs: policy.nowEpochMs,
+            stateEventRetention: policy.stateEventRetention,
+            strictReadAuthorization: policy.strictReadAuthorization,
+            requireApiAuthSession: (request) =>
+                operations.requireApiAuthSession(request, runtime.authSessionRepository),
+            hydrateStateSyncSnapshotCaches,
+            writeClientAppInbox: async (
+                enqueue: AppInboxEnqueueInput,
+                authority: IssuedAuthSession
+            ): Promise<Either<AppInboxFailure, ClientStateWritten>> =>
+                await runtime.appClientInboxService
+                    .writeAuthenticatedEntryUntilCompletion(enqueue, authority),
+            readClientSnapshot: (ref, options) => runtime.clientRestSnapshotReadSelector.read(ref, options)
+        });
 }
 
 async function writeGroupAppInbox(

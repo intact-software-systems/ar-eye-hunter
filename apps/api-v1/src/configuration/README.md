@@ -158,6 +158,7 @@ maps server secrets. The notes below explain selected settings. See the
   A roster or leadership change withdraws the offer and clears its aliases.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
+- Room and player events: `RALLAR_STATE_EVENT_HISTORY_RETENTION_MS`, `RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
   Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
   Both policy tables support an optional `workspaceId` per application. When set,

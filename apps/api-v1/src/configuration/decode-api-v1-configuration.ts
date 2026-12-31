@@ -4,6 +4,7 @@ import {
     MIN_APP_INBOX_FINISHED_RETENTION_MS
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
@@ -113,6 +114,7 @@ export function decodeApiV1Configuration(
         database,
         authentication,
         clientSessions: decodeClientSessions(decoder, authentication),
+        stateEventRetention: decodeStateEventRetention(decoder),
         stateApi: decodeStateApi(decoder),
         group: decodeApiV1Group(decoder),
         friends: decodeFriends(decoder),
@@ -466,6 +468,13 @@ function decodeClientSessions(
         );
     }
     return { disconnectedRetentionMs };
+}
+
+function decodeStateEventRetention(decoder: ApiV1ConfigurationValueDecoder): StateEventRetention.Limits {
+    return {
+        historyMs: decoder.integer('stateEventRetention.historyMs', 1),
+        heartbeatMs: decoder.integer('stateEventRetention.heartbeatMs', 1)
+    };
 }
 
 function decodeStateApi(

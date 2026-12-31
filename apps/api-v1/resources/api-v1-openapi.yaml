@@ -982,6 +982,12 @@ paths:
     get:
       tags: [Client State]
       summary: List a cursor page of client events
+      description: |
+        Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -1007,6 +1013,8 @@ paths:
                 $ref: '#/components/schemas/ClientEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410':
+          $ref: '#/components/responses/StateEventCursorExpired'
         '503':
           $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/principal/requests/{requestId}:
@@ -4096,6 +4104,12 @@ paths:
     get:
       tags: [Group State]
       summary: List a cursor page of group events
+      description: |
+        Events are kept for 90 days, and `session-heartbeat` events for 2 days, unless the server is configured
+        otherwise. A page leaves out events past their kept time, so it can lack older heartbeats without a sign. A
+        cursor older than the kept time is answered `410` `state-event-cursor-expired`, because events after it may be
+        gone: start again without a cursor. When every `eventType` asked for is `session-heartbeat`, the kept time of
+        heartbeats counts.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -4121,6 +4135,8 @@ paths:
                 $ref: '#/components/schemas/GroupEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410':
+          $ref: '#/components/responses/StateEventCursorExpired'
         '503':
           $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{principalId}/requests/{requestId}:
@@ -6369,7 +6385,7 @@ components:
       name: afterOccurredAtEpochMs
       in: query
       required: false
-      description: Cursor event timestamp.
+      description: Cursor event timestamp. A cursor older than the kept time is answered `410`.
       schema:
         type: integer
         format: int64
@@ -6440,6 +6456,15 @@ components:
             $ref: '#/components/schemas/ApiMutationFailure'
     BadRequest:
       description: Request is invalid.
+      headers:
+        x-request-id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    StateEventCursorExpired:
+      description: The cursor is older than the time events are kept. The code is `state-event-cursor-expired`.
       headers:
         x-request-id:
           $ref: '#/components/headers/XRequestId'

@@ -52,6 +52,10 @@
   "clientSessions": {
     "disconnectedRetentionMs": 604800000
   },
+  "stateEventRetention": {
+    "historyMs": 7776000000,
+    "heartbeatMs": 172800000
+  },
   "stateApi": {
     "strictReadAuthorization": false,
     "rateLimits": {
