@@ -142,6 +142,7 @@ What happens at once:
 
 - The player is signed out everywhere and cannot sign in.
 - The account, its devices, its friends and its personal documents are deleted, also its entry in the friends of others.
+- A code for a new password that was not used stops working.
 - The player leaves the party and every room. A room the player owns goes to another member, first to one who helps to
   run it. When nobody can take it, it closes.
 - If a room's own rules let nobody leave now, the console names the room. Close it as described above.
