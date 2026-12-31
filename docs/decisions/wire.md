@@ -489,11 +489,13 @@ meter and the two budgets.
   turn it red, and that the number is easy to raise again.
 - Decision: "Lower it to 460 B". Everything a moving Grumpy Town guest receives over the WebSocket, divided by the match frames it
   received, is at most 460 B on the wire. It replaces RW26's 700 B.
-- Reason, as the recommendation gives it: since pull requests 1474 and 1574 a guest receives 410 to 437 B. At 700 B the loss of both
-  would not show. Without 1574 the same traffic read 460 to 470 B and without 1474 558 to 583 B (nine runs each), and every set of
+- Reason, as the recommendation gives it: since pull requests 1474 and 1574 a guest receives 410 to 437 B. At 700 B the loss of either
+  would not show. Without 1574 the same traffic read 459.5 to 470 B and without 1474 558 to 583 B (nine runs each), and every set of
   three such runs would have turned the check red. The limit was fixed by a rule set before the runs: the highest run plus 5 to 9%.
-- With it goes the rule that a run above the limit counted as not measured below 8 match frames a second. Unchanged traffic stays
-  within 460 B from 7 a second on (454 B from the dearest parts of all runs, Derived), and no slower run is judged.
+- With it goes the rule that a run above the limit counted as not measured below 8 match frames a second. Unchanged traffic is
+  about 442 B at 7 a second and at most 454 to 461 B from the dearest parts of all runs (Derived), and no slower run is judged.
+- A setback as small as the loss of 1574 shows at the paces of GitHub's machines (8 to 11 a second) and can be missed above 12, because
+  a faster game reads lower. A limit for a frame alone would show it at any pace; it is not proposed yet.
 - Not decided: whether a run over a limit blocks a pull request, as in RW26.
 - Code and tests: `packages/shared-test/wire-meter/wire-budgets.ts`, on branch `claude/wire-town-limit`
 - Source: the maintainer's answer in the session that works on the plan
