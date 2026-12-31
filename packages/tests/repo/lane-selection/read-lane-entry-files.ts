@@ -55,7 +55,12 @@ const UNNAMED_ENTRY_FILES: Readonly<Record<SelectedLane, readonly RegExp[]>> = {
     // Their tests come from their Playwright configurations, see `toFjordfallTests`.
     'fjordfall-smoke': [FJORDFALL],
     'fjordfall-multiplayer': [API, FJORDFALL],
-    'e2e-rallar-table': [API, TABLE, /^apps\/rallar-table\/browser\/.*\.spec\.ts$/u],
+    'e2e-rallar-table': [
+        API,
+        TABLE,
+        /^apps\/rallar-table\/browser\/.*\.spec\.ts$/u,
+        /^tests\/playwright\/rallar-table\/.*\.spec\.ts$/u
+    ],
     'e2e-app': [BLACK_BOX, /^tests\/playwright\/rallar-black-box\/(?!.*recipe-console-).*\.spec\.ts$/u],
     'alm-smoke': [BLACK_BOX],
     'alm-full': [BLACK_BOX],

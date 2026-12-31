@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 
 import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+import { createPageHeadersPlugin } from '../../scripts/page-headers/create-page-headers-plugin.ts';
 
 const certificatePath = process.env.GRUMPY_TOWN_TLS_CERT;
 const keyPath = process.env.GRUMPY_TOWN_TLS_KEY;
@@ -14,6 +15,7 @@ if (Boolean(certificatePath) !== Boolean(keyPath)) {
 
 export default defineConfig({
     define: toPageBuildDefine(process.env),
+    plugins: [createPageHeadersPlugin({ camera: false, compilesSchemas: true, unpacksTextures: false })],
     resolve: {
         alias: {
             ...pageBundleAlias,

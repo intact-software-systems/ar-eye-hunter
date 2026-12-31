@@ -110,6 +110,23 @@ build and the deploy step:
   cancels a run that is still waiting, and then deploys the older files again.
   Pages opened before it may need a reload.
 
+## Page headers
+
+The builds of Grumpy Town, Dropworks, Rallar Table and Fjordfall write a `_headers` file into `dist`
+([D1496](./decisions/alm/d1496.md)). Cloudflare serves its headers with every published file and never
+serves the file itself. `scripts/page-headers/` owns the policy: Content-Security-Policy with
+`frame-ancestors 'none'`, Permissions-Policy, Referrer-Policy, Strict-Transport-Security and
+X-Content-Type-Options.
+
+- A game that starts to use something new, such as another origin, a device feature or a frame, states it
+  as a need in `createPageHeadersPlugin` in its `vite.config.ts`.
+- The policy names the API that `VITE_RALLAR_API_BASE_URL` gives at build time. Rallar Table reaches
+  the API through its own origin.
+- `vite preview` serves the same headers, so check a change on the built page. `vite dev` serves none.
+  The `page-headers.spec.ts` of each game in `tests/playwright/` fails on whatever the browser refuses.
+- See what a live page serves with `curl -I` and the page's address.
+- A rollback in the Cloudflare dashboard brings back that version's headers too.
+
 ## Game Workers
 
 Table, Game Night, Cards and Party package the built assets and server entry
