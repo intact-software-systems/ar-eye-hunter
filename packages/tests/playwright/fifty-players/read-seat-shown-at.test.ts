@@ -5,17 +5,22 @@ import { readSeatShownAt } from '../../../../tests/playwright/fifty-players/game
 
 describe('readSeatShownAt', () => {
     it('tells an offered seat from a taken one', () => {
-        document.body.innerHTML = '<button>Drive Creation 1</button>';
+        document.body.innerHTML = '<div class="play-status"></div><button>Drive Creation 1</button>';
         expect(readSeatShownAt('offered:Drive Creation 1')).toBeTypeOf('number');
         expect(readSeatShownAt('taken:Drive Creation 1')).toBe(false);
 
-        document.body.innerHTML = '<button>Reset</button>';
+        document.body.innerHTML = '<div class="play-status"></div><button>Reset</button>';
         expect(readSeatShownAt('offered:Drive Creation 1')).toBe(false);
         expect(readSeatShownAt('taken:Drive Creation 1')).toBeTypeOf('number');
     });
 
     it('does not take a page that waits for its host as a taken seat', () => {
-        document.body.innerHTML = '<button>Reset</button><span>Waiting for host…</span>';
+        document.body.innerHTML = '<div class="play-status"><span>Waiting for host…</span></div><button>Reset</button>';
+        expect(readSeatShownAt('taken:Drive Creation 1')).toBe(false);
+    });
+
+    it('does not take a page that lost its room as a taken seat', () => {
+        document.body.innerHTML = '<button>Enter world</button>';
         expect(readSeatShownAt('taken:Drive Creation 1')).toBe(false);
     });
 });
