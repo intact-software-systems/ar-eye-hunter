@@ -8,12 +8,12 @@ meter and the two budgets.
 | [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression                     | In force |
 | [RW2](#rw2)   | Rallar is the subject; application protocols are outside                        | In force |
 | [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities                       | In force |
-| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration                     | In force |
+| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration; amended by RW30    | In force |
 | [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches                       | In force |
 | [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                                 | In force |
 | [RW7](#rw7)   | The envelope version lands after ALM 1.0                                        | In force |
 | [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement              | In force |
-| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional             | In force |
+| [RW9](#rw9)   | Envelope and payload budgets confirmed; the envelope number amended by RW30     | In force |
 | [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode                  | In force |
 | [RW11](#rw11) | Director liveness derives from the session lease; amended by RW25               | In force |
 | [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                                       | In force |
@@ -34,6 +34,7 @@ meter and the two budgets.
 | [RW27](#rw27) | A message names its trace and resource by its own id's random part              | In force |
 | [RW28](#rw28) | A Town guest's budget is 460 B a match frame                                    | In force |
 | [RW29](#rw29) | Late departures stay as RM12 states them; the repair is not built               | In force |
+| [RW30](#rw30) | A slimmer message form on the socket and data channel, in three releases        | In force |
 
 ### RW1
 
@@ -525,4 +526,26 @@ meter and the two budgets.
   open it again: a product that keeps a long lease and is hurt by those seconds.
 - Other entries: confirms RM12
 - Code and tests: none; the repair was never published
+- Source: the maintainer's answer in the session that works on the plan
+
+### RW30
+
+- Date: 2026-12-31
+- Status: In force
+- Question: "Should I build the slimmer message format, rolled out in steps?" The message before it said that the answer also settles that
+  the payload stays text inside Rallar (changes RW4), that the header limit of a small message becomes 700 B (changes RW9), readable
+  field names, and three releases.
+- Options: "Build it in steps", recommended; "Drop the slimmer format".
+- Decision: "Build it in steps".
+  - On the browser WebSocket and the RTC data channel a message becomes a short JSON header, a line break and the payload's own text.
+    A field that repeats another or holds its default is left out; a field that is absent although it has a default is marked.
+  - The message in memory, its signatures, every stored row and the links between servers keep today's form.
+  - Release 1 reads both forms and writes today's. Release 2 writes the slim one. Release 3 deletes the reader of today's form.
+  - A small note's envelope is at most 700 B instead of 300 B.
+- Reason, as the recommendation gives it: a walking Town guest receives 12% less on the wire and 32% less before compression, a host sends
+  24% less on the wire, small notes cost about a quarter less (Derived from 9,930 recorded messages, all restored exactly). The bar was 10%
+  or 20%. One-letter names add about one point for a guest. Pages and server do not go out together: 1 h 43 min apart for pull request
+  1574, and a switch in one step would break games for about that long.
+- Other entries: amends RW4 (payload as a value, one change without a transition) and RW9 (300 B)
+- Code and tests: not built yet
 - Source: the maintainer's answer in the session that works on the plan

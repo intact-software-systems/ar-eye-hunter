@@ -386,7 +386,7 @@ wire. The other traffic rows are provisional: the maintainer confirms the number
 | -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ | ------------------------------------ |
 | Platform traffic to an idle member, 1 s presence renewal | 7,180 B before compression, 2,075 B on the wire a renewal | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
 | Platform traffic to an idle member, default 20 s renewal | Not measured                                              | set after slice 1                    | set after slice 1                    |
-| Envelope around a small room message                     | ~1,010 B                                                  | ≤ 300 B                              | reported, no budget                  |
+| Envelope around a small room message                     | ~1,010 B                                                  | ≤ 700 B (RW30)                       | reported, no budget                  |
 | Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N                                             | ≤ N + envelope                       | reported, no budget                  |
 | Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s                                                 | set after slice 1                    | ≤ 460 B per match frame (RW28)       |
 | Platform traffic per member as a room grows from 2 to 8  | Not measured                                              | grows linearly                       | grows linearly                       |
@@ -550,7 +550,7 @@ slice's evidence select it.
        costs half. The message in memory, its signatures and every stored row stay as they are, so no pending row is lost, and about 9
        production files change instead of 48. This departs from RW4's payload as a value, so it needs the maintainer's agreement.
     - Step 3 must still save 10% on the wire or 20% before compression.
-    - **Worked out again on 2026-12-31, not decided: step 3 passes its bar, by a little on the wire.** The 22 to 24% above counted step 1's saving
+    - **Worked out again on 2026-12-31: step 3 passes its bar, by a little on the wire. Decided the same day: "Build it in steps" (RW30).** The 22 to 24% above counted step 1's saving
       too. New frames of `main` at 139d6f1ae8 or later, three rounds a workload, each frame written in the lean form and read back: 9,930 of 9,930 came back
       exactly. The model's bytes for today's form match the socket within 1.1%. Medians, shares saved (Derived):
 
@@ -567,9 +567,9 @@ slice's evidence select it.
       30 to 50 lines and a second decode of each message to a guest. Stored rows and the links between servers keep today's form.
     - An absent signed field and one that holds its default sign differently, and the payload is signed as its exact text. So the lean form marks an
       absent field and never writes the payload anew.
-    - Header size: a small note's envelope goes from 1,151 to 654 B with readable keys, so RW9's 300 B needs a new number (700 B proposed).
+    - Header size: a small note's envelope goes from 1,151 to 654 B with readable keys, so RW9's 300 B becomes 700 B (RW30).
     - The switch is the main cost. For PR 1574 the pages were live 1 h 43 min before the API, so with a strict switch games would fail for about
-      that long. Proposed: a first release that reads both forms and still writes today's, a second that writes the lean one, a third that deletes
+      that long. Three releases (RW30): the first reads both forms and still writes today's, the second writes the lean one, the third deletes
       the old reader.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
       gains nothing (0.4% on the wire), and parsing gets cheaper by 0.1 to 0.3 ms a second only.
@@ -627,7 +627,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW29 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW30 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
