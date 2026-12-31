@@ -12,7 +12,8 @@ An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
 6. **An earlier hand-over has a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before F is built. By the first look W hands over somewhat more often too. And with a silent server they may lose what today repairs. A cell of its own decides that.
-7. **On the poor network the queue on a link moves lateness.** The browser tells a page of unsent bytes only [in steps of 100 KiB](#why-the-links-stand-still-they-do-not-the-browsers-number-does), so our limit of 64 KiB means "full until empty". A [higher limit made messages later](#the-higher-limit-messages-come-later) in all eight rounds; [a lower one was better](#what-the-wrong-number-costs-and-a-lower-limit) in a bench of two pages, not tried in rooms. No other resend wait has been run against today's yet.
+7. **On the poor network the queue on a link moves lateness, but no single limit is right.** The browser tells a page of unsent bytes only [in steps of 100 KiB](#why-the-links-stand-still-they-do-not-the-browsers-number-does), so our limit of 64 KiB means "full until empty". A [higher limit made messages later](#the-higher-limit-messages-come-later) in all eight rounds. A [lower one is ruled out](#16-kib-in-rooms-ruled-out-by-a-burst-on-the-good-network) by a burst on the good network.
+8. **F has the best case for a trial.** [Side by side](#f-w-and-16-kib-side-by-side).
 
 ## The first look, set before its first counted run
 
@@ -273,11 +274,11 @@ The test is `packages/tests/shared/webrtc/rtc-data-channel-stepped-unsent-bytes.
 
 Nothing is built. Each changes what D184 and D185 rule, so it is the maintainer's to decide.
 
-1. **A lower limit, 16 KiB, by the browser's number.** One figure. In the bench better than today for both kinds on poor and narrow. It depends on the step. What it does in a browser without one was not tried. Costs: more refusals, of confirmations above all, so perhaps later confirmations, needless resends and more asking; more messages that go to the server early, with their rows; and on a fast link with a long delay less can be under way. None of it was measured.
+1. **A lower limit, 16 KiB, by the browser's number.** One figure. In the bench better than today for both kinds on poor and narrow. It depends on the step. What it does in a browser without one was not tried. Costs: more refusals, of confirmations above all; more messages that go to the server early. **That widens how often the registered ALM stores write outside AppInbox on an incoming path, so it would need the maintainer's own answer,** as F and W do. Measured since, below.
 2. **What the other side has not confirmed, 16 KiB.** True in every browser, and best on narrow. Costs: the receiving page has to tell how much it got, ten times a second here, or in what it sends anyway; a change on the wire.
 3. **A higher limit.** Not recommended: later in all eight rounds, and worst for `command`s in the bench.
 
-**Recommended to try next, if anything: the first,** in rooms and on the good network too, with the server's rows counted. In the bench the short queue was the gain for both kinds, not the true number.
+**The first was then tried in rooms and is [ruled out](#16-kib-in-rooms-ruled-out-by-a-burst-on-the-good-network):** a burst on the good network comes late with it. In this bench the short queue was the gain for both kinds, not the true number.
 
 ### What real networks would do, and the earlier figures on poor
 
@@ -313,6 +314,62 @@ The void rules are those of the first look; a void round takes its pair with it,
 9. **A link that hangs:** a channel on which nothing arrives for 20 s while copies are refused is named with its round. Not searched for.
 
 **Large frames, added after the twenty pairs were read and before these runs.** Good network, 7 pages, 60 s, every page each 10 s, nobody is spared: **64000 and 64001**, sixteen messages of 2,000 bytes in one task, about 60 kB on each link, as a match's start sends; **64100 and 64101**, one message of 55,000 bytes. Each with 64 and with 16 KiB. 16 KiB is **ruled out** if a message is missed, given twice or told wrongly because of it, or if the share later than 3 s rises by more than 0.3 points in both rounds of a kind. Told besides: refusals, messages that go to the server for them, and the time to arrive.
+
+### 16 KiB in rooms: ruled out by a burst on the good network
+
+48 rounds, none void, base caee6870b for both limits. Measured; differences and ranges are calculated. All values by round: [compared](alm-edge-reliable-rtc-resend-wait-replay/channel-limit/rooms-compared.txt).
+
+**The base has not #1593** (dcfebe622, a message's final word after a reconnect), which came to `main` later. In all 40 rounds of the twenty pairs each page took one ticket for its WebSocket, so no page came back over a new connection. It should not matter here.
+
+**What rules it out: about 60 kB at once, as a match's start sends,** on the good network at 7 pages.
+
+| Good, 7 pages, two rounds each                   | 64 KiB       | 16 KiB           |
+| ------------------------------------------------ | ------------ | ---------------- |
+| **Sixteen messages in one task: later than 3 s** | **0, 2.2 %** | **19.3, 29.3 %** |
+| Median arrival, seconds                          | 0.28, 0.30   | 0.71, 1.29       |
+| Handed over because the channel took nothing     | 0, 67        | 161, 155         |
+| Pairs that the server brought                    | 0, 15 %      | 30, 33 %         |
+| Resends                                          | 43, 136      | 620, 823         |
+| One message of 55 kB: later than 3 s             | 1.2, 0 %     | 0.6, 0 %         |
+
+- **By the rule set before, more than 0.3 points in both rounds, 16 KiB is out,** as one figure in the product of today. Nothing was missed, given twice or told wrongly.
+- **Why** (read from the counts, not tested apart): the first few messages fill the channel, the rest is refused, asks again every 50 ms and goes to the server after three refusals, while confirmations are refused as well and resends follow. Between two bare pages the same 60 kB take 0.15 s in place of 0.01 s, so it is the product's reaction and not the link.
+- **A single large message is no problem:** a channel that is empty takes any size. A test shows it.
+- **Today's 64 KiB has the same edge,** only further out: 2.2 % in one of its two rounds.
+
+**The twenty pairs, one message at a time.** Mean of the rounds, 64 and then 16 KiB:
+
+| Network, pages, pairs | Later than 3 s | Difference, 95 %              | By the rule                   | Later than 8 s | Pairs by the server | Rows a message | Resends for 100 messages | Players who missed a leaver's message, a round |
+| --------------------- | -------------- | ----------------------------- | ----------------------------- | -------------- | ------------------- | -------------- | ------------------------ | ---------------------------------------------- |
+| Poor, 7, eight        | 45.0, 38.6 %   | -6.4 (-11.4 to -0.7), p 0.070 | **Undecided**, towards sooner | 20.4, 10.4 %   | 44, 45 %            | 25.5, 24.6     | 202, 168                 | 11.6, 4.6                                      |
+| Mobile-like, 7, four  | 6.0, 6.4 %     | +0.4 (-1.4 to 2.7)            | **Undecided**                 | 0.3, 0.6 %     | 7, 12 %             | 6.6, 7.9       | 48, 58                   | 7.8, 5.0                                       |
+| Good, 7, four         | 0.49, 0.61 %   | +0.12 (0.01 to 0.23)          | **No harm**                   | 0.48, 0.59 %   | 2, 2 %              | 5.1, 5.1       | 13, 14                   | 1.3, 1.8                                       |
+| Good, 15, four        | 0.58, 0.51 %   | -0.08 (-0.12 to -0.04)        | **No harm**                   | 0.57, 0.50 %   | 1, 2 %              | 7.9, 8.0       | 18, 18                   | 1.0, 1.0                                       |
+
+- **Truth:** no pair missed, nothing given twice, no wrong `acknowledged` and no wrong `failed` in any of the 40.
+- **On poor** pairs later than 8 s fell by half (-10 points, p 0.016), and so did the losses at a leave (p 0.039). Neither had been named to decide.
+- **On mobile-like the price is the server's:** 19 % more rows a message, 9 to 36 % by round, under the limit of a quarter on the mean; nearly twice the pairs over the server; 21 s more of the pages' main thread; more than twice the refused confirmations. All four pairs point that way.
+- **Confirmations** did not come later in a way that shows, on any network. Resends for messages that everybody had rose on mobile-like in two of four rounds and on poor in five of eight.
+- **Links that hung** for over 20 s: two rounds with 64 KiB (63000, 63004) and one with 16 (63002), all on poor. The cause is still open.
+- **Not in these rooms: `live` values.** All messages are `command`s. Since 16 KiB is out, no run with `live` is proposed.
+
+**What is left of the idea.** A short queue is good for a slow link and bad for a burst on a fast one, so no single figure serves both. It would take a limit that follows the link, or a waiting line in the page in place of refusals. Both are designs of their own, larger than a figure. **Not recommended before F.**
+
+### F, W and 16 KiB side by side
+
+|                        | **F:** no resend, server after 2 s                                                                                                                      | **W:** learned wait                                                                | **16 KiB:** lower limit                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Poor, 7                | Sooner: 409 pairs later than 3 s against 1,429 (measured, [earlier rounds](alm-edge-reliable-rtc-early-handover.md) with a hand-over to the whole room) | 7 % of today's resends (calculated). Lateness unknown                              | Later than 3 s 39 against 45 % (measured), undecided         |
+| Mobile-like, 7         | Not measured. No resends                                                                                                                                | 25 % of today's resends (calculated). Lateness unknown                             | No gain shown (measured)                                     |
+| Good, 7 and 15         | No pair later than 3 s in the valid rounds, but two of seven collapsed at 15 pages, one of 14 today (measured, earlier)                                 | No gain expected (calculated)                                                      | No harm one by one; **a burst: 19 and 29 % late** (measured) |
+| Good, 30               | Later than today: 59 against 29 pairs (measured, earlier)                                                                                               | Unknown                                                                            | Unknown                                                      |
+| **The server's price** | Hand-overs at the end of RTC on mobile-like 3.6 times today's; 2 to 5 rows a message more (calculated)                                                  | Those hand-overs 1.1 to 2.1 times today's on mobile-like (calculated)              | 19 % more rows a message on mobile-like (measured)           |
+| Code                   | Under 30 lines (29 in the earlier trial)                                                                                                                | About 200 lines (assumed)                                                          | One figure                                                   |
+| Main risk              | Collapses at 15 pages and more; a silent server                                                                                                         | Repairs a lost copy later after a slow phase; a silent server once the wait is 8 s | Bursts                                                       |
+| Not measured           | Since #1473, which hands over to the missing players only; mobile-like                                                                                  | Everything but the replay                                                          | `live`, 30 pages                                             |
+| Standing               | **Best case for a trial**                                                                                                                               | Second: fewer resends, no sign yet that anything comes sooner                      | **Out**                                                      |
+
+**All three write more often outside AppInbox.** They add no write place and no kind of row, but messages go to the server more often, and with them the rows of the registered ALM stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) on an incoming path. This repository treats that as widening a write, so each needs the maintainer's own answer before it is built. 16 KiB would also change D184 and D185.
 
 ### Confirmation times
 
