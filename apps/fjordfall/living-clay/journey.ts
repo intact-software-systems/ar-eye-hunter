@@ -157,7 +157,7 @@ export class Journey {
             return;
         }
         if (this.suggestion.length || !this.choices.hidden) {
-            this.show('shape');
+            this.show(this.view.mode);
         }
         else if (this.view.mode === 'shape') {
             if (this.friend?.undo()) {

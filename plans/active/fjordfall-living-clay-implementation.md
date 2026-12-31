@@ -45,3 +45,11 @@ node_modules/.bin/tsc -p apps/fjordfall/living-clay
 ```
 
 A production release needs its own decision even if every automated check passes.
+
+## Private playtest checkpoint
+
+The v3 playtest uses the same bounded volume for preview and release. The [comparison command](../../apps/fjordfall/living-clay/README.md) tries the same starting circle and contact coordinates against v2, the editable volume and a mesh preview followed by a volume edit. In the shared Linux experiment the hybrid pull preview was faster at the median, but height jumped from 2.299 to 2.431 on release. The exact volume kept its height. V2 had no equivalent solid bend. Timing varied substantially between runs. This result favors predictable release for the playtest and leaves engine selection open.
+
+The private build covers freehand and starter shapes, optional open-line inflation, paint, pull, bend, press, a wing suggestion and guided actions. A friend can fly, walk over a bridge or cross on three raised stones. A flower carried home marks discovery. The drawing and the two islands use separate camera framings. The explorer leaves the frame during close-up work. Edits run synchronously on the main thread. The worker only installs and serves the offline copy.
+
+Still to measure on hardware are preview latency, long sessions, heat, rotation, Pencil behavior and unaided first use. Stress arbitrary shapes and joins, long histories, interrupted installations and save recovery before discussing an integrated build. No human trials have been counted. Production remains frozen.

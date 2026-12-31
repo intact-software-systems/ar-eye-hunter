@@ -181,3 +181,12 @@ test('a second finger on a button cancels a grab before the scene changes', asyn
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
 });
+
+test('undo closes initial help without inventing a friend', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Draw a friend');
+    await click(page, 'Show me');
+    await page.keyboard.press('Control+z');
+    await expect(page.getByRole('button', { name: 'Start with a blob' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('button', { name: 'Wake up' })).toHaveCount(0);
+});
