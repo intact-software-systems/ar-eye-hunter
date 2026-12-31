@@ -323,8 +323,13 @@ describe('WS server bounded and authorized admission', () => {
                 const stillWaiting = await fixture.admission.workQueue.getItem(keys[0]);
                 expect(stillWaiting?.dequeueAudit.attempts).toBe(0);
                 expect(stillWaiting?.dequeueAudit.nextTs?.epochMilliseconds).toBe(nowMs + 50);
+                // The wait grows with the time since the message was kept: a fiftieth of 10 s.
+                const retainedAtMs = waiting!.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds;
+                nowMs = retainedAtMs + 10_000;
+                await expect.poll(async () => (await fixture.admission.workQueue.getItem(keys[0]))?.dequeueAudit.nextTs?.epochMilliseconds).toBe(nowMs + 200);
+                const laterWaiting = await fixture.admission.workQueue.getItem(keys[0]);
                 pending = false;
-                nowMs = stillWaiting!.dequeueAudit.nextTs!.epochMilliseconds;
+                nowMs = laterWaiting!.dequeueAudit.nextTs!.epochMilliseconds;
                 await expect.poll(async () => {
                     return fixture.delivered.length;
                 }).toBe(1);

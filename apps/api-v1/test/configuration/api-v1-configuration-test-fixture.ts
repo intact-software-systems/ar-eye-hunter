@@ -101,12 +101,6 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             request: 300,
             eventList: 60,
             refusedLogin: 6_000
-        },
-        circuitBreaker: {
-            failureThreshold: 10,
-            openDurationMs: 10_000,
-            resetDurationMs: 10_000,
-            samplingDurationMs: 10_000
         }
     },
     group: {

@@ -265,7 +265,8 @@ The WS server's capacity limits are ruled: per connection, 200 frames a second (
 1 MiB a second of frames (burst 2 MiB), 400 frames and 4 MiB in flight; per sender session,
 20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), shared by its streams behind a floor
 per stream (topic and message type) of 2 sends a second (burst 4) and 16 KiB a second (burst 32 KiB)
-for at most 16 streams, 1,000 live messages, 4 MiB live,
+for at most 16 streams, 1,000 live messages, of which at most 4 wait for their room (a constant, whose
+refusals count as `refused.liveMessages` too), 4 MiB live,
 256 tracks, 128-character ids, and deadlines at most 30 minutes 30 s ahead for data and 60 s for a
 signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts),
@@ -306,7 +307,7 @@ defaults and validated; an unknown key, a half-given rate or a figure that
 `validateWsQueueBoxServerCapacityLimits` refuses fails configuration decoding, so the instance does
 not start. Figures are read at start only: to raise one, change it and restart each instance. They
 are not divided among replicas: each instance judges the sockets it holds. There is no switch that
-only counts; to stop refusals, raise the figures and restart, or deploy a revert.
+only counts; to stop refusals, raise the figures (all but the 4 waiting messages) and restart, or deploy a revert.
 
 The admin realtime read reports the counts as `almCapacity.counts`, process-local, since the
 process started; nothing resets them:

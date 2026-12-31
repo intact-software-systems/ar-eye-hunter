@@ -63,12 +63,6 @@
       "request": 300,
       "eventList": 60,
       "refusedLogin": 6000
-    },
-    "circuitBreaker": {
-      "failureThreshold": 10,
-      "openDurationMs": 10000,
-      "resetDurationMs": 10000,
-      "samplingDurationMs": 10000
     }
   },
   "group": {
