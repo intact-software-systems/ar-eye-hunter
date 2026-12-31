@@ -428,9 +428,14 @@
           "username": "removal-player-{runId}",
           "endedSessionCount": 1,
           "removedAtEpochMs": "integer",
-          "historyKeptUntilEpochMs": "integer",
-          "keptRooms": []
-        }
+          "historyKeptUntilEpochMs": "integer"
+        },
+        "comparators": [
+          {
+            "path": "keptRooms",
+            "length": 0
+          }
+        ]
       }
     },
     {
@@ -456,9 +461,14 @@
           "username": "removal-player-{runId}",
           "endedSessionCount": 1,
           "removedAtEpochMs": "{removedAt}",
-          "historyKeptUntilEpochMs": "{historyKeptUntil}",
-          "keptRooms": []
-        }
+          "historyKeptUntilEpochMs": "{historyKeptUntil}"
+        },
+        "comparators": [
+          {
+            "path": "keptRooms",
+            "length": 0
+          }
+        ]
       }
     },
     {
@@ -569,9 +579,14 @@
       "expect": {
         "status": 200,
         "body": {
-          "principalId": "{hostClientId}",
-          "contacts": []
-        }
+          "principalId": "{hostClientId}"
+        },
+        "comparators": [
+          {
+            "path": "contacts",
+            "length": 0
+          }
+        ]
       }
     },
     {
