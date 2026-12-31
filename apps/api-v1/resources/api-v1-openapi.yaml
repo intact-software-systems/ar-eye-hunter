@@ -8396,7 +8396,7 @@ components:
         liveMessages:
           type: integer
           minimum: 0
-          description: Data messages past the live messages one sender may hold.
+          description: Data messages past the live messages one sender may hold, or past the 4 that may wait for their room.
         liveBytes:
           type: integer
           minimum: 0
@@ -14000,6 +14000,7 @@ components:
         maxUpdateCount:
           type: integer
           minimum: 0
+          description: The server reads at most 100 updates for one request, whatever this asks for, and says hasMore for the rest.
         includeSnapshot:
           type: boolean
 

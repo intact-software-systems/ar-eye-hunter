@@ -1004,7 +1004,8 @@ With one, each session, and where the loss lies in points of all healthy `live`:
 - The round-trip probe travels in the channel that is full. Where the weak player's link was measured at all, the probes stopped within seconds of the bad time, and the
   server kept the last 1 to 2 ms for up to 60 s, without weighing its age. After that it had no value, which starts nothing.
 - After five probes without an answer a page never probes that link again, also when the network is good. Shown by a test on the real class
-  for ten good minutes; a repair of three lines waits for the maintainer, as it changes one line of an existing test.
+  for ten good minutes; a repair of three lines waits for the maintainer, as it changes one line of an existing test. (Added on
+  2026-12-30: ruled and repaired since, by itself, D1485.)
 - A true reading would not be enough. On the real planner, 40 seeded rooms of 8 without a leader for each case, the weak relay became a leaf in 0 % when every link of the
   layout had a reading, and in 23 to 63 % when about 60 % of the healthy links had one. A link nobody measured weighs as much as the slowest measured one, so the
   way around the weak player looks as slow as the way through it, and the rule of 25 % refuses. If the weak player is the leader: 0 %.

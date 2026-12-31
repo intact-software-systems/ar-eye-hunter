@@ -129,8 +129,9 @@ export interface ALWorkLoopDependencies<TSuccession = never> {
     readonly readNextReadyAtMs: (port: ALWorkQueuePort, nowMs: number) => Promise<number | undefined>;
     /**
      * How long one probe's answer stands before storage is read again. An owner whose probe is a pure
-     * readiness read passes `AL_WORK_READINESS_MEMORY_MS`; an owner whose answer rests on eligibility
-     * that changes without a commit passes `AL_WORK_PROBE_EVERY_ROUND`.
+     * readiness read passes `AL_WORK_READINESS_MEMORY_MS`; an owner whose rows others write without
+     * telling it passes `AL_WORK_PROBE_EVERY_ROUND`. An owner that can let only some of its answers stand
+     * calls `ALWorkLoop.forgetReadiness()` during the probe of each other one.
      */
     readonly readinessMemoryMs: number;
     /** Reads eligible work; the port owns reservation. */
@@ -281,10 +282,9 @@ export interface ALWorkReadinessProbeDiagnostics {
 export const AL_WORK_READINESS_MEMORY_MS = INBOX_OUTBOX_ENGINE_MAX_IDLE_MS;
 
 /**
- * The bound an owner passes when every engine round must reach its probe. An owner whose answer
- * rests on eligibility that changes without a commit of its own -- the inbound rotation, whose held
- * rows turn eligible when a consumer registers or a snapshot refreshes -- has no answer that can
- * stand for any length of time.
+ * The bound an owner passes when every engine round must reach its probe: the WS server's inbound lane,
+ * whose rows other processes write without telling it, and a browser's volatile inbound lane, whose probe
+ * reads memory only and sweeps it. No answer of theirs can stand for any length of time.
  */
 export const AL_WORK_PROBE_EVERY_ROUND = 0;
 
@@ -400,9 +400,10 @@ export class ALWorkLoop<TSuccession = never> {
                 runnable: () => this.runBatch().catch((error) => this.reportBatchFailure(toError(error))),
                 ongoingTasks: []
             },
-            // Only the server announces a write this engine did not make; another tab's commit reaches
-            // the owner's lane as its own, and a row a reload wrote is found at the age bound.
-            onExternalWake: () => this.readiness.forget('external-wake'),
+            // The server announces a write this engine did not make, and an inbound lane another tab's
+            // commit, which reached it as its own but may have written the other carrier's rows too. A
+            // row a reload wrote is found at the age bound.
+            onExternalWake: () => this.forgetReadiness(),
             externalWakeTypes: dependencies.port.workTypes,
             durableOwnership: dependencies.durableOwnership,
             takeOver: () => void this.ready().catch((error) => this.reportBatchFailure(toError(error)))
@@ -543,6 +544,15 @@ export class ALWorkLoop<TSuccession = never> {
      */
     claimCommitted(): void {
         this.readiness.forget('batch');
+    }
+
+    /**
+     * Drops the remembered answer and keeps a running probe from storing its own, so the next engine round
+     * probes: another owner's commit may have written this owner's rows or moved what its answer rests on, or
+     * the owner calls it during a probe whose answer must not stand.
+     */
+    forgetReadiness(): void {
+        this.readiness.forget('external-wake');
     }
 
     private async hasReadyWork(): Promise<boolean> {

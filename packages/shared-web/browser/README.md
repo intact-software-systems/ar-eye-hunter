@@ -146,8 +146,8 @@ directory does not own product workflows.
   on a page whose `groupPresence` policy renews its rooms more often. The first one runs up to 20 s before its deadline,
   by an offset each page draws, so pages that start together do not renew together; a shorter policy interval comes first
   and has no offset. The socket's own connect, not a heartbeat,
-  restores a missing client session. An answer older than the held room snapshot gives it only its later session leases
-  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
+  restores a missing client session. An answer older than the held room snapshot gives it only its later session
+  and director leases ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
   the code of a room read makes the page forget that room at once, and leaves its other rooms alone. Client-session
   HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while

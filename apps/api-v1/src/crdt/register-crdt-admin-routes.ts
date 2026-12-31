@@ -2,12 +2,11 @@ import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-
 import type { Context, Hono } from 'hono';
 
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { readRallarCrdtCatchUpResponse } from '@shared-server/rallar-system/crdt/persistence/read-rallar-crdt-catch-up-response.ts';
 import { decodeJsonWireValue, type JsonWireObject } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import {
-    RALLAR_CRDT_PROTOCOL_VERSION,
     type RallarCrdtAdminReadRepository,
-    type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentRef
 } from '@shared/crdt/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -21,8 +20,7 @@ import {
     decodeCrdtCatchUpRequest,
     decodeCrdtDebugExportRequest,
     decodeCrdtDocumentRequest,
-    decodeCrdtListDocumentsInput,
-    type CrdtCatchUpRouteRequest
+    decodeCrdtListDocumentsInput
 } from './crdt-admin-route-request-codec.ts';
 import type { CrdtAdminMutationOperation, CrdtAdminMutations } from './create-crdt-admin-mutations.ts';
 
@@ -127,7 +125,11 @@ function registerCrdtCatchUpRoute(
         return await withAdminError(context, async () => {
             const request = decodeCrdtCatchUpRequest(await readJson(context));
             await requireCrdtCatchUpAuthorization(request.document, session, dependencies);
-            return await readCrdtCatchUpResponse(dependencies, request);
+            return await readRallarCrdtCatchUpResponse({
+                repository: dependencies.repository,
+                request: { ...request, requestId: request.requestId ?? crypto.randomUUID() },
+                now: dependencies.now ?? Date.now
+            });
         });
     });
 }
@@ -337,27 +339,4 @@ async function readMutationJson(context: Context): Promise<JsonWireObject> {
         decodeJsonWireValue(await context.req.json(), 'CRDT admin mutation request'),
         'CRDT admin mutation request'
     );
-}
-
-async function readCrdtCatchUpResponse(
-    dependencies: CrdtAdminRouteDependencies,
-    request: CrdtCatchUpRouteRequest
-): Promise<RallarCrdtCatchUpResponseEnvelope> {
-    const page = await dependencies.repository.listAfter({
-        document: request.document,
-        afterSequence: request.afterSequence,
-        afterCursor: request.afterCursor,
-        limit: request.maxUpdateCount
-    });
-    const snapshot = request.includeSnapshot === false
-        ? undefined
-        : await dependencies.repository.readSnapshot(request.document);
-    return {
-        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
-        requestId: request.requestId ?? crypto.randomUUID(),
-        document: request.document,
-        createdAtEpochMs: dependencies.now?.() ?? Date.now(),
-        snapshot,
-        page
-    };
 }

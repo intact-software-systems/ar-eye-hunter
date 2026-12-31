@@ -1063,7 +1063,20 @@ if (status.isDirector && status.isFresh) {
 
 `rooms.changeDirector(room, command, requestId)` sends one director succession
 command; `rooms.readDirector` and `rooms.watchDirector` return the appointment
-and succession record it acts on. `resolveRoomDirectorSuccessionCommand(input)`
+and succession record it acts on. `watchDirector` reports an appointment, a
+policy change, a loss, a recovery and a takeover. It does not report the
+director's lease renewals: a presence renewal that only moves the lease end is
+stored without a new room revision and without publishing an event. The lease end
+in a watched view is therefore the one stored when the view was read; `readDirector`
+reads the current one. A page's own room snapshot, and with it
+`rallar.director.status`, takes the later lease from the page's own presence
+renewals and room reads. All pages of one room should therefore use the same `groupPresence`
+policy: a page that renews less often than the director's lease lasts sees a
+live director as lost until its next renewal answers. The server judges every
+claim by the stored lease, so a page that is behind can ask too early but cannot
+take the room.
+
+`resolveRoomDirectorSuccessionCommand(input)`
 (`@shared/api/room-directors/resolve-room-director-succession-command.ts`)
 chooses the command a seat may send now from that record, its seat (principal,
 session and role), the app's `initialPolicy` and the caller's
@@ -3705,8 +3718,10 @@ A receiver judges a room send against the room snapshot it holds:
   in a page, shared fairly between neighbours. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
-  re-authorizes it every 50 ms
-  until its room meets the floor or the message's deadline passes. Over WS
+  re-authorizes it after ever longer waits (a fiftieth of the time it has waited, at least 50 ms)
+  until its room meets the floor or the message's deadline passes. A sender session has at most 4 sends
+  waiting this way on a server; a further one is refused `overloaded`, and each holds its place until its
+  deadline. Over WS
   that NACK ends the sender's wait for its server to answer, so the sender
   writes the send no more and states nothing. A send the server retains this
   way starts its receipt when its room catches up and the server admits it, so
