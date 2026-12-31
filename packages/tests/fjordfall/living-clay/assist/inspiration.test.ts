@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { Creation } from '../../../../apps/fjordfall/living-clay/creation.ts';
-import { idea } from '../../../../apps/fjordfall/living-clay/inspiration.ts';
+import { idea } from '../../../../../apps/fjordfall/living-clay/assist/inspiration.ts';
+import { Creation } from '../../../../../apps/fjordfall/living-clay/creation.ts';
 
 function round() {
     return Creation.draw(Array.from({ length: 49 }, (_, i) => ({ x: Math.cos(i * Math.PI / 24), y: Math.sin(i * Math.PI / 24) })))!;

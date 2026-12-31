@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import { Journey } from '../../../../apps/fjordfall/living-clay/journey.ts';
-import { Voyage } from '../../../../apps/fjordfall/living-clay/voyage.ts';
+import { Journey } from '../../../../../apps/fjordfall/living-clay/journey.ts';
+import { Voyage } from '../../../../../apps/fjordfall/living-clay/voyage.ts';
 
-vi.mock('../../../../apps/fjordfall/living-clay/lagoon.ts', () => ({
+vi.mock('../../../../../apps/fjordfall/living-clay/lagoon.ts', () => ({
     Lagoon: class {
         readonly pet = { show() {} };
         resize() {}

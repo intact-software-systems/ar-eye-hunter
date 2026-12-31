@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { paintMask } from '../../../../apps/fjordfall/living-clay/features.ts';
+import { paintMask } from '../../../../apps/fjordfall/living-clay/paint.ts';
 
 it('matches round brush coverage across cell boundaries, including after paint moves with clay', () => {
     const marks = Array.from({ length: 1200 }, (_, i) => new Vector3(Math.sin(i) * 1.4, Math.cos(i) * 1.5, .25 * Math.sin(i * 3)));

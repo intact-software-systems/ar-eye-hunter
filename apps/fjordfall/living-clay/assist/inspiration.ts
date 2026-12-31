@@ -1,5 +1,5 @@
-import type { Point3 } from '../creature/clay.ts';
-import type { Creation, Edit } from './creation.ts';
+import type { Point3 } from '../../creature/clay.ts';
+import type { Creation, Edit } from '../creation.ts';
 
 export interface Idea {
     name: string;

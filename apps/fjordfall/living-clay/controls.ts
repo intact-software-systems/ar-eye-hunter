@@ -1,4 +1,4 @@
-import { idea } from './inspiration.ts';
+import { idea } from './assist/inspiration.ts';
 import type { Journey } from './journey.ts';
 export function action(label: string, run: () => void, style: boolean | string = false) {
     const node = document.createElement('button');

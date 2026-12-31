@@ -5,11 +5,11 @@ import { Creation, type Edit } from './creation.ts';
 import { Lagoon, type Mode } from './lagoon.ts';
 import type { Voyage } from './voyage.ts';
 
+import { guide } from './assist/guide.ts';
+import type { Idea } from './assist/inspiration.ts';
+import { confirmShape, recover } from './assist/repair.ts';
 import { action, controls } from './controls.ts';
 import { pigment } from './features.ts';
-import { guide } from './guide.ts';
-import type { Idea } from './inspiration.ts';
-import { outerShape } from './repair.ts';
 interface Start {
     trip: Voyage;
     friend?: Creation;
@@ -128,52 +128,17 @@ export class Journey {
     draw(stroke: Point[]) {
         const next = Creation.draw(stroke);
         if (!next) {
-            this.recover(stroke);
+            recover(this, stroke);
         }
         else if (this.friend) {
-            this.confirm(next);
+            confirmShape(this, next);
         }
         else {
             this.keep(next);
         }
     }
 
-    private recover(stroke: Point[]) {
-        const puff = Creation.draw(stroke, true);
-        const repaired = puff ?? outerShape(stroke);
-        this.actions.replaceChildren(action('Try again', () => this.show('draw')));
-        if (!repaired) {
-            this.say('Draw a wider loop, or start with a blob.');
-            this.actions.append(action('Start with a blob', () => this.blob(), true));
-            return;
-        }
-        this.say(puff ? 'Turn this line into a body?' : 'Try the outside edge of your drawing?');
-        this.actions.append(action(puff ? 'Puff up' : 'Try outer shape', () => this.confirm(repaired, stroke), true));
-    }
-
-    private confirm(next: Creation, sketch?: Point[]) {
-        this.show('shape', next);
-        this.say(this.friend ? 'Replace your friend with this one?' : 'Keep this shape?');
-        this.actions.replaceChildren();
-        this.help.hidden = true;
-        this.choices.hidden = false;
-        this.choices.replaceChildren();
-        if (sketch) {
-            this.choices.append(action('Back to sketch', () => {
-                this.show('draw');
-                document.querySelector('polyline')!.setAttribute(
-                    'points',
-                    sketch.map((p) => p.x + ',' + (-p.y)).join(' ')
-                );
-                this.recover(sketch);
-            }));
-        }
-        if (this.friend) {
-            this.choices.append(action('Keep original', () => this.show('shape'), true));
-        }
-        this.choices.append(action(this.friend ? 'Replace friend' : 'Keep shape', () => this.keep(next), !this.friend));
-    }
-    private keep(next: Creation) {
+    keep(next: Creation) {
         this.friend = next;
         this.trip.reconcile(false);
         this.show('shape');
@@ -188,18 +153,16 @@ export class Journey {
             }
             return;
         }
-        if (this.suggestion.length || !this.choices.hidden) {
+        if (this.blocked) {
             this.show(this.view.mode);
         }
+        else if (this.view.mode === 'shape' && this.friend?.undo()) {
+            this.refresh();
+            controls(this);
+            this.save();
+        }
         else if (this.view.mode === 'shape') {
-            if (this.friend?.undo()) {
-                this.refresh();
-                controls(this);
-                this.save();
-            }
-            else {
-                this.show('draw');
-            }
+            this.show('draw');
         }
     }
 

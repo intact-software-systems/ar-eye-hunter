@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { ClayVolume } from './clay-volume.ts';
-import { paintMask } from './features.ts';
+import { paintMask } from './paint.ts';
 
 import { blossom } from './channel.ts';
 const sphere = new T.SphereGeometry(1, 20, 14);

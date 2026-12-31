@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { Creation } from '../../../../apps/fjordfall/living-clay/creation.ts';
-import { outerShape } from '../../../../apps/fjordfall/living-clay/repair.ts';
+import { outerShape } from '../../../../../apps/fjordfall/living-clay/assist/repair.ts';
+import { Creation } from '../../../../../apps/fjordfall/living-clay/creation.ts';
 
 it('offers a restorable outside silhouette for a crossed sketch without overwriting it', () => {
     const crossed = [{ x: 0, y: 0 }, { x: 120, y: 120 }, { x: 100, y: 0 }, { x: 0, y: 80 }, { x: 0, y: 0 }];
