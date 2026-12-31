@@ -45,7 +45,7 @@ runs:
         PLAY_MACHINE_COUNT: ${{ inputs.machine-count }}
         GITHUB_TOKEN: ${{ github.token }}
         WAIT_POLL_SECONDS: 120
-      run: node tests/playwright/fifty-players/wait-for-machines.ts 12
+      run: node tests/playwright/fifty-players/wait-for-machines.ts "$PLAY_MACHINE_COUNT"
 
     - name: Play the rooms of this machine
       shell: bash
@@ -65,11 +65,6 @@ runs:
           mkdir -p tmp
           exec >tmp/fifty-players-live.log 2>&1
         fi
-        n=${PLAY_MACHINE%%/*}
-        PLAY_LOW=no; if [ "$n" -gt 6 ]; then PLAY_LOW=yes; fi
-        export PLAY_LOW
-        PLAY_MACHINE="$((7 + (n - 1) % 3))/16"
-        echo "VARIANT low=$PLAY_LOW machine=$PLAY_MACHINE"; nproc; lscpu | grep 'Model name'
         read -ra target_words <<<"$PLAY_TARGET_WORDS"
         status=0
         node tests/playwright/fifty-players/run-fifty-players.ts --target "$PLAY_TARGET" "${target_words[@]}" --players "$PLAY_PLAYERS" \

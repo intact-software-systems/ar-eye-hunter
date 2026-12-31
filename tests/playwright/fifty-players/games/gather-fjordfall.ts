@@ -2,7 +2,6 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { readRoomCode, startPlayer, together, type Player } from '../../fjordfall/room-session.ts';
 import { button, place } from '../../fjordfall/studio-controls.ts';
-import { openEditorSettings } from '../../fjordfall/worlds-controls.ts';
 import { asPlayer } from '../as-player.ts';
 import { computeOtherPlayers, toAccountAddress, type GameRoom, type GatherRoomInput } from './game-room.ts';
 
@@ -18,13 +17,6 @@ export async function gatherFjordfall({ pages, accountInvitationCode }: GatherRo
         players.push(
             await asPlayer(index + 1, 'open the studio', () => startPlayer(page, { address, loadedWithinMs: 60_000 }))
         );
-    }
-    if (process.env.PLAY_LOW === 'yes') {
-        for (const page of pages) {
-            await openEditorSettings(page);
-            await page.getByLabel('Graphics quality').selectOption('Low');
-            await button(page, 'Close').click();
-        }
     }
     await asPlayer(1, 'place a creation', () => placeCreation(host));
     const code = await asPlayer(1, 'share the world', async () => {
