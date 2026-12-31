@@ -611,8 +611,9 @@ that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
 the recipient outside. Such a recipient witnesses the copy's ordering track: its position moves to the copy, nothing
 is buffered and no gap is ever asked for, so a copy past where a gap would have been is answered the same way. A
-recipient that receives a recorded frozen copy below the position it entered the track at answers `before-entry`
-for itself, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
+recipient that receives a copy below its position answers nothing, so the receipt leaves it unconfirmed (D1494): it gave
+the message up, or passed over it unsubscribed, or an earlier page of the session ran it. A page of an older build answers
+`before-entry`, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
 (`not-subscribed`, `before-entry`, `gap` -- the NACKs inbound control admission handles; every other NACK stays its
 outbound owner's) from a child hop its row waits on and for a recipient of the frozen audience it has neither
 recorded outside nor relayed a confirmation for by the same statement. When the history no longer holds any control
@@ -1361,21 +1362,18 @@ equals `L` is released as its successor (at the WS server, one whose prior is at
 completed ([`al-inbound-delivery-progress.ts`](./admission/al-inbound-delivery-progress.ts)). A witness moves its
 position to the copy and buffers, asks and releases nothing; its progress passes the copy only when nothing below is
 pending delivery, so a session that witnessed while its own deliveries were pending, and is a recipient again,
-resyncs its next delivered copy. A recorded frozen copy below a recipient's position is `stale` and answers a
-`before-entry` NACK (above, under the relay); an unrecorded stale copy is dropped with no NACK, as before recorded
-tracks, and so is a copy of a WS send, which carries no frozen audience: over `ws` the server skips a copy below a
-recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
+resyncs its next delivered copy. A copy below a recipient's position is `stale` and dropped with no NACK, recorded or
+not (D1494); over `ws` the server skips a copy below a recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
 end that enters at a copy (below),
 [`recordALInboundOrderingPosition`](./admission/record-al-inbound-ordering-position.ts) states an `ordering-position`
-diagnostic for an `entered`, an `omitted`, a `witnessed` copy that moved the position and a `before-entry`
-refusal, with the lane's `workerId`, the track, `seq`, the record's `priorSeq` (`null` without one) and the
-carrier. Its bounded dimensions are `status` (four values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
+diagnostic for an `entered`, an `omitted` and a `witnessed` copy that moved the position, with the lane's `workerId`,
+the track, `seq`, the record's `priorSeq` (`null` without one) and the carrier. Its bounded dimensions are `status` (three values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
 trace (`msgId`, `traceId`, `corrId`) are identifiers for logs and traces, and `seq` and `priorSeq` are values, never
 metric labels. [`computeALInboundOrderingCounters`](./admission/al-inbound-ordering-counters.ts) folds those events
 into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), returning its input unchanged for
-any other event; it counts events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed`
-counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
-both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
+any other event; it counts events, not distinct copies, so a duplicate `witnessed` counts again.
+`beforeEntry` stays in the public report and is always `0` (D1494). The browser keeps one fold per connect in a tee
+around the connect's inbound diagnostics sink, shared by both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
 evicted track from one row, `<namespace>:ordering-evicted`
 ([`al-inbound-evicted-ordering-tracks.ts`](./admission/al-inbound-evicted-ordering-tracks.ts)): the tracks the browser's
 256-track cap evicted, each until its eviction plus the ordering TTL, newest last, at most 256. The eviction pass
@@ -1459,10 +1457,10 @@ admission of that copy would, from that copy's own admission surface: the new po
 through the buffered-release path; after its commit it states the copy's `entered` `ordering-position`, as an entered
 admission does, so `readUsage().ordering` counts the hold's entry;
 `computeALInboundPassedTrack` moves the position and the delivery progress past the buffered sequences, as a witness
-does, and states no position event: it judges no copy, and none of the four statuses describes passing expired copies.
+does, and states no position event: it judges no copy, and none of the three statuses describes passing expired copies.
 Both are guarded by the track as read, so an arrival that moved the track first wins and the timer runs again, as does
 an end that cannot commit because its copy expired meanwhile. A copy below the new
-position that arrives later is `stale` and answers `before-entry`, as at any entry. A track that delivered anything,
+position that arrives later is `stale` and gets no answer (D1494). A track that delivered anything,
 or whose start range's revealing copy owes no start (an unrecorded track, the WS server's initial window included),
 keeps the mid-track behaviour: the fourth request goes out and the track waits.
 
@@ -1477,7 +1475,7 @@ it is dropped `stale` with no NACK and stays unconfirmed in the origin's receipt
 asks for its ordering report and reaches the WS server after the server's position passed it (its bounded hold ended
 first) is answered instead (ruling 8): the server, which will never forward it, sends the origin live, and writes
 nothing, a terminal `complete` receipt naming the ingress audience outside, for a receipted copy, and an ordering report
-naming every recipient dropped, as RTC's `before-entry` NACK records the recipient outside
+naming every recipient dropped
 ([`toWsQueueBoxServerStaleCopyAnswer`](../../services/ws-queue-box-server/ordering-report/to-ws-queue-box-server-stale-copy-answer.ts)).
 A lost answer heals itself: the origin sends the copy again and it is answered again.
 

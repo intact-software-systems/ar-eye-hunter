@@ -720,7 +720,7 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
        is sent again, because the server refuses the copy instead of answering it from the receipt it holds.
   3. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
      2026-12-26.
-- Found by the live pace trial (D1483) and repaired: a `command` sent shortly before its connection ended never read an outcome, also after the page was back (D1489).
+- Found by the full connection trial (D1483) and repaired: a `command` sent shortly before its connection ended never read an outcome, also after the page was back (D1489).
 - Found by a review of that repair and repaired: a stored `rtc-with-ws-fallback` send lost its way over the server when its connection ended and the page connected again (D1493).
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
@@ -789,7 +789,8 @@ not show. The weaknesses it looks for:
     raised the weak player's `command`s in time by 17 points over `ws` and 46 with fallback, with a limit at the server as well by 44 and 53. The price over `ws`: 3 to 5 % of its own `notification`s arrive in time, 58 to 68 % today.
     In some conditions healthy players lose `live`, and in a room of 8 with fallback some `command`s. The later resend with the server's limit alone gave 23.5 points over `ws` at no price found, in the one condition it was run in, and 9.4 with fallback, below the 10 asked for. Over `ws` the connection was lost in every judged run.
     In a room of 8 over `rtc` a weak player harms the healthy ones first; no repair of the lane passed, and a mesh from 5 players failed too. With the judged mix, a path of 160 kbit/s is full without any `live` past 17 sending players at most (calculated).
-    Followed up: a room that stays online in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` given up while it has time, from the severe baseline, is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
+    Followed up: a room that stays online (D1447, [report](../../playground/alm/alm-room-online.md)). Three forms of the rule that ends the connection were measured and none is recommended: a player who stays longer receives less, because the server's queue for its socket is emptied only when the socket ends, and without the rule that is about every 5 minutes. A `command` given up while it has time, from the severe baseline, was tried and stopped (D1446, below).
+    An ordered `command` a player gave up no longer reads as `acknowledged`: the player stays silent, and the sender reads `failed` or `expired` ([D1494](../../docs/decisions/alm/d1494.md#d1494)).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -801,10 +802,14 @@ not show. The weaknesses it looks for:
     channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11, 13 and 8 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
     kept the limit for 1.0 (D1346).
+    **Tried twice and stopped** (D1446, [first](../../playground/alm/alm-command-kept-trial.md) and [second report](../../playground/alm/alm-command-kept-second-trial.md)). With three players on a poor network it brought the copies missed from 12.8 to 0.4 of 236. With five it broke limits in both trials: the outbound work, in the second
+    for each copy that arrived in time. In the second it missed clearly fewer `command`s in every place, but ordered ones were not shown safe; in the first, with one weak player and ordered `command`s, more were missed than without it. The next attempt is "Timing follows the path" above: the wait before a resend follows how quickly confirmations really arrive.
   - **The server sends no second copy into a connection that is still full** (one run of "narrow" over `ws`).
     The page that only receives is offered twice its cap. 23 of its 120 `command` messages arrived after
     their 30 s and were refused as expired, while the server published 295 messages again in that
     minute. How much those copies added to the delay is not measured.
+    **Tried with the page's own second copies and a limit on `live` at the server, and not enough** (D1483, [report](../../playground/alm/alm-full-connection-trial.md), 110 counted runs). Together they brought the weak player's `command`s in time up by 30.6 ± 7.1 points at 160 kbit/s,
+    but by 5.2 ± 4.0 at 40 kbit/s with text like a game's, where 10 were asked for. The limit alone did harm, and both together probably the same: a sender is about 30 s longer without a `live` value arriving and without being told. No second copy turns the wrong "failed" of about half of the weak player's `command`s into no end at all. A fault of `main`, a weak upload that switches the compression of the download off, probably takes most of the gain at 40 kbit/s; with it repaired the question needs a new trial.
 - **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
   the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
   continuity design (#1006).
@@ -913,8 +918,8 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
     ends sampling, so a path slower than the timeout gives no sample, and the loss that then
     rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
     which signal raises the timeout, and whether a settlement must name more first. The report of D1379 names a second form for `ws` that
-    needs no signal: no second copy into a socket on which the first is unanswered.
-11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379).
+    needs no signal: no second copy into a socket on which the first is unanswered. It was tried and did not pass (D1483).
+11. May the server refuse a `live` copy to a connection that is already full? A fixed limit, not an adaptive figure (D1379). The trial of D1483 gives no reason to allow it now: alone it did harm, and with no second copy beside it, it missed its mark in one of two places and probably did the same harm.
 12. Does section 1 keep "a room stays online" as a promise? The trial of D1379 did not show it.
 13. May the second of two repairs of the measuring go in? The trial of D1379 found both. The first is ruled and in (D1485): a page goes on
     pinging a peer that stays silent. The second changes one existing test, so it waits for the maintainer. It is a commit on the

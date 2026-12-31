@@ -260,7 +260,7 @@ describe('rallar.messages.readUsage', () => {
     it('reads the ordering positions the connect\'s carriers stated, by status, counting each event', async () => {
         const facade = createRallarTestFacade();
         await facade.connect();
-        for (const status of ['entered', 'omitted', 'before-entry', 'before-entry'] as const) {
+        for (const status of ['entered', 'omitted', 'witnessed', 'witnessed'] as const) {
             orderingCounters.sink({
                 kind: 'ordering-position',
                 workerId: 'worker-1',
@@ -274,7 +274,7 @@ describe('rallar.messages.readUsage', () => {
             });
         }
 
-        expect(facade.messages.readUsage().ordering).toEqual({ entered: 1, omitted: 1, witnessed: 0, beforeEntry: 2 });
+        expect(facade.messages.readUsage().ordering).toEqual({ entered: 1, omitted: 1, witnessed: 2, beforeEntry: 0 });
     });
 
     it('reads the congestion episodes the connect measured, and the ones still open', async () => {
