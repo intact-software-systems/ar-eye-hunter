@@ -12,6 +12,11 @@ import type { Invitation } from '../src/table-room.ts';
 export const checkersTitle = /(?<!Chinese )Checkers\b/;
 
 export async function register(page: Page) {
+    const account = page.getByText('Use a Rallar account', { exact: true });
+    await page.getByLabel('Username').waitFor({ state: 'attached', timeout: 30000 });
+    if (await account.isVisible()) {
+        await account.click();
+    }
     await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
     await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
     await page.getByRole('button', { name: 'Create account' }).click();

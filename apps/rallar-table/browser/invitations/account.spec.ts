@@ -30,6 +30,7 @@ test('a new account asks for the invitation code once the server wants one', asy
     await page.goto('/');
     await page.getByRole('button', { name: checkersTitle }).click();
     await page.getByRole('button', { name: 'Friend' }).click();
+    await page.getByText('Use a Rallar account').click();
     await page.getByLabel('Username').fill('invited' + Date.now());
     await page.getByLabel('Password').fill('a-password-1');
     await expect(page.getByLabel(codeLabel)).toBeHidden();

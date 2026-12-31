@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { readInvitation } from '../src/read-invitation.ts';
+import { readInvitation, readPrivateTableLink } from '../src/read-invitation.ts';
 
 const base = new URL('https://table.test/');
 const link = base.href + '?game=checkers#rallar-room?applicationId=rallar-table&workspaceId=default&groupId=abc&participation=player';
@@ -29,5 +29,23 @@ it('rejects ambiguous links, other origins, wrong scope, embedded codes and non-
         ]
     ) {
         expect(readInvitation(value, base)).toBeUndefined();
+    }
+});
+
+it('accepts private player links only for this Table origin and scope', () => {
+    const privateLink = base.href + '#applicationId=rallar-table&workspaceId=default&groupId=abc&join=' + 'ab'.repeat(32);
+    expect(readPrivateTableLink(privateLink, base)?.roomRef.groupId).toBe('abc');
+    for (
+        const invalid of [
+            privateLink.replace('table.test', 'other.test'),
+            privateLink.replace('rallar-table', 'cards'),
+            privateLink.replace('join=', 'watch='),
+            privateLink.replace('default', 'other'),
+            privateLink + '&groupId=def',
+            privateLink.slice(0, -1),
+            link
+        ]
+    ) {
+        expect(readPrivateTableLink(invalid, base)).toBeUndefined();
     }
 });

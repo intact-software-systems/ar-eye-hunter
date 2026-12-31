@@ -6,6 +6,7 @@ import {
     type RallarGameMatchConfig,
     type RallarGameMatchHandle
 } from '@shared-web/game/mod.ts';
+import { appointHost } from './appoint-host.ts';
 
 import type { FriendDiagnostics } from '../diagnostics/friend.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
@@ -381,7 +382,7 @@ function createDefaultDependencies<P extends TurnState, A>(
         session: () => rallar.session(),
         connected: () => rallar.ws.status().isOpen,
         director: () => rallar.director.status(room.roomRef),
-        appoint: (signal) => rallar.director.appoint(room.roomRef, { signal, heartbeatTtlMs: 10_000 }),
+        appoint: (signal) => appointHost(room, signal),
         createGameMatch: (config) => createRallarGameMatch({ ...config, rallar, nowEpochMs: matchClock.nowEpochMs }),
         serverClock: rallar,
         nowMonotonicMs: () => performance.now(),

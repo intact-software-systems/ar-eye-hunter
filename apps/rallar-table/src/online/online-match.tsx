@@ -10,6 +10,7 @@ import { GameChoice } from '../party/game-choice.tsx';
 import type { GroupTableProps } from '../party/group-table.tsx';
 import { reconnectFailed } from '../party/reconnect-controls.tsx';
 import type { useTableConnection } from '../party/use-table-connection.ts';
+import { TableInvitations } from '../table-invitation.tsx';
 import type { BoardProps, TurnState } from '../table-match.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
 
@@ -35,6 +36,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
                 <h1>{table.game.name}</h1>
                 <p role="status">{view?.status ?? 'Connecting…'}</p>
                 {controls}
+                {table.temporary && <TableInvitations table={table} />}
             </main>
         );
     }

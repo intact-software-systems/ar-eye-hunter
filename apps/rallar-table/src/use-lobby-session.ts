@@ -29,34 +29,23 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
                 return;
             }
             setUser(username);
-            const visit = gameNightNavigation.friendTable;
-            if (visit) {
-                const table = await resumeTable(visit, signal).catch((error) => {
-                    if (
-                        !signal.aborted && error instanceof Error &&
-                        [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
-                    ) {
-                        return undefined;
-                    }
-                    throw error;
-                });
-                if (signal.aborted) {
-                    return;
-                }
-                if (table) {
-                    current.current = table;
-                    setTable(table);
-                }
-                else {
-                    gameNightNavigation.rememberFriendTable(undefined);
-                    setError('Cannot resume this table. Please join again.');
-                }
-            }
+            await restoreVisit(signal, setError, (table) => {
+                current.current = table;
+                setTable(table);
+            });
             setBusy(false);
             await closed.promise;
             await pending.current;
             if (current.current) {
-                await leaveTable(current.current);
+                const table = current.current;
+                try {
+                    await leaveTable(table);
+                }
+                finally {
+                    if (table.temporary) {
+                        gameNightNavigation.returnToLibrary(false);
+                    }
+                }
             }
         }
 
@@ -100,4 +89,31 @@ async function requestSession(
         setError('Friend play is already open in another tab. Waiting for it to close.');
         return navigator.locks.request(name, { signal }, holdSession);
     });
+}
+
+async function restoreVisit(
+    signal: AbortSignal,
+    setError: LobbySession['setError'],
+    setTable: LobbySession['setTable']
+) {
+    const visit = gameNightNavigation.friendTable;
+    if (visit) {
+        const table = await resumeTable(visit, signal).catch((error) => {
+            if (
+                !signal.aborted && error instanceof Error &&
+                [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
+            ) {
+                return undefined;
+            }
+            throw error;
+        });
+        signal.throwIfAborted();
+        if (table) {
+            setTable(table);
+        }
+        else {
+            gameNightNavigation.rememberFriendTable(undefined);
+            setError('Cannot resume this table. Please join again.');
+        }
+    }
 }

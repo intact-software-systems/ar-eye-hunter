@@ -61,7 +61,14 @@ function registerInvitations(database: RetentionDatabaseFixture, fixture: PartyS
         }))
     );
     const common = { profiles, authSessions: auth, groups, nowEpochMs, timing: undefined };
-    const friendsConfig = { serviceId, finishedRetentionMs, invitationLifetimeMs: friendLifetimeMs, maxContacts: 10, maxInvitations: 2 };
+    const friendsConfig = {
+        serviceId,
+        finishedRetentionMs,
+        invitationLifetimeMs: friendLifetimeMs,
+        partyOffersEnabled: false,
+        maxContacts: 10,
+        maxInvitations: 2
+    };
     const friends = new FriendsService({ ...common, appInbox: queue.inbox, accounts }, friendsConfig);
     const dependencies: EventInvitationService.Dependencies = {
         ...common,

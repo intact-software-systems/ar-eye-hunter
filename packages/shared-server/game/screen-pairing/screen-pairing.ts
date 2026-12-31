@@ -2,22 +2,26 @@ import {
     isApiJsonObject,
     type ApiJsonObject,
     type ApiJsonValue
-} from '../../../packages/shared/api/api-json-value.ts';
-import { KeyedRateLimiter } from '../../../packages/shared/cache/keyed-rate-limiter.ts';
-import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+} from '../../../shared/api/api-json-value.ts';
+import type { RoomEvent } from '../../../shared/api/room-events/room-event.ts';
+import { KeyedRateLimiter } from '../../../shared/cache/keyed-rate-limiter.ts';
+import type { Timers } from '../../../shared/resilience/timers.ts';
 
-import type { DisplayView } from '../src/game-night/display/display-view.ts';
-import type { LiveStation } from '../src/tournament/station-view.ts';
-import type { EventCourts } from './event-courts.ts';
-import { revoked, ScreenGrants, type Grant } from './screen-grants.ts';
-import { isPaused } from './tournament/pilot.ts';
-import { readTableEvent } from './verify-round.ts';
+import {
+    revoked,
+    ScreenGrants,
+    type Grant,
+    type StationGrant
+} from './screen-grants.ts';
 
 export namespace ScreenPairing {
     export interface Dependencies {
         readonly timers: Timers;
-        readonly target: string;
-        readonly courts: EventCourts;
+        readonly onOrganizerChange: 'retain' | 'revoke';
+        readEvent(ticket: ApiJsonObject): Promise<RoomEvent.View | undefined>;
+        publicView(event: RoomEvent.View): object | undefined;
+        station?(event: RoomEvent.View, request: ApiJsonObject): StationGrant | undefined;
+        paused(): boolean;
         code(): string;
     }
 }
@@ -39,7 +43,7 @@ export class ScreenPairing {
     }
 
     async respond(role: Grant['role'], request: ApiJsonValue) {
-        if (!isApiJsonObject(request)) {
+        if (!isApiJsonObject(request) || (role === 'station' && !this.dependencies.station)) {
             return { ok: false };
         }
         if (request.kind === role) {
@@ -49,30 +53,27 @@ export class ScreenPairing {
             return { ok: await this.grants.exitStation(request) };
         }
         if (
-            (request.kind !== 'pair' && request.kind !== 'revoke') || (request.kind === 'pair' && isPaused('pairing'))
+            (request.kind !== 'pair' && request.kind !== 'revoke') ||
+            (request.kind === 'pair' && this.dependencies.paused())
         ) {
             return { ok: false };
         }
-        const { target, courts } = this.dependencies;
-        const event = await readTableEvent(target, request);
+        const { readEvent, publicView, station } = this.dependencies;
+        const event = await readEvent(request);
         if (!event?.isOrganizer) {
             return { ok: false };
         }
         if (role === 'display') {
-            return { ok: !!courts.publicView(event) && await this.grants.approve({ role }, event, request) };
+            return { ok: !!publicView(event) && await this.grants.approve({ role }, event, request) };
         }
-        const { station } = request;
-        const tournament = courts.activeTournament(event);
-        if (!tournament || (station !== 1 && station !== 2)) {
-            return { ok: false };
-        }
-        return { ok: await this.grants.approve({ role, station, tournament }, event, request) };
+        const grant = station?.(event, request);
+        return { ok: !!grant && await this.grants.approve(grant, event, request) };
     }
 
     private async readScreen(
         role: Grant['role'],
         request: ApiJsonObject
-    ): Promise<DisplayView | LiveStation | undefined> {
+    ) {
         const { key } = request;
         if (
             typeof key !== 'string' ||
@@ -80,7 +81,7 @@ export class ScreenPairing {
         ) {
             return revoked;
         }
-        const { timers, target, courts } = this.dependencies;
+        const { timers, readEvent, publicView } = this.dependencies;
         const now = timers.nowMs();
         const screen = this.grants.lookup(role, key, now);
         if (screen.status !== 'paired') {
@@ -91,20 +92,22 @@ export class ScreenPairing {
         if (!budget.allowAt(key, now, 1)) {
             return;
         }
-        const event = await readTableEvent(target, screen.ticket);
+        const event = await readEvent(screen.ticket);
         if (!this.grants.isCurrent(key, screen)) {
             return revoked;
         }
-        if (!event || event.closesAt !== screen.expiresAt) {
+        if (
+            !event || event.closesAt !== screen.expiresAt || timers.nowMs() >= screen.expiresAt ||
+            (!event.isOrganizer && this.dependencies.onOrganizerChange !== 'retain')
+        ) {
             return this.grants.revoke(key, timers.nowMs());
         }
         const view = grant.role === 'display'
-            ? courts.publicView(event)
-            : courts.activeTournament(event) === grant.tournament &&
-                await grant.tournament.stationView(grant.station, request);
+            ? publicView(event)
+            : await grant.read(event, request);
         if (!this.grants.isCurrent(key, screen)) {
             return revoked;
         }
-        return view || this.grants.revoke(key, timers.nowMs());
+        return (timers.nowMs() < screen.expiresAt && view) || this.grants.revoke(key, timers.nowMs());
     }
 }

@@ -300,3 +300,47 @@ test('a newer host rules version is rejected before Ready and the seat is releas
     await guest.close();
     await host.close();
 });
+
+test('friends host and reopen a private table without registration', async ({ page, browser }) => {
+    test.setTimeout(180000);
+    await page.goto('/');
+    await page.getByRole('button', { name: checkersTitle }).click();
+    await page.getByRole('button', { name: 'Friend' }).click();
+    await expect(page.getByLabel('Username')).toBeHidden();
+    await page.getByRole('button', { name: 'Host private table' }).click();
+    await page.getByText('Invite players').click({ timeout: 30000 });
+    const invitation = await page.getByLabel('Private link').inputValue();
+    const guest = await browser.newPage();
+    await guest.goto(invitation);
+    await expect(guest.getByLabel('Username')).toHaveCount(0);
+    await expect.poll(() => new URL(guest.url()).hash === '').toBe(true);
+    await guest.getByRole('button', { name: 'Join private table' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click({ timeout: 30000 });
+    await page.getByRole('button', { name: 'Ready' }).click();
+    await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
+    await play(page, ['a3', 'b4']);
+    await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
+    await guest.reload();
+    await expect(guest.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 30000 });
+    await guest.close();
+});
+
+test('the friends library hosts a private multiplayer table and restores the saved account on exit', async ({ page }) => {
+    test.setTimeout(150000);
+    await page.goto('/');
+    const friends = page.getByRole('button', { name: 'Play with friends' });
+    await friends.click();
+    await register(page);
+    const signedIn = page.getByText(/Signed in as/);
+    const name = await signedIn.innerText();
+    await page.getByRole('combobox', { name: 'Private game' }).selectOption('ludo');
+    await page.getByRole('button', { name: '3 players' }).click();
+    await page.getByRole('button', { name: 'Host private table' }).click();
+    await page.getByRole('button', { name: 'Ready' }).click({ timeout: 30000 });
+    await expect(page.getByText(/1 of 3 ready/)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText('Invite players')).toBeVisible();
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Game library' }).click()]);
+    await expect(friends).toBeVisible({ timeout: 30000 });
+    await friends.click();
+    await expect(signedIn).toHaveText(name, { useInnerText: true, timeout: 20000 });
+});

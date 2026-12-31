@@ -5,7 +5,9 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 
 export function useLobbyReturn(event: RallarRoomEvent) {
     const [state, setState] = useState(event.getState());
-    const [failure, report] = useState('');
+    const [seatFailure, report] = useState('');
+    const [returnFailure, reportReturnFailure] = useState('');
+    const failure = returnFailure || seatFailure;
     useEffect(() => event.onChange(setState), [event]);
     const { view, busy, retryPending } = state;
     const offer = view?.offer;
@@ -17,7 +19,9 @@ export function useLobbyReturn(event: RallarRoomEvent) {
         if (!returning || busy || retryPending || failure) {
             return;
         }
-        void event.returnToLobby().catch(() => report('Could not return to the lobby. Reload to recover your place.'));
+        void event.returnToLobby().catch(() =>
+            reportReturnFailure('Could not return to the lobby. Reload to recover your place.')
+        );
     }, [event, returning, busy, retryPending, failure]);
-    return { state, failure, report, disabled: busy || retryPending || !!returning };
+    return { state, failure, report, disabled: busy || retryPending || !!returning || !!returnFailure };
 }

@@ -1,31 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
+import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { toParticipantCode } from '@shared/api/room-events/to-participant-code.ts';
 
-import { toGameNightLink } from '../read-invitation.ts';
-import { GameNightShare } from '../table-invitation.tsx';
-import { scope } from '../table-participants.ts';
-import { PairDisplay } from './display/pair-display.tsx';
-import { followMembers, type GameNightVisit } from './event.ts';
-import { PartyInvitation } from './gathering/party-invitation.tsx';
-import { NearbyHost } from './nearby/nearby-host.tsx';
-import type { EventActions } from './seating.tsx';
-import { tableRollout } from './table-rollout.ts';
-import { toParticipantCode } from './to-participant-code.ts';
+import type { EventActions } from './seat-controls.tsx';
+
+interface EventVisit {
+    readonly lobby: GroupRef;
+    readonly displayName: string;
+}
 
 interface HostingProps extends EventActions {
     readonly view: RoomEvent.View;
 }
 
 interface OrganizerControlsProps extends HostingProps {
+    readonly children: ReactNode;
     readonly event: RallarRoomEvent;
-    readonly visit: GameNightVisit;
+    readonly visit: EventVisit;
 }
 
-export function OrganizerControls({ event, visit, act, disabled, view }: OrganizerControlsProps) {
+export function OrganizerControls({ children, event, visit, act, disabled, view }: OrganizerControlsProps) {
     const { handover } = view;
-    const opposing = view.matchedActivity !== undefined;
+
     return (
         <fieldset disabled={disabled}>
             <h2>Participants</h2>
@@ -41,16 +41,7 @@ export function OrganizerControls({ event, visit, act, disabled, view }: Organiz
                 </button>
             )}
             <Participants event={event} visit={visit} act={act} handover={handover} />
-            {tableRollout.parties && visit.sourceParty && (
-                <PartyInvitation
-                    source={{ ...scope, groupId: visit.sourceParty }}
-                    lobby={visit.lobby}
-                    opposing={opposing}
-                />
-            )}
-            {!opposing && <NearbyHost roomRef={visit.lobby} />}
-            {tableRollout.showStandings && <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />}
-            {!opposing && visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}
+            {children}
             <CloseGameNight close={() => act('closing Game Night', { action: 'close' })} />
         </fieldset>
     );
@@ -111,7 +102,7 @@ function CloseGameNight({ close }: { close(): void; }) {
 
 interface ParticipantsProps {
     readonly event: RallarRoomEvent;
-    readonly visit: GameNightVisit;
+    readonly visit: EventVisit;
     readonly act: EventActions['act'];
     readonly handover: RoomEvent.Handover | null;
 }
@@ -197,12 +188,15 @@ function RemoveParticipant({ remove, label }: RemoveParticipantProps) {
     );
 }
 
-function useRoster(event: RallarRoomEvent, visit: GameNightVisit) {
+function useRoster(event: RallarRoomEvent, visit: EventVisit) {
     const [roster] = useState(() => event.organizerView());
     const [state, setState] = useState(roster.getState());
     useEffect(() => {
         const unsubscribe = roster.onChange(setState);
-        const stop = followMembers(visit, () => roster.refresh());
+        const stop = rallar.rooms.onEvent(() => roster.refresh(), {
+            roomRef: visit.lobby,
+            eventTypes: ['member-joined', 'member-left', 'member-banned']
+        });
         void roster.start();
         return () => {
             stop();
