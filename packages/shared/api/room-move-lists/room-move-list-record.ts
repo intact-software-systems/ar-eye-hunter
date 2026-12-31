@@ -1,0 +1,28 @@
+import type { GroupRef } from '../group-types.ts';
+import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
+import type { RoomMoveList } from './room-move-list.ts';
+
+/** What the one who runs a list keeps of it beside the moves: the server in one row, a host in its browser. */
+export interface RoomMoveListRecord {
+    readonly roomRef: GroupRef;
+    readonly listId: string;
+    readonly rulesId: string;
+    readonly seats: readonly RoomMoveList.Seat[];
+    readonly openedAtEpochMs: number;
+    readonly lastNumber: number;
+    /** The summed size of the list's move values, which bounds what a replacement or the room's deletion removes. */
+    readonly listBytes: number;
+    /** Reports at `lastNumber` only: an accepted move removes them. */
+    readonly reports: readonly RoomMoveList.Report[];
+}
+
+export function toRoomMoveList(record: RoomMoveListRecord): RoomMoveList {
+    return {
+        listId: record.listId,
+        rulesId: record.rulesId,
+        seats: record.seats,
+        openedAtEpochMs: record.openedAtEpochMs,
+        lastNumber: record.lastNumber,
+        result: computeRoomMoveListResult(record)
+    };
+}

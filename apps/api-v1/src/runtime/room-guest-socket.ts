@@ -1,4 +1,3 @@
-import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -6,6 +5,7 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-reso
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
+import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { onGroupStateSnapshotChange } from '@shared/repository/group-state-snapshots-repository.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';

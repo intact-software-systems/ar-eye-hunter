@@ -1,16 +1,13 @@
 import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, PrincipalId, SessionId } from '@shared/api/group-types.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
+import type { RoomPlayerSession } from '@shared/api/room-move-lists/present-room-players.ts';
 import {
     decodeRoomMoveListChange,
     type RoomMoveListChange
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 
-export interface RoomMoveListCommand {
-    readonly roomRef: GroupRef;
-    readonly principalId: PrincipalId;
-    readonly sessionId: SessionId;
+export interface RoomMoveListCommand extends RoomPlayerSession {
     readonly requestId: string;
     readonly change: RoomMoveListChange;
 }

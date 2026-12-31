@@ -1,8 +1,8 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
 import { decodeRoomMoveListId } from '@shared/api/room-move-lists/decode-room-move-list-id.ts';
+import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import {
     decodeRoomMove,
     decodeRoomMoveListReports,
@@ -27,33 +27,9 @@ export const ROOM_MOVE_LISTS_NAMESPACE = 'group-state:room-move-lists';
 /** One row per move of the room's current list, never rewritten. */
 export const ROOM_MOVES_NAMESPACE = 'group-state:room-moves';
 
-export interface StoredRoomMoveList {
-    readonly roomRef: GroupRef;
-    readonly listId: string;
-    readonly rulesId: string;
-    readonly seats: readonly RoomMoveList.Seat[];
-    readonly openedAtEpochMs: number;
-    readonly lastNumber: number;
-    /** The summed size of the list's move values, which bounds what a replacement or the room's deletion removes. */
-    readonly listBytes: number;
-    /** Reports at `lastNumber` only: an accepted move removes them. */
-    readonly reports: readonly RoomMoveList.Report[];
-}
-
 export interface StoredRoomMove {
     readonly roomRef: GroupRef;
     readonly move: RoomMoveList.Move;
-}
-
-export function toRoomMoveList(stored: StoredRoomMoveList): RoomMoveList {
-    return {
-        listId: stored.listId,
-        rulesId: stored.rulesId,
-        seats: stored.seats,
-        openedAtEpochMs: stored.openedAtEpochMs,
-        lastNumber: stored.lastNumber,
-        result: computeRoomMoveListResult(stored)
-    };
 }
 
 export function roomMoveStorageKey(roomRef: GroupRef, number: number): string {
@@ -63,7 +39,7 @@ export function roomMoveStorageKey(roomRef: GroupRef, number: number): string {
 export function canonicalStoredRoomMoveList(
     stored: RuntimeStateEntryValue<JsonWireValue>,
     roomRef: GroupRef
-): RuntimeStateEntryValue<StoredRoomMoveList> {
+): RuntimeStateEntryValue<RoomMoveListRecord> {
     const value = decodeStoredGroupStateValue({
         value: stored.value,
         ref: roomRef,
@@ -96,7 +72,7 @@ export function canonicalStoredRoomMove(
     return { entry: stored.entry, value };
 }
 
-function decodeStoredRoomMoveList(value: JsonWireValue): StoredRoomMoveList {
+function decodeStoredRoomMoveList(value: JsonWireValue): RoomMoveListRecord {
     const stored = requireRecord(value, 'Stored room move list');
     requireExactKeys(
         stored,

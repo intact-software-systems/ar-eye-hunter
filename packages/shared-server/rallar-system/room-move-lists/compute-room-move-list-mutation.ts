@@ -1,4 +1,8 @@
 import type { GroupMember } from '@shared/api/group-types.ts';
+import {
+    computeRoomMoveListChange,
+    type RoomMoveListWrite
+} from '@shared/api/room-move-lists/compute-room-move-list-change.ts';
 import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
@@ -25,15 +29,6 @@ import {
     computeViewInvalidationPublication,
     type ViewInvalidationPublication
 } from '../websocket/outbox/compute-view-invalidation-publication.ts';
-import {
-    computeRoomMoveAppend,
-    computeRoomMoveListOpening,
-    computeRoomResultReport,
-    toRefusal,
-    type ComputedRoomMoveListChange,
-    type RoomMoveListWrite
-} from './compute-room-move-list-change.ts';
-import { isPresentRoomPlayer } from './present-room-players.ts';
 import type { RoomMoveListRead, RoomMoveListService } from './room-move-list-service.ts';
 import { ROOM_MOVE_LISTS_NAMESPACE, ROOM_MOVES_NAMESPACE, roomMoveStorageKey } from './room-move-list-storage.ts';
 
@@ -55,7 +50,15 @@ export function computeRoomMoveListMutation(
     read: RoomMoveListRead,
     config: RoomMoveListService.Config
 ): ComputedRoomMoveListMutation {
-    const { outcome, write } = computeChange(read);
+    const { outcome, write } = computeRoomMoveListChange(
+        {
+            snapshot: read.room?.group.snapshot ?? null,
+            nowEpochMs: read.nowEpochMs,
+            list: read.list?.value ?? null
+        },
+        read.command,
+        read.command.change
+    );
     if (write === null || read.room === null || read.room.session === null) {
         return { outcome, mutation: null };
     }
@@ -89,22 +92,6 @@ export function computeRoomMoveListMutation(
             )
         }
     };
-}
-
-function computeChange(read: RoomMoveListRead): ComputedRoomMoveListChange {
-    const { command, room, nowEpochMs } = read;
-    if (room === null || !isPresentRoomPlayer(room.group.snapshot, command, nowEpochMs)) {
-        return toRefusal('not-present-player');
-    }
-    const state = { snapshot: room.group.snapshot, nowEpochMs, list: read.list?.value ?? null };
-    switch (command.change.action) {
-        case 'open':
-            return computeRoomMoveListOpening(state, command.change);
-        case 'append':
-            return computeRoomMoveAppend(state, command.change, command.principalId);
-        case 'report':
-            return computeRoomResultReport(state, command.change, command.principalId);
-    }
 }
 
 function computeStorage(

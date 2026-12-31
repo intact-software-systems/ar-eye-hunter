@@ -1,8 +1,8 @@
-import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { decodeStateSyncMessage } from '@shared-server/rallar-system/state-sync/state-sync-payload.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { decodeStateSnapshotPage, isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 

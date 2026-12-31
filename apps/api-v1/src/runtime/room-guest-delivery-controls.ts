@@ -1,8 +1,8 @@
-import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 
 /** Unscoped acknowledgments derive their authority from the room message they answer. */
 export class RoomGuestDeliveryControls {

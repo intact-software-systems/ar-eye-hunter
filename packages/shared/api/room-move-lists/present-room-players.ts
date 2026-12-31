@@ -1,11 +1,16 @@
-import { computeGroupMemberPresence, resolveActiveGroupSessionMember } from '@shared/api/group-member-presence.ts';
-import { isGroupSpectator } from '@shared/api/group-spectating.ts';
-import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
-import { hasOffCourtOrganizer } from '@shared/api/room-events/room-event-binding.ts';
-import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
+import { computeGroupMemberPresence, resolveActiveGroupSessionMember } from '../group-member-presence.ts';
+import { isGroupSpectator } from '../group-spectating.ts';
+import type { GroupMember, GroupRef, GroupSnapshot, PrincipalId, SessionId } from '../group-types.ts';
+import { hasOffCourtOrganizer } from '../room-events/room-event-binding.ts';
+import { roomGuestAccessMode } from '../room-guests/access.ts';
+import { resolveRoomGuestSeat } from '../room-guests/room-guest-seat.ts';
 
-import { resolveRoomGuestSeat } from '../../http/room-guest-request.ts';
-import type { RoomMoveListCommand } from './room-move-list-command.ts';
+/** The session a change comes from. */
+export interface RoomPlayerSession {
+    readonly roomRef: GroupRef;
+    readonly principalId: PrincipalId;
+    readonly sessionId: SessionId;
+}
 
 /** The room's players with a live session, in the order they joined: the same input gives every seat the same number. */
 export function computePresentRoomPlayers(snapshot: GroupSnapshot, nowEpochMs: number): readonly GroupMember[] {
@@ -18,13 +23,12 @@ export function computePresentRoomPlayers(snapshot: GroupSnapshot, nowEpochMs: n
         );
 }
 
-/** Whether the command's own session still speaks for one of the room's players. */
+/** Whether the player's own session still speaks for one of the room's players. */
 export function isPresentRoomPlayer(
     snapshot: GroupSnapshot,
-    command: RoomMoveListCommand,
+    { roomRef, principalId, sessionId }: RoomPlayerSession,
     nowEpochMs: number
 ): boolean {
-    const { roomRef, principalId, sessionId } = command;
     const member = resolveActiveGroupSessionMember(snapshot, sessionId, nowEpochMs);
     return member?.principalId === principalId && isRoomPlayer(snapshot, member, nowEpochMs) &&
         (!member.guestLease ||

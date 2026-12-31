@@ -3,6 +3,7 @@ import {
     decodeRoomMoveListOutcome,
     type RoomMoveListChange
 } from '@shared/api/room-move-lists/room-move-list-change.ts';
+import type { RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 
 import { availableGuestSnapshot } from '../../http/available-guest-snapshot.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
@@ -24,7 +25,6 @@ import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { computeRoomMoveListMutation, type RoomMoveListMutation } from './compute-room-move-list-mutation.ts';
 import { decodeRoomMoveListCommand, type RoomMoveListCommand } from './room-move-list-command.ts';
 import type { RoomMoveListRepository } from './room-move-list-repository.ts';
-import type { StoredRoomMoveList } from './room-move-list-storage.ts';
 
 export namespace RoomMoveListService {
     export interface Dependencies {
@@ -55,7 +55,7 @@ export interface RoomMoveListRead {
         readonly group: GroupStateAuthoritativeSnapshot;
         readonly session: RuntimeStateEntryValue<GroupPresenceSession> | null;
     } | null;
-    readonly list: RuntimeStateEntryValue<StoredRoomMoveList> | null;
+    readonly list: RuntimeStateEntryValue<RoomMoveListRecord> | null;
     /** The moves of the list that this command would replace. */
     readonly replacedMoves: readonly RuntimeStateEntry[];
 }

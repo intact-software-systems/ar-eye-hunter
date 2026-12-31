@@ -1,7 +1,7 @@
 import type { GamePublication } from '@shared/api/discovery/game-publication.ts';
 
+import type { RoomGuestRequest } from '@shared/api/room-guests/room-guest-seat.ts';
 import { authorizationDenied } from '../http/request-auth-service.ts';
-import type { RoomGuestRequest } from '../http/room-guest-request.ts';
 import type { PSqlSql } from '../postgres/p-sql-sql.ts';
 import {
     computeRuntimeStateObservations,

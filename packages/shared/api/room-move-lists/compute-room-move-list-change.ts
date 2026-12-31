@@ -1,22 +1,22 @@
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-import { computeRoomMoveListResult } from '@shared/api/room-move-lists/compute-room-move-list-result.ts';
-import type { RoomMoveListChange } from '@shared/api/room-move-lists/room-move-list-change.ts';
-import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
-import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { Either } from '@shared/resilience/Either.ts';
-
-import { computePresentRoomPlayers } from './present-room-players.ts';
-import { toRoomMoveList, type StoredRoomMoveList } from './room-move-list-storage.ts';
+import { jsonEquals } from '../../repository/state-utils.ts';
+import { Either } from '../../resilience/Either.ts';
+import type { GroupRef, GroupSnapshot } from '../group-types.ts';
+import { computeRoomMoveListResult } from './compute-room-move-list-result.ts';
+import { computePresentRoomPlayers, isPresentRoomPlayer, type RoomPlayerSession } from './present-room-players.ts';
+import type { RoomMoveListChange } from './room-move-list-change.ts';
+import { toRoomMoveList, type RoomMoveListRecord } from './room-move-list-record.ts';
+import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from './room-move-list.ts';
 
 export interface RoomMoveListState {
-    readonly snapshot: GroupSnapshot;
+    /** Null when the room is gone or has ended. */
+    readonly snapshot: GroupSnapshot | null;
     readonly nowEpochMs: number;
-    readonly list: StoredRoomMoveList | null;
+    readonly list: RoomMoveListRecord | null;
 }
 
 /** What one accepted change stores; `null` when the current list already holds what was asked. */
 export interface RoomMoveListWrite {
-    readonly list: StoredRoomMoveList;
+    readonly list: RoomMoveListRecord;
     readonly move: RoomMoveList.Move | null;
 }
 
@@ -26,12 +26,35 @@ export interface ComputedRoomMoveListChange {
 }
 
 interface SeatedList {
-    readonly list: StoredRoomMoveList;
+    readonly list: RoomMoveListRecord;
     readonly seat: number;
 }
 
-export function computeRoomMoveListOpening(
+/** The one rule of a move list, wherever the list is run. Whoever calls it has established whose session asks. */
+export function computeRoomMoveListChange(
     { snapshot, nowEpochMs, list }: RoomMoveListState,
+    player: RoomPlayerSession,
+    change: RoomMoveListChange
+): ComputedRoomMoveListChange {
+    if (snapshot === null || !isPresentRoomPlayer(snapshot, player, nowEpochMs)) {
+        return toRefusal('not-present-player');
+    }
+    switch (change.action) {
+        case 'open':
+            return computeRoomMoveListOpening({ snapshot, nowEpochMs, list }, change);
+        case 'append':
+            return computeRoomMoveAppend({ list, nowEpochMs }, change, player.principalId);
+        case 'report':
+            return computeRoomResultReport(list, change, player.principalId);
+    }
+}
+
+interface OpeningState extends RoomMoveListState {
+    readonly snapshot: GroupSnapshot;
+}
+
+function computeRoomMoveListOpening(
+    { snapshot, nowEpochMs, list }: OpeningState,
     change: RoomMoveListChange.Open
 ): ComputedRoomMoveListChange {
     if (list?.listId === change.listId) {
@@ -46,7 +69,7 @@ export function computeRoomMoveListOpening(
     if (players.length > ROOM_MOVE_LIST_LIMITS.seats) {
         return toRefusal('too-many-players');
     }
-    const opened: StoredRoomMoveList = {
+    const opened: RoomMoveListRecord = {
         roomRef: toRoomRef(snapshot),
         listId: change.listId,
         rulesId: change.rulesId,
@@ -60,8 +83,8 @@ export function computeRoomMoveListOpening(
 }
 
 /** An accepted move removes the reports made before it: they judged a shorter list. */
-export function computeRoomMoveAppend(
-    { list: stored, nowEpochMs }: RoomMoveListState,
+function computeRoomMoveAppend(
+    { list: stored, nowEpochMs }: Pick<RoomMoveListState, 'list' | 'nowEpochMs'>,
     change: RoomMoveListChange.Append,
     principalId: string
 ): ComputedRoomMoveListChange {
@@ -96,8 +119,8 @@ export function computeRoomMoveAppend(
     };
 }
 
-export function computeRoomResultReport(
-    { list: stored }: RoomMoveListState,
+function computeRoomResultReport(
+    stored: RoomMoveListRecord | null,
     change: RoomMoveListChange.Report,
     principalId: string
 ): ComputedRoomMoveListChange {
@@ -126,12 +149,12 @@ export function computeRoomResultReport(
     return { outcome: { status: 'reported', result }, write: earlier ? null : { list: reported, move: null } };
 }
 
-export function toRefusal(code: RoomMoveListChange.Refusal): ComputedRoomMoveListChange {
+function toRefusal(code: RoomMoveListChange.Refusal): ComputedRoomMoveListChange {
     return { outcome: { status: 'refused', code }, write: null };
 }
 
 function resolveSeatedList(
-    list: StoredRoomMoveList | null,
+    list: RoomMoveListRecord | null,
     listId: string,
     principalId: string
 ): Either<RoomMoveListChange.Refusal, SeatedList> {

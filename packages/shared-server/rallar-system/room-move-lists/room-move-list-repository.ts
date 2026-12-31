@@ -1,4 +1,5 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { toRoomMoveList, type RoomMoveListRecord } from '@shared/api/room-move-lists/room-move-list-record.ts';
 import { ROOM_MOVE_LIST_LIMITS, type RoomMoveList } from '@shared/api/room-move-lists/room-move-list.ts';
 
 import type {
@@ -15,9 +16,7 @@ import {
     canonicalStoredRoomMoveList,
     ROOM_MOVE_LISTS_NAMESPACE,
     ROOM_MOVES_NAMESPACE,
-    roomMoveStorageKey,
-    toRoomMoveList,
-    type StoredRoomMoveList
+    roomMoveStorageKey
 } from './room-move-list-storage.ts';
 
 export class RoomMoveListRepository {
@@ -27,7 +26,7 @@ export class RoomMoveListRepository {
         this.runtime = runtime;
     }
 
-    async findList(roomRef: GroupRef): Promise<RuntimeStateEntryValue<StoredRoomMoveList> | null> {
+    async findList(roomRef: GroupRef): Promise<RuntimeStateEntryValue<RoomMoveListRecord> | null> {
         const [stored] = await this.readEntries([toListSelector(roomRef)]);
         return stored ? canonicalStoredRoomMoveList(stored, roomRef) : null;
     }
