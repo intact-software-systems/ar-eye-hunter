@@ -162,6 +162,8 @@ async function readAuthMutationCommand(
             };
         case 'set-account-access':
             return toAccountAccessCommand(intent, capturedAtEpochMs);
+        case 'change-password':
+            return { ...intent, capturedAtEpochMs };
     }
 }
 

@@ -42,6 +42,10 @@ export async function toAuthMutationPublicResult(
                 endedSessionCount: receipt.endedSessionCount
             };
         }
+        case 'change-password': {
+            const { username, endedSessionCount } = requireResultKind(result, 'password-replaced');
+            return { username, endedSessionCount };
+        }
     }
 }
 

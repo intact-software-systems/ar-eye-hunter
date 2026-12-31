@@ -133,6 +133,7 @@ export function assertAuthRuntimeStateAuthority(
         case 'logout-session':
         case 'consume-agent-ticket':
         case 'set-account-access':
+        case 'change-password':
             return;
     }
 }

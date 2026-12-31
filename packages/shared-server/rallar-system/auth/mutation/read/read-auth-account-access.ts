@@ -47,7 +47,7 @@ async function readAccountClientId(users: AuthUserRepository, target: AuthAccoun
         : (await users.findByNormalizedUsername(target.normalizedUsername))?.clientId ?? null;
 }
 
-async function readAccountSessions(
+export async function readAccountSessions(
     sessions: AuthSessionRepository,
     clientId: string
 ): Promise<readonly AuthAccountSessionEntries[]> {

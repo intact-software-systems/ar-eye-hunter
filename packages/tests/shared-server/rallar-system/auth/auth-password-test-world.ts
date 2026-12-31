@@ -1,0 +1,82 @@
+import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import { verifyAuthUserPassword } from '@shared-server/rallar-system/auth/credentials/auth-password-verifier.ts';
+import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
+import type { Either } from '@shared/resilience/Either.ts';
+
+import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
+import {
+    createAuthInboxTestRuntime,
+    runAuthInboxCommand,
+    type AuthInboxTestRuntime
+} from './auth-app-inbox-test-runtime.ts';
+
+const HOUR_MS = 3_600_000;
+export const FIRST_PASSWORD = 'the first password';
+
+export type AuthPasswordTestWorld = Awaited<ReturnType<typeof createAuthPasswordTestWorld>>;
+
+/** Registered accounts `Operator`, an administrator, `Player` and `Neighbour`, all with the first password. */
+export async function createAuthPasswordTestWorld() {
+    const repository = new FakeRuntimeStateRepository();
+    const adminClientIds: string[] = [];
+    const clock = { nowEpochMs: Date.now() };
+    const runtime: AuthInboxTestRuntime = createAuthInboxTestRuntime({
+        runtimeRepository: repository,
+        serviceId: 'password-test',
+        credentialSecret: 'password-test-secret-0123456789abcdef',
+        nowEpochMs: () => clock.nowEpochMs,
+        adminClientIds
+    });
+    const users = new AuthUserRepository(repository);
+    const sessions = new AuthSessionRepository(repository);
+    let commandCount = 0;
+    const run = async <Result>(pending: Promise<Either<AppInboxFailure, Result>>) =>
+        await runAuthInboxCommand({ pending, queue: runtime.queue, reader: runtime.reader, minimumEntries: ++commandCount });
+    const login = async (normalizedUsername: string, requestId: string): Promise<IssuedAuthSession> => {
+        const user = requireStored(await users.findByNormalizedUsernameEntry(normalizedUsername));
+        const { clientId, username } = user.value;
+        const issued = await run(runtime.service.issueSession({
+            requestId,
+            traceId: 'trace',
+            clientId,
+            username,
+            ttlMs: HOUR_MS,
+            authority: { kind: 'registered-user', clientId, normalizedUsername, userRevision: user.entry.revision }
+        }));
+        return requireStored(await sessions.findByAccessToken(requireStored(issued.right).accessToken));
+    };
+    for (const username of ['Operator', 'Player', 'Neighbour']) {
+        await run(runtime.service.registerUser({
+            requestId: `register-${username}`,
+            traceId: 'trace',
+            request: { username, password: FIRST_PASSWORD }
+        }));
+    }
+    adminClientIds.push(requireStored(await users.findByUsername('operator')).clientId);
+    return {
+        clock,
+        login,
+        repository,
+        run,
+        runtime,
+        sessions,
+        users,
+        accepts: async (username: string, password: string) => await verifyAuthUserPassword(password, requireStored(await users.findByUsername(username))),
+        closedSessionIds: () =>
+            [...runtime.database.outboxEntries.values()]
+                .map((entry) => JSON.parse(entry.resource))
+                .filter((message) => message.route.topicId === 'auth.session.logout')
+                .map((message) => message.targets.toPeerId)
+                .sort(),
+        queuedCommands: async () => await Promise.all((await runtime.queue.getAllKeys()).map((key) => runtime.queue.getItem(key)))
+    };
+}
+
+export function requireStored<Value>(value: Value | undefined): Value {
+    if (value === undefined) {
+        throw new Error('Expected a value');
+    }
+    return value;
+}

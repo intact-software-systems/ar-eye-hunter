@@ -219,6 +219,17 @@ export interface LoginResponse {
     readonly expiresAtEpochMs: number;
 }
 
+export interface ChangePasswordRequest {
+    readonly currentPassword: string;
+    readonly newPassword: string;
+}
+
+export interface PasswordReplacedResponse {
+    readonly username: string;
+    /** How many signed-in sessions this request ended. */
+    readonly endedSessionCount: number;
+}
+
 export interface RegisterResponse {
     readonly clientId: PeerId;
     readonly username: string;

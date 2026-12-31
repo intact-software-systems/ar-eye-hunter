@@ -86,6 +86,12 @@ const routingFixtures = [
         AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
         'operation=set-account-access:client=client-player',
         'client-admin'
+    ],
+    [
+        { kind: 'change-password', session },
+        AppInboxType.AUTH_PASSWORD_CHANGE,
+        'client=client-session:session=session-1',
+        'client-session'
     ]
 ] as const;
 

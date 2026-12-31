@@ -6,6 +6,7 @@ import type {
     AuthSession,
     LoginResponse,
     LogoutResponse,
+    PasswordReplacedResponse,
     RegisterRequest,
     RegisterResponse,
     WebSocketTicketResponse
@@ -55,12 +56,13 @@ import { AuthPasswordDerivationAdmission } from '../credentials/auth-password-de
 import {
     createAuthPasswordVerifier,
     createRandomAuthPasswordSalt,
-    verifyAuthUserPassword
+    verifyAuthUserPassword,
+    type AuthPasswordVerifier
 } from '../credentials/auth-password-verifier.ts';
 import { constantTimeAuthDigestEqual } from '../credentials/constant-time-auth-digest-equal.ts';
 import { hashAuthSecret } from '../credentials/hash-auth-secret.ts';
 import type { LoginClientData } from '../login/authenticate-auth-user.ts';
-import { prepareAuthUserRegistrationVerifier } from '../login/prepare-auth-user-registration.ts';
+import { prepareAuthUserRegistrationVerifier, validatePassword } from '../login/prepare-auth-user-registration.ts';
 import type {
     AuthAccountTarget,
     AuthMutationIntent,
@@ -68,6 +70,7 @@ import type {
     AuthMutationResult,
     AuthSessionAuthority,
     AuthUserVerifierUpgradeResponse,
+    ChangeAuthPasswordIntent,
     ConsumeAuthAgentTicketIntent,
     IssueAuthAgentTicketsIntent,
     IssueAuthSessionIntent,
@@ -77,10 +80,13 @@ import type {
     SetAuthAccountAccessIntent,
     UpgradeAuthUserVerifierIntent
 } from '../mutation/auth-mutation-contracts.ts';
+import { AuthMutationRejectedError } from '../mutation/auth-mutation-rejected-error.ts';
+import { NO_PASSWORD_REFUSAL } from '../mutation/compute/compute-auth-password-replacement.ts';
 import { decodeAuthMutationIntent } from '../mutation/decode-auth-mutation-intent.ts';
 import { decodeAuthMutationResult } from '../mutation/decode-auth-mutation-result.ts';
 import { toAuthMutationPublicResult } from '../mutation/to-auth-mutation-public-result.ts';
 import type { IssuedAuthSession } from '../persistence/auth-session-types.ts';
+import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { AuthUserStatus, PersistedAuthUser } from '../persistence/persisted-auth-user.ts';
 import {
     AUTH_STATE_APP_INBOX_TOPIC,
@@ -110,7 +116,8 @@ const AUTH_TYPES = [
     AppInboxType.AUTH_WS_TICKET_ISSUE,
     AppInboxType.AUTH_AGENT_SESSION_TICKETS_ISSUE,
     AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
-    AppInboxType.AUTH_ACCOUNT_ACCESS_SET
+    AppInboxType.AUTH_ACCOUNT_ACCESS_SET,
+    AppInboxType.AUTH_PASSWORD_CHANGE
 ] as const;
 
 export namespace AppAuthInboxService {
@@ -359,14 +366,7 @@ export class AppAuthInboxService {
                 version: 1,
                 kind: 'logout-session',
                 requestId: input.requestId,
-                expected: {
-                    clientId: input.session.clientId,
-                    username: input.session.username,
-                    sessionId: input.session.sessionId,
-                    accessTokenDigest: await hashAuthSecret(input.session.accessToken),
-                    issuedAtEpochMs: input.session.issuedAtEpochMs,
-                    expiresAtEpochMs: input.session.expiresAtEpochMs
-                }
+                expected: await toIntentSession(input.session)
             }),
             async (intent) =>
                 intent.kind === 'logout-session' &&
@@ -436,14 +436,7 @@ export class AppAuthInboxService {
                 version: 1,
                 kind: 'issue-ws-ticket',
                 requestId: input.requestId,
-                authority: {
-                    clientId: input.session.clientId,
-                    username: input.session.username,
-                    sessionId: input.session.sessionId,
-                    accessTokenDigest: await hashAuthSecret(input.session.accessToken),
-                    issuedAtEpochMs: input.session.issuedAtEpochMs,
-                    expiresAtEpochMs: input.session.expiresAtEpochMs
-                },
+                authority: await toIntentSession(input.session),
                 ttlMs: input.ttlMs
             }),
             async (intent) =>
@@ -485,14 +478,7 @@ export class AppAuthInboxService {
                 version: 1,
                 kind: 'issue-agent-tickets',
                 requestId: input.requestId,
-                authority: {
-                    clientId: input.session.clientId,
-                    username: input.session.username,
-                    sessionId: input.session.sessionId,
-                    accessTokenDigest: await hashAuthSecret(input.session.accessToken),
-                    issuedAtEpochMs: input.session.issuedAtEpochMs,
-                    expiresAtEpochMs: input.session.expiresAtEpochMs
-                },
+                authority: await toIntentSession(input.session),
                 ticketTtlMs: input.ticketTtlMs,
                 agentIds: input.agents.map((agent) => agent.agentId)
             }),
@@ -579,14 +565,7 @@ export class AppAuthInboxService {
                 version: 1,
                 kind: 'set-account-access',
                 requestId: input.requestId,
-                administrator: {
-                    clientId: administrator.clientId,
-                    username: administrator.username,
-                    sessionId: administrator.sessionId,
-                    accessTokenDigest: await hashAuthSecret(administrator.accessToken),
-                    issuedAtEpochMs: administrator.issuedAtEpochMs,
-                    expiresAtEpochMs: administrator.expiresAtEpochMs
-                },
+                administrator: await toIntentSession(administrator),
                 target,
                 status
             }),
@@ -601,6 +580,66 @@ export class AppAuthInboxService {
         }
         return await this.waitForReservedAuthIntent(
             requireReservedIntent(reserved, 'set-account-access')
+        );
+    }
+
+    /** Replaces the caller's own password, proved by the current one, and ends the account's other sessions. */
+    async changePassword(
+        input:
+            & AppAuthInboxService.RequestIdentity
+            & Readonly<{
+                session: IssuedAuthSession;
+                currentPassword: string;
+                newPassword: string;
+            }>
+    ): Promise<Either<AppInboxFailure, PasswordReplacedResponse>> {
+        validatePassword(input.newPassword);
+        const { clientId, sessionId } = input.session;
+        const reserved = await this.reserveAuthIntent(
+            {
+                type: AppInboxType.AUTH_PASSWORD_CHANGE,
+                requestId: input.requestId,
+                traceId: input.traceId,
+                contextId: toAuthSessionContextId(clientId, sessionId),
+                senderId: clientId
+            },
+            async () => ({
+                version: 1,
+                kind: 'change-password',
+                requestId: input.requestId,
+                session: await toIntentSession(input.session),
+                provedPasswordHash: await this.proveCurrentPassword(clientId, input.currentPassword),
+                verifier: await this.createPasswordVerifier(input.newPassword)
+            }),
+            async (intent) =>
+                intent.kind === 'change-password' &&
+                intent.session.clientId === clientId &&
+                await this.verifyPassword(input.newPassword, intent.verifier)
+        );
+        if (reserved.left !== undefined) {
+            return Either.ofLeft(reserved.left);
+        }
+        return await this.waitForReservedAuthIntent(requireReservedIntent(reserved, 'change-password'));
+    }
+
+    private async proveCurrentPassword(clientId: string, currentPassword: string): Promise<string> {
+        const user = await this.authMutationService.users.findByClientId(clientId);
+        if (user === undefined) {
+            throw new AuthMutationRejectedError(NO_PASSWORD_REFUSAL);
+        }
+        if (!await this.verifyPassword(currentPassword, user)) {
+            throw new AuthMutationRejectedError('The current password is not right', 403);
+        }
+        return user.passwordHash;
+    }
+
+    private async verifyPassword(password: string, verifier: AuthPasswordVerifier): Promise<boolean> {
+        return await this.passwordDerivationAdmission.admit(() => verifyAuthUserPassword(password, verifier));
+    }
+
+    private async createPasswordVerifier(password: string): Promise<AuthPasswordVerifier> {
+        return await this.passwordDerivationAdmission.admit(() =>
+            createAuthPasswordVerifier(password, createRandomAuthPasswordSalt())
         );
     }
 
@@ -628,6 +667,9 @@ export class AppAuthInboxService {
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<SetAuthAccountAccessIntent>
     ): Promise<Either<AppInboxFailure, AdminAccountAccessResponse>>;
+    private async waitForReservedAuthIntent(
+        reserved: ReservedAuthIntent<ChangeAuthPasswordIntent>
+    ): Promise<Either<AppInboxFailure, PasswordReplacedResponse>>;
     private async waitForReservedAuthIntent(
         reserved: ReservedAuthIntent<AuthMutationIntent>
     ): Promise<Either<AppInboxFailure, AuthMutationPublicResult>> {
@@ -840,6 +882,17 @@ function requireReservedIntent<K extends AuthMutationIntent['kind']>(
         throw new Error(`Reserved auth intent kind differs: ${kind}`);
     }
     return reserved.right as ReservedAuthIntent<Extract<AuthMutationIntent, { kind: K; }>>;
+}
+
+async function toIntentSession(session: IssuedAuthSession): Promise<PersistedAuthSession> {
+    return {
+        clientId: session.clientId,
+        username: session.username,
+        sessionId: session.sessionId,
+        accessTokenDigest: await hashAuthSecret(session.accessToken),
+        issuedAtEpochMs: session.issuedAtEpochMs,
+        expiresAtEpochMs: session.expiresAtEpochMs
+    };
 }
 
 function readNormalizedUsername(username: string): string {

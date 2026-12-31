@@ -7,6 +7,7 @@ import type {
 import { assertMatchingAuthKind } from '../validate/auth-mutation-validation.ts';
 import { computeAuthAccountAccess } from './compute-auth-account-access.ts';
 import { computeAuthAgentTicketMutation } from './compute-auth-agent-ticket-mutation.ts';
+import { computeAuthPasswordReplacement } from './compute-auth-password-replacement.ts';
 import { computeAuthPersistence } from './compute-auth-persistence.ts';
 import { computeAuthSessionMutation } from './compute-auth-session-mutation.ts';
 import { computeAuthTicketMutation } from './compute-auth-ticket-mutation.ts';
@@ -60,6 +61,12 @@ export function computeAuthMutation(input: ComputeAuthMutationInput): AuthMutati
                 return computeAuthAccountAccess({
                     command: input.command as Extract<AuthMutationCommand, { kind: 'set-account-access'; }>,
                     read: input.read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>,
+                    facts: input.facts
+                });
+            case 'change-password':
+                return computeAuthPasswordReplacement({
+                    command: input.command as Extract<AuthMutationCommand, { kind: 'change-password'; }>,
+                    read: input.read as Extract<AuthMutationRead, { kind: 'change-password'; }>,
                     facts: input.facts
                 });
         }

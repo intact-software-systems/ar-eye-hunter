@@ -9,6 +9,7 @@ import type {
     AuthSessionEntries
 } from '../auth-mutation-contracts.ts';
 import { readAuthAccountAccess } from './read-auth-account-access.ts';
+import { readAuthPasswordChange } from './read-auth-password-replacement.ts';
 import { readAuthSessionEntries } from './read-auth-session-entries.ts';
 
 type AuthUserRegistrationRead = Extract<AuthMutationRead, { kind: 'register-user'; }>;
@@ -45,6 +46,8 @@ export async function readAuthMutation(
             return await readAuthAgentTicketConsume(sessions, command);
         case 'set-account-access':
             return await readAuthAccountAccess({ users, sessions, command, adminClientIds });
+        case 'change-password':
+            return await readAuthPasswordChange({ users, sessions }, command);
     }
 }
 

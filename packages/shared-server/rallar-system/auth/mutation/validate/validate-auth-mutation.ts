@@ -16,6 +16,7 @@ import {
 } from './auth-mutation-validation.ts';
 import { validateAuthAccountAccess } from './validate-auth-account-access.ts';
 import { validateAuthAgentTicketMutation } from './validate-auth-agent-ticket-mutation.ts';
+import { validateAuthPasswordChange } from './validate-auth-password-replacement.ts';
 import { validateAuthSessionMutation } from './validate-auth-session-mutation.ts';
 import { validateAuthTicketMutation } from './validate-auth-ticket-mutation.ts';
 import { validateAuthUserMutation } from './validate-auth-user-mutation.ts';
@@ -75,6 +76,12 @@ export function validateAuthMutation(
             issues.push(...validateAuthAccountAccess(
                 command,
                 read as Extract<AuthMutationRead, { kind: 'set-account-access'; }>
+            ));
+            break;
+        case 'change-password':
+            issues.push(...validateAuthPasswordChange(
+                command,
+                read as Extract<AuthMutationRead, { kind: 'change-password'; }>
             ));
             break;
     }

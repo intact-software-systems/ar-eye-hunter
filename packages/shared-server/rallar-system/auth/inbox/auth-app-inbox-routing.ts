@@ -27,6 +27,8 @@ export function toAuthAppInboxType(
             return AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME;
         case 'set-account-access':
             return AppInboxType.AUTH_ACCOUNT_ACCESS_SET;
+        case 'change-password':
+            return AppInboxType.AUTH_PASSWORD_CHANGE;
     }
 }
 
@@ -47,6 +49,8 @@ export function toAuthIntentContextId(intent: AuthMutationIntent): string {
             return toAuthCredentialContextId(intent.ticketDigest);
         case 'set-account-access':
             return toAuthAccountTargetContextId(intent.target);
+        case 'change-password':
+            return toAuthSessionContextId(intent.session.clientId, intent.session.sessionId);
     }
 }
 
@@ -67,6 +71,8 @@ export function toAuthIntentSenderId(intent: AuthMutationIntent): string {
             return intent.ticketDigest;
         case 'set-account-access':
             return intent.administrator.clientId;
+        case 'change-password':
+            return intent.session.clientId;
     }
 }
 
@@ -91,6 +97,8 @@ export function toAuthCommandContextId(command: AuthMutationCommand): string {
             return toAuthCredentialContextId(command.ticketDigest);
         case 'set-account-access':
             return toAuthAccountTargetContextId(command.target);
+        case 'change-password':
+            return toAuthSessionContextId(command.session.clientId, command.session.sessionId);
     }
 }
 
@@ -144,5 +152,7 @@ export function toAuthCommandSenderId(command: AuthMutationCommand): string {
             return command.ticketDigest;
         case 'set-account-access':
             return command.administrator.clientId;
+        case 'change-password':
+            return command.session.clientId;
     }
 }

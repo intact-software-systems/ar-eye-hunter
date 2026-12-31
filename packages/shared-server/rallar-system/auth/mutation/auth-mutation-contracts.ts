@@ -4,6 +4,7 @@ import type {
     AuthSession,
     LoginResponse,
     LogoutResponse,
+    PasswordReplacedResponse,
     RegisterResponse,
     WebSocketTicketResponse
 } from '@shared/api/api-config.ts';
@@ -122,6 +123,16 @@ export type SetAuthAccountAccessIntent =
         status: AuthUserStatus;
     }>;
 
+interface ChangeAuthPassword {
+    readonly kind: 'change-password';
+    readonly session: PersistedAuthSession;
+    /** The stored hash that the current password was proved against. */
+    readonly provedPasswordHash: string;
+    readonly verifier: AuthPasswordVerifier;
+}
+
+export type ChangeAuthPasswordIntent = IntentBase & ChangeAuthPassword;
+
 export type AuthMutationIntent =
     | RegisterAuthUserIntent
     | UpgradeAuthUserVerifierIntent
@@ -130,7 +141,8 @@ export type AuthMutationIntent =
     | IssueAuthWsTicketIntent
     | IssueAuthAgentTicketsIntent
     | ConsumeAuthAgentTicketIntent
-    | SetAuthAccountAccessIntent;
+    | SetAuthAccountAccessIntent
+    | ChangeAuthPasswordIntent;
 
 export type RegisterAuthUserCommand =
     & CommandBase
@@ -203,6 +215,8 @@ export type SetAuthAccountAccessCommand =
         status: AuthUserStatus;
     }>;
 
+export type ChangeAuthPasswordCommand = CommandBase & ChangeAuthPassword;
+
 export type AuthMutationCommand =
     | RegisterAuthUserCommand
     | UpgradeAuthUserVerifierCommand
@@ -211,7 +225,8 @@ export type AuthMutationCommand =
     | IssueAuthWsTicketCommand
     | IssueAuthAgentTicketsCommand
     | ConsumeAuthAgentTicketCommand
-    | SetAuthAccountAccessCommand;
+    | SetAuthAccountAccessCommand
+    | ChangeAuthPasswordCommand;
 
 /** `passwordHash` is the verifier this request proposed; a caller checks the stored row carries it. */
 export interface AuthUserVerifierUpgradeResponse {
@@ -223,6 +238,7 @@ export type AuthUserVerifierUpgradeOutcome = 'upgraded' | 'superseded';
 
 export type AuthMutationPublicResult =
     | AdminAccountAccessResponse
+    | PasswordReplacedResponse
     | RegisterResponse
     | AuthUserVerifierUpgradeResponse
     | LoginResponse
@@ -250,6 +266,11 @@ export type AuthMutationResult =
             clientId: string;
             username: string;
             status: AuthUserStatus;
+            endedSessionCount: number;
+        }>
+        | Readonly<{
+            kind: 'password-replaced';
+            username: string;
             endedSessionCount: number;
         }>
         | Readonly<{
@@ -358,7 +379,20 @@ export type AuthMutationRead =
         byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
         /** The live sessions a block ends; empty for an unblock. */
         sessions: readonly AuthAccountSessionEntries[];
-    }>;
+    }>
+    | (
+        & Readonly<{ kind: 'change-password'; caller: AuthSessionEntries; }>
+        & AuthPasswordReplacementRead
+    );
+
+/** The account whose password is replaced, and what the replacement ends. */
+export interface AuthPasswordReplacementRead {
+    readonly sessionFence: AccountSessionFenceEntry | null;
+    readonly byUsername: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    readonly byClientId: RuntimeStateEntryValue<PersistedAuthUser> | null;
+    /** The live sessions that end; the caller's own goes on. */
+    readonly sessions: readonly AuthAccountSessionEntries[];
+}
 
 export interface AuthMutationFacts {
     readonly kind: AuthMutationCommand['kind'];

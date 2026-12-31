@@ -22,7 +22,8 @@ const AUTH_INBOX_TYPES = [
     'AUTH_WS_TICKET_ISSUE',
     'AUTH_AGENT_SESSION_TICKETS_ISSUE',
     'AUTH_AGENT_SESSION_TICKET_CONSUME',
-    'AUTH_ACCOUNT_ACCESS_SET'
+    'AUTH_ACCOUNT_ACCESS_SET',
+    'AUTH_PASSWORD_CHANGE'
 ] as const;
 
 describe('AppAuthInboxService registration', () => {

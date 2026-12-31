@@ -64,6 +64,11 @@ function validateDiscriminatedResult(result: JsonWireObject): void {
                 throw new TypeError('Auth result account status is invalid');
             }
             return;
+        case 'password-replaced':
+            requireExactKeys(result, ['requestId', 'kind', 'username', 'endedSessionCount']);
+            requireString(result.username, 'Auth result username');
+            requireTimestamp(result.endedSessionCount, 'Auth result endedSessionCount');
+            return;
         case 'session-issued':
         case 'agent-ticket-consumed':
             validateSessionResult(result);

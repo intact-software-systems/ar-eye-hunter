@@ -289,6 +289,19 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
     },
     {
         transport: 'HTTP',
+        entrypoint: 'POST /api/auth/password/change/requests/:requestId',
+        type: 'AUTH_PASSWORD_CHANGE',
+        source: 'authPasswords',
+        registrationMarker: '\'/api/auth/password/change/requests/:requestId\'',
+        enqueueSource: 'authPasswords',
+        enqueueMarker: 'changePassword',
+        ownerSource: 'authHandler',
+        owner: 'AuthInboxHandler.writeQueuedAuthMutation',
+        typeOwnerSource: 'authInbox',
+        dispatchSource: 'authInbox'
+    },
+    {
+        transport: 'HTTP',
         entrypoint: 'POST /api/admin/operations/accounts/block/requests/:requestId',
         type: 'AUTH_ACCOUNT_ACCESS_SET',
         source: 'adminAccounts',
