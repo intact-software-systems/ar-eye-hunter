@@ -41,7 +41,7 @@ interface RootFamilyRegistration {
     readonly name: string;
     readonly sourcePath: string;
     readonly requiresAuthorization: boolean;
-    readonly readRoutes?: readonly string[];
+    readonly inlineReadRoutes?: readonly string[];
 }
 
 const ROOT_FAMILY_CALLS: readonly RootFamilyRegistration[] = [
@@ -51,24 +51,32 @@ const ROOT_FAMILY_CALLS: readonly RootFamilyRegistration[] = [
         name: 'registerGroupMoveRoutes',
         sourcePath: './register-group-move-routes.ts',
         requiresAuthorization: false,
-        readRoutes: ['get /api/state/apps/:applicationId/workspaces/:workspaceId/group-moves']
+        inlineReadRoutes: ['get /api/state/apps/:applicationId/workspaces/:workspaceId/group-moves']
     },
     {
         name: 'registerGroupSessionRoutes',
         sourcePath: './register-group-session-routes.ts',
         requiresAuthorization: false,
-        readRoutes: [
+        inlineReadRoutes: [
             'get /api/state/apps/:applicationId/workspaces/:workspaceId/group-sessions',
             'get /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session'
         ]
     },
-    { name: 'registerGuestBookingRoutes', sourcePath: './guests/register-guest-booking-routes.ts', requiresAuthorization: false,
-        readRoutes: ['post /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/preview'] },
+    {
+        name: 'registerGuestBookingRoutes',
+        sourcePath: './guests/register-guest-booking-routes.ts',
+        requiresAuthorization: false,
+        inlineReadRoutes: ['post /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/preview']
+    },
     { name: 'registerGroupStateMutationRoutes', sourcePath: './register-group-state-mutation-routes.ts', requiresAuthorization: true },
     { name: 'registerGroupLifecycleRoutes', sourcePath: './register-group-lifecycle-routes.ts', requiresAuthorization: false },
-    { name: 'registerTemporaryRoomRoutes', sourcePath: './guests/register-temporary-room-routes.ts', requiresAuthorization: false,
-        readRoutes: ['post /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/guests/preview'] },
-    { name: 'registerRoomGuestRedemptionRoute', sourcePath: './guests/register-room-guest-redemption-route.ts', requiresAuthorization: false },
+    { name: 'registerTemporaryRoomRoutes', sourcePath: './guests/register-temporary-room-routes.ts', requiresAuthorization: false, inlineReadRoutes: [] },
+    {
+        name: 'registerRoomGuestRedemptionRoute',
+        sourcePath: './guests/register-room-guest-redemption-route.ts',
+        requiresAuthorization: false,
+        inlineReadRoutes: ['post /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/guests/preview']
+    },
     { name: 'registerGroupAdmissionRoutes', sourcePath: './register-group-admission-routes.ts', requiresAuthorization: false },
     { name: 'registerGroupMembershipRoutes', sourcePath: './register-group-membership-routes.ts', requiresAuthorization: true },
     { name: 'registerGroupPresenceRoutes', sourcePath: './register-group-presence-routes.ts', requiresAuthorization: true },
@@ -132,8 +140,8 @@ export function findDirectGroupRouteHandler({
     if (familyParameters.length !== expectedFamilyParameterCount(familyOwnerName) || familyParameters.some((name) => !name)) {
         return undefined;
     }
-    const readRoutes = ROOT_FAMILY_CALLS.find(({ name }) => name === familyOwnerName)?.readRoutes;
-    if (readRoutes) {
+    const readRoutes = ROOT_FAMILY_CALLS.find(({ name }) => name === familyOwnerName)?.inlineReadRoutes;
+    if (readRoutes !== undefined) {
         return findInlineFamilyHandler({ program, owner: familyOwner, method, routePath, expectedFamilyRouteCount, readRoutes });
     }
     const direct = findDirectRegistration(program, familyOwner);
@@ -180,7 +188,7 @@ function findInlineFamilyHandler(input: InlineFamilyHandlerInput): MutationAstNo
     }
     const isRead = (entry: DirectRouteRegistration) => input.readRoutes.includes(entry.method + ' ' + entry.routePath);
     const reads = registrations.filter(isRead);
-    const mutations = registrations.filter(entry => !isRead(entry));
+    const mutations = registrations.filter((entry) => !isRead(entry));
     if (
         reads.length !== input.readRoutes.length ||
         !input.readRoutes.every((routePath) => reads.filter((entry) => entry.method + ' ' + entry.routePath === routePath).length === 1) ||

@@ -2,6 +2,7 @@ import type { FriendsRefusal } from '@shared/api/friends/friends-request.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
+
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import type {
     RuntimeStateGuardedBatchEffect,
@@ -15,7 +16,10 @@ import {
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-storage-keys.ts';
 import { materializeGroupStateAuthorityGuard } from '../group-state/persistence/aggregate/group-aggregate-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { computeViewInvalidationPublication } from '../websocket/outbox/compute-view-invalidation-publication.ts';
+import {
+    computeViewInvalidationPublication,
+    type ViewInvalidationPublication
+} from '../websocket/outbox/compute-view-invalidation-publication.ts';
 import { computeFriendProfiles } from './compute-friend-profiles.ts';
 import type {
     FriendsMutationComputed,
@@ -42,17 +46,7 @@ export function computeFriendsMutation(read: FriendsMutationRead): FriendsMutati
     if (profiles.some((profile) => exceedsFriendsCapacity(read, profile))) {
         return refusedFriendsMutation(read, 'capacity');
     }
-    const audience = computeFriendsViewAudience(read, profiles);
-    const publication = computeViewInvalidationPublication({
-        resource: 'friends',
-        scope: null,
-        principalIds: audience,
-        changeId: computeSha256CanonicalJson({ principalId: read.input.principalId, requestId: read.input.requestId }),
-        createdAtEpochMs: read.nowEpochMs,
-        retentionMs: read.finishedRetentionMs,
-        serviceId: read.serviceId,
-        traceId: read.traceId
-    });
+    const publication = computeFriendsPublication(read, profiles, computeSha256CanonicalJson(identity));
     return {
         read,
         profiles,
@@ -168,10 +162,37 @@ function computeMutualFriendsViewPeers(read: FriendsMutationRead): readonly Frie
         : read.peers.filter(({ profile }) => areMutualFriends(read.actor.profile, profile));
 }
 
-function computeFriendsViewAudience(read: FriendsMutationRead, profiles: readonly FriendsProfile[]): readonly string[] {
-    const changed = profiles.filter((profile) => isFriendsProfileChanged(read, profile))
+function computeFriendsPublication(
+    read: FriendsMutationRead,
+    profiles: readonly FriendsProfile[],
+    changeId: string
+): ViewInvalidationPublication {
+    const { request, principalId } = read.input;
+    const audience = profiles.filter((profile) => isFriendsProfileChanged(read, profile))
         .map((profile) => profile.principalId);
-    return read.input.request.action === 'visibility' && changed.includes(read.input.principalId)
-        ? [...changed, ...computeMutualFriendsViewPeers(read).map(({ profile }) => profile.principalId)]
-        : changed;
+    const refreshOffers = read.config.partyOffersEnabled &&
+        (request.action === 'block' || request.action === 'unblock');
+    if (request.action === 'visibility' && audience.includes(principalId)) {
+        audience.push(...computeMutualFriendsViewPeers(read).map(({ profile }) => profile.principalId));
+    }
+    // An unchanged account still needs to discard offers unless its own block already hides them.
+    if (refreshOffers && audience.includes(principalId) && !audience.includes(request.principalId)) {
+        const blockedByTarget = read.target?.profile.contacts.some((contact) =>
+            contact.principalId === principalId && contact.status === 'blocked'
+        );
+        if (!blockedByTarget) {
+            audience.push(request.principalId);
+        }
+    }
+    return computeViewInvalidationPublication({
+        resource: 'friends',
+        scope: null,
+        principalIds: audience,
+        changeId,
+        createdAtEpochMs: read.nowEpochMs,
+        retentionMs: read.finishedRetentionMs,
+        serviceId: read.serviceId,
+        // Caller-supplied trace IDs must not distinguish blocks from other friends refreshes.
+        traceId: read.config.partyOffersEnabled ? changeId : read.traceId
+    });
 }

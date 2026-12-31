@@ -41,6 +41,7 @@ import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-e
 import {
     isGroupStateRouteSnapshotDirectoryListed,
     isGroupStateRouteSnapshotReadable,
+    requireRoomRouteSession,
     type GroupStateRouteAuthorization
 } from './group-state-route-authorization.ts';
 import {
@@ -151,7 +152,7 @@ async function readGroupTopicSubscriptionList(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const authSession = await dependencies.requireApiAuthSession(context.req);
+        const authSession = await requireRoomRouteSession(context, dependencies, 'temporary-room');
         const sessionId = context.req.param('sessionId');
         authorization.assertSelfSession(authSession, sessionId);
         const subscriptions = await dependencies.groupStateService.readGroupSessionTopicSubscriptions(

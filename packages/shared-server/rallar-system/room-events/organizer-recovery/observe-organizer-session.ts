@@ -13,6 +13,7 @@ export interface OrganizerPresence {
 }
 
 interface SessionObservation {
+    readonly destinationOrganizer?:boolean;
     readonly input: RecoveryRead;
     readonly candidate: OrganizerPresence;
     readonly canBePresent: boolean;
@@ -22,21 +23,21 @@ interface SessionObservation {
     readonly fences: RuntimeStateGuardedBatchEffect[];
 }
 
-export async function observeOrganizerSession({ input, candidate, canBePresent, member, admission, session, fences }: SessionObservation): Promise<void> {
+export async function observeOrganizerSession({ input, destinationOrganizer,candidate, canBePresent, member, admission, session, fences }: SessionObservation): Promise<void> {
     const admitted = isExactlyAdmitted(admission, session);
     let end = Math.min(session.expiresAtEpochMs, session.disconnectedAtEpochMs ?? Infinity,
         admitted ? Infinity : admission?.updatedAtEpochMs ?? session.expiresAtEpochMs,
         member.guestLease?.expiresAtEpochMs ?? Infinity,
         member.removed?.atEpochMs ?? member.left?.atEpochMs ?? member.banned?.atEpochMs ?? Infinity);
     if (!canBePresent && end > input.now) return;
-    if (end > input.now && admitted && member.status === 'active' && (!member.guestLease || input.event.guestHosted)) {
+    if (end > input.now && admitted && member.status === 'active' && (!member.guestLease || input.event.guestHosted||destinationOrganizer)) {
         // Grace starts at the presence end. Revoking a login does not prove an earlier disconnect.
         // A successor must additionally prove a valid login for the session taking control.
         if (member.guestLease?.courtSessionId && member.guestLease.courtSessionId !== session.sessionId) return;
         if (session.principalId !== input.event.organizerId) {
             const issued = await input.authSessions.findSessionBySessionIdEntry(session.sessionId);
             if (!issued || issued.value.clientId !== session.principalId || Boolean(issued.value.guestRoom) !== Boolean(member.guestLease)) return;
-            if (issued.value.guestRoom && (!input.event.guestHosted || !member.guestLease ||
+            if (issued.value.guestRoom && (!input.event.guestHosted&&!destinationOrganizer || !member.guestLease ||
                 !isSameGroupRef(issued.value.guestRoom, session) ||
                 (session.groupId !== input.event.lobby.groupId && member.guestLease.courtSessionId !== session.sessionId))) return;
             fences.push(fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, issued.entry));

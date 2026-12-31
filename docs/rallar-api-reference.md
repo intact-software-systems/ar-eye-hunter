@@ -1063,7 +1063,20 @@ if (status.isDirector && status.isFresh) {
 
 `rooms.changeDirector(room, command, requestId)` sends one director succession
 command; `rooms.readDirector` and `rooms.watchDirector` return the appointment
-and succession record it acts on. `resolveRoomDirectorSuccessionCommand(input)`
+and succession record it acts on. `watchDirector` reports an appointment, a
+policy change, a loss, a recovery and a takeover. It does not report the
+director's lease renewals: a presence renewal that only moves the lease end is
+stored without a new room revision and without publishing an event. The lease end
+in a watched view is therefore the one stored when the view was read; `readDirector`
+reads the current one. A page's own room snapshot, and with it
+`rallar.director.status`, takes the later lease from the page's own presence
+renewals and room reads. All pages of one room should therefore use the same `groupPresence`
+policy: a page that renews less often than the director's lease lasts sees a
+live director as lost until its next renewal answers. The server judges every
+claim by the stored lease, so a page that is behind can ask too early but cannot
+take the room.
+
+`resolveRoomDirectorSuccessionCommand(input)`
 (`@shared/api/room-directors/resolve-room-director-succession-command.ts`)
 chooses the command a seat may send now from that record, its seat (principal,
 session and role), the app's `initialPolicy` and the caller's
@@ -2507,7 +2520,9 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 
 - **The send input.** A send takes an optional `traceId` to link it to an earlier
   operation's trace. A trace outside the grammar is refused with the issue
-  `$.traceId` before anything is queued. A send without one gets a fresh trace.
+  `$.traceId` before anything is queued. A send without one starts a trace of its
+  own, the random part of its message id. A send without a `resourceId` names that
+  same random part as its resource.
 - **The handle and the message.** `handle.traceId` and `RallarMessage.traceId` read
   the envelope's trace. Retries, the RTC-to-WS fallback, repair and checkpoint
   restore keep it.

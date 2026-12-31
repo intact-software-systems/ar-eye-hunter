@@ -147,13 +147,23 @@ maps server secrets. The notes below explain selected settings. See the
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
+- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
+  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
+  unchanged. Explicit room, event and binding tables still replace their defaults.
+  Both the configuration check and startup reject incompatible selections.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
+  the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
+  private until their leader publishes. The first 24 published candidates are checked against current blocks.
+  A roster or leadership change withdraws the offer and clears its aliases.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
 - Room and player events: `RALLAR_STATE_EVENT_HISTORY_RETENTION_MS`, `RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS`.
 - `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
-  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
   Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  Both policy tables support an optional `workspaceId` per application. When set,
+  the API accepts creation requests only in that workspace. Event matching
+  requires a workspace allowed by both policies.
   See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
   for room limits, data bindings and tournament profiles.
 - [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.

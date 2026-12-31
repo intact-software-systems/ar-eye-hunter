@@ -91,3 +91,13 @@ export function decodePartyInvitation(value: unknown): PartyInvitation {
         expiresAtEpochMs: invitation.expiresAtEpochMs
     };
 }
+
+export function decodePartyRef(value: unknown): PartyRef {
+    const ref = requireRecord(value, 'Party reference');
+    requireExactKeys(ref, ['applicationId', 'workspaceId', 'partyId'], 'Party reference');
+    return {
+        applicationId: assertValidRallarRouteId(ref.applicationId),
+        workspaceId: assertValidRallarRouteId(ref.workspaceId),
+        partyId: assertValidRallarRouteId(ref.partyId)
+    };
+}

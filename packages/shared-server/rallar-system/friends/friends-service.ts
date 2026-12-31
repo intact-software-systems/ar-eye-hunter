@@ -12,14 +12,14 @@ import type { FriendsAccountDirectory } from './friends-account-directory.ts';
 import { decodeFriendsCommand, decodeFriendsResult } from './friends-command.ts';
 import type {
     FriendsCommand,
-    FriendsConfig,
+    FriendsMutationConfig,
     FriendsMutationRead
 } from './friends-mutation-contracts.ts';
 import type { FriendsRepository } from './friends-repository.ts';
 import { writeFriendsMutation } from './write-friends-mutation.ts';
 
 export namespace FriendsService {
-    export interface Config extends FriendsConfig {
+    export interface Config extends FriendsMutationConfig {
         readonly serviceId: string;
         readonly finishedRetentionMs: number;
     }

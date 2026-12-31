@@ -10,6 +10,7 @@ import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
+import { arePartyOffersEnabled } from './create-api-v1-party-services.ts';
 
 export interface ApiV1FriendsServicesInput {
     readonly configuration: ApiV1Configuration;
@@ -48,6 +49,7 @@ export function createApiV1FriendsServices(
         nowEpochMs
     }, {
         ...configuration.friends,
+        partyOffersEnabled: arePartyOffersEnabled(configuration),
         serviceId: runtime.wsQBoxServerService.name,
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });

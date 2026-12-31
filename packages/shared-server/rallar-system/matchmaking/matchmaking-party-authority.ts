@@ -177,13 +177,22 @@ export function areMatchmakingPartiesCurrent(input: MatchmakingService.Read): bo
     });
 }
 
-export function computeMatchmakingPartyGuards(
-    authority: MatchmakingPartyAuthority
-): readonly RuntimeStateGuardedBatchEffect[] {
-    return authority.parties.map((read) => {
-        if (read.entry === null) {
+export interface MatchmakingAuthority {
+    readonly guards: readonly RuntimeStateGuardedBatchEffect[];
+    readonly partySettingsPrincipalIds: readonly string[];
+}
+
+export function computeMatchmakingPartyGuards(read: MatchmakingService.Read): MatchmakingAuthority {
+    const guards: RuntimeStateGuardedBatchEffect[] = [];
+    const partySettingsPrincipalIds: string[] = [];
+    for (const { entry, record } of read.partyAuthority.parties) {
+        if (entry === null || record === null) {
             throw new TypeError('Accepted party search requires an observed party record');
         }
-        return fenceRuntimeStateEntry(PARTY_RECORDS_NAMESPACE, read.entry);
-    });
+        guards.push(fenceRuntimeStateEntry(PARTY_RECORDS_NAMESPACE, entry));
+        if (read.partyOffersEnabled) {
+            partySettingsPrincipalIds.push(...record.members.map((member) => member.principalId));
+        }
+    }
+    return { guards, partySettingsPrincipalIds };
 }

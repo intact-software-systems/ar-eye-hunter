@@ -120,6 +120,9 @@ function createStateWriteEvidenceRuntimeStateRepository(
         findAllEntries: async () => {
             throw unsupportedRuntimeStateEvidenceOperation('findAllEntries');
         },
+        findExpiredKeys: async () => {
+            throw unsupportedRuntimeStateEvidenceOperation('findExpiredKeys');
+        },
         findEntriesByPrefixPage: async () => {
             throw unsupportedRuntimeStateEvidenceOperation('findEntriesByPrefixPage');
         },

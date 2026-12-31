@@ -8,6 +8,11 @@ export function newALMessageId(senderId: string): string {
     return `${crypto.randomUUID()}.${senderId}`;
 }
 
+/** The random part of an id `newALMessageId` made. */
+export function toALMessageIdRandomPart(msgId: string): string {
+    return msgId.slice(0, UUID_LENGTH);
+}
+
 /** Whether the id names another sender than `senderId`. An id of any other form names none. */
 export function isALMessageIdOfAnotherSender(msgId: string, senderId: string): boolean {
     return SENDER_NAMING_MESSAGE_ID.test(msgId) && msgId.slice(UUID_LENGTH + 1) !== senderId;
