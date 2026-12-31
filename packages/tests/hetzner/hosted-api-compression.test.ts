@@ -1,6 +1,5 @@
 import { load } from 'js-yaml';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
@@ -9,15 +8,13 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { startCaddyContainer, type CaddyContainer } from '@shared-test/hosted-caddy/start-caddy-container.ts';
+import { writeHostedApiCaddyfile } from '@shared-test/hosted-caddy/write-hosted-api-caddyfile.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
-const writeCaddyfileScript = `source scripts/hosted-rallar/controller/rallar-controller-role.sh
-caddy() { :; }
-apply_rallar_controller_role
-write_rallar_role_caddyfile`;
 const openApiDocument = path.join(repoRoot, 'apps/api-v1/resources/api-v1-openapi.yaml');
-const caddyImage = 'caddy:2.11.9-alpine';
+const apiReplicaPorts = [8080, 8081, 8082];
 const methods = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
 const workspace = '/api/state/apps/{applicationId}/workspaces/{workspaceId}';
 const heartbeats = [
@@ -29,25 +26,26 @@ const execFileAsync = promisify(execFile);
 
 // The api role's own Caddyfile in the real Caddy: its replicas' ports are a second site, which answers every request alike.
 describe('hosted api host compression', () => {
-    const container = `rallar-api-compression-${randomUUID()}`;
+    let container: CaddyContainer | undefined;
     let directory: string;
     let port: number;
 
     beforeAll(async () => {
         directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-compression-'));
         const caddyfile = path.join(directory, 'Caddyfile');
-        await writeApiRoleCaddyfile(caddyfile);
-        await appendFile(caddyfile, `\n:8080, :8081, :8082 {\n\theader Content-Type application/json\n\trespond ${'x'.repeat(4000)}\n}\n`);
-        const mount = `type=bind,src=${caddyfile},dst=/etc/caddy/Caddyfile,readonly`;
-        await execFileAsync('docker', ['run', '--detach', '--name', container, '--publish', '127.0.0.1::80', '--mount', mount, caddyImage]);
-        const { stdout } = await execFileAsync('docker', ['port', container, '80/tcp']);
+        // Without a host name Caddy serves the API without TLS.
+        await writeHostedApiCaddyfile({ destination: caddyfile, apiHost: ':80', apiReplicaPorts });
+        const replicaAddresses = apiReplicaPorts.map((replicaPort) => `:${replicaPort}`).join(', ');
+        await appendFile(caddyfile, `\n${replicaAddresses} {\n\theader Content-Type application/json\n\trespond ${'x'.repeat(4000)}\n}\n`);
+        container = await startCaddyContainer({ caddyfile, network: ['--publish', '127.0.0.1::80'] });
+        const { stdout } = await execFileAsync('docker', ['port', container.name, '80/tcp']);
         port = Number(stdout.trim().split(':').at(-1));
         await vi.waitFor(async () => expect((await readAnswer('GET', '/', undefined)).statusCode).toBe(200), { timeout: 20_000 });
     }, 60_000);
 
     afterAll(async () => {
         await rm(directory, { recursive: true, force: true });
-        await execFileAsync('docker', ['rm', '--force', container]);
+        await container?.stop();
     });
 
     it.for(['zstd', 'gzip'])('answers the two heartbeats in %s and every other operation of the API plain', async (encoding) => {
@@ -81,20 +79,6 @@ describe('hosted api host compression', () => {
         return answer;
     }
 });
-
-/** Writes the Caddyfile with the rollout's own function; only the two hosts differ, so that Caddy serves them without TLS. */
-async function writeApiRoleCaddyfile(destination: string): Promise<void> {
-    await execFileAsync('bash', ['-c', writeCaddyfileScript], {
-        cwd: repoRoot,
-        env: {
-            PATH: process.env.PATH,
-            RALLAR_CADDYFILE: destination,
-            RALLAR_CONTROLLER_ROLE: 'api',
-            RALLAR_API_HOST: ':80',
-            RALLAR_BLACKBOX_HOST: 'http://spa.example.test'
-        }
-    });
-}
 
 async function readApiOperations(): Promise<readonly string[]> {
     const document = requireRecord(load(await readFile(openApiDocument, 'utf8')), 'OpenAPI');
