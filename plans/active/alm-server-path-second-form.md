@@ -227,7 +227,7 @@ Measured before the question is put, beside the runs planned for the CRDT append
 **How many rooms one server carries.** The figures stand beside the gain, not after it: a gain that a few weak rooms pay for with everybody's delay is not one. In every counted run the processor time of the server and of its database is read apart, today and with the third form, at 3 and 7 players. From it the report says how many rooms with one weak player fill
 the server's one thread, with 3 and 7 players as measured and 30 as calculated. How the delay of other rooms grows before that is not measured here, and the report says so.
 
-**Measured on 30 December**, 36 runs of 60 s on a good network, two senders with 5 messages a second each, about 3 kB; for each message, less what a room costs that sends nothing. Not yet recounted. Six earlier runs of the CRDT way are void: the page had refused every update, so nothing had been sent.
+**Measured on 30 December**, 36 runs of 60 s on a good network, two senders with 5 messages a second each, about 3 kB; for each message, less what a room costs that sends nothing. Recounted by another reader; every cell agrees. Six earlier runs of the CRDT way are void: the page had refused every update, so nothing had been sent.
 
 | Each message                      | Rows inserted, 3 / 7 | Updated     | Deleted   | Processor ms of the server, 3 / 7 | Of the database | Median age, ms |
 | --------------------------------- | -------------------- | ----------- | --------- | --------------------------------- | --------------- | -------------- |
@@ -236,7 +236,7 @@ the server's one thread, with 3 and 7 players as measured and 30 as calculated. 
 | `notification`, receipts from all | 15 / 19              | 13.5 / 13.6 | 1.9 / 1.4 | 36 / 44                           | 52 / 55         | 122 / 129      |
 | CRDT append through AppInbox      | 21 / 21              | 13 / 13     | 1.0 / 1.1 | 39 / 37                           | 44 / 32         | 361 / 1,132    |
 
-- Of the 21 rows of an append, 8 are in `resource_inbox`, 11 in `runtime_state_store`, 1 is the result and 1 the update itself. So through AppInbox a message like `live` would insert about four times the rows and take three to four times the processor time.
+- Of the 21 rows of an append, 8 are in `resource_inbox`, 11 in `runtime_state_store`, 1 is the result and 1 the update itself. So through AppInbox a message like `live` would insert about four times the rows and take 3.6 times the processor time with 3 players.
 - With 7 players the append brought the machine to 93 % busy, and the pages sent 470 of 600. Its age there is that of a full machine, not of the way.
 - **What fills the server:** its one thread takes about 80 `live` messages a second. A weak director of AR Eye that moves 10 messages a second takes 12 to 13 % of it, so about 8 rooms with one such player fill it, with 3 players or 7. This is calculated from the table, for messages without receipts; the counted runs measure whole rooms.
 
@@ -244,7 +244,7 @@ the server's one thread, with 3 and 7 players as measured and 30 as calculated. 
 
 **Place 1, the stalls: passed.** Five pairs, all valid. The switch sent nothing over the server in any run, and nothing was clearly worse.
 
-**Place 2, the silent server: missed.** 20 pairs came out close, so all 20 seeds ran again in reversed order. All 80 runs are valid, none left out, the machine at most 35 % busy. Not yet recounted. T − A in points of the copies sent, both senders together, 95 % range:
+**Place 2, the silent server: missed.** 20 pairs came out close, so all 20 seeds ran again in reversed order. All 80 runs are valid, none left out, the machine at most 37 % busy. Recounted from the recordings by another reader; every count agrees. T − A in points of the copies sent, both senders together, 95 % range:
 
 | Copies missed  | First round, A / T of 4,800 | Second round, A / T of 4,800 | Both rounds, T − A            |
 | -------------- | --------------------------- | ---------------------------- | ----------------------------- |
@@ -255,6 +255,8 @@ the server's one thread, with 3 and 7 players as measured and 30 as calculated. 
 - **The mark:** failed when the whole range is above zero, even if its upper end is under 2 points. It is, in each round and in both together. By the marks' own test an unchanged build misses in 15 to 18 % of the draws, over all places together. Here chance is not the likely cause: both rounds agree, and the cause is seen in the recordings.
 - **The cause.** The weak player's `notification` sends were all going over the server when it fell silent. Of those sent in the first 4 s of the silence every copy was lost, in all 40 runs: 320 of 320. Under A 144 of those 320 were lost. Those are the 4 s until the page knows that the server does not answer, and a moved message has no way back to the links.
   It was named as an open limit before the round. Under A the same page already sent about 60 % of them over the server, since its links were full.
+- **A second way to lose them,** seen in one of the 40 runs and found in the recount. There the other sender, whose upload is not limited, moved to the server too, for a reason that is not known. Its own path to the server answered, so it stayed there. But the weak player's did not, and 23 `notification` copies in a row to that player were lost, and 146 `live` copies.
+  This lasts as long as the receiver's path is silent, and the sender cannot see it. Without those 23 copies the mark is still missed: +1.08 [+0.77 +1.40].
 - **In plain numbers,** for the weak player in a minute with 30 s of silence, of 120 copies each: 16.3 `notification` copies lost instead of 13.9, and 7.8 `command` copies instead of 12.5.
 - **What was better, both rounds:** `live` within 1 s +25 points [+23 +26] (first round 22 to 47 %), `command` within 1 s +16 [+15 +18], `notification` within 1 s +12 [+11 +14]. `live` during the silence is not worse, +0.9 [−0.5 +2.4]. The server's processor time rises by 38 ms a second [+29 +47], from about 200.
 
@@ -264,6 +266,6 @@ the server's one thread, with 3 and 7 players as measured and 30 as calculated. 
 
 - `command` copies are lost less often because `command` stays on links that the others have left. The harm comes only from moving a message that must arrive without a way back.
 - `live` alone may move without that harm: the second form did, and with the silent server it lost fewer `command` copies than today. But alone it makes AR Eye worse at 625 kbit/s, because the game's notifications then fill the links. No form measured here passes both.
-- The new count of the wait cured the false starts in all five counted runs with stalls. It stands on its own.
-- In AR Eye the upload is filled by what the game sends. Sending less is another trial (#1570) and needs no switch.
+- The new count of the wait cured the false starts in all five counted runs with stalls. But in one of 40 runs with a silent server a page with a free upload started, and why is not known.
+- In AR Eye the upload is filled by what the game sends. Sending less was measured beside this trial and does not repair it: it does harm at 0.75 Mbit/s and brings nothing at 1.0 (D1445, #1570).
 - A way back for a moved message, or two ways at once in the first seconds, would be a new form with its own trial. Neither is built or measured.
