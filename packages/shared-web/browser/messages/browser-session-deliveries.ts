@@ -92,7 +92,7 @@ export class BrowserSessionDeliveries {
      * The time a message's deadline is judged at: the latest possible server time on the page's current connection, as
      * the clock of the connection it left on ends with it. Undefined while the page has none, when no deadline can be
      * judged. For a message of an earlier connection it lags by the grace a terminal receipt outlives the deadline
-     * (D1489), except one admitted to memory alone: its receipt row ended with its connection.
+     * (D1489), except one admitted to memory alone: its receipt row ends with its connection, but for the case D1489 names.
      */
     readDeadlineEpochMs(sentOn: ApiMiddleware, { evidence }: ALDeliveryLifecycle): number | undefined {
         const current = this.transport.readMiddleware();

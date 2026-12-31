@@ -225,7 +225,7 @@ export interface RallarMessageHandle {
     rtcCapture(): RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     /**
      * The current lifecycle; the deadline is applied lazily, so a read after `expiresAtMs` while the page is connected says
-     * `expired`; after a reconnect, a stored message says it 30 s later, as its receipt can still arrive until then.
+     * `expired`. A stored message sent on an earlier connection says it 30 s later: its receipt can arrive until then.
      */
     lifecycle(): ALDeliveryLifecycle;
     onEvent(listener: RallarMessageDeliveryListener): RallarUnsubscribe;

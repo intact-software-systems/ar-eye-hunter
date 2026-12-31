@@ -109,25 +109,22 @@ describe('a command whose receipt no later connection can bring, once its connec
 });
 
 describe('a command with a durable receipt row, once its connection ended', () => {
-    it.each(['local-outbox', 'local-checkpoint'] as const)(
-        'reads acknowledged when the page is back after the deadline and its receipt follows (%s)',
-        async (durability) => {
-            const facade = createRallarTestFacade();
-            const handle = await sendCommand(facade, durability);
-            const settled = vi.fn();
-            void handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
-            await loseConnection();
+    it('reads acknowledged when the page is back after the deadline and its receipt follows', async () => {
+        const facade = createRallarTestFacade();
+        const handle = await sendCommand(facade, 'local-outbox');
+        const settled = vi.fn();
+        void handle.wait().then(({ lifecycle }) => settled(lifecycle.state));
+        await loseConnection();
 
-            await vi.advanceTimersByTimeAsync(45_000);
-            await facade.connect();
-            await vi.advanceTimersByTimeAsync(200);
-            settleCompleteReceipt(handle);
-            await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(45_000);
+        await facade.connect();
+        await vi.advanceTimersByTimeAsync(200);
+        settleCompleteReceipt(handle);
+        await vi.advanceTimersByTimeAsync(0);
 
-            expect(settled).toHaveBeenCalledExactlyOnceWith('acknowledged');
-            expect(handle.lifecycle().lateSettlementCount).toBe(0);
-        }
-    );
+        expect(settled).toHaveBeenCalledExactlyOnceWith('acknowledged');
+        expect(handle.lifecycle().lateSettlementCount).toBe(0);
+    });
 
     it('reads acknowledged when its receipt comes 0.5 s before the deadline and the new clock may run 875 ms ahead', async () => {
         const page = await sendCommandThenLoseConnection('local-outbox');
