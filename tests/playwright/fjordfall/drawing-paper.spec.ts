@@ -46,7 +46,7 @@ test('Tab reaches the paper and keyboard strokes share Undo and Make 3D', async 
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
     await button(page, 'More tools').click();
-    await button(page, 'Drawing options').press('Shift+Tab');
+    await button(page, 'Hide drawing tools').press('Tab');
     const paper = page.getByLabel('Drawing canvas');
     await expect(paper).toBeFocused({ timeout: 2000 });
     await expect(page.getByText(/Arrows to move/)).toBeVisible();
@@ -91,7 +91,8 @@ test('follow the keyboard cursor to the edge on zoomed paper and keep its positi
     const paper = page.getByLabel('Drawing canvas');
     const { x, y, width, height } = (await paper.boundingBox())!;
     await paper.dispatchEvent('wheel', { deltaY: -1000, clientX: x + width / 2, clientY: y + height / 2 });
-    await button(page, 'Drawing options').press('Shift+Tab');
+    await button(page, 'Hide drawing tools').press('Tab');
+    await expect(paper).toBeFocused();
     await picture(page, 'zoom-start');
     for (let row = 0; row < 32; row++) {
         await page.keyboard.press('ArrowUp');
