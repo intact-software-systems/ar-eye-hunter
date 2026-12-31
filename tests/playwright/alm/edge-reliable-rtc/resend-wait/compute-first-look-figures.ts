@@ -15,9 +15,10 @@ const LATE_MS = 3_000;
 
 /**
  * What came of a resend or a hand-over. `brought-it`: somebody had the message first by it. Else all who still owed a
- * confirmation and were still there already had it, or got it another way later, or never did; or nobody was left.
+ * confirmation and were still there had it already, or got it later from a copy sent before this one; or somebody got it
+ * only from a later one, or never, so it was tried in vain; or nobody was left.
  */
-export type RepairUse = 'brought-it' | 'had-it' | 'came-another-way' | 'never-came' | 'only-gone';
+export type RepairUse = 'brought-it' | 'had-it' | 'was-under-way' | 'only-later-try' | 'never-came' | 'only-gone';
 
 export interface DelayFigures {
     readonly count: number;
@@ -48,7 +49,7 @@ export interface ReplayedFigures {
     readonly messages: number;
     readonly resends: number;
     readonly handOvers: number;
-    /** Of those, where everybody who still owed a confirmation and was still there had the message over RTC by then. */
+    /** Of those, where everybody who still owed a confirmation and was still there had the message, or it was under way. */
     readonly needlessHandOvers: number;
     readonly rtcEndsBefore3s: number;
     readonly learnedWaitMedianMs: number | undefined;
@@ -108,9 +109,10 @@ export function computeReplayedFigures(
         resends: replayed.reduce((sum, { resends }) => sum + resends, 0),
         handOvers: handedOver.length,
         needlessHandOvers:
-            handedOver.filter(({ message, rtcEndsAfterMs }) =>
+            handedOver.filter(({ message, rtcEndsAfterMs, resends }) =>
                 toOwing(message, rtcEndsAfterMs).every(({ arrival }) =>
-                    arrival !== undefined && arrival.broughtBy !== 'server' && arrival.afterMs <= rtcEndsAfterMs
+                    typeof arrival?.broughtBy === 'number' &&
+                    (arrival.afterMs <= rtcEndsAfterMs || arrival.broughtBy <= resends)
                 )
             ).length,
         rtcEndsBefore3s:
@@ -138,7 +140,13 @@ function resolveRepairUse(message: MessageHistory, afterMs: number, broughtBy: n
     if (owing.every(({ arrival }) => arrival !== undefined && arrival.afterMs <= afterMs)) {
         return 'had-it';
     }
-    return owing.every(({ arrival }) => arrival !== undefined) ? 'came-another-way' : 'never-came';
+    if (owing.some(({ arrival }) => arrival === undefined)) {
+        return 'never-came';
+    }
+    const toOrder = (by: number | 'server') => by === 'server' ? Infinity : by;
+    return owing.every(({ arrival }) => toOrder(arrival!.broughtBy) < toOrder(broughtBy))
+        ? 'was-under-way'
+        : 'only-later-try';
 }
 
 function toDelayFigures(delaysMs: readonly number[]): DelayFigures {

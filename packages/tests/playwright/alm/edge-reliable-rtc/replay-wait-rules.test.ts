@@ -98,6 +98,17 @@ describe('tracing a message to the try that brought it', () => {
         fromSessionId
     });
 
+    it('leaves out a try that wrote no copy', () => {
+        const [, settled] = sent(2_000, 'receipt-timeout-resend');
+        const sender = createTrialParticipant('a', {
+            sends: [createTrialSend({ audience: ['a'], msgId })],
+            settlements: [...sent(0, 'admission-dispatch'), { ...settled, outcome: 'not-ready' }]
+        });
+        const [message] = computeSenderHistories(createTrialRun([sender]))[0]!.messages;
+
+        expect(message!.resends).toEqual([]);
+    });
+
     it.each(
         [
             ['a resend that a relay passed on', 'other-resend', 1],

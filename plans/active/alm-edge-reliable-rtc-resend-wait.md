@@ -2,16 +2,17 @@
 
 An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md): relays confirm hop by hop and the page that sent the message, the origin, sends it again. Only its wait is no longer always 2 s. The maintainer was asked "Shall I start preparing the trial now, without building anything yet?" and answered "Prepare the trial" (2026-12-30).
 
-**Status: prepared, and the [first look](#the-first-look-set-before-its-first-counted-run) at today's code is running.** The maintainer was asked "Shall I start the 8 short browser runs for smarter waiting?" and answered "Start the 8 short runs" (2026-12-31). Nothing of W, WH or F is built. Building needs a new yes. Code is cited from `main` at a296d4bf4. Figures are marked **measured**, **calculated** or **assumed**. "The bench" is the [room simulated without a browser](alm-edge-reliable-rtc-large-room-bench.md); "the two ends" is the plan's new design, in which relays keep no receipts.
+**Status: prepared, and [today's code looked at](#the-first-look-what-it-showed) in eight browser rounds.** By the rules set before them W stays and WH drops. The maintainer was asked "Shall I start the 8 short browser runs for smarter waiting?" and answered "Start the 8 short runs" (2026-12-31). Nothing of W, WH or F is built. Building needs a new yes. Code is cited from `main` at a296d4bf4. Figures are marked **measured**, **calculated** or **assumed**. "The bench" is the [room simulated without a browser](alm-edge-reliable-rtc-large-room-bench.md); "the two ends" is the plan's new design, in which relays keep no receipts.
 
 ## In short
 
 1. **The textbook rule does not fit as it is.** Replayed on recorded times, TCP's wait with a least wait of 0.5 s resends 1.7 times as often as today on the mobile-like network. The least wait has to stay at 2 s (calculated).
 2. **With 2 s as the least wait it halves the resends** on mobile-like and cuts them by 95 % on poor (calculated, three players). It brings nothing sooner on a good network.
-3. **What is late on a good network waits for the server, not for a resend.** Sooner needs an earlier hand-over, so there are two variants.
+3. **What is late on a good network waits for the server, not for a resend.** Sooner needs an earlier hand-over. Of the two ways to do that, WH dropped out in the [first look](#the-first-look-what-it-showed), and F is left.
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
-6. **It and the second variant have a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before either is built. And with a silent server they may lose what today repairs. A cell of its own decides that.
+6. **An earlier hand-over has a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before F is built. By the first look W hands over somewhat more often too. And with a silent server they may lose what today repairs. A cell of its own decides that.
+7. **On the poor network today's trouble is larger than the wait:** a relaying page tries copies again thousands of times without writing one, and the server brings what RTC never wrote. No rule for the wait touches that.
 
 ## The first look, set before its first counted run
 
@@ -42,6 +43,133 @@ The seed is the round's number and 1,000. They run one after the other, alone on
 **A resend is needless** if no player had the message first through it. Shown apart: everybody who still owed a confirmation had the message already when it was sent; it came by another copy later; only players who had left still owed. **A hand-over is needless** in the same sense, for the server's copies.
 
 **Known before the counted rounds, from the trial rounds:** the replay of today's rule gives the resends really sent for 266 of 270 messages on mobile-like and 150 of 151 on good. On mobile-like W had about half of today's resends by the first reading and nine tenths by the second. 15 pages kept the machine 66 % busy, with single seconds above 90 %.
+
+## The first look, what it showed
+
+Eight rounds on 2026-12-31, 60000 to 60301 as set above. **None is void and none was replaced.** The machine was 33 to 45 % busy at 7 pages and 69 and 71 % at 15. There, 13 and 10 of 122 seconds were above 90 %, so 15 pages fit, but not with room to spare. What the replay says is calculated, and so are the drop rules; the rest is measured. **No round was run without the recording**, so its own cost is not measured; matching the text takes about 6 µs a frame (measured apart).
+
+### What drops
+
+| Rule                                                    | Limit               | First reading, which decides | Second reading | Result       |
+| ------------------------------------------------------- | ------------------- | ---------------------------: | -------------: | ------------ |
+| W's resends on mobile-like, against today's             | two thirds          |            25 % (121 of 486) |           50 % | **W stays**  |
+| W's resends on poor, against today's                    | one third           |              7 % (42 of 567) |            8 % | **W stays**  |
+| Sends at 15 pages for which WH would end RTC before 3 s | at least two thirds |          38 % (386 of 1,022) |           38 % | **WH drops** |
+
+- **WH misses its limit in both rounds,** 29 and 46 %. The median learned wait there is 1.3 and 0.8 s, not under 0.75 s. A message waits for the slowest of about 13 players. The busy machine is part of it, but not all: of those sent while the machine was below 80 % busy from 2 s before to 1 s after, 40 and 52 % would end in time.
+- **W and WH do the same on mobile-like and poor,** since the learned wait there is above 2 s.
+- **On the good network W does little:** 77 resends against 105 at 7 pages, 98 against 141 at 15. That is where today's late copies are, and it was expected.
+- **Left to compare are today, F and W.** Whether to build them is the maintainer's question, and it has to name the server's writes, F's and W's.
+
+**How far the replay can be trusted.** With today's rule it gives the number of resends really sent for 3,322 of 3,353 messages. That shows that it keeps its books right, not that it foretells W: the confirmations are those of a room under today's rule. An agent that did not make it built it again from the written rule, with the same figures. No reading that fits the rule turned a decision. The nearest was the second one, W on mobile-like at 50 % where the limit is 67 %.
+
+**What W's few resends mean on poor:** for 166 of 199 messages the learned wait is 8 s, so W sends nothing again and leaves them to the server at 8 s. There it is close to F with a later hand-over. **What it loses:** of the messages that a resend did bring to somebody, W sends none again for 9 of 11 on poor and for 11 of 47 on mobile-like. Those players would wait for the server.
+
+### Were today's resends needless
+
+| Of 100 resends                                                                            | Good, 7 | Good, 15 | Mobile-like |     Poor |
+| ----------------------------------------------------------------------------------------- | ------: | -------: | ----------: | -------: |
+| Resends, and for 100 messages                                                             | 111, 10 |  141, 14 |     492, 45 | 578, 207 |
+| Somebody had the message first through it                                                 |      27 |       17 |          10 |        2 |
+| **Needless as defined above: nobody did**                                                 |  **73** |   **83** |      **90** |   **98** |
+| - all who owed had it already, or it was under way from an earlier copy, or they had left |      10 |       10 |          81 |       24 |
+| - tried in vain: it came by a later try or the server, or never                           |      63 |       73 |           9 |       74 |
+
+- **On mobile-like the wait is too short.** Four of five resends were for somebody who had the message or was about to get it. That is what W is for.
+- **On the good network the wait is not the fault.** Most resends there go to somebody no copy reaches yet, a joiner or one who is leaving. A longer wait saves some of them and repairs nobody sooner.
+- **On poor "in vain" mostly means that no copy was written.** The server was first at a player 729 times. In 230 of these an RTC copy came later, 2 to 3 s at the median. In 488 of the other 499 no page ever wrote a copy to that player. The next part shows why that may be.
+
+### A relay that tries again and again
+
+**Found by the agent that checked the figures, and counted again here.** On the bad networks one relaying page a round tries copies again without writing any:
+
+| Round             | Tries that found a channel not ready, all pages | Of these one page | How busy its main thread was |
+| ----------------- | ----------------------------------------------: | ----------------: | ---------------------------: |
+| Good, all four    |                                     3 to 6 each |                   |                              |
+| Mobile-like 60200 |                                           4,071 |             3,825 |                         40 % |
+| Mobile-like 60201 |                                           1,992 |             1,776 |                         26 % |
+| Poor 60300        |                                          26,376 |            23,905 |                         44 % |
+| Poor 60301        |                                          16,550 |            16,028 |                         48 % |
+
+For the worst messages on poor that is over 1,100 tries in 10 to 13 s, one every 2 to 4 ms at the median. Nearly all are copies the page passes on for others.
+
+**The cause is not proven.** A held copy asks to run again after 1 ms (`toRunAgainResult`, `rtc-held-child-copies.ts:288`), which fits the pace. Whether these tries come from there was read, not shown. It needs a test that shows it before anything in the product changes, and it is **not part of this trial**. But it touches every figure on poor, today's and those of any way compared there.
+
+### Confirmation times
+
+From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.
+
+| Network, pages |  Median, s | 95 of 100, s | 99 of 100, s | Later than 2 s |
+| -------------- | ---------: | -----------: | -----------: | -------------: |
+| Good, 7        | 0.03, 0.04 |   0.08, 0.10 |   0.13, 0.19 |    37 of 6,073 |
+| **Good, 15**   | 0.15, 0.11 |   0.73, 0.35 |   1.32, 0.53 |   67 of 13,560 |
+| Mobile-like, 7 | 0.85, 0.74 |     4.3, 3.5 |     6.3, 5.5 |   853 of 4,977 |
+| Poor, 7        |   3.0, 4.2 |     7.3, 7.7 |     7.6, 8.0 |     190 of 260 |
+
+The two figures are the two rounds. At 15 pages the last player of a message confirms after 0.32 and 0.20 s at the median, and 1.0 and 0.5 s for 95 of 100. On poor only 11 of 279 messages were confirmed by all over RTC.
+
+### When the server took over
+
+| Of all messages                                                     |     Good, 7 |    Good, 15 |  Mobile-like |       Poor |
+| ------------------------------------------------------------------- | ----------: | ----------: | -----------: | ---------: |
+| At the end of RTC, after 8 s                                        | 46 of 1,143 | 67 of 1,029 | 101 of 1,091 | 180 of 279 |
+| - of these needless: all had it, it was under way, or they had left |          30 |          35 |           92 |         44 |
+| - only for players who had left                                     |          29 |          30 |           84 |          4 |
+| For another reason: no route, or no open channel                    |          12 |           7 |           90 |         80 |
+| Rows inserted for a message, all causes                             |         4.9 |         7.8 |          6.3 |         25 |
+| **Calculated:** hand-overs at the end of RTC with F                 |          79 |          88 |      **368** |        196 |
+| - of these needless, counted as above                               |          23 |          31 |          305 |         48 |
+| **Calculated:** the same with W, first and second reading           |      46, 46 |      69, 69 | **111, 209** |   180, 182 |
+
+- **Many hand-overs are only for somebody who is gone:** 147 of 394, and on mobile-like 84 of 101. No rule for the wait changes that. In 89 of the 147 all of them had left before the message was sent, so the sender's list of the room was behind. A finding of its own.
+- **F's price is now visible.** On mobile-like it would hand over 368 times at the end of RTC, today 101. With the 90 for other reasons on both sides that is 2.4 times as often. Five of six of them would be needless. On poor it hands over almost everything, as today does already.
+- **W is not free of it either:** 111 on mobile-like by the first reading and 209 by the second.
+- **Those "for another reason" were not all at once,** as the text before the rounds says: 18 of 90 on mobile-like and 17 of 80 on poor came after 1.9 to 6.3 s, some after resends. They are left out of the replay. With them in, W is at 24 and 6 %.
+- **Rows for one hand-over could not be read from these rounds.** Fitted to the rows of each 5 s it comes out between 8 and 26, by how the times are cut. D1378 measured 19 for a `command` through the server at 7 players. With 19, F would insert 4 to 5 rows a message more on mobile-like, and with 8 about 2. Mark 6 allows a quarter more than today's 6.3, so about 1.6. **F would probably miss it there** (calculated).
+
+### For the plan's larger question: today's way on the bad networks
+
+| Two rounds together                                  |    Mobile-like |             Poor |
+| ---------------------------------------------------- | -------------: | ---------------: |
+| Counted pairs                                        |          3,115 |            1,039 |
+| Missed                                               |              0 |                0 |
+| Given twice to the application                       |              0 |                0 |
+| Told `acknowledged`, though a counted pair missed it |              0 |                0 |
+| Told undelivered, though everybody had it and stayed |              0 |                0 |
+| The same, but one of them left before the end        |              0 |                4 |
+| **Later than 3 s**                                   | **2.4 %** (76) | **51.7 %** (537) |
+| Later than 8 s                                       |              3 |              264 |
+
+No missed pair in 3,115 or 1,039 means, at 95 %, fewer than about 1 and 3 in 1,000 if misses were independent. They come in bursts, so the true limit is wider. On the good network nothing was missed, repeated or told wrongly either, and 0.3 % of the pairs were later than 3 s, at 7 (16 of 5,104) and at 15 pages (38 of 12,604). Each of these was later than 8 s, so after RTC had ended.
+
+### What two rounds a room cannot show
+
+- **Nothing about rare things:** a collapse at 15 pages (one round of 14 before), a wrong end, a missed pair.
+- **Not whether W is later.** The replay moves confirmations; it does not say what a player would have seen. Marks 3, 4 and 9 stay open.
+- **Not what fewer resends do to the network.** The times are those of a room full of today's resends. On poor that hides the most: 260 confirmations are all there is to learn from.
+- **How much rounds differ:** 39 and 72 resends in the two good rounds at 7 pages, 279 and 213 on mobile-like. The margins of the marks need the full number of rounds.
+- **The bad network starts at the first message,** and pages of one machine have no slow phones among them.
+- **On poor few people come and go.** Leaves and joins take turns every 6.5 s, so each comes every 13 s, and not both every 6.5 s as the text before the rounds says. On poor joining took so long that there were only 4 leaves with 4 and 3 joins, against 7 and 6 elsewhere. In 60300 the last player came in only after the sending had ended.
+
+### The full uplink: what it would take
+
+It was not among the eight. The profile's `narrow` caps **each link** at 30 kB/s; a full uplink is one cap for all that a page sends, its links and its WebSocket together. The relays here have no such shared cap. Two ways: a shared budget for each page in the trial's relays, or a network of its own for each page, as the stand of #1567 has it (`player-networks.ts` there: a namespace for each player with one shaped queue, upload only if wanted). The second exists and is the truer one; it needs root and `tc`, which this container was not asked for. After that one round of the first look, then 8 for each way if at least half of a page's further copies are resends after a wait.
+
+### Files
+
+[The figures of each round](alm-edge-reliable-rtc-resend-wait-replay/first-look/figures.jsonl) and the whole records, packed with Brotli, are beside this page. `npx tsx tests/playwright/alm/edge-reliable-rtc/resend-wait/main.ts <files>` gives the figures again.
+
+**Changes after the rounds,** none of them to the two rules, their counts or the replay's way of deciding: "it came by another copy later" is split into a copy sent before the resend, and a later one. Tries that wrote no copy no longer count as resends (17 on mobile-like, 13 on poor). "Needless" is counted alike for today and for the replayed ways. The analysis also reads the packed files.
+
+## Later: over `ws` alone
+
+A proposal of the Adaptive ALM session, passed on by the coordinating one; nothing is built, and the trial's scope stays.
+
+**The harm there is a wrong `failed`, and W does not cure it.** Read from ten recorded runs of three players of whom one has a narrow path (#1567, `runs/narrow/ws-A-1` to `-10` at efdc23502): in each, 63 to 97 of that player's 108 to 144 `command`s that both others got were told `failed` (measured there, recounted here). **All but one of 792 end 8.0 s after the send**, while one in two such commands takes 2.7 to 4.8 s and one in ten more than 12 s. W ends at 8 s as well. A longer wait inside the same 8 s changes the copies and not the verdict.
+
+**What it would take:** the end has to follow the measured times too, up to the message's life. Over `ws` the server sends again and not the page (`compute-ws-queue-box-server-live-resend-entry.ts`), so either the server learns a wait for each player, which goes against "only the sending page adapts", or the page only decides later when to call it failed. The second is smaller, close to their way P, and a trial of its own. Their tables hold when each message came and ended, not when single confirmations came; that would be needed for each player and message, with the time and the number of the server's tries.
+
+**For a first pilot they ask to watch:** the outbound work for a copy at five players, ordered commands with one weak player, wrong `acknowledged`. A slow socket's queue on the server shows itself over ten minutes, not two (#1513, D1447, as reported).
 
 ## The rule
 
@@ -161,6 +289,8 @@ An app's figures travel in the message, so relays and the server read them too. 
 
 ## The work of Adaptive ALM
 
+**Reported on 2026-12-31:** the maintainer stopped #1512 ("Stop this version"); its record is to be `docs/decisions/alm/d1446.md` and was not found on a branch yet. If it stands, the four places below fall away.
+
 **The owner of #1512 agrees with the split:** they decide when a wait starts and what a queued copy costs, this trial how long it is; nobody else works on a measured wait. By its own rules #1512's form B did not pass, and a second trial of it is set, so **this trial does not count on it.** B would widen what `attempt-deadline/` already does on `main`. From the code the split holds, with four places to settle if both ever meet:
 
 1. **The end.** B keeps a message while a copy waits at an open, full channel, up to 30 s. Here RTC ends at 8 s. Proposed: a copy that still waits moves the end.
@@ -180,6 +310,8 @@ An app's figures travel in the message, so relays and the server read them too. 
 ## The comparison
 
 ### First, before anything is built
+
+**Done on 2026-12-31, without the full uplink:** [what it showed](#the-first-look-what-it-showed). WH is out of what follows.
 
 Two browser rounds each of today's code at 7 and 15 pages on the good and at 7 on the two bad networks, and one at 7 with full uplinks of 500 kbit/s, all over `rtc-with-ws-fallback`.
 
@@ -249,7 +381,7 @@ Against T, by round. **A gain** counts when chance would show it in at most one 
 
 **First each way alone:** it **fails** if it clearly misses a mark, truth first; else it is **undecided** if a mark cannot be judged; else it **holds**.
 
-**Then the first line that fits:**
+**Then the first line that fits** (WH is out since the first look; read these without it):
 
 | No. | Result                                                 | Verdict                                                                                     |
 | --: | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -279,7 +411,7 @@ Against T, by round. **A gain** counts when chance would show it in at most one 
 
 ### More writes at the server for WH and F
 
-**This writes outside AppInbox.** WH and F add no write place, row family or caller, but they hand over sooner and, by the replay, needlessly more often. So writes on an incoming path happen more often, which this repository treats as widening them. The rule departed from: "AppInbox is mandatory for incoming database mutations". **W apart:** it keeps the 8 s, and in the replay it hands over exactly as often as today. If the runs show more, the same applies to W.
+**This writes outside AppInbox.** WH and F add no write place, row family or caller, but they hand over sooner and, by the replay, needlessly more often. So writes on an incoming path happen more often, which this repository treats as widening them. The rule departed from: "AppInbox is mandatory for incoming database mutations". **W as well, though less:** it keeps the 8 s, and the first replay had it hand over exactly as often as today. The first look's replay says 111 against 101 on mobile-like, and 209 by the stricter reading. So the question covers W too.
 
 |                                  |                                                                                                                                                                                                                                                                                                                                                               |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -295,15 +427,14 @@ Against T, by round. **A gain** counts when chance would show it in at most one 
 
 The [registry](../../docs/app-inbox-direct-write-registry.md) lists every row of the three stores and holds them as `approved` for these paths. That is no approval of more. **The maintainer has not been asked. No code of WH or F before their own answer**, the switch on a trial branch included. A proposal for the question, to be put with the first look's figures:
 
-> This writes outside AppInbox. The rule is "AppInbox is mandatory for incoming database mutations". If a player does not confirm a message in time, your server takes it over after 8 s today. Two ways on trial do that sooner: F always after 2 s, WH only where the network was fast. No new kind of row is written, but the server's message stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often, partly for messages that would have arrived anyway. A message through the server inserts about 19 rows at 7 players. Today x % of the messages go there, with F y %, with WH z % (from the first look). What AppInbox would cost instead: not measured. What may be built, on a trial branch and for measurement only? Nothing ships without another answer.
+> This writes outside AppInbox. The rule is "AppInbox is mandatory for incoming database mutations". If a player does not confirm a message in time, your server takes it over after 8 s today. Two ways on trial would do that more often: F always after 2 s, and W, which still waits 8 s but sends less in between. No new kind of row is written, but the server's message stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often, partly for messages that would have arrived anyway. A message through the server inserts about 19 rows at 7 players. On a mobile-like network 10 % of the messages go there at the end of the wait today; with F it would be 37 %, with W 11 to 21 %. On a good network with 15 players it is 7 % today, 9 % with F and 7 % with W (calculated from two rounds each). What AppInbox would cost instead: not measured. What may be built, on a trial branch and for measurement only? Nothing ships without another answer.
 >
-> 1. "Only the wait": W, which leaves the time of the hand-over as it is.
+> 1. "Only the wait": W.
 > 2. "The wait and the fixed 2 s": W and F.
-> 3. "All three": W, WH and F.
-> 4. "Behind AppInbox": a hand-over that goes through AppInbox. Needs a design of its own; cost not measured.
-> 5. "None".
+> 3. "Behind AppInbox": a hand-over that goes through AppInbox. Needs a design of its own; cost not measured.
+> 4. "None".
 
-The recommended option is set from the first look, which may drop W or WH. The answer is also the yes to build that this page still needs.
+**Recommended: the second.** WH dropped out. W alone could not be told from F, which is simpler and close to it on poor. The answer is also the yes to build that this page still needs. The relay that tries again and again should be understood first, since it colours every figure on poor.
 
 ## If the large-room comparison is decided first
 
@@ -313,7 +444,7 @@ The recommended option is set from the first look, which may drop W or WH. The a
 
 ## Open questions
 
-1. **W and WH, or W alone?** Both, until the first look says whether WH can reach its mark, and if the maintainer allows its writes. It is W plus one number.
+1. **W and WH, or W alone?** W alone. The first look dropped WH.
 2. **Is F to be in it, though it is not a measured wait?** Yes. If one fixed line does as well, the rule is not worth its state. The session that owns the plan agrees (2026-12-30). It needs the maintainer's answer on its writes first.
 3. **An app that set its own wait: as today, or a target the rule may move?** As today in the trial. Ruling 1 of Adaptive ALM says "target within bounds", so it is asked again before anything ships.
 4. **Should relays wait longer, so that a resend after 8 s can work?** No. That is a decision of its own, and the server covers the case.
@@ -321,8 +452,8 @@ The recommended option is set from the first look, which may drop W or WH. The a
 
 ## Not checked
 
-- Nothing was run in a browser or on the bench for this page. Whether fewer resends make a full link faster is a hope.
-- The recorded runs are of 2026-12-25, before #1473, of three players and over `rtc` alone.
+- No variant was run, in a browser or on the bench. Whether fewer resends make a full link faster is a hope.
+- The first replay's runs are of 2026-12-25, before #1473, of three players and over `rtc` alone. The first look's are not.
 - That the browser hands an app's own `qos` on unchanged on every way of sending was read, not tested.
 - `leader`, `hop` and `subtree` receipts.
 

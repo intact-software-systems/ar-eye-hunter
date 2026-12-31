@@ -83,7 +83,7 @@ function toMessageHistory({ sender, send, copies, participantBySession }: Messag
     const toAfterMs = (atMs: number | undefined) => atMs === undefined ? undefined : atMs - send.atMs;
     const overRtc = sender.settlements.filter(({ msgId, carrier }) => msgId === send.msgId && carrier === 'rtc');
     const receipts = overRtc.filter(({ kind }) => kind === 'acknowledgement');
-    const resent = overRtc.filter((settlement) => settlement.kind === 'attempt-started' && toTry(settlement) > 0);
+    const resent = overRtc.filter((settlement) => settlement.outcome === 'sent' && toTry(settlement) > 0);
     const tries = Map.groupBy(resent, toTry);
     return {
         key: send.key,
