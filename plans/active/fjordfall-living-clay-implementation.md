@@ -6,10 +6,12 @@
 
 ## First experiment — a continuous ear
 
-- [ ] Write a failing Vitest example in packages/tests/fjordfall/living-clay/clay-volume.test.ts. Start with a round body. Pull a tapered ear from the top, then bend its tip sideways. Sample the tip, old tip, root and opposite belly. Confirm that the old tip moves away and the far side stays fixed.
-- [ ] Implement ClayVolume in apps/fjordfall/living-clay/clay-volume.ts. Keep the first field bounded and deterministic. Blend a tapered stroke into the body, then warp existing material locally. Preserve the pre-gesture state for cancellation and undo. Reject detached starts, non-finite inputs and moves outside the safe border.
-- [ ] Extract one indexed mesh using the existing creature/volume/to-surface-nets.ts. That routine repairs diagonal contacts in place, so give it a copy. Verify finite output, one connected component and two oppositely oriented faces per edge on the fixture. Check repeated extraction and exact undo.
-- [ ] Exercise the existing creature volume tests alongside the new cases. Report both the strengths and limitations of this fixture. It cannot establish arbitrary topology safety, phone performance or a winning engine.
+- [x] Write a failing Vitest example in packages/tests/fjordfall/living-clay/clay-volume.test.ts. Start with a round body. Pull a tapered ear from the top, then bend its tip sideways. Sample the tip, old tip, root and opposite belly. Confirm that the old tip moves away and the far side stays fixed.
+- [x] Implement ClayVolume in apps/fjordfall/living-clay/clay-volume.ts. Keep the first field bounded and deterministic. Blend a tapered stroke into the body, then warp existing material locally. Preserve the pre-gesture state for cancellation and undo. Reject detached starts, non-finite inputs and moves outside the safe border.
+- [x] Extract one indexed mesh using the existing creature/volume/to-surface-nets.ts. That routine repairs diagonal contacts in place, so give it a copy. Verify finite output, one connected component and two oppositely oriented faces per edge on the fixture. Check repeated extraction and exact undo.
+- [x] Exercise the existing creature volume tests alongside the new cases. Report both the strengths and limitations of this fixture. It cannot establish arbitrary topology safety, phone performance or a winning engine.
+
+A local Node probe of the 65³ field used the ear test coordinates, a fresh body per iteration, five warmups and 30 measured runs. Median and p95 milliseconds were 1.24 and 11.33 for pull, 0.92 and 7.51 for bend, and 9.18 and 35.46 for mesh extraction. One snapshot costs 1,098,500 bytes. The bent fixture has 10,312 triangles. The gesture model supports cancellation and one undo per completed drag. Full surface extraction is the next cost to investigate. These numbers exclude input, rendering and display latency and say nothing about phone performance.
 
 ## Second experiment — what follows the finger
 
@@ -22,14 +24,14 @@ Begin with a dense reference field to make correctness measurable. If full extra
 
 ## Later outcomes and decision gates
 
-| Outcome | Evidence needed to advance |
-| --- | --- |
-| Drawing and intelligent assistance | The same source stroke survives repair, preview, dismissal and undo. Fingertip occlusion and wrong-tool errors improve against v2. |
-| Emerging life and camera | Anatomy responds to the player's actual shape. Motion pauses under contact. Both companions remain visible through creation, movement and re-entry. |
-| The Other Island | Prove independent creature, bridge and terrain crossings and safe return. Undo, reload or interruption cannot strand either character. |
-| Private offline game | Serve all required assets locally after verified installation. Use Rallar Data for versioned local records. Validate before writing, protect previous saves and expose recovery. Test a disconnected cold launch and an interrupted update. |
-| Amateur trials | Meet or revise the explicit targets in the [product plan](fjordfall-living-clay-product.md) using anonymized physical observations. Keep v2 accessible throughout. |
-| Fjordfall integration proposal | Trace existing create, edit, place, play and reopen paths to owners and tests. Inventory old saves and public contracts. Compare one replacement journey against current production in an isolated build. Obtain separate approval for migrations, retirement and release. |
+| Outcome                            | Evidence needed to advance                                                                                                                                                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drawing and intelligent assistance | The same source stroke survives repair, preview, dismissal and undo. Fingertip occlusion and wrong-tool errors improve against v2.                                                                                                                                         |
+| Emerging life and camera           | Anatomy responds to the player's actual shape. Motion pauses under contact. Both companions remain visible through creation, movement and re-entry.                                                                                                                        |
+| The Other Island                   | Prove independent creature, bridge and terrain crossings and safe return. Undo, reload or interruption cannot strand either character.                                                                                                                                     |
+| Private offline game               | Serve all required assets locally after verified installation. Use Rallar Data for versioned local records. Validate before writing, protect previous saves and expose recovery. Test a disconnected cold launch and an interrupted update.                                |
+| Amateur trials                     | Meet or revise the explicit targets in the [product plan](fjordfall-living-clay-product.md) using anonymized physical observations. Keep v2 accessible throughout.                                                                                                         |
+| Fjordfall integration proposal     | Trace existing create, edit, place, play and reopen paths to owners and tests. Inventory old saves and public contracts. Compare one replacement journey against current production in an isolated build. Obtain separate approval for migrations, retirement and release. |
 
 ## Working method
 

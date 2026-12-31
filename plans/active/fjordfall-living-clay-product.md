@@ -8,14 +8,14 @@ This is the final planned standalone generation before an integration decision. 
 
 ## The first five minutes
 
-| Moment | What the player does | How the game responds |
-| --- | --- | --- |
-| Curiosity | A little explorer approaches wobbling clay and touches it. | The camera comes closer. The explorer and shoreline remain recognizable. |
-| Ownership | Draw a lopsided loop or a crooked line. | A forgiving seam preview closes a plausible gap. An open line can puff up by choice. Preserve asymmetry and the original stroke. |
-| Confidence | Pull a tall ear, bend its tip, press a hollow and paint a stripe. | Show the area that will move. Keep the join soft, the paint attached and the far side still. Undo one intention at a time. |
-| Recognition | Add a mismatched ear and wake the animal. | A twitch, blink or hesitant step acknowledges the particular shape. Freeze motion beneath the hand. Let odd anatomy work. |
-| Companionship | Touch the path, then hold the friend to make another change. | Keep both characters in frame. A short touch shows affection. Holding brings the same friend closer. Offer visible equivalents. |
-| Discovery | Notice a luminous flower across a narrow channel. | The friend looks between the flower and player. Wait for an idea. Reward a successful crossing with a shared discovery. |
+| Moment        | What the player does                                              | How the game responds                                                                                                            |
+| ------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Curiosity     | A little explorer approaches wobbling clay and touches it.        | The camera comes closer. The explorer and shoreline remain recognizable.                                                         |
+| Ownership     | Draw a lopsided loop or a crooked line.                           | A forgiving seam preview closes a plausible gap. An open line can puff up by choice. Preserve asymmetry and the original stroke. |
+| Confidence    | Pull a tall ear, bend its tip, press a hollow and paint a stripe. | Show the area that will move. Keep the join soft, the paint attached and the far side still. Undo one intention at a time.       |
+| Recognition   | Add a mismatched ear and wake the animal.                         | A twitch, blink or hesitant step acknowledges the particular shape. Freeze motion beneath the hand. Let odd anatomy work.        |
+| Companionship | Touch the path, then hold the friend to make another change.      | Keep both characters in frame. A short touch shows affection. Holding brings the same friend closer. Offer visible equivalents.  |
+| Discovery     | Notice a luminous flower across a narrow channel.                 | The friend looks between the flower and player. Wait for an idea. Reward a successful crossing with a shared discovery.          |
 
 ## One creative language
 
@@ -23,11 +23,11 @@ Start with a finger, Pencil or mouse. Draw from open space to make a body. Let a
 
 If a gesture is ambiguous, preview the smallest reversible interpretation. Keep Undo within reach. A tap or keyboard alternative must exist for actions that depend on holding, pinching or dragging. Keep controls clear of the stroke and safe areas, including compact landscape screens. Respect reduced motion without removing gameplay cues.
 
-| Help | When it appears | What the player controls |
-| --- | --- | --- |
-| Quiet assistance | Always | Close small gaps, steady jitter and blend joins. Preserve deliberate quirks. |
-| Sparkle | On request | Preview one suggestion such as a matching wing directly on the creature. Keep, ignore or undo. |
-| Guided making | Only when requested | Demonstrate one gesture on the current shape. Let the player depart from it at any time. |
+| Help             | When it appears     | What the player controls                                                                       |
+| ---------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| Quiet assistance | Always              | Close small gaps, steady jitter and blend joins. Preserve deliberate quirks.                   |
+| Sparkle          | On request          | Preview one suggestion such as a matching wing directly on the creature. Keep, ignore or undo. |
+| Guided making    | Only when requested | Demonstrate one gesture on the current shape. Let the player depart from it at any time.       |
 
 Help runs locally. No model service, account-dependent gameplay, compulsory lesson, currency, tool catalogue or multiplayer expansion.
 
