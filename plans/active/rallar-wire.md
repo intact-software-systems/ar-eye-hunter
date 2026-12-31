@@ -578,9 +578,21 @@ slice's evidence select it.
         meter (else the budgets no longer see the Town row), `append-remote-browser-events.ts`, `observe-raw-web-socket.ts`,
         `rallar-rtc-provider.ts`, and recipes that match raw text such as `24-view-push-2-agent.json`
       - only ALM messages get the slim form; heartbeats and app JSON share the RTC channel. The browser socket sends a stored row's text today
-      - `browser/rallar.ts` needs room: it is about 36 B below its 390 KiB, and a prototype writer takes about 370 B (Measured)
-      - a tab opened before release 1 cannot read it, and nothing tells the server which tabs are that old. Idea, not tested: a side writes the slim form
-        to a connection only after it received one on it
+      - `browser/rallar.ts` needs room: a writer with the choice below takes about 460 B (Measured, prototype). PR 1624 takes 1.4 to 2 KiB out of the
+        page first (D1506), and must be merged before PR 1611: on `main` at 158beeb2, 1611 alone is 390.2 KiB, both are 388.2 KiB
+    - **A tab from before release 1, tested on 2026-12-31** (prototype, real sockets, RTC in Chromium):
+      - what it does with a slim text: one console error, that message is lost, the connection stays open. A strict switch would lose it every ALM message.
+        The page reload removes such a tab only when it reaches a safe point, and some games have no reload
+      - so a side writes the slim form to a connection only once it knows the other end reads it, one boolean a connection:
+        - socket: a release 2 page always writes slim, and the server answers slim once it has read slim there. In 24 recorded pages this
+          took 3 or 4 server messages
+        - data channel: the side that opens it sets the channel's `protocol` field to `al5`; the other side then writes slim, and the opener does
+          once it has read slim
+      - all four pairs of old and new lost nothing, provided every API and game server runs release 1 before any page of release 2 is live, and is
+        not rolled back below it. That is the condition for the rollout
+      - not run yet: a whole old page against a whole API, Firefox and Safari for `protocol`, guest sockets, a cluster
+      - **For release 3:** release 1 pages always write today's form, and heartbeats on the data channel need the same `JSON.parse`. Proposal: release 3
+        deletes the writer of today's form and the choice for each connection, and keeps that one reading branch. It changes RW30, so the maintainer decides
     - A room of 200 over RTC gains little: a frozen audience list makes a small note 7,930 B, 7,483 B slim (6%; a room of two 45%; Derived, before
       compression, and RTC has none). A shorter audience list is separate work and is measured first.
     - Dropped by the figures: the payload as a value in memory and in rows, canonical signing for it, and `audit` as its own step. An idle room
