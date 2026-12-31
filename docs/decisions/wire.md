@@ -520,7 +520,7 @@ meter and the two budgets.
   built or measured.
 - Reviewed again the same day for Rallar as a whole, at the maintainer's request; the recommendation stays. The path runs only for a
   page that vanishes without closing its connection. The lease is nearly the whole wait: with the default policy the notice came about
-  120 to 122 s after the last renewal instead of 122 to 131 s, and with 11 s about 11.3 instead of 11.5 s in a room of two (Derived from
+  121 to 123 s after the last renewal instead of 122 to 131 s, and with 11 s about 11.3 instead of 11.5 s in a room of two (Derived from
   the same runs). A product that needs a quicker notice sets a shorter lease, as Grumpy Town (11 s) and Dropworks (15 s) do. A reason to
   open it again: a product that keeps a long lease and is hurt by those seconds.
 - Other entries: confirms RM12
