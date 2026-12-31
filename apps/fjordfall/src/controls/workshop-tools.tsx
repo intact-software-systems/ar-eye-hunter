@@ -1,5 +1,16 @@
-import { Check, ChevronDown, Hammer, MapPin } from 'lucide-react';
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    Check,
+    ChevronDown,
+    Hammer,
+    MapPin
+} from 'lucide-react';
+import {
+    useContext,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import { LifeTools } from '../abilities/life-tools.tsx';
@@ -237,15 +248,19 @@ function NewCreationActions(
 
 function StrokeTools({ studio, item, finishKept }: Pick<ToolsProps, 'studio' | 'item' | 'finishKept'>) {
     const focus = { studio, item };
-    const { tool } = studio.snapshot();
+    const { tool, brush } = studio.snapshot();
     return (
         <>
+            {tool === 'Paint' && !studio.room && (
+                <div className="paint-previews" role="group" aria-label="Preview a look">
+                    <FinishDrawing {...focus} kept={finishKept} />
+                    <MagicPaint {...focus} />
+                </div>
+            )}
             <BrushTools studio={studio} />
-            {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}
+            {tool === 'Add' && !localSculptName(brush.shape) && <Swatches studio={studio} />}
             {tool === 'Paint' && (
                 <>
-                    {!studio.room && <FinishDrawing {...focus} kept={finishKept} />}
-                    {!studio.room && <MagicPaint {...focus} />}
                     <PatternStudio studio={studio} />
                     <SurfaceEditor {...focus} />
                 </>
