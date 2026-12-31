@@ -96,7 +96,6 @@ export class TownMatchGame {
             this.showContextLoss(onLeave);
         }, options);
         this.scene.engine.runRenderLoop(() => this.frame());
-        let beat = Date.now(); setInterval(() => { const n = Date.now(); if (n - beat > 500) ((window as any).slowBeats ??= []).push([beat, n - beat]); beat = n; }, 100);
     }
 
     isReady(): boolean {
@@ -168,16 +167,12 @@ export class TownMatchGame {
         const blocked = view.recovering || view.observing;
         const consumed = view.match?.players.find((player) => player.id === view.localId)?.consumedDash ?? 0;
         const idle = { x: 0, z: 0, dash: consumed };
-        if (blocked && !(window as any).wasBlocked) ((window as any).keyTrace ??= []).push([Date.now(), 'BLOCKED', view.recovering, view.observing]);
-        if (!blocked && (window as any).wasBlocked) ((window as any).keyTrace ??= []).push([Date.now(), 'FREE']);
-        (window as any).wasBlocked = blocked;
         if (blocked) {
             this.controls?.clear();
         }
         const controls = this.controls?.getInput();
         if (controls) {
             if (this.inputGeneration !== view.inputGeneration) {
-                ((window as any).keyTrace ??= []).push([Date.now(), 'REBASE']);
                 this.controls?.clear();
                 this.matchControls.rebase(controls, consumed);
                 this.inputGeneration = view.inputGeneration;
@@ -193,7 +188,6 @@ export class TownMatchGame {
 
     private admitControlKey(event: KeyboardEvent): void {
         const view = this.session.getView();
-        ((window as any).keyTrace ??= []).push([Date.now(), event.code, event.repeat, view.recovering, view.observing, view.inputGeneration === this.inputGeneration, this.visible]);
         if (
             this.visible &&
             !this.matchControls.acceptKeyDown(event.code, event.repeat, view.recovering || view.observing)
@@ -204,16 +198,6 @@ export class TownMatchGame {
     }
 
     private frame(): void {
-        const w = window as any;
-        const startedAt = Date.now();
-        const before = w.drawnAt?.[w.drawnAt.length - 1];
-        if (before && startedAt - before > 300) (w.gaps ??= []).push([before, startedAt - before, this.session.getView().match?.phase, this.session.getView().match?.tick]);
-        (w.drawnAt ??= []).push(startedAt);
-        if (w.drawnAt.length > 4000) w.drawnAt.splice(0, 2000);
-        try { this.drawFrame(); } finally { if (Date.now() - startedAt > 300) (w.slowFrames ??= []).push([startedAt, Date.now() - startedAt]); }
-    }
-
-    private drawFrame(): void {
         const view = this.session.getView();
         const match = view.match;
         const preparationKey = toPreparationKey(match);

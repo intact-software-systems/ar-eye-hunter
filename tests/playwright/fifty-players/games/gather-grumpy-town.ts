@@ -88,11 +88,6 @@ async function readSecondsLeft(page: Page): Promise<number> {
 }
 
 async function startNextRound(pages: readonly [Page, ...Page[]]): Promise<void> {
-    if (!process.env.PLAY_MACHINE?.startsWith('3/')) {
-        await pages[0].context().browser()!.stopTracing().catch(() => undefined);
-        await pages[0].context().browser()!.startTracing(undefined, { path: '/tmp/chrome-trace.json', categories: ['gpu', 'viz', 'cc', 'toplevel', 'benchmark', 'angle', 'disabled-by-default-gpu.service', 'disabled-by-default-angle'] });
-    }
-    console.log('NEXTROUND', Date.now());
     const [director] = pages;
     await director.getByRole('button', { name: 'New round' }).click({ timeout: ROUND_ENDS_WITHIN_MS });
     await startGuestRound(director, pages);
