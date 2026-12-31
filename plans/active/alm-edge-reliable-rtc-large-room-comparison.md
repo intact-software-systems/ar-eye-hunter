@@ -749,7 +749,7 @@ Round 43000 on 2026-12-31, each way alone on the machine. All four fitted. No fi
 
 - **Confirmations grow with the number of players whose confirmations go through the page.** It is not its own that count, at most a few a message. T's went from 83 frames a message at 100 pages (round 40200, long) to 318 here.
 - **Messages passed on do not grow in number**, 3 to 4 copies at every size, since a page has few neighbours. **Each copy grows with the room:** 2.8 kB at 30 pages, 3.7 at 50, 5.3 at 100 and 8.8 at 200, for 200 bytes of content. In the frames recorded at 100 pages 3.5 of the 5.3 kB is the list of all recipients, about 35 bytes a player.
-- **T and O say the same thing more than once.** On p16 in round 40200, 7,470 of T's confirmations are 4,216 different ones and 9,346 of O's are 5,239, so nearly half are repeats. EB's have 940 different in 1,102 there, and none repeated on its own busiest page.
+- **T and O say the same thing more than once.** On p16 in round 40200, 7,470 of T's confirmations are 4,216 different ones and 9,346 of O's are 5,239, so nearly half are repeats. [Why](#why-t-and-o-repeat-confirmations) was looked at afterwards. EB repeats none: its 1,102 there are 940 different ones, 162 of them sent to two neighbours.
 
 **Smaller confirmations or spreading the relaying?** By arithmetic on this one round, with the messages as they are, a page is under 94 once its confirmations shrink to: a seventh for T, just under half for O, seven tenths for EB; EQ is there. So smaller confirmations could be enough for O and EB at 200. They would still grow with the room, so that moves the limit and does not remove it. Spreading would act on what makes them grow, and has room to: the busiest page has 3 to 8 times what the middle page has. Neither was built or run.
 
@@ -760,3 +760,144 @@ Round 43000 on 2026-12-31, each way alone on the machine. All four fitted. No fi
 **What speaks against it:** one round is one room layout, and at 100 pages the five rounds of one way lay 32 to 60 % apart, lowest to highest. 25 messages are few. All senders sending, long stays, a faster pace and the processor of a page were not looked at at this size. A long run was not made, and would still not fit for O by the calculation above.
 
 The raw figures of the twelve short runs are in [short-form.csv](alm-edge-reliable-rtc-large-room-comparison-runs/short-form.csv).
+
+### Why T and O repeat confirmations
+
+Asked by the coordinating session on 2026-12-31. Read from the recordings of round 40200 (100 pages), 40100 (50) and 40000 (30), one sender, and from new recordings of the same rounds with the sender's page and middle pages. **Nothing was changed.** All figures are the bench's, one round a size, and were [recounted](#the-recount-of-the-repeats) by somebody else, which corrected the first version.
+
+**What "the same" means.** The count above took message, player and status, and not the receiver. With the receiver it is the same for O and 62 of 7,470 fewer for T, so these are repeats to the same neighbour. It missed the words about one player that differ only in their status. They tell the sender nothing new either, so they are counted here.
+
+**Every confirmation that p16 sent, at 100 pages.** A confirmation is told apart by its signature.
+
+| Cause                                                                         | T, number | T, kB | Share | O, number | O, kB | Share |
+| ----------------------------------------------------------------------------- | --------: | ----: | ----: | --------: | ----: | ----: |
+| First word about this player to this neighbour                                |     2,987 | 3,949 |  40 % |     3,458 | 1,424 |  39 % |
+| Second neighbour: a further word that the player signed for another neighbour |     2,188 | 2,896 |  29 % |     3,166 | 1,159 |  32 % |
+| Resend: a word sent again, or p16's own signed again, to answer a resend      |     2,205 | 2,920 |  30 % |     2,632 | 1,021 |  28 % |
+| p16's own second word                                                         |        90 |   119 |   1 % |        90 |    51 |   1 % |
+| **All**                                                                       |     7,470 | 9,885 |       |     9,346 | 3,655 |       |
+
+So six tenths of the bytes tell the sender nothing new, about half for each of two causes.
+
+**1. The second neighbour: in every round.** A player gets 2.2 copies of a message in the mesh and signs a word for each neighbour that brought one, so that this neighbour can finish. Each word goes on to the sender. Traced on every page at 30 pages, over the 31 messages that were not sent again: 1,029 further copies, 1,029 further words at the sender. At the sender that is 1.36 further words a player at 30 pages and 1.58 at 50 and 100.
+
+**2. Resends: only where somebody joins just before a send.**
+
+- **The message names the newcomer, whose links open about 0.7 s after it** (traced at 30 pages). In all 30 judged rounds of T and O with one sender, every message that was sent again had lacked a page that had just joined, but for one of O's at 100 pages.
+- **The sender lacks one page and nearly always asks all its neighbours**, after 2, 4 and 6 s. In a mesh every neighbour leads to the missing page, so all are chosen (`computeMissingRecipientRepair`). Each has finished and sends every word it holds again. In the traced message no resend got past the five neighbours.
+- **At the sender's page 5,946 confirmations came back after resends in the first 30 s at 100 pages (T 2,931, O 3,015), and none told it anything new.** At 30 pages 1,494 came back in 90 s (T 750, O 744), none new.
+- **180 newcomers waited in those rounds:** 24 got the message by the first resend after 2.0 s, for 18 of them through a relay, which is the repair of D1161 at work. 156 got it from the server after 8 s.
+- **How often a round has it is chance:** 4 of 90 messages at 30 pages, 0 or 7 at 50, 0 or 14 at 100. Sends come every second and joins at fixed times, so in one round nearly every join hits or none does.
+
+**At other sizes and on a middle page**
+
+| Repeats as first counted, of all confirmations sent |       T |       O | Of them after a resend |
+| --------------------------------------------------- | ------: | ------: | ---------------------- |
+| 100 pages, p16                                      |    43 % |    44 % | two thirds             |
+| 100 pages, p29                                      |    36 % |    35 % | more than half         |
+| 50 pages, p28, p30, p45                             | 10–18 % | 10–19 % | none in this round     |
+| 30 pages, p5                                        |    26 % |    19 % | a third; an eighth     |
+| 30 pages, p6                                        |     7 % |     6 % | none                   |
+| Middle pages, 30 and 50 pages                       |   2–5 % |   2–3 % | none                   |
+| Middle pages, 100 pages, first 30 s                 |   2–6 % |   2–5 % | none                   |
+
+So it is a matter of the busy pages near the sender. Nothing was sent again to the middle pages.
+
+**Is it plain waste?** Both causes follow from rules that were decided:
+
+- **Every differently signed word goes to the sender** by D596 and D601, as amended by D606: a relay checks no signature, so it must not choose. D601 reckoned with one more word a player. Here it is 1.4 to 1.6 at the sender, one for each further copy.
+- **The resend that stops at a finished relay is a stated limit** (D1161, D1175, ruled in D1215: "State it as a limit"). The question gave 10 of 5,879 messages missed on plain RTC, and 8 to 9.6 s late with the fallback; they came from rooms of 7 pages. What it costs a large room in bytes was not known then. The place is `toParentAnswer` in `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`: a complete row answers from its store and passes nothing on, unless the newcomer is directly below that relay.
+- **No failing test was added**, since it would contradict D1215. A passing test shows the limit's price at one relay: `rtc-relay-late-placed-child-receiver-repair.test.ts`, "each resend that stops at the relay brings the origin the confirmations it already has, and none it lacks".
+
+**What could be saved on p16, by arithmetic only.** The page has 129 kB/s in T and 58 in O.
+
+| What falls away                                                     |                     T |                    O |
+| ------------------------------------------------------------------- | --------------------: | -------------------: |
+| The second and third resend, as the first reaches the newcomer      | 22 kB/s, to about 107 |  7 kB/s, to about 51 |
+| Every old word after a resend                                       |  32 kB/s, to about 97 | 11 kB/s, to about 47 |
+| Every further word after one that p16 already sent about the player |  32 kB/s, to about 96 | 13 kB/s, to about 45 |
+| Both of the last two                                                |           to about 64 |          to about 34 |
+
+- **Of these rows only both together bring T clearly under 94 in this round**, and it is T's lightest of the four with resends; the others have 138, 151 and 170.
+- **Round 40201 had no resend, and T's busiest page still had 107 kB/s**, O's 46. So the resends alone do not explain why T is past the limit.
+- **Stopping the second neighbour's words where they start saves more**, since often such a word is the only one that passes p16: see form F [below](#the-newcomer-the-sender-lacks-eb-how-often-and-forms-of-a-repair).
+- **Not counted:** the copies that a passed-on resend costs.
+
+**What speaks against it:** one round a size; joins and sends at fixed times; T and O of a round share their joins, so the 10 judged runs at 100 pages are 5 cases. That a resend stops at the first neighbours was traced for one message at 30 pages; at 100 pages it is read from the answers. That the further words come from second neighbours was traced at 30 pages; on p16 it follows from the rule, and from as many `subtree-complete` words stopping there as `accepted` ones came (110 in T, 129 in O).
+
+#### The recount of the repeats
+
+By a sub-agent with its own counting code. Every count agreed. It corrected the reading: the first version gave "another status" as a cause of its own and called the resends the larger part. It also found the fixed times of joins and sends, and round 40201.
+
+### The newcomer the sender lacks: EB, how often, and forms of a repair
+
+Asked by the coordinating session on 2026-12-31, for the question to the maintainer. **On paper only: nothing here was built.** The counts are from the judged runs with a good network, where a page got a message more than 0.4 s late and had joined less than 3 s before it was sent.
+
+**How often**
+
+| Mean stay                 | Pages | One join or leave every | One sender: messages with such a newcomer | All sending |
+| ------------------------- | ----: | ----------------------: | ----------------------------------------: | ----------: |
+| 30 minutes                |    30 |                    30 s |                             1 of 180, 1 % |    1 of 178 |
+| 30 minutes                |    50 |                    18 s |                             4 of 180, 2 % |    2 of 171 |
+| 30 minutes                |   100 |                         |                                   not run |     not run |
+| 10 minutes                |    30 |                    10 s |                            20 of 450, 4 % |   12 of 442 |
+| 10 minutes                |    50 |                     6 s |                            14 of 450, 3 % |   25 of 443 |
+| 10 minutes                |   100 |                     3 s |                           56 of 450, 12 % |   39 of 447 |
+| 90 seconds, a stress case |    30 |                   1.5 s |                           31 of 180, 17 % |   35 of 171 |
+| 90 seconds, a stress case |    50 |                   0.9 s |                           97 of 180, 54 % |  100 of 164 |
+| 90 seconds, a stress case |   100 |                  0.45 s |                            72 of 90, 80 % |     not run |
+
+Way T; O is the same within a few. The whole room sends about one message a second. It takes a send in the second or so between a join and the newcomer's first link, so it grows with joins and with messages, and the size of the room matters through the number of joins. **With one sender the times of joins and sends are fixed, so a round is hit or not;** the column in which all send varies more and is the better guide. At 100 pages and 30 minutes' stay a third of the joins suggest 3 to 4 %; that is a calculation.
+
+**What T and EB do for that newcomer**
+
+| Mean stay, all sizes and both kinds of sender | T: cases | by a resend, 2 to 6 s | by the server, 8 s | not at all | EB: cases | by a resend | by the server | not at all |
+| --------------------------------------------- | -------: | --------------------: | -----------------: | ---------: | --------: | ----------: | ------------: | ---------: |
+| 30 minutes, 30 and 50 pages                   |        8 |                     1 |                  7 |          0 |         9 |           9 |             0 |          0 |
+| 10 minutes, 30 to 100 pages                   |      166 |                    16 |                149 |          1 |       169 |         169 |             0 |          0 |
+| 90 seconds, 30 to 100 pages                   |      425 |                    61 |                330 |         34 |       420 |         360 |            45 |         15 |
+
+- **EB reaches the newcomer with its own resend**, 0.5 to 1.2 s after the send at 10 minutes' stay, in the middle 0.5 to 0.7 s. It waits 0.5 s in place of 2, and the last neighbour holds the copy until the newcomer's link opens. At 90 seconds' stay the middle is 1.1 s and the longest 7.4 s.
+- **"Not at all":** in every case the newcomer or the sender left within 8 s.
+- **EB's resend is a new message that names only who is missing.** No neighbour has finished it, so each passes it on, by one way through the mesh.
+
+**The cost of one such case**, both traced on every page at 30 pages, message p1-11, the same newcomer:
+
+| After the first wave | Copies of the message | Confirmations | Together | Newcomer has it after |
+| -------------------- | --------------------- | ------------- | -------: | --------------------: |
+| T                    | 15, 41 kB             | 189, 250 kB   |   291 kB |  8.0 s, by the server |
+| EB                   | 6, 11 kB              | 4 hops, 6 kB  |    17 kB |                 0.8 s |
+
+T's hand-over to the server adds about 5 kB. T and EB have different rooms in general; here the newcomer has the same name and joined at the same time.
+
+**Forms of a repair in today's way**
+
+Judged against the code and the decisions by the sub-agent that recounted, which found faults in the first version of A, C, D and F and added G and H. None was built or run.
+
+| Form                                                                                                                | What it would do                                                                                                                            | Rule it touches                                                                         | What could go wrong                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. A finished relay passes a resend on** toward the player it has no word from                                    | The resend walks to the newcomer, and the second and third fall away                                                                        | D1215, whose option A it is. D686 must be amended, since the relay's own send has ended | **Not alone in a large room: a flood.** A relay in a mesh lacks a word from most players, as only some words pass it: 9 to 28 of 29 in the traced case. It needs the list of D and one shortest way for each player. It also stops at a relay that got the first copy from somebody else: that one answers and passes nothing on. The message id stops a second delivery          |
+| **B. A relay gives what it got in the last 10 s to a player newly placed below it**                                 | No resend is needed if the newcomer confirms within 2 s. It also helps a player that moves                                                  | D1215, whose option B it is. D686 stays                                                 | More copies to players who have the message: about 6 % more confirmations in the test at 7 pages. The relay must check the message's proof again. Memory for 10 s                                                                                                                                                                                                                 |
+| **C. The resend goes to one neighbour**, first the one on the shortest way to the missing player, then another      | One neighbour repeats its words and not five                                                                                                | D25, the choice of the neighbours                                                       | The newcomer gets nothing sooner. 18 of the 24 whom a resend did reach got it through a relay; the wrong neighbour loses those                                                                                                                                                                                                                                                    |
+| **D. The resend says whom the sender lacks**, and a relay repeats only the words about those, and its own last word | Nearly every needless repeat after a resend falls away                                                                                      | D587 and the clause of D596 that a resend is answered with every stored word            | One more field. It lies outside what is signed, so a false list can hold words back until the next resend. **All pages must have the change:** an older one refuses a message with a field it does not know. A relay must pass on the list it just got and not its stored copy                                                                                                    |
+| **E. A relay passes on one word a player**                                                                          | The words for a second neighbour, and half of the repeats after a resend                                                                    | **D587, D596 and D601 directly**                                                        | A relay checks no signature, so a false word could stand in for the true one. That is what D596 was made against. Not advised                                                                                                                                                                                                                                                     |
+| **F. A player marks the word for a further neighbour**, and a relay holds it back until a resend comes              | The words for a second neighbour, in every round                                                                                            | D587 and D596: such a word no longer goes up at once                                    | If the mark meant "never pass on", a message could end as failed although the player has it: when the first neighbour leaves before it passed the word on. So it must go up after a resend. The mark is a field and not a status, and all pages must have the change. The sender itself must count a marked word, and a player whose first copy came from the server needs a rule |
+| **G. Hand over to the server sooner**, when all neighbours have finished and somebody is still missing              | The newcomer has the message after 2 to 4 s and not 8. Two thirds of the repeats after a resend fall away, or all if the resend is left out | D56, when the hand-over happens; without the resend also D25                            | Helps only where the server stands behind RTC. Little more for the server at 10 minutes' stay: 149 of 166 cases go there already. It needs no change at a relay and no new field                                                                                                                                                                                                  |
+| **H. The resend as a new message that names only the missing**, as EB does                                          | It goes one way to the newcomer (D1370) and meets no finished relay                                                                         | D1215                                                                                   | The new message id must not lead to a second delivery, and the newcomer's word must count for the old message                                                                                                                                                                                                                                                                     |
+
+**By arithmetic on p16 in round 40200**, kB a second, today 129 in T and 58 in O:
+
+| Form                        |  T |  O |
+| --------------------------- | -: | -: |
+| D                           | 97 | 47 |
+| E                           | 80 | 39 |
+| F, held back until a resend | 84 | 41 |
+| D with F                    | 52 | 30 |
+
+A, B, C, G and H were not calculated: they act on resends only, so none saves more than about 32 in T and 11 in O.
+
+- **For the newcomer:** B, G and H bring the message sooner, and A only together with D. H, or A with D and one way, comes nearest to what EB does. **G is the smallest.**
+- **For the bytes:** the larger and steadier saving is F, or E, which is not advised. It is needed in rounds without joins too.
+- **T's heavier rounds, 138 to 170 kB/s, were not calculated.** So it is open whether F or D with F brings every round under 94.
+- **The gain of A and B was measured at 7 pages and not shown:** 3 of 5,861 and 3 of 5,974 missed, against 10 of 5,879. The misses left had mostly another cause, the relay's sweep after 60 s. In a large room the case is frequent enough for the bench to show a gain or none.
+- **None writes to the server's database by itself**, as far as the code was read. What an earlier hand-over (G) lets the server write was not looked at.

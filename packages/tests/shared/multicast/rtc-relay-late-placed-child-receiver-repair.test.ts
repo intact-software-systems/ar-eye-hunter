@@ -224,6 +224,20 @@ describe('a logically receipted recipient a newer layout places below a relay th
         ]);
     }, 60_000);
 
+    // What that limit costs in confirmations: the resend goes no further than `b`, which repeats every one it holds.
+    it('pin: each resend that stops at the relay brings the origin the confirmations it already has, and none it lacks', async () => {
+        const mesh = createReplannedMesh(C_BELOW_B, U_BELOW_C);
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+        acceptLayoutEverywhere(mesh, U_BELOW_C);
+        const answers: TransportCopy[] = [];
+        await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: answers });
+
+        expect(new Set(readConfirmedToOrigin(sent, message)), 'before the first resend').toEqual(new Set(['b', 'c', 'd']));
+        expect(readCopyCountTo(answers, 'b', [message]), 'resends').toBe(3);
+        expect(readConfirmedToOrigin(answers, message).toSorted()).toEqual(['b', 'b', 'b', 'c', 'c', 'c']);
+    }, 60_000);
+
     it('gets the origin\'s first resend although that copy also makes the origin the relay\'s new parent', async () => {
         const mesh = createReplannedMesh(B_BELOW_D, U_BELOW_REPARENTED_B);
         const sent: TransportCopy[] = [];
@@ -418,6 +432,14 @@ async function exchangeUntilDelivered(mesh: LayoutMesh, count: number, sent: Tra
         }
     }
     return deliveredAtMs;
+}
+
+/** Whom each confirmation of `message` that reached the origin names, in the order carried: one entry a confirmation. */
+function readConfirmedToOrigin(carried: readonly TransportCopy[], message: ALMessage): readonly string[] {
+    return carried.flatMap((copy) => {
+        const control = copy.toPeerId === 'a' ? parseALControlMessage(copy.message) : undefined;
+        return control?.type === 'ack' && control.payload.ackedMsgId === message.id.msgId ? [control.payload.logicalRecipientPeerId] : [];
+    });
 }
 
 /** The origin's admission outcome of each terminal ACK the relay `b` sent it for `message`, in the order carried. */
