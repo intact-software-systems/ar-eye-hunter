@@ -25,6 +25,8 @@ interface PlayActionDocument {
 }
 
 interface ActionStep {
+    readonly id?: string;
+    readonly env?: Readonly<Record<string, string | number>>;
     readonly name: string;
     readonly if?: string;
     readonly run?: string;
@@ -221,8 +223,12 @@ describe('fifty players workflow', () => {
             expect(job.name).toMatch(/ on machine \$\{\{ matrix\.machine \}\}$/u);
         }
         expect(workflow.permissions).toEqual({ actions: 'read', contents: 'read' });
-        const names = playAction.runs.steps.map(({ name }) => name);
-        expect(names.indexOf('Wait until every machine has a runner')).toBeLessThan(names.indexOf('Play the rooms of this machine'));
+        const { steps } = playAction.runs;
+        const waitIndex = steps.findIndex(({ id }) => id === 'wait');
+        const playIndex = steps.findIndex(({ name }) => name === 'Play the rooms of this machine');
+        expect(steps[waitIndex]?.run).toContain('wait-for-machines.ts');
+        expect(waitIndex).toBeLessThan(playIndex);
+        expect(steps[playIndex]?.env?.PLAY_START_AT).toBe('${{ steps.wait.outputs.start_at }}');
     });
 
     it.each([['PLAY_MACHINES', '0'], ['PLAY_MACHINES', 'x'], ['PLAY_MACHINES', '17'], ['PLAY_PLAYERS', '49'], ['PLAY_SECONDS', '1801'], ['PLAY_SECONDS', '']])(

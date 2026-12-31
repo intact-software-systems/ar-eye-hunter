@@ -10,22 +10,23 @@ import { computeSharedStart, type WorkflowJobState } from './compute-shared-star
 const machineCount = Number(process.argv[2]);
 const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_TOKEN, GITHUB_OUTPUT } =
     process.env;
-const waitUntilEpochMs = Date.now() + Number(process.env.WAIT_SECONDS) * 1000;
+const longestWaitMs = 60 * 60_000;
+const askUntilEpochMs = Date.now() + Number(process.env.WAIT_SECONDS) * 1000;
 const pollMs = Number(process.env.WAIT_POLL_SECONDS) * 1000;
 
-let startAtEpochMs = computeSharedStart(await readJobs(), machineCount);
-while (startAtEpochMs === undefined && Date.now() < waitUntilEpochMs) {
+let shared = computeSharedStart(await readJobs(), machineCount, longestWaitMs);
+while (shared.kind === 'wait' && Date.now() < askUntilEpochMs) {
     await sleep(pollMs);
-    startAtEpochMs = computeSharedStart(await readJobs(), machineCount);
+    shared = computeSharedStart(await readJobs(), machineCount, longestWaitMs);
 }
-if (startAtEpochMs === undefined) {
-    console.log(
-        '::error::Not every machine got a runner in time, so nobody plays. Start again when GitHub is less busy.'
-    );
-    process.exitCode = 1;
+if (shared.kind === 'start') {
+    appendFileSync(GITHUB_OUTPUT ?? '', `start_at=${new Date(shared.startAtEpochMs).toISOString()}\n`);
 }
 else {
-    appendFileSync(GITHUB_OUTPUT ?? '', `start_at=${new Date(startAtEpochMs).toISOString()}\n`);
+    console.log(
+        '::error::Not every machine got a runner within an hour, so nobody plays. Start again when GitHub is less busy.'
+    );
+    process.exitCode = 1;
 }
 
 /** No jobs when GitHub gives no answer, so that the next question decides. */
