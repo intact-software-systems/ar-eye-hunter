@@ -1,4 +1,4 @@
 {
-    "extends": "../../tsconfig.worker.json",
-    "include": ["worker.ts"]
+  "extends": "../../tsconfig.worker.json",
+  "include": ["worker.ts"]
 }

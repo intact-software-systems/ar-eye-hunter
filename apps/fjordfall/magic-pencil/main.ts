@@ -1,10 +1,10 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { checkOffline } from '../creature/check-offline.ts';
 import { button, element } from '../creature/elements.ts';
 import { SaveStatus } from '../creature/save-status.ts';
 import { Hand } from './hand.ts';
 import { Outing } from './outing.ts';
 import { Play } from './play.ts';
+import { checkPages } from './sketch/check-pages.ts';
 import './bay.css';
 
 async function start() {
@@ -47,7 +47,7 @@ void start().catch(() => {
     button('retry').hidden = false;
     button('retry').onclick = () => location.reload();
 });
-void checkOffline().then((ready) => {
+void checkPages().then((ready) => {
     element('offline').textContent = ready ? 'Ready offline' : 'Stay online';
     element('offline').classList.toggle('ready', ready);
 });
