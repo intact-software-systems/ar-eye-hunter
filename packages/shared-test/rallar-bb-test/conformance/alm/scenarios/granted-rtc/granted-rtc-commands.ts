@@ -7,18 +7,13 @@ import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
 import type { AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
 import { toAdmissionOutcomeWait } from '../../alm-conformance-receiver-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import {
-    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
-    toCommandId,
-    toConnectionName,
-    toRoomRef,
-    toScenarioTypeId
-} from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toConnectionName, toRoomRef, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import {
     SUBSCRIPTION_COMMAND_TIMEOUT_MS,
     SUBSCRIPTION_PHASE_MS
 } from '../../granted-topic/subscription-phase-budgets.ts';
 import { toPollCommand, toPollResult, toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 import { toSubscribeCommand, toUnsubscribeCommands } from '../topic-subscription/topic-subscription-commands.ts';
 import { toCueListenCommands, toPublicationPayload } from '../topic-subscription/topic-subscription-publications.ts';
 import {

@@ -247,6 +247,8 @@ is created) is a fixed audience by principal: the page resolves it at send time 
 principal is listed, its own session excluded, and a list no such session answers fails the send before any handle
 opens. A send names at most one of `toPeer`, `recipientPeers`, `exceptPeers`, `recipientPrincipalIds` and
 `scope: 'principal'`; the page refuses two.
+`reliability` (`fast`, `best-effort`, `at-least-once`) passes unchanged to the product's send; `fast` takes no receipt, order
+or durability.
 `purpose` (`command`, `notification`, `live`) is the purpose of the typed channel the page opens for the send; absent,
 a send that names `toPeer` opens a `command` channel and any other a `notification` one. `publication`
 (`{ cadenceMs, retainNewest, drain: { messages, bytes } }`, each a positive integer within the product's
@@ -642,6 +644,16 @@ adapter's `rallar.bb.messages.reply_awaited` diagnostic for that command, whose 
   diagnostic wait counts no events; the slot admits only one reply); after its receipt
   window it finds the reply's `senderId` among the recipients its receipt confirmed. Each recipient reads its reply
   `acknowledged` and keeps its page through a closing window.
+
+The `fast-delivery` scenario (every carrier, three agents, full scope) sends two messages with `reliability: 'fast'` on
+`app.alm-conformance-fast`, which the lane's API server lets pass one (`allowsFast` in
+`RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`): the first to the whole room, the second to the same room narrowed to the
+receiver's principal. The payload's `audience` tells them apart. Over `ws` and `rtc-with-ws-fallback` each is one WS
+attempt, the receiver gets both once and `recipient-b` the first alone; over `rtc` the page refuses both `unsupported`
+and nobody receives one. `test:rallar:full-stack:postgres:alm:cluster` runs it with each of the three pages on an API
+process of its own and compares `fastMessages.counts` of the processes before and after: the sender's process sent each
+message over both its links, the receiver's process received two and wrote two, and `recipient-b`'s received two and wrote one. That no store holds a fast
+message is not the cell's to show: `fast-message-delivery.test.ts` does.
 
 A reply from a session the unicast request did not address is dropped as `reply-wrong-responder`. No product path
 sends one, so that case is pinned at the matcher's unit level, not in a cell. The hosted manifests 18 and 22 withhold
@@ -1046,7 +1058,7 @@ keeps the frame), so the cell fails where the origin cannot serve the gap; the h
 the later sends and asks for the first. Over `ws` the WS server's initial-window gap already recovered send 1 before
 the receiver's entry rule changed, so `ws` is a regression guard and `rtc` the evidence. The receiver reads
 three arrivals in sequence order (`ascendingBy: 'seq'`) and proves the absence of a fourth, since send 1 can arrive
-twice, by the repair and at the release; it proves no `before-entry` position was stated, and the sender reads all three
+twice, by the repair and at the release; it proves that no copy was dropped as stale, and the sender reads all three
 handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since the WS server hop orders the track
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
@@ -1054,8 +1066,8 @@ type, which the sender subscribes in its arming run). The receiver, a browser se
 after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1, which
 every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in
 sequence order within a budget that covers the give-up, cues,
-proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
-`0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
+proves the absence of a third arrival while the sender releases send 1, and reads send 1 dropped as stale, which
+it does not answer. The sender reads handle 1 `failed` once its receipt is spent. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
 send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
 1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; it waits first
 for its app to be told `gave-up` for 2 and `held-message-expired` for 3, as every run of the cell records. The sender

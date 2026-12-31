@@ -387,6 +387,19 @@ fault that was only read before building its repair.
   joins of a running match on a fast connection had a late drop or a gap, and the match was shown each time (local
   runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API). Slow networks, and whether the
   periodic snapshot restores the state after a drop, were not tried. [run: a unit test, only when forced]
+- AR Eye Hunter tells a player whose own connection is slow that it plays alone. When no pose of the others has come for
+  10 to 12 s, the page removes them (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/start-arena-session-subscriptions.ts:109-117`)
+  and says "<name> lost signal" for each. The chip counts only the players it has poses of
+  (`apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-lifecycle.ts:57`), so with none left it says "Solo arena", "No squadmates
+  linked yet." (`apps/ar-eye-hunter-v1/src/game/squad-link.ts:119-126`), in the tone of a good connection, although the room still lists the
+  others. A slice of its own, a failing test first: while the room lists others whose poses do not come, the page says that
+  its connection is behind. Poses go over the direct links first, so it takes a page that gets little over both ways.
+  [read in code, not run]
+- AR Eye Hunter does not say that it is still trying. A player thrown out by a slow connection reads "Entering the arena…"
+  and about 11 s later "Could not enter the room. Check your connection and retry."
+  (`packages/shared-web/browser/rooms/entry/to-room-entry-failure.ts:64`), while the page goes on trying by itself and gets
+  back in seconds after the connection is fast again. Three browser runs of 2026-12-31. The words should say that the
+  connection is too slow and that the page keeps trying. [run: `playground/alm/alm-room-online.md`]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
@@ -584,8 +597,8 @@ fault that was only read before building its repair.
   the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
   presence question. [run: `ws-queue-box-server-frozen-non-subscriber.test.ts`]
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh receiver whose copy's prior exceeds the
-  256-sequence repair window enters past the lost frames, and the lost frame answers `before-entry` on a
-  recorded frozen copy; a start the origin cannot serve (retention ended, origin left, no repair on the path)
+  256-sequence repair window enters past the lost frames, and a lost frame that arrives later gets no
+  answer (D1494); a start the origin cannot serve (retention ended, origin left, no repair on the path)
   holds the later copies until the bounded hold ends (7 to 10.5 s) and is then lost; a track pushed off the
   evicted list by 256 later evictions, a storage reset or a new connect that keeps the peer id asks again for
   frames it delivered, receives once more those the origin still retains, and ends the hold on older ones; a
@@ -1240,6 +1253,19 @@ fault that was only read before building its repair.
   re-root (`leader-rooting`) and a mesh's too-large delta in time. A rebuild after a failed update or a broken
   invariant is not held. The quality bound for these paths, the tree-keeping gate of #810 that they skip, is still
   open. [read in code, not run]
+- A room's mesh is planned anew after new delay measurements without the question whether that gains anything; a tree is
+  rebuilt only for a path at least a quarter shorter (`resolveRttRefinementNextHops`, D230). A known limit. The direction is
+  decided: decision 11 of [the group dynamics damping plan](active/group-dynamics-damping.md), a reshape only when a fresh plan
+  would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
+  of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
+  [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
+  version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+- How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
+  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
+  with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
+  count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.
@@ -2014,3 +2040,33 @@ fault that was only read before building its repair.
   up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
   two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
   would decide it.
+- A player with an account may lose a room for seconds when the server's HTTP answers are slow, where a game gives a round of
+  presence renewal little time. The page first renews the client session, when that is due, and only then the room, in one round
+  of limited time (`packages/shared-web/browser/session/refresh-state-heartbeat.ts`). With a trial build that keeps a
+  slow connection (K2), Grumpy Town's settings (2 s a round, 11 s of lease) and answers of 1.5 s, two rounds in a row were cut
+  about every 22 s and the third passed. No room was lost in three runs of 150 s, but one more cut round would have left less
+  than 2 s of the lease. On `main` the 50 s rule ended the connection first, after 66 s. Slower answers were not run, nor HTTP
+  alone being slow. For a
+  guest D1492 (#1595) repairs the same limit by sending both at once; for an account the first request writes, so that
+  order needs its own look. [run: `playground/alm/alm-room-online.md`]
+- The server's queue for a slow WebSocket grows without regard to the lifetime of its messages. Shown with a page that kept
+  its socket (a trial build, with fallback, one run): on a path that takes less than the room sends, the median age of what
+  arrived grew to 225 s in 7.5 minutes, and nearly all of it was dropped as too old. On `main` it stayed at 1 to 13 s, because
+  the page loses its connection about every 72 s and the queue goes with it. Without that the server closes the socket when
+  its queue is full, about every 295 s over `ws`. Ideas, not tested: drop what is too old before it is written, or hold back
+  while the socket has not drained; the second is the server-side WS backpressure above, not built for 1.0 (D1400). Compare
+  over ten minutes, not two: a form that looked clearly better after two minutes was worse after ten.
+  [run: `playground/alm/alm-room-online.md`]
+- A page whose presence renewals fail asks again every 0.3 s for as long as they fail, and never slower: about 190 requests a
+  minute with Dropworks' settings and 240 with Grumpy Town's (`retryMs`, which `browser-session-heartbeat.ts` takes as the
+  first and the longest wait). With D1492 (#1595) a guest whose own record is missing sends about twice that, and after 61 s
+  of an outage at the latest that is every guest. Tried once, a second form ruled out on paper: a wait that doubles and
+  shrinks again as the lease runs out. It brought 194 to 50 or 52 with Dropworks' settings and 237 to 92 or 94 with Grumpy
+  Town's, and to 100 and 184 for a guest whose record is missing. It missed two of the rules, which were set before any
+  product code. A player with an account and answers of 1.5 s lost 4.6 % of the cases kept today with Dropworks' settings
+  (where every player is a guest, so nobody meets it there) and 0.5 % with Grumpy Town's. In the simulation each such round is
+  cut before its answer, and the page then takes its lease for over while the server's still runs; in a browser two
+  such rounds in a row were cut about every 22 s and the third passed. In three settings 12, 21 and 23 points fewer rooms were kept when the server is back just before the lease
+  ends. And a guest whose record is missing did not get down to half of what a page sent before D1492. Simulated time only.
+  Before another try: let the page know its lease at the server when a round is cut.
+  [run: `playground/alm/alm-renewal-growing-wait.md`]
