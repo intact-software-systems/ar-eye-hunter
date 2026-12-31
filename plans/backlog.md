@@ -2044,3 +2044,13 @@ fault that was only read before building its repair.
   while the socket has not drained; the second is the server-side WS backpressure above, not built for 1.0 (D1400). Compare
   over ten minutes, not two: a form that looked clearly better after two minutes was worse after ten.
   [run: `playground/alm/alm-room-online.md`]
+- A page whose presence renewals fail asks again every 0.3 s for as long as they fail, and never slower: about 190 requests a
+  minute with Dropworks' settings and 240 with Grumpy Town's (`retryMs`, which `browser-session-heartbeat.ts` takes as the
+  first and the longest wait). With #1595 a guest whose own record is missing sends twice that, 380 and 450, and after 61 s of
+  an outage at the latest that is every guest. Tried once, a second form ruled out on paper: a wait that doubles and shrinks
+  again as the lease runs out. It brought 194 to 50 or 52 with Dropworks' settings and 237 to 92 or 94 with Grumpy Town's, and
+  97 and 175 for a guest whose record is missing. It missed three rules set beforehand. A player with an account and answers
+  of 1.5 s lost 5 % of the rooms kept today, because each round is cut before its answer and the page then takes its lease for
+  over while the server's still runs. In three cases 12, 21 and 23 points fewer rooms were kept when the server is back just
+  before the lease ends. And a guest whose record is missing did not get down to half of `main`. Simulated time only. Before
+  another try: let the page know its lease at the server when a round is cut. [run: `playground/alm/alm-renewal-growing-wait.md`]
