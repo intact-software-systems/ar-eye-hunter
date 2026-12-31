@@ -190,7 +190,7 @@ describe('an offer that gets no answer', () => {
         expect(nativeOf(pair.polite).signalingState).toBe('have-local-offer');
         expect(nativeOf(pair.polite).receivedDescriptions).toHaveLength(2);
 
-        await vi.advanceTimersByTimeAsync(4_000);
+        await vi.advanceTimersByTimeAsync(6_000);
         await deliverSignals(pair);
 
         expect(nativeOf(pair.polite).signalingState).toBe('stable');
@@ -240,7 +240,7 @@ describe('an offer that gets no answer', () => {
         }
     );
 
-    it('is sent again after 2, 4 and 8 s, then every 32 s at most, for as long as the connection lives', async () => {
+    it('is sent again after 3, 6, 12 and 24 s, then every 32 s, for as long as the connection lives', async () => {
         const pair = await createPair();
         await openPair(pair);
         await offerFrom(pair.impolite);
@@ -253,7 +253,7 @@ describe('an offer that gets no answer', () => {
             }
         }
 
-        expect(sentAtSeconds).toEqual([2, 6, 14, 30, 62, 94, 126]);
+        expect(sentAtSeconds).toEqual([3, 9, 21, 45, 77, 109]);
         expect(new Set(offerIdsSent(pair.impolite).slice(1))).toEqual(new Set(['offer-2']));
         pair.impolite.fixture.service.disconnectPeer(POLITE);
         const sentCount = pair.impolite.fixture.sentSignals.length;
@@ -268,7 +268,7 @@ describe('an offer that gets no answer', () => {
         const gathered = { type: 'offer', sdp: 'offer-sdp with a candidate' } as const;
         nativeOf(pair.impolite).pendingLocalDescription = { ...gathered, toJSON: () => gathered };
 
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
 
         expect(descriptionsSent(pair.impolite).map(({ payload }) => payload.description?.sdp)).toEqual([
             'offer-sdp',
@@ -287,7 +287,7 @@ describe('an offer that gets no answer', () => {
         expect(offerIdsAnswered(pair.impolite)).toEqual([]);
 
         decide.mockReturnValue('allow');
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         await deliverSignals(pair);
 
         expect(offerIdsAnswered(pair.impolite)).toEqual(['offer-1']);
@@ -327,7 +327,7 @@ describe('an offer that gets no answer', () => {
             await sendAtOnce(message);
             await held.promise;
         });
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         await deliverSignals(pair);
         expect(nativeOf(pair.impolite).signalingState).toBe('stable');
 
@@ -345,7 +345,7 @@ describe('an offer that gets no answer', () => {
         await deliverSignals(pair);
 
         await offerFrom(pair.polite);
-        await vi.advanceTimersByTimeAsync(7_000);
+        await vi.advanceTimersByTimeAsync(9_000);
 
         expect(offerIdsSent(pair.polite)).toEqual(['offer-1', 'offer-2', 'offer-2', 'offer-2']);
     });
@@ -366,7 +366,7 @@ describe('an offer that gets no answer', () => {
         vi.spyOn(pair.impolite.fixture.signaler, 'send').mockImplementationOnce(refuse).mockImplementationOnce(refuse);
         await offerFrom(pair.impolite);
 
-        await vi.advanceTimersByTimeAsync(7_000);
+        await vi.advanceTimersByTimeAsync(9_000);
         await deliverSignals(pair);
 
         expect(nativeOf(pair.impolite).signalingState).toBe('stable');
@@ -381,7 +381,7 @@ describe('an offer that gets no answer', () => {
         await expect(deliverSignals(pair)).rejects.toThrow('Signaling storage is full');
         await offerFrom(pair.polite);
 
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         await deliverSignals(pair, ({ signalType, fromId }) => signalType === 'Offer' && fromId === POLITE);
 
         expect(nativeOf(pair.impolite).signalingState).toBe('stable');
@@ -394,7 +394,7 @@ describe('an offer that gets no answer', () => {
         await openPair(pair);
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const applyAnswer = vi.spyOn(nativeOf(pair.impolite), 'setRemoteDescription');
-        const copyWaitsMs = [2_000, 4_000, 8_000, 16_000, 32_000];
+        const copyWaitsMs = [3_000, 6_000, 12_000, 24_000, 32_000];
         for (const _ of copyWaitsMs) {
             applyAnswer.mockRejectedValueOnce(new DOMException('Failed to set remote answer sdp', 'OperationError'));
         }
@@ -436,7 +436,7 @@ describe('an offer that gets no answer', () => {
         await offerFrom(pair.polite);
         const reopened = openPage(pair.runtime, IMPOLITE, POLITE);
         await reopened.fixture.service.connectSignaler();
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         const [, copy] = pair.polite.fixture.sentSignals.filter(({ signalType }) => signalType === 'Offer');
 
         expect(await reopened.fixture.receive(copy)).toBeUndefined();
@@ -452,7 +452,7 @@ describe('an offer that gets no answer', () => {
         await offerFrom(pair.impolite);
         const reopened = openPage(pair.runtime, POLITE, IMPOLITE);
         await reopened.fixture.service.connectSignaler();
-        await vi.advanceTimersByTimeAsync(2_000);
+        await vi.advanceTimersByTimeAsync(3_000);
         const [, , copy] = pair.impolite.fixture.sentSignals.filter(({ signalType }) => signalType === 'Offer');
 
         await reopened.fixture.receive(copy);

@@ -711,9 +711,10 @@ once; if it is lost, the old way remains. In a trace it counts as an ICE
 candidate sent and received that is never applied.
 
 An Offer or Answer can be lost, and the browser asks for an offer only once.
-The offering connection therefore sends its open offer again after 2 s, then
-after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
-connection ends ([RTC3](decisions/rtc.md#rtc3)). A copy has the same offer id
+The offering connection therefore sends its open offer again after 3 s, then
+after 6, 12, 24 and each further 32 s, until it is answered, rolled back or its
+connection ends ([RTC3](decisions/rtc.md#rtc3),
+[D1504](decisions/alm/d1504.md#d1504)). An ICE restart keeps its first wait of 2 s. A copy has the same offer id
 and a new message id, so the receiver's duplicate check lets it through. A
 connection that already answered that offer sends the answer again and applies
 nothing. One whose browser refused the answer takes the copy, polite or not:
