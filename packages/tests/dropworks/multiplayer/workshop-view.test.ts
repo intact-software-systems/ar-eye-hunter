@@ -90,7 +90,7 @@ describe('a workshop seat\'s page reload', () => {
         view.showAppointment(false);
         view.showRound(toRound('drawing'), true);
         view.showRound(toRound('running'), true);
-        view.showWaitingForHost();
+        view.showWaiting('host');
         view.showRound(toRound('finished'), true);
         view.showRound(toRound('finished'), true);
         expect(reload).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ describe('the ink a workshop seat sees waiting', () => {
         view.showRound(round, true);
         expect(waiting()).toEqual(['ramp']);
         expect(status()).toBe('Confirming your shape…');
-        view.showWaitingForHost();
+        view.showWaiting('host');
         expect(status()).toBe('Drawing interrupted. Checking the board for your shape.');
         view.showRound(round, true);
         expect(waiting()).toEqual(['ramp']);
@@ -173,10 +173,36 @@ describe('the ink a workshop seat sees waiting', () => {
     });
 });
 
+it('tells a player whose own connection is gone that the page is still trying, and not to wait for the host', () => {
+    const { view, roomStatus } = openView();
+    view.showRound(toRound('running'), true);
+
+    view.showWaiting('connection');
+    expect(roomStatus()).toBe('No connection to the room right now. Still trying to connect you…');
+    expect(view.getHostWaitText()).toBe('Reconnecting');
+
+    view.stopWaitingForConnection();
+    expect(roomStatus()).toBe('Waiting for the host to reconnect…');
+    expect(view.getHostWaitText()).toBe('Waiting for host');
+});
+
+it('leaves the board as it is when the connection it was not waiting for opens', () => {
+    const { view, roomStatus } = openView();
+    const opened = roomStatus();
+    view.stopWaitingForConnection();
+    expect(roomStatus()).toBe(opened);
+
+    view.showWaiting('connection');
+    view.showRound(toRound('drawing'), true);
+    const shown = roomStatus();
+    view.stopWaitingForConnection();
+    expect(roomStatus()).toBe(shown);
+});
+
 it('says that the seat has ended in place of the wait for the host and of the shape being checked', () => {
     const { view, status, roomStatus } = openView();
     view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
-    view.showWaitingForHost();
+    view.showWaiting('host');
     expect(roomStatus()).toBe('Waiting for the host to reconnect…');
     expect(view.getHostWaitText()).toBe('Waiting for host');
 

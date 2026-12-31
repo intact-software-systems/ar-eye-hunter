@@ -12,7 +12,8 @@ export class RecordedEvents implements WorkshopConnection.Events {
     readonly shownProblems: WorkshopConnection.Problem[] = [];
     readonly motions: WorldMotion[] = [];
     incompatibles = 0;
-    waits = 0;
+    /** What the seat was told it waits for, each time. */
+    readonly waitsFor: WorkshopConnection.Missing[] = [];
     /** How many waits had been shown when each end was told: an end is the last word on the seat. */
     readonly seatEnds: number[] = [];
 
@@ -38,8 +39,18 @@ export class RecordedEvents implements WorkshopConnection.Events {
         this.motions.push(motion);
     }
 
-    showWaitingForHost(): void {
-        this.waits++;
+    showWaiting(missing: WorkshopConnection.Missing): void {
+        this.waitsFor.push(missing);
+    }
+
+    stopWaitingForConnection(): void {
+        if (this.waitsFor.at(-1) === 'connection') {
+            this.waitsFor.push('host');
+        }
+    }
+
+    get waits(): number {
+        return this.waitsFor.length;
     }
 
     showSeatEnded(): void {

@@ -68,6 +68,11 @@ const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
     finished: 'Drop finished'
 };
 
+const WAITING_TEXT: Readonly<Record<WorkshopConnection.Missing, string>> = {
+    connection: 'No connection to the room right now. Still trying to connect you…',
+    host: 'Waiting for the host to reconnect…'
+};
+
 /** What the board shows of a shared workshop: the room's round, the seat's problems and the other players' strokes. */
 export class WorkshopView implements WorkshopConnection.Events {
     private readonly board: WorkshopView.Board;
@@ -80,6 +85,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     private drawingProblem: ShownProblem | undefined = undefined;
     /** True until the round is shown again after a pause, a version mismatch or the first connection. */
     private waiting = true;
+    private missing: WorkshopConnection.Missing = 'host';
     private seatEnded = false;
 
     constructor(dependencies: WorkshopView.Dependencies) {
@@ -94,7 +100,10 @@ export class WorkshopView implements WorkshopConnection.Events {
 
     /** What a player who cannot act now reads on the drop button. */
     getHostWaitText(): string {
-        return this.seatEnded ? 'Seat ended' : 'Waiting for host';
+        if (this.seatEnded) {
+            return 'Seat ended';
+        }
+        return this.waiting && this.missing === 'connection' ? 'Reconnecting' : 'Waiting for host';
     }
 
     canShowDrawingHint(): boolean {
@@ -195,11 +204,12 @@ export class WorkshopView implements WorkshopConnection.Events {
         this.board.showMotion(motion);
     }
 
-    showWaitingForHost(): void {
+    showWaiting(missing: WorkshopConnection.Missing): void {
         // The seat waits for its host to show the round again and to check the shape it last drew.
         this.pageReload.reloadIfSafe(false);
         const { board } = this;
         this.waiting = true;
+        this.missing = missing;
         board.page.challenge.disabled = true;
         board.page.shuffleRelay.disabled = true;
         board.page.previousBoard.disabled = board.page.nextBoard.disabled = board.page.difficulty.disabled = true;
@@ -210,8 +220,14 @@ export class WorkshopView implements WorkshopConnection.Events {
             board.page.status.textContent = text;
         }
         board.input.reset();
-        board.page.roomStatus.textContent = 'Waiting for the host to reconnect…';
+        board.page.roomStatus.textContent = WAITING_TEXT[missing];
         board.refresh(false);
+    }
+
+    stopWaitingForConnection(): void {
+        if (this.waiting && this.missing === 'connection') {
+            this.showWaiting('host');
+        }
     }
 
     /** Follows the wait the seat's end began, whose controls stay off. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
-import { FakeWorkshopRoom, settleWorkshop } from './fake-workshop-room.ts';
+import { FakeWorkshopRoom, FakeWorkshopSeat, settleWorkshop } from './fake-workshop-room.ts';
 import { openSeat, openWorkshop, readSavedDrawing, RecordedEvents } from './open-workshop-seats.ts';
 import { passTime } from './play-workshop-seats.ts';
 
@@ -316,6 +316,119 @@ describe('Dropworks workshop connection', () => {
         expect(guest.connection.input.pending).toBeNull();
     });
 });
+
+describe('a seat is told what it waits for', () => {
+    it('is its host when the room has just appointed one', async () => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        expect(guest.events.waitsFor).toEqual(['host']);
+    });
+
+    it('is its host when only the host went silent', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = ({ from }) => from !== 'host';
+        const waits = guest.events.waits;
+        await guest.seat.timers.advance(7_500);
+        await settleWorkshop();
+        expect(guest.events.waits).toBe(waits + 1);
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
+    });
+
+    it.each(['host', 'guest'])('is its own connection while the %s comes back by itself, then the host', async (player) => {
+        const { host, guests: [guest] } = await openWorkshop(['guest']);
+        const cutOff = player === 'host' ? host : guest;
+        cutOff.seat.closeSocket();
+        await cutOff.seat.timers.advance(60_000);
+        cutOff.seat.endConnection('reconnect-exhausted');
+        cutOff.seat.failConnect = true;
+        await cutOff.seat.timers.advance(3_000);
+        await settleWorkshop();
+        expect(cutOff.events.waitsFor.at(-1)).toBe('connection');
+
+        cutOff.seat.failConnect = false;
+        cutOff.seat.openSocket();
+        await cutOff.seat.timers.advance(1_500);
+        await settleWorkshop();
+        expect(cutOff.events.waitsFor.at(-1)).toBe('host');
+        expect(cutOff.connection.isConnected()).toBe(true);
+    });
+
+    it('is its own connection for a short loss, then the host', async () => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.closeSocket();
+        expect(guest.events.waitsFor.at(-1)).toBe('connection');
+        guest.seat.openSocket();
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
+        await settleWorkshop();
+        expect(guest.connection.isConnected()).toBe(true);
+    });
+
+    it.each(['connection-replaced', 'rallar-disconnect'])('is not a connection that ended for good: %s', async (reason) => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.endConnection(reason);
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
+    });
+
+    it('is its host at once when its socket closed and opened again during its first reads', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = ({ from }) => from !== 'host';
+        guest.seat.closeSocket();
+        guest.seat.openSocket();
+        guest.seat.closeSocket();
+        await settleWorkshop();
+        expect(guest.events.waitsFor.at(-1)).toBe('connection');
+        guest.seat.openSocket();
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
+    });
+
+    it('is still its own connection when another end interrupts its way back', async () => {
+        const { guests: [guest] } = await openWorkshop(['guest']);
+        guest.seat.endConnection('reconnect-exhausted');
+        guest.seat.endConnection('rallar-disconnect');
+        const connects = guest.seat.connects;
+        expect(guest.events.waitsFor.at(-1)).toBe('connection');
+        await guest.seat.timers.advance(1_500);
+        expect(guest.seat.connects).toBe(connects + 1);
+    });
+
+    it.each([
+        ['closes and opens again', (seat: FakeWorkshopSeat) => {
+            seat.closeSocket();
+            seat.openSocket();
+        }],
+        ['ends for good', (seat: FakeWorkshopSeat) => seat.endConnection('connection-replaced')]
+    ])('is its host once the seat is restored, also when its connection %s meanwhile', async (_, interrupt) => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        const release = await holdRestore(room, guest.seat);
+        interrupt(guest.seat);
+        expect(guest.events.waitsFor.at(-1)).toBe('connection');
+        release();
+        await settleWorkshop();
+        expect(guest.events.waitsFor.at(-1)).toBe('host');
+    });
+
+    it('restores the seat once, however many heartbeats that takes', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        const release = await holdRestore(room, guest.seat);
+        await guest.seat.timers.advance(4_500);
+        await settleWorkshop();
+        expect(guest.seat.connects).toBe(1);
+        release();
+        await settleWorkshop();
+        expect(guest.connection.isConnected()).toBe(true);
+    });
+});
+
+/** Ends the seat's connection, keeps the host silent, and holds the read its way back needs until released. */
+async function holdRestore(room: FakeWorkshopRoom, seat: FakeWorkshopSeat): Promise<() => void> {
+    const held = Promise.withResolvers<void>();
+    room.delivers = ({ from }) => from !== 'host';
+    room.beforeCheckpointAnswer = () => held.promise;
+    seat.endConnection('reconnect-exhausted');
+    seat.openSocket();
+    await seat.timers.advance(1_500);
+    await settleWorkshop();
+    return () => held.resolve();
+}
 
 describe('a guest is told that the seat has ended', () => {
     it('instead of waiting for the host, and the seat asks the room for nothing more', async () => {

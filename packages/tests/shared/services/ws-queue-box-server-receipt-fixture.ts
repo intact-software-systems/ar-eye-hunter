@@ -305,7 +305,8 @@ export function createLeavingSessions(): LeavingSessions {
             durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
             local: keepAll,
             socket: keepAll,
-            roomAudience: keepAll
+            roomAudience: keepAll,
+            keptCopy: keepAll
         }
     };
 }

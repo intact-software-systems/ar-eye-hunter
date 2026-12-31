@@ -19,5 +19,5 @@
     }
   },
   "include": ["src", "server", "browser", "*.ts"],
-  "exclude": ["server/serve-trivia.ts"]
+  "exclude": ["server/api.ts", "server/local-api.ts"]
 }

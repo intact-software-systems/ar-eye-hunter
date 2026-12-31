@@ -1,5 +1,7 @@
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
 import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
+import { isRoomEntryRefused } from '@shared-web/browser/rooms/entry/is-room-entry-refused.ts';
+import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import {
     useEffect,
     useState,
@@ -68,9 +70,7 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
             {destination && entry.status !== 'entered' && (
                 <p>{!arena.session ? `Sign in to enter ${destination}.` : `Room destination: ${destination}`}</p>
             )}
-            {entry.status === 'joining' && <p role="status">Entering the arena…</p>}
-            {entry.status === 'entered' && <p aria-live="polite">Entered {destination}.</p>}
-            {entry.failure && <p role="alert">{entry.failure.message}</p>}
+            <ArenaRoomEntryStatus entry={entry} rejoining={arena.connectionState === 'rejoining'} />
             {entry.status !== 'idle' && entry.status !== 'entered' && (
                 <div className="room-actions">
                     {entry.status === 'failed' && arena.session && (
@@ -86,6 +86,25 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
             )}
             <ArenaRecentRooms arena={arena} joining={entry.status === 'joining'} />
         </section>
+    );
+}
+
+interface ArenaRoomEntryStatusProps {
+    readonly entry: RallarRoomEntry.State;
+    readonly rejoining: boolean;
+}
+
+function ArenaRoomEntryStatus({ entry, rejoining }: ArenaRoomEntryStatusProps) {
+    // One attempt's failure is not the last word while the page goes on trying.
+    if (rejoining && entry.destination && !isRoomEntryRefused(entry.failure)) {
+        return <p role="status">No connection to the room right now. Still trying to connect you…</p>;
+    }
+    return (
+        <>
+            {entry.status === 'joining' && <p role="status">Entering the arena…</p>}
+            {entry.status === 'entered' && <p aria-live="polite">Entered {entry.destination?.roomRef.groupId}.</p>}
+            {entry.failure && <p role="alert">{entry.failure.message}</p>}
+        </>
     );
 }
 

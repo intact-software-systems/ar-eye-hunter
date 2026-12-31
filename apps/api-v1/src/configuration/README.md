@@ -147,13 +147,12 @@ maps server secrets. The notes below explain selected settings. See the
   the host's logical cores minus one (at least one) from the core count every
   configuration reader supplies, and a profile or the environment variable
   overrides that.
-- The [controller game selection](../../../../docs/production-deployment.md#game-workers)
-  uses `RALLAR_HOSTED_GAMES`. An unset selector keeps the ordinary API entry point
-  unchanged. Explicit room, event and binding tables still replace their defaults.
-  Both the configuration check and startup reject incompatible selections.
+- The [production controller](../../../../docs/production-deployment.md#game-workers)
+  serves all private games on the `prod` profile. Explicit room, event and binding
+  tables replace their defaults. Configuration checks and startup reject tables
+  missing a required game binding or policy, and CORS lists missing a game origin.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
-- Party discovery tests only. Set `RALLAR_TEST_PARTY_OFFERS=true` with `RALLAR_STATE_STRICT_READ_AUTH=true` on
-  the dev profile to enable offer reads and publication. Production profiles reject this opt-in. Parties stay
+- Only the dev profile with strict state reads supports party offers. Parties stay
   private until their leader publishes. The first 24 published candidates are checked against current blocks.
   A roster or leadership change withdraws the offer and clears its aliases.
 - Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
