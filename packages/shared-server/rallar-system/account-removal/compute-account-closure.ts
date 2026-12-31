@@ -1,5 +1,6 @@
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import type {
     RuntimeStateGuardedBatchDelete,
@@ -7,7 +8,10 @@ import type {
     RuntimeStateGuardedBatchWrite
 } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateObservations } from '../../runtime-state/observation/runtime-state-observation.ts';
-import { encodeRuntimeStateJsonValue, type RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
+import {
+    encodeRuntimeStateJsonValue,
+    type RuntimeStateEntryValue
+} from '../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry } from '../../runtime-state/runtime-state-repository.ts';
 import { computeWsOutboxInsert, type AppOutboxInsert } from '../app-outbox/app-outbox-insert.ts';
 import type { AuthAccountSessionEntries, LogoutAuthSessionCommand } from '../auth/mutation/auth-mutation-contracts.ts';
@@ -20,16 +24,15 @@ import {
     authSessionKey
 } from '../auth/persistence/auth-storage-keys.ts';
 import {
-    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE
-} from '../auth/persistence/persisted-account-session-fence.ts';
-import {
     AUTH_USERS_BY_CLIENT_ID_NAMESPACE,
     AUTH_USERS_BY_USERNAME_NAMESPACE,
     authClientIdKey
 } from '../auth/persistence/auth-storage-keys.ts';
+import {
+    AUTH_ACCOUNT_SESSION_FENCES_NAMESPACE
+} from '../auth/persistence/persisted-account-session-fence.ts';
 import type { PersistedAuthUser } from '../auth/persistence/persisted-auth-user.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import {
     computeAdministratorObservations,
     validateAccountRemovalAuthority,
@@ -62,7 +65,9 @@ export function validateAccountClosure(
     const issues = [...validateAccountRemovalAuthority(command.administrator, read)];
     const user = read.byClientId?.value;
     if (user === undefined) {
-        return read.targetIsAdministrator ? issues : [...issues, new AuthMutationRejectedError('Account not found', 404)];
+        return read.targetIsAdministrator
+            ? issues
+            : [...issues, new AuthMutationRejectedError('Account not found', 404)];
     }
     if (command.confirmUsername !== user.username) {
         issues.push(new AuthMutationRejectedError('The confirmation differs from the account\'s username', 409));

@@ -1,0 +1,597 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_REMOVAL_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-removal"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_REMOVAL_WORKSPACE_ID",
+      "default": "workspace-removal-{runId}"
+    },
+    "groupId": {
+      "env": "RALLAR_BB_REMOVAL_GROUP_ID",
+      "default": "removal-room-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_REMOVAL_PASSWORD",
+      "default": "api-v1-removal-password",
+      "secret": true
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 15000
+    }
+  },
+  "steps": [
+    {
+      "name": "loginAdmin",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-removal-login-admin-0001-{runId}",
+        "body": {
+          "username": "admin",
+          "password": "admin"
+        },
+        "outputs": {
+          "adminClientId": "body.clientId",
+          "adminAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "adminSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAdminAuthHeader",
+      "type": "set",
+      "output": "adminAuthHeader",
+      "secret": true,
+      "redactAs": "adminAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.adminAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerHost",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-removal-register-host-{runId}",
+        "body": {
+          "username": "removal-host-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Removal host"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginHost",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-removal-login-host-0001-{runId}",
+        "body": {
+          "username": "removal-host-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "hostClientId": "body.clientId",
+          "hostAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "hostSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveHostAuthHeader",
+      "type": "set",
+      "output": "hostAuthHeader",
+      "secret": true,
+      "redactAs": "hostAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.hostAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerPlayer",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-removal-register-player-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "Removal player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginPlayer",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-removal-login-player-0001-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "playerClientId": "body.clientId",
+          "playerAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "playerSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "derivePlayerAuthHeader",
+      "type": "set",
+      "output": "playerAuthHeader",
+      "secret": true,
+      "redactAs": "playerAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.playerAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "thePlayerAsksTheHostToBeAFriend",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/friends/requests/bb-removal-friend-request-{runId}",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        },
+        "body": {
+          "action": "request",
+          "username": "removal-host-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "theHostAcceptsTheFriend",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/friends/requests/bb-removal-friend-accept-{runId}",
+        "headers": {
+          "Authorization": "{hostAuthHeader}",
+          "x-client-id": "{hostClientId}"
+        },
+        "body": {
+          "action": "accept",
+          "principalId": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "thePlayerCreatesARoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-removal-create-room-{runId}",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Removal room {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theHostJoins",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{hostClientId}/requests/bb-removal-join-{runId}",
+        "headers": {
+          "Authorization": "{hostAuthHeader}",
+          "x-client-id": "{hostClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aPlayerCannotRemoveAnAccount",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-by-player-{runId}",
+        "headers": {
+          "Authorization": "{hostAuthHeader}",
+          "x-client-id": "{hostClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}",
+          "confirmUsername": "removal-player-{runId}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "status": 403
+        }
+      }
+    },
+    {
+      "name": "aConfirmationIsRequired",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-unconfirmed-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}"
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "anotherConfirmationIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-misconfirmed-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}",
+          "confirmUsername": "another-name"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 409
+        }
+      }
+    },
+    {
+      "name": "anUnknownAccountIsNotFound",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-unknown-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "nobody-{runId}",
+          "confirmUsername": "nobody-{runId}"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 404
+        }
+      }
+    },
+    {
+      "name": "administratorRemovesThePlayer",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-player-0001-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}",
+          "confirmUsername": "removal-player-{runId}"
+        },
+        "outputs": {
+          "historyKeptUntil": "body.historyKeptUntilEpochMs",
+          "removedAt": "body.removedAtEpochMs"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{playerClientId}",
+          "username": "removal-player-{runId}",
+          "endedSessionCount": 1,
+          "removedAtEpochMs": "integer",
+          "historyKeptUntilEpochMs": "integer",
+          "keptRooms": []
+        }
+      }
+    },
+    {
+      "name": "aRepeatedRemovalAnswersItsFirstResult",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-player-0001-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}",
+          "confirmUsername": "removal-player-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "{playerClientId}",
+          "username": "removal-player-{runId}",
+          "endedSessionCount": 1,
+          "removedAtEpochMs": "{removedAt}",
+          "historyKeptUntilEpochMs": "{historyKeptUntil}",
+          "keptRooms": []
+        }
+      }
+    },
+    {
+      "name": "aNewRemovalFindsNoAccount",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/operations/accounts/remove/requests/bb-removal-player-0002-{runId}",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "username": "removal-player-{runId}",
+          "confirmUsername": "removal-player-{runId}"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "auth-mutation-rejected",
+          "status": 404
+        }
+      }
+    },
+    {
+      "name": "theRemovedPlayersSessionIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups",
+        "headers": {
+          "Authorization": "{playerAuthHeader}",
+          "x-client-id": "{playerClientId}"
+        }
+      },
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "name": "theRemovedPlayerCannotSignIn",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-removal-login-removed-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "password": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "authentication-required",
+          "status": 401
+        }
+      }
+    },
+    {
+      "name": "theHostOwnsTheRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{hostAuthHeader}",
+          "x-client-id": "{hostClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}",
+            "status": "active",
+            "ownerPrincipalId": "{hostClientId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theHostHasNoFriendLeft",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/friends/apps/{applicationId}/workspaces/{workspaceId}",
+        "headers": {
+          "Authorization": "{hostAuthHeader}",
+          "x-client-id": "{hostClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "principalId": "{hostClientId}",
+          "contacts": []
+        }
+      }
+    },
+    {
+      "name": "theUsernameIsFreeAgain",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-removal-register-again-{runId}",
+        "body": {
+          "username": "removal-player-{runId}",
+          "password": "{clientPassword}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    }
+  ]
+}

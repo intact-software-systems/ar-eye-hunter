@@ -15,8 +15,8 @@ import { writeAppOutboxInserts, type AppOutboxInsert } from '../app-outbox/app-o
 import type { IssuedAuthSession } from '../auth/persistence/auth-session-types.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
-import { deleteAccountPersonalDocuments, type AccountPersonalDocument } from './account-personal-documents.ts';
 import type { AccountPartyDeparture } from './account-party-departure.ts';
+import { deleteAccountPersonalDocuments, type AccountPersonalDocument } from './account-personal-documents.ts';
 import {
     decodeAccountClosed,
     decodeAccountPageErased,

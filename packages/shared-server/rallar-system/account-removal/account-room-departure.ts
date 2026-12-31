@@ -69,7 +69,10 @@ export class AccountRoomDeparture {
         return Either.ofRight(kept);
     }
 
-    private async leaveOwnedRoom(departure: AccountDeparture, snapshot: GroupSnapshot): Promise<AppInboxFailure | null> {
+    private async leaveOwnedRoom(
+        departure: AccountDeparture,
+        snapshot: GroupSnapshot
+    ): Promise<AppInboxFailure | null> {
         const ref = toRoomRef(snapshot.group);
         const nextOwner = resolveNextRoomOwner(snapshot.members, departure.session.clientId);
         if (nextOwner !== null) {

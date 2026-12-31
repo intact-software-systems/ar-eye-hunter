@@ -11,11 +11,11 @@ import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-j
 import type { AppOutboxInsert } from '../app-outbox/app-outbox-insert.ts';
 import { AuthMutationRejectedError } from '../auth/mutation/auth-mutation-rejected-error.ts';
 import type { PersistedAuthUser } from '../auth/persistence/persisted-auth-user.ts';
-import type { AccountPersonalDocument } from './account-personal-documents.ts';
 import type { FriendsProfileRead } from '../friends/friends-mutation-contracts.ts';
 import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey, type FriendsProfile } from '../friends/friends-profile.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { computeViewInvalidationPublication } from '../websocket/outbox/compute-view-invalidation-publication.ts';
+import type { AccountPersonalDocument } from './account-personal-documents.ts';
 import {
     computeAdministratorObservations,
     validateAccountRemovalAuthority,
@@ -66,7 +66,10 @@ export function validateAccountPageErasure(
     return issues;
 }
 
-export function computeAccountPageErasure(command: EraseAccountPageCommand, read: AccountPageRead): AccountPageComputed {
+export function computeAccountPageErasure(
+    command: EraseAccountPageCommand,
+    read: AccountPageRead
+): AccountPageComputed {
     const publication = computeViewInvalidationPublication({
         resource: 'friends',
         scope: null,

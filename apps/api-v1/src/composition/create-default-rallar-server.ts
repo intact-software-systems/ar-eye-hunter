@@ -57,13 +57,13 @@ import {
     type ApiV1BackgroundTaskLifecycle
 } from './api-v1-background-task-lifecycle.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
+import { createApiV1AccountRemoval } from './create-api-v1-account-removal.ts';
 import {
     createApiV1AdminServices,
     readApiV1WebSocketStatus,
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
-import { createApiV1AccountRemoval } from './create-api-v1-account-removal.ts';
 import { createApiV1FriendsServices, type ApiV1FriendsServices } from './create-api-v1-friends-services.ts';
 import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
 import { createApiV1PartyServices } from './create-api-v1-party-services.ts';

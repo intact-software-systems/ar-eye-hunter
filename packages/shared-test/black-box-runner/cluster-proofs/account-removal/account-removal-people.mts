@@ -136,7 +136,14 @@ export function sendDocumentEdit(person: ConnectedPerson, document: RallarCrdtDo
         payload: { kind: 'batch', operations: [{ kind: 'register.set', path: ['title'], policy: 'lww', value: text }] }
     });
     person.socket.send(JSON.stringify({
-        id: { v: 4, msgId: updateId, ts: 0, senderId: person.sessionId, sessionId: person.sessionId, traceId: updateId },
+        id: {
+            v: 4,
+            msgId: updateId,
+            ts: 0,
+            senderId: person.sessionId,
+            sessionId: person.sessionId,
+            traceId: updateId
+        },
         route: {
             topicId: document.roomRef === undefined ? RALLAR_CRDT_APP_TOPIC_ID : RALLAR_CRDT_ROOM_TOPIC_ID,
             resourceId: updateId,

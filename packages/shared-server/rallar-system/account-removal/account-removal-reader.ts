@@ -19,12 +19,12 @@ import {
     CLIENT_STATE_PRINCIPALS_NAMESPACE,
     CLIENT_STATE_SESSIONS_NAMESPACE
 } from '../client-state/persistence/client-state-runtime-namespaces.ts';
-import { readAccountPersonalDocuments } from './account-personal-documents.ts';
-import { decodeFriendsProfileRead } from '../friends/friends-repository.ts';
 import type { FriendsProfileRead } from '../friends/friends-mutation-contracts.ts';
 import { FRIENDS_PROFILE_NAMESPACE, friendsProfileKey } from '../friends/friends-profile.ts';
+import { decodeFriendsProfileRead } from '../friends/friends-repository.ts';
 import { MATCHMAKING_ACCOUNTS_NAMESPACE } from '../matchmaking/matchmaking-storage-codec.ts';
 import { PARTY_ACCOUNTS_NAMESPACE } from '../parties/persistence/party-account.ts';
+import { readAccountPersonalDocuments } from './account-personal-documents.ts';
 import type { AccountRemovalAuthorityRead } from './account-removal-authority.ts';
 import type { CloseAccountCommand, EraseAccountPageCommand } from './account-removal-command.ts';
 import type { AccountClosureRead } from './compute-account-closure.ts';

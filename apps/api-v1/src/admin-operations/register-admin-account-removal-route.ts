@@ -14,14 +14,18 @@ export function registerAdminAccountRemovalRoute(app: Hono, dependencies: AdminA
     app.post(
         '/api/admin/operations/accounts/remove/requests/:requestId',
         (context) =>
-            withAdminMutationJson(context, dependencies, async ({ adminSession, requestId, traceId, request }) =>
-                requireAuthMutationResult(
-                    await dependencies.removal.remove({
-                        ...decodeAdminAccountRemovalRequest(request),
-                        administrator: adminSession,
-                        requestId,
-                        traceId
-                    })
-                ))
+            withAdminMutationJson(
+                context,
+                dependencies,
+                async ({ adminSession, requestId, traceId, request }) =>
+                    requireAuthMutationResult(
+                        await dependencies.removal.remove({
+                            ...decodeAdminAccountRemovalRequest(request),
+                            administrator: adminSession,
+                            requestId,
+                            traceId
+                        })
+                    )
+            )
     );
 }

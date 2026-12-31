@@ -1,8 +1,8 @@
+import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { AccountPartyDeparture } from '@shared-server/rallar-system/account-removal/account-party-departure.ts';
 import { AccountRemovalReader } from '@shared-server/rallar-system/account-removal/account-removal-reader.ts';
 import { AccountRemovalService } from '@shared-server/rallar-system/account-removal/account-removal-service.ts';
 import { AccountRoomDeparture } from '@shared-server/rallar-system/account-removal/account-room-departure.ts';
-import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import type { PartyService } from '@shared-server/rallar-system/parties/party-service.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
