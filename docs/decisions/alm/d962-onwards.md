@@ -16877,8 +16877,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Asked on 2026-12-27: "Shall I have bundled confirmations tried in our simulation, for measurement only?" Decision: "Try bundling". One frame then carries all confirmations of a relay's answer, each still signed by its author. Not approved to ship.
 - Asked on 2026-12-27: "Is a quarter of a 3 Mbit/s upload the right limit for the busiest player?" Options: "Use a quarter"; "Make it stricter", for example a tenth. Decision: "Use a quarter", that is 94 kB a second.
   It says when a way is too heavy. It does not change how the ways are compared, and nothing ships because of it.
-- Database writes outside AppInbox: none.
-- Source: the maintainer in person, 2026-12-26 and 2026-12-27, in the session that ran the trial.
+- Asked on 2026-12-31: "Shall I start the 8 short browser runs for smarter waiting?" Decision: "Start the 8 short runs". Today's code only.
+- **This writes outside AppInbox.** Asked on 2026-12-31: "May the test versions of both designs let the server take over sooner than today?" The rule departed from: "AppInbox is mandatory for every incoming database mutation". Two ways on trial hand a message over to the server sooner than after 8 s: no resend with the server after 2 s, and the two ends. No new kind of row, but on the path of a page's WebSocket data frame the stores `alm-inbound-admission`, `alm-receipt-record` and `alm-outbound-admission` write more often. What AppInbox would cost instead: not measured. Options: "Test both", on a trial branch only, about 11 to 13 hours of machine time; "Wait for the verdict"; "Through AppInbox", a design of its own first; "Drop it". Decision: "Test both". For measurement only; nothing is approved for `main`.
+- Other database writes outside AppInbox: none.
+- Source: the maintainer in person, from 2026-12-26 to 2026-12-31, in the session that ran the trial.
 
 ### D1368
 
