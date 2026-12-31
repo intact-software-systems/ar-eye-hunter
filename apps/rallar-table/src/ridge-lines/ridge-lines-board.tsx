@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
-import { colours, legalSites, previewOrder, type Action, type Position } from './ridge-lines.ts';
+import { legalSites, previewOrder, type Action, type Position } from './ridge-lines.ts';
 import { computeIncome, computeSupply, ridges, sites, trails, type Post } from './trails.ts';
 import './ridge-lines.css';
 
@@ -35,7 +36,7 @@ export function RidgeLinesBoard(props: RidgeBoardProps) {
             <div className="ridge-scores">
                 <b>Round {position.round}/8</b>
                 {position.scores.map((score, index) => (
-                    <b key={index} className={'colour' + index}>{colours[index]} {score}</b>
+                    <b key={index} className={'colour' + index}>{seatColours[index]} {score}</b>
                 ))}
                 {!watching && <button onClick={() => setList(!list)}>{list ? 'Map' : 'Site list'}</button>}
             </div>
@@ -76,7 +77,8 @@ function Order(
                             ? 'Choose a camp, pass or peak'
                             : 'Preview · ' + sites[selected] + ' · ' + describePost(board[selected])}
                         <div>
-                            If scored now · {income.map((points, seat) => colours[seat] + ' +' + points).join(' · ')}
+                            If scored now ·{' '}
+                            {income.map((points, seat) => seatColours[seat] + ' +' + points).join(' · ')}
                         </div>
                     </div>
                     {[1, 2].map((amount) => (
@@ -98,7 +100,7 @@ function Order(
 }
 
 function describePost({ owner, strength }: Post) {
-    return owner < 0 ? 'Open' : colours[owner] + ' ' + strength;
+    return owner < 0 ? 'Open' : seatColours[owner] + ' ' + strength;
 }
 
 function Chart({ board, count, last, selected, list, legal, flip, select }: ChartProps) {
@@ -134,7 +136,7 @@ function Chart({ board, count, last, selected, list, legal, flip, select }: Char
                         {list ? label : (
                             <>
                                 <span>{icon}{sites[site].split(' ')[0]}</span>
-                                <b>{post.owner < 0 ? '–' : colours[post.owner][0] + post.strength}</b>
+                                <b>{post.owner < 0 ? '–' : seatColours[post.owner][0] + post.strength}</b>
                             </>
                         )}
                     </button>

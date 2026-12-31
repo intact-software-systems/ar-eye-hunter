@@ -1,5 +1,6 @@
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
-import { bonus, canVisit, colours, goals, points, routes, type Action, type View } from './waypoints.ts';
+import { bonus, canVisit, goals, points, routes, type Action, type View } from './waypoints.ts';
 import './waypoints.css';
 
 interface WaypointsBoardProps extends BoardProps<View, Action, number> {
@@ -22,7 +23,7 @@ export function WaypointsBoard({ position, seat, ended, disabled, onTurn, lastMo
         <div className="waypoints" role="group" aria-label="Waypoints board">
             <header>
                 <strong>{ended ? 'Journey over' : 'Day ' + round + ' of 8'}</strong>
-                <span>{ended ? position.result?.reason : colours[side] + ' · ' + traveler.time + ' h left'}</span>
+                <span>{ended ? position.result?.reason : seatColours[side] + ' · ' + traveler.time + ' h left'}</span>
             </header>
             <div className="waypoints-route" aria-hidden="true">
                 {Array.from({ length: 8 }, (_, i) => <b key={i} data-reached={i < round}>{i + 1}</b>)}
@@ -34,7 +35,7 @@ export function WaypointsBoard({ position, seat, ended, disabled, onTurn, lastMo
             )}
             <Travelers position={position} />
             {position.goals.map((card, index) => (
-                <p key={index}>{colours[index]} · {destination(card)} · +{bonus(travelers[index], card)}</p>
+                <p key={index}>{seatColours[index]} · {destination(card)} · +{bonus(travelers[index], card)}</p>
             ))}
             {lastMove && <p>{lastMove}</p>}
             {!ended && (
@@ -82,7 +83,7 @@ function Travelers({ position }: { readonly position: View; }) {
             <tbody>
                 {position.travelers.map(({ time, skills }, index) => (
                     <tr key={index} aria-current={position.side === index && !position.result}>
-                        <th>{colours[index]}</th>
+                        <th>{seatColours[index]}</th>
                         <td>{time}</td>
                         {skills.map((rank, i) => <td key={i}>{rank}</td>)}
                         <td>{position.scores[index]}</td>

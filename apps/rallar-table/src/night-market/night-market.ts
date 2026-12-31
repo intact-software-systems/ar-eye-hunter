@@ -3,6 +3,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { nextOrder } from '../party/round-order.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { nightMarketMetadata } from './night-market-metadata.ts';
 
@@ -15,7 +16,6 @@ export interface Position<S extends number = number> extends TurnState<S> {
     readonly sellers: readonly number[];
 }
 
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const stalls = ['Tea', 'Silk', 'Spice'];
 export const forecast = [
     [3, 2, 1],
@@ -32,7 +32,7 @@ export const orders = [
 ];
 export const nightMarket: PartyGame<Position, Action, Position> = {
     ...nightMarketMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createNightMarket(Array.from({ length: count }, (_, seat) => seat)),
     view: (position) => position,
     isAction(value): value is Action {
@@ -58,7 +58,7 @@ export function createNightMarket<S extends number>(seats: readonly S[]): TableR
             return Either.ofRight(trade(position, action, seats));
         },
         describe(action, before) {
-            return colours[before.side] + ' · ' + orders[action];
+            return seatColours[before.side] + ' · ' + orders[action];
         }
     };
 }
@@ -109,7 +109,7 @@ function trade<S extends number>(position: Position<S>, action: Action, seats: r
     if (next.round > forecast.length) {
         const winner = resolveLeader(seats, scores);
         const high = Math.max(...scores);
-        const reason = (winner === 'draw' ? 'Tie' : colours[winner] + ' wins') + ' with ' + high +
+        const reason = (winner === 'draw' ? 'Tie' : seatColours[winner] + ' wins') + ' with ' + high +
             (high === 1 ? ' coin' : ' coins');
         return { day, side, scores, stock, investors, sellers, result: { winner, reason } };
     }

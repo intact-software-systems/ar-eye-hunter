@@ -4,6 +4,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type {
     Outcome,
     TableRules,
@@ -30,11 +31,10 @@ export interface View<S extends number = number> extends PublicBoard<S> {
     readonly placing: boolean;
 }
 
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const squares = Array.from({ length: 25 }, (_, index) => index);
 export const festivalFaces: PartyGame<Position, Action, View> = {
     ...festivalFacesMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createFestivalFaces(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
     isAction(value): value is Action {
@@ -57,7 +57,7 @@ export function createFestivalFaces<S extends number>(
         }),
         apply: (position, action) => applyTurn(position, action, seats),
         describe(action, { side }) {
-            return colours[side] + (action === 'hide' ? ' hid the mask' : ' submitted a mask');
+            return seatColours[side] + (action === 'hide' ? ' hid the mask' : ' submitted a mask');
         }
     };
 }
@@ -125,7 +125,7 @@ function computeResult<S extends number>(seats: readonly S[], scores: readonly n
     const winner = resolveLeader(seats, scores);
     return {
         winner,
-        reason: (winner === 'draw' ? 'Tie' : colours[winner] + ' wins') + ' with ' + high +
+        reason: (winner === 'draw' ? 'Tie' : seatColours[winner] + ' wins') + ' with ' + high +
             (high === 1 ? ' point' : ' points')
     };
 }

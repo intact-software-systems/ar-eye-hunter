@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { seatColours } from '../party/seat-colours.ts';
 
 import { useCountdown } from '@shared-react/room-event/use-countdown.ts';
 
@@ -10,7 +11,6 @@ import { RaceBoard } from '../board/race-board.tsx';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
 import * as Checkers from '../checkers/checkers-game.tsx';
 import { FestivalFacesBoard } from '../festival-faces/festival-faces-board.tsx';
-import * as FestivalFaces from '../festival-faces/festival-faces.ts';
 import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
 import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
@@ -19,23 +19,18 @@ import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
-import * as LanternCase from '../lantern-case/lantern-case.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { NightMarketBoard } from '../night-market/night-market-board.tsx';
-import * as NightMarket from '../night-market/night-market.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
-import * as RidgeLines from '../ridge-lines/ridge-lines.ts';
 import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
 import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
-import * as Waypoints from '../waypoints/waypoints.ts';
 import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
-import * as WordFerries from '../word-ferries/word-ferries.ts';
 import {
     nightGames,
     timeExpired,
@@ -48,12 +43,12 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
-    'lantern-case': LanternCase.colours,
-    'word-ferries': WordFerries.colours,
-    'night-market': NightMarket.colours,
-    waypoints: Waypoints.colours,
-    'festival-faces': FestivalFaces.colours,
-    'ridge-lines': RidgeLines.colours,
+    'lantern-case': seatColours,
+    'word-ferries': seatColours,
+    'night-market': seatColours,
+    waypoints: seatColours,
+    'festival-faces': seatColours,
+    'ridge-lines': seatColours,
     'mist-patrol': MistPatrol.colours,
     'signal-runs': SignalRuns.colours,
     'harbor-tiles': HarborTiles.colours,

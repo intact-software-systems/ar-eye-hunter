@@ -4,6 +4,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { cargo, delivery, ports, vocabulary } from './ports.ts';
 import { wordFerriesMetadata } from './word-ferries-metadata.ts';
@@ -21,10 +22,9 @@ export interface View<S extends number = number> extends Voyage<S> {
     readonly rack: string;
 }
 
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const wordFerries: PartyGame<Position, Action, View> = {
     ...wordFerriesMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createWordFerries(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
     isAction(value): value is Action {
@@ -47,7 +47,7 @@ export function createWordFerries<S extends number>(
             }
             return Either.ofRight(cross(position, { action, points }, seats));
         },
-        describe: (action, before) => colours[before.side] + ' · ' + action
+        describe: (action, before) => seatColours[before.side] + ' · ' + action
     };
 }
 

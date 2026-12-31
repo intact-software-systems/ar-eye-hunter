@@ -3,6 +3,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { computeDeal, isConsistentDeal, leads, seals, solution, type Deal, type Evidence } from './evidence.ts';
 import { lanternCaseMetadata } from './lantern-case-metadata.ts';
@@ -25,10 +26,9 @@ export interface View<S extends number = number> extends TurnState<S> {
     readonly correct: readonly boolean[];
 }
 
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const lanternCase: PartyGame<Position, Action, View> = {
     ...lanternCaseMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createLanternCase(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
     isAction(value): value is Action {
@@ -67,7 +67,7 @@ export function createLanternCase<S extends number>(
             return Either.ofRight(advance(position, action, seats));
         },
         describe(action, { side }) {
-            return colours[side] + (action < leads.length ? ' investigated' : ' sealed a conclusion');
+            return seatColours[side] + (action < leads.length ? ' investigated' : ' sealed a conclusion');
         }
     };
 }
@@ -94,7 +94,7 @@ function advance<S extends number>(position: Position<S>, action: Action, seats:
         return { ...next, result: { winner, reason } };
     }
     const count = inspections[winner].length;
-    const reason = colours[winner] + ' solved the case with ' + count + (count === 1 ? ' lead.' : ' leads.');
+    const reason = seatColours[winner] + ' solved the case with ' + count + (count === 1 ? ' lead.' : ' leads.');
     return { ...next, result: { winner, reason } };
 }
 

@@ -4,6 +4,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { waypointsMetadata } from './waypoints-metadata.ts';
 
@@ -25,13 +26,12 @@ export interface View<S extends number = number> extends Journey<S> {
     readonly goal: number | undefined;
     readonly goals: readonly number[];
 }
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const routes = ['Rest at inn', 'Forest', 'Quarry', 'Coast', 'Bridge', 'Beacon', 'Pier'];
 export const goals = [[0, 1], [0, 2], [1, 2], [1, 0], [2, 0], [2, 1]] as const;
 const cards = goals.map((_, index) => index);
 export const waypoints: PartyGame<Position, Action, View> = {
     ...waypointsMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createWaypoints(Array.from({ length: count }, (_, seat) => seat)),
     view: toView,
     isAction(value): value is Action {
@@ -59,7 +59,7 @@ export function createWaypoints<S extends number>(
             }
             return Either.ofRight(advance(position, action, seats));
         },
-        describe: (action, before) => colours[before.side] + ' · ' + routes[action]
+        describe: (action, before) => seatColours[before.side] + ' · ' + routes[action]
     };
 }
 

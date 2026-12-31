@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
 import { categories, choices, leads, toConclusion, toStory, type Evidence } from './evidence.ts';
-import { colours, type Action, type View } from './lantern-case.ts';
+import { type Action, type View } from './lantern-case.ts';
 import './lantern-case.css';
 
 interface LanternProps extends BoardProps<View, Action, number> {
@@ -28,7 +29,7 @@ export function LanternCaseBoard(props: LanternProps) {
             <div className="lantern-roster">
                 {records.map(({ count, sealed }, seat) => (
                     <b key={seat} className={'colour' + seat}>
-                        {colours[seat]} · {count}
+                        {seatColours[seat]} · {count}
                         {correct.length ? correct[seat] ? ' ✓ Correct' : ' ✕ Miss' : sealed ? ' sealed' : ' / 6'}
                     </b>
                 ))}
@@ -46,7 +47,7 @@ export function LanternCaseBoard(props: LanternProps) {
                     {playing && <Notes notes={notes} />}
                     {playing && seat === side
                         ? <Investigation key={seat + '-' + notes.length} {...props} />
-                        : <p>{colours[side]} is investigating. Conclusions open together.</p>}
+                        : <p>{seatColours[side]} is investigating. Conclusions open together.</p>}
                 </>
             )}
         </div>

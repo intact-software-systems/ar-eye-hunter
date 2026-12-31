@@ -3,6 +3,7 @@ import { Either } from '../../../../packages/shared/resilience/Either.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import { nextOrder } from '../party/round-order.ts';
+import { coloursForSeats, seatColours } from '../party/seat-colours.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { ridgeLinesMetadata } from './ridge-lines-metadata.ts';
 import { computeIncome, computeSupply, sites, trails, type Post } from './trails.ts';
@@ -14,10 +15,9 @@ export interface Position<S extends number = number> extends TurnState<S> {
     readonly round: number;
     readonly last: number;
 }
-export const colours = ['Red', 'Blue', 'Green', 'Amber'];
 export const ridgeLines: PartyGame<Position, Action, Position> = {
     ...ridgeLinesMetadata,
-    colours: (count) => colours.slice(0, count),
+    colours: coloursForSeats,
     rules: (count) => createRidgeLines(Array.from({ length: count }, (_, seat) => seat)),
     view: (position) => position,
     isAction(value): value is Action {
@@ -48,7 +48,7 @@ export function createRidgeLines<S extends number>(seats: readonly S[]): TableRu
             return Either.ofRight(sendOrder(position, action, seats));
         },
         describe(action, before) {
-            return colours[before.side] + ' · ' + orders[action];
+            return seatColours[before.side] + ' · ' + orders[action];
         }
     };
 }
@@ -98,7 +98,7 @@ function sendOrder<S extends number>(position: Position<S>, action: Action, seat
     }
     const high = Math.max(...totals);
     const winner = resolveLeader(seats, totals);
-    const outcome = winner === 'draw' ? 'Tie at ' : colours[winner] + ' wins with ';
+    const outcome = winner === 'draw' ? 'Tie at ' : seatColours[winner] + ' wins with ';
     const reason = 'Eight rounds · ' + outcome + high + (high === 1 ? ' point.' : ' points.');
     return { board, last, round, side, scores: totals, result: { winner, reason } };
 }

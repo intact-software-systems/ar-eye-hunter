@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
-    colours,
     computePoints,
     squares,
     type Action,
@@ -36,8 +36,9 @@ export function FestivalFacesBoard(props: FestivalFacesProps) {
         <div role="group" aria-label="Festival Faces board" className="festival">
             <div className="festival-scores">
                 <b>Round {round} of 3</b>
-                {scores.map((score, seat) => <b key={seat} className={'colour' + seat}>{colours[seat]} · {score} pts
-                </b>)}
+                {scores.map((score, seat) => (
+                    <b key={seat} className={'colour' + seat}>{seatColours[seat]} · {score} pts</b>
+                ))}
             </div>
             {lastMove && <p>{lastMove}</p>}
             {!ended && preview && (
@@ -55,7 +56,7 @@ export function FestivalFacesBoard(props: FestivalFacesProps) {
             )}
             {!ended && placing && <Placement key={round + '-' + side} {...props} />}
             {!ended && !placing && !preview && (
-                <p>{colours[side]} is making a mask. Scores appear after everyone plays.</p>
+                <p>{seatColours[side]} is making a mask. Scores appear after everyone plays.</p>
             )}
             {position.result && <p>{position.result.reason}</p>}
             {comparisons.map((comparison, index) => (
@@ -142,7 +143,7 @@ function Results({ target, masks }: Comparison) {
                 <tr>
                     <th>Feature</th>
                     <th>Goal</th>
-                    {masks.map((_, seat) => <th key={seat}>{colours[seat]}</th>)}
+                    {masks.map((_, seat) => <th key={seat}>{seatColours[seat]}</th>)}
                 </tr>
             </thead>
             <tbody>

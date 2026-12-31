@@ -1,6 +1,6 @@
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
 import {
-    colours,
     forecast,
     legalOrders,
     orders,
@@ -46,7 +46,7 @@ export function NightMarketBoard(props: NightMarketProps) {
             <div className="market-merchants">
                 {position.scores.map((score, seat) => (
                     <div key={seat} className={'colour' + seat}>
-                        <b>{colours[seat]} · {score} {score === 1 ? 'coin' : 'coins'}</b>
+                        <b>{seatColours[seat]} · {score} {score === 1 ? 'coin' : 'coins'}</b>
                         <span>{position.stock[seat]} {position.stock[seat] === 1 ? 'crate' : 'crates'}</span>
                     </div>
                 ))}
@@ -78,12 +78,12 @@ function Stall(
     const sale = stall + 1;
     const invest = sale + stalls.length;
     const seller = position.sellers[stall];
-    const investors = position.investors[stall].map((seat) => colours[seat]).join(', ');
+    const investors = position.investors[stall].map((seat) => seatColours[seat]).join(', ');
     return (
         <section className="market-stall" aria-label={stalls[stall]}>
             <svg viewBox="0 0 64 44" aria-hidden="true">{goods[stall]}</svg>
             <b>{stalls[stall]}</b>
-            <span>{seller === -1 ? 'Open' : colours[seller] + ' sold'}</span>
+            <span>{seller === -1 ? 'Open' : seatColours[seller] + ' sold'}</span>
             <small>+3 · {investors || 'None'}</small>
             {!watching && !ended && (
                 <>

@@ -142,36 +142,35 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
 
 function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatch {
     const seats = [0, 1] as const;
-    if (game === 'lantern-case') {
-        const deal = decodeDeal(value, LanternCase.isDeal);
-        return { game, match: createMatch(LanternCase.createLanternCase(seats, deal), id) };
-    }
-    if (game === 'word-ferries') {
-        const deal = decodeDeal(value, WordFerries.isDeal);
-        return { game, match: createMatch(WordFerries.createWordFerries(seats, deal), id) };
-    }
-    if (game === 'waypoints') {
-        const deal = decodeDeal(value, Waypoints.isDeal);
-        return { game, match: createMatch(Waypoints.createWaypoints(seats, deal), id) };
-    }
-    if (game === 'festival-faces') {
-        const deal = decodeDeal(value, FestivalFaces.isDeal);
-        return { game, match: createMatch(FestivalFaces.createFestivalFaces(seats, deal), id) };
-    }
-    if (game !== 'signal-runs') {
-        return createRoundMatch(game, id);
-    }
     const { deal } = requireRecord(value, 'Position');
-    if (!Array.isArray(deal) || deal.length !== tiles.length || !tiles.every((tile) => deal.includes(tile))) {
-        throw new TypeError('Invalid signal deal');
+    switch (game) {
+        case 'lantern-case':
+            if (LanternCase.isDeal(deal)) {
+                return { game, match: createMatch(LanternCase.createLanternCase(seats, () => deal), id) };
+            }
+            break;
+        case 'word-ferries':
+            if (WordFerries.isDeal(deal)) {
+                return { game, match: createMatch(WordFerries.createWordFerries(seats, () => deal), id) };
+            }
+            break;
+        case 'waypoints':
+            if (Waypoints.isDeal(deal)) {
+                return { game, match: createMatch(Waypoints.createWaypoints(seats, () => deal), id) };
+            }
+            break;
+        case 'festival-faces':
+            if (FestivalFaces.isDeal(deal)) {
+                return { game, match: createMatch(FestivalFaces.createFestivalFaces(seats, () => deal), id) };
+            }
+            break;
+        case 'signal-runs':
+            if (Array.isArray(deal) && deal.length === tiles.length && tiles.every((tile) => deal.includes(tile))) {
+                return { game, match: createMatch(createSignalRuns(seats, () => deal), id) };
+            }
+            throw new TypeError('Invalid signal deal');
+        default:
+            return createRoundMatch(game, id);
     }
-    return { game: 'signal-runs', match: createMatch(createSignalRuns(seats, () => deal), id) };
-}
-
-function decodeDeal<Deal>(position: unknown, isDeal: (value: unknown) => value is Deal) {
-    const { deal } = requireRecord(position, 'Position');
-    if (!isDeal(deal)) {
-        throw new TypeError('Invalid tournament deal');
-    }
-    return () => deal;
+    throw new TypeError('Invalid tournament deal');
 }

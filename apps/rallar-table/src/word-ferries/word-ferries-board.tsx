@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
+import { seatColours } from '../party/seat-colours.ts';
 import type { BoardProps } from '../table-match.ts';
 import { delivery, findTiles, ports, toCargoWord, vocabulary } from './ports.ts';
-import { colours, type Action, type View } from './word-ferries.ts';
+import { type Action, type View } from './word-ferries.ts';
 import './word-ferries.css';
 
 interface WordFerriesProps extends BoardProps<View, Action, number> {
@@ -21,15 +22,16 @@ export function WordFerriesBoard(props: WordFerriesProps) {
             </div>
             <b>Crossing {crossing} of 6 · {port.name}</b>
             <div className="ferry-scores">
-                {scores.map((score, seat) => <b key={seat} className={'colour' + seat}>{colours[seat]} · {score} pts
-                </b>)}
+                {scores.map((score, seat) => (
+                    <b key={seat} className={'colour' + seat}>{seatColours[seat]} · {score} pts</b>
+                ))}
             </div>
             {lastMove && <p>{lastMove}</p>}
             {result && <p>{result.reason}</p>}
             {!ended && <p>Use {port.letter} in a word of {port.minimum}–6 letters.</p>}
             {!ended && !watching && rack
                 ? <Cargo {...props} key={crossing + '-' + side} />
-                : !ended && <p>{colours[side]} is loading cargo.</p>}
+                : !ended && <p>{seatColours[side]} is loading cargo.</p>}
             <Deliveries position={position} />
         </div>
     );
@@ -126,7 +128,7 @@ function Deliveries({ position }: Pick<WordFerriesProps, 'position'>) {
             {ports.slice(0, Math.ceil(deliveries.length / scores.length)).map((port, index) => (
                 <p key={port.name}>
                     <b>{port.name}</b> · {deliveries.slice(index * scores.length, (index + 1) * scores.length)
-                        .map((word, seat) => colours[seat] + ' ' + word).join(' · ')}
+                        .map((word, seat) => seatColours[seat] + ' ' + word).join(' · ')}
                 </p>
             ))}
         </div>
