@@ -210,7 +210,7 @@ describe('parseALWireText', () => {
         ['a null payload text in the header and a text after it', toText({ ...USUAL_HEADER, payload: { resource: null } })],
         ['one character more than a header without a line break', `al5${JSON.stringify(USUAL_HEADER)} `],
         ['a header with a space JSON.stringify does not write', `al5${JSON.stringify(USUAL_HEADER)} \n{}`],
-        ['a header that names a field twice', `al5${JSON.stringify(USUAL_HEADER).replace('{', '{"qos":{},')}\n{}`]
+        ['a header that names a field twice', `al5{"qos":{},${JSON.stringify(USUAL_HEADER).slice(1)}\n{}`]
     ])('throws a SyntaxError for %s, as JSON.parse does for text that is no JSON', (_name, text) => {
         expect(() => parseALWireText(text)).toThrow(SyntaxError);
     });
