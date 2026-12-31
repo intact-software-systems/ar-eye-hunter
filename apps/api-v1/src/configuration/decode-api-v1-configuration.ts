@@ -14,7 +14,7 @@ import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws
 
 import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
-import { collectPartyOfferIssues, decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
+import { decodeApiV1Parties } from '../parties/decode-api-v1-parties.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -138,7 +138,6 @@ export function decodeApiV1Configuration(
         productionHardening: configuration.profile.productionHardening,
         bundledClientIds: bundledClients.map((client) => client.clientId)
     });
-    collectPartyOfferIssues(decoder, configuration);
     decoder.throwIfIssues();
     return configuration;
 }

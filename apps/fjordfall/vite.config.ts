@@ -4,7 +4,7 @@ import path from 'node:path';
 import { defineConfig, type Rolldown } from 'vite';
 
 import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
-import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { createPageHeadersPlugin } from '../../scripts/page-headers/create-page-headers-plugin.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
@@ -14,9 +14,9 @@ const proxy = {
 };
 
 export default defineConfig({
-    define: toPageBuildDefine(process.env),
     plugins: [
         react(),
+        createPageBuildPlugin(process.env),
         createPageHeadersPlugin({ camera: false, compilesSchemas: true, unpacksTextures: true }),
         createGameAssetPlugin(import.meta.dirname),
         {

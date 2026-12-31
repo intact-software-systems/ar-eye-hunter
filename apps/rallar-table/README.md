@@ -456,11 +456,9 @@ device loses the place. Choose notifications again on the receiving device.
 
 ## Mixed two-seat tables
 
-Update every API server and Table referee before enabling new mixed evenings.
-Add `"courtActivities":["checkers","hex","festival-faces","ridge-lines","night-market","waypoints","lantern-case","word-ferries"]` to Table's guest event policy,
-then build Table with `VITE_TABLE_COURT_GAMES=true` and extra games enabled.
-Leave this setting off during a rolling update. Earlier readers reject the new
-rooms. Existing single-game invitations and saved requests keep their format.
+Table’s guest event policy uses `courtActivities` to list the games available
+for mixed tables. The local API includes Checkers, Hex, Festival Faces,
+Ridge Lines, Night Market, Waypoints, Lantern Case and Word Ferries.
 
 Choose one of those games, then **Two tables** and a different **Game at Table 2**.
 Each player chooses a game to queue for. Only a matching table
@@ -471,17 +469,26 @@ hosting to keep the ordinary queue, computer and tournament options.
 
 ## Checkers and Hearts together
 
-Keep `VITE_TABLE_HEARTS` off until every event server supports destination
-grants and receipts. Deploy both origins with the same API and an explicit
+For local play, run these three commands in separate terminals at the repository root.
+The Table API serves both games on the port used by Cards.
+
+```sh
+TABLE_API_PORT=18381 npm --workspace rallar-table run dev:api
+TABLE_API_TARGET=http://127.0.0.1:18381 VITE_GAME_NIGHT=true npm --workspace rallar-table run dev -- --host 127.0.0.1
+npm --workspace rallar-cards run dev -- --host 127.0.0.1
+```
+
+Open Table at `http://127.0.0.1:5181` and leave Cards running on port 5381.
+
+Use the same API for both origins with an explicit
 Table guest-event policy for workspace `default`. Allow `hearts` in
 `courtActivities` and register its four-seat `courtDestinations` entry with
 the trusted Cards launch URL, Table return URL, Cards scope, server authority,
 protocol and room-owned save binding. Configure each proxy to serve its own
 HTTP and WebSocket origin. Allow both origins on the API.
 
-Build Table with `VITE_GAME_NIGHT=true`, `VITE_TABLE_COURT_GAMES=true` and
-`VITE_TABLE_HEARTS=true`, leaving extra games enabled. Choose Checkers,
-**Two tables**, then Hearts. Each player chooses **Play Hearts**, **Take seat**
+Choose Checkers, **Two tables**, then Hearts.
+Each player chooses **Play Hearts**, **Take seat**
 and **Open Hearts**. A launch code lasts 90 seconds. If navigation fails,
 reopen the event on the original device and choose **Open Hearts** again.
 The return link selects an existing local visit. It cannot transfer a seat.

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { createPageHeadersPlugin } from '../../scripts/page-headers/create-page-headers-plugin.ts';
 
@@ -24,8 +24,10 @@ const proxy = {
 };
 
 export default defineConfig({
-    define: toPageBuildDefine(process.env),
-    plugins: [createPageHeadersPlugin({ camera: false, compilesSchemas: false, unpacksTextures: false })],
+    plugins: [
+        createPageBuildPlugin(process.env),
+        createPageHeadersPlugin({ camera: false, compilesSchemas: false, unpacksTextures: false })
+    ],
     resolve: {
         alias: {
             ...pageBundleAlias,

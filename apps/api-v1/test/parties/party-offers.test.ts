@@ -4,10 +4,9 @@ import { opposingPartyPolicy, provePartyOffers } from '@shared-test/black-box-ru
 
 import { createPGliteTracedRallarServer } from '../db/pglite-traced-rallar-test-runtime.ts';
 
-test('explicitly enabled test deployment lists signed-in party offers without sharing private rosters', async () => {
+test('development server with strict reads lists signed-in party offers without sharing private rosters', async () => {
     const server = await createPGliteTracedRallarServer({
         stateApi: { strictReadAuthorization: true },
-        parties: { testOffers: true },
         matchmaking: { policiesByApplication: { game: opposingPartyPolicy } }
     });
     try {

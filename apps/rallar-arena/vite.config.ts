@@ -14,35 +14,23 @@ const artifacts = join(import.meta.dirname, '.artifacts');
 mkdirSync(artifacts, { recursive: true });
 const publicDir = mkdtempSync(join(artifacts, 'artwork-'));
 process.once('exit', () => rmSync(publicDir, { recursive: true, force: true }));
-const local = process.env.ARENA_LOCAL_RELIC === 'true';
-const publicMatches = process.env.ARENA_LOCAL_MATCHES === 'true';
-const unavailable = (process.env.ARENA_UNAVAILABLE_APPS ?? '').split(',').map((key) => key.trim());
-const withdrawn = (process.env.ARENA_WITHDRAWN_APPS ?? '').split(',').map((key) => key.trim());
-const { entries, unclassified } = readAppCatalog(readWebTargets(), withdrawn);
+const { entries, unclassified } = readAppCatalog(readWebTargets());
 for (const key of unclassified) {
     console.warn('Unclassified app omitted from Arena', key);
 }
-const games = readPublicGames({ directory: publicDir, apps: entries, unavailable, withdrawn });
+const games = readPublicGames({ directory: publicDir, apps: entries });
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
     publicDir,
     appType: 'mpa',
     build: { rolldownOptions: { input: ['index.html', 'apps/index.html'] } },
     define: {
-        __LOCAL_MATCHES__: JSON.stringify(publicMatches),
-        __RELIC_SOURCE__: JSON.stringify(
-            local ? 'local' : process.env.ARENA_RELIC_TOURNAMENTS === 'true' ? 'hosted' : 'off'
-        ),
-        __EYE_SOURCE__: JSON.stringify(
-            process.env.ARENA_LOCAL_EYE === 'true'
-                ? 'local'
-                : process.env.ARENA_EYE_TOURNAMENTS === 'true'
-                ? 'hosted'
-                : 'off'
-        ),
+        __LOCAL_MATCHES__: mode === 'matches',
+        __LOCAL_RELIC__: mode === 'relic' || mode === 'sources',
+        __LOCAL_EYE__: mode === 'sources',
         __GAMES__: JSON.stringify(games)
     },
-    plugins: [react(), appDirectory(entries.filter((app) => !unavailable.includes(app.key)), games)],
+    plugins: [react(), appDirectory(entries, games)],
     resolve: {
         alias: {
             ...pageBundleAlias,
@@ -53,7 +41,7 @@ export default defineConfig({
         }
     },
     server: { port: 5384, strictPort: true },
-    preview: publicMatches
+    preview: mode === 'matches'
         ? {
             proxy: {
                 '/rallar-cards/api/': matchProxy(18381),
@@ -61,7 +49,7 @@ export default defineConfig({
             }
         }
         : {}
-});
+}));
 
 function matchProxy(port: number) {
     return {

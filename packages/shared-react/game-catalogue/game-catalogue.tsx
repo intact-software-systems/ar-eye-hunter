@@ -52,7 +52,7 @@ export function CatalogueCard(props: CatalogueCardProps & CatalogueDestination) 
     const { image, category, title, description, action, favorite } = props;
     const cover = (
         <>
-            <img src={image} alt="" />
+            <img loading="lazy" src={image} alt="" />
             <span className="catalogue-caption">
                 <small>{category}</small>
                 <b>{title}</b>

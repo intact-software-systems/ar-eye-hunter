@@ -1,6 +1,5 @@
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { randomBytes } from 'node:crypto';
 
 import { requireRoomOwnedAppDataBinding, type RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { TemporaryGameService, type TemporaryGame } from '@shared-server/game/temporary-game.ts';
@@ -10,7 +9,6 @@ import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import type { ApiV1ConfigurationEnvironment } from '../configuration/read-api-v1-configuration-environment.ts';
 import { readApiV1Configuration } from '../configuration/read-api-v1-configuration.ts';
 import { createApiProcessConfigurationInput } from '../runtime/create-api-process-configuration-input.ts';
 import { startConfiguredApi, type ConfiguredApi } from '../runtime/start-configured-api.ts';
@@ -18,55 +16,13 @@ import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts'
 import { gameFailure, requireGuest } from './game-http.ts';
 import { registerGamePublicationRoutes } from './register-game-publication-routes.ts';
 
-interface LocalGame {
-    readonly binding: RoomOwnedAppData.Binding;
-    readonly origin: string;
-    readonly port: number;
-    readonly capacity: number;
-    readonly spectatorCapacity?: 1;
-}
-
-export function temporaryPlayerRoomPolicy(
-    { capacity, spectatorCapacity }: Pick<LocalGame, 'capacity' | 'spectatorCapacity'>
-) {
-    return {
-        defaultCapacity: capacity,
-        maximumCapacity: capacity,
-        spectatorCapacity,
-        emptyReturnWindowMs: 14_400_000
-    };
-}
-
-export function createTemporaryGameEnvironment(
-    { binding, origin, port, capacity, spectatorCapacity }: LocalGame
-): ApiV1ConfigurationEnvironment {
-    return {
-        RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
-        RALLAR_STATE_STRICT_READ_AUTH: 'true',
-        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
-            [binding.applicationId]: temporaryPlayerRoomPolicy({ capacity, spectatorCapacity })
-        }),
-        RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: JSON.stringify([binding]),
-        RALLAR_HTTP_HOSTNAME: '127.0.0.1',
-        PORT: String(port),
-        RALLAR_API_BASE_URL: origin,
-        RALLAR_WS_BASE_URL: origin.replace(/^http/, 'ws'),
-        CORS_ORIGINS: origin,
-        RALLAR_AUTH_CREDENTIAL_SECRET: randomBytes(32).toString('hex'),
-        RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: randomBytes(32).toString('hex')
-    };
-}
-
 export async function serveTemporaryGame<States extends [object, ...object[]]>(
     ...games: { [Index in keyof States]: TemporaryGame<States[Index]>; }
 ) {
     const input = createApiProcessConfigurationInput();
     const configuration = await readApiV1Configuration(input);
-    const publication = input.environment.RALLAR_GAME_PUBLICATION === 'true';
-    if (
-        publication && (!configuration.stateApi.strictReadAuthorization || !games.some((game) => game.publication))
-    ) {
-        throw new Error('Game publication requires strict read authorization and a public projection.');
+    if (!configuration.stateApi.strictReadAuthorization && games.some((game) => game.publication)) {
+        throw new Error('Game publication requires strict read authorization.');
     }
     const bindings = configuration.group.roomOwnedAppDataBindings;
     const applications = new Set<string>();
@@ -80,12 +36,12 @@ export async function serveTemporaryGame<States extends [object, ...object[]]>(
     }
     return startConfiguredApi(configuration, (api) => {
         for (const game of games) {
-            installTemporaryGame(api, game, publication);
+            installTemporaryGame(api, game);
         }
     });
 }
 
-export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryGame<State>, publication = false) {
+export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryGame<State>) {
     const { app, configuration, rallar, databaseLifecycle } = api;
     const dependencies = {
         groups: rallar.runtime.groupsRepository,
@@ -95,7 +51,7 @@ export function installTemporaryGame<State>(api: ConfiguredApi, game: TemporaryG
         now: Date.now
     };
     const service = new TemporaryGameService(game, dependencies);
-    if (publication && game.publication) {
+    if (game.publication) {
         registerGamePublicationRoutes(app, {
             scope: game.binding,
             game: service,

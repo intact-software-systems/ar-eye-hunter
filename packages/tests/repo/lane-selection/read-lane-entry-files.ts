@@ -46,9 +46,7 @@ const UNNAMED_ENTRY_FILES: Readonly<Record<SelectedLane, readonly RegExp[]>> = {
     unit: [],
     bun: [
         // check-configuration-entry.test.ts builds the path of each game server.
-        /^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u,
-        // hosted-games.test.ts asks readHostedApi to import each installed game by name.
-        /^apps\/api-v1\/src\/game\/hosts\/[^/]+\.ts$/u
+        /^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u
     ],
     'postgres-integration': [],
     'bun-games': [],

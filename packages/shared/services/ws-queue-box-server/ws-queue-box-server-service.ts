@@ -1111,10 +1111,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     private async sendPreparedRecipient(
-        prepared: Extract<
-            WsQueueBoxServerPreparedMessage,
-            { kind: 'recipient' | 'scoped-recipient' | 'room-recipient' | 'invalidated-session'; }
-        >,
+        prepared: WsQueueBoxServerPreparedRecipientInput['prepared'],
         lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALOutboundSettledSendResult> {
         const canonical = reconstructALOutboundTransportMessage(prepared.message, lifecycle.canonicalMessage);
@@ -1126,6 +1123,16 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         if (copy.right === undefined) {
             await this.trackOrder.writeOutsideAudience(canonical, [prepared.peerId], 'open-here');
             return { status: 'no-targets', submissionAttempted: false, reason: 'A later row of the track reached it' };
+        }
+        const refusal = await this.dequeueAuthority.readKeptCopyRefusal(canonical, {
+            peerId: prepared.peerId,
+            plannedAtMs: lifecycle.plannedAtMs,
+            connection: this.socket.connections.get(prepared.connectionId),
+            nowMs: this.clock.nowMs()
+        });
+        if (refusal !== undefined) {
+            await this.trackOrder.writeOutsideAudience(canonical, refusal.dropped, 'open-here');
+            return { status: 'no-targets', submissionAttempted: false, reason: 'It may not read the kept copy' };
         }
         return this.sendRecipientCopy({ prepared, lifecycle, message: copy.right });
     }

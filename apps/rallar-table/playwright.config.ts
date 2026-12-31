@@ -13,7 +13,8 @@ export const browserArguments = [
 ];
 
 export const apiServer = {
-    command: 'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../api-v1/src/main.ts',
+    command:
+        'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../rallar-cards/server/api.ts',
     url: upstream + '/api/config',
     env: {
         TABLE_ORIGIN: baseURL,
@@ -26,7 +27,6 @@ export const apiServer = {
 
 export const pageEnvironment = {
     TABLE_API_TARGET: upstream,
-    VITE_TABLE_COURT_GAMES: 'true',
     VITE_GAME_NIGHT: 'true',
     VITE_TABLE_MATCHMAKING: process.env.TABLE_MATCHMAKING ?? 'true',
     VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',

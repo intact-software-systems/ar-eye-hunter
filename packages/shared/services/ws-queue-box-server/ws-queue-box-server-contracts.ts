@@ -121,8 +121,11 @@ export type WsCapturedRecipientEligibilityFilter = (
     input: CapturedWsRecipientEligibilityInputDto
 ) => Promise<readonly string[]>;
 
-/** Which presence judges a captured audience: durable presence anywhere, or this instance's open sockets. */
-export type WsCapturedPresence = 'durable' | 'local';
+/**
+ * What judges a captured audience: durable presence anywhere, this instance's open sockets, or for a kept copy the
+ * right to read it.
+ */
+export type WsCapturedPresence = 'durable' | 'local' | 'keptCopy';
 
 export interface WsCapturedRecipientEligibilityFilters {
     /**
@@ -142,6 +145,12 @@ export interface WsCapturedRecipientEligibilityFilters {
      * session is live, with a live connection generation anywhere.
      */
     readonly roomAudience: WsCapturedRecipientEligibilityFilter;
+    /**
+     * The candidates that may still read a room copy kept for them (D1491): for a granted row what `local` keeps, its
+     * publisher with a session in the room or without; for any other the sockets open here whose principal is an active
+     * member of the active room, present in it or not.
+     */
+    readonly keptCopy: WsCapturedRecipientEligibilityFilter;
 }
 
 export type WsOutboxDeliveryOutcome =

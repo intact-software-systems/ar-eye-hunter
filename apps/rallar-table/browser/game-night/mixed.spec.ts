@@ -102,21 +102,36 @@ test('a Battleship computer deploys and answers shots while the watcher sees onl
     await Promise.all([guest.close(), solo.close(), watcher.close()]);
 });
 
-async function choose(page: Page, game: string, table: number) {
+async function claimSeat(page: Page, game: string, table: number) {
     await page.getByRole('button', { name: 'Play ' + game, exact: true }).click();
     await expect(page.getByText('Your seat is ready at Table ' + table + ' · ' + game)).toBeVisible();
     await page.getByRole('button', { name: 'Take seat' }).click();
+}
+
+async function choose(page: Page, game: string, table: number) {
+    await claimSeat(page, game, table);
     await expect(page.getByRole('region', { name: game + ' round' })).toBeVisible();
 }
 
-test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
-    test.setTimeout(300000);
+async function startTwoTables(page: Page, secondGame: 'hearts' | 'hex') {
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByLabel('Display name').fill('Alex');
     await page.getByLabel('Two tables').check();
-    await page.getByLabel('Game at Table 2').selectOption('hex');
+    await page.getByLabel('Game at Table 2').selectOption(secondGame);
     await page.getByRole('button', { name: /^Create/ }).click();
+}
+
+test('a Checkers host can take a seat at the second table and open Hearts', async ({ page }) => {
+    test.setTimeout(90000);
+    await startTwoTables(page, 'hearts');
+    await claimSeat(page, 'Hearts', 2);
+    await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
+});
+
+test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
+    test.setTimeout(300000);
+    await startTwoTables(page, 'hex');
     const link = await copyInvitation(page);
     const bea = await browser.newPage();
     const cam = await browser.newPage();

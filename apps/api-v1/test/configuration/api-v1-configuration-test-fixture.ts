@@ -75,7 +75,6 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         }
     },
     parties: {
-        testOffers: false,
         maxInvitations: 16,
         invitationLifetimeMs: 600000,
         rateLimit: { windowMs: 60000, requests: 60 }
