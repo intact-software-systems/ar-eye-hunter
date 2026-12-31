@@ -142,8 +142,10 @@ jobs:
           bun: 'true'
 
       # Else the first test that starts a container downloads the image within its own limit.
-      - name: Fetch the image of the container tests
-        run: docker pull --quiet postgres:16
+      - name: Fetch the images of the container tests
+        run: |
+          docker pull --quiet postgres:16
+          docker pull --quiet caddy:2.11.9-alpine
 
       - name: Run tooling unit tests
         run: npm run test:unit:tooling

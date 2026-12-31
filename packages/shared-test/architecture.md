@@ -53,8 +53,8 @@ server facade.
   both. The workloads that use them are in `tests/playwright/wire-meter/`, run with `npm run perf:wire`.
   `WIRE_BUDGETS` holds the accepted limits; `computeWireBudgetVerdict` says of one whether the runs are within
   it, exceed it or measured nothing.
-- `hosted-caddy/` runs the hosted api role's Caddyfile in Docker, with the Caddy version of the hosts on
-  2026-12-28. The file is written by the rollout's own script, so a test or measurement never meets a copy of
+- `hosted-caddy/` runs the hosted api role's Caddyfile in Docker, with the Caddy version the idle
+  room's limits were measured with. The file is written by the rollout's own script, so a test or measurement never meets a copy of
   the hosted rules.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate

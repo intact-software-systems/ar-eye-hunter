@@ -23,8 +23,8 @@ afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
 });
 
-it('refuses a port that another listener would share with it, as a Caddy left behind does', async () => {
-    const other = await openSharedListener();
+it('refuses a port that something else listens on, as a Caddy left behind does', async () => {
+    const other = await openListener();
     const { port } = other.address() as AddressInfo;
     await writeFile(caddyfile, `{\n\tadmin off\n}\nhttp://localhost:${port} {\n\trespond ours\n}\n`);
 
@@ -42,9 +42,8 @@ it('fails with the log of a Caddy that did not start, and leaves no container', 
     expect(await readContainersOfCaddyfile()).toBe('');
 }, TIMEOUT_MS);
 
-/** Caddy opens its ports this way, so that a second Caddy on one gets a part of its connections instead of failing. */
-async function openSharedListener(): Promise<Server> {
-    const server = createServer().listen({ port: 0, reusePort: true });
+async function openListener(): Promise<Server> {
+    const server = createServer().listen(0);
     onTestFinished(() => void server.close());
     await once(server, 'listening');
     return server;

@@ -18,7 +18,7 @@ export interface CaddyContainer {
     stop(): Promise<void>;
 }
 
-/** The hosts' version on 2026-12-28. They install the newest of the stable channel, so theirs can be a later one. */
+/** The version the idle room's limits were measured with. The hosts install the newest of the stable channel. */
 const CADDY_IMAGE = 'caddy:2.11.9-alpine';
 /** Caddy logs it once it has opened all its ports. */
 const STARTED_LOG_MESSAGE = '"serving initial configuration"';

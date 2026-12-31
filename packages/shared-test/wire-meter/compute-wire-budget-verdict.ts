@@ -92,5 +92,5 @@ function computePaceRefusal(
     }
     return isWithin || unitsPerSecondByMember.every((pace) => pace >= minimumToExceed)
         ? undefined
-        : `it was above the limit at fewer than ${minimumToExceed} a second, where unchanged traffic can be too`;
+        : `it was above the limit at fewer than ${minimumToExceed} a second, where the traffic the limit was set for can be too`;
 }

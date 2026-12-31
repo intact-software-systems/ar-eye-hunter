@@ -38,8 +38,8 @@ const TOWN_MATCH_FRAME_BUDGET: WireBudget = {
     workload: TOWN_WORKLOAD,
     unit: { kind: 'message', role: 'guest', topicId: TOWN_MATCH_TOPIC_ID },
     maximumBytes: { wire: 700, plain: undefined },
-    // Recorded since PR 1474 and 1574 made this traffic smaller, 18 runs here and on GitHub's machines: 8.7 to 12.7 a second and 410
-    // to 437 B. A frame alone is 376 to 392 B and all other traffic 391 to 436 B a second at any pace. The limit and these paces are
+    // Recorded since PR 1474 and 1574 made this traffic smaller, 24 runs here and on GitHub's machines: 8.1 to 12.9 a second and 410
+    // to 437 B. A frame alone is 375 to 392 B and all other traffic 380 to 436 B a second at any pace. The limit and these paces are
     // older: that traffic had 7.1 to 12.2 a second and 608 to 662 B, and could pass the limit by itself at 8 a second. Today's
     // stays below it from 2 a second on, so the minimum only tells this workload from another: a host receives about 3 frames
     // a second at 300 B. A host's agreement takes at most 15 sends a second (D1237); more means that live poses left RTC for the

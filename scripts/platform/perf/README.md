@@ -152,11 +152,12 @@ measures each budget's workload three times on servers of its own, takes about e
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
 - Lost compression shows as exceeded, with the wire figure near the one before compression.
-- The figure depends on the pace: a frame alone is 376 to 392 B compressed, and everything else 391 to 436 B a second
-  however many frames come, together 410 to 437 B a frame (18 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
+- The figure depends on the pace: a frame alone is 375 to 392 B compressed, and everything else 380 to 436 B a second
+  however many frames come, together 410 to 437 B a frame (24 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
   a second lower the bytes a frame while the guest receives more, so the report gives both parts and the total a second. Read
   them before you say what grew.
 - The limit and the paces were set before those two, at 608 to 662 B a frame with 1,800 to 2,070 B a second of everything else.
+  That traffic could pass the limit by itself below 8 a second; today's does not.
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
   lower on 2026-12-28 (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
 
@@ -165,7 +166,7 @@ second for 60 s, 15 s after the last one joined. They reach the API over TLS and
 
 - Unlike a user of the hosted API, they do not use the HTTP/3 that Caddy offers, the API is one process in memory and not replicas
   on PostgreSQL, Caddy signs its certificate itself, and the network adds no delay.
-- Caddy 2.11.9 was on the hosts on 2026-12-28. They install the newest of the stable channel, so theirs can be a later one.
+- Caddy is 2.11.9, with which the limits were measured. The hosts install the newest of the stable channel, which can be a later one.
 - This needs Docker on Linux, or Docker Desktop with host networking turned on: Caddy runs on the machine's network, where it
   listens on every interface. The run fails when something else has its ports, such as a container left behind.
 - On the wire: every byte of a member's connections, counted by a proxy between its browser and Caddy, so with TLS records,

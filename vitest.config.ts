@@ -41,6 +41,7 @@ const DOCUMENTATION_TESTS = [
 const TOOLING_TESTS = [
     'packages/shared-rtc-bench/tests/architecture/rtc-benchmark-package-boundaries.test.ts',
     'packages/tests/rallar-black-box/live-rtc-three-browser-script-gates.test.ts',
+    'packages/tests/shared-test/hosted-caddy/**/*.test.ts',
     'packages/tests/shared-web/page-bundle/page-bundle-alias.test.ts',
     'packages/tests/shared-server/performance/**/*.test.ts',
     'packages/tests/repo/**/*.test.ts',
