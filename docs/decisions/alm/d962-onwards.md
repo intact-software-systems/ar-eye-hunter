@@ -7958,7 +7958,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1123
 
 - Date: 2026-12-19
-- Status: In force; confirmed by D1259; amended for signals by the maintainer on 2026-12-25 (D1271)
+- Status: In force; confirmed by D1259; amended for signals by the maintainer on 2026-12-25 (D1271) and for all live messages on 2026-12-31 (D1496)
 - Question: How do Rallar Server replicas communicate?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. (Amended on 2026-12-25 for signals: RTC signals use the direct links only, D1271. Other live traffic is not decided by that.) No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.

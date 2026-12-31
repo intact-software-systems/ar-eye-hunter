@@ -287,29 +287,11 @@ attempting a send.
 
 ## Replica transport
 
-Use a global default and a capability-specific override. Proposed configuration names follow
-the existing API configuration owner. This table specifies behavior, not working environment
-variables in the current release.
+RTC signals and messages sent as fast use the direct links between the API processes only; the stored levels go by PostgreSQL. No setting
+chooses between them: the maintainer dropped `RALLAR_LIVE_TRANSPORT`, which was never built, on 2026-12-31
+([D1496](../../docs/decisions/alm/d1496.md#d1496), which amends D1123; [D1271](../../docs/decisions/alm/d1271.md#d1271) had ruled it for signals).
 
-| Configuration                              | Effect                                                                                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `RALLAR_REPLICA_TRANSPORT=postgres-notify` | Example global choice for capabilities inheriting the cluster default. Existing unrelated services keep their independent contracts. |
-| `RALLAR_LIVE_TRANSPORT=bun-ws` or absent   | Built-in live override. Immediate and released paced traffic use Bun links, even when the global default is PostgreSQL.              |
-| `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. Never for RTC signals and fast messages (below).                    |
-
-RTC signals use the direct links only, ruled by the maintainer on 2026-12-25: "Direct links only"
-([D1271](../../docs/decisions/alm/d1271.md#d1271)). Neither setting exists, and none will choose a
-transport for signals. Whether application events get the PostgreSQL choice, which D1271 left
-open for step 4: read by the session from [D1425](../../docs/decisions/alm/d1425.md#d1425) (the app picks), the stored levels
-go by PostgreSQL and a message sent as fast goes over the links only. That was not put to the maintainer as a question of its
-own, who can overrule it. After steps 1 to 4 nothing built is left for `RALLAR_LIVE_TRANSPORT` to choose. The maintainer is
-asked at step 7 whether it is dropped, because D1123 asks for a transport that is easy to configure.
-
-Resolve once at startup. Reject unknown values, unusable identities, unsafe endpoints and
-inconsistent peer capabilities. Expose the effective choice without secrets. All participants
-must agree on the transport for a capability before carrying traffic. Changing an operator
-setting is a deliberate deployment, never automatic fallback. Future capabilities define
-their own failure policy independently.
+Reject unusable identities, unsafe endpoints and inconsistent peer capabilities at startup. There is no automatic fallback.
 
 **Discovery and links.** Use PostgreSQL for automatic discovery outside delivery. Evaluate the
 existing lease owner for publishing an authenticated internal address and instance incarnation
@@ -2035,7 +2017,11 @@ between the processes of the original: 323 to 379 signals in 8 to 12 s, 72 to 10
 - The rule for the runs: thrown out when other programs of the machine used more than 0.6 of a core on average. It threw out the first two boots, whose means at the single rate are
   up to 0.73 ms locally and 1.26 ms for the handoff. The start condition was loosened twice and the bound once, to 1.5 cores, before any time was read; the eight boots shown keep the first bound. The clocks have whole milliseconds, so a mean below 1 ms says how often a signal crossed one.
 
-**`RALLAR_LIVE_TRANSPORT` is unchanged and not built.** Whether it is dropped is the maintainer's to say ("Replica transport").
+**`RALLAR_LIVE_TRANSPORT` is dropped** (D1496). It was never built.
+
+**The session reads the objectives as answered,** on the maintainer's standing instruction ("choose recommended option for me if it is based on
+evidence and clearly the correct way"): signals alone meet all three, also at three times the rate. They are objectives and no gates, and the figures while others join
+stand beside them. The maintainer can overrule it.
 
 ##### What is left when this plan closes
 
@@ -2052,7 +2038,6 @@ folder", in `d962-onwards.md`), and so do two entries of the [limits page](../..
 | An immediate, signed send over RTC (5)                                                                                                         | The backlog; D1121 stays in force                                                                                                           |
 | The link over a real network, the regions, the heartbeat timeout of 1,000 ms, the signed hello (D1268) not ruled                               | The backlog, as one entry to be asked when servers separate; how often a process stands still is there already                              |
 | The connection check for room rows, which the limits page calls "step 3" of this plan ("Where this meets other work")                          | The backlog; the limits page then names it there                                                                                            |
-| `RALLAR_LIVE_TRANSPORT` and `RALLAR_REPLICA_TRANSPORT`                                                                                         | The maintainer's answer, as a decision that amends D1123                                                                                    |
 
 ### Still open
 
