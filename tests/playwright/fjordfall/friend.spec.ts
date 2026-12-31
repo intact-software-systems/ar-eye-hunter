@@ -117,3 +117,19 @@ test('a stalled offline installation still allows drawing and reports online onl
     await page.getByRole('button', { name: 'Draw a friend' }).click();
     await expect(page.getByText('Draw a loop to start')).toBeVisible();
 });
+
+test('a generous gap still puffs up, with a continuous island and a butterfly to meet', async ({ page }) => {
+    await page.goto(island);
+    await page.getByRole('button', { name: 'Draw a friend' }).click();
+    await draw(page, [[0, -.22], [.18, -.14], [.2, .09], [.05, .22], [-.21, .12], [-.21, -.13], [-.115, -.19]]);
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+    await expect(page.locator('#shore')).toBeVisible();
+    await page.getByRole('button', { name: 'Wake up' }).click();
+    const butterfly = page.getByRole('button', { name: 'Meet the butterfly' });
+    await expect(butterfly).toBeInViewport();
+    await butterfly.click();
+    await expect(page.getByText('A new friend!', { exact: true })).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Shape friend' }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Wake up' })).toBeVisible();
+});
