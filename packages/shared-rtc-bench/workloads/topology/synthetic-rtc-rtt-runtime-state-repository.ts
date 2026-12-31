@@ -27,6 +27,10 @@ export class SyntheticRtcRttRuntimeStateRepository implements RuntimeStateReposi
         );
     }
 
+    findExpiredKeys(): Promise<never> {
+        return Promise.reject(new Error('This benchmark reads no expired keys'));
+    }
+
     async findEntriesByPrefixPage(
         namespace: string,
         keyPrefix: string,

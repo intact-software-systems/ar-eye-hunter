@@ -222,11 +222,12 @@ function toReceiptedCommandPlanShape(sessionId: string): DurableSendPlanShape {
             const nowEpochMs = Date.now();
             return createBrowserUnicastMessage({
                 times: { createdAtEpochMs: nowEpochMs, ttlStartsAtEpochMs: nowEpochMs },
-                creation: { createUnicast: newALUnicastMessage, newResourceId: () => resourceId },
+                creation: { createUnicast: newALUnicastMessage },
                 resolved: {
                     input: {
                         typeId: 'alm-harness.command.v1',
                         topicId: 'alm-harness',
+                        resourceId,
                         payload: { resourceId }
                     },
                     scope: 'room',

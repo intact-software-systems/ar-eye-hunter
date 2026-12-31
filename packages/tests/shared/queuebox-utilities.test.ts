@@ -118,7 +118,8 @@ describe('QueueBoxUtilities', () => {
         const resilience = ResourceInboxResilience.create({
             circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
             retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 2 },
-            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+            isServerFailure: () => true
         });
         const queue = new InMemoryQueueBox();
         const entry = toResourceEntry('waiting', {});
