@@ -96,7 +96,8 @@ export function stopLosingPackets(namespace: string): void {
 /** While it is on, each TCP packet between the player and the port is answered with a reset, to either end. */
 export function resetConnections(namespace: string, port: number, isOn: boolean): void {
     const change = isOn ? '-I' : '-D';
-    const answer = ['-j', 'REJECT', '--reject-with', 'tcp-reset'];
+    // A reset itself must pass: each end's rule would otherwise swallow the other end's answer.
+    const answer = ['!', '--tcp-flags', 'RST', 'RST', '-j', 'REJECT', '--reject-with', 'tcp-reset'];
     run('iptables', change, 'INPUT', '-i', `${namespace}h`, '-p', 'tcp', '--dport', String(port), ...answer);
     inside(namespace, 'iptables', change, 'INPUT', '-i', 'path', '-p', 'tcp', '--sport', String(port), ...answer);
 }

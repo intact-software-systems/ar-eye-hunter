@@ -41,7 +41,7 @@ interface TrialRun {
     readonly breaksAtMs?: readonly number[];
     /** How often the server's list is read; absent, once a second. */
     readonly rosterEveryMs?: number;
-    /** From the bad phase on every answer of the server to the weak players takes this much longer. */
+    /** In the bad phase every answer of the server to the weak players takes this much longer. */
     readonly slowAnswersMs?: number;
     readonly groupPresence?: PlayerConfig['groupPresence'];
     /** The messages hold records of a game, which compress well, and not random letters. */
@@ -149,6 +149,7 @@ try {
     await sleepUntil(goodAt);
     const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badEndedAt = Date.now();
+    answers.delayMs = 0;
     run.weak.forEach((player) =>
         run.dead ? unsilencePath(toNamespace(lane, player), run.dead) : restorePath(toNamespace(lane, player))
     );

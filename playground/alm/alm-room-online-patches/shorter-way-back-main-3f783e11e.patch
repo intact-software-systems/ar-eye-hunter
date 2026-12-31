@@ -1,0 +1,21 @@
+diff --git a/packages/shared-web/browser/rooms/entry/presence-reconnect.ts b/packages/shared-web/browser/rooms/entry/presence-reconnect.ts
+index 75d07391f..4e21327ee 100644
+--- a/packages/shared-web/browser/rooms/entry/presence-reconnect.ts
++++ b/packages/shared-web/browser/rooms/entry/presence-reconnect.ts
+@@ -55,12 +55,10 @@ export async function readRestoreSnapshot(
+ ): Promise<RestoreSnapshot | undefined> {
+     const read = await new Command<RestoreSnapshot>(async (signal) => {
+         assertCurrent();
+-        const connectionGenerationId = await requireOwnWsConnectionGenerationId(restore.context, signal);
+-        assertCurrent();
+-        const { snapshot } = await readStateGroupSnapshot(restore.room.groupId, restore.scope, {
+-            authSession: restore.fence.session,
+-            signal
+-        });
++        const [connectionGenerationId, { snapshot }] = await Promise.all([
++            requireOwnWsConnectionGenerationId(restore.context, signal),
++            readStateGroupSnapshot(restore.room.groupId, restore.scope, { authSession: restore.fence.session, signal })
++        ]);
+         return { connectionGenerationId, snapshot };
+     }, {
+         maxAttempts: restore.context.middleware.heartbeat.groupPresence ? 1 : 3,

@@ -1,0 +1,98 @@
+diff --git a/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts b/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
+index 32cdde503..42de26e8c 100644
+--- a/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
++++ b/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
+@@ -34,9 +34,9 @@ const MAX_UNANSWERED_REQUESTS = 4;
+ 
+ /**
+  * How long clock requests over an open socket may go on failing, from the first failure after a good answer, before
+- * the connection of a page that directs a room ends, so that another player can direct it. The clock itself would hold
+- * its last good reading for minutes, while the page's short-lived messages are already lost. Any other page keeps a
+- * connection that still brings its messages, however late. Not counted from the good answer: a page that stood still
++ * the page gives the socket up. The connection of a page that directs a room ends, so that another player can direct
++ * it. Any other page has the socket alone replaced: what the server still holds for it is older than the messages
++ * live, and would hold up every later one. The clock itself keeps its last good reading for minutes. Not counted from the good answer: a page that stood still
+  * asked nothing meanwhile, and its first request afterwards can fail on a healthy connection. It is 1.5 times the
+  * longest run of failures seen in ordinary play on a slow machine, which was 32 s (D1199).
+  */
+@@ -45,8 +45,8 @@ export const MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST = 50_000;
+ /**
+  * Judges an open socket by the clock requests sent over it, which nothing else does. A socket that only meets silence
+  * is dead and is dropped, so that its client reconnects; any frame answers for it there, a late answer or one of
+- * another kind included. A socket that lives but gives no good answer for too long ends the connection of a room's
+- * director, which the clock's session does. Each socket is judged by its own requests, so the time without one never counts.
++ * another kind included. A socket that lives but gives no good answer for too long is dropped too, or ends the
++ * connection of a room's director, which the clock's session does. Each socket is judged by its own requests, so the time without one never counts.
+  */
+ export class SocketClockWatch {
+     readonly #input: SocketClockWatch.Input;
+@@ -76,10 +76,11 @@ export class SocketClockWatch {
+         }
+         const nowMs = this.#input.nowMonotonicMs();
+         watched.firstFailureAtMs ??= nowMs;
+-        if (
+-            nowMs - watched.firstFailureAtMs < MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST || !this.#isCurrent(watched) ||
+-            !this.#input.directsRoom()
+-        ) {
++        if (nowMs - watched.firstFailureAtMs < MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST || !this.#isCurrent(watched)) {
++            return answered;
++        }
++        if (!this.#input.directsRoom()) {
++            this.#input.dropSilentSocket();
+             return answered;
+         }
+         return Either.ofLeft({
+diff --git a/packages/tests/shared-web/connection/silent-socket.test.ts b/packages/tests/shared-web/connection/silent-socket.test.ts
+index c143a7e4f..8b7575737 100644
+--- a/packages/tests/shared-web/connection/silent-socket.test.ts
++++ b/packages/tests/shared-web/connection/silent-socket.test.ts
+@@ -343,7 +343,21 @@ describe('an open socket that gives no good clock answer', () => {
+ });
+ 
+ describe('a page that directs no room', () => {
+-    it.each([1_500, 2_500, 8_000])('stays connected while every clock answer takes %i ms, and its time stays true', async (delayMs) => {
++    it('has a socket dropped whose clock answers stay late, and reconnects without losing its connection', async () => {
++        const page = await connectPage();
++        page.setDirectsRoom(false);
++        await vi.advanceTimersByTimeAsync(15_040);
++        const late = readOpenSocket(page);
++        page.setAnswerDelay(() => TestWebSocket.instances.length === 1 ? 8_000 : 40);
++
++        await vi.advanceTimersByTimeAsync(MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST + 30_000);
++
++        expect(page.closedAtMs).toHaveLength(1);
++        expect(readOpenSocket(page)).not.toBe(late);
++        expect(page.clock.signal.aborted).toBe(false);
++    });
++
++    it.each([1_500, 2_500, 8_000])('keeps a true time while every clock answer takes %i ms', async (delayMs) => {
+         const page = await connectPage();
+         page.setDirectsRoom(false);
+         await vi.advanceTimersByTimeAsync(15_040);
+@@ -357,8 +371,6 @@ describe('a page that directs no room', () => {
+         }
+ 
+         expect(page.clock.signal.aborted).toBe(false);
+-        expect(page.closedAtMs).toEqual([]);
+-        expect(TestWebSocket.instances).toHaveLength(1);
+     });
+ 
+     it('still ends its connection once its time is no longer known to within a second', async () => {
+@@ -384,7 +396,7 @@ describe('a page that directs no room', () => {
+         expect(page.clock.signal.aborted).toBe(false);
+     });
+ 
+-    it('loses its connection at the next failure when it becomes a room\'s director while its answers are late', async () => {
++    it('loses its connection within the limit when it becomes a room\'s director while its answers are late', async () => {
+         const page = await connectPage();
+         page.setDirectsRoom(false);
+         await vi.advanceTimersByTimeAsync(15_040);
+@@ -393,7 +405,7 @@ describe('a page that directs no room', () => {
+         expect(page.clock.signal.aborted).toBe(false);
+ 
+         page.setDirectsRoom(true);
+-        await vi.advanceTimersByTimeAsync(4_000);
++        await vi.advanceTimersByTimeAsync(MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST + 20_000);
+ 
+         expect((page.clock.signal.reason as Error).message).toBe('No good clock answer over the open socket in time.');
+     });

@@ -47,6 +47,9 @@ workshopTest('slow host', async ({ player }) => {
     await expect(guest.locator('#count')).toHaveText('1 shape');
     await new Promise((resolve) => setTimeout(resolve, 10_000 + Number(process.env.SHIFT_S ?? 0) * 1000));
     link.delayMs = SLOW_MS;
+    if (process.env.SLOW_FOR_S) {
+        setTimeout(() => { link.delayMs = 0; }, Number(process.env.SLOW_FOR_S) * 1000);
+    }
     const from = Date.now();
     /** What the slow page warned of, and how each of its presence renewals ended. */
     const notes: [number, string][] = [];

@@ -1,6 +1,6 @@
 # A room stays online on a bad network
 
-> **On trial, not ruled.** K2 changes what D1199 decided, and that is a ruling of the maintainer. D1199 is unchanged in this branch.
+> **The trial is finished and none of its forms is proposed.** The code of K2 on this branch is not to be merged. D1199 is unchanged. This is the working report; a shorter one, with D1447, is written for `main`.
 
 Trial for the plan [Adaptive ALM](../../plans/active/alm-adaptiveness.md), sections 5.1, 5.2 and 7. It builds on the trial of sending less (D1379, `playground/alm/alm-shed-trial.md`). Decision id reserved: D1447. Local only; nothing here is approved to ship.
 
@@ -223,11 +223,12 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 ## The answer so far
 
-- **K2 is not proposed any more.** It passed every mark for 2 bad minutes. Over 10 bad minutes the player is in the room and gets almost nothing of what the others send, less than on `main`; see "Ten minutes". The last form on trial is K4.
+- **No form is proposed.** K1 leaves two hosts, K4 fails mark 4, and K2 is good for 2 minutes only.
+- **K2:** it met its aim for 2 bad minutes. Over 10 bad minutes the player is in the room and gets almost nothing of what the others send, less than on `main`; see "Ten minutes".
 - **For 2 bad minutes K2 kept the player in the room:** 100 % of that time over `ws` and with fallback, against 58 to 76 % on `main`. The server's own list says the same.
 - **A slow guest stayed too, and played,** in AR Eye Hunter at 1.5 and at 2.5 s and in Dropworks at 1.5 s, there after a repair of the presence renewal.
 - **A slow host was replaced as today,** within the marks.
-- **Rule 3 is broken by its letter, on both builds.** The clock's claim was never untrue. But a few messages reach the app shortly after their lifetime: under K2 `notification`s up to 73 ms late, and in one run with a weak host `live` up to 0.54 s late; on `main` `live` up to 1.7 s late.
+- **Rule 3 is broken by its letter, on both builds.** The clock's claim was never untrue. But a few messages reach the app shortly after their lifetime: under K2 `notification`s up to 73 ms late, and in one run with a weak host `live` up to 0.54 s late; on `main` `live` up to 0.67 s late.
 - **Not decided here:** D1199's rule is the maintainer's.
 
 ## The comparison: K2 against `main`
@@ -286,8 +287,8 @@ K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
 
 - **K2, the 15 judged runs:** six `notification`s 1 to 73 ms after their 30 s, in four runs, and two `live` by at most 1 ms.
 - **K2, a weak player who hosts:** in one of three runs 44 `live` came late, 36 of them by more than 0.1 s, the latest by 0.54 s. On `main` it was 30 in one of three, the latest by 0.40 s.
-- **`main`:** 43 `live` in one judged run and 151 in the 10-minute run, up to 1.7 s late, and no `notification`.
-- A message's lifetime counts from the latest time the sender's clock allows, so some tens of milliseconds are within what the page promises. The 0.54 s are not explained by that, nor `main`'s 1.7 s.
+- **`main`:** 45 `live` in one judged run and 151 in the 10-minute run, up to 0.67 s late, and no `notification`. An earlier version said 1.7 s; that was the age of the message, not its lateness.
+- A message's lifetime counts from the latest time the sender's clock allows, so some tens of milliseconds are within what the page promises. The 0.54 s are not explained by that, nor `main`'s 0.67 s.
 - An earlier version of this page counted only what was more than 50 ms late and said that nothing under K2 was more than 0.1 s late. The recomputation found that wrong.
 
 **The server's list,** "bad for 2 min" over `ws`, three pairs. The server listed the weak player in 90, 91 and 93 % of the readings on `main` and in all 120 of each run under K2. In the room, as its app sees it: 58 to 61 % and 100 %.
@@ -390,7 +391,7 @@ The K2 of 2026-12-29, on that day's `main`, was run twice over `ws` in the judge
 | Final build, in turn with it | 3    | 100 %       | 84.2, 82.3, 83.8 %             |
 
 - **K2 passes here again, on today's `main`.** `main` itself has not moved: 56.6 % on average, 59.6 % in the comparison.
-- **No loss of the final build against the earlier K2 is shown.** In turn they are level; over all runs the final build is 5.5 ± 6.3 points lower. Why its first five runs lie lower is not known, and a loss of some points is not ruled out.
+- **No loss of the final build against the earlier K2 is shown.** In turn they are level; over all runs the final build is 5.6 ± 6.7 points lower. Why its first five runs lie lower is not known, and a loss of some points is not ruled out.
 
 **What K2 does not repair:** the weak player is in the room, but over `ws` most of what the others send still reaches it late. That needs less traffic, which is another slice.
 
@@ -414,3 +415,53 @@ Runs of 2026-12-30, `main` 3f783e11e and the final build of K2, read and not jud
 - **What the 50 s rule does on `main` without meaning to:** it empties that queue about every 72 s. K4 keeps that and leaves the session in place.
 
 **A signed-in player with slow answers.** The suspicion of the review is refuted for this case. Answers 1.5 s slower and Grumpy Town's presence policy, three runs of each build, 150 s. Under K2 two rounds of renewal are cut about every 22 s and the third passes, 14 cut in each run; the player never leaves the server's list. On `main` its connection ends after 66 s and it leaves the list. The margin is thin: two answered renewals are then 7.0 s apart and the lease is 11 s, so one more cut round leaves less than 2 s. Slower answers were not run.
+
+## K4: a new socket instead of a lost session
+
+**A guest whose every answer comes 1.5 s late, on a path that is otherwise good.** Three pairs a row, against `main` at 3f783e11e. The mark for this case (mark 4) was written before the runs. It asks that the others see this player gone no longer than on `main`, that AR Eye Hunter says "lost signal" no more often, and that a Dropworks host does not count the guest as gone again and again.
+
+| What is seen                                              | `main`                                      | K4                                                 |
+| --------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------- |
+| 3 players over `ws`, 5 minutes: the others miss the guest | once, for the 253.6 s to the end of the run | five times, about 6 s each, 30.4 s in all          |
+| The same: `command`s it receives in time                  | 21.8 to 22.0 %                              | 88.3 to 88.7 %                                     |
+| The same: `command`s it sends in time                     | 21.7 %                                      | 100 %                                              |
+| AR Eye Hunter: seconds with a new pose of the guest       | 33.5 to 34.1 %                              | 87.1 to 90.6 %                                     |
+| AR Eye Hunter: the host is told "lost signal"             | once in a match                             | **three times in a match**                         |
+| Dropworks: the host counts the guest as gone, in 160 s    | once, for good                              | **twice, for 10.5 to 11.1 s each, three of three** |
+
+- **K4 fails this mark** by both games. The others do see the guest much longer than on `main`, but it goes and comes every minute. In one of the two recorded AR Eye matches the third "lost signal" came just as the match ended.
+- For this one case K4 is still the better of the two for the slow guest: it plays on, with gaps.
+- "Lost signal" was recorded in two of the three AR Eye runs of each build.
+- What the others send the guest while it is off the list for those 6 s it never gets, and the sender reads `acknowledged`, 59 or 60 `command`s a run. On `main` that is 466 or 467.
+
+**Ten bad minutes over `ws`, one pair,** the conditions of the table above:
+
+| Measure                        | `main`          | K4              |
+| ------------------------------ | --------------- | --------------- |
+| `command`s it receives in time | 13.3 %          | 11.4 %          |
+| `command`s it sends in time    | 63.5 %          | 85.8 %          |
+| In the room, by its own app    | 70.1 %          | 96.1 %          |
+| The others miss it             | 8 times, 50.2 s | 8 times, 48.9 s |
+
+**The mark for what the others see fails here as well,** as far as one pair shows: they miss the player as long and as often as today, although its own page counts it in the room for 96 % of the time. The page counts only a lost session, not a dropped socket. Once in this run K4 lost the session as well. Not run, since K4 had already failed: the further pairs, and the rows with fallback, for 2 bad minutes, for a dead connection and for a slow host. The session that coordinates the work had set beforehand that K4 is the last form.
+
+## A player thrown out by slow answers comes back by itself
+
+A page is refused while the server's answers take longer than about 0.87 s. That is ruled (D1199). The question here is what happens afterwards. Run on `main` at f0697b8c7: every answer of the server takes longer for a while and is then fast again.
+
+| Where                | Slower by  | For    | Thrown out after | Back after the answers are fast again |
+| -------------------- | ---------- | ------ | ---------------- | ------------------------------------- |
+| Measuring room, `ws` | 1.5 s      | 2 min  | 66.0 to 66.3 s   | 2.4, 1.7, 1.5 s                       |
+| Measuring room, `ws` | 1.0 s      | 2 min  | 67.0 to 67.2 s   | 2.2, 4.4, 1.7 s                       |
+| Measuring room, `ws` | 1.5 s      | 10 min | 66.1 s           | 0.8 s                                 |
+| Measuring room, `ws` | 1.0 s      | 10 min | 67.2 s           | 1.8 s                                 |
+| Measuring room, `ws` | 0.5, 0.8 s | 2 min  | not thrown out   |                                       |
+| AR Eye Hunter, guest | 1.5 s      | 90 s   | 53.3 to 56.6 s   | 4.7 to 6.3 s, by the text of its page |
+| Dropworks, guest     | 1.5 s      | 90 s   | 53.8 to 54.3 s   | 1.6 to 1.7 s, counted by the host     |
+
+- **It came back in all 14 runs in which it was thrown out,** in the measuring room on the server's list and on the pages of the others. In AR Eye Hunter it saw the end of the match.
+- **How:** AR Eye Hunter and the measuring room use `startRejoinAfterSuspension`, 11 of the 14 returns. It tries again at most 8 s apart, and by the code it stops after 15 minutes of attempts and waits; time with the page hidden does not count, and a refusal such as 401, 403 or 404 ends the attempts at once. Dropworks has its own way back (`apps/dropworks/src/multiplayer/workshop-connection.ts`), the other 3. Nothing longer than ten minutes was run.
+- An app that has neither stays out until it connects itself, as [the limits page](../../docs/rallar-alm-limits.md) says.
+- **What the player reads is less good.** AR Eye Hunter says "Entering the arena…" and about 11 s later "Could not enter the room. Check your connection and retry." It goes on trying and does not say so, nor that the connection is too slow. Dropworks says "Waiting for the host to reconnect…", although it is the player's own connection that is gone. Both are in the backlog.
+
+**The instrument of these runs:** the answers of the server are fast again from the end of the bad time on, and AR Eye Hunter's notices are written down. K4 and the shorter way back are kept as patches in `alm-room-online-patches/`. An independent recomputation of all this from the raw files found two statements wrong, the 1.7 s above and one about the breaks of the way back; both are corrected.

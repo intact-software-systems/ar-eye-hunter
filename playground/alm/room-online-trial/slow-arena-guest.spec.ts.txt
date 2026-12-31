@@ -38,6 +38,9 @@ roomBrowserTest('slow arena guest', async ({ page: host, guest }) => {
     await host.waitForTimeout(10_000);
 
     link.delayMs = SLOW_MS;
+    if (process.env.SLOW_FOR_S) {
+        setTimeout(() => { link.delayMs = 0; }, Number(process.env.SLOW_FOR_S) * 1000);
+    }
     const from = Date.now();
     await Promise.all([host, guest].map(watchNotices));
     const seconds: [number, string, string][] = [];
