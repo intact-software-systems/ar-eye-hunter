@@ -61,18 +61,21 @@ describe('auth HTTP AppInbox idempotency security', () => {
             requestId: SHARED_REQUEST_ID,
             traceId: 'trace-logout-replay',
             clientId: first.clientId,
+            sessionId: first.sessionId,
             accessToken: first.accessToken
         })).resolves.toMatchObject({ right: { loggedOut: true } });
         await expect(runtime.auth.service.replayLogoutSessionWithCredentialProof({
             requestId: SHARED_REQUEST_ID,
             traceId: 'trace-logout-replay',
             clientId: second.clientId,
+            sessionId: second.sessionId,
             accessToken: second.accessToken
         })).resolves.toMatchObject({ right: { loggedOut: true } });
         await expect(runtime.auth.service.replayLogoutSessionWithCredentialProof({
             requestId: SHARED_REQUEST_ID,
             traceId: 'trace-logout-replay',
             clientId: second.clientId,
+            sessionId: second.sessionId,
             accessToken: first.accessToken
         })).resolves.toBeNull();
     });

@@ -226,6 +226,14 @@ export interface RegisterResponse {
     readonly registeredAtEpochMs: number;
 }
 
+/**
+ * The session the logout names. Absent when the caller holds no session, or is an older client that does not send it;
+ * the server needs it only to answer a retry whose session no longer authenticates, by reading the recorded logout.
+ */
+export interface LogoutRequest {
+    readonly sessionId?: string;
+}
+
 export interface LogoutResponse {
     readonly loggedOut: boolean;
 }

@@ -91,22 +91,6 @@ export class PSqlResourceInboxEntryReader {
         return rows.length === 0 ? null : toDomain(rows[0]);
     }
 
-    async findAllByTopicAndResourceId(
-        topicId: string,
-        resourceId: string
-    ): Promise<readonly ResourceEntry[]> {
-        const now = this.now();
-        const rows = await this.sql<ResourceInboxRow[]>`
-            select *
-            from resource_inbox
-            where ri_topic_id = ${topicId}
-              and ri_resource_id = ${resourceId}
-              and expire_ts > ${now}
-            order by ri_row_id
-        `;
-        return rows.map(toDomain);
-    }
-
     /** The live rows of one topic and context that the queue will still attempt: waiting (NEW, RETRY) or executing. */
     async readPendingByTopicAndContextId(topicId: string, contextId: string): Promise<readonly ResourceEntry[]> {
         const statement = PSqlFragment.of`

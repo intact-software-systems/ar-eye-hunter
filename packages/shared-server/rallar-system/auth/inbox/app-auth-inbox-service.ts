@@ -92,11 +92,6 @@ import { AuthInboxHandler } from './auth-inbox-handler.ts';
 
 interface AuthInboxRepository {
     findByKey(key: Key): Promise<ResourceEntry | null>;
-    /** For a caller that cannot name the context. */
-    findAllByTopicAndResourceId(
-        topicId: string,
-        resourceId: string
-    ): Promise<readonly ResourceEntry[]>;
     writeMaterializedIfAbsentOrReplaceExpired(
         placeholder: ResourceEntry,
         materialize: () => Promise<ResourceEntry>
@@ -390,42 +385,30 @@ export class AppAuthInboxService {
             requestId: string;
             traceId: string;
             clientId: string;
+            sessionId: string;
             accessToken: string;
         }>
     ): Promise<Either<AppInboxFailure, LogoutResponse> | null> {
         const presentedDigest = await hashAuthSecret(input.accessToken);
-        const physicalRequestId = toAppQueueKey({
+        const entry = await this.authInboxRepository.findByKey(toAppQueueKey({
             topicId: AppInboxType.AUTH_SESSION_LOGOUT,
             resourceId: input.requestId,
-            contextId: ''
-        }).resourceId;
-        const entries = await this.authInboxRepository.findAllByTopicAndResourceId(
-            AppInboxType.AUTH_SESSION_LOGOUT,
-            physicalRequestId
+            contextId: toAuthSessionContextId(input.clientId, input.sessionId)
+        }));
+        const intent = entry === null ? null : readAuthReplayIntent(entry, AppInboxType.AUTH_SESSION_LOGOUT);
+        const proofMatches = constantTimeAuthDigestEqual(
+            presentedDigest,
+            intent?.kind === 'logout-session' ? intent.expected.accessTokenDigest : '0'.repeat(43)
         );
-        const matchingIntents: ReservedAuthIntent<LogoutAuthSessionIntent>[] = [];
-        for (const entry of entries) {
-            const intent = readAuthReplayIntent(entry, AppInboxType.AUTH_SESSION_LOGOUT);
-            if (intent === null) {
-                constantTimeAuthDigestEqual(presentedDigest, '0'.repeat(43));
-                continue;
-            }
-            const proofMatches = constantTimeAuthDigestEqual(
-                presentedDigest,
-                intent?.kind === 'logout-session' ? intent.expected.accessTokenDigest : '0'.repeat(43)
-            );
-            if (
-                proofMatches &&
-                intent?.kind === 'logout-session' &&
-                intent.expected.clientId === input.clientId
-            ) {
-                matchingIntents.push(toObservedAuthIntent(intent, entry, input.traceId));
-            }
-        }
-        if (matchingIntents.length !== 1) {
+        if (
+            entry === null ||
+            !proofMatches ||
+            intent?.kind !== 'logout-session' ||
+            intent.expected.clientId !== input.clientId
+        ) {
             return null;
         }
-        return await this.waitForReservedAuthIntent(matchingIntents[0]);
+        return await this.waitForReservedAuthIntent(toObservedAuthIntent(intent, entry, input.traceId));
     }
 
     async issueWebSocketTicket(

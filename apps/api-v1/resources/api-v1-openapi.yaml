@@ -580,6 +580,12 @@ paths:
       security:
         - bearerAuth: []
           clientIdHeader: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
         '200':
           description: Session revoked.
@@ -9919,6 +9925,18 @@ components:
         registeredAtEpochMs:
           type: integer
           format: int64
+
+    LogoutRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: |
+            The id of the session being logged out. The server needs it
+            only to answer a retry of the same `requestId` whose session
+            no longer authenticates, by reading the recorded logout. A
+            retry without it is answered as an ordinary authentication
+            failure.
 
     LogoutResponse:
       type: object
