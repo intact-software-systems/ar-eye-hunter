@@ -10,6 +10,8 @@ import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
+import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
+import type * as NightMarket from '../night-market/night-market.ts';
 import {
     stigespillGames,
     sugorokuGame
@@ -22,9 +24,12 @@ import type * as SignalRuns from '../signal-runs/signal-runs.ts';
 import type * as Stigespill from '../stigespill/stigespill.ts';
 import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
+import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
+import type * as Waypoints from '../waypoints/waypoints.ts';
 import { courtGames, rotatingGames } from './table-layout.ts';
 
 export interface PublicPositions {
+    readonly 'night-market': NightMarket.Position<Seat>;
     readonly 'ridge-lines': RidgeLines.Position<Seat>;
     readonly 'harbor-tiles': HarborTiles.Position<Seat>;
     readonly sugoroku: Sugoroku.Position<Seat>;
@@ -49,10 +54,15 @@ export const nightGames = {
     'stigespill-tactical': stigespillGames[1].name,
     'festival-faces': festivalFacesMetadata.name,
     'ridge-lines': ridgeLinesMetadata.name,
+    'night-market': nightMarketMetadata.name,
+    waypoints: waypointsMetadata.name,
     [hexGame.id]: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
-} satisfies Record<keyof PublicPositions | 'festival-faces' | 'battleship' | 'signal-runs' | 'mist-patrol', string>;
+} satisfies Record<
+    keyof PublicPositions | 'waypoints' | 'festival-faces' | 'battleship' | 'signal-runs' | 'mist-patrol',
+    string
+>;
 export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
@@ -130,6 +140,7 @@ export type VisibleMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'waypoints'; readonly match?: Match<Waypoints.View<Seat>>; }
     | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
     | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }
     | { readonly game: 'signal-runs'; readonly match?: Match<SignalRuns.View<Seat>>; }

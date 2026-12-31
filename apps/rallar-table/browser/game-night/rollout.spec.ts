@@ -33,6 +33,8 @@ test('a host can still offer two human tables when creation choices are rolled b
                 'Stigespill Tactical',
                 'Festival Faces',
                 'Ridge Lines',
+                'Night Market',
+                'Waypoints',
                 'Hex',
                 'Reversi',
                 'Four in a Row'
@@ -104,7 +106,9 @@ test('party hosts search for the same game and keep it through confirmation and 
                 'Sugoroku',
                 'Stigespill Tactical',
                 'Festival Faces',
-                'Ridge Lines'
+                'Ridge Lines',
+                'Night Market',
+                'Waypoints'
             ]
             : ['Checkers']
     );

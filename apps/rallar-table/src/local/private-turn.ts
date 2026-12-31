@@ -13,6 +13,7 @@ import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import { battleshipGame, dominoesGame } from '../party/games.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
+import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 
 export interface PrivateDraft {
     readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
@@ -32,9 +33,14 @@ export function usePrivateDraft() {
 }
 
 export function isPrivateGame(id: string) {
-    return id === mistPatrolMetadata.id || id === festivalFacesMetadata.id || id === signalRunsMetadata.id ||
+    return id === mistPatrolMetadata.id || id === festivalFacesMetadata.id || id === waypointsMetadata.id ||
+        id === signalRunsMetadata.id ||
         id === battleshipGame.id ||
         id === dominoesGame.id;
+}
+
+export function showsPublicFinish(id: string) {
+    return id === festivalFacesMetadata.id || id === waypointsMetadata.id;
 }
 
 export function usePrivateCover(privateTurn: boolean, cover: () => void) {

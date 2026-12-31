@@ -5,6 +5,8 @@ const minutesFor = {
     'mist-patrol': 15,
     'festival-faces': 10,
     'ridge-lines': 15,
+    'night-market': 15,
+    waypoints: 15,
     'signal-runs': 15,
     'harbor-tiles': 10,
     sugoroku: 10,

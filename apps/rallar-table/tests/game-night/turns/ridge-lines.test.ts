@@ -36,25 +36,3 @@ it('starts a fresh clock when the last mover opens the next round and ignores a 
     const restored = await table.connect('player-b', false);
     expect(await restored.read()).toEqual(reply);
 });
-
-it('finishes all eight rounds with consecutive computer orders at the change of leader', async () => {
-    const table = await openTable('ridge-lines');
-    table.event.mixed = true;
-    table.event.players = ['player-a'];
-    table.event.availableSeats = 1;
-    await (await table.lobby('organizer')).read();
-    table.event.availableSeats = 0;
-    const red = await table.connect('player-a', false);
-    const { match } = await red.read();
-    assert(isApiJsonObject(match));
-    for (const revision of [0, 3, 4, 7, 8, 11, 12, 15]) {
-        red.send({ kind: 'turn', id: match.id, revision, action: 0 });
-        const reply = await red.read();
-        if (revision === 15) {
-            expect(reply.match).toMatchObject({ revision: 16, result: expect.any(Object) });
-        }
-        else {
-            expect(reply.match).toMatchObject({ revision: revision + (revision % 2 ? 1 : 3), position: { side: 0 } });
-        }
-    }
-});

@@ -20,6 +20,8 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
+import { NightMarketBoard } from '../night-market/night-market-board.tsx';
+import * as NightMarket from '../night-market/night-market.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
 import { RidgeLinesBoard } from '../ridge-lines/ridge-lines-board.tsx';
@@ -28,6 +30,8 @@ import { SignalRunsBoard } from '../signal-runs/signal-runs-board.tsx';
 import * as SignalRuns from '../signal-runs/signal-runs.ts';
 import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
+import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
+import * as Waypoints from '../waypoints/waypoints.ts';
 import {
     nightGames,
     timeExpired,
@@ -40,6 +44,8 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'night-market': NightMarket.colours,
+    waypoints: Waypoints.colours,
     'festival-faces': FestivalFaces.colours,
     'ridge-lines': RidgeLines.colours,
     'mist-patrol': MistPatrol.colours,
@@ -206,13 +212,16 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const controls = { seat: seat ?? 0, disabled, ended, onTurn: send ?? (() => {}) };
     const watching = seat === null;
     const lastMove = watching ? match.history.at(-1) : undefined;
+    const display = { ...controls, watching, lastMove };
     switch (view.game) {
+        case 'night-market':
+            return <NightMarketBoard {...display} position={view.match.position} />;
+        case 'waypoints':
+            return <WaypointsBoard {...display} position={view.match.position} />;
         case 'festival-faces':
             return <FestivalFacesBoard {...controls} position={view.match.position} lastMove={lastMove} />;
         case 'ridge-lines':
-            return (
-                <RidgeLinesBoard {...controls} position={view.match.position} watching={watching} lastMove={lastMove} />
-            );
+            return <RidgeLinesBoard {...display} position={view.match.position} />;
         case 'mist-patrol':
             return <MistPatrolBoard {...controls} position={view.match.position} lastMove={lastMove} />;
         case 'signal-runs':

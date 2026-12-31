@@ -12,6 +12,8 @@ it.each([
     'mist-patrol',
     'festival-faces',
     'ridge-lines',
+    'night-market',
+    'waypoints',
     'signal-runs',
     'harbor-tiles'
 ])(

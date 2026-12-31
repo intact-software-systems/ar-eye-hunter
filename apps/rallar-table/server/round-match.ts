@@ -16,6 +16,7 @@ import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
+import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
 import type { TableDecoder } from '../src/online/table-protocol.ts';
 import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
@@ -38,6 +39,7 @@ import {
     type Turn,
     type TurnState
 } from '../src/table-match.ts';
+import * as Waypoints from '../src/waypoints/waypoints.ts';
 import type { RoundAccess } from './verify-round.ts';
 
 interface EventRules<P extends TurnState, A> {
@@ -50,6 +52,8 @@ interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly match: Match<P>;
 }
 
+const marketRules = createNightMarket([0, 1] as const);
+const waypointRules = Waypoints.createWaypoints([0, 1] as const);
 const festivalRules = FestivalFaces.createFestivalFaces([0, 1] as const);
 const ridgeRules = createRidgeLines([0, 1] as const);
 const harborRules = createHarborTiles([0, 1] as const);
@@ -60,6 +64,7 @@ export type RoundMatch =
     | {
         [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
     }[keyof PublicPositions]
+    | EventMatch<'waypoints', Waypoints.Position<Seat>>
     | EventMatch<'festival-faces', FestivalFaces.Position<Seat>>
     | EventMatch<'mist-patrol', MistPatrol.Position>
     | EventMatch<'signal-runs', ReturnType<typeof signalRules.initial>>
@@ -67,6 +72,10 @@ export type RoundMatch =
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'night-market':
+            return { game, match: createMatch(marketRules, id) };
+        case 'waypoints':
+            return { game, match: createMatch(waypointRules, id) };
         case 'festival-faces':
             return { game, match: createMatch(festivalRules, id) };
         case 'ridge-lines':
@@ -133,6 +142,10 @@ function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
 
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     switch (play.game) {
+        case 'night-market':
+            return applyRoundTurn(play, turn, { rules: marketRules, isAction: nightMarket.isAction });
+        case 'waypoints':
+            return applyRoundTurn(play, turn, { rules: waypointRules, isAction: Waypoints.waypoints.isAction });
         case 'festival-faces':
             return applyRoundTurn(play, turn, { rules: festivalRules, isAction: FestivalFaces.festivalFaces.isAction });
         case 'ridge-lines':
@@ -174,6 +187,10 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
         return { game };
     }
     const activeSeat = play.match.result ? null : seat;
+    if (play.game === 'waypoints') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: Waypoints.toView(match.position, activeSeat) } };
+    }
     if (play.game === 'festival-faces') {
         const { match } = play;
         return {

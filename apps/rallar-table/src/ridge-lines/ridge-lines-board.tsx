@@ -107,26 +107,7 @@ function Chart({ board, count, last, selected, list, legal, flip, select }: Char
     const points = layouts[count - 2].map(([x, y]) => flip ? [100 - x, 100 - y] : [x, y]);
     return (
         <div className={list ? 'ridge-list' : 'ridge-map'}>
-            {!list && (
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                    {links.map((adjacent, site) =>
-                        adjacent.filter((other) => other > site).map((other) => {
-                            const joined = supply.has(site) && board[site].owner === board[other].owner;
-                            return (
-                                <line
-                                    key={site + '-' + other}
-                                    x1={points[site][0]}
-                                    x2={points[other][0]}
-                                    y1={points[site][1]}
-                                    y2={points[other][1]}
-                                    strokeDasharray={joined ? 'none' : '2 1'}
-                                    strokeWidth={joined ? 1.5 : .75}
-                                />
-                            );
-                        })
-                    )}
-                </svg>
-            )}
+            {!list && <SupplyLines links={links} points={points} supply={supply} board={board} />}
             {links.map((adjacent, site) => {
                 if (!adjacent.length) {
                     return null;
@@ -160,5 +141,34 @@ function Chart({ board, count, last, selected, list, legal, flip, select }: Char
                 );
             })}
         </div>
+    );
+}
+
+interface SupplyLinesProps {
+    readonly links: readonly (readonly number[])[];
+    readonly points: readonly (readonly number[])[];
+    readonly supply: ReadonlySet<number>;
+    readonly board: readonly Post[];
+}
+function SupplyLines({ links, points, supply, board }: SupplyLinesProps) {
+    return (
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+            {links.map((adjacent, site) =>
+                adjacent.filter((other) => other > site).map((other) => {
+                    const joined = supply.has(site) && board[site].owner === board[other].owner;
+                    return (
+                        <line
+                            key={site + '-' + other}
+                            x1={points[site][0]}
+                            x2={points[other][0]}
+                            y1={points[site][1]}
+                            y2={points[other][1]}
+                            strokeDasharray={joined ? 'none' : '2 1'}
+                            strokeWidth={joined ? 1.5 : .75}
+                        />
+                    );
+                })
+            )}
+        </svg>
     );
 }

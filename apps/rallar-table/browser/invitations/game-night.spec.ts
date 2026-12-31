@@ -96,6 +96,8 @@ test('Four players reconnect during a vote and move to a compatible game', async
         'Harbor Tiles',
         'Festival Faces',
         'Ridge Lines',
+        'Night Market',
+        'Waypoints',
         'Signal Runs'
     ];
     await expect(choices.getByRole('button', { name: /^Suggest / })).toHaveCount(compatible.length);

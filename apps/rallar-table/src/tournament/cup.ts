@@ -71,6 +71,12 @@ export function gameFor(cup: CupState, match: DrawMatch) {
 }
 
 export function alternateGame(game: CupState['game']) {
+    if (game === 'night-market') {
+        return 'waypoints';
+    }
+    if (game === 'waypoints') {
+        return 'night-market';
+    }
     if (game === 'festival-faces') {
         return 'ridge-lines';
     }

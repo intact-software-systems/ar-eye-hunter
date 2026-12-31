@@ -8,6 +8,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { OtherTableStatus, RoundTable } from './round-table.tsx';
 import { nightGames, type NightGame } from './round.ts';
 import { courtGames } from './table-layout.ts';
+import { tableRollout } from './table-rollout.ts';
 import type { RoundSelection } from './use-round.ts';
 
 interface CourtProps extends EventActions {
@@ -89,6 +90,9 @@ function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
             </button>
         );
     }
+    const available = courtGames.filter((game) =>
+        tableRollout.hostExtraGames || game === 'checkers' || game === court.activity
+    );
     function release() {
         setActivity(undefined);
         act('releasing the table', {
@@ -112,7 +116,7 @@ function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
                 <label>
                     Next game
                     <select disabled={disabled} value={activity} onChange={(event) => setActivity(event.target.value)}>
-                        {courtGames.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
+                        {available.map((id) => <option key={id} value={id}>{nightGames[id]}</option>)}
                     </select>
                 </label>
             )}

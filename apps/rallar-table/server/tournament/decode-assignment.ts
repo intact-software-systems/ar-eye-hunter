@@ -15,6 +15,7 @@ import {
     type PhysicalReport
 } from '../../src/tournament/cup.ts';
 import { isComplete } from '../../src/tournament/draw.ts';
+import * as Waypoints from '../../src/waypoints/waypoints.ts';
 import {
     computeRoundTurn,
     createRoundMatch,
@@ -138,6 +139,13 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
 }
 
 function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatch {
+    if (game === 'waypoints') {
+        const { deal } = requireRecord(value, 'Position');
+        if (!Waypoints.isDeal(deal)) {
+            throw new TypeError('Invalid goal deal');
+        }
+        return { game, match: createMatch(Waypoints.createWaypoints([0, 1] as const, () => deal), id) };
+    }
     if (game === 'festival-faces') {
         const { deal } = requireRecord(value, 'Position');
         if (!isDeal(deal)) {

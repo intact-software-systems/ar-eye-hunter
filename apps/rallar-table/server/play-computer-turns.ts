@@ -9,12 +9,15 @@ import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
 import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
+import * as NightMarket from '../src/night-market/choose-turn.ts';
 import * as Reversi from '../src/reversi/choose-turn.ts';
 import * as RidgeLines from '../src/ridge-lines/choose-turn.ts';
 import * as SignalRuns from '../src/signal-runs/choose-turn.ts';
 import { signalRuns } from '../src/signal-runs/signal-runs.ts';
 import * as Stigespill from '../src/stigespill/choose-turn.ts';
 import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
+import * as Waypoints from '../src/waypoints/choose-turn.ts';
+import { waypoints } from '../src/waypoints/waypoints.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
 // A forced pass can give the computer consecutive turns.
@@ -37,6 +40,10 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
     switch (game) {
+        case 'night-market':
+            return NightMarket.chooseTurn(match.position, 'Easy', random());
+        case 'waypoints':
+            return Waypoints.chooseTurn(waypoints.view(match.position, 1), 'Easy', random());
         case 'festival-faces':
             return memory.chooseTurn(festivalFaces.view(match.position, 1), 'Easy', random());
         case 'ridge-lines':

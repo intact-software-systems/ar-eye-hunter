@@ -1,17 +1,18 @@
 import { labels } from '../../src/black-hole/black-hole.ts';
+import { toMarketAction } from '../../src/night-market/night-market.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
+import { toWaypointAction } from '../../src/waypoints/waypoints.ts';
 import type { Cup } from './cup.ts';
 
 export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol' | 'festival-faces'>, move: string) {
     switch (game) {
-        case 'ridge-lines': {
-            const order = toRidgeAction(move);
-            if (order === undefined) {
-                throw new TypeError('Invalid ridge order');
-            }
-            return order;
-        }
+        case 'night-market':
+            return recordedChoice(toMarketAction(move));
+        case 'waypoints':
+            return recordedChoice(toWaypointAction(move));
+        case 'ridge-lines':
+            return recordedChoice(toRidgeAction(move));
         case 'signal-runs':
             if (move.endsWith(' drew a tile')) {
                 return 'draw';
@@ -50,6 +51,13 @@ export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol' | 'fes
         case 'four-in-a-row':
             return Number(move) - 1;
     }
+}
+
+function recordedChoice(action: number | undefined) {
+    if (action === undefined) {
+        throw new TypeError('Invalid recorded choice');
+    }
+    return action;
 }
 
 export function toRecordedDie(move: string) {

@@ -28,6 +28,7 @@ import type { LocalNavigation } from './local-navigation.ts';
 import {
     isPrivateGame,
     PrivateChoice,
+    showsPublicFinish,
     type PrivateDraft
 } from './private-turn.ts';
 import {
@@ -144,7 +145,7 @@ function SetupScreen(
                     <p>{players.setup.names.length} players · Leaving or reloading ends this game.</p>
                     {isPrivateGame(id) && (
                         <p>
-                            A TV can’t keep a hand or fleet private. Choose Pass and play on a handheld device, or ask
+                            A TV shows everyone your private turn. Choose Pass and play on a handheld device, or ask
                             everyone else to look away before Ready.
                         </p>
                     )}
@@ -363,7 +364,8 @@ function LocalBoard<P extends TurnState<number>, A, V extends TurnState<number>>
     const { match, previous } = turn;
     const { position, result } = match;
     const draft = useState<PrivateDraft>({});
-    if (isPrivateGame(definition.id) && (waiting || result)) {
+    const publicFinish = !!position.result && showsPublicFinish(definition.id);
+    if (isPrivateGame(definition.id) && (waiting || (result && !publicFinish))) {
         return null;
     }
     const facing = waiting && previous !== undefined ? previous : position.side;

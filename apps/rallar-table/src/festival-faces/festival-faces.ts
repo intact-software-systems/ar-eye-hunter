@@ -2,6 +2,7 @@ import { computeShuffledOrder } from '../../../../packages/shared/random/compute
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import type { PartyGame } from '../party/party-game.ts';
+import { resolveLeader } from '../party/resolve-leader.ts';
 import type {
     Outcome,
     TableRules,
@@ -120,8 +121,7 @@ export function computePoints(target: Mask, mask: Mask) {
 
 function computeResult<S extends number>(seats: readonly S[], scores: readonly number[]): Outcome<S> {
     const high = Math.max(...scores);
-    const leaders = seats.filter((seat) => scores[seat] === high);
-    const winner = leaders.length === 1 ? leaders[0] : 'draw';
+    const winner = resolveLeader(seats, scores);
     return {
         winner,
         reason: (winner === 'draw' ? 'Tie' : colours[winner] + ' wins') + ' with ' + high +

@@ -65,7 +65,14 @@ test('four players share only completed mask comparisons and cover each handover
     }
     await expect(page.getByRole('status')).toContainText('Draw');
     await expect(board).toBeVisible();
+    await expect(board.getByRole('table')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hide mask' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(board).toHaveCount(0);
+    await page.getByRole('button', { name: /^Ready/ }).click();
+    await expect(page.getByRole('group', { name: 'Mask preview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Resign', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm resignation' }).click();
+    await expect(page.getByRole('button', { name: 'Rematch' })).toBeVisible();
     await expect(board).toHaveCount(0);
 });

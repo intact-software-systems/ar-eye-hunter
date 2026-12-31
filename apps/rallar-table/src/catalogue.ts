@@ -16,6 +16,7 @@ import {
 } from './games.ts';
 import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
 import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
+import { nightMarketMetadata } from './night-market/night-market-metadata.ts';
 import {
     battleshipGame,
     blackHoleGame,
@@ -31,6 +32,7 @@ import {
 } from './party/games.ts';
 import { ridgeLinesMetadata } from './ridge-lines/ridge-lines-metadata.ts';
 import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
+import { waypointsMetadata } from './waypoints/waypoints-metadata.ts';
 
 export const catalogue = [
     {
@@ -235,6 +237,26 @@ export const catalogue = [
         help: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesHelp })),
         load: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).RidgeLinesGame })),
         friend: lazy(async () => ({ default: (await import('./ridge-lines/ridge-lines-game.tsx')).FriendMatch }))
+    },
+    {
+        ...nightMarketMetadata,
+        image: '/night-market.svg',
+        category: 'Economy',
+        duration: '10–15 min',
+        objective: 'Invest in stalls and sell your stock before the market closes.',
+        help: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).NightMarketHelp })),
+        load: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).NightMarketGame })),
+        friend: lazy(async () => ({ default: (await import('./night-market/night-market-game.tsx')).FriendMatch }))
+    },
+    {
+        ...waypointsMetadata,
+        image: '/waypoints.svg',
+        category: 'Journey',
+        duration: '10–15 min',
+        objective: 'Learn skills, build together and reach your secret goal.',
+        help: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsHelp })),
+        load: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsGame })),
+        friend: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).FriendMatch }))
     },
     {
         ...signalRunsMetadata,

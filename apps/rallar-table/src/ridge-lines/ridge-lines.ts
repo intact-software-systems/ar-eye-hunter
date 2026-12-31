@@ -1,6 +1,8 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import type { PartyGame } from '../party/party-game.ts';
+import { resolveLeader } from '../party/resolve-leader.ts';
+import { nextOrder } from '../party/round-order.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import { ridgeLinesMetadata } from './ridge-lines-metadata.ts';
 import { computeIncome, computeSupply, sites, trails, type Post } from './trails.ts';
@@ -85,19 +87,18 @@ function sendOrder<S extends number>(position: Position<S>, action: Action, seat
     const { round, side, scores } = position;
     const board = previewOrder(position, action);
     const last = action % sites.length;
-    const next = (side + 1) % seats.length;
-    if (next !== (round - 1) % seats.length) {
-        return { board, last, scores, round, side: seats[next] };
+    const next = nextOrder(seats, side, round);
+    if (next.round === round) {
+        return { board, last, scores, ...next };
     }
     const income = computeIncome(board, seats.length);
     const totals = scores.map((score, index) => score + income[index]);
     if (round < 8) {
-        return { board, last, scores: totals, round: round + 1, side: seats[round % seats.length] };
+        return { board, last, scores: totals, ...next };
     }
     const high = Math.max(...totals);
-    const leaders = seats.filter((seat) => totals[seat] === high);
-    const winner = leaders.length === 1 ? leaders[0] : 'draw';
-    const reason = 'Eight rounds · ' + leaders.map((seat) => colours[seat]).join(' and ') +
-        (winner === 'draw' ? ' tie at ' : ' wins with ') + high + (high === 1 ? ' point.' : ' points.');
+    const winner = resolveLeader(seats, totals);
+    const outcome = winner === 'draw' ? 'Tie at ' : colours[winner] + ' wins with ';
+    const reason = 'Eight rounds · ' + outcome + high + (high === 1 ? ' point.' : ' points.');
     return { board, last, round, side, scores: totals, result: { winner, reason } };
 }
