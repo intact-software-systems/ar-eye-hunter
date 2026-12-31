@@ -29,6 +29,11 @@ interface SurfaceProps {
     readonly select: (index: number) => void;
 }
 
+interface GuideProps {
+    readonly prompt: string;
+    readonly reserves: Position['reserves'];
+}
+
 const files = Array.from('abcdefg');
 const centres = points.map((point) => ({ x: files.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
 
@@ -81,16 +86,22 @@ export function MorrisBoard({ position, seat, disabled, onTurn, onActionPending 
                     select={select}
                 />
             </div>
-            <div className="morris-guide">
-                <p aria-live="polite">{!locked && computePrompt(position, preview)}</p>
-                <span>In hand</span>
-                {reserves.map((count, index) => (
-                    <span key={index}>
-                        <i className={'colour' + index} />
-                        {colours[index]} {count}
-                    </span>
-                ))}
-            </div>
+            <Guide prompt={locked ? '' : computePrompt(position, preview)} reserves={reserves} />
+        </div>
+    );
+}
+
+function Guide({ prompt, reserves }: GuideProps) {
+    return (
+        <div className="morris-guide">
+            <p aria-live="polite">{prompt}</p>
+            <span>In hand</span>
+            {reserves.map((count, index) => (
+                <span key={index}>
+                    <i className={'colour' + index} />
+                    {colours[index]} {count}
+                </span>
+            ))}
         </div>
     );
 }
