@@ -395,11 +395,6 @@ fault that was only read before building its repair.
   others. A slice of its own, a failing test first: while the room lists others whose poses do not come, the page says that
   its connection is behind. Poses go over the direct links first, so it takes a page that gets little over both ways.
   [read in code, not run]
-- AR Eye Hunter does not say that it is still trying. A player thrown out by a slow connection reads "Entering the arena…"
-  and about 11 s later "Could not enter the room. Check your connection and retry."
-  (`packages/shared-web/browser/rooms/entry/to-room-entry-failure.ts:64`), while the page goes on trying by itself and gets
-  back in seconds after the connection is fast again. Three browser runs of 2026-12-31. The words should say that the
-  connection is too slow and that the page keeps trying. [run: `playground/alm/alm-room-online.md`]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
@@ -1655,9 +1650,6 @@ fault that was only read before building its repair.
 - Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
   tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
   games go on trying.
-- Dropworks shows "Waiting for the host to reconnect…" also when the player's own
-  connection is the lost one. It should name the player's own connection. Seen in
-  slow-network browser runs on 2026-12-23 (D1199). [run: #1268]
 - Judge a clock answer by when it reached the browser, not by when a busy page
   read it. At a round trip of 0.85 s, AR Eye Hunter's slow guest was refused in
   1 of 60 entries with a prototype and in 3 of 60 without it, which can be

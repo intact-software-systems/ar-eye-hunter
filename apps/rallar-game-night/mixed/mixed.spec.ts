@@ -5,7 +5,6 @@ import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts'
 import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
 
 import { playReunion, seatFriends } from './reunion.ts';
-import { triviaEnabled } from './trivia-enabled.ts';
 
 interface EveningPages {
     readonly tv: Page;
@@ -15,17 +14,21 @@ interface EveningPages {
 const cardsOrigin = 'http://127.0.0.1:5381';
 
 test('all game routes require guest authorization on the shared API', async ({ request }) => {
-    for (const application of ['rallar-table', 'rallar-cards', ...(triviaEnabled ? ['rallar-party'] : [])]) {
+    for (
+        const application of [
+            'rallar-table',
+            'rallar-cards',
+            'rallar-cards-eights',
+            'rallar-party',
+            'rallar-party-sketch'
+        ]
+    ) {
         const response = await request.get('/api/games/' + application + '/default/unassigned');
         expect(response.status()).toBe(401);
     }
 });
 
-const evening = triviaEnabled
-    ? 'six players reunite for Trivia after Checkers and Hearts and return with one verified award each'
-    : 'six players swap courts and keep verified points after a phone disconnect, Cards outage and abandoned hand';
-
-test(evening, async ({ browser, page }) => {
+test('six players reunite for Trivia, swap courts and recover after a Cards outage', async ({ browser, page }) => {
     test.setTimeout(1500000);
     const { tv, guests } = await gather(browser, page);
     try {
@@ -38,12 +41,12 @@ test(evening, async ({ browser, page }) => {
         }
         await tv.goto('/');
         await tv.getByRole('link', { name: 'Show on TV' }).click();
-        for (const round of triviaEnabled ? [1] : [1, 2]) {
+        for (const round of [1, 2]) {
             const [organizer, opponent] = round === 1 ? [page, bea] : [cam, dan];
             const players = round === 1 ? [cam, dan, eli, finn] : [page, bea, eli, finn];
             await organizer.getByText('Pair TV').click();
             await pairTelevision(organizer, tv);
-            await expectTableRounds(tv, round);
+            await expectTableRounds(tv, round, round);
             await takeSeat(organizer, 'Checkers');
             await takeSeat(opponent, 'Checkers');
             for (const player of players) {
@@ -91,8 +94,8 @@ test(evening, async ({ browser, page }) => {
             await organizer.getByRole('button', { name: 'Release Checkers' }).click();
             await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
             await expect(tv.getByText('Result confirmed')).toHaveCount(0);
-            await expectTableRounds(tv, round + 1);
-            if (triviaEnabled) {
+            await expectTableRounds(tv, round + 1, round);
+            if (round === 1) {
                 await playReunion([page, ...guests], tv, totals);
             }
 
@@ -101,7 +104,7 @@ test(evening, async ({ browser, page }) => {
                 await expect(player.getByText('Evening points · ' + total, { exact: true })).toBeVisible();
                 expect(await readIdentity(player) === identities.get(player)).toBe(true);
             }
-            if (!triviaEnabled && round === 1) {
+            if (round === 1) {
                 await page.getByRole('button', { name: /Offer hosting to Cam/ }).click();
                 await cam.getByRole('button', { name: 'Accept hosting' }).click();
                 await expect(page.getByText('You joined as a guest.')).toBeVisible();
@@ -131,36 +134,34 @@ async function gather(browser: Browser, page: Page): Promise<EveningPages> {
     return { tv, guests };
 }
 
-if (triviaEnabled) {
-    test('closing the evening cuts off Trivia before the question deadline', async ({ browser, page }) => {
-        const { tv, guests } = await gather(browser, page);
-        try {
-            await tv.goto('/');
-            await tv.getByRole('link', { name: 'Show on TV' }).click();
-            await page.getByText('Pair TV').click();
-            await pairTelevision(page, tv);
-            await seatFriends([page, ...guests], tv);
-            await page.getByRole('link', { name: 'Return to Game Night' }).click();
-            await page.getByRole('button', { name: 'Close Game Night' }).click();
-            await expect(guests[0].getByRole('radio').first()).toBeEnabled();
-            await page.getByRole('button', { name: 'Confirm close' }).click();
-            await expect(guests[0].getByText(/Checking your seat/)).toBeVisible();
-            await expect(guests[0].getByRole('radio')).toHaveCount(0);
-            await expect(tv.getByText('TV disconnected')).toBeVisible();
-        }
-        finally {
-            await Promise.all([tv, ...guests].map((player) => player.close()));
-        }
-    });
-}
+test('closing the evening cuts off Trivia before the question deadline', async ({ browser, page }) => {
+    const { tv, guests } = await gather(browser, page);
+    try {
+        await tv.goto('/');
+        await tv.getByRole('link', { name: 'Show on TV' }).click();
+        await page.getByText('Pair TV').click();
+        await pairTelevision(page, tv);
+        await seatFriends([page, ...guests], tv);
+        await page.getByRole('link', { name: 'Return to Game Night' }).click();
+        await page.getByRole('button', { name: 'Close Game Night' }).click();
+        await expect(guests[0].getByRole('radio').first()).toBeEnabled();
+        await page.getByRole('button', { name: 'Confirm close' }).click();
+        await expect(guests[0].getByText(/Checking your seat/)).toBeVisible();
+        await expect(guests[0].getByRole('radio')).toHaveCount(0);
+        await expect(tv.getByText('TV disconnected')).toBeVisible();
+    }
+    finally {
+        await Promise.all([tv, ...guests].map((player) => player.close()));
+    }
+});
 
-async function expectTableRounds(tv: Page, round: number) {
+async function expectTableRounds(tv: Page, round: number, triviaRound: number) {
     const tables = tv.getByRole('article');
-    const games = triviaEnabled ? ['Checkers', 'Hearts', 'Trivia'] : ['Checkers', 'Hearts'];
+    const games = ['Checkers', 'Hearts', 'Trivia'];
     await expect(tables).toHaveCount(games.length);
     for (const [index, game] of games.entries()) {
         const table = tables.filter({ has: tv.getByRole('heading', { name: game, exact: true }) });
-        const label = `Table ${index + 1} · Round ${game === 'Trivia' ? 1 : round}`;
+        const label = `Table ${index + 1} · Round ${game === 'Trivia' ? triviaRound : round}`;
         await expect(table.getByText(label, { exact: true })).toBeVisible();
     }
 }

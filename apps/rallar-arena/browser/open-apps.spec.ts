@@ -34,7 +34,8 @@ test('open each app and return to the directory with scripts and APIs unavailabl
             if (request.resourceType() === 'image' && hasTouch) {
                 return route.abort();
             }
-            if (['document', 'stylesheet', 'image'].includes(request.resourceType())) {
+            // The tab icon is the only request of type "other".
+            if (['document', 'stylesheet', 'image', 'other'].includes(request.resourceType())) {
                 return route.continue();
             }
         }
@@ -79,14 +80,4 @@ test('Apps opens without scripts and never forwards the game query or a guest li
     await expect(page.getByRole('link', { name: 'Open Rallar Table' })).toBeVisible();
     await page.getByRole('link', { name: 'Games', exact: true }).click();
     await expect(page).toHaveURL('/');
-});
-
-test('suspended and withdrawn apps cannot be launched from the directory', async ({ page, request }) => {
-    const origin = 'http://127.0.0.1:5484';
-    await page.goto(origin + '/apps/');
-    const links = page.getByRole('link', { name: /^Open / });
-    await expect(links).toHaveCount(3);
-    await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toBeVisible();
-    const catalog = await request.get(origin + '/catalog.json');
-    expect(await catalog.text()).not.toMatch(/rallar-table|ar-eye-hunter-v1|dropworks/);
 });

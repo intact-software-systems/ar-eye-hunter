@@ -2,15 +2,14 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
-import { toPageBuildDefine } from '../../packages/shared-web/browser/page-reload/page-build.ts';
+import { createPageBuildPlugin } from '../../packages/shared-web/browser/page-reload/page-build.ts';
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const directory = import.meta.dirname;
 
 export default defineConfig({
-    define: toPageBuildDefine(process.env),
-    plugins: [react(), createGameAssetPlugin(directory)],
+    plugins: [react(), createPageBuildPlugin(process.env), createGameAssetPlugin(directory)],
     envPrefix: ['VITE_', 'API_'],
     resolve: {
         alias: {
