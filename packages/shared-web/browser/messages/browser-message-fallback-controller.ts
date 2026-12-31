@@ -80,7 +80,7 @@ export namespace BrowserMessageFallbackController {
  * records; on a declared retryable outcome of a watched RTC leg inside the unchanged deadline it hands the
  * message to WS once: the RTC owner ends its own work without a `cancelled`, and the dispatch admits the
  * message on WS. A stored message a reload or a reconnect resumed is watched once its page owns the session's durable
- * work, with a WS re-admission rebuilt from its stored envelope (P4, D1490).
+ * work, with a WS re-admission rebuilt from its stored envelope (P4, D1493).
  *
  * The WS pair admits an ordering track's sequences in ascending order (ruling 9): the WS server reads a sequence
  * that overtook a lower one as that one's omission and drops the lower one as stale. So the track's WS work runs one

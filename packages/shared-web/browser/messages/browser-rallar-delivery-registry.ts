@@ -169,7 +169,7 @@ export class BrowserRallarDeliveryRegistry {
     /**
      * Observes an RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), which no caller holds a handle for,
      * and watches it as `watchFallback` does a live leg. A send this page already observes keeps its handle and gets no
-     * second one; only a watch an earlier connection left moves to this one (D1490).
+     * second one; only a watch an earlier connection left moves to this one (D1493).
      */
     watchResumed(
         candidate: BrowserMessageFallbackCandidate,

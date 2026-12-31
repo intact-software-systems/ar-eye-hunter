@@ -169,7 +169,7 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload or a reconnect resumed (P4, D1490), durable or restored
+     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload or a reconnect resumed (P4, D1493), durable or restored
      * by the checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
      * does, its WS re-admission built from the stored envelope. The carrier's durable and checkpoint lanes claim none of
      * their work before these watches exist. No caller holds a resumed send's handle, so its end is stated as a
