@@ -85,18 +85,11 @@ export async function enterEvening(
         return admission && openLobby(admission, signal);
     }
     const creation = new TemporaryRoomCreation(scope);
-    const courtActivities: (keyof typeof courtCapacities)[] = ['checkers'];
-    if (import.meta.env.VITE_GAME_NIGHT_HEARTS === 'true') {
-        courtActivities.push('hearts');
-        if (import.meta.env.VITE_GAME_NIGHT_TRIVIA === 'true') {
-            courtActivities.push('trivia');
-        }
-    }
     const { room: lobby, invitationSecret, access } = await creation.startEvent({
         displayName: 'Game Night',
-        capacity: 6,
-        courtActivities,
-        courtCapacities: courtActivities.map((activity) => courtCapacities[activity])
+        capacity: courtCapacities.trivia,
+        courtActivities: Object.keys(courtCapacities),
+        courtCapacities: Object.values(courtCapacities)
     }, signal);
     await writeEvening(guestRoomProofKey(lobby), displayName, invitationSecret);
     const evening = await openLobby({ lobby, displayName, invitationSecret, access }, signal);

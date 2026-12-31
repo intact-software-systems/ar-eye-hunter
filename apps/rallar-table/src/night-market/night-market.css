@@ -1,0 +1,58 @@
+[data-game=night-market] .colour0,.night-market .colour0{background:#ac3340}
+[data-game=night-market] .colour1,.night-market .colour1{background:#2656aa}
+[data-game=night-market] .colour2,.night-market .colour2{background:#106844}
+[data-game=night-market] .colour3,.night-market .colour3{background:#84480c}
+.night-market {
+    width:min(100%,31rem);
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    border:2px solid #ffca84;
+    border-radius:18px;
+    background:linear-gradient(#112042,#531f3c);
+    color:#fff2cf;
+    text-align:center;
+    font-size:.92rem;
+    padding:9px;
+    overflow-wrap:anywhere;
+}
+.market-merchants {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:4px;
+    color:#fff;
+    font-size:.86em;
+}
+.market-merchants div {display:grid;border-radius:6px;padding:4px}
+.market-stalls {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:4px;
+    font-size:.9em;
+}
+.market-stall {
+    background:#251332;
+    border-radius:9px;
+    display:grid;
+    grid-template-rows:auto auto auto auto 1fr;
+    gap:3px;
+    padding:0 4px 5px;
+    border:1px solid #f7bb75;
+}
+.market-stall:before {
+    content:"";
+    height:14px;
+    margin:0 -4px;
+    background:repeating-linear-gradient(90deg,#da5650 0 12.5%,#ffdfaa 12.5% 25%);
+    border-radius:9px 9px 2px 2px;
+}
+.market-stall svg {width:60%;max-width:64px;margin:auto}
+.market-stall small {font-size:.9em}
+.night-market button {min-height:44px;background:#ffe2ab;color:#291436;padding:4px}
+.night-market button:disabled {background:#4a4054;color:#e2dee6}
+.night-market button:hover:enabled {background:#ffd991;color:#291436}
+.night-market button:focus-visible {outline:3px dashed white;outline-offset:1px;z-index:1}
+.night-market table {font-size:.92em;color:inherit;width:100%;table-layout:fixed}
+.night-market th:first-child {width:23%;text-align:left}
+.night-market [aria-current=true] {background:#f8be68;color:#291436;font-weight:bold}
+.night-market caption {color:#fff2cf}

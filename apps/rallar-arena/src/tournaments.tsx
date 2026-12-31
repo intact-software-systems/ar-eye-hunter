@@ -23,7 +23,7 @@ const clock = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyl
 export interface TournamentSource {
     readonly gameKey: 'ar-eye-hunter-v1' | 'relic-hunters-v1';
     readonly title: string;
-    readonly mode: 'local' | 'hosted' | 'off';
+    readonly local: boolean;
     readonly destination: string;
 }
 
@@ -76,8 +76,7 @@ export default function Tournaments(source: TournamentSource) {
             )}
             {state.paused && <p role="status">Return online to check the bracket.</p>}
             {state.error && <p role="alert">Can’t verify the published tournaments.</p>}
-            {import.meta.env.VITE_TEST_PARTY_OFFERS === 'true' && source.mode === 'local' &&
-                source.gameKey === 'relic-hunters-v1' && state.status !== 'signed-out' &&
+            {source.gameKey === 'relic-hunters-v1' && state.status !== 'signed-out' &&
                 ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
                 <PartyOffers scope={relicScope} />}
             {ready &&
@@ -97,13 +96,10 @@ export default function Tournaments(source: TournamentSource) {
 }
 
 function useTournamentView(source: TournamentSource): TournamentView {
-    const { destination, gameKey, mode } = source;
-    const local = mode === 'local';
+    const { destination, gameKey } = source;
     const eye = gameKey === 'ar-eye-hunter-v1';
     const scope = eye ? ARENA_TOURNAMENT_SCOPE : relicScope;
-    const apiBaseUrl = eye
-        ? (local ? 'http://127.0.0.1:8080' : 'https://ar-eye.rallar.intactss.com')
-        : (local ? destination : 'https://relic.rallar.intactss.com');
+    const apiBaseUrl = eye ? 'http://127.0.0.1:8080' : destination;
     const [owner] = useState(() =>
         RallarTournamentCatalog.createBrowser(rallar, { scope, limit: 12, timeoutMs: 10000 })
     );

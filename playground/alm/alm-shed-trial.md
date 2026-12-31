@@ -10,7 +10,7 @@ online, whatever else has to wait."
 needs a smaller promise.
 
 **Since then:** the trial is finished and nothing of it is built. One of its open points is followed up: a room that stays online on a bad network, with the 50 s
-rule, in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` that is given up while it still has time, a weakness of [the severe baseline](alm-severe-baseline.md), is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
+rule ([D1447](../../docs/decisions/alm/d1447.md#d1447): three forms were measured, none is recommended). A `command` that is given up while it still has time, a weakness of [the severe baseline](alm-severe-baseline.md), is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
 
 ## The answer
 

@@ -24,16 +24,9 @@ the [Cards](../rallar-cards/public-description.ts) and
 an approved launch destination. These entries offer no links or live status
 and never identify a private game.
 
-Set `ARENA_WITHDRAWN_APPS` to comma-separated app keys to remove them
-from both views and the JSON catalogue on rebuild. To suspend launches
-and sharing while retaining game descriptions, set
-`ARENA_UNAVAILABLE_APPS` to a comma-separated list of deployment keys
-(`rallar-table`, `relic-hunters-v1`, `ar-eye-hunter-v1`) before rebuilding. Unset it and rebuild
-to restore the links. Arena does not probe the destination while browsing.
-
 Run `npm --workspace rallar-arena run test:browser` with Playwright Chromium
 or set `CHROMIUM_EXECUTABLE_PATH` to a local Chromium binary. The tests
-serve independent production builds on ports 5384 and 5484 and intercept
+serve the production build on port 5384 and intercept
 external navigation at the approved destinations.
 
 ## Favorite games
@@ -61,13 +54,9 @@ Arena requests no notification permission and sends no reminders.
 
 ## Follow tournaments
 
-The default build links to the games. Enable `ARENA_RELIC_TOURNAMENTS=true`
-or `ARENA_EYE_TOURNAMENTS=true` independently
-at build time only after the game server supports the signed-in showcase
-view and permits Arena's HTTP and WebSocket origin. Rebuild without the
-flag to disable reads. Disabling a game destination also removes its
-tournament section. Credentials go directly to the configured game API.
-Opening the catalogue never registers the viewer.
+The production catalogue links directly to each game for tournament access.
+The local browser suites exercise the signed-in showcase with the game servers
+that they start. Opening the catalogue never registers the viewer.
 
 Only explicitly listed tournaments qualify. The showcase includes the
 title, bracket slots, schedules, match status and accepted decision reasons.
@@ -92,10 +81,8 @@ independent accounts, same-ID brackets, outage recovery and withdrawal.
 
 ## Test party discovery locally
 
-Run `RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
-on the same ports. This opts the development server into strict state reads
-and enables party controls in the local Relic Hunters and Arena clients.
-The production profiles reject this setting.
+The Relic Hunters suite also verifies party discovery. Only the development
+profile with strict state reads supports these offers.
 
 The leader can publish availability to signed-in players in the same
 workspace. A member can then choose a public alias or stay anonymous.
@@ -104,9 +91,7 @@ aliases. It receives no roster, join link or game details. Changing the roster
 or leader clears the offer and its aliases. Publishing again starts with
 everyone anonymous. Game invitations and tournament publication are separate.
 
-With Cards, Party and Game Night present in the same checkout, run
-`RALLAR_ARENA_PRIVATE_GAMES=1 RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser`
-with ports 5381, 18381, 5282 and 18282 also free. This starts the Game Night
+Keep ports 5381, 18381, 5282 and 18282 free. The suite starts the Game Night
 test server with the Cards endgame deal and the local Trivia server.
 The same party members use private invitations in separate game tabs.
 An independent Arena account checks discovery and retries saved game
@@ -116,18 +101,14 @@ because invitations grant access.
 
 ## Check public matches locally
 
-With Cards and Party in the same checkout, run
+Run
 `RALLAR_ARENA_PUBLIC_GAMES=1 npm --workspace rallar-arena run test:browser`.
 The suite starts the game servers and previews on loopback ports 18381,
 5381, 18282 and 5282, and Arena on 5384. It registers disposable accounts.
 Keep traces, screenshots and video off to protect credentials and invitations.
 
-For a manual preview, use `RALLAR_GAME_PUBLICATION=true` on each game's
-local API and `VITE_GAME_PUBLICATION=true` when building its preview.
-Set `ARENA_LOCAL_MATCHES=true` for both the Arena build and Vite preview
-on 127.0.0.1. Only that preview proxies the two local game APIs. Rebuild
-and restart without the flags to disable the pilot. Static deployments
-continue to show descriptions.
+Only the match test preview proxies the two local game APIs. Static
+deployments show descriptions without calling the local services.
 
 Sign in separately for each source using an account registered with its
 server. A verified account has an authenticated session and an active

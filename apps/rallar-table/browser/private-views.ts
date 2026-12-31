@@ -21,6 +21,7 @@ export async function observeComputer(page: Page) {
         window.Worker = class extends NativeWorker {
             override postMessage(request: { position: object; }) {
                 document.body.dataset.computer = JSON.stringify(request);
+                document.body.dataset.firstComputer ??= document.body.dataset.computer;
                 super.postMessage(request);
             }
         };

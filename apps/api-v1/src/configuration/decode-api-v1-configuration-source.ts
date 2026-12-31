@@ -138,7 +138,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'registrationUsername',
         'webSocketTicket'
     ]),
-    parties: new Set(['testOffers', 'maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
+    parties: new Set(['maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
     'parties.rateLimit': new Set(['windowMs', 'requests']),
     tournaments: new Set(['profiles', 'rateLimit']),
     'tournaments.rateLimit': new Set(['windowMs', 'requests']),
@@ -272,7 +272,6 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'clientSessions.disconnectedRetentionMs': 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
     'stateEventRetention.historyMs': 'RALLAR_STATE_EVENT_HISTORY_RETENTION_MS',
     'stateEventRetention.heartbeatMs': 'RALLAR_STATE_EVENT_HEARTBEAT_RETENTION_MS',
-    'parties.testOffers': 'RALLAR_TEST_PARTY_OFFERS',
     'stateApi.strictReadAuthorization': 'RALLAR_STATE_STRICT_READ_AUTH',
     'matchmaking.policiesByApplication': 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
     'group.guestEventPoliciesByApplication': 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',

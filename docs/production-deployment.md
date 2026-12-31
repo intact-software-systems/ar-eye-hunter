@@ -56,10 +56,8 @@ entry and giving it a [public address](#public-addresses);
 with a Cloudflare configuration has no entry.
 
 Arena publishes Games at `/`, Apps at `/apps/` and `/catalog.json` in one
-Worker. Before rebuilding, set `ARENA_WITHDRAWN_APPS` to comma-separated
-app keys to remove entries from both views. Use `ARENA_UNAVAILABLE_APPS`
-for a temporary launch suspension. Keep exclusions during rollback and
-check both routes and the JSON after publishing.
+Worker. Check both routes and the JSON after publishing. The directory
+lists approved destinations and never exposes private rooms.
 
 Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
 If the controller overrides `RALLAR_API_CORS_ORIGINS`, include both addresses of
@@ -98,7 +96,7 @@ The API and the game servers accept the new address from their next rollout:
 
 - The game servers follow the pages.
 - The API rolls out from its own workflow on the same push, before or after the pages.
-  When it is first, a Checkers launch through Game Night works on neither address until
+  When it is first, a launch through Game Night works on neither address until
   the pages are out. That is accepted while no players are invited (D1503).
 - An API rollout that keeps the server's settings, as every run of **Run Hetzner Supported
   Distributed Manifests** started by hand does, keeps the old origins too. The new build
@@ -164,29 +162,23 @@ every replica. They use the existing
 PostgreSQL database, AppInbox, queue workers and replica links. The
 separate **Deploy Hetzner Games** workflow still owns the other game servers.
 
-The controller sets `RALLAR_HOSTED_GAMES=installed`. Only reviewed adapters
-present in the build can run. With no adapters the ordinary API starts
-without game handlers. Explicit names must be installed. The planned
-releases are Checkers through Game
-Night, standalone Hearts and standalone Trivia. No local API entry point,
-practice fixture or public listing is enabled. A comma-separated subset of
-`checkers,hearts,trivia` limits the handlers. Set `off` to withdraw them.
-Keep the same selection on every replica. An operator selection in
-`/etc/rallar/api-v1.env` survives controller rollouts. All installed
-room-owned stores stay reserved even when the corresponding game is off.
+The hosted API registers the same games on every replica. Game Night offers
+Checkers through Table, Hearts through Cards and Trivia through Party. Cards
+also hosts standalone Crazy Eights and Party hosts standalone Sketch. Private
+rooms and event results stay out of public listings.
 
 Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
 commit and compare `/api/time`. The staged configuration check validates
 the profile, strict state reads, database, both origins of each Worker, policies
 and bindings before stopping services. If the controller overrides
-`RALLAR_API_CORS_ORIGINS`, include both origins of each selected Worker and of
+`RALLAR_API_CORS_ORIGINS`, include both origins of the four game Workers, including
 Table for Checkers. An alternate API must serve the same contracts.
-Keep Table and Game Night on the same API.
+Keep Table, Cards, Party and Game Night on the same API.
 
 Confirm that each selected route requires guest authorization. With test
 guests on an approved deployment, create an invitation, join in another
-profile, reload and confirm private access. Collect a Checkers result back
+profile, reload and confirm private access. Collect results from Checkers, Hearts and Trivia back
 in Game Night. Verify an unrelated room cannot read a hand or answer.
 Keep private links and credentials out of logs.
 

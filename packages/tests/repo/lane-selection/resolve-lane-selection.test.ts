@@ -45,21 +45,9 @@ describe('lane selection by changed path', () => {
     });
 
     it('runs the API consumers for hosted Checkers rules while keeping the board local to Table', () => {
-        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual([
-            'unit',
-            'bun',
-            'e2e-app',
-            'alm-smoke',
-            'alm-full',
-            'black-box',
-            'e2e-live-recipes',
-            'postgres-proofs',
-            'checks-games',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]);
+        const consumers = everyLaneExcept('bun-games', ...AR_EYE_ROOMS, 'relic', 'relic-continuity', 'relic-tournaments');
+        expect(select('apps/rallar-table/server/checkers-court.ts')).toEqual(consumers);
+        expect(select('apps/rallar-table/public-description.ts')).toEqual(consumers);
         expect(select('apps/rallar-table/src/checkers/checkers-board.tsx')).toEqual(['unit', 'checks-games', 'e2e-rallar-table']);
     });
 

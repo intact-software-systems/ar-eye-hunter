@@ -1,20 +1,22 @@
 # Rallar Game Night
 
-## Host a private Checkers evening
+## Host a private Game Night
 
 Use Node 26, Bun and the repository workspace dependencies. Run each
 command from the repository root in a separate terminal.
 
 ```sh
-bun run --no-env-file apps/rallar-table/server/local-checkers-api.ts
-TABLE_API_TARGET=http://127.0.0.1:18481 npm run dev -w rallar-table -- --host 127.0.0.1 --port 5281
+bun run --no-env-file apps/rallar-game-night/mixed/serve-night.ts
+TABLE_API_TARGET=http://127.0.0.1:18381 npm run dev -w rallar-table -- --host 127.0.0.1 --port 5281
+npm run dev -w rallar-cards -- --host 127.0.0.1 --port 5381
+PARTY_API_TARGET=http://127.0.0.1:18381 npm run dev -w rallar-party -- --host 127.0.0.1 --port 5581
 npm run dev -w rallar-game-night -- --host 127.0.0.1 --port 5481
 ```
 
 Open http://127.0.0.1:5481 and create an evening. Share the private
-invitation with a second browser profile. Both players choose Checkers.
-Additional guests can queue. Table owns the board and result. Return to
-Game Night to collect the result and release the court for another round.
+invitation with up to five guests in separate browser profiles. Two people
+can play Checkers in Table while four play Hearts in Cards. Return to
+Game Night to collect the results and release the courts.
 
 Hosting and joining use temporary accounts scoped to this evening. No registration is required. Use the same browser profile to reconnect.
 Choose **Show on TV** on the shared screen, then **Pair TV** on the
@@ -36,37 +38,21 @@ details private. A paired display grants no discovery or broadcast rights.
 
 Stop the manual servers before running the browser checks. Run
 `npm run test:browser -w rallar-game-night` with Chromium installed.
-Playwright starts the Checkers API, Table and Game Night.
+Playwright starts the shared API, Table and Game Night.
 
-For a checkout that also contains Cards, run
-`VITE_GAME_NIGHT_HEARTS=true npm run test:mixed -w rallar-game-night`.
-This exercise uses ports 5481, 5281 and 5381 with one test API on 18381.
-The Cards fixture starts near the scoring threshold so one complete deal
-can finish a match. The fixture is confined to this exercise.
+Run `npm run test:mixed -w rallar-game-night` for the complete six-player
+exercise with all four apps. It uses the same ports as the manual setup.
+Only this test uses a fixed Hearts deal near the scoring threshold so a
+single deal can finish a match.
 
 ## Bring all six players to Trivia
 
-For a checkout containing both Cards and Party, run the mixed exercise with
-both games enabled. This adds Party on port 5581.
-
-```sh
-VITE_GAME_NIGHT_HEARTS=true VITE_GAME_NIGHT_TRIVIA=true npm run test:mixed -w rallar-game-night
-```
-
-The host requests three courts when creating an evening. The API must
-allow three courts and six guests, with a six-seat Trivia destination
-that requires a full court (`requireFullCourt: true`). Neither flag changes
-an existing evening. After collecting and releasing the two smaller
+After collecting and releasing the two smaller
 games, have each person choose **Play Trivia** and **Take seat**. An
 outstanding offer still needs a claim. After a decline or expiry, that
 guest can choose Trivia again. **Open Trivia** becomes available when
 all six have claimed the same round. The paired TV stays in Game Night
 and shows only court occupancy, round and result status.
-
-For any evening without a six-seat Trivia table, set
-`VITE_GAME_NIGHT_PARTY_URL` to the standalone Party origin to offer
-a separate game without passing any lobby credentials or points.
-Without a configured URL, the lobby suggests opening Party separately.
 
 ## Production Worker
 
@@ -74,15 +60,11 @@ Follow the [game deployment runbook](../../docs/production-deployment.md#game-wo
 Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `GAME_NIGHT_API_TARGET` for an alternate HTTPS API origin.
 
-Hetzner runs `checkers` on the shared API-v1 replicas. The controller selects
-installed games by default. Include `checkers` if pinning `RALLAR_HOSTED_GAMES`.
-Keep Table and Game Night on the same API origin. If overriding the target,
-set `TABLE_API_TARGET` and `GAME_NIGHT_API_TARGET` together and verify the
-Table launch and Game Night return links before enabling the Worker.
-
-The initial release offers Checkers only. The display Worker keeps pairing
-state in memory. Pair again after a restart. Check pairing and organizer
-handover before enabling the release.
+Game Night, Table, Cards and Party use the same Hetzner API-v1 replicas.
+When overriding the API, set `GAME_NIGHT_API_TARGET`, `TABLE_API_TARGET`,
+`CARDS_API_TARGET` and `PARTY_API_TARGET` together. Verify each game launch
+and return link. The display Worker keeps pairing state in memory. Pair
+again after a restart and check organizer handover.
 
 ## Artwork and type
 

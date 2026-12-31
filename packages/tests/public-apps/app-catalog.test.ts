@@ -14,7 +14,7 @@ import { readWebTargets } from '../../../scripts/public-apps/read-web-targets.ts
 
 it('accounts for deployed apps and keeps unclassified and private surfaces out of the catalogue', () => {
     const targets = [...readWebTargets(), { app: 'new-game', worker: 'new-game' }, { app: 'rallar-black-box', worker: 'console' }];
-    const { entries, unclassified } = readAppCatalog(targets, []);
+    const { entries, unclassified } = readAppCatalog(targets);
     expect(unclassified).toEqual(['new-game']);
     expect(entries.map((app) => app.key)).toEqual(expect.arrayContaining([
         'rallar-table',
@@ -29,19 +29,17 @@ it('accounts for deployed apps and keeps unclassified and private surfaces out o
 
 it('keeps game deployments private until each destination is approved', () => {
     const targets = ['rallar-game-night', 'rallar-cards', 'rallar-party', 'rallar-arena'].map((app) => ({ app, worker: app }));
-    expect(readAppCatalog(targets, [])).toEqual({ entries: [], unclassified: [] });
+    expect(readAppCatalog(targets)).toEqual({ entries: [], unclassified: [] });
 });
 
-it('rejects deployment drift by owner but can withdraw the broken destination', () => {
+it('rejects deployment drift by owner', () => {
     const targets = [{ app: 'ar-eye-hunter-v1', worker: 'dropworks' }, { app: 'fjordfall', worker: 'fjordfall' }];
-    expect(() => readAppCatalog(targets, [])).toThrow(/ar-eye-hunter-v1/);
-    expect(readAppCatalog(targets, ['ar-eye-hunter-v1']).entries.map((app) => app.key)).toEqual(['fjordfall']);
+    expect(() => readAppCatalog(targets)).toThrow(/ar-eye-hunter-v1/);
 });
 
-it('can withdraw Table from the directory and restore its approved destination', () => {
+it('lists Table at its approved destination', () => {
     const table = { app: 'rallar-table', worker: 'rallar-table' };
-    expect(readAppCatalog([table], ['rallar-table']).entries).toEqual([]);
-    expect(readAppCatalog([table], []).entries).toEqual([{
+    expect(readAppCatalog([table]).entries).toEqual([{
         key: 'rallar-table',
         name: 'Rallar Table',
         description: expect.any(String),
@@ -66,7 +64,7 @@ it.each([
         const manifest = { name: 'Table', description: 'Board games', start_url: start };
         writeFileSync(join(directory, 'public/manifest.webmanifest'), JSON.stringify(manifest));
         const table = { app: 'rallar-table', worker: 'rallar-table' };
-        const catalog = readAppCatalog([table], [], pathToFileURL(directory + '/'));
+        const catalog = readAppCatalog([table], pathToFileURL(directory + '/'));
         expect(catalog).toEqual({ entries: [], unclassified: [] });
     }
     finally {

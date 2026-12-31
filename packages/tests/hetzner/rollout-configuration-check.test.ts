@@ -81,20 +81,10 @@ describe('the configuration check of a rollout', () => {
         const checked = await readFile(host.checkedEnvironmentFile, 'utf8');
         expect(checked).toContain('CORS_ORIGINS=https://new.example.test,');
         expect(checked).toContain('RALLAR_API_CONFIGURATION_PROFILE=prod\n');
-        expect(checked).toContain('RALLAR_HOSTED_GAMES=installed\n');
         expect(checked).not.toContain('RALLAR_UNKNOWN');
         // The staged copy holds the secrets, so nothing of it may stay behind.
         expect(await readdir(host.temporaryDir)).toEqual([]);
         expect(await readdir(host.linkDir)).toEqual([]);
-    });
-
-    it('keeps the operator’s game selection in the staged API environment', async (context) => {
-        const host = await createControllerHost(context, 'api');
-        await writeFile(host.apiEnvironmentFile, API_ENVIRONMENT + '\nRALLAR_HOSTED_GAMES=off\n');
-        await expect(rollOut(host, 'refuses')).rejects.toThrow();
-        const staged = await readFile(host.checkedEnvironmentFile, 'utf8');
-        expect(staged).toContain('RALLAR_HOSTED_GAMES=off\n');
-        expect(staged).not.toContain('RALLAR_HOSTED_GAMES=installed');
     });
 
     it('asks each game server\'s build with the unit it will start with, then stops and starts both', async (context) => {

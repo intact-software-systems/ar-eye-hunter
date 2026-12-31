@@ -9,6 +9,12 @@ owns the default-branch commit/push approval rules, the completion-gate policy, 
 contract. This file adds Claude-Code-specific navigation on top of it; where the two overlap,
 `AGENTS.md` wins.
 
+Obtain explicit maintainer approval before adding, changing or removing any
+environment variable, feature toggle, configuration setting or default.
+This includes build, deployment and runtime settings. If the maintainer has
+already requested the specific change, that request is sufficient. Otherwise,
+describe the proposed change and its effect and wait for approval.
+
 Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also packaged for Codex via
 `.codex-plugin/plugin.json`). These are plain Markdown — read them directly:
 
