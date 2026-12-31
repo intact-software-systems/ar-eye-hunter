@@ -27,12 +27,16 @@ const PAUSE_BETWEEN_ACTIONS_MS = 1_000;
 const CHROMIUM_ARGUMENTS = [
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
-    // Without it the emulated graphics card also puts the whole page together, which held a new round up for half a minute.
-    '--disable-gpu-compositing',
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows'
 ];
+
+/**
+ * Keeps the emulated graphics card from putting the whole page together too. That held a new round of Grumpy Town up for
+ * half a minute. Fjordfall goes without this option, since it draws several times slower with it.
+ */
+const GRUMPY_TOWN_ARGUMENTS = [...CHROMIUM_ARGUMENTS, '--disable-gpu-compositing'];
 
 /** One player at their page. */
 interface PlayerSeat {
@@ -72,7 +76,9 @@ export async function gatherRoom(
     const seats: PlayerSeat[] = [];
     try {
         for (let player = 0; player < room.players; player++) {
-            const browser = await chromium.launch({ args: CHROMIUM_ARGUMENTS });
+            const browser = await chromium.launch({
+                args: room.game === 'grumpy-town' ? GRUMPY_TOWN_ARGUMENTS : CHROMIUM_ARGUMENTS
+            });
             const page = await browser.newPage({
                 baseURL: origins[room.game],
                 viewport: { width: 1024, height: 700 }
