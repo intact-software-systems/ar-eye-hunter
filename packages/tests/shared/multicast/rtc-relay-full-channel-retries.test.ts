@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { SimulatedNativeRtcDataChannel } from '../native-rtc-connection-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
@@ -10,6 +11,7 @@ import {
     createOriginSnapshot,
     ORIGIN_ROOM,
     toOriginFrozenTargets,
+    toOriginSnapshotAfterLeave,
     useFakeClock
 } from './rtc-origin-overlay-fixture.ts';
 import { signPublication } from './rtc-publication-proof-fixtures.ts';
@@ -58,6 +60,16 @@ function readNativeChannel(relay: RtcRelayOverlayFixture, peerId: string): Simul
     return dc;
 }
 
+/** The room once the page of `a` is gone without a leave: its member stays, its session is over. */
+function toSnapshotAfterClosedTab(snapshot: GroupSnapshot): GroupSnapshot {
+    const { groupRevision, presenceRevision } = snapshot.causalRevision;
+    return {
+        ...snapshot,
+        causalRevision: { groupRevision, presenceRevision: presenceRevision + 1 },
+        activeSessions: snapshot.activeSessions.filter(({ sessionId }) => sessionId !== 'a')
+    };
+}
+
 /** What a relay does with the copies it holds for `c` while that channel is full for ten seconds, and once it drains. */
 async function holdCopiesAtFullChannel() {
     const relay = createRelay();
@@ -86,10 +98,35 @@ describe('a relay whose channel to a child is full', () => {
         expect(sentNames.toSorted()).toEqual(['first', ...names].toSorted());
     });
 
-    // Fails today with 1,015 refusals: each copy asks again every 50 ms (D184). Drop `fails` with the correction.
+    // Fails today with 1,015 refusals: each copy asks again every 50 ms (D185). Drop `fails` once the bound holds.
     it.fails('asks the channel again for each copy at most once a second', async () => {
         const { refusals } = await holdCopiesAtFullChannel();
 
         expect(refusals.length).toBeLessThanOrEqual(COPIES * MOST_REFUSED_TRIES_OF_A_COPY);
+    });
+
+    // What D1017 leaves in place: a sender that is gone ends the forwarding, of a copy the relay already took in too.
+    it.each([
+        ['closed its tab', toSnapshotAfterClosedTab],
+        ['left the room', (room: GroupSnapshot) => toOriginSnapshotAfterLeave(room, 'a')]
+    ])('never sends a copy that still waited when it learned that the sender %s', async (_, toNextSnapshot) => {
+        const relay = createRelay();
+        await relay.receive(await createFrame('first'), 'a');
+        const channel = readNativeChannel(relay, 'c');
+        channel.bufferedAmount = HIGH_WATERMARK_BYTES;
+        await relay.receive(await createFrame('waiting'), 'a');
+
+        relay.acceptSnapshot(toNextSnapshot(createOriginSnapshot(['a', 'b', 'c'], 4)));
+        await vi.advanceTimersByTimeAsync(1_000);
+        channel.bufferedAmount = 0;
+        await channel.drain();
+        await vi.advanceTimersByTimeAsync(FULL_FOR_SECONDS * 1_000);
+
+        expect(relay.getSent('c').map(({ route }) => route.resourceId)).toEqual(['first']);
+        expect(relay.outboundSettlements).toContainEqual(expect.objectContaining({
+            kind: 'attempt-settled',
+            outcome: 'not-ready',
+            detail: 'Awaiting room session authority'
+        }));
     });
 });

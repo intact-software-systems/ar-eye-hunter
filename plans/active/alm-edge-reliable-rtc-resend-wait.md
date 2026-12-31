@@ -12,7 +12,7 @@ An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
 6. **An earlier hand-over has a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before F is built. By the first look W hands over somewhat more often too. And with a silent server they may lose what today repairs. A cell of its own decides that.
-7. **On the poor network today's trouble is larger than the wait:** links fill up to 64 KiB, and [every waiting copy then asks 20 times a second](#the-full-channel-what-was-found). That costs processor time. The full link itself makes messages late, and no rule for the wait touches that.
+7. **On the poor network today's trouble is larger than the wait:** links fill up to 64 KiB, and [every waiting copy then asks 20 times a second](#the-full-channel-what-was-found). That costs processor time. Most of these links stand still for many seconds, for a reason not known yet, and no rule for the wait touches that.
 
 ## The first look, set before its first counted run
 
@@ -111,11 +111,11 @@ Asked by the coordinating session, evidence only; no change of the product, no p
 
 Six rounds on 2026-12-31, none void. Measured, if not marked otherwise.
 
-**1. Which check refuses.** `isBackPressured` in `qrtc-data-channel.ts:1261`: the channel holds 64 KiB or more. `deferBackpressuredSend` in `rtc-outbound-submission.ts` then answers `not-ready` with `AL_SUBMISSION_NOT_READY_RETRY_MS`, 50 ms. In the rounds of `main` that is 23,829 of the 24,134 refused tries of the trial's messages, each with 65,542 to 67,393 bytes held. The 1 ms wait of a held copy caused 17. Confirmations that find the channel full ask the same way and are the larger part, 98,679 answers of 122,508. **It is ruled so:** D184, "submission answers `not-ready` with a 50 ms retry on both carriers".
+**1. Which check refuses.** `isBackPressured` in `qrtc-data-channel.ts:1261`: the channel holds 64 KiB or more. `deferBackpressuredSend` in `rtc-outbound-submission.ts` then answers `not-ready` with `AL_SUBMISSION_NOT_READY_RETRY_MS`, 50 ms. In the rounds of `main` that is 23,829 of the 24,134 refused tries of the trial's messages, each with 65,542 to 67,393 bytes held. The 1 ms wait of a held copy caused 17. Confirmations that find the channel full ask the same way and are the larger part, 98,679 answers of 122,508. **It is ruled so:** D185, "submission answers `not-ready` with a 50 ms retry on both carriers".
 
-**2. The test.** `packages/tests/shared/multicast/rtc-relay-full-channel-retries.test.ts`: product code from the arriving frame on, fake timers, a relay with five copies for a child whose channel is full for ten seconds. **1,015 refused tries where the bound set before is 55.** It stands as an expected failure, so that the suite stays green. All five copies leave once there is room, which is a test of its own. With the wait at 1 s, tried in a scratch copy, the bound holds.
+**2. The test.** `packages/tests/shared/multicast/rtc-relay-full-channel-retries.test.ts`: product code from the arriving frame on, fake timers, a relay with five copies for a child whose channel is full for ten seconds. **1,015 refused tries where the bound set before is 55.** It stands as an expected failure, so that the suite stays green. All five copies leave once there is room, which is a test of its own. Tried in a scratch copy with another wait: 105 at 500 ms, and the bound holds at 1 s.
 
-**3. It is not new.** The commit before #1399 fails the test with the same 1,015, and its rounds had more, not fewer.
+**3. It is not new.** The commit before #1399 fails the test with the same 1,015, and its rounds had 107,770 answers against 122,508.
 
 | Poor, 7 pages, rounds 61000 and 61001       | A: `main`     | B: before #1399 | C: `main`, 500 ms |
 | ------------------------------------------- | ------------- | --------------- | ----------------- |
@@ -126,26 +126,33 @@ Six rounds on 2026-12-31, none void. Measured, if not marked otherwise.
 | Hand-overs at the end of RTC                | 85 78         | 78 87           | 85 94             |
 | Missed among the counted pairs, given twice | 0 0           | 0 0             | 0 0               |
 
-**4. What it costs: processor time, and no more that shows here.** With the longer wait, the busiest page and all pages together were busy for less time in both rounds, all pages by 39 and 36 %. By the rule set before, the tries cost the page. But nobody got messages sooner, and as many went to the server. **What makes poor late is the full channel itself,** not the asking: one stayed full for up to 48 s, with half of the spells under 3 s.
+**4. What it costs: processor time. Whether it costs more, two rounds cannot tell.** With the longer wait, the busiest page and all pages together were busy for less time in both rounds, all pages by 39 and 36 %. By the rule set before, the tries cost the page. Part of that is the recording's own work at each answer, not measured. Pairs later than 3 s and hand-overs were no better with C, and in one round worse, 59 against 48 % and 94 against 78.
 
-**5. How it ends.** By itself: the channel gets room, or the relay's record ends after 8 s, or the message's life does. Of 262 copies of messages that `main` found refused at least once, 76 left later, after up to 9.8 s. For 173 the player got the message another way, and 11 players had left. **Two never came, and they are lost for good:**
+**The channels mostly stand still.** On `main` 95 and 97 % of the answers came while the channel's held bytes had not changed by one byte for more than 3 s, up to 29 s at a stretch. The stalls that the poor network makes last 5 s at most. The links are not dead: frames came the other way meanwhile, and some sent before still came out. Why they stand so long is **not known**. A sender that backs off after repeated losses would fit; that is a guess. #1514 is about live values while a link stands still, so it meets the same state.
 
-- **A copy that waits when its sender closes the tab or crashes is not sent any more.** From about a second after the leave the relay is told "Awaiting room session authority" (`resolve-rtc-room-peer-denial.ts:58`), and asks until its record ends. That awaits a session that does not come back. The relay has the message, and players who stay never get it.
-- Counted over all players such a message still owed: on `main` 2 messages and 6 players in one of two rounds, with C 2 and 7, before #1399 4 and 10. The pairs of the first look do not hold them, as they count a sender only if they stay.
-- D1482 lets a page hand over what it took in before its sender left, but only if the member's row reads `left`. A closed tab or a crash ends the session and does not write that. It also says "Forwarding is unchanged". So this is a gap beside a ruling, not a breach of it. **Seen in rounds, not yet shown by a test.** The full channel only makes the time long enough for it to happen.
+**5. How it ends.** By itself: the channel gets room, or the relay's record ends after 8 s, or the message's life does. Of 262 copies of messages that `main` found refused at least once, 76 left later, after up to 9.8 s. For 173 the player got the message another way, and 11 players had left. Two never came. Their sender had left, but their channel stayed full until the relay's record ended, so the full channel alone would have lost them.
+
+**A second way to lose a copy, found on the way.** Once a relay knows that the sender is gone, it does not send a copy that still waits, though the channel has room again. It is told "Awaiting room session authority" (`resolve-rtc-room-peer-denial.ts:58`) and asks until its record ends.
+
+- **Shown by a test** in the same file, for a closed tab and for a leave alike. **Seen in the rounds** with B and C, where the relay wrote other frames to the same players meanwhile.
+- Messages of this kind that somebody who stayed never got: on `main` 2 with 6 players, though for these the full channel is cause enough; before #1399 4 with about 10, with C 2 with 7. They are a part of what is lost at a leave: 5 messages and 19 players on `main`, most of which no relay had.
+- **This follows the rulings in force.** D1017 answers "Yes, leave forwarding unchanged" for a sender that leaves, and D1482 keeps it. To change it is the maintainer's question. The relay alone would not do: the next page refuses the frame too once it knows that the sender is gone.
+- **The counted pairs of the first look do not hold such losses,** as they count a sender only if they stay. So no mark of the comparison sees them, for any way.
 
 **6. Who else is there.** No open pull request changes `rtc-outbound-submission.ts`, `rtc-held-child-copies.ts` or `compute-rtc-backpressure.ts`. #1514 adds to `qrtc-data-channel.ts` how long bytes have been unsent and does not change the refusal. #1512 gives the overlay manager a view of open channels, #1567 and #1593 are at the WebSocket.
 
-**7. The simplest correction, on paper only.** A wait of its own for a full RTC channel, 500 ms in place of 50, in `deferBackpressuredSend` alone. That is what C ran.
+**7. The simplest correction, on paper only.** A wait of its own for a full RTC channel, 1 s in place of 50 ms, in `deferBackpressuredSend` alone. That meets the test's bound; C's 500 ms does not. 1 s was not run in a round.
 
-- **Gain:** about a third of the pages' processor time on poor. No gain in lateness is shown.
-- **Risk:** a copy leaves up to half a second after there is room. An own message is handed to the server after three refusals, so that would come about a second later; to avoid it, the longer wait would start with the fourth. Somebody new may take the room first, as today. It departs from D184's 50 ms, so it needs the maintainer.
+- **Gain:** with 500 ms, over a third of the pages' processor time on poor. No gain in lateness is shown.
+- **Risk:** a copy leaves up to a second after there is room, and so does a confirmation, which is four of five answers. The origin sends again after 2 s, so late confirmations can cause resends. An own message goes to the server after three refusals, about two seconds later than today. To begin with short waits would need the number of tries there, which that place does not have. It departs from D185, so it needs the maintainer.
 - **The fuller one:** hold the copies in memory for each channel and wake them when it drains, as `RtcHeldChildCopies` does for a closed one. No asking at all, but more to get wrong.
-- **What it would not repair:** late pairs on poor, and the copies lost when a sender goes. The second is the more serious of the two, and deserves its own test and question first.
+- **What it would not repair:** late pairs on poor and the lost copies. **Recommended: leave it for now,** and find out first why the links stand still.
 
-**How long a player who left stays named.** Until 1.4 s after the leave at most, 0.5 s on good. A crashed page is no slower than a closed tab. So it is the time the news takes, **not a lease running out**. Here the machine closes a crashed page's connection at once; a phone that loses its network would be named for longer, and was not tried.
+**How long a player who left stays named.** In the first look until 1.4 s after the leave at most, 0.5 s on good; in these six rounds until 2.2 s. Crashed pages and closed tabs do not differ clearly. So it is the time the news takes, **not a lease running out**. Here the machine closes a crashed page's connection at once; a phone that loses its network would be named for longer, and was not tried.
 
-**For the comparison of F and W:** the asking costs every way the same kind of processor time and did not show in lateness or hand-overs. Two rounds would miss a small effect.
+**For the comparison of F and W.** Only today's way ran, so whether the asking costs F and W the same is not known; they would probably have fewer copies waiting. What matters more is that on poor the link itself stands still for many seconds. No resend over it helps then, whatever its wait. That speaks for an early hand-over, or for noticing the standing link, rather than for tuning the wait. **This is a conclusion from today's way, not a measurement of F.** It is the open question to settle before 344 runs are spent.
+
+**Checked by a second agent that did not make it.** It counted the figures again and corrected five statements of the first version, among them why the two copies on `main` were lost, the 500 ms, and the reading of D1482. All is worked in. A second trial round (91001, B, 12 s) only checked that the harness runs there.
 
 ### Confirmation times
 
@@ -486,7 +493,7 @@ The [registry](../../docs/app-inbox-direct-write-registry.md) lists every row of
 > 3. "Behind AppInbox": a hand-over that goes through AppInbox. Needs a design of its own; cost not measured.
 > 4. "None".
 
-**Recommended: the second.** WH dropped out. W alone could not be told from F, which is simpler and close to it on poor. The answer is also the yes to build that this page still needs. The relay that tries again and again is understood now; it costs processor time and showed no effect on lateness.
+**Recommended: the second.** WH dropped out. W alone could not be told from F, which is simpler and close to it on poor. The answer is also the yes to build that this page still needs. Why a relay asks again and again is understood; why its links stand still on poor is not, and that may matter more than any wait.
 
 ## If the large-room comparison is decided first
 
