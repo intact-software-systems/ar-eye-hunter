@@ -1,9 +1,10 @@
 /**
  * The upgrade rule's rehearsal (G5, D1116 Q5): two local builds against one PostgreSQL database. `--previous` is a
- * checkout of a `main` commit that holds #1205; `--new` is a later commit on top of it that also changes
- * `AL_ADMISSION_SCHEMA_ID`, made for the rehearsal and never merged. Each checkout needs its own `npm ci`. The script
- * builds both SPAs, serves the previous API and SPA, opens tabs in each browser, stops both, migrates the database with
- * the new build and starts it on the same ports and database, then records what the open tabs and a new tab state.
+ * checkout of a `main` commit whose SPA states its page build in its HTML; `--new` is a later commit on top of it
+ * that also changes `AL_ADMISSION_SCHEMA_ID`, made for the rehearsal and never merged. Each checkout needs its own
+ * `npm ci`. The script builds both SPAs, serves the previous API and SPA, opens tabs in each browser, stops both,
+ * migrates the database with the new build and starts it on the same ports and database, then records what the open
+ * tabs and a new tab state.
  * Usage:
  * `DATABASE_URL=postgres://app:app@localhost:5432/appdb npm run rehearse:alm-upgrade -- --previous=<dir> --new=<dir>`
  * (`--browsers` defaults to `chromium,webkit,firefox`).
@@ -34,7 +35,6 @@ import {
     type ManagedApiServer
 } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-process-lifecycle.mts';
 import { createManagedReplicaLinkEnvironment } from '../../../packages/shared-test/black-box-runner/managed-api/create-managed-replica-link-environment.mts';
-import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
 import type { PlatformBuild, ServerTimeResponse } from '../../../packages/shared/api/api-config.ts';
 
 import {
@@ -211,8 +211,8 @@ function buildSpa(build: RehearsalBuild): void {
 }
 
 /**
- * The build's browser runtime from its own checkout, with the page build its SPA bakes in, so a tab of the SPA runs
- * that build's ALM against the API. The SPA's own bundle exposes no handle to its facade.
+ * The build's browser runtime from its own checkout, so a tab of the SPA runs that build's ALM against the API and
+ * reads the page build from the SPA's own HTML. The SPA's own bundle exposes no handle to its facade.
  */
 async function bundleRehearsalRuntime(build: RehearsalBuild): Promise<string> {
     const result = await esbuild({
@@ -227,7 +227,6 @@ async function bundleRehearsalRuntime(build: RehearsalBuild): Promise<string> {
         },
         tsconfig: join(build.root, 'tsconfig.json'),
         alias: await readPageBundleAlias(build),
-        define: toPageBuildDefine(toBuildEnvironment(build)),
         bundle: true,
         format: 'iife',
         globalName: REHEARSAL_RUNTIME_GLOBAL,

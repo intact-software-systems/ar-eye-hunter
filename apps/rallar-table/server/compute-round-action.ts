@@ -6,6 +6,7 @@ import {
     timeExpired,
     type NightGame
 } from '../src/game-night/round.ts';
+import { rotatingGames } from '../src/game-night/table-layout.ts';
 import type { Outcome, Seat } from '../src/table-match.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
@@ -23,6 +24,7 @@ interface RoundDecision {
 }
 
 const strictTurnGames: readonly NightGame[] = [
+    ...rotatingGames,
     'mist-patrol',
     'signal-runs',
     'harbor-tiles',
@@ -71,6 +73,9 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
     switch (next.game) {
         case 'sugoroku':
             return !next.match.position.choosing;
+        case 'lantern-case':
+        case 'night-market':
+        case 'ridge-lines':
         case 'harbor-tiles':
             return true;
         default:

@@ -1,37 +1,21 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
 
-interface CardsFixtures {
-    finishUninterruptedHand(players: readonly Page[], mode: 'standalone'): Promise<void>;
-    dealAndCheck(players: readonly Page[]): Promise<void>;
-    selectPass(player: Page): Promise<void>;
-    playTrick(players: readonly Page[]): Promise<void>;
-}
+import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
+import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
 
 interface PrivateGame {
     readonly players: readonly Page[];
     readonly screen: Page;
 }
 
-export interface PrivateGames {
+interface PrivateGames {
     readonly hearts: PrivateGame;
     readonly trivia: PrivateGame;
-    readonly fixtures: CardsFixtures;
-}
-
-export async function readCardsFixtures(): Promise<CardsFixtures> {
-    // Standalone Arena has descriptions only. Load the Cards test deal only on an integrated checkout.
-    const cards = fileURLToPath(new URL('../../rallar-cards/', import.meta.url));
-    return {
-        ...await import(cards + 'browser/recovery.ts'),
-        ...await import(cards + 'browser/hand.ts')
-    };
 }
 
 export async function startPrivateGames(contexts: readonly BrowserContext[]): Promise<PrivateGames> {
-    const fixtures = await readCardsFixtures();
     const hearts = await invitePlayers(contexts, 'Hearts', 'http://127.0.0.1:5381');
-    await fixtures.dealAndCheck(hearts.players);
+    await dealAndCheck(hearts.players);
     await expect(hearts.screen.getByText(/Watching/)).toBeVisible();
     await expect(hearts.screen.getByRole('group', { name: 'Your hand' })).toHaveCount(0);
     const trivia = await invitePlayers(contexts, 'Trivia', 'http://127.0.0.1:5282');
@@ -39,7 +23,7 @@ export async function startPrivateGames(contexts: readonly BrowserContext[]): Pr
     await expect(trivia.screen.getByText('Atlas', { exact: true })).toBeVisible();
     await trivia.players[0].getByText('Start game').click();
     await answerQuestion(trivia, 1);
-    return { hearts, trivia, fixtures };
+    return { hearts, trivia };
 }
 
 export async function invitePlayers(
@@ -138,7 +122,7 @@ async function readGameView(player: Page) {
 }
 
 export async function finishPrivateGames(games: PrivateGames) {
-    const { fixtures, hearts, trivia } = games;
+    const { hearts, trivia } = games;
     const host = trivia.players[0];
     for (let position = 2; position <= 5; position++) {
         await host.getByText('Next question').click();
@@ -147,10 +131,10 @@ export async function finishPrivateGames(games: PrivateGames) {
     await expect(trivia.players[1].getByText('Play again')).toBeVisible();
     await Promise.all([...trivia.players, trivia.screen].map((page) => page.close()));
 
-    await Promise.all(hearts.players.map(fixtures.selectPass));
+    await Promise.all(hearts.players.map(selectPass));
     await Promise.all(hearts.players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
-    await fixtures.playTrick(hearts.players);
-    await fixtures.finishUninterruptedHand(hearts.players, 'standalone');
+    await playTrick(hearts.players);
+    await finishUninterruptedHand(hearts.players, 'standalone');
     await expect(hearts.screen.getByText(/South wins/)).toBeVisible();
 }
 

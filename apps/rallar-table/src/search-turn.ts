@@ -1,19 +1,18 @@
 import type { Difficulty } from './computer-match.tsx';
 import type {
-    Seat,
     TableRules,
     TurnState
 } from './table-match.ts';
 
-interface SearchStrategy<P extends TurnState, A> {
+interface SearchStrategy<P extends TurnState<number>, A> {
     readonly legalTurns: (position: P) => readonly A[];
     readonly apply: TableRules<P, A>['apply'];
-    readonly evaluate: (position: P, side: Seat, depth: number) => number;
+    readonly evaluate: (position: P, side: P['side'], depth: number) => number;
     readonly mediumNodes: number;
     readonly hardNodes: number;
 }
 
-interface SearchTurnInput<P extends TurnState, A> {
+interface SearchTurnInput<P extends TurnState<number>, A> {
     readonly position: P;
     readonly level: Difficulty;
     readonly random: number;
@@ -31,7 +30,7 @@ interface SearchLimits {
     readonly nodes: number;
 }
 
-export function searchTurn<P extends TurnState, A>(
+export function searchTurn<P extends TurnState<number>, A>(
     { position, level, random, strategy }: SearchTurnInput<P, A>
 ): A | undefined {
     const turns = strategy.legalTurns(position);
@@ -63,7 +62,7 @@ export function searchTurn<P extends TurnState, A>(
     return chosen;
 }
 
-function computeSearchLimits<P extends TurnState, A>(
+function computeSearchLimits<P extends TurnState<number>, A>(
     level: Exclude<Difficulty, 'Easy'>,
     strategy: SearchStrategy<P, A>,
     turnCount: number
@@ -80,12 +79,12 @@ function computeSearchLimits<P extends TurnState, A>(
     }
 }
 
-class Search<P extends TurnState, A> {
+class Search<P extends TurnState<number>, A> {
     private readonly strategy: SearchStrategy<P, A>;
-    private readonly side: Seat;
+    private readonly side: P['side'];
     private remaining: number;
 
-    constructor(strategy: SearchStrategy<P, A>, side: Seat, nodes: number) {
+    constructor(strategy: SearchStrategy<P, A>, side: P['side'], nodes: number) {
         this.strategy = strategy;
         this.side = side;
         this.remaining = nodes;

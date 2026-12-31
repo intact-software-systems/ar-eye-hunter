@@ -20,7 +20,7 @@ export interface ApiV1PartyServicesInput {
 }
 
 export function arePartyOffersEnabled(configuration: ApiV1Configuration): boolean {
-    return configuration.profile.name === 'dev' && configuration.parties.testOffers &&
+    return configuration.profile.name === 'dev' &&
         configuration.stateApi.strictReadAuthorization;
 }
 

@@ -24,6 +24,7 @@ export namespace EventCourts {
     export interface Lobby {
         readonly game: NightGame;
         readonly selected: boolean;
+        readonly rotation: readonly NightGame[];
         readonly closesAt: number;
         readonly courts: Map<string, TableRound>;
         readonly scores: EveningScores;
@@ -133,8 +134,10 @@ export class EventCourts {
         }
         if (access.kind === 'lobby') {
             const active = lobby ?? this.startLobby(access);
-            const game = active.game;
-            socket.send(JSON.stringify(access.timed ? { game, turnSeconds } : { game }));
+            const { game, rotation } = active;
+            socket.send(
+                JSON.stringify({ game, ...(access.timed && { turnSeconds }), ...(rotation.length && { rotation }) })
+            );
             return socket.close(1000);
         }
 
@@ -161,7 +164,7 @@ export class EventCourts {
         }
     }
 
-    private startLobby({ lobbyId, game, timed, closesAt, courts }: LobbyAccess) {
+    private startLobby({ lobbyId, game, timed, rotation, closesAt, courts }: LobbyAccess) {
         const { timers } = this.dependencies;
         const rounds = new Map<string, TableRound>();
         const scores = new EveningScores();
@@ -186,6 +189,7 @@ export class EventCourts {
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
         const lobby = {
             game,
+            rotation,
             selected: courts.some((court) => !!court.activity),
             closesAt,
             courts: rounds,

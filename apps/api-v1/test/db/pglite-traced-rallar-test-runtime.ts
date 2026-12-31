@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import type { DecodeApiV1ConfigurationInput } from '../../src/configuration/decode-api-v1-configuration-source.ts';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { readFreePort } from '@shared-test/read-free-port.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
@@ -23,6 +22,7 @@ import {
 } from '../../src/db/api-v1-database-lifecycle.ts';
 import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
+import type { ConfiguredApi } from '../../src/runtime/start-configured-api.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import {
     createTestCertificateAuthority,
@@ -33,10 +33,8 @@ import { createTracedApiTestApp } from '../services/create-traced-api-test-app.t
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
 /** The default server on an in-process app, with no listener. */
-export interface TracedRallarServer {
-    readonly rallar: RallarServerApplication<ApiV1Runtime, Hono>;
+export interface TracedRallarServer extends ConfiguredApi {
     readonly sql: PSqlSql;
-    readonly app: Hono;
     readonly stop: () => Promise<void>;
 }
 
@@ -147,6 +145,8 @@ async function prepareTracedRallarServer(
     return {
         rallar,
         sql: databaseLifecycle.database,
+        configuration,
+        databaseLifecycle,
         app,
         stop: async () => {
             await rallar.runtime.wsQBoxServerService.dispose();

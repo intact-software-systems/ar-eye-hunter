@@ -102,20 +102,36 @@ test('a Battleship computer deploys and answers shots while the watcher sees onl
     await Promise.all([guest.close(), solo.close(), watcher.close()]);
 });
 
-async function choose(page: Page, game: string, table: number) {
+async function claimSeat(page: Page, game: string, table: number) {
     await page.getByRole('button', { name: 'Play ' + game, exact: true }).click();
     await expect(page.getByText('Your seat is ready at Table ' + table + ' · ' + game)).toBeVisible();
     await page.getByRole('button', { name: 'Take seat' }).click();
 }
 
-test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
-    test.setTimeout(300000);
+async function choose(page: Page, game: string, table: number) {
+    await claimSeat(page, game, table);
+    await expect(page.getByRole('region', { name: game + ' round' })).toBeVisible();
+}
+
+async function startTwoTables(page: Page, secondGame: 'hearts' | 'hex') {
     await page.goto('/');
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByLabel('Display name').fill('Alex');
     await page.getByLabel('Two tables').check();
-    await page.getByLabel('Game at Table 2').selectOption('hex');
+    await page.getByLabel('Game at Table 2').selectOption(secondGame);
     await page.getByRole('button', { name: /^Create/ }).click();
+}
+
+test('a Checkers host can take a seat at the second table and open Hearts', async ({ page }) => {
+    test.setTimeout(90000);
+    await startTwoTables(page, 'hearts');
+    await claimSeat(page, 'Hearts', 2);
+    await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
+});
+
+test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
+    test.setTimeout(300000);
+    await startTwoTables(page, 'hex');
     const link = await copyInvitation(page);
     const bea = await browser.newPage();
     const cam = await browser.newPage();
@@ -124,20 +140,25 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await admit(cam, link, 'Cam');
     await admit(dani, link, 'Dani');
     await choose(bea, 'Hex', 2);
+    await expect(bea.getByText('Waiting for opponent')).toBeVisible();
     await choose(cam, 'Hex', 2);
+    await expect(cam.getByText('Opponent’s turn')).toBeVisible();
     const waiting = await browser.newPage();
     await admit(waiting, link, 'Eli');
     await waiting.getByRole('button', { name: 'Play Hex' }).click();
     await expect(waiting.getByText('Waiting for a seat · Hex')).toBeVisible();
     await choose(page, 'Checkers', 1);
+    await expect(page.getByText('Waiting for opponent')).toBeVisible();
     await choose(dani, 'Checkers', 1);
+    await expect(dani.getByText('Opponent’s turn')).toBeVisible();
     await play(bea, ['A1']);
     await play(page, ['c3', 'd4']);
-    for (const player of [cam, dani]) {
+    for (const [player, game] of [[cam, 'Hex'], [dani, 'Checkers']] as const) {
         await expect(player.getByText('Your turn')).toBeVisible();
         await player.reload();
         await expect(player.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible({ timeout: 45000 });
         await player.getByRole('button', { name: 'Resume seat' }).click();
+        await expect(player.getByRole('region', { name: game + ' round' })).toBeVisible();
         await expect(player.getByText('Your turn')).toBeVisible();
     }
     await play(cam, ['K1']);
@@ -156,4 +177,33 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await waiting.close();
     await play(dani, ['f6', 'e5']);
     await expect(page.getByText('Your turn')).toBeVisible();
+});
+
+test('a mixed night keeps the game queue and restores clock choices only for a single game', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Host Game Night' }).click();
+    await page.getByLabel('Display name').fill('Ana');
+    await page.getByRole('combobox', { name: 'Game', exact: true }).selectOption('festival-faces');
+    const clock = page.getByLabel('30 seconds per turn');
+    await clock.check();
+    const two = page.getByLabel('Two tables');
+    await two.check();
+    const other = page.getByLabel('Game at Table 2');
+    await other.selectOption('ridge-lines');
+    await expect(clock).toHaveCount(0);
+    await two.uncheck();
+    await expect(clock).not.toBeChecked();
+    await two.check();
+    await expect(other).toHaveValue('');
+    await other.selectOption('ridge-lines');
+    await page.getByRole('button', { name: /^Create/ }).click();
+    await choose(page, 'Ridge Lines', 2);
+    const first = page.getByRole('region', { name: 'Table 1', exact: true });
+    await first.getByRole('button', { name: 'Change game' }).click();
+    const next = first.getByLabel('Next game');
+    await expect(next.locator('option')).toHaveText(['Festival Faces', 'Ridge Lines']);
+    await next.selectOption('ridge-lines');
+    await first.getByRole('button', { name: 'Confirm change' }).click();
+    await expect(first.getByText('Table 1 · Ridge Lines')).toBeVisible();
+    await expect(page.getByText('Waiting for opponent')).toBeVisible();
 });
