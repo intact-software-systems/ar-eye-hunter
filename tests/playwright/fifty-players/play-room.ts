@@ -33,8 +33,8 @@ const CHROMIUM_ARGUMENTS = [
 ];
 
 /**
- * Keeps the emulated graphics card from putting the whole page together too. That held a new round of Grumpy Town up for
- * half a minute. Fjordfall goes without this option, since it draws several times slower with it.
+ * Keeps the emulated graphics card from putting the whole page together too, which left pages of Grumpy Town without a
+ * new picture for up to a minute at a new round. For this game only: Fjordfall plays several times slower with it.
  */
 const GRUMPY_TOWN_ARGUMENTS = [...CHROMIUM_ARGUMENTS, '--disable-gpu-compositing'];
 
