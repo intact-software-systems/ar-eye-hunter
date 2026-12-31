@@ -1,3 +1,5 @@
+import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
+
 import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
@@ -8,6 +10,8 @@ import { checkersGame, hexGame } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
+import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
+import type * as LanternCase from '../lantern-case/lantern-case.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import type * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { nightMarketMetadata } from '../night-market/night-market-metadata.ts';
@@ -26,7 +30,9 @@ import type * as Sugoroku from '../sugoroku/sugoroku.ts';
 import type { Match, Seat } from '../table-match.ts';
 import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
 import type * as Waypoints from '../waypoints/waypoints.ts';
-import { courtGames, rotatingGames } from './table-layout.ts';
+import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
+import type * as WordFerries from '../word-ferries/word-ferries.ts';
+import { courtGames, isCourtGame, rotatingGames } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly 'night-market': NightMarket.Position<Seat>;
@@ -56,11 +62,20 @@ export const nightGames = {
     'ridge-lines': ridgeLinesMetadata.name,
     'night-market': nightMarketMetadata.name,
     waypoints: waypointsMetadata.name,
+    'lantern-case': lanternCaseMetadata.name,
+    'word-ferries': wordFerriesMetadata.name,
     [hexGame.id]: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
 } satisfies Record<
-    keyof PublicPositions | 'waypoints' | 'festival-faces' | 'battleship' | 'signal-runs' | 'mist-patrol',
+    | keyof PublicPositions
+    | 'word-ferries'
+    | 'lantern-case'
+    | 'waypoints'
+    | 'festival-faces'
+    | 'battleship'
+    | 'signal-runs'
+    | 'mist-patrol',
     string
 >;
 export const activityNames = { ...nightGames, hearts: 'Hearts' };
@@ -128,6 +143,26 @@ export function readNightTitle(value: string): NightTitle | undefined {
     return undefined;
 }
 
+export function readRotation(courts: RoomEvent.View['courts'], title: string): readonly NightGame[] {
+    const [first, second] = courts.map((court) => court.activity);
+    if (!isCourtGame(first) || !isCourtGame(second)) {
+        return [];
+    }
+    if (first !== second) {
+        return [first, second];
+    }
+    // A restarted referee can first see both courts on the same game. Only the
+    // Table invitation then names the second choice. Room Events enforces the original pair.
+    const opening = readNightTitle(title);
+    if (
+        opening && isCourtGame(opening.game) && isCourtGame(opening.secondGame) &&
+        (first === opening.game || first === opening.secondGame)
+    ) {
+        return [opening.game, opening.secondGame];
+    }
+    return [first];
+}
+
 interface RoundState {
     readonly turnDeadline?: number;
     readonly seat: Seat | null;
@@ -140,6 +175,8 @@ export type VisibleMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'lantern-case'; readonly match?: Match<LanternCase.View<Seat>>; }
+    | { readonly game: 'word-ferries'; readonly match?: Match<WordFerries.View<Seat>>; }
     | { readonly game: 'waypoints'; readonly match?: Match<Waypoints.View<Seat>>; }
     | { readonly game: 'festival-faces'; readonly match?: Match<FestivalFaces.View<Seat>>; }
     | { readonly game: 'mist-patrol'; readonly match?: Match<MistPatrol.View>; }

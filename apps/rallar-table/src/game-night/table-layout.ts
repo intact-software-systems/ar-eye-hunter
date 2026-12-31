@@ -8,7 +8,9 @@ export const rotatingGames = [
     'festival-faces',
     'ridge-lines',
     'night-market',
-    'waypoints'
+    'waypoints',
+    'lantern-case',
+    'word-ferries'
 ] as const satisfies readonly NightGame[];
 export const courtGames = [checkersGame.id, hexGame.id, ...rotatingGames] as const;
 export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {

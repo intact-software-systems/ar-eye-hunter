@@ -179,8 +179,10 @@ test('a mixed night keeps the game queue and restores clock choices only for a s
     await choose(page, 'Ridge Lines', 2);
     const first = page.getByRole('region', { name: 'Table 1', exact: true });
     await first.getByRole('button', { name: 'Change game' }).click();
-    await first.getByLabel('Next game').selectOption('checkers');
+    const next = first.getByLabel('Next game');
+    await expect(next.locator('option')).toHaveText(['Festival Faces', 'Ridge Lines']);
+    await next.selectOption('ridge-lines');
     await first.getByRole('button', { name: 'Confirm change' }).click();
-    await expect(first.getByText('Table 1 · Checkers')).toBeVisible();
+    await expect(first.getByText('Table 1 · Ridge Lines')).toBeVisible();
     await expect(page.getByText('Waiting for opponent')).toBeVisible();
 });

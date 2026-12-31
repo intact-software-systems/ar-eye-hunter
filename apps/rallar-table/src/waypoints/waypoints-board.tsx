@@ -1,5 +1,5 @@
 import type { BoardProps } from '../table-match.ts';
-import { bonus, canVisit, colours, goals, points, routes, skills, type Action, type View } from './waypoints.ts';
+import { bonus, canVisit, colours, goals, points, routes, type Action, type View } from './waypoints.ts';
 import './waypoints.css';
 
 interface WaypointsBoardProps extends BoardProps<View, Action, number> {
@@ -7,6 +7,7 @@ interface WaypointsBoardProps extends BoardProps<View, Action, number> {
     readonly watching?: boolean;
 }
 
+const skills = ['Timber', 'Stone', 'Sail'];
 const landmarks = ['☕', '♠', '◆', '◢', '∩', '✦', '⚓'];
 
 function destination(goal: number) {

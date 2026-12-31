@@ -26,6 +26,8 @@ const games = [
     /Ridge Lines/,
     /Night Market/,
     /Waypoints/,
+    /Lantern Case/,
+    /Word Ferries/,
     /Signal Runs/,
     /Mist Patrol/,
     /Chinese Checkers/,
@@ -151,7 +153,7 @@ test('a damaged release keeps the previous library playable offline', async ({ p
             await reopened.getByRole('button', { name: /Start game/ }).click();
             if (
                 game.test('Mist Patrol') || game.test('Festival Faces') || game.test('Waypoints') ||
-                game.test('Signal Runs') ||
+                game.test('Lantern Case') || game.test('Word Ferries') || game.test('Signal Runs') ||
                 game.test('Battleship') ||
                 game.test('Dominoes')
             ) {

@@ -1,6 +1,7 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
@@ -25,7 +26,6 @@ export interface View<S extends number = number> extends Journey<S> {
     readonly goals: readonly number[];
 }
 export const colours = ['Red', 'Blue', 'Green', 'Amber'];
-export const skills = ['Timber', 'Stone', 'Sail'];
 export const routes = ['Rest at inn', 'Forest', 'Quarry', 'Coast', 'Bridge', 'Beacon', 'Pier'];
 export const goals = [[0, 1], [0, 2], [1, 2], [1, 0], [2, 0], [2, 1]] as const;
 const cards = goals.map((_, index) => index);
@@ -64,7 +64,7 @@ export function createWaypoints<S extends number>(
 }
 
 function shuffle() {
-    return computeShuffledOrder(cards, () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+    return computeShuffledOrder(cards, drawForDeal);
 }
 
 export function isDeal(value: unknown): value is readonly number[] {

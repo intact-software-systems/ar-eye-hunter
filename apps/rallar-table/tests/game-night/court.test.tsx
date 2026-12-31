@@ -115,6 +115,7 @@ it.each([
                     view={{ ...view, courts: [court], isOrganizer: true }}
                     event={event}
                     game="hex"
+                    rotation={['checkers', 'hex']}
                     index={0}
                     disabled={false}
                     select={() => {}}
@@ -126,6 +127,7 @@ it.each([
         expect(button(open)).toBeDefined();
         await act(async () => button(open)?.click());
         const game = container.querySelector('select')!;
+        expect(Array.from(game.options, (option) => option.text)).toEqual(['Checkers', 'Hex']);
         await act(async () => {
             game.value = 'checkers';
             game.dispatchEvent(new Event('change', { bubbles: true }));
@@ -159,6 +161,7 @@ it('keeps the current game available on release without offering new extra games
                     view={{ ...view, courts: [court], isOrganizer: true }}
                     event={new RallarRoomEvent(rallar, lobby)}
                     game="festival-faces"
+                    rotation={['ridge-lines', 'festival-faces']}
                     index={0}
                     disabled={false}
                     select={() => {}}
@@ -167,9 +170,7 @@ it('keeps the current game available on release without offering new extra games
             )
         );
         await act(async () => button('Release table')!.click());
-        const choices = container.querySelector('select')!;
-        expect(choices.value).toBe('festival-faces');
-        expect(Array.from(choices.options, (option) => option.text)).toEqual(['Checkers', 'Festival Faces']);
+        expect(container.querySelector('select')).toBeNull();
         await act(async () => button('Confirm release')!.click());
         expect(commands).toMatchObject([{ action: 'release', activity: 'festival-faces' }]);
     }

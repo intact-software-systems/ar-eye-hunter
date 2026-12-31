@@ -35,6 +35,8 @@ test('a host can still offer two human tables when creation choices are rolled b
                 'Ridge Lines',
                 'Night Market',
                 'Waypoints',
+                'Lantern Case',
+                'Word Ferries',
                 'Hex',
                 'Reversi',
                 'Four in a Row'
@@ -108,7 +110,9 @@ test('party hosts search for the same game and keep it through confirmation and 
                 'Festival Faces',
                 'Ridge Lines',
                 'Night Market',
-                'Waypoints'
+                'Waypoints',
+                'Lantern Case',
+                'Word Ferries'
             ]
             : ['Checkers']
     );

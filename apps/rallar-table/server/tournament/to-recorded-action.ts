@@ -3,10 +3,16 @@ import { toMarketAction } from '../../src/night-market/night-market.ts';
 import { toRidgeAction } from '../../src/ridge-lines/ridge-lines.ts';
 import { roll } from '../../src/stigespill/stigespill.ts';
 import { toWaypointAction } from '../../src/waypoints/waypoints.ts';
+import { toFerryAction } from '../../src/word-ferries/word-ferries.ts';
 import type { Cup } from './cup.ts';
 
-export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol' | 'festival-faces'>, move: string) {
+export function toRecordedAction(
+    game: Exclude<Cup['game'], 'mist-patrol' | 'festival-faces' | 'lantern-case'>,
+    move: string
+) {
     switch (game) {
+        case 'word-ferries':
+            return recordedChoice(toFerryAction(move));
         case 'night-market':
             return recordedChoice(toMarketAction(move));
         case 'waypoints':
@@ -53,7 +59,7 @@ export function toRecordedAction(game: Exclude<Cup['game'], 'mist-patrol' | 'fes
     }
 }
 
-function recordedChoice(action: number | undefined) {
+function recordedChoice(action: string | number | undefined) {
     if (action === undefined) {
         throw new TypeError('Invalid recorded choice');
     }

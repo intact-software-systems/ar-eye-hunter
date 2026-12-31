@@ -1,6 +1,7 @@
 import { computeShuffledOrder } from '../../../../packages/shared/random/compute-shuffled-order.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { drawForDeal } from '../party/draw-for-deal.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import { resolveLeader } from '../party/resolve-leader.ts';
 import type {
@@ -64,7 +65,7 @@ export function createFestivalFaces<S extends number>(
 function shuffle(): readonly Mask[] {
     const masks: Mask[] = [];
     while (masks.length < 3) {
-        const order = computeShuffledOrder(squares, () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296);
+        const order = computeShuffledOrder(squares, drawForDeal);
         const mask = order.slice(0, 5);
         if (!masks.some((previous) => previous.every((cell, index) => cell === mask[index]))) {
             masks.push(mask);

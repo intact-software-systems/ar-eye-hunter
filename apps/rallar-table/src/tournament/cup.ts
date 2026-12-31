@@ -70,24 +70,28 @@ export function gameFor(cup: CupState, match: DrawMatch) {
     return cup.game;
 }
 
+const partners = {
+    'night-market': 'waypoints',
+    waypoints: 'night-market',
+    'festival-faces': 'ridge-lines',
+    'ridge-lines': 'festival-faces',
+    'lantern-case': 'word-ferries',
+    'word-ferries': 'lantern-case'
+} as const satisfies Record<typeof rotatingGames[number], typeof rotatingGames[number]>;
+
+function isRotatingGame(game: NightGame): game is typeof rotatingGames[number] {
+    return rotatingGames.some((id) => id === game);
+}
+
 export function alternateGame(game: CupState['game']) {
-    if (game === 'night-market') {
-        return 'waypoints';
-    }
-    if (game === 'waypoints') {
-        return 'night-market';
-    }
-    if (game === 'festival-faces') {
-        return 'ridge-lines';
-    }
-    if (game === 'ridge-lines') {
-        return 'festival-faces';
+    if (isRotatingGame(game)) {
+        return partners[game];
     }
     return game === 'checkers' ? 'four-in-a-row' : 'checkers';
 }
 
 export function isCupGame(game: NightGame): game is CupState['game'] {
-    return rotatingGames.some((id) => id === game) || game === 'mist-patrol' || game === 'signal-runs' ||
+    return isRotatingGame(game) || game === 'mist-patrol' || game === 'signal-runs' ||
         game === 'harbor-tiles' || game === 'sugoroku' ||
         game === 'four-in-a-row' ||
         game === 'checkers' ||

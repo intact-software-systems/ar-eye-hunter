@@ -7,6 +7,8 @@ const minutesFor = {
     'ridge-lines': 15,
     'night-market': 15,
     waypoints: 15,
+    'lantern-case': 15,
+    'word-ferries': 15,
     'signal-runs': 15,
     'harbor-tiles': 10,
     sugoroku: 10,

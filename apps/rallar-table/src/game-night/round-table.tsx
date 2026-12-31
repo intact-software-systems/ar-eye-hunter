@@ -18,6 +18,8 @@ import { HarborTilesBoard } from '../harbor-tiles/harbor-tiles-board.tsx';
 import * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
+import { LanternCaseBoard } from '../lantern-case/lantern-case-board.tsx';
+import * as LanternCase from '../lantern-case/lantern-case.ts';
 import { MistPatrolBoard } from '../mist-patrol/mist-patrol-board.tsx';
 import * as MistPatrol from '../mist-patrol/mist-patrol.ts';
 import { NightMarketBoard } from '../night-market/night-market-board.tsx';
@@ -32,6 +34,8 @@ import * as Stigespill from '../stigespill/stigespill.ts';
 import * as Sugoroku from '../sugoroku/sugoroku.ts';
 import { WaypointsBoard } from '../waypoints/waypoints-board.tsx';
 import * as Waypoints from '../waypoints/waypoints.ts';
+import { WordFerriesBoard } from '../word-ferries/word-ferries-board.tsx';
+import * as WordFerries from '../word-ferries/word-ferries.ts';
 import {
     nightGames,
     timeExpired,
@@ -44,6 +48,8 @@ interface RoundTableProps extends RoundConnection {
 }
 
 const sides = {
+    'lantern-case': LanternCase.colours,
+    'word-ferries': WordFerries.colours,
     'night-market': NightMarket.colours,
     waypoints: Waypoints.colours,
     'festival-faces': FestivalFaces.colours,
@@ -214,6 +220,10 @@ export function RoundBoard({ view, ended, send }: RoundBoardProps) {
     const lastMove = watching ? match.history.at(-1) : undefined;
     const display = { ...controls, watching, lastMove };
     switch (view.game) {
+        case 'lantern-case':
+            return <LanternCaseBoard {...display} position={view.match.position} />;
+        case 'word-ferries':
+            return <WordFerriesBoard {...display} position={view.match.position} />;
         case 'night-market':
             return <NightMarketBoard {...display} position={view.match.position} />;
         case 'waypoints':

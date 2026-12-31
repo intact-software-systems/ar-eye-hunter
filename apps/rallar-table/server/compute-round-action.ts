@@ -73,6 +73,7 @@ export function completedTurn(previous: RoundMatch, next: RoundMatch) {
     switch (next.game) {
         case 'sugoroku':
             return !next.match.position.choosing;
+        case 'lantern-case':
         case 'night-market':
         case 'ridge-lines':
         case 'harbor-tiles':

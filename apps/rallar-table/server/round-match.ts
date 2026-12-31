@@ -15,6 +15,7 @@ import {
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
 import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
 import type { TableDecoder } from '../src/online/table-protocol.ts';
@@ -40,6 +41,7 @@ import {
     type TurnState
 } from '../src/table-match.ts';
 import * as Waypoints from '../src/waypoints/waypoints.ts';
+import * as WordFerries from '../src/word-ferries/word-ferries.ts';
 import type { RoundAccess } from './verify-round.ts';
 
 interface EventRules<P extends TurnState, A> {
@@ -52,6 +54,8 @@ interface EventMatch<Game extends NightGame, P extends TurnState> {
     readonly match: Match<P>;
 }
 
+const lanternRules = LanternCase.createLanternCase([0, 1] as const);
+const ferryRules = WordFerries.createWordFerries([0, 1] as const);
 const marketRules = createNightMarket([0, 1] as const);
 const waypointRules = Waypoints.createWaypoints([0, 1] as const);
 const festivalRules = FestivalFaces.createFestivalFaces([0, 1] as const);
@@ -64,6 +68,8 @@ export type RoundMatch =
     | {
         [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
     }[keyof PublicPositions]
+    | EventMatch<'lantern-case', LanternCase.Position<Seat>>
+    | EventMatch<'word-ferries', WordFerries.Position<Seat>>
     | EventMatch<'waypoints', Waypoints.Position<Seat>>
     | EventMatch<'festival-faces', FestivalFaces.Position<Seat>>
     | EventMatch<'mist-patrol', MistPatrol.Position>
@@ -72,6 +78,10 @@ export type RoundMatch =
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'lantern-case':
+            return { game, match: createMatch(lanternRules, id) };
+        case 'word-ferries':
+            return { game, match: createMatch(ferryRules, id) };
         case 'night-market':
             return { game, match: createMatch(marketRules, id) };
         case 'waypoints':
@@ -142,6 +152,10 @@ function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
 
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     switch (play.game) {
+        case 'lantern-case':
+            return applyRoundTurn(play, turn, { rules: lanternRules, isAction: LanternCase.lanternCase.isAction });
+        case 'word-ferries':
+            return applyRoundTurn(play, turn, { rules: ferryRules, isAction: WordFerries.wordFerries.isAction });
         case 'night-market':
             return applyRoundTurn(play, turn, { rules: marketRules, isAction: nightMarket.isAction });
         case 'waypoints':
@@ -187,6 +201,14 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
         return { game };
     }
     const activeSeat = play.match.result ? null : seat;
+    if (play.game === 'lantern-case') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: LanternCase.toView(match.position, activeSeat) } };
+    }
+    if (play.game === 'word-ferries') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: WordFerries.toView(match.position, activeSeat) } };
+    }
     if (play.game === 'waypoints') {
         const { match } = play;
         return { game: play.game, match: { ...match, position: Waypoints.toView(match.position, activeSeat) } };

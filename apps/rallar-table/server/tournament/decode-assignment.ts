@@ -5,7 +5,8 @@ import {
     requireString
 } from '../../../../packages/shared/api/exact-object-decoding.ts';
 
-import { createFestivalFaces, isDeal } from '../../src/festival-faces/festival-faces.ts';
+import * as FestivalFaces from '../../src/festival-faces/festival-faces.ts';
+import * as LanternCase from '../../src/lantern-case/lantern-case.ts';
 import { tiles } from '../../src/signal-runs/routes.ts';
 import { createSignalRuns } from '../../src/signal-runs/signal-runs.ts';
 import { createMatch } from '../../src/table-match.ts';
@@ -16,6 +17,7 @@ import {
 } from '../../src/tournament/cup.ts';
 import { isComplete } from '../../src/tournament/draw.ts';
 import * as Waypoints from '../../src/waypoints/waypoints.ts';
+import * as WordFerries from '../../src/word-ferries/word-ferries.ts';
 import {
     computeRoundTurn,
     createRoundMatch,
@@ -100,7 +102,7 @@ function decodePlay(value: ApiJsonObject, game: Cup['game'], binding: MatchBindi
     ) {
         throw new TypeError('Invalid tournament match');
     }
-    const privateMoves = game === 'mist-patrol' || game === 'festival-faces';
+    const privateMoves = game === 'lantern-case' || game === 'mist-patrol' || game === 'festival-faces';
     const orders = privateMoves ? requireRecord(match.position, 'Private position').orders : history;
     if (!Array.isArray(orders) || orders.length !== history.length) {
         throw new TypeError('Invalid order count');
@@ -139,19 +141,22 @@ function decodeReport(value: unknown, players: readonly [number, number], roster
 }
 
 function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatch {
+    const seats = [0, 1] as const;
+    if (game === 'lantern-case') {
+        const deal = decodeDeal(value, LanternCase.isDeal);
+        return { game, match: createMatch(LanternCase.createLanternCase(seats, deal), id) };
+    }
+    if (game === 'word-ferries') {
+        const deal = decodeDeal(value, WordFerries.isDeal);
+        return { game, match: createMatch(WordFerries.createWordFerries(seats, deal), id) };
+    }
     if (game === 'waypoints') {
-        const { deal } = requireRecord(value, 'Position');
-        if (!Waypoints.isDeal(deal)) {
-            throw new TypeError('Invalid goal deal');
-        }
-        return { game, match: createMatch(Waypoints.createWaypoints([0, 1] as const, () => deal), id) };
+        const deal = decodeDeal(value, Waypoints.isDeal);
+        return { game, match: createMatch(Waypoints.createWaypoints(seats, deal), id) };
     }
     if (game === 'festival-faces') {
-        const { deal } = requireRecord(value, 'Position');
-        if (!isDeal(deal)) {
-            throw new TypeError('Invalid mask deal');
-        }
-        return { game, match: createMatch(createFestivalFaces([0, 1] as const, () => deal), id) };
+        const deal = decodeDeal(value, FestivalFaces.isDeal);
+        return { game, match: createMatch(FestivalFaces.createFestivalFaces(seats, deal), id) };
     }
     if (game !== 'signal-runs') {
         return createRoundMatch(game, id);
@@ -160,5 +165,13 @@ function decodeOpening(game: Cup['game'], value: unknown, id: string): RoundMatc
     if (!Array.isArray(deal) || deal.length !== tiles.length || !tiles.every((tile) => deal.includes(tile))) {
         throw new TypeError('Invalid signal deal');
     }
-    return { game: 'signal-runs', match: createMatch(createSignalRuns([0, 1] as const, () => deal), id) };
+    return { game: 'signal-runs', match: createMatch(createSignalRuns(seats, () => deal), id) };
+}
+
+function decodeDeal<Deal>(position: unknown, isDeal: (value: unknown) => value is Deal) {
+    const { deal } = requireRecord(position, 'Position');
+    if (!isDeal(deal)) {
+        throw new TypeError('Invalid tournament deal');
+    }
+    return () => deal;
 }

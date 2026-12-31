@@ -7,6 +7,8 @@ import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
 import * as FourInARow from '../src/four-in-a-row/choose-turn.ts';
 import * as HarborTiles from '../src/harbor-tiles/choose-turn.ts';
 import * as Hex from '../src/hex/choose-turn.ts';
+import * as LanternCase from '../src/lantern-case/choose-turn.ts';
+import { lanternCase } from '../src/lantern-case/lantern-case.ts';
 import * as MistPatrol from '../src/mist-patrol/choose-turn.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
 import * as NightMarket from '../src/night-market/choose-turn.ts';
@@ -18,6 +20,8 @@ import * as Stigespill from '../src/stigespill/choose-turn.ts';
 import * as Sugoroku from '../src/sugoroku/choose-turn.ts';
 import * as Waypoints from '../src/waypoints/choose-turn.ts';
 import { waypoints } from '../src/waypoints/waypoints.ts';
+import * as WordFerries from '../src/word-ferries/choose-turn.ts';
+import { wordFerries } from '../src/word-ferries/word-ferries.ts';
 import { computeRoundTurn, type RoundMatch } from './round-match.ts';
 
 // A forced pass can give the computer consecutive turns.
@@ -40,6 +44,10 @@ export function playComputerTurns(play: RoundMatch, random: () => number): Round
 
 function chooseTurn({ game, match }: RoundMatch, random: () => number, memory: FestivalPlayer) {
     switch (game) {
+        case 'lantern-case':
+            return LanternCase.chooseTurn(lanternCase.view(match.position, 1), 'Easy', random());
+        case 'word-ferries':
+            return WordFerries.chooseTurn(wordFerries.view(match.position, 1), 'Easy', random());
         case 'night-market':
             return NightMarket.chooseTurn(match.position, 'Easy', random());
         case 'waypoints':

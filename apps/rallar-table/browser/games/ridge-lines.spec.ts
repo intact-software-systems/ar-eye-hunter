@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
+import { reconnectWithReport } from '../diagnostics/clipboard.ts';
 import { test } from '../install/library-test.ts';
-import { reconnect } from '../players.ts';
 import { startParty } from '../start-party.ts';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
@@ -33,8 +33,7 @@ test('Ridge Lines lets the returning last player open the next round', async ({ 
         await order(first, /^Pine pass/);
         await order(second, /^Lake pass/);
         await expect(first.getByRole('listitem')).toHaveCount(2);
-        await reconnect(second);
-        await expect(second.getByText('Your turn', { exact: true })).toBeVisible();
+        await reconnectWithReport(second);
         await order(second, /^Blue camp/);
         await expect(first.getByText('Your turn', { exact: true })).toBeVisible();
         await expect(first.getByRole('listitem')).toHaveCount(3);

@@ -14,6 +14,8 @@ it.each([
     'ridge-lines',
     'night-market',
     'waypoints',
+    'lantern-case',
+    'word-ferries',
     'signal-runs',
     'harbor-tiles'
 ])(
@@ -86,4 +88,25 @@ it('recognizes a four-seat Hearts court but refuses a Table board or spectator f
     table.event.availableSeats = 0;
     expect(await (await table.connect('visitor', true)).read()).toEqual({ closed: 4001 });
     expect(await (await table.connect('player-a', false)).read()).toEqual({ closed: 4001 });
+});
+
+it('retains only the agreed pair after both tables switch to the same activity and the lobby is renamed', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'ridge-lines';
+    table.event.title = 'Friday night';
+    const opening = await (await table.lobby('organizer')).read();
+    expect(opening.rotation).toEqual(['checkers', 'ridge-lines']);
+    table.event.courtActivity = 'checkers';
+    table.event.occurrence++;
+    table.event.title = 'Checkers + Hex · Jo';
+    const resumed = await (await table.lobby('organizer')).read();
+    expect(resumed.rotation).toEqual(opening.rotation);
+});
+
+it('restores the original rotation from the Table title after a referee restart on duplicated courts', async () => {
+    const table = await openTable('checkers');
+    table.event.courtActivity = 'checkers';
+    table.event.occurrence++;
+    table.event.title = 'Waypoints + Checkers · Bo';
+    expect(await (await table.lobby('organizer')).read()).toMatchObject({ game: 'checkers', rotation: ['waypoints', 'checkers'] });
 });

@@ -5,6 +5,7 @@ import { dominoes } from '../src/dominoes/dominoes.ts';
 import { festivalFaces } from '../src/festival-faces/festival-faces.ts';
 import { goDefinitions } from '../src/go/go.ts';
 import { harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
+import { lanternCase } from '../src/lantern-case/lantern-case.ts';
 import { ludo } from '../src/ludo/ludo.ts';
 import { mistPatrol } from '../src/mist-patrol/mist-patrol.ts';
 import { nightMarket } from '../src/night-market/night-market.ts';
@@ -15,6 +16,7 @@ import { stigespillDefinitions } from '../src/stigespill/stigespill.ts';
 import { sugoroku } from '../src/sugoroku/sugoroku.ts';
 import type { TurnState } from '../src/table-match.ts';
 import { waypoints } from '../src/waypoints/waypoints.ts';
+import { wordFerries } from '../src/word-ferries/word-ferries.ts';
 import { Referee } from './referee.ts';
 import type { VerifiedPlayer } from './verify-player.ts';
 
@@ -33,6 +35,8 @@ const games = [
     register(ridgeLines),
     register(nightMarket),
     register(waypoints),
+    register(lanternCase),
+    register(wordFerries),
     register(signalRuns),
     register(harborTiles),
     register(sugoroku),

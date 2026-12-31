@@ -1,7 +1,9 @@
 import { expect } from '@playwright/test';
 
+import type { View } from '../../../src/festival-faces/festival-faces.ts';
+import { reconnectWithReport } from '../../diagnostics/clipboard.ts';
 import { test } from '../../install/library-test.ts';
-import { reconnect } from '../../players.ts';
+import { observeViews } from '../../private-views.ts';
 import { startParty } from '../../start-party.ts';
 import { placeMask } from './place-mask.ts';
 
@@ -24,14 +26,14 @@ test('Festival Faces finishes three rounds offline with three computer players',
 
 test('returning to a hidden mask restores placement without replaying the preview', async ({ browser }) => {
     test.setTimeout(120000);
-    const pages = await startParty(browser, /Festival Faces/, 2);
+    const { updates, watch } = observeViews<View>();
+    const pages = await startParty(browser, /Festival Faces/, { watch });
     const [first, second] = pages;
     try {
         await first.getByRole('button', { name: 'Hide mask' }).click();
         await expect(second.getByRole('listitem')).toHaveText('Red hid the mask');
         await expect(second.getByRole('button', { name: 'Hide mask' })).toHaveCount(0);
-        await reconnect(first);
-        await expect(first.getByText('Your turn', { exact: true })).toBeVisible();
+        await reconnectWithReport(first);
         await expect(first.getByRole('button', { name: 'Hide mask' })).toHaveCount(0);
         await placeMask(first);
         await second.getByRole('button', { name: 'Hide mask' }).click();
@@ -43,6 +45,18 @@ test('returning to a hidden mask restores placement without replaying the previe
             'Blue hid the mask',
             'Blue submitted a mask'
         ]);
+        for (const [seat, frames] of updates.entries()) {
+            expect(frames.some(({ match }) => match?.revision === 1)).toBe(true);
+            for (const { match } of frames) {
+                if (match) {
+                    const { position, revision } = match;
+                    expect(position).not.toHaveProperty('deal');
+                    expect(position).not.toHaveProperty('orders');
+                    expect(position.comparisons).toHaveLength(Math.floor(revision / 4));
+                    expect(!!position.preview).toBe(seat === position.side && revision % 2 === 0);
+                }
+            }
+        }
     }
     finally {
         await Promise.all(pages.map((page) => page.close()));

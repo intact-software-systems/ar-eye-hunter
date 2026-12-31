@@ -22,6 +22,8 @@ const games = {
     'Ridge Lines': [2, 3, 4],
     'Night Market': [2, 3, 4],
     Waypoints: [2, 3, 4],
+    'Lantern Case': [2, 3, 4],
+    'Word Ferries': [2, 3, 4],
     'Signal Runs': [2, 3, 4],
     'Mist Patrol': [2],
     'Chinese Checkers': [2, 3, 4, 6],
@@ -62,7 +64,7 @@ for (const [game, counts] of Object.entries(games)) {
 
                     if (
                         game === 'Mist Patrol' || game === 'Festival Faces' || game === 'Waypoints' ||
-                        game === 'Signal Runs' ||
+                        game === 'Lantern Case' || game === 'Word Ferries' || game === 'Signal Runs' ||
                         game === 'Battleship' || game === 'Dominoes'
                     ) {
                         await page.getByRole('button', { name: /^Ready/ }).tap();

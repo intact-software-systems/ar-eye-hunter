@@ -15,6 +15,7 @@ import {
     xiangqiGame
 } from './games.ts';
 import { harborTilesMetadata } from './harbor-tiles/harbor-tiles-metadata.ts';
+import { lanternCaseMetadata } from './lantern-case/lantern-case-metadata.ts';
 import { mistPatrolMetadata } from './mist-patrol/mist-patrol-metadata.ts';
 import { nightMarketMetadata } from './night-market/night-market-metadata.ts';
 import {
@@ -33,6 +34,7 @@ import {
 import { ridgeLinesMetadata } from './ridge-lines/ridge-lines-metadata.ts';
 import { signalRunsMetadata } from './signal-runs/signal-runs-metadata.ts';
 import { waypointsMetadata } from './waypoints/waypoints-metadata.ts';
+import { wordFerriesMetadata } from './word-ferries/word-ferries-metadata.ts';
 
 export const catalogue = [
     {
@@ -257,6 +259,26 @@ export const catalogue = [
         help: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsHelp })),
         load: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).WaypointsGame })),
         friend: lazy(async () => ({ default: (await import('./waypoints/waypoints-game.tsx')).FriendMatch }))
+    },
+    {
+        ...lanternCaseMetadata,
+        image: '/lantern-case.svg',
+        category: 'Deduction',
+        duration: '10–15 min',
+        objective: 'Inspect private leads and solve the mystery in the fewest clues.',
+        help: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).LanternCaseHelp })),
+        load: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).LanternCaseGame })),
+        friend: lazy(async () => ({ default: (await import('./lantern-case/lantern-case-game.tsx')).FriendMatch }))
+    },
+    {
+        ...wordFerriesMetadata,
+        image: '/word-ferries.svg',
+        category: 'Words',
+        duration: '10–15 min',
+        objective: 'Deliver words from your cargo and visit six ports.',
+        help: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).WordFerriesHelp })),
+        load: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).WordFerriesGame })),
+        friend: lazy(async () => ({ default: (await import('./word-ferries/word-ferries-game.tsx')).FriendMatch }))
     },
     {
         ...signalRunsMetadata,
