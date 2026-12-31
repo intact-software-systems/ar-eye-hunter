@@ -1,4 +1,4 @@
 import { thresholdGame } from '../../rallar-cards/server/threshold-game.ts';
-import { serveNight } from './local-night-api.ts';
+import { serveNight } from './serve-night.ts';
 
 await serveNight(thresholdGame);

@@ -6,7 +6,7 @@ Use Node 26, Bun and the repository workspace dependencies. Run each
 command from the repository root in a separate terminal.
 
 ```sh
-bun run --no-env-file apps/rallar-game-night/mixed/local-night-api.ts
+bun run --no-env-file apps/rallar-game-night/mixed/serve-night.ts
 TABLE_API_TARGET=http://127.0.0.1:18381 npm run dev -w rallar-table -- --host 127.0.0.1 --port 5281
 npm run dev -w rallar-cards -- --host 127.0.0.1 --port 5381
 PARTY_API_TARGET=http://127.0.0.1:18381 npm run dev -w rallar-party -- --host 127.0.0.1 --port 5581
