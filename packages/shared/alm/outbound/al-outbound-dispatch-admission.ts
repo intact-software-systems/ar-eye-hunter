@@ -1,3 +1,4 @@
+import { decodeALAcks } from '../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '../../al-contracts/al-control.ts';
 import {
@@ -776,7 +777,8 @@ export class ALOutboundDispatchAdmission<TPrepared> {
 
     private isInitialControlHandoff(dispatch: ALOutboundDispatchAdmission.Input<TPrepared>): boolean {
         return dispatch.intent === 'enqueue' && dispatch.origin === 'send' &&
-            decodeALControlMessage(dispatch.msg).right !== undefined;
+            (decodeALControlMessage(dispatch.msg).right !== undefined ||
+                decodeALAcks(dispatch.msg).right !== undefined);
     }
 
     private toCommitResult(
