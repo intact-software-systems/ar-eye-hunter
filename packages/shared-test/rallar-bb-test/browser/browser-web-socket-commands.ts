@@ -1,6 +1,7 @@
 import {
     isRallarMessagePayload
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-command-input.ts';
+import { toALJsonText } from '@shared-test/shared/to-al-json-text.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
@@ -239,7 +240,7 @@ export class BrowserWebSocketCommands {
                     connection,
                     transport: 'ws',
                     severity: 'info',
-                    payload: { data: event.data }
+                    payload: { data: typeof event.data === 'string' ? toALJsonText(event.data) : event.data }
                 });
             }),
             addWebSocketListener(socket, 'close', (event) => {
