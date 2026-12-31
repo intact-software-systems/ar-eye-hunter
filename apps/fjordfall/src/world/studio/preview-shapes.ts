@@ -5,6 +5,7 @@ import { computeToyForms } from '../../drawing/forms/compute-toy-forms.ts';
 import { depthVariants } from '../../drawing/forms/depth-variants.ts';
 import { firstShape } from '../../drawing/forms/first-shape.ts';
 import { fullBody } from '../../drawing/forms/full-body.ts';
+import { geometricForms } from '../../drawing/forms/geometric-forms.ts';
 import { computeOutlineOptions, toOutlineSketch } from '../../drawing/forms/outline-options.ts';
 import { resolveFillInk, type OutlineChoice } from '../../drawing/forms/outline-volume.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
@@ -12,7 +13,11 @@ import { bakedSketch, type Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import { changeOutlineChoice } from './outline-choice.ts';
-import type { OutlinePreview, ToyShape } from './outline-preview.ts';
+import type {
+    OutlinePreview,
+    ToyOption,
+    ToyShape
+} from './outline-preview.ts';
 
 export interface ToyChoice {
     readonly flatPaint: boolean;
@@ -35,13 +40,17 @@ export function polishPreview(draft: WorldObject, source: Drawing, choice: ToyCh
     const { sculpt, plush, canProject } = computeToyForms(base, front, choice.flatPaint);
 
     const original = choice.flatPaint ? previous?.model ?? draft : { ...block, sketch: { ...base, overrides: {} } };
-    const choices: { name: ToyShape; model: WorldObject; }[] = [];
-    function offer(name: ToyShape, model: WorldObject) {
+    const originalOption: ToyOption = { name: 'Blocky', model: original };
+    const choices: ToyOption[] = [originalOption];
+    function offer(name: ToyShape, model: WorldObject, fittedFrom?: number) {
         if (!choice.flatPaint || !choices.some((other) => jsonEquals(model.sketch, other.model.sketch))) {
-            choices.push({ name, model });
+            choices.push({ name, model, fittedFrom });
         }
     }
-    offer('Blocky', original);
+    const geometry = choice.flatPaint ? geometricForms(base) : undefined;
+    for (const { name, sketch, fittedFrom } of geometry?.forms ?? []) {
+        offer(name, name === 'Cube' ? { ...block, sketch } : { ...draft, sketch, surface: 'Smooth' }, fittedFrom);
+    }
     offer('Sculpt', toToy(draft, sculpt, 'Clay'));
     offer('Plush', toToy(draft, plush, 'Plush'));
     if (choice.flatPaint) {
@@ -57,11 +66,19 @@ export function polishPreview(draft: WorldObject, source: Drawing, choice: ToyCh
             offer('Deep band', toToy(draft, band, 'Plush'));
         }
     }
-    const { name: shape, model: after } = choices.find((c) => c.name === choice.shape) ?? choices[0];
-    choices.push(choices.shift()!);
+    const { name: shape, model: after } = choices.find((option) => option.name === choice.shape) ?? originalOption;
     return {
         model: after,
-        polish: { choices, flatPaint: choice.flatPaint, after, previous, front, shape, canProject },
+        polish: {
+            choices: [...choices.slice(1), originalOption],
+            flatPaint: choice.flatPaint,
+            after,
+            previous,
+            front,
+            shape,
+            canProject,
+            fitWarning: geometry?.fitWarning
+        },
         choice: previous?.choice ?? { profile: 'Soft', open: [], ink: 1 },
         options: [],
         regions: choice.flatPaint && !previous ? computeOutlineRegions(source) : [],
