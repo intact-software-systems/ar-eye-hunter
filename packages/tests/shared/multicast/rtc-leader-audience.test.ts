@@ -8,7 +8,7 @@ import {
     vi
 } from 'vitest';
 
-import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
+import { decodeALAckBundle } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import {
     newALBroadcastMessage,
     newALMulticastMessage,

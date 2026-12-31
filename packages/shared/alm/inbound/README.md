@@ -482,7 +482,9 @@ message's `senderId`) and the recipient it speaks for
 receiver's own control speaks for itself; a relay forwards a child control it
 admits as the child sent it, readdressed by
 [`toALForwardedReceiptControlMessage`](./control/to-al-forwarded-receipt-control-message.ts),
-which keeps every signed field and the proof and rewrites only `fromPeerId`,
+or by [`toALInboundUpwardControlWork`](./control/to-al-inbound-upward-control-work.ts)
+for the ACKs of one frame,
+which keep every signed field and the proof and rewrite only `fromPeerId`,
 `toPeerId` and an ACK's `carrier`: once per distinct statement about a
 recipient and, under `receiver` and `leader`, only for a member of the frozen
 audience, the only recipients the origin counts. Two child controls are one
@@ -517,7 +519,7 @@ WS server's word to an origin, addressed and routed to `originPeerId`.
 
 **Several ACKs in one RTC frame (D1499).** The ACKs of one message that a peer sends one neighbour over RTC
 leave in one frame, `al.control.ack.bundle.v1`
-([`al-ack-bundle.ts`](../../al-contracts/al-ack-bundle.ts)). The envelope names both peers and the payload
+([`al-ack-bundle.ts`](../../al-contracts/ack-bundle/al-ack-bundle.ts)). The envelope names both peers and the payload
 the message once; each ACK keeps its recipient, status, time and proof, so a bundle states exactly what its
 ACKs would state alone, and one ACK alone travels as `al.control.ack.v3`. A bundle holds at most 256 ACKs
 and stays inside the payload limit; more are split into halves. A NACK is never bundled, and no

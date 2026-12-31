@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
+import { toALAckBundles } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';

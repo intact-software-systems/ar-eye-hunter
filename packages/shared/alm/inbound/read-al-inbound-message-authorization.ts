@@ -1,4 +1,4 @@
-import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
+import { decodeALAcks } from '../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import { isALRoomSend } from '../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';

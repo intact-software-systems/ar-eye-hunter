@@ -7,7 +7,7 @@ import {
 } from 'vitest';
 
 import { createTestALInboundControlAdmission } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
-import { decodeALAcks, toALAckMessages } from '@shared/al-contracts/al-ack-bundle.ts';
+import { decodeALAcks, toALAckMessages } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALNackControlMessage,

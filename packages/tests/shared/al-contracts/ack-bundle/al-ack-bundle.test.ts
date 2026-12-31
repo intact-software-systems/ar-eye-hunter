@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeALAckBundle, toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
+import {
+    decodeALAckBundle,
+    decodeALAcks,
+    toALAckBundles,
+    type ALAckBundlePayload
+} from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
@@ -10,7 +15,7 @@ import {
     toTestALNackPayload,
     toTestSignatureProof,
     type TestALAckFields
-} from '../../al-control-test-payloads.ts';
+} from '../../../al-control-test-payloads.ts';
 
 /** An ACK that the relay `r` sends its parent `a` about `a`'s message `m`, unless `fields` say otherwise. */
 function createAck(controlId: string, fields: Partial<TestALAckFields> = {}): ALMessage {
@@ -35,7 +40,7 @@ function splitAll(messages: readonly ALMessage[]): readonly ALMessage[] {
     return messages.flatMap((message) => decodeALAckBundle(message).right ?? [message]);
 }
 
-function withResource(bundle: ALMessage, change: (payload: Record<string, unknown>) => unknown): ALMessage {
+function withResource(bundle: ALMessage, change: (payload: ALAckBundlePayload) => object | null): ALMessage {
     return {
         ...bundle,
         payload: { ...bundle.payload, resource: JSON.stringify(change(JSON.parse(bundle.payload.resource))) }
@@ -109,16 +114,34 @@ describe('one frame for the ACKs of one message to one neighbour', () => {
             withResource(bundle, (payload) => ({ ...payload, ackedMsgId: undefined })),
             withResource(bundle, (payload) => ({
                 ...payload,
-                confirmations: (payload.confirmations as object[]).map((each) => ({ ...each, fromPeerId: 'z' }))
+                confirmations: payload.confirmations.map((each) => ({ ...each, fromPeerId: 'z' }))
             })),
             withResource(bundle, (payload) => ({
                 ...payload,
-                confirmations: Array.from({ length: 257 }, () => (payload.confirmations as object[])[0])
+                confirmations: Array.from({ length: 257 }, () => payload.confirmations[0])
             })),
             { ...bundle, targets: undefined },
             { ...bundle, payload: { ...bundle.payload, resource: '{' } }
         ];
 
         expect(damaged.map((frame) => decodeALAckBundle(frame).left?.code)).toEqual(damaged.map(() => 'malformed'));
+    });
+
+    it('needs the envelope that a lone ACK needs', () => {
+        const lone = createAck('b');
+        const bundle = toALAckBundles([lone, createAck('c')])[0]!;
+        const faults: readonly ((frame: ALMessage) => ALMessage)[] = [
+            (frame) => ({ ...frame, id: { ...frame.id, senderId: '' } }),
+            (frame) => ({ ...frame, targets: { mode: 'broadcast', scope: 'all' } }),
+            (frame) => ({ ...frame, targets: { mode: 'unicast', toPeerId: 'elsewhere' } }),
+            (frame) => ({ ...frame, route: { ...frame.route, resourceId: 'another-message' } }),
+            (frame) => ({ ...frame, delivery: { reliability: 'at-least-once', ack: 'receiver' } }),
+            (frame) => ({ ...frame, qos: { durability: { algo: 'local-outbox' }, ack: { algo: 'receiver' } } })
+        ];
+        const readRejections = (frame: ALMessage) => faults.map((damage) => decodeALAcks(damage(frame)).left?.code);
+
+        expect(decodeALAcks(bundle).right).toHaveLength(2);
+        expect(readRejections(bundle)).toEqual(faults.map(() => 'malformed'));
+        expect(readRejections(bundle)).toEqual(readRejections(lone));
     });
 });

@@ -5,7 +5,7 @@ import { decodeALInboundMessageReference } from './al-inbound-canonical-message.
 import { toALInboundPendingAdmissionId, toALInboundPendingControlId } from './al-inbound-pending-admission.ts';
 import { decodeALInboundSource } from './al-inbound-source-validation.ts';
 
-import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
+import { decodeALAcks } from '../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
 import { decodeALControlMessage, parseALControlMessage } from '../../al-contracts/al-control.ts';

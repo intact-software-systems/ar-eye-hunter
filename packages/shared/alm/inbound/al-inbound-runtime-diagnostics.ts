@@ -1,4 +1,4 @@
-import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
+import { decodeALAcks } from '../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, isALAckTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';

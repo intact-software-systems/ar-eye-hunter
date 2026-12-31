@@ -1,4 +1,4 @@
-import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
+import { toALAckBundles } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,

@@ -1,27 +1,28 @@
-import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
-import { fnv1a64 } from '../queuebox/AppQueueIdentity.ts';
-import { Either } from '../resilience/Either.ts';
-import type { ALMessage } from './al-contract.ts';
-import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from './al-control-type-ids.ts';
-import { decodeALAckBundlePayload } from './al-control-value-codec.ts';
+import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
+import { fnv1a64 } from '../../queuebox/AppQueueIdentity.ts';
+import { Either } from '../../resilience/Either.ts';
+import type { ALMessage } from '../al-contract.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from '../al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     newALAckControlMessage,
     parseALControlMessage,
     type ALAckPayload
-} from './al-control.ts';
-import type { ALMessageRejection } from './al-message-persistence-validation.ts';
-import { AL_MESSAGE_RESOURCE_LIMITS } from './al-message-resource-limits.ts';
-
-/** What one ACK of a bundle says for itself, its author's signature among it. */
-export type ALBundledAck = Pick<ALAckPayload, 'logicalRecipientPeerId' | 'status' | 'observedAtEpochMs' | 'proof'>;
+} from '../al-control.ts';
+import type { ALMessageRejection } from '../al-message-persistence-validation.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-message-resource-limits.ts';
+import { decodeALAckBundlePayload } from './decode-al-ack-bundle-payload.ts';
 
 /**
  * Several ACKs of one message that one peer sends one neighbour over RTC, in one frame. The envelope names both peers.
  * A relay admits the ACKs of a frame in one step (`decodeALAcks`), a lone ACK as a bundle of one.
  */
 export interface ALAckBundlePayload extends Pick<ALAckPayload, 'ackedMsgId' | 'originPeerId'> {
-    readonly confirmations: readonly ALBundledAck[];
+    /** What each ACK says for itself, its author's signature among it. */
+    readonly confirmations: readonly Pick<
+        ALAckPayload,
+        'logicalRecipientPeerId' | 'status' | 'observedAtEpochMs' | 'proof'
+    >[];
 }
 
 interface ToALAckMessagesInput {
@@ -94,18 +95,11 @@ function decodeALBundledAcks(msg: ALMessage): Either<ALMessageRejection, readonl
         if (msg.targets?.mode !== 'unicast') {
             throw new TypeError('ACK bundle is addressed to no single receiver');
         }
-        const { toPeerId } = msg.targets;
-        const { ackedMsgId, originPeerId, confirmations } = decodeALAckBundlePayload(JSON.parse(msg.payload.resource));
-        return Either.ofRight(
-            confirmations.map((confirmation) => ({
-                ...confirmation,
-                ackedMsgId,
-                originPeerId,
-                fromPeerId: msg.id.senderId,
-                toPeerId,
-                carrier: 'rtc'
-            }))
-        );
+        const acks = decodeALAckBundlePayload(JSON.parse(msg.payload.resource), {
+            fromPeerId: msg.id.senderId,
+            toPeerId: msg.targets.toPeerId
+        });
+        return decodeALControlMessage(toFirstAckAlone(msg, acks)).mapRight(() => acks);
     }
     catch (error) {
         return Either.ofLeft({
@@ -113,6 +107,14 @@ function decodeALBundledAcks(msg: ALMessage): Either<ALMessageRejection, readonl
             message: error instanceof TypeError ? error.message : 'ACK bundle must contain valid JSON'
         });
     }
+}
+
+/** The first ACK in the bundle's envelope. All of them share that envelope, so it is allowed when this message is. */
+function toFirstAckAlone(bundle: ALMessage, acks: readonly ALAckPayload[]): ALMessage {
+    return {
+        ...bundle,
+        payload: { ...bundle.payload, typeId: AL_CONTROL_ACK_TYPE_ID, resource: JSON.stringify(acks[0]) }
+    };
 }
 
 function readRtcAcks(msg: ALMessage): readonly ALAckPayload[] {

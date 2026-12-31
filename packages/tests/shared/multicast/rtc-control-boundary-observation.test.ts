@@ -8,7 +8,7 @@ import {
     vi
 } from 'vitest';
 
-import { decodeALAcks } from '@shared/al-contracts/al-ack-bundle.ts';
+import { decodeALAcks } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';

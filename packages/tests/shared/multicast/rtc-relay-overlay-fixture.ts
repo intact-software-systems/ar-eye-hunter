@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { onTestFinished } from 'vitest';
 
-import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
+import { decodeALAckBundle } from '@shared/al-contracts/ack-bundle/al-ack-bundle.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';

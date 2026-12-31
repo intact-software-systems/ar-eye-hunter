@@ -1,4 +1,4 @@
-import { toALAckMessages } from '../../../al-contracts/al-ack-bundle.ts';
+import { toALAckMessages } from '../../../al-contracts/ack-bundle/al-ack-bundle.ts';
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
