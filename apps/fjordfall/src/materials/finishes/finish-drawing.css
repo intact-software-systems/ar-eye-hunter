@@ -21,7 +21,9 @@ dialog.finish-drawing button[aria-pressed=true] { color:#102a37; background:var(
     dialog.finish-drawing[open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(268px,54%); grid-template-rows:auto auto 1fr; padding:4px; gap:4px; max-height:98dvh; }
     .finish-drawing > section { grid-column:1; grid-row:1/4; }
     .finish-drawing button { font-size:13px; padding-inline:1px; }
-    .finish-drawing > div:last-child { grid-template-columns: 1fr 1fr 1.16fr; }
+    .finish-drawing > div:last-child { grid-template-columns:repeat(4,minmax(min-content,1fr)); }
+    .finish-drawing > div:last-child button { overflow-wrap:normal; }
+    .finish-drawing > div:last-child :is(button:last-of-type,select) { grid-column:span 2; }
 }
 @media (max-width:359px) { .finish-drawing button { font-size:13px; } }
 .finish-drawing > .finish-target { grid-template-columns: 1.35fr 1fr .9fr; }

@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { drawDisk } from './open-disk-shapes.ts';
 import {
     button,
@@ -71,6 +72,13 @@ test('a finish on a curled creature leaves the eyes intact through placement and
     await button(page, 'Cancel').tap();
     await finish.tap();
     await picture(page, 'finishes-480');
+    const lines = await button(page, 'Mechanical').evaluate((control) => {
+        const label = document.createRange();
+        label.selectNodeContents(control);
+        return label.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    await expect(page.getByRole('combobox', { name: 'Material finish' })).toBeInViewport({ ratio: .99, timeout: 2000 });
     await page.setViewportSize({ width: 390, height: 844 });
     const look = button(page, 'Magical');
     await look.tap();
@@ -93,6 +101,7 @@ test('a finish on a curled creature leaves the eyes intact through placement and
     await expect(button(page, 'Saved')).toBeVisible();
     await picture(page, 'placed');
     const creature = (await worldFile(page)).world.objects[0];
+    expect(computeVolume(creature.sketch).maxX).toBeGreaterThan(44);
     expect(creature.paintProperties).toEqual({ 2: { style: 'Stardust' } });
     expect(creature.sketch.grid.filter((ink) => ink === 13)).toHaveLength(2);
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
