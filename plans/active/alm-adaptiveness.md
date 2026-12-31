@@ -868,6 +868,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
+- **Found and repaired beside the slices** ([D1495](../../docs/decisions/alm/d1495.md#d1495)): the first ordered message after a quiet hour was lost, since a receiving page kept its position longer than the sender kept its number.
 - **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks

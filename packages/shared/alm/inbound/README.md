@@ -1311,8 +1311,9 @@ server publication that carries a sequence is ordered on the track
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
 publication (D153). The recovery owner of a server track is the typed channel the publication's
 topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository
-TTL (60 minutes) that also bounds the server's head, so a track silent for over an hour restarts at
-`seq` 1 on both sides, and since the server's sequences follow commit order, two publications of one
+TTL (60 minutes), from the last copy's arrival; the server's head lasts as long from the send. So a track silent for
+over an hour restarts at `seq` 1, and only a publication sent in between, for as long as the last one was on its way, is
+refused as old (D1495). Since the server's sequences follow commit order, two publications of one
 track can commit out of publish order under contention.
 
 **Entry, omission and witness.** A copy an ordering authority recorded carries
@@ -1532,7 +1533,9 @@ best-effort: the admission has committed, so a failed removal write or a throwin
 count, the commit still answers `committed`, and the next new track evicts. A snapshot that does not decode is neither
 counted nor evicted: a session's look drops it. The snapshots removed are those that end first
 ([`computeALOrderingRecordEndMs`](./session-conversation/is-al-ordering-record-live.ts)): the WS server's one TTL after
-its update, a session's record no sooner than the last copy it owes can be delivered. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
+its update, a session's record no sooner than the last copy it owes can be delivered. A session's look that only forgets
+a delivered copy whose time is up writes the record but is no update: it keeps `updatedAtMs`, or the position would
+outlive the sender's head and the next message, numbered 1 again, would be refused (D1495). The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
 unrecorded one reads from sequence 1, and
 the release of a message buffered on a track evicted beyond its delivered head reads `resync-required`. Only
 the snapshot leaves: the track's `delivered` marker has its own cap. A store that
