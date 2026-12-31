@@ -8,6 +8,7 @@ import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-p
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { BrowserCrdtDocumentPersistence } from '@shared-web/browser/crdt/browser-crdt-document-persistence.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
 import type { RallarCrdtDocument, RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
@@ -691,7 +692,7 @@ function toPeerSyncRequest(document: RallarCrdtSyncRequestEnvelope['document']):
 
 /** What a WS server that installs the CRDT topics, and declares nothing else, advertises at connect. */
 function toAdvertisedCrdtTopicPolicy(options: RallarCrdtServerTopicBridgeOptions = {}): RallarServerWsTopicPolicy {
-    const router = createTopicPolicyRouter({ grantedTopics: new WsGrantedTopicSet() });
+    const router = createTopicPolicyRouter({ grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES });
     installRallarCrdtWsTopics(router, options);
     return router.getTopicPolicy();
 }
@@ -700,8 +701,8 @@ function toAdvertisedCrdtTopicPolicy(options: RallarCrdtServerTopicBridgeOptions
  * What a WS server that installs no CRDT topic advertises at connect: the CRDT topics are then implicit user topics,
  * which the server carries under its own `maxPayloadBytes`, unless it turns implicit topics off.
  */
-function toCrdtlessTopicPolicy(options: Omit<RallarServerWsRouterOptions, 'grantedTopics'>): RallarServerWsTopicPolicy {
-    return createTopicPolicyRouter({ ...options, grantedTopics: new WsGrantedTopicSet() }).getTopicPolicy();
+function toCrdtlessTopicPolicy(options: Omit<RallarServerWsRouterOptions, 'grantedTopics' | 'fastMessages'>): RallarServerWsTopicPolicy {
+    return createTopicPolicyRouter({ ...options, grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES }).getTopicPolicy();
 }
 
 function createTopicPolicyRouter(options: RallarServerWsRouterOptions): RallarServerWsRouter {

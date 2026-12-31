@@ -110,26 +110,6 @@ export function toApiMutationRateLimitResponse(
     return result;
 }
 
-export function toApiMutationUnavailableResponse(
-    response: ApiMutationFailureResponseWriter,
-    message: string
-): Response {
-    const failure = createApiMutationFailure({
-        code: 'api-mutation-unavailable',
-        status: 503,
-        message,
-        retry: {
-            kind: 'unavailable',
-            retryAfterMs: null,
-            attempts: null,
-            lane: null,
-            queueAgeMs: null,
-            dueAgeMs: null
-        }
-    });
-    return response.json(failure, failure.status);
-}
-
 function readApiMutationFailure(error: Error): ApiMutationFailure {
     if (error instanceof ApiMutationRouteFailure) {
         return error.failure;

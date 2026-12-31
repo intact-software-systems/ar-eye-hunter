@@ -1,7 +1,30 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { stopApiAfterHealthFailure } from '../../src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+import {
+    RtcTopologyDeliveryDatabaseUnreachableError,
+    RtcTopologyDeliveryLeaseLostError
+} from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
+import { RtcTopologyDeliveryCorruptionError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
+
+import {
+    computeHealthStopDeadlineMs,
+    stopApiAfterHealthFailure
+} from '../../src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+
+test('only a database still unreachable at its limit shortens the stop', () => {
+    const unreachable = new RtcTopologyDeliveryDatabaseUnreachableError('out of reach');
+    const others = [
+        new RtcTopologyDeliveryLeaseLostError('lease lost'),
+        new RtcTopologyDeliveryCorruptionError('stored row refused'),
+        Object.assign(new Error('replay failed'), { code: 'ECONNREFUSED' }),
+        new Error('renewal failed', { cause: unreachable })
+    ];
+
+    assert.equal(computeHealthStopDeadlineMs(unreachable, 60_000), 5_000);
+    assert.equal(computeHealthStopDeadlineMs(unreachable, 2_000), 2_000);
+    assert.deepEqual(others.map((failure) => computeHealthStopDeadlineMs(failure, 60_000)), others.map(() => 60_000));
+});
 
 test('a worker stop failure, after the sockets closed, still stops background tasks and waits for HTTP drain', async () => {
     const drain = Promise.withResolvers<void>();

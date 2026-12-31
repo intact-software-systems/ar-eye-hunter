@@ -1,3 +1,4 @@
+import { RALLAR_BLACK_BOX_REDACTED_VALUE } from '../../rallar-bb-test/redaction.ts';
 import {
     directSafeOutputTransformSpec,
     evaluateSafeOutputTransform,
@@ -38,6 +39,17 @@ function extractOutputPath(result: any, outputPath: any): any {
     }
 
     throw new Error('Cannot resolve output path {' + outputPath + '}');
+}
+
+/** A later step would send the replacement of a hidden value as if it were the value, alone or in a text made with it. */
+function requireShownValue(value: any, isMade: boolean): any {
+    if (
+        value === RALLAR_BLACK_BOX_REDACTED_VALUE ||
+        isMade && typeof value === 'string' && value.includes(RALLAR_BLACK_BOX_REDACTED_VALUE)
+    ) {
+        throw new Error('The value is hidden in what this step read, so no later step can use it');
+    }
+    return value;
 }
 
 interface OutputExtraction {
@@ -134,7 +146,7 @@ export function withExtractedOutputs(result: any, context: any): any {
                 : extractOutputPath(result, extraction.path);
             extractedOutputs.push({
                 ...extraction,
-                value
+                value: requireShownValue(value, extraction.transform !== undefined)
             });
         }
         catch (error) {

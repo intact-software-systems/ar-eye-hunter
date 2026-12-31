@@ -26,6 +26,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { attachTestWebSocket } from '../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshot } from '../rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
@@ -220,6 +221,7 @@ function createGameRouterFixture(cluster = false): GameRouterFixture {
     const recording = createRecordingLiveWsPublication();
     const router = new RallarServerWsRouter(createGameService(socket, roomRef, Object.keys(players)), {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         livePublication: cluster ? recording.livePublication : undefined,
         authorizeRoomMessage: ({ message }) =>
             message.targets === undefined ? false : {

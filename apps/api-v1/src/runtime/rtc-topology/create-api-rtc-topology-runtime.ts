@@ -55,6 +55,7 @@ export interface CreateApiRtcTopologyRuntimeInput {
     readonly onCompactionFailure: (error: Error) => void;
     readonly replay: ApiV1TopologyReplayConfiguration;
     readonly delivery: ApiV1TopologyDeliveryConfiguration;
+    readonly isDatabaseReachable: (() => Promise<boolean>) | undefined;
     /**
      * Written into this process's lease row by its registration, and by nothing after it (D1267). The registration
      * waits for it, so the row is written only once the link listener listens; a rejection fails the registration.
@@ -208,6 +209,7 @@ function startTopologyDelivery(
         },
         configuration: input.delivery,
         streamRetirement: input.streamRetirement,
+        isDatabaseReachable: input.isDatabaseReachable,
         onCompactionFailure: input.onCompactionFailure
     });
 }

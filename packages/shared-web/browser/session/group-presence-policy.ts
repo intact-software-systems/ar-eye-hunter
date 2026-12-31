@@ -3,6 +3,9 @@ import type { ApiMiddleware } from '../rallar-connection-facade.ts';
 /**
  * Opt-in room presence timing. Each round renews the joined rooms; the authenticated client session keeps its own lease
  * and is renewed only once its last renewal is 20 s old, or sooner when that renewal failed.
+ *
+ * All pages of one room should use the same policy. A page learns the later leases of the other sessions, and of the
+ * room's director, from the answers to its own renewals, so it must renew more often than the shortest lease ends.
  */
 export interface RallarGroupPresencePolicy {
     /** The server shortens a lease over 5 minutes to that, so a room must be renewed within 5 minutes. */

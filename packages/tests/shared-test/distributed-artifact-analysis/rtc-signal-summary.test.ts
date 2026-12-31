@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { RtcSignalDelivery } from '@shared-server/rallar-system/communication/rtc-signal-delivery.ts';
+import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { computeSignalSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-signal-summary.ts';
 import {
@@ -30,9 +30,12 @@ it('sums the signals an API process wrote here and sent over a link, from the ro
     await receiver.open();
     attachTestWebSocket(server, new ConnectionContext({ id: 'here', socket: receiver }));
     const rows: RallarTimingEvent[] = [];
-    const delivery = new RtcSignalDelivery({
+    const delivery = installRtcSignalDelivery({
         service,
-        links: { sendSignal: () => ({ sent: 1, 'link-down': 0, 'link-full': 0, 'too-large': 0 }) },
+        links: {
+            sendDirectMessage: () => ({ sent: 1, 'link-down': 0, 'link-full': 0, 'too-large': 0 }),
+            onDirectMessageDo: () => {}
+        },
         decideDelivery: deliverToOpenSocket,
         roomCheck: createRoomCheckOfMembers('sender', 'here', 'elsewhere'),
         turns: new KeyedSerialRuns<string>(),

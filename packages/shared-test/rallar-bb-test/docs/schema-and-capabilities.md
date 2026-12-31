@@ -1387,7 +1387,8 @@ their own word (a terminal NACK such as `expired` or `membership-fenced`): its
 expected list is the confirmed, unconfirmed, refused and outside lists together,
 and it is `acknowledged` once every expected recipient is confirmed or outside,
 one is confirmed and none refused. A WS origin's refused list is always empty. An origin alone in its room is
-acknowledged at admission with every recipient list empty. The hop lists are then the
+acknowledged at admission with every recipient list empty; a receipted send to a
+list that names nobody in the room is `rejected` (`unauthorized`) instead. The hop lists are then the
 local hop view of the origin: `confirmedHopPeerIds` are the next hops whose own
 completion ACK arrived, `unconfirmedHopPeerIds` the rest of the next hops the
 send went through. A relay in front of a recipient is a confirmed hop while the

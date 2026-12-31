@@ -8,8 +8,10 @@ import type {
     RtcTopologyDeliveryStreamRegistrationResult
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import {
+    RtcTopologyDeliveryDatabaseUnreachableError,
     RtcTopologyDeliveryLeaseLostError,
     RtcTopologyDeliveryStreamService,
+    type RtcTopologyDeliveryReachability,
     type RtcTopologyDeliveryStreamMaintenancePort,
     type RtcTopologyDeliveryStreamScheduler
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
@@ -45,6 +47,16 @@ interface DeliveryRepositoryCalls {
 
 interface RecordingDeliveryRepository extends RtcTopologyDeliveryStreamMaintenancePort {
     readonly calls: DeliveryRepositoryCalls;
+}
+
+interface UnderLimitRun {
+    readonly timers: ManualTimers;
+    readonly scheduler: ReturnType<typeof createScheduler>;
+    readonly healthFailures: readonly Error[];
+    readonly warnings: readonly string[];
+    renewal: () => Promise<RtcTopologyDeliveryStreamLeaseRenewalResult>;
+    heartbeatAt(atMs: number): Promise<void>;
+    advance(toMs: number): Promise<void>;
 }
 
 interface ManualTimers extends Timers {
@@ -445,7 +457,208 @@ describe('RTC topology delivery stream service', () => {
             expect(healthFailures).toEqual([]);
         });
     });
+
+    describe('limit without a reachable database', () => {
+        const LIMIT = 3 * HEARTBEAT;
+
+        it('keeps the lease over a failed connection and renews once the database is back', async () => {
+            const run = await startUnderLimit({ isReachable: () => run.timers.nowMs() !== HEARTBEAT });
+            run.renewal = async () => await Promise.reject(connectionRefused());
+            await run.heartbeatAt(HEARTBEAT);
+            run.renewal = renewedAnswer;
+            await run.heartbeatAt(2 * HEARTBEAT);
+            await run.advance(HEARTBEAT + LIMIT);
+
+            expect(run.healthFailures).toEqual([]);
+            expect(run.service.hasValidLease()).toBe(true);
+        });
+
+        it.each([
+            ['refuses connections', async () => await Promise.reject<never>(connectionRefused())],
+            ['never answers', () => new Promise<never>(() => undefined)]
+        ])('stops at the limit after the last confirmed renewal while the database %s', async (_name, renewal) => {
+            const run = await startUnderLimit({ isReachable: () => false });
+            run.renewal = renewal;
+            await run.heartbeatAt(HEARTBEAT);
+            await run.heartbeatAt(2 * HEARTBEAT);
+            await run.advance(LIMIT - 1);
+            expect(run.healthFailures).toEqual([]);
+
+            await run.advance(LIMIT);
+
+            expect(run.healthFailures).toHaveLength(1);
+            expect(run.healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryDatabaseUnreachableError);
+            expect(run.scheduler.cancelledIntervals()).toEqual([HEARTBEAT, COMPACTION]);
+        });
+
+        it('goes on when the database answers again right at the limit', async () => {
+            const run = await startUnderLimit({ isReachable: () => run.timers.nowMs() >= LIMIT });
+            run.renewal = async () => await Promise.reject(connectionRefused());
+            await run.heartbeatAt(HEARTBEAT);
+            await run.advance(LIMIT);
+
+            expect(run.healthFailures).toEqual([]);
+        });
+
+        it('counts the limit from the last answered question when renewals failed long before it', async () => {
+            const lastAnswer = 5 * HEARTBEAT;
+            const run = await startUnderLimit({ isReachable: () => run.timers.nowMs() <= lastAnswer });
+            run.renewal = async () => await Promise.reject(statementTimeout());
+            for (let atMs = HEARTBEAT; atMs <= lastAnswer + HEARTBEAT; atMs += HEARTBEAT) {
+                await run.heartbeatAt(atMs);
+            }
+            await run.advance(lastAnswer + LIMIT - 1);
+            expect(run.healthFailures).toEqual([]);
+
+            await run.advance(lastAnswer + LIMIT);
+
+            expect(run.healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryDatabaseUnreachableError);
+        });
+
+        it('goes on when a renewal is confirmed while the question at the limit waits for its answer', async () => {
+            const questionAtLimit = Promise.withResolvers<boolean>();
+            const renewal = Promise.withResolvers<RtcTopologyDeliveryStreamLeaseRenewalResult>();
+            const run = await startUnderLimit({
+                isReachable: () => run.timers.nowMs() < LIMIT ? false : questionAtLimit.promise
+            });
+            run.renewal = () => renewal.promise;
+            await run.heartbeatAt(HEARTBEAT);
+            await run.advance(LIMIT);
+            await run.advance(LIMIT + 1);
+            renewal.resolve(await renewedAnswer());
+            await settlePromises();
+
+            questionAtLimit.resolve(false);
+            await settlePromises();
+
+            expect(run.healthFailures).toEqual([]);
+            expect(run.service.hasValidLease()).toBe(true);
+        });
+
+        it.each([
+            ['is armed', LIMIT - 1],
+            ['waits for its question', LIMIT]
+        ])('reports nothing after a stop while the limit %s', async (_name, stoppedAtMs) => {
+            const questionAtLimit = Promise.withResolvers<boolean>();
+            const run = await startUnderLimit({
+                isReachable: () => run.timers.nowMs() < LIMIT ? false : questionAtLimit.promise
+            });
+            run.renewal = async () => await Promise.reject(connectionRefused());
+            await run.heartbeatAt(HEARTBEAT);
+            await run.advance(stoppedAtMs);
+
+            run.service.stop();
+            questionAtLimit.resolve(false);
+            await run.advance(2 * LEASE);
+
+            expect(run.healthFailures).toEqual([]);
+            expect(run.timers.pendingDueTimes()).toEqual([]);
+        });
+
+        it.each([
+            ['never answer', () => new Promise<never>(() => undefined)],
+            ['time out', async () => await Promise.reject<never>(statementTimeout())],
+            ['fail on a full disk', async () => await Promise.reject<never>(diskFull())]
+        ])('ends the lease at the deadline of the last confirmed renewal while later ones %s and the database answers', async (_name, renewal) => {
+            const run = await startUnderLimit({ isReachable: () => true });
+            await run.heartbeatAt(HEARTBEAT);
+            run.renewal = renewal;
+            const deadline = HEARTBEAT + LEASE;
+            for (let atMs = 2 * HEARTBEAT; atMs < deadline; atMs += HEARTBEAT) {
+                await run.heartbeatAt(atMs);
+            }
+            await run.advance(deadline - 1);
+            expect(run.healthFailures).toEqual([]);
+            expect(run.service.hasValidLease()).toBe(true);
+
+            run.timers.advanceTo(deadline);
+
+            expect(run.service.hasValidLease()).toBe(false);
+            expect(run.healthFailures).toHaveLength(1);
+            expect(run.healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+        });
+
+        it('stops at once on a refused renewal, also while the database answers', async () => {
+            const run = await startUnderLimit({ isReachable: () => true });
+            run.renewal = async () => ({ status: 'lease-lost' });
+            await run.heartbeatAt(HEARTBEAT);
+
+            expect(run.service.hasValidLease()).toBe(false);
+            expect(run.healthFailures).toHaveLength(1);
+            expect(run.healthFailures[0]).toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
+        });
+
+        it('names the code of the error in the warning of a failed renewal that keeps the lease', async () => {
+            const run = await startUnderLimit({ isReachable: () => true });
+            run.renewal = async () => await Promise.reject(new Error('The renewal failed', { cause: diskFull() }));
+            await run.heartbeatAt(HEARTBEAT);
+
+            expect(run.warnings).toEqual([expect.stringMatching(/heartbeat failed with 53100\. Keeping the confirmed lease/)]);
+        });
+
+        it('does not stop while renewals are confirmed, whatever the small query answers', async () => {
+            const run = await startUnderLimit({ isReachable: () => false });
+            for (let tick = 1; tick <= 10; tick += 1) {
+                await run.heartbeatAt(tick * HEARTBEAT);
+            }
+
+            expect(run.healthFailures).toEqual([]);
+        });
+
+        it('still fences at once on any other renewal error', async () => {
+            const failure = Object.assign(new Error('relation does not exist'), { code: '42P01' });
+            const run = await startUnderLimit({ isReachable: () => true });
+            run.renewal = async () => await Promise.reject(failure);
+            await run.heartbeatAt(HEARTBEAT);
+
+            expect(run.healthFailures).toEqual([failure]);
+        });
+
+        async function startUnderLimit({ isReachable }: { readonly isReachable: () => boolean | Promise<boolean>; }) {
+            const warnings = captureWarnings();
+            const timers = createTimers();
+            const scheduler = createScheduler([]);
+            const healthFailures: Error[] = [];
+            const run: UnderLimitRun = {
+                timers,
+                scheduler,
+                healthFailures,
+                warnings,
+                renewal: renewedAnswer,
+                heartbeatAt: async (atMs: number) => {
+                    timers.advanceTo(atMs);
+                    void scheduler.run(HEARTBEAT);
+                    await settlePromises();
+                },
+                advance: async (toMs: number) => {
+                    timers.advanceTo(toMs);
+                    await settlePromises();
+                }
+            };
+            const service = createService({
+                repository: createRepository({ renewStreamLease: async () => await run.renewal() }),
+                scheduler,
+                timers,
+                healthFailures,
+                reachability: { limitMs: LIMIT, isReachable: async () => await isReachable() }
+            });
+            await service.start();
+            return Object.assign(run, { service });
+        }
+    });
 });
+
+function connectionRefused(): Error {
+    return Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' });
+}
+
+function diskFull(): Error {
+    return Object.assign(new Error('could not extend file: No space left on device'), { code: '53100', severity: 'ERROR' });
+}
+
+async function settlePromises(): Promise<void> {
+    await new Promise((resolve) => setImmediate(resolve));
+}
 
 function createRepository(
     overrides: Partial<RtcTopologyDeliveryStreamMaintenancePort> = {}
@@ -498,6 +711,7 @@ function createService(
         scheduler: RtcTopologyDeliveryStreamScheduler;
         timers: Timers;
         healthFailures: Error[];
+        reachability?: RtcTopologyDeliveryReachability;
     }>
 ): RtcTopologyDeliveryStreamService {
     return new RtcTopologyDeliveryStreamService({
@@ -506,6 +720,7 @@ function createService(
         policy: DELIVERY_POLICY,
         scheduler: service.scheduler,
         timers: service.timers,
+        reachability: service.reachability,
         onHealthFailure: (error) => service.healthFailures.push(error)
     });
 }

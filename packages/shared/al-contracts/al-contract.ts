@@ -147,9 +147,15 @@ export interface ALOrdering {
 
 export type ALAckMode = 'none' | 'receiver' | 'all-logical-recipients' | 'group-leader';
 
+/**
+ * What the sender asks of the delivery. `fast` goes from the sender through the WS server straight to its recipients: it
+ * is stored nowhere, tried once and may get lost, and the topic's policy must allow it (D1425).
+ */
+export type ALReliability = 'fast' | 'best-effort' | 'at-least-once';
+
 export interface ALDelivery {
     readonly ownership?: 'shared' | 'exclusive'; // pubsub vs queue-like semantics
-    readonly reliability: 'best-effort' | 'at-least-once'; // avoid vague "reliable"
+    readonly reliability: ALReliability;
     readonly ack: ALAckMode;
 }
 
@@ -226,7 +232,7 @@ interface ALMessageBuilderOptions {
 }
 
 interface ALTargetedMessageBuilderOptions extends ALMessageBuilderOptions {
-    readonly reliability?: 'best-effort' | 'at-least-once';
+    readonly reliability?: ALReliability;
     readonly ack?: ALAckMode;
     readonly ownership?: 'shared' | 'exclusive';
 }
