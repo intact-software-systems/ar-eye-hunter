@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { absentSender } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
@@ -44,6 +45,51 @@ it('rebases rapid local changes even when the server skips a visible revision', 
     expect(proposals[1].base).toBe(3);
     expect((await unpackWorld(proposals[1].data)).right).toEqual({ ...other, name: 'Workshop 2' });
     expect(messages[0].resetHistory).toBe(false);
+});
+it('sends an edit again that could not reach the host, or came before the host saw its sender return', async () => {
+    const messages: RoomChange[] = [];
+    const sent: string[] = [];
+    const head: Revision = { world, revision: 1, author: 'seed' };
+    const edits = new RoomEdits(() => head, async (proposal) => {
+        sent.push(proposal.id);
+        if (sent.length === 1) {
+            throw new Error('Edit not delivered.');
+        }
+    }, (change) => messages.push(change));
+    edits.edit({ ...world, name: 'Mine' });
+    await expect.poll(() => sent.length).toBe(1);
+    await Promise.resolve();
+    edits.expire(performance.now());
+    expect(sent.length).toBe(2);
+    await Promise.resolve();
+    edits.expire(performance.now());
+    expect(sent.length).toBe(2);
+    edits.verdict({ id: sent[0], error: absentSender, revision: 1 });
+    edits.expire(performance.now());
+    expect(sent).toEqual([sent[0], sent[0], sent[0]]);
+    expect(messages).toEqual([]);
+    expect(edits.saving).toBe(true);
+    edits.expire(Infinity);
+    expect(messages.at(-1)?.notice).toContain('Edit unconfirmed');
+});
+it('waits until a large edit has gone out before it sends the edit again', async () => {
+    const sends: PromiseWithResolvers<void>[] = [];
+    let id = '';
+    const edits = new RoomEdits(() => ({ world, revision: 1, author: 'seed' }), (proposal) => {
+        id = proposal.id;
+        sends.push(Promise.withResolvers<void>());
+        return sends.at(-1)!.promise;
+    }, () => {});
+    edits.edit({ ...world, name: 'Mine' });
+    await expect.poll(() => sends.length).toBe(1);
+    edits.verdict({ id, error: absentSender, revision: 1 });
+    edits.expire(performance.now());
+    expect(sends.length).toBe(1);
+    sends[0].resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    edits.expire(performance.now());
+    expect(sends.length).toBe(2);
 });
 it('rolls back refused edits to the latest accepted revision and ignores a stale response', async () => {
     const { edits, messages, proposals, receive } = editor();
