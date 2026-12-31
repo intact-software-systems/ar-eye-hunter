@@ -124,6 +124,11 @@ test('close work follows the pencil and tolerates a shaky hold before bending', 
     await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'close');
     const { width, height } = page.viewportSize()!;
     const x = width / 2, y = height / 2;
+    await page.mouse.click(x, y);
+    await click(page, 'Undo');
+    await expect(page.getByRole('button', { name: 'Start with a blob' })).toBeVisible({ timeout: 1000 });
+    await click(page, 'Start with a blob');
+    await click(page, 'Keep friend');
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 3, y + 1);

@@ -187,6 +187,10 @@ export class Hand {
             }
             return;
         }
+        if (tap && edit?.kind === 'paint') {
+            play.say('Stroke to paint or pull an edge out.');
+            return;
+        }
         if (edit) {
             play.apply([edit]);
             return;
