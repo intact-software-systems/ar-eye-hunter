@@ -3,11 +3,11 @@
 The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
 A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
 
-**Status: the judging runs of stage 2 and the check of one page in real Chromium are done and recounted, and the [verdict](#verdict) stands (2026-12-31).** Rooms of 200 pages are still being run, and judge nothing. Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything between the verdict and that part is stage 1, the building and tuning, and judges nothing.
+**Status: the judging runs of stage 2 and the check of one page in real Chromium are done and recounted, and the [verdict](#verdict) stands (2026-12-31).** Rooms of 200 pages had [one short round](#one-round-at-200-pages-short-form-one-round-judges-nothing), which judges nothing. Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything between the verdict and that part is stage 1, the building and tuning, and judges nothing.
 
 ## Verdict
 
-**Two ways hold in rooms up to 100 pages on the good network: O and EB. Between those two it is undecided. Today's `main` (T) does not hold at 100.** By [the marks](#the-marks) that were committed before the runs. It covers the good network only; bad networks are judged from the trial in browser rooms. Rooms of 200 are not judged.
+**Two ways hold in rooms up to 100 pages on the good network: O and EB. Between those two it is undecided. Today's `main` (T) does not hold at 100.** By [the marks](#the-marks) that were committed before the runs. It covers the good network only; bad networks are judged from the trial in browser rooms. Rooms of 200 are not judged; in the one short round there, no way was under the limit.
 
 | Way                                       | Good enough at 100?                                                                                                                                                                                                              |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -704,3 +704,38 @@ Eight runs on 2026-12-31. Nothing missed, given twice or wrongly `acknowledged`.
 - **The short form gives more in all eight**, so a figure at 200 pages is more likely too high than too low. Over 25 messages one page stays the busiest, and over 90 the load moves with the layout.
 - **The order of the ways is the same** in both forms in both rounds.
 - **All RTC bytes of EB and EQ do not carry over.** In round 40200 the short form has 40 and 43 % more, by [confirmations that find no path](#why-e-needs-twice-the-confirmation-frames-in-some-rounds) in all likelihood: one such event weighs more in 25 messages than in 90. The other six are within 1 %.
+
+### One round at 200 pages: short form, one round, judges nothing
+
+Round 43000 on 2026-12-31, each way alone on the machine. All four fitted. No figure of this size was ever compared with a browser.
+
+| At 200 pages, one sender, one a second                   |         T |         O |       EB |        EQ |
+| -------------------------------------------------------- | --------: | --------: | -------: | --------: |
+| **Busiest page, kB a second** (limit 94)                 |   **453** |   **167** |  **120** |    **95** |
+| Its gap to the long form at 100 pages, 40200 / 40201     | +27, +7 % | +14, +7 % | +7, +3 % | +15, +4 % |
+| Pages above 94                                           |        14 |         3 |        2 |         1 |
+| The page in the middle, kB a second                      |        56 |        43 |       34 |        32 |
+| All RTC bytes a message, MB                              |      11.3 |       7.7 |      6.4 |       5.8 |
+| Confirmation frames a message                            |     4,620 |     1,033 |      394 |       351 |
+| Missed, given twice, wrongly `acknowledged`, 4,897 pairs |   0, 0, 0 |   0, 0, 0 |  0, 0, 0 |   0, 0, 0 |
+| Pairs later than 3 s                                     |         4 |         5 |        0 |         5 |
+| Told "undelivered", of 25 messages                       |         2 |         2 |        5 |        13 |
+| Of those, wrong: the leaver had it                       |         0 |         0 |        0 |         6 |
+| Middle time to `acknowledged`, ms                        |       116 |       259 |      178 |     2,060 |
+| Time to run, minutes; memory at the most, GB             |   60; 7.7 |   51; 6.0 |  50; 6.1 |   48; 6.0 |
+
+- **No way is under the limit in this round.** T is nearly five times past it, O and EB are clearly past it, and EQ is at it. The short form gave too much every time at 100 pages. A gap like those at 100 would not bring T, O or EB under 94; for EQ it could, so EQ is open.
+- **The order is the one of 100 pages**: T, O, EB, EQ.
+- **It is a few pages, not the room.** The page in the middle is far under the limit for every way. The busiest page passes on for others, it is not the sender, and most of its bytes are confirmations in all four ways.
+- **Every late pair is the first message to a page that had just joined.**
+- **The other "undelivered" ends are true**: they name a player who left 0.3 s before the message was sent, which the sender did not know yet.
+
+**What it suggests, and does not show:** with one sender at one message a second, none of the four ways as built has room to spare at 200 pages. What would have to change is what the busiest page passes on, and nothing here has tried that.
+
+**Recounted** from the raw files by a sub-agent that built none of it: all counts agree. It found the next point, which I had not written.
+
+**T and O ran in one room, EB and EQ in another.** Send times, leave times and the number of joins are the same for all four, but who leaves is not: of the 8 leavers, T and O share only one or two with EB and EQ, whose rooms also formed 5.2 s later. The busiest page is p31 for T and O and p63 for EB and EQ. So O against T, and EQ against EB, are compared in nearly the same room; O against EB is not, and one round cannot say which of the two is lighter at 200 pages.
+
+**What speaks against it:** one round is one room layout, and at 100 pages the five rounds of one way lay 32 to 60 % apart, lowest to highest. 25 messages are few. All senders sending, long stays, a faster pace and the processor of a page were not looked at at this size. A long run was not made, and would still not fit for O by the calculation above.
+
+The raw figures of the twelve short runs are in [short-form.csv](alm-edge-reliable-rtc-large-room-comparison-runs/short-form.csv).
