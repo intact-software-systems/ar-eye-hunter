@@ -304,15 +304,15 @@ All five rounds, 40200 to 40204, for all five ways: 25 runs, 450 messages and 43
 | EB                        |    54 |    49 |    64 |    56 |    51 |   55 |                0.40 | under it in all five      |
 | EQ                        |    46 |    41 |    58 |    45 |    42 |   46 |                0.34 | under it in all five      |
 
-| Mean of the five rounds                         |     T |     O |     E |    EB |    EQ |
-| ----------------------------------------------- | ----: | ----: | ----: | ----: | ----: |
-| Missed, given twice, wrongly `acknowledged`     |     0 |     0 |     0 |     0 |     0 |
-| Told undelivered since one on the list had left |     0 |     0 |     0 |     0 |    93 |
-| Told undelivered though all stayed              |     0 |     0 |     0 |     0 |     0 |
-| RTC kB a message, all pages                     | 3,855 | 2,527 | 2,606 | 2,416 | 2,021 |
-| Confirmation frames a message                   | 1,802 |   499 |   566 |   276 |   249 |
-| ms to `acknowledged`, median                    |    86 |   195 |    93 |   161 | 2,043 |
-| Pairs later than 3 s (stated, not judged)       |    53 |    51 |     0 |     0 |     0 |
+| Mean of the five rounds                     |     T |     O |     E |    EB |    EQ |
+| ------------------------------------------- | ----: | ----: | ----: | ----: | ----: |
+| Missed, given twice, wrongly `acknowledged` |     0 |     0 |     0 |     0 |     0 |
+| Told undelivered, all had it, one had left  |     0 |     0 |     0 |     0 |    93 |
+| Told undelivered though all stayed          |     0 |     0 |     0 |     0 |     0 |
+| RTC kB a message, all pages                 | 3,855 | 2,527 | 2,606 | 2,416 | 2,021 |
+| Confirmation frames a message               | 1,802 |   499 |   566 |   276 |   249 |
+| ms to `acknowledged`, median                |    86 |   195 |    93 |   161 | 2,043 |
+| Pairs later than 3 s (stated, not judged)   |    53 |    51 |     0 |     0 |     0 |
 
 The truth rows and the last row are sums over the five rounds.
 
@@ -335,16 +335,21 @@ The truth rows and the last row are sums over the five rounds.
 
 **141 runs, none failed and no round void.** A mean stay of 10 minutes, five rounds a cell. T, O, E and EB have 2,682 messages and 154,276 pairs each, with 250 joins and 260 leaves. EQ has 1,877 messages, since it ran two rounds with all sending.
 
-| Truth, summed over the cells                    |   T |   O |  E | EB |           EQ |
-| ----------------------------------------------- | --: | --: | -: | -: | -----------: |
-| Missed, given twice, wrongly `acknowledged`     |   0 |   0 |  0 |  0 |            0 |
-| Told undelivered though all stayed              |   0 |   0 |  0 |  0 |            0 |
-| Told undelivered since one on the list had left |   0 |   0 |  0 |  0 | 194 of 1,877 |
-| `acknowledged`, a leaver has no record          |   7 |   6 |  2 |  0 |            0 |
-| Pairs later than 3 s (stated, not judged)       | 148 | 147 |  0 |  0 |            0 |
+| Truth, summed over the cells                  |   T |   O |  E | EB |           EQ |
+| --------------------------------------------- | --: | --: | -: | -: | -----------: |
+| Missed, given twice, wrongly `acknowledged`   |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered though all stayed            |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered, all have a record, one left |   0 |   0 |  0 |  0 | 194 of 1,877 |
+| Told undelivered, a leaver has no record      |   6 |   8 | 12 | 13 |            5 |
+| – of these the leaver very probably had it    |   0 |   2 |  7 |  8 |            2 |
+| `acknowledged`, a leaver has no record        |   7 |   6 |  2 |  0 |            0 |
+| Pairs later than 3 s (stated, not judged)     | 148 | 147 |  0 |  0 |            0 |
 
-- **The first reading of the truth mark all five hold; the second EQ does not.** Its 194 are 18, 37 and 93 of 450 with one sender at 30, 50 and 100 pages, and 5 of 178, 14 of 175 and 27 of 174 with all sending.
-- **The 15 `acknowledged` without a record at a leaver were looked at one by one.** In each the player left between 54 ms before the send and 4 ms after it. A closed page still runs for 68 ms, so it could take the message and confirm it after its record was read. None speaks against a way.
+- **The first reading of the truth mark all five hold. The second EQ does not, and E and EB do not hold it cleanly either.** EQ's 194 are 18, 37 and 93 of 450 with one sender at 30, 50 and 100 pages, and 5 of 178, 14 of 175 and 27 of 174 with all sending.
+- **E and EB also tell a few more senders "undelivered" than T, about a player who left.** A closed page still runs for 68 ms and can take a message after its record was read. Counted with that, E has 2 and 5 and EB 2 and 6 such ends at 30 and 100 pages with all sending, where T has none and O has 2 at 100. That is 8 of EB's 2,682 messages. The arrival is estimated from the slowest delay seen on each link. **The likely cause is a cost of the design:** T confirms at once, E waits up to 50 ms, and EB holds a confirmation up to 25 ms more at a relay.
+- **The 15 `acknowledged` without a record at a leaver were looked at one by one**, and again by a second reader together with part B's. In each the player left between 54 ms before the send and 4 ms after it, inside the 68 ms. None speaks against a way.
+- **With one sender the zeros say little about leavers.** Sends and leaves both fall on whole-second steps, so in one run nearly all leaves lie equally far from a send. The 15 rounds are 15 draws and not 130 leaves. The late pairs of T and O come in the same clumps.
+- Share of messages that ended `acknowledged` at 100 pages with all sending: T 99.3 %, O 98.9, E 98.2, EB 98.0, EQ 81.0.
 - E has one pair more than the others: the first message of a page in round 40214 already had a player on its list who had just joined.
 
 **The busiest page, kB a second**, mean and lowest to highest round:
@@ -373,11 +378,22 @@ The truth rows and the last row are sums over the five rounds.
 
 - **O, E, EB and EQ are all lighter than T in every round of every cell**, and none breaks the load mark. T is past the limit of 94 at 100 pages with one sender and on both sides of it at 50.
 - **O against EB, which decides most:** EB is lighter in the three cells where all send and close in the three with one sender. It is heavier in none. The figure that decides at 50 and 100 pages is the one with one sender, and there **the two are close**. At 30 both loads decide, and EB is ahead.
-- **So EB is ahead of O by load, and not at the place where a page is nearest its limit.** Both stay far below 94: at most 64 for EB and 62 for O.
+- **So O and EB are close where it decides**, at the place where a page is nearest its limit. EB is ahead by 19 to 26 % where all send, and there no page of either is above 46. Both stay far below 94 everywhere: at most 64 for EB and 62 for O.
 - **E alone does not beat O.** It is heavier with one sender at 30 and 100 pages and lighter only at 30 with all sending. What makes it level or better is the joining, which is lighter than E in all 30 rounds.
 - **EQ is the lightest with one sender in all 15 rounds** (against O at 50 and 100 pages in one round each only by 0.2 %). With all sending it was heavier than EB in all six rounds it ran; two rounds a cell judge nothing.
 
-**What speaks against this:** the bench does not show an overloaded page, a bad network was not run, and no figure above 30 pages was compared with a browser. EB's worst rounds were milder than E's, but it uses the same one-path rule, and five rounds do not show how rare its bad case is.
+**What speaks against this:** EB was added after part A had begun. "Lighter in all five rounds" was asked in six cells and of several pairs, so chance gives it somewhere more often than once in 32. The bench does not show an overloaded page, a bad network was not run, and no figure above 30 pages was compared with a browser. EB's worst rounds were milder than E's, but it uses the same one-path rule, and five rounds do not show how rare its bad case is.
+
+### Does `acknowledged` ever hide a leaver who got nothing?
+
+**Not in any run read, in 98 cases of parts A and B** (T 43, O 45, E 2, EB 2, EQ 6) where a player who left has no record and the sender was told `acknowledged`. A second reader, who did not build the bench, looked for the opposite.
+
+- **Shown:** each player left between 54 ms before the send and 17 ms after it, and a neighbour sent the message to that player while the page still ran. Eight cases of T and O ended only about 8 s after the send, at the hand-over to the server. In all eight the server was asked about somebody else, so the leaver's confirmation had come before. Five more ended after 2 or 4 s, with a resend. In the logs read, the server never closed a message by striking a leaver from the list.
+- **The counter-test:** 143 times in T and O no frame was sent to the leaver in time. All 143 ended `expired`, none `acknowledged`.
+- **Likely, not shown:** that the leaver's own signed confirmation arrived in each of the fast cases. No run recorded confirmations one by one.
+- **Not read:** the server logs of the four runs of T and O at the high pace with 30 pages all sending, and of E, EB and EQ.
+
+**An open question about today's code, from reading only.** When the server has taken a message and a player on its list leaves before confirming, the server may record the player as outside the audience. `compute-al-delivery-lifecycle.ts` then reads the message as `acknowledged` once nobody else is missing. Both are on purpose: the ruling S4-R9 ([D532](../../docs/decisions/alm/d477-d681.md#d532)) records a session the server did not send to as outside and not as unconfirmed. So a sender in T and O could read `acknowledged` for a player who left without the message. No run showed it. It would need a test before any change. E, EB and EQ count only the players the server names as having confirmed.
 
 ### Would joining help EQ?
 
@@ -389,7 +405,7 @@ The truth rows and the last row are sums over the five rounds.
 | EQ with joining           |      16 |      22 |       35 |      19 |      25 |       41 |
 | EB, same rounds           |      23 |      33 |       55 |      16 |      24 |       32 |
 
-It would help, and would not change the picture: lighter still with one sender, and with all sending still heavier than EB. It takes for granted that EQ's confirmations meet at the relays as often as E's, and the wrong ends for leavers stay.
+The second reader gets 42 in place of 41 in the last column. It would help, and would not change the picture: lighter still with one sender, and with all sending still heavier than EB. It takes for granted that EQ's confirmations meet at the relays as often as E's, and the wrong ends for leavers stay.
 
 ### What EB costs over E, and what stays of E's gain
 
