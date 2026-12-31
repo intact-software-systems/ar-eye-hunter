@@ -2015,6 +2015,8 @@ the same 4 cores as in step 6, and 30 sessions in one room, ten on each process.
   API for more than a joining session does here.
 - The rule for the runs: thrown out when other programs of the machine used more than 0.6 of a core on average. It threw out the first two boots, whose means at the single rate are
   up to 0.73 ms locally and 1.26 ms for the handoff. The start condition was loosened twice and the bound once, to 1.5 cores, before any time was read; the eight boots shown keep the first bound. The clocks have whole milliseconds, so a mean below 1 ms says how often a signal crossed one.
+- **Not repeated yet.** The servers' logs of these runs are gone, so nobody can work out the times again. A repeat on the same day, by the first rule, gave no run that
+  counts: in 90 minutes three boots started, and other programs used 1.5 to 3.8 cores in each part of them.
 
 **`RALLAR_LIVE_TRANSPORT` is dropped** (D1496). It was never built.
 
