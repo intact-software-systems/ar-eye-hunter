@@ -6,7 +6,8 @@ interface WireObject {
 
 /**
  * The frame with the levels of JSON text the platform adds carried as values: `payload.resource`, and the snapshot
- * inside a snapshot page that is whole. The app's own levels stay (RW5).
+ * inside a snapshot page that is whole. The app's own levels stay (RW5). A slim frame stays as it is: its payload is no text
+ * inside JSON (RW30).
  */
 export function toPlatformUnnestedText(text: string): string {
     const message = parseWireObject(text);
@@ -29,7 +30,7 @@ export function toFullyUnnestedText(text: string): string {
 }
 
 /** Undefined for a frame that is no JSON object and so no AL message, such as a clock reply. */
-export function parseWireObject(text: string): WireObject | undefined {
+function parseWireObject(text: string): WireObject | undefined {
     const value = parseNestedText(text);
     return isWireObject(value) ? value : undefined;
 }
