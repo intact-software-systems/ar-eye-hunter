@@ -638,7 +638,7 @@ slice's evidence select it.
 
      One run without PR 1474 failed its own check for walking (59% of the time, more than 60% asked). Everything that is not a match frame
      costs 399 to 422 B a second, against 1,819 to 2,013 without PR 1474.
-   - **Decided 2026-12-31: 460 B instead of 700 B** ("Lower it to 460 B", RW28). It stands 5% above the highest run on `main`. Every set of three runs
+   - **Decided 2026-12-31: 460 B instead of 700 B** ("Lower it to 460 B", RW28; PR 1599, 139d6f1ae8). It stands 5% above the highest run on `main`. Every set of three runs
      without PR 1474 or without PR 1574 had at least two runs above it, so the check would have turned red each time. Two of the
      nine runs without PR 1574 were not above it, so by the rule fixed before the runs (all runs above) that loss is not caught for sure;
      RW28 says so. A second limit for the rest of the traffic is not needed for these two setbacks.
