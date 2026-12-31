@@ -156,6 +156,14 @@ describe('Deploy workflow release gate', () => {
         expect(config?.worker.assets?.notFoundHandling).toBe('single-page-application');
     });
 
+    it('passes app withdrawal and launch suspension only to the Arena build', async () => {
+        const web = (await readDeployWorkflow()).jobs['cloudflare-web'];
+        const build = web.steps?.find((step) => step.name === 'Build for production');
+        for (const key of ['ARENA_WITHDRAWN_APPS', 'ARENA_UNAVAILABLE_APPS']) {
+            expect(build?.env?.[key]).toBe('${{ matrix.app == \'rallar-arena\' && vars.' + key + ' || \'\' }}');
+        }
+    });
+
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
     it('builds every web app with the checkout\'s build baked in', async (context) => {
         const workflow = await readDeployWorkflow();

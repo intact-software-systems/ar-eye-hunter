@@ -405,6 +405,25 @@
       }
     },
     {
+      "name": "anExpiredClientEventCursorIsNamed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{aliceClientId}/events/page?afterSnapshotVersion=1&afterOccurredAtEpochMs=1&afterEventId=long-gone",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 410,
+        "body": {
+          "code": "state-event-cursor-expired"
+        }
+      }
+    },
+    {
       "name": "disconnectAliceClientSession",
       "type": "http",
       "connection": "api",

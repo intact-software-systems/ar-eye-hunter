@@ -1111,6 +1111,7 @@ test('configuration decoder requires the finished AppInbox retention and bounds 
     ) {
         const input = validDecodeApiV1ConfigurationInput();
         setPath(input.environmentSource, 'appInbox.finishedRetentionMs', retentionMs);
+        setPath(input.environmentSource, 'stateEventRetention.heartbeatMs', 2_678_400_000);
         if (valid) {
             assert.equal(decodeApiV1Configuration(input).appInbox.finishedRetentionMs, retentionMs);
             continue;
@@ -1120,6 +1121,23 @@ test('configuration decoder requires the finished AppInbox retention and bounds 
             error.issues.map(({ path, environmentName }) => ({ path, environmentName })),
             [{ path: 'appInbox.finishedRetentionMs', environmentName: 'RALLAR_APP_INBOX_FINISHED_RETENTION_MS' }],
             `${retentionMs}`
+        );
+    }
+});
+
+test('configuration decoder refuses a state event limit less than a day longer than the finished AppInbox retention', () => {
+    const DAY_MS = 86_400_000;
+    for (const field of ['historyMs', 'heartbeatMs'] as const) {
+        const path = `stateEventRetention.${field}`;
+        const input = validDecodeApiV1ConfigurationInput();
+        setPath(input.environmentSource, 'appInbox.finishedRetentionMs', DAY_MS);
+        setPath(input.environmentSource, path, 2 * DAY_MS);
+        assert.equal(decodeApiV1Configuration(input).stateEventRetention[field], 2 * DAY_MS);
+
+        setPath(input.environmentSource, path, 2 * DAY_MS - 1);
+        assert.deepEqual(
+            captureConfigurationError(() => decodeApiV1Configuration(input)).issues.map((issue) => [issue.path, issue.code]),
+            [[path, 'retention-too-close-to-receipts']]
         );
     }
 });

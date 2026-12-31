@@ -91,6 +91,13 @@ has_existing_database() {
 	[[ "${count}" != 0 ]]
 }
 
+# systemd refuses a sixth start within ten seconds, and a damaged database has often just been started in vain. The options
+# go to systemctl start.
+start_postgres() {
+	systemctl reset-failed "${postgres_service}" 2>/dev/null || true
+	systemctl start "$@" "${postgres_service}"
+}
+
 # systemctl start would wait without end when PostgreSQL stops before systemd has read its process id. The service is then
 # activating without a process that starts it.
 is_postgres_starting_or_running() {
@@ -123,7 +130,7 @@ start_and_wait_for_end_of_recovery() {
 	local answer is_interrupted=0 recovery_signal="${data_dir}/recovery.signal"
 	last_change='the backup itself'
 	trap 'is_interrupted=1' HUP INT TERM PIPE
-	systemctl start --no-block "${postgres_service}"
+	start_postgres --no-block
 	while is_postgres_starting_or_running; do
 		if answer="$(query_postgres "SELECT pg_is_in_recovery(), to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')" 2>/dev/null)"; then
 			[[ -z "${answer#*|}" ]] || last_change="${answer#*|}"
@@ -134,7 +141,7 @@ start_and_wait_for_end_of_recovery() {
 			is_interrupted=0
 			systemctl stop "${postgres_service}"
 			[[ ! -e "${recovery_signal}" ]] || return 1
-			systemctl start --no-block "${postgres_service}"
+			start_postgres --no-block
 		fi
 		sleep 1 || true
 	done
@@ -251,7 +258,7 @@ put_previous_database_back() {
 		move_folder "${previous_dir}" "${data_dir}"
 	fi
 	restore_files_of_before
-	systemctl start "${postgres_service}"
+	start_postgres
 	systemctl is-active --quiet "${postgres_service}" || echo "PostgreSQL does not start: systemctl status ${postgres_service}" >&2
 	local timer
 	for timer in "${RALLAR_DATABASE_BACKUP_TIMERS[@]}"; do

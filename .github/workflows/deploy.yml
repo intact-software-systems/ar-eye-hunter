@@ -78,6 +78,12 @@ jobs:
             worker: relic-hunters-v1
             api_variable: API_BASE_URL
             api_base_url: https://relic.rallar.intactss.com
+          - app: rallar-cards
+            worker: rallar-cards
+            prebuilt: true
+            release_variable: RALLAR_CARDS_DEPLOY
+            api_variable: CARDS_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: grumpy-town
             worker: grumpy-town
             api_variable: VITE_RALLAR_API_BASE_URL
@@ -87,10 +93,18 @@ jobs:
             prebuilt: true
             api_variable: TABLE_API_TARGET
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-party
+            worker: rallar-party
+            prebuilt: true
+            release_variable: RALLAR_PARTY_DEPLOY
+            api_variable: PARTY_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: fjordfall
             worker: fjordfall
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-arena
+            worker: rallar-arena
           - app: dropworks
             worker: dropworks
             api_variable: VITE_RALLAR_API_BASE_URL
@@ -128,6 +142,8 @@ jobs:
       # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
         env:
+          ARENA_WITHDRAWN_APPS: ${{ matrix.app == 'rallar-arena' && vars.ARENA_WITHDRAWN_APPS || '' }}
+          ARENA_UNAVAILABLE_APPS: ${{ matrix.app == 'rallar-arena' && vars.ARENA_UNAVAILABLE_APPS || '' }}
           VITE_GAME_NIGHT: ${{ matrix.app == 'rallar-table' && vars.TABLE_GAME_NIGHT || 'false' }}
           VITE_TABLE_PARTIES: ${{ matrix.app == 'rallar-table' && vars.TABLE_PARTIES || 'false' }}
           VITE_TABLE_MATCHMAKING: ${{ matrix.app == 'rallar-table' && vars.TABLE_MATCHMAKING || 'false' }}

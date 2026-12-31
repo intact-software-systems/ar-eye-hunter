@@ -102,6 +102,8 @@ import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-b
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
+import { startStateEventRetention } from '@shared-server/rallar-system/state-events/retention/start-state-event-retention.ts';
+import type { StateEventRetention } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import type {
     ApiV1DatabaseConfiguration,
     ApiV1TopologyDeliveryConfiguration,
@@ -142,6 +144,7 @@ import {
     runRuntimeStateExpiryStartupBarrier,
     type RuntimeStateExpiryStartupGeneration
 } from '../services/runtime-state-expiry-startup.ts';
+import { createStateEventRetentionInboxService } from '../state-event-retention/create-state-event-retention-inbox-service.ts';
 import type { ApiV1BackgroundTaskLifecycle } from './api-v1-background-task-lifecycle.ts';
 import { requireApiV1Runtime, type ApiV1Runtime } from './api-v1-runtime.ts';
 import { createApiV1AppInbox } from './create-api-v1-app-inbox.ts';
@@ -188,6 +191,7 @@ export interface CreateApiV1RuntimeInput {
     readonly appInboxNewLaneHeldRows: number;
     readonly appInboxFinishedRetentionMs: number;
     readonly disconnectedSessionRetentionMs: number;
+    readonly stateEventRetention: StateEventRetention.Limits;
     readonly groupCapacity: GroupPolicyCapacityConfig;
     readonly groupCurrentSnapshotCacheMaxEntries: number;
     readonly groupFormationRecomputeDebounceMs: number;
@@ -545,6 +549,21 @@ function startGroupMaintenance({ runtime, mutation, input }: StartGroupMaintenan
         onFailure: (error) => console.error('Group retention reconciliation failed:', error),
         intervalMs: 60_000,
         pageSize: 100
+    }));
+    const stateEventRetention = createStateEventRetentionInboxService({
+        runtime,
+        mutation,
+        limits: input.stateEventRetention,
+        timing: input.timing
+    });
+    input.backgroundTasks.register(startStateEventRetention({
+        enqueue: async (command) => {
+            await stateEventRetention.enqueue(command);
+        },
+        timers: createDefaultBackgroundTimers(),
+        now: input.nowEpochMs,
+        onFailure: (error) => console.error('State event retention failed:', error),
+        intervalMs: 60_000
     }));
 }
 

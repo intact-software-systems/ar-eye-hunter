@@ -37,6 +37,7 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
+| `apps/rallar-arena`     | `rallar-arena`     | Static games and app directory      |
 | `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
 | `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
 
@@ -52,6 +53,12 @@ entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
 with a Cloudflare configuration has no entry. Its origin also belongs in the API
 CORS defaults in `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`,
 which take effect at the next Hetzner rollout.
+
+Arena publishes Games at `/`, Apps at `/apps/` and `/catalog.json` in one
+Worker. Before rebuilding, set `ARENA_WITHDRAWN_APPS` to comma-separated
+app keys to remove entries from both views. Use `ARENA_UNAVAILABLE_APPS`
+for a temporary launch suspension. Keep exclusions during rollback and
+check both routes and the JSON after publishing.
 
 Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
 If the controller overrides `RALLAR_API_CORS_ORIGINS`, include

@@ -105,7 +105,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
             /^apps\/(?:rallar-table|relic-hunters-v1)\/tests\//u,
-            /^tests\/playwright\/(?:alm|alm-upgrade-rehearsal|game-assets|wire-meter)\//u
+            /^tests\/playwright\/(?:alm|alm-upgrade-rehearsal|fifty-players|game-assets|wire-meter)\//u
         ],
         lanes: ['unit']
     },
@@ -126,6 +126,13 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     { paths: [/^apps\/relic-hunter-server-v1\/test\//u], lanes: ['postgres-integration', 'bun-games', 'relic'] },
 
     // Browser tests
+    // The unit tests of tests/playwright/fifty-players load these steps
+    { paths: [/^tests\/playwright\/dropworks\/(?:board-browser|join-workshop)\.ts$/u], lanes: ['unit', 'dropworks'] },
+    {
+        paths: [/^tests\/playwright\/fjordfall\/(?:room-session|studio-controls)\.ts$/u],
+        lanes: ['unit', ...FJORDFALL_LANES]
+    },
+    { paths: [/^tests\/playwright\/grumpy-town\/guest-town\.ts$/u], lanes: ['unit', 'grumpy-town'] },
     { paths: [/^tests\/playwright\/dropworks\//u], lanes: ['dropworks'] },
     { paths: [/^tests\/playwright\/fjordfall\//u], lanes: FJORDFALL_LANES },
     { paths: [/^tests\/playwright\/grumpy-town\//u], lanes: ['grumpy-town'] },

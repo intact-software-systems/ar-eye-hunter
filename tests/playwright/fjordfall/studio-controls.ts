@@ -50,13 +50,14 @@ export async function picture(page: Page, name: string) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') });
 }
 
-export async function place(page: Page) {
+/** Without a time, the limit of the suite's configuration holds. */
+export async function place(page: Page, shownWithinMs?: number) {
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
-    await expect(page.getByText('Place Creation 1')).toBeVisible();
+    await expect(page.getByText('Place Creation 1')).toBeVisible({ timeout: shownWithinMs });
     await button(page, 'Place').click();
     await button(page, 'Build tools').click();
-    await expect(button(page, 'Drive')).toBeAttached();
+    await expect(button(page, 'Drive')).toBeAttached({ timeout: shownWithinMs });
 }
 export async function worldFile(page: Page) {
     await button(page, 'Worlds').click();

@@ -6,6 +6,8 @@ import {
     type ViewportSize
 } from '@playwright/test';
 
+import { joinWorkshop } from './join-workshop.ts';
+
 /** Opens one player's browser at `url`, runs `setup` on the loaded page, and joins the shared workshop. */
 export type OpenWorkshopPlayer = (url: string, setup?: (page: Page) => Promise<void>) => Promise<Page>;
 
@@ -36,14 +38,7 @@ export const workshopTest = test.extend<WorkshopFixtures & WorkshopOptions>({
                 if (setup) {
                     await setup(page);
                 }
-                if (url === '/') {
-                    await page.getByRole('button', { name: 'Play with friends' }).click();
-                }
-                await page.locator('#multiplayer').click();
-                if (url === '/') {
-                    await page.getByRole('button', { name: 'Hide QR code' }).click();
-                }
-                await expect(page.locator('#room-status')).toContainText('/4 players', { timeout: 25000 });
+                await joinWorkshop(page, url === '/' ? 'host' : 'guest');
                 return page;
             });
         }

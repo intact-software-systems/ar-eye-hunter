@@ -1,0 +1,122 @@
+:root {
+    color-scheme: light;
+    font: 100%/1.4 system-ui, sans-serif;
+    background: #fcf7ed;
+    color: #082f21;
+    --accent: #a83d0b;
+    --muted: #39564a;
+}
+
+body { margin: 0; }
+
+.catalogue-brand a {
+    margin-left: auto;
+    font: 600 1rem system-ui;
+    color: inherit;
+    letter-spacing: normal;
+    text-decoration-color: var(--accent);
+    text-underline-offset: .3em;
+}
+
+.party:not(:has(.catalogue-page)) {
+    max-width: 82rem;
+    margin: auto;
+    padding: clamp(.75rem, 3vmin, 2rem);
+}
+
+.party :is(header, footer, li, fieldset label) {
+    display: flex;
+    align-items: center;
+    gap: .7em;
+}
+
+.party button:not(.catalogue-page *) {
+    border: 1px solid #b8450d;
+    border-radius: .7rem;
+    padding: .65em 1em;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 650;
+    background: transparent;
+    color: inherit;
+}
+
+button:enabled, label:has(:enabled), summary { cursor: pointer; }
+:is(button, summary, input):focus-visible, label:has(:focus-visible) { outline: 3px solid #e69c24; outline-offset: 3px; }
+
+main:not(.catalogue-page), .party > :is(section, p, a, details, button, footer) {
+    display: block;
+    margin: 1rem auto;
+    max-width: 30rem;
+}
+
+.party header { justify-content: space-between; color: var(--muted); font-size: .9em; }
+.party header strong { font-size: 1.25em; color: #082f21; }
+.party header strong span, ol b { color: var(--accent); }
+.party header b { color: var(--accent); border: 1px solid; padding: .25em .6em; border-radius: 2em; }
+.party main:not(.catalogue-page) h1 {
+    font: bold 2rem/1.12 Georgia, serif;
+    letter-spacing: -.035em;
+    margin: .85em 0;
+    text-wrap: balance;
+}
+.party main:not(.catalogue-page) h2 { font: bold 1.4em Georgia, serif; margin: .8em 0 .4em; }
+ul, ol, fieldset { padding: 0; border: 0; min-width: 0; margin: 0; display: grid; gap: .55em; }
+legend { color: var(--muted); padding: 0 0 .5em; }
+li, fieldset label, .solution { background: #fffdfa; padding: .65em; border-radius: .85em; }
+fieldset label, ul li { font-size: 1.1em; font-weight: 650; border: 1px solid #a9b9aa; }
+fieldset label:hover:has(:enabled) { border-color: var(--muted); }
+fieldset label:has(:checked) { border-color: var(--accent); background: #ffdfc6; }
+input[type=radio] { margin-left: auto; width: 1.25em; height: 1.25em; accent-color: var(--accent); }
+label b, ul b {
+    background: var(--tile, #f9d689);
+    color: #082f21;
+    display: grid;
+    place-items: center;
+    width: 1.8em;
+    aspect-ratio: 1;
+    border-radius: .45em;
+}
+:is(label, li):nth-of-type(2) b { --tile: #ffb18e; }
+:is(label, li):nth-of-type(3) b { --tile: #a7d7b5; }
+:is(label, li):nth-of-type(4) b { --tile: #ffccbf; }
+.party button.confirm, .party [role=status] {
+    width: 100%;
+    margin: 1em 0 0;
+    text-align: center;
+    font-weight: 750;
+    padding: .85em;
+    border-radius: .8em;
+}
+.party button.confirm, .party [role=status], .party .guest-invitation button,
+.party button:enabled:hover:not(.catalogue-page *), .solution {
+    background: #082f21;
+    border-color: #082f21;
+    color: #fcf7ed;
+}
+.party button.confirm:disabled { color: var(--muted); background: #e4e4d9; border-color: transparent; cursor: default; }
+.solution { padding: 1em; }
+.party main .solution h2 { color: #ffcc95; }
+.solution p { margin: .5em 0; }
+ol { margin-top: .6em; }
+ol strong { margin-left: auto; }
+.party footer {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: .9rem;
+}
+.party footer small { width: 100%; }
+.party > a { color: var(--muted); }
+summary { font-weight: 650; color: var(--accent); padding: .8rem 0; border-top: 1px solid #a9b9aa; }
+details img { margin: 1rem auto; display: block; background: white; }
+details input, .sketch input { width: 100%; font: inherit; padding: .75rem; border: 1px solid #637c72; border-radius: .5rem; }
+
+@media (min-width: 42rem) {
+    main.screen { max-width: 68rem; font-size: clamp(1.2rem, 3vmin, 2rem); }
+    .party main.screen h1 { font-size: 2em; }
+    .screen :is(ul, ol) { grid-template-columns: repeat(2, 1fr); }
+    .screen ul li { font-size: 1.55em; }
+    .screen ol li { padding: .35em .65em; }
+}

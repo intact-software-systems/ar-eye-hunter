@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import { type AppInboxEnqueueInput } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import {
@@ -352,6 +353,8 @@ test('client mutation routes hydrate the receiving node cache from remotely proc
     const app = createTracedApiTestApp();
     clientStateRoutes.registerClientStateRoutes(app, {
         strictReadAuthorization: false,
+        nowEpochMs: Date.now,
+        stateEventRetention: TEST_STATE_EVENT_RETENTION_LIMITS,
         clientStateService: {
             listSnapshots: () => Promise.resolve([]),
             readSnapshot: () => Promise.resolve(cachedSnapshot),

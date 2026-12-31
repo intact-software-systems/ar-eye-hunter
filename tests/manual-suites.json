@@ -27,12 +27,24 @@
     "reason": "The Relic browser CI lane selects the real full-stack suites; these focused browser UI and scene-observation tests remain a separate manual workload."
   },
   {
+    "paths": ["apps/rallar-cards/browser"],
+    "owner": "Rallar Cards",
+    "command": "npm --workspace rallar-cards run test:browser",
+    "reason": "The Hearts browser suite runs the Cards API and Vite preview with four players, one spectator and solo keyboard and touch exercises. Opt in with CARDS_RECOVERY=1 for restart and rematch or CARDS_NIGHT=1 with the Table preview for cross-origin launch, score recovery and release."
+  },
+  {
     "paths": [
       "tests/playwright/ar-eye-hunter/mobile-controls.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
     "command": "npm run test:playwright:ar-eye",
     "reason": "Mobile canvas-effects checks remain a separate manual workload after Linux-runner timeouts. Establish reliable headless rendering before adding them to a release lane."
+  },
+  {
+    "paths": ["apps/rallar-arena/browser"],
+    "owner": "Knut-Helge Vik",
+    "command": "npm --workspace rallar-arena run test:browser && RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_ARENA_FULL_STACK=1 RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser",
+    "reason": "Local Chromium checks for anonymous browsing, independent game catalogues and cross-site launches from the standalone Arena build. The game lanes cover play after arrival."
   },
   {
     "paths": [
@@ -65,6 +77,12 @@
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/ar-eye-hunter-v1/playwright.deployed.config.ts",
     "reason": "Verifies the externally deployed SPA and its configured API through visible sign-in and Quick Join. Requires an explicit HTTPS deployment URL and provisioned test-account credentials; local CI runs the separate two-browser full-stack journey."
+  },
+  {
+    "paths": ["apps/rallar-party/browser"],
+    "owner": "Rallar Party",
+    "command": "npm --workspace rallar-party run test:browser",
+    "reason": "Local timed Trivia in Chromium starts a private guest API and exercises real 20-second deadlines across six players and a separately admitted, revocable screen."
   },
   {
     "paths": [

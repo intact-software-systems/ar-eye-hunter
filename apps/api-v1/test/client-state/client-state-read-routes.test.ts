@@ -1,5 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { TEST_STATE_EVENT_RETENTION_LIMITS } from '../../../../packages/tests/shared-server/rallar-system/state-events/retention/test-state-event-retention-limits.ts';
 
 import { createAuthSession, createClientEvent, createClientRouteApp, createClientRouteDeps, createClientSnapshot } from './client-state-route-test-runtime.ts';
 
@@ -52,6 +53,32 @@ test('strict state read routes reject non-self client snapshot and event reads',
     assert.deepEqual(await snapshotResponse.json(), {
         error: 'Forbidden: state read principal id does not match authenticated client'
     });
+});
+
+test('client event page names a cursor older than the kept time instead of hiding the gap', async () => {
+    let pageReads = 0;
+    const app = createClientRouteApp(createClientRouteDeps({
+        session: createAuthSession('alice'),
+        clientService: {
+            listEventPage: () => {
+                pageReads += 1;
+                return Promise.resolve({ events: [], hasMore: false });
+            }
+        }
+    }));
+    const requestPage = (occurredAtEpochMs: number) =>
+        app.request(
+            '/api/state/apps/app-1/workspaces/workspace-1/clients/alice/events/page' +
+                `?afterSnapshotVersion=1&afterOccurredAtEpochMs=${occurredAtEpochMs}&afterEventId=event-1`
+        );
+
+    const kept = await requestPage(Date.now());
+    const expired = await requestPage(Date.now() - TEST_STATE_EVENT_RETENTION_LIMITS.historyMs - 1);
+
+    assert.equal(kept.status, 200);
+    assert.equal(expired.status, 410);
+    assert.equal((await expired.json()).code, 'state-event-cursor-expired');
+    assert.equal(pageReads, 1);
 });
 
 test('client point reads expose authoritative metadata and forward scalar floors', async () => {
@@ -135,13 +162,21 @@ test('guest point reads require its own scoped client and a live admitted room s
     const roomRef = { ...TEST_GROUP_SCOPE, groupId: 'market' };
     const credential = await toRoomGuestCredential(roomRef, 'ab'.repeat(32));
     const snapshot = createGroupStateRouteSnapshotWithMember('market', credential.clientId, 'active');
-    const deps = createClientRouteDeps({ session: createAuthSession('ordinary'), clientService: {
-        readSnapshot: async () => createClientSnapshot(credential.clientId)
-    } });
+    const deps = createClientRouteDeps({
+        session: createAuthSession('ordinary'),
+        clientService: {
+            readSnapshot: async () => createClientSnapshot(credential.clientId)
+        }
+    });
     let revoked = false;
-    const app = createClientRouteApp({ ...deps, readGuestRoom: async () => revoked ? undefined : {
-        ...snapshot, members: snapshot.members.map(member => ({ ...member, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: Date.now() + 60000 } }))
-    } });
+    const app = createClientRouteApp({
+        ...deps,
+        readGuestRoom: async () =>
+            revoked ? undefined : {
+                ...snapshot,
+                members: snapshot.members.map((member) => ({ ...member, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: Date.now() + 60000 } }))
+            }
+    });
     const path = '/api/state/apps/app-1/workspaces/workspace-1/clients/' + credential.clientId;
     const headers = { authorization: 'Bearer ' + credential.accessToken, 'x-client-id': credential.clientId };
     assert.equal((await app.request(path, { headers })).status, 200);

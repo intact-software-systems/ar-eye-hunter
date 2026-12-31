@@ -18,6 +18,11 @@ import {
     decodeGroupDirectoryQuery,
     type GroupDirectoryQuery
 } from '@shared-server/rallar-system/group-state/directory/decode-group-directory-query.ts';
+import {
+    isStateEventCursorExpired,
+    toKeptStateEventPageQuery
+} from '@shared-server/rallar-system/state-events/retention/kept-state-event-page.ts';
+import { computeStateEventCutoffs } from '@shared-server/rallar-system/state-events/retention/state-event-retention.ts';
 import { readStateEventListQuery } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
@@ -32,6 +37,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { readGroupSnapshotPointQuery } from '../routes/state-snapshot-read/state-snapshot-read-query.ts';
 import { writeGroupSnapshotHeaders } from '../routes/state-snapshot-read/state-snapshot-read-response.ts';
+import { toExpiredStateEventCursorResponse } from '../state-event-retention/to-expired-state-event-cursor-response.ts';
 import {
     isGroupStateRouteSnapshotDirectoryListed,
     isGroupStateRouteSnapshotReadable,
@@ -360,13 +366,15 @@ async function readGroupEventPage(
             groupId
         });
 
+        const query = readStateEventListQuery(new URL(context.req.raw.url).searchParams);
+        const cutoffs = computeStateEventCutoffs(dependencies.stateEventRetention, dependencies.nowEpochMs());
+        if (isStateEventCursorExpired(query, cutoffs)) {
+            return toExpiredStateEventCursorResponse(context);
+        }
         return context.json(
             await dependencies.groupStateService.listEventPage(
-                {
-                    ...toGroupStateRouteScope(context),
-                    groupId
-                },
-                readStateEventListQuery(new URL(context.req.raw.url).searchParams)
+                { ...toGroupStateRouteScope(context), groupId },
+                toKeptStateEventPageQuery(query, cutoffs)
             )
         );
     }

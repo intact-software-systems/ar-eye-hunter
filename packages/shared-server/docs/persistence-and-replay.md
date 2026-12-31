@@ -783,6 +783,10 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   message storage").
 - App-data stores may derive `expireAt` from a fixed TTL or current typed value;
   optimistic revision guards protect refreshes from stale expiry writes.
+- Room and player events are removed under `rallar-system/state-events/retention/` (D1472). Once a minute
+  each API process names one `STATE_EVENT_RETENTION` command for each event table, and the inbox keeps one. It
+  removes at most 1,000 events past their kept time in its AppInbox transaction. A receipt names its event, so
+  the kept time is at least a day longer than the finished AppInbox retention.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by
   generic queue or runtime-state maintenance.
 - Topology delivery compaction and stream/cursor retirement use the replay
