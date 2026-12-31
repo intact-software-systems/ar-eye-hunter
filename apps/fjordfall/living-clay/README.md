@@ -18,6 +18,6 @@ node_modules/.bin/vite build --config apps/fjordfall/living-clay/vite.config.ts
 
 The Playwright suite builds its own isolated copy. The comparison command times local geometry only. It cannot measure touch latency or decide whether the game feels intuitive.
 
-Serve the contents of tmp/living-clay-build at a dedicated HTTPS root. Open once online and wait for **Ready offline** before disconnecting. Use one tab per device. The drawing, up to 256 completed edits, the last 16 undo steps and the island state live on this device. Clearing site data removes them. Choosing **Replace friend** starts a different drawing. There is no sync between devices.
+Serve the contents of tmp/living-clay-build at a dedicated HTTPS root. Open once online and wait for **Ready offline** before disconnecting. Use one tab per device. When upgrading from v3, allow the update to download online, close all prototype tabs, wait a few seconds and reopen. Check the tab title for v3.1 before going offline. The drawing, up to 256 completed edits, the last 16 undo steps and the island state live on this device. Clearing site data removes them. Choosing **Replace friend** starts a different drawing. There is no sync between devices.
 
 See the [product plan](../../../plans/active/fjordfall-living-clay-product.md) for physical trials and the [implementation plan](../../../plans/active/fjordfall-living-clay-implementation.md) for remaining experiments.
