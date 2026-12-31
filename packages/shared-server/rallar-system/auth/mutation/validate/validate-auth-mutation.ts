@@ -37,13 +37,9 @@ export interface ValidateAuthMutationInput {
     readonly computed: AuthMutationComputed;
 }
 
-export function validateAuthMutation(
-    input: ValidateAuthMutationInput
-): readonly AuthMutationValidationIssue[] {
+export function validateAuthMutation(input: ValidateAuthMutationInput): readonly AuthMutationValidationIssue[] {
     const { command, read, facts, computed } = input;
-    const issues: AuthMutationValidationIssue[] = [
-        ...validateComputedData(computed, 'computed')
-    ];
+    const issues: AuthMutationValidationIssue[] = [...validateComputedData(computed, 'computed')];
     if (issues.length > 0) {
         return issues;
     }
