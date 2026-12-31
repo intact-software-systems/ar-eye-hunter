@@ -1,11 +1,7 @@
 import * as THREE from 'three';
 
 import type { Terrain } from '../../terrain/landscapes.ts';
-import {
-    inside,
-    terrainCell,
-    type Cell
-} from '../../terrain/voxel-world.ts';
+import { terrainCell, type Cell } from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import { ChunkColumns } from './chunk-columns.ts';
 import {
@@ -72,14 +68,16 @@ class Faces {
             return;
         }
         const { color, light, depth } = computeTerrainLight(face, this.world, axes);
+        let slopingTop = false;
         for (let i = 0; i < 4; i++) {
             const offset = offsets[i];
             const x = cell.x + offset.x;
             const z = cell.z + offset.z;
-            const slope = this.columns.getSlopeHeight(x, z);
+            const slope = normal.y < 0 ? 0 : this.columns.getSlopeHeight(x, z);
             if (slope && !normal.y && offset.y) {
                 continue;
             }
+            slopingTop ||= normal.y > 0 && slope !== 0;
             this.coordinates.push(x, slope || cell.y + offset.y, z);
             // The old step no longer casts ambient occlusion at this corner.
             const brightness = slope ? 1 : light[i];
@@ -89,7 +87,34 @@ class Faces {
                 this.addBankDistances(banks, offset);
             }
         }
-        this.triangulate(base, light);
+        if (slopingTop) {
+            this.triangulateSlope(base, cell, color);
+        }
+        else {
+            // Join the darker pair so a single shaded corner fades naturally across the face.
+            this.triangulate(base, light[0] + light[2] > light[1] + light[3]);
+        }
+    }
+
+    private triangulateSlope(base: number, cell: Cell, color: THREE.Color) {
+        // A diagonal through the placement height already gives the same surface as a centre fan.
+        const level = cell.y + 1;
+        const y = base * 3 + 1;
+        const positions = this.coordinates;
+        if (positions[y] + positions[y + 6] === 2 * level) {
+            this.triangulate(base, false);
+        }
+        else if (positions[y + 3] + positions[y + 9] === 2 * level) {
+            this.triangulate(base, true);
+        }
+        else {
+            this.coordinates.push(cell.x + .5, level, cell.z + .5);
+            this.colors.push(color.r, color.g, color.b);
+            this.depths.push(0);
+            for (let i = 0; i < 4; i++) {
+                this.indices.push(base + i, base + (i + 1) % 4, base + 4);
+            }
+        }
     }
 
     private addBankDistances(banks: BankEdges, offset: THREE.Vector3) {
@@ -101,14 +126,13 @@ class Faces {
         );
     }
 
-    private triangulate(base: number, light: readonly number[]) {
+    private triangulate(base: number, flipDiagonal: boolean) {
         const indices = this.indices;
         if (this.coordinates.length / 3 === base + 3) {
             indices.push(base, base + 1, base + 2);
             return;
         }
-        // Join the darker pair so a single shaded corner fades naturally across the face.
-        if (light[0] + light[2] > light[1] + light[3]) {
+        if (flipDiagonal) {
             indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
         }
         else {
@@ -162,9 +186,6 @@ export function buildChunk(world: Terrain, origin: GroundPoint): ChunkGeometry {
     const chunk = { land: new Faces(world, columns), water: new Faces(world, columns) };
     for (let x = origin.x; x < origin.x + 16; x++) {
         for (let z = origin.z; z < origin.z + 16; z++) {
-            if (!inside(world, x, z)) {
-                continue;
-            }
             for (const y of columns.computeColumn(x, z)) {
                 addCellFaces(chunk, world, { x, y, z });
             }

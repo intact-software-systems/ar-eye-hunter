@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { buildChunk } from '../../../../apps/fjordfall/src/scene/landscape/build-chunk.ts';
+import { computeMeadow } from '../../../../apps/fjordfall/src/scene/landscape/meadow/compute-meadow.ts';
 import { createTerrain, type Terrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { groundLevel } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { SPAWN } from '../../../../apps/fjordfall/src/world/cove.ts';
 
 const valley = createTerrain('Fjordfall', 256, 7);
 
@@ -37,6 +40,41 @@ it('joins the two- and three-metre terraces across separately loaded chunks and 
         expect(hit.normal!.y).toBeGreaterThan(.5);
         expect(pick(land, 16, 2.5).point.y).toBeCloseTo(seam[0]);
     }
+});
+
+it('keeps the exposed underside at the world floor beside a deep edit', () => {
+    const world: Terrain = { ...valley, edits: { '15,-255,2': 'Air' } };
+    const { land } = buildChunk(world, { x: 16, z: 0 });
+    const up = new THREE.Raycaster(new THREE.Vector3(16.5, -257, 2.5), new THREE.Vector3(0, 1, 0));
+    expect(up.intersectObject(new THREE.Mesh(land))[0].point.y).toBe(-256);
+});
+
+it('supports creations placed at ground level at every cell centre', () => {
+    const { land } = buildChunk(valley, { x: 16, z: 0 });
+    for (let x = 16.5; x < 32; x++) {
+        for (let z = .5; z < 16; z++) {
+            expect(pick(land, x, z).point.y, [x, z].join(',')).toBe(groundLevel(valley, { x, z }));
+        }
+    }
+});
+
+it('plants meadow roots on the visible slope even away from cell centres', () => {
+    const world = createTerrain('Grasslands', 256, 7);
+    const origin = { x: 16, z: 0 };
+    const { land } = buildChunk(world, origin);
+    const beds = computeMeadow({ world, spawn: SPAWN, clearings: [] }, origin);
+    const roots = [...beds.Grass, ...beds.Flowers, ...beds.Reeds, ...beds.Pine];
+    expect(roots.length).toBeGreaterThan(0);
+    for (const { x, y, z } of roots) {
+        expect(y, [x, z].join(',')).toBeCloseTo(pick(land, x, z).point.y, 5);
+    }
+});
+
+it('keeps spring flowers off submerged sand', () => {
+    const world: Terrain = { ...createTerrain('Archipelago', 256, 715), season: 'Spring' };
+    const beds = computeMeadow({ world, spawn: SPAWN, clearings: [] }, { x: 16, z: 0 });
+    expect(beds.Flowers.length).toBeGreaterThan(0);
+    expect(beds.Flowers.every((root) => root.y >= 0)).toBe(true);
 });
 
 it('ends the slope at a neighbouring timber edit without a hole or a collapsed triangle', () => {
