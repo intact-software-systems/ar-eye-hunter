@@ -72,24 +72,34 @@ function fitGrid(grid: Sketch['grid'], bounds: Volume, square: boolean) {
     const diagonal = GRID_SIZE + 1;
     const rim = grid[corner + Math.floor(size / 2)];
     const fill = grid[corner + Math.floor(size / 2) * diagonal];
-    function draw(side: number) {
-        const start = corner + Math.floor((size - side) / 2) * diagonal;
-        const outline = computeStroke(Array(AREA).fill(0), {
-            tool: square ? 'Rectangle' : 'Ellipse',
-            points: [start, start + (side - 1) * diagonal],
-            ink: rim
-        });
-        return computeStroke(outline, { tool: 'Fill', points: [start + Math.floor(side / 2) * diagonal], ink: fill });
+    const tool = square ? 'Rectangle' : 'Ellipse';
+    function draw(points: number[]) {
+        const outline = computeStroke(Array(AREA).fill(0), { tool, points, ink: rim });
+        return computeStroke(outline, { tool: 'Fill', points: [corner + Math.floor(size / 2) * diagonal], ink: fill });
     }
 
     // Only a uniform fill or a reproducible two-tone outline can shrink without losing painted marks.
     if (!grid.every((ink) => !ink || ink === rim)) {
-        const original = draw(size);
-        if (!grid.every((ink, pixel) => ink === original[pixel])) {
+        // Ellipse sampling rounds differently depending on the corner where the drag began.
+        const right = corner + size - 1;
+        const bottom = corner + (size - 1) * GRID_SIZE;
+        const opposite = bottom + size - 1;
+        const drags = square ? [[corner, opposite]] : [
+            [corner, opposite],
+            [opposite, corner],
+            [right, bottom],
+            [bottom, right]
+        ];
+        const matches = drags.some((points) => {
+            const original = draw(points);
+            return grid.every((ink, pixel) => ink === original[pixel]);
+        });
+        if (!matches) {
             return;
         }
     }
-    return draw(MAX_DEPTH);
+    const start = corner + Math.floor((size - MAX_DEPTH) / 2) * diagonal;
+    return draw([start, start + (MAX_DEPTH - 1) * diagonal]);
 }
 
 function toBall(solid: Sketch): Sketch {

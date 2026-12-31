@@ -86,6 +86,56 @@ it.each(['Rectangle', 'Ellipse'] as const)('keeps a two-colour auto-filled %s ed
     await studio.dispose();
 });
 
+it.each([
+    [0, 23 * 65],
+    [23 * 65, 0],
+    [23, 23 * 64],
+    [23 * 64, 23]
+])('fits an auto-filled ellipse drawn from %i to %i without losing either colour', async (start, end) => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool: 'Ellipse', points: [start, end], ink: 2 });
+    studio.paint({ ...drawing, grid: rim });
+    studio.create();
+    const fill = studio.snapshot().outline!.choice.ink;
+    studio.outline('try shapes');
+    const preview = studio.snapshot().outline!.polish!;
+    expect(preview.fitWarning).toBeUndefined();
+    const ball = preview.choices.find(({ name }) => name === 'Ball');
+    expect(ball?.fittedFrom).toBe(24);
+    expect(ball?.model.sketch.grid[4 * 64 + 12]).toBe(2);
+    expect(ball?.model.sketch.grid[12 * 65]).toBe(fill);
+    await studio.dispose();
+});
+
+it('offers a smooth cylinder alongside a blocky disk with identical depth', async () => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool: 'Ellipse', points: [0, 5 * 65], ink: 2 });
+    const grid = computeStroke(rim, { tool: 'Fill', points: [3 * 65], ink: 2 });
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    const original = studio.selection!;
+    expect(original.surface).toBeUndefined();
+    studio.outline('try shapes');
+    studio.outline('Cylinder');
+    expect(studio.snapshot().outline!.model).toEqual({ ...original, surface: 'Smooth' });
+    studio.outline('Blocky');
+    expect(studio.snapshot().outline!.model).toEqual(original);
+    await studio.dispose();
+});
+
+it('keeps only the original when the draft is already a crisp cube', async () => {
+    const studio = await openStudio();
+    const grid = drawing.grid.map((_, i) => i % 64 < 6 && i < 6 * 64 ? 2 : 0);
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    const original = studio.selection;
+    studio.outline('try shapes');
+    const choices = studio.snapshot().outline!.polish!.choices;
+    expect(choices.map(({ name }) => name)).not.toContain('Cube');
+    expect(choices.find(({ name }) => name === 'Blocky')?.model).toEqual(original);
+    await studio.dispose();
+});
+
 it('withholds a fitted cube if it would lose a painted spot', async () => {
     const studio = await openStudio();
     const grid = drawing.grid.map((_, i) => i === 65 ? 9 : i % 64 < 20 && i < 20 * 64 ? 3 : 0);

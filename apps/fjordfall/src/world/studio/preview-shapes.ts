@@ -43,7 +43,12 @@ export function polishPreview(draft: WorldObject, source: Drawing, choice: ToyCh
     const originalOption: ToyOption = { name: 'Blocky', model: original };
     const choices: ToyOption[] = [originalOption];
     function offer(name: ToyShape, model: WorldObject, fittedFrom?: number) {
-        if (!choice.flatPaint || !choices.some((other) => jsonEquals(model.sketch, other.model.sketch))) {
+        if (
+            !choice.flatPaint ||
+            !choices.some((other) =>
+                model.surface === other.model.surface && jsonEquals(model.sketch, other.model.sketch)
+            )
+        ) {
             choices.push({ name, model, fittedFrom });
         }
     }
