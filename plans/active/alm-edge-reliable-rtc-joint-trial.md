@@ -143,7 +143,7 @@ Two ways, as many runs each, one-sided Fisher test, p at most 0.05. All calculat
 - **The code is fixed before the first counted run,** with the commit of `main`. All ways stand on that commit. If `main` moves meanwhile, the trial does not. A repair of the code sets the runs so far aside, and that is said.
 - **A pilot of one round a room** that does not count. It shows that the four run, that EB's joins and limit work, and that rows are counted.
 
-**Void,** with all ways of its round: the machine more than 90 % busy in one of the runs, a rate refusal, traffic beside the relays, or on the good network a refusal for a full channel.
+**Void,** with all ways of its round: the machine more than 90 % busy in one of the runs, a rate refusal, or traffic beside the relays. **A full channel voids nothing, changed on 2026-12-31 before the pilot:** the harness notes each refused frame of EB but only a failed message of the others, so EB's rounds would have been void sooner. It is told for each way.
 
 - **It is replaced once,** from a block of its own: 65400 on for poor, 65420 on for mobile-like, 65440 on at 15 pages. If the replacement is void too, the round stays empty. The slowed page has no replacements, since truth is its only mark and counts void rounds too.
 - **A replacement counts for truth and for marks 3 to 6,** not for collapses. If it collapses, it is named in the verdict and not replaced again.

@@ -1,5 +1,6 @@
 import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
 
+import { CONGESTION_REFUSAL } from '../closed-link/compute-closed-link-figures.ts';
 import type { EdgeTrialArm, EdgeTrialResendRecord } from '../edge-trial-contract.ts';
 import { computeSenderHistories } from '../resend-wait/compute-message-histories.ts';
 import { computeBusiestPage, toPageLoads } from '../run/compute-busiest-page.ts';
@@ -100,7 +101,8 @@ export function computeJointTrialFigures(
             condition,
             pages: pageCount,
             seed,
-            voidReasons: computeVoidReasons(run),
+            // The two ends record each frame a full channel refused, today's arms only a message that failed for it.
+            voidReasons: computeVoidReasons(run).filter((reason) => !CONGESTION_REFUSAL.test(reason)),
             hostBusyShare: run.hostBusyShare,
             messages,
             states,

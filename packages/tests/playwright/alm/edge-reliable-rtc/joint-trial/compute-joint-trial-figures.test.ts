@@ -248,3 +248,18 @@ describe('the price of one run', () => {
         expect([toRoom(1_000), toRoom(1_001)]).toEqual([false, true]);
     });
 });
+
+describe('what voids a run of the joint trial', () => {
+    it('tells a full channel and voids nothing for it, since the ways do not record it alike', () => {
+        const congested = { '{"kind":"refused","reason":"congested"}': 2 };
+        const { figures } = toFigures([createTrialParticipant('a', { refusals: congested })]);
+
+        expect(figures).toMatchObject({ voidReasons: [], refusals: congested });
+    });
+
+    it('voids a run for a rate refusal', () => {
+        const limited = '{"kind":"refused","reason":"rate-limited"}';
+
+        expect(toFigures([createTrialParticipant('a', { refusals: { [limited]: 1 } })]).figures.voidReasons).toEqual([limited]);
+    });
+});
