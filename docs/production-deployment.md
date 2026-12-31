@@ -113,7 +113,7 @@ build and the deploy step:
 ## Page headers
 
 The builds of Grumpy Town, Dropworks, Rallar Table and Fjordfall write a `_headers` file into `dist`
-([D1496](./decisions/alm/d1496.md)). Cloudflare serves its headers with every published file and never
+([D1498](./decisions/alm/d1498.md)). Cloudflare serves its headers with every published file and never
 serves the file itself. `scripts/page-headers/` owns the policy: Content-Security-Policy with
 `frame-ancestors 'none'`, Permissions-Policy, Referrer-Policy, Strict-Transport-Security and
 X-Content-Type-Options.
