@@ -1,6 +1,8 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import { readableAcceptedOverlayCache } from '@shared/repository/overlays-repository.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readOverlayForGroup } from '@shared/services/webrtc-group-overlay-reading.ts';
@@ -20,11 +22,14 @@ import {
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
     type EdgeTrialReceiptRecord,
+    type EdgeTrialRepairInput,
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord,
     type EdgeTrialSettlement
 } from '../edge-trial-contract.ts';
+import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { joinRelayedConfirmations } from './join-relayed-confirmations.ts';
 import { observeFullChannels } from './observe-full-channels.ts';
 import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
@@ -36,6 +41,8 @@ import { TodaySendEnds } from './today-send-ends.ts';
 const FORGET_STREAM_AFTER_MS = 60_000;
 const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer: 64 };
 const MAX_OPEN_MESSAGES = 1_000;
+/** More than any trial room has pages, so a newcomer finds a place beside one that just left. RTC takes 256 recipients. */
+const MAX_ROOM_MEMBERS = 257;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 
 interface LinkFaults {
@@ -92,7 +99,10 @@ function observeFrame(handle: RallarMessageHandle): void {
     void handle.wait({ timeoutMs: EDGE_TRIAL_TTL_MS }).then(count, (error) => reportFailure(toError(error)));
 }
 
-function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback'): SendTrialMessage {
+function createTodaySend(
+    { roomId, repair: { todayReceipt } }: EdgeTrialPageInput,
+    strategy: 'rtc' | 'rtc-with-ws-fallback'
+): SendTrialMessage {
     const channel = rallar.messages.room<EdgeTrialPayload>({
         typeId: EDGE_TRIAL_DATA_TYPE_ID,
         topicId: 'room.edge.data',
@@ -107,7 +117,8 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
             strategy,
             ack: 'receiver',
             ttlMs: EDGE_TRIAL_TTL_MS,
-            recipientPeerIds: record.audience
+            recipientPeerIds: record.audience,
+            ...(todayReceipt && { qos: toReceiptPolicy(todayReceipt) })
         })
             .then((handle) => {
                 observeFrame(handle);
@@ -116,14 +127,26 @@ function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback
     };
 }
 
+function toReceiptPolicy(
+    { timeoutMs, maxAttempts }: NonNullable<EdgeTrialRepairInput['todayReceipt']>
+): ALQosPolicyRequest {
+    return {
+        ack: { algo: 'receiver', opts: { timeoutMs } },
+        retry: { algo: 'exp-backoff', opts: { maxAttempts } }
+    };
+}
+
 function createSend(input: EdgeTrialPageInput): SendTrialMessage {
     switch (input.arm) {
         case 'today':
-            return createTodaySend(input.roomId, 'rtc');
+            return createTodaySend(input, 'rtc');
         case 'today-fallback':
-            return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
+            return createTodaySend(input, 'rtc-with-ws-fallback');
         case 'ends-only':
         case 'ends-and-cache':
+        case 'ends-and-server':
+        case 'ends-asking':
+        case 'ends-joining':
             return createEdgeSend(input);
     }
 }
@@ -139,6 +162,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
             nowMs: () => context.serverTime.readWorkEpochMs(),
             selfSessionId: sessionId,
             roomId: input.roomId,
+            readRoomStays: () => toRoomStays(rallar.rooms.current()?.activeSessions ?? []),
             deliver,
             reportEnd: ({ position, state, missing }) => {
                 const record = recordByPosition.get(position);
@@ -148,7 +172,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                     record.missing = missing;
                 }
             },
-            reportResend: ({ payload: { key }, owed }) => resends.push({ key, atMs: Date.now(), owed: [...owed] }),
+            reportResend: ({ payload: { key } }, owed) => resends.push({ key, atMs: Date.now(), owed }),
             reportWorkDelay: (delayMs) => longestLedgerDelayMs = Math.max(longestLedgerDelayMs, delayMs),
             observeFrame,
             reportFailure,
@@ -163,15 +187,12 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                 : undefined
         },
         {
-            sender: {
-                ackTimeoutMs: input.ackTimeoutMs,
-                maxResends: input.maxResends,
-                maxOpenMessages: MAX_OPEN_MESSAGES
-            },
+            sender: toSenderPolicy(input),
             receiver: {
                 ackDelayMs: input.ackDelayMs,
                 forgetAfterMs: FORGET_STREAM_AFTER_MS,
-                gapWaitMs: lends ? input.gapWaitMs : undefined
+                gapWaitMs: lends || input.arm === 'ends-asking' ? input.gapWaitMs : undefined,
+                asking: input.arm === 'ends-asking' ? { ...input.repair.asking, random: Math.random } : undefined
             },
             confirmationTtlMs: input.confirmationTtlMs
         }
@@ -188,6 +209,22 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
         else {
             recordByPosition.set(position, record);
         }
+    };
+}
+
+function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
+    const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
+    if (arm === 'ends-only' || arm === 'ends-and-cache') {
+        const wait = { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs };
+        return { ...shared, wait, refusedRetryMs: undefined, handOverAfterMs: undefined, asking: undefined };
+    }
+    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs } = repair;
+    return {
+        ...shared,
+        wait: { initialMs: ackTimeoutMs, minMs: minWaitMs, maxMs: maxWaitMs },
+        refusedRetryMs,
+        handOverAfterMs,
+        asking: arm === 'ends-asking' ? repair.asking : undefined
     };
 }
 
@@ -259,6 +296,14 @@ const page: EdgeTrialPage = {
         roomId = input.roomId;
         cost.lossShare = input.lossShare;
         peerConnections.startSampling(input.apiBaseUrl);
+        if (input.arm === 'ends-joining') {
+            joinRelayedConfirmations({
+                channels: RTCDataChannel.prototype,
+                readSelfSessionId: () => sessionId,
+                nowMs: Date.now,
+                schedule: (delayMs, run) => setTimeout(run, delayMs)
+            });
+        }
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
         rallar.setDefaults(ROOM_SCOPE);
         await rallar.auth.registerAndLogin({
@@ -273,7 +318,7 @@ const page: EdgeTrialPage = {
                 groupId: input.roomId,
                 displayName: input.roomId,
                 joinMode: 'open',
-                maxMembers: 200
+                maxMembers: MAX_ROOM_MEMBERS
             });
         }
         // The listeners stand before the join, so no message to this page finds none.

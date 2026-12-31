@@ -9,6 +9,7 @@ import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
 import { runEdgeTrial } from './run-edge-trial.ts';
+import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from './to-edge-trial-repair.ts';
 
 const { values } = parseArgs({
     options: {
@@ -23,6 +24,7 @@ const { values } = parseArgs({
         /** Today's schedule for an at-least-once RTC send: resent at 2, 4 and 6 s, given up at 8 s. */
         'ack-timeout': { type: 'string', default: '2000' },
         resends: { type: 'string', default: '3' },
+        ...EDGE_TRIAL_REPAIR_OPTIONS,
         'gap-wait': { type: 'string', default: '300' },
         /** A condition of the severe-environment profile. */
         condition: { type: 'string', default: 'good' },
@@ -95,6 +97,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             confirmationTtlMs: Number(values['confirmation-ttl']),
             ackTimeoutMs: Number(values['ack-timeout']),
             maxResends: Number(values.resends),
+            repair: toEdgeTrialRepair(values),
             gapWaitMs: Number(values['gap-wait']),
             lossShare: Number(values.loss),
             cacheForgetShare: Number(values.forget),

@@ -1,0 +1,537 @@
+# Which way of reliable delivery holds in rooms of 30, 50, 100 and 200?
+
+The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
+A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
+
+**Status: stage 2, the judging runs, has begun** on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything above that part is stage 1, the building and tuning, and judges nothing.
+
+## The ways
+
+All stand on one base, `main` of 2026-12-28 (`a4edea74`), with the hand-over for missing recipients only (#1473) and the room read that answers for one second (#1451).
+
+| Way    | What it is                                                                                                                                                                  | Where                                           |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **T**  | `main` as it is                                                                                                                                                             | this branch, arm `today-fallback`               |
+| **O**  | T, with several confirmations in one frame, handled in one step                                                                                                             | this branch and `ddc4113b` merged, the same arm |
+| **E**  | The two ends own delivery. A resend waits as long as the measured round trip says, a refused resend is tried again soon, and the server gets the message for who is missing | this branch, arm `ends-and-server`              |
+| **EQ** | "Ask fast, confirm slowly": E, whose receivers ask the sender for a gap at once and hold every other confirmation for 2 s                                                   | this branch, arm `ends-asking`                  |
+
+- **The one-path rule** ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)) is in all of them. It touches only sends without a receipt, so not T or O: **T with and without it is the same, byte for byte, at 7 pages and in a mesh of 16** (rounds 30000 and 30010). E needs it, since a confirmation in a mesh would cross the whole room.
+- **T is `main` in all that it runs.** Apart from that rule, which was built in an earlier step of the plan and is not on `main`, only the test harness was added.
+- **O** merges without a conflict. It is not on this branch, since T must stay `main`.
+
+## How E and EQ work
+
+**The sender** keeps for each open message who still owes a confirmation, and for each recipient three numbers: the smoothed round trip, its variation, and the wait.
+
+| Step         | E                                                                                                                                       | EQ, where it differs                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| First copy   | To the whole room over RTC. Refused: to the server at once, as T does                                                                   |                                                                                                                 |
+| Wait         | Smoothed round trip and four times its variation, 0.5 s at least; doubled after a miss; never measured on a message sent twice          | 2 s more for a first copy. The confirmation says how long it was held, so the round trip is measured without it |
+| Resend       | One, to who is missing and is in the room. Refused: again after 0.25 s                                                                  | Also to whoever asks, once for each recipient                                                                   |
+| Hand-over    | After the last wait, 8 s after the send at the latest, once, to the server for who is missing, and for a page loaded anew since (D1440) |                                                                                                                 |
+| Confirmation | 50 ms after an arrival, one frame for all senders heard meanwhile, with ranges                                                          | A gap: after 100 to 150 ms. A repeat: 50 ms. All else: 2 s                                                      |
+| End          | `acknowledged` when nobody is missing, `expired` after 30 s with the names                                                              |                                                                                                                 |
+| Relays       | Forward, and keep nothing                                                                                                               |                                                                                                                 |
+
+- **A gap is no proof of a loss.** A message can name only a part of the room, and a page that just joined lacks what came before. So the receiver only says what it has and that it misses something. The sender compares that with what the recipient owes, and sends nothing for a position that did not name it. A page never asks for what lies before the first message it got.
+- **No new kind of frame.** An ask is the usual confirmation with a mark on it.
+- **An ask and the timer never both send:** the timer leaves out who was just answered, and an ask that comes after the timer's copy is not answered.
+- **A lost last message shows no gap.** The slow confirmation and the timer repair it, about 2.5 s after the send.
+- **A probe "I have sent through N" was not built.** It has to name the same audience and travel the same way as a message, so in a room where each page sends now and then it would cost nearly a second first copy for each message. That is calculated and not run. With the slow confirmation at 2 s one pair of all in the good rounds came later than 3 s.
+
+### What came out of tuning
+
+**E's waits:** first and least wait of 1 or 0.5 s, one or two resends. On the good network they give the same results within a few frames. Behind a closed link (round 30400) all three gave no pair later than 3 s, and on the mobile-like network 0.5 s had 65 against 90. Chosen: 0.5 s and one resend, because the server then takes over after about 1.5 s where the round trip is short, and not after 3 s, the limit itself.
+**EQ's slow confirmation**, the median over rounds 30100, 30101 (7 pages), 30150 (15) and 30610 (50 pages, one sender, one message a second):
+
+| Slow confirmation                                               |     E (50 ms) |          1 s |            2 s |               5 s |
+| --------------------------------------------------------------- | ------------: | -----------: | -------------: | ----------------: |
+| Confirmation frames a message, 7 / 15 / 50 pages                | 10 / 36 / 165 | 5 / 19 / 108 |    3 / 14 / 69 |        1 / 7 / 31 |
+| Pairs later than 3 s, 7 / 15 / 50                               |     0 / 0 / 0 |    0 / 0 / 0 | 0 / 0.02 % / 0 | 1.0 / 0.6 / 0.2 % |
+| Told undelivered though all had it, since one left, 7 / 15 / 50 |     0 / 0 / 0 |  11 / 15 / 4 |    28 / 31 / 4 |      58 / 73 / 16 |
+
+**Chosen: 2 s.** 5 s breaks the 3 s limit, since a repair by the timer then comes too late. 1 s tells only about half as many wrong ends at 7 and 15 pages and saves a third less with one sender; which matters more is for the marks. Round 30610 took part in this choice, so its figures flatter EQ.
+
+## The figures of the tuning rounds
+
+**They judge nothing: one round each, and above 30 pages never compared with a browser.** 58 runs, and seven more that came later, [each in the raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv); the runs before a mend of the code were set aside.
+
+**Truth.** Among 225,331 pairs none was missed, none was given twice, and no message was told `acknowledged` that a player lacked who stayed 9 s after the send. That count cannot see players who left, so they were looked at apart: 43 messages read `acknowledged` though the record of a player who left lacks them.
+15 of them are T's, 12 O's, 16 E's and EQ's. In 41 the player left within 66 ms of the send, and in 2, of T and O on the poor network, just as the server's copy came, 8.7 s after it. A closed page still runs and confirms for 68 ms after its record is taken, so these agree with a message that came in that time.
+The records cannot prove it.
+
+| Every page sends, good network   |          Pages |     T |     O |     E |    EQ |
+| -------------------------------- | -------------: | ----: | ----: | ----: | ----: |
+| Confirmation frames a message    | 7 (two rounds) |  13.6 |   7.8 |   9.8 |   2.9 |
+|                                  |             15 |  48.1 |  20.5 |  36.0 |  14.0 |
+|                                  |             30 |   274 |   119 |    79 |    74 |
+|                                  |            100 | 1,752 |   496 |   375 |   519 |
+| RTC kB a message                 |              7 |  28.1 |  22.2 |  26.3 |  17.8 |
+|                                  |             15 |  93.5 |  64.5 |  90.9 |  86.2 |
+|                                  |             30 |   554 |   394 |   323 |   363 |
+|                                  |            100 | 3,764 | 2,471 | 2,104 | 2,786 |
+| Busiest page, kB for one message |             15 |  20.9 |  15.3 |  24.9 |  25.1 |
+|                                  |             30 |  31.5 |  20.5 |  18.3 |  22.3 |
+|                                  |            100 |  69.5 |  37.7 |  34.0 |  44.6 |
+
+| **One page sends every second, good network** | Pages |         T |     O |     E |    EQ |
+| --------------------------------------------- | ----: | --------: | ----: | ----: | ----: |
+| Confirmation frames a message                 |    50 |       680 |   226 |   165 |    69 |
+|                                               |   100 |     1,664 |   484 |   368 |   149 |
+| RTC kB a message                              |    50 |     1,358 |   896 |   705 |   545 |
+|                                               |   100 |     3,691 | 2,495 | 2,053 | 1,717 |
+| Busiest page, kB a second; the limit is 94    |    50 |      82.4 |  35.6 |  52.0 |  30.3 |
+|                                               |   100 | **136.6** |  57.9 |  68.6 |  41.4 |
+
+| What the sender hears, and lateness                               | T                           | O                           | E            | EQ                     |
+| ----------------------------------------------------------------- | --------------------------- | --------------------------- | ------------ | ---------------------- |
+| Median ms to `acknowledged`, 7 to 100 pages                       | 21 to 97                    | 51 to 197                   | 69 to 96     | 1,836 to 2,038         |
+| Told undelivered though all had it, since one left: 7 / 15 / 100  | 0                           | 0                           | 0            | 5 % / 6 % / 18 to 29 % |
+| Pairs later than 3 s, 7 / 15 / 30 / 50 / 100 pages                | 0.7 / 0.4 / 0 / 0.1 / 0.1 % | 0.6 / 0.4 / 0 / 0.1 / 0.1 % | 0            | 0 but for one pair     |
+| The same with a link closed for 60 s, 30 pages                    | 0.4 %                       | 0.3 %                       | 0            | 0                      |
+| The same at 7 pages, mobile-like and poor; no verdict on lateness | 5.7 and 45 %                | 3.2 and 48 %                | 2.7 and 39 % | 2.7 and 37 %           |
+
+What these single rounds suggest, for stage 2 to test:
+
+- **T is past the limit with one sender at 100 pages**, 137 kB a second, as it was measured before. The other three stay under it.
+- **O is the lightest way at 15 pages, and E is no lighter than T there.** From 30 pages on E sends less in all than O. But with one sender **E's busiest page carries more than O's**, since its confirmations travel each in a frame of its own.
+- **EQ is the lightest with one sender, and heavier than E at 30 and 100 pages with all sending.** A likely reason: its held confirmation answers several senders at once, and such a frame has to go to each of them. That was not traced.
+- **EQ tells many messages undelivered** that everyone had, because a page left before it confirmed. At a mean stay of 10 minutes it is 16 of 90 and 29 of 101 messages at 100 pages, against none with the others. By mark 1, "tells no wrong outcome where today manages that", **EQ as it is would not pass at 100 pages**.
+  With 1 s in place of 2 s it is about half of that at 7 and 15 pages. What would help is an end that names who left as gone and not as missing, for all ways alike. It is not built.
+- **E's earlier arrival is partly a choice of times and not of design.** It resends after 0.5 s and hands over after about 1.5 s, T resends after 2 s and hands over after 8. T was asked for as it is.
+- 0.1 % at 100 pages is 1 to 9 pairs, too few to rank anything.
+- **E can say `expired` where T says `acknowledged`.** In round 30100 that were 10 messages against 4. Each named a player who had left up to 110 ms before the send and never got it. T takes the list a little later, or lets the server take who is there.
+
+**Joins and leaves.** One join or leave every 6.5 s at 7 and 15 pages and with the closed link; else a mean stay of 10 minutes: 4 and 4 in the 90 s at 30 pages, 7 and 7 at 50, 14 and 15 at 100.
+
+### Joining confirmations at the relays: the way EB
+
+The maintainer was asked "Shall I also test the edge design with bundled confirmations?" and answered "Test edge with bundling" (2026-12-30).
+
+**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A relay's own confirmation waits with them when it passed on a message of the sender it answers, since those behind it answer next. A leaf's own goes at once. Of what it held nothing is kept once the frame is sent; it only remembers whose messages it passed on since it last confirmed to them. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
+
+- **It is built in the trial's harness, at the data channel** (arm `ends-joining`). No line of `packages/shared` changes, so T, O, E and EQ are not touched. A shipped form would need the join in the RTC carrier, a frame of its own with its limits and checks, and one timer for each link that holds something. **So the relays get a small job back**: up to 25 ms of held frames and a timer, but no receipt state.
+- **O's frame could not be used:** it names one message and its receipts between two neighbours. E's confirmation is a signed room message that may answer several senders. Taken over from O are the marks, what waits, and the limits of a frame.
+- **An earlier calculation here was wrong.** It took 0.33 kB for each further confirmation, as in O, and promised 35 kB in place of 69 for the busiest page at 100 pages with one sender. On real frames it is about 1.0 kB, somewhat less with one sender. The number of frames falls as calculated, the bytes much less.
+
+**Tuning, one round a cell, the same rounds as the other ways.** It judges nothing. Nothing was missed, given twice or wrongly `acknowledged` in the seven runs of EB. [The raw figures](alm-edge-reliable-rtc-large-room-comparison-runs/stage-1.csv) have a row for each, with the resends and how many of them went only to players who had the message.
+
+| Pages, who sends, round | Busiest page kB: T / O / E / EB | Confirmation frames: T / O / E / EB | ms to `acknowledged`: T / O / E / EB |
+| ----------------------- | ------------------------------- | ----------------------------------- | ------------------------------------ |
+| 50, one, 30610          | 82 / 36 / 52 / 37               | 680 / 226 / 165 / 92                | 56 / 136 / 88 / 147                  |
+| 100, one, 30620         | 137 / 58 / 69 / 49              | 1,664 / 484 / 368 / 195             | 73 / 180 / 90 / 151                  |
+| 100, all, 30310         | 70 / 38 / 34 / 30               | 1,752 / 496 / 376 / 199             | 97 / 197 / 96 / 171                  |
+
+- **The holds move the resend timer, as they should.** The wait follows the measured round trip, which now includes them, and is never below 0.5 s.
+- **They cost a few needless resends:** 13 of EB's 157 went to a player who already had the message, against 4 of E's 145 on the same six rounds. Most are at 7 pages, 7 for 1,152 messages.
+- **A link that closes while a relay holds loses what is held.** The sender then resends, or hands over if no confirmation ever gets through. Both have a test (`edge-reliable-room-channel.test.ts`, "is asked for again by a resend when its confirmation is lost once" and "is given once when it comes both ways").
+
+**EB's marks, committed before its first judging run.** The variant is fixed at the code of this commit.
+
+- It runs on part A's rounds: 30, 50 and 100 pages, one and all sending, five rounds each. The others are not run again: EB lives in the trial's harness only, and one seed gives one run.
+- The same six marks and the same table of which figure decides at which size, against T **and against O**. Truth against O means: no wrong end that O does not have in the same rounds, with both readings.
+- **O against EB decides most.** By mark 5 one of them is lighter in a cell only when its busiest page is lighter in all five rounds. Where they are close everywhere the simpler is preferred.
+- EB / E is stated beside it, as what joining alone brings.
+- Judged is what was measured. The smaller signed form below is given as a calculation and wins nothing.
+- In parts B and C EB runs in place of E, on the same rounds.
+
+**What fills one confirmation of E**, the mean of 18 frames for one sender, 1,537 bytes:
+
+| Bytes | What                                       | Needed for trust?           |
+| ----: | ------------------------------------------ | --------------------------- |
+|   301 | Message ids, trace and times               | One time                    |
+|   231 | Room, versions and recipients              | No, but it routes the frame |
+|   206 | Delivery policy                            | No                          |
+|   147 | The answer: sender, its stream, the ranges | **Yes**                     |
+|   135 | Pages passed                               | No                          |
+|   121 | Next hop and layout                        | No, it routes the frame     |
+|   116 | Route                                      | No                          |
+|   178 | Signature 101, key and algorithm 77        | **Yes**                     |
+|   ~95 | Type names                                 | One of them                 |
+
+**An adjustment for the plan, by calculation only:** a confirmation as a small signed statement of its own kind, as today's receipt is (`al-receipt-proof.ts`). It signs who confirms, to whom, which stream, the ranges and the time. The sender then knows as much as now: that this player says it has these positions.
+In a joined frame each further one would take about **0.29 kB for one sender and 0.38 for several**, against 1.0 now. What the frame says of room, route and policy it needs once, and a relay can route by the sender it answers. It needs a new kind of control message, a rule how a relay passes it on without a row, and it was not built.
+
+## What each way costs
+
+|                       | T                                                               | O over T                                                                          | E                                                                                                                                                                            | EQ over E                           |
+| --------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Lines                 |                                                                 | 534 added and 159 taken away in `packages/shared`, bundling and one step together | about 790 in the trial, comments included, some 100 of them for the relay cache that E does not use; and the one-path rule, 241 added and 28 taken away in `packages/shared` | 265 added, 50 taken away            |
+| State at the sender   | one receipt row a message                                       | the same                                                                          | one entry in memory a message, three numbers a recipient                                                                                                                     | when each asker was answered        |
+| State at a relay      | up to six rows a message, and a receipt of its own with a timer | the same, one row for a frame                                                     | none                                                                                                                                                                         | none                                |
+| State at a receiver   | its record of the message                                       | the same                                                                          | the ranges of each sender, for 60 s after the last message                                                                                                                   | two positions and one time a sender |
+| Timers                | one for each receipt, at the sender and each relay              | the same                                                                          | one task on the page's shared engine                                                                                                                                         | the same                            |
+| Kinds of confirmation | `accepted`, `delivered`, `subtree-complete`                     | and the bundle                                                                    | one                                                                                                                                                                          | the same one                        |
+
+**What a shipped E would let us delete**, checked against `main` of today: the list of the [relay code check](alm-edge-reliable-rtc-relay-code-check.md) still holds. Of its twelve files nine are unchanged since and three differ by 1 to 56 lines. That is about 1,900 lines, four kinds of stored row and about 1,900 lines of tests, **only if `group-leader` and `subtree` leave the relay's receipt code too**.
+O's lines would go with them. Not in the trial, and needed to ship: `group-leader`, `no-leader`, "not subscribed", a limit of the ledger in bytes, saved sends after a reload, and a hand-over that carries the same frozen list as T's.
+
+**Could T take EQ's idea?** Not as it is. A confirmation names one message (`ackedMsgId` in `al-control-value-codec.ts`) and no range, so holding it joins nothing, and a receiver cannot see a gap, since messages carry no number. A channel with `order: 'edge'` has numbers, but only waits for a gap and gives it up; it never asks.
+A relay also says `subtree-complete` only when all below it have answered, so its own wait would add to theirs at each step. It would take numbers and ranges first, which is most of E.
+
+## Does the bench hold on this `main`?
+
+**Better than before.** The [earlier repeat](alm-edge-reliable-rtc-large-room-today.md) stopped because the bench passed 607 connection signals a second where its mark allowed 602. Each signal then read the room from the database. Now one read answers for a second, and at 100 pages 1,005 of 1,040 signals needed none. The longest wait was 0.3 s and none expired.
+So the speed of the bench's database hardly matters for signals any more. The change to it that missed its mark (`13350745`) is in this branch, and all four ways use it alike.
+
+**What it still cannot say:** what an overloaded page does, how long messages take on a bad network, and anything compared with a browser above 30 pages. The server's work beside its database takes no time in it.
+
+## Two readers of the code
+
+- **The first found that E said `acknowledged` for a player who had left without the message.** The server's receipt for a listed send waits for nobody outside the room, and the trial took it for everybody it had sent to. Now only the recipients that the receipt names count. The runs before that are set aside.
+- **It also found** retries to the server without end; E now hands over once, as T does. And the tests' own server was kinder than the real one.
+- **The second read EQ** and found no loss and no wrong end. Mended: a lost ask was not repeated, a refused answer was not tried again, a gap that a copy from the server showed was asked for late, and resends were noted for the wrong recipients.
+- **Left as limits:** the first message of a sender's stream cannot be asked for, since a page cannot tell it from the time before it joined; a new gap that opens while an older one waits is asked for a little early.
+- **Each rule has a test that fails without it:** 88 tests. One choice is only held in the ledger's own test: that a page does not confirm the server's copy over RTC as well.
+
+## Stage 2: what is run and how it is judged
+
+Written and committed before the first judging run. Nothing of the ways, their times or the bench is changed after that; if a fault makes it necessary, the runs so far are set aside and said to be.
+
+**What stage 2 decides: traffic, the busiest page and truth.** It states how late messages are and names no winner on it: the bench shows too few late messages, and 5 rounds hold too few joins and leaves. That needs browsers.
+
+### The runs
+
+The good network, 200 bytes a message, 90 s of sending and 32 s after it. In every cell the whole room sends about one message a second: one page each second, or each of N pages every N seconds. All ways run on the same rounds. The code is that of the commit which adds the option for the fairness runs below, and O is that commit with `ddc4113b` merged.
+
+| Pace   | Mean stay  | One join or one leave every, at 30 / 50 / 100 / 200 pages |
+| ------ | ---------- | --------------------------------------------------------- |
+| LOW    | 30 minutes | 30 / 18 s                                                 |
+| MEDIUM | 10 minutes | 10 / 6 / 3 / 1.5 s                                        |
+| HIGH   | 90 seconds | 1.5 / 0.9 / 0.45 s                                        |
+
+| Part | Pace   | Pages | Who sends | Ways        | Rounds                                |
+| ---- | ------ | ----: | --------- | ----------- | ------------------------------------- |
+| A    | MEDIUM |    30 | one       | T, O, E, EQ | 40000 to 40004                        |
+| A    | MEDIUM |    30 | all       | T, O, E     | 40010 to 40014; EQ in the first two   |
+| A    | MEDIUM |    50 | one       | T, O, E, EQ | 40100 to 40104                        |
+| A    | MEDIUM |    50 | all       | T, O, E     | 40110 to 40114; EQ in the first two   |
+| A    | MEDIUM |   100 | one       | T, O, E, EQ | 40200 to 40204                        |
+| A    | MEDIUM |   100 | all       | T, O, E     | 40210 to 40214; EQ in the first two   |
+| B    | LOW    |    30 | one, all  | all; EQ one | 41000, 41001; 41010, 41011            |
+| B    | LOW    |    50 | one, all  | all; EQ one | 41100, 41101; 41110, 41111            |
+| B    | HIGH   |    30 | one, all  | all; EQ one | 42000, 42001; 42010, 42011            |
+| B    | HIGH   |    50 | one, all  | all; EQ one | 42100, 42101; 42110, 42111            |
+| B    | HIGH   |   100 | one       | all         | 42200; stopped after 90 minutes a run |
+| C    | MEDIUM |   200 | one       | all, T last | 43000; each alone                     |
+
+Dropped first if it takes too long: C for EQ, then LOW at 30.
+
+**The order was changed after 75 runs had been started (2026-12-30), and nothing else.** First 100 pages with one sender for all five ways, round by round, then 100 pages with all sending, then what is left at 50 and 30, then B and C. The limit and O against EB are judged at 100 pages. One round gives one run, whenever it is run, so the order changes no result.
+
+**A round is void** when a run of it ends with an error or its room does not form. It is then void for every way and replaced once by the next number after the cell's last one (40005 and so on). A run that the machine ended for memory, or that was stopped from outside, says nothing about the way: it is run again on the same round, since one seed gives one run.
+A page that fails to join voids nothing and is counted. In part C a way that does not fit in the memory is reported as that. A run of part C is stopped after 5 hours and reported as not run; that was set on 2026-12-31, while the first of them had run for an hour and a half without a result. That first run, of O, was ended by the machine for memory a few minutes later: it held 8.8 GB after 91 minutes and was still growing, and a recording and a test beside it took the rest. So it says nothing about O. The runs at 200 pages now come last, after the check in Chromium, each alone; they decide nothing, and the check does.
+
+### What is counted
+
+- **A pair** is a message and a player on its list, when both the sender and that player stay 9 s after the send. Missed: the player never got it. Twice: the application was given it twice.
+- **Wrongly `acknowledged`:** a pair was missed and the sender was told so.
+- **Told undelivered though all had it**, in two parts: every player on the list stayed until the end was told; or **someone on it had left**. The second is stated apart, by way and size, since the maintainer ruled that a recipient who left is counted apart ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
+- `acknowledged` though a player who left has no record of it is looked at one by one, with the 68 ms in which a closed page still runs.
+- **The busiest page** is the one with the most data and confirmation bytes for each message sent while it was in the room, of those that were there for at least half of the messages. That is its upload in kB a second at one message a second. Headers below the data channel are not in it, about 5 to 10 %.
+- **RTC bytes** and **confirmation frames** a message over all pages, **server copies** a message, the median time to `acknowledged`, pairs later than 0.5, 3 and 5 s. For each run also its joins, leaves and failed joins.
+- A figure for a cell is the mean over its rounds with the lowest and highest round.
+
+### The marks
+
+The six of [the plan](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed), as this bench can judge them:
+
+1. **Truth.** Against T in the same rounds: no pair missed or given twice, no wrong end that T does not have. Given in **two readings**: (a) without the messages told undelivered because someone left, as D1406 counts them apart; (b) with them, where a way holds if it tells no more of them than T in the cell. Every missed pair, repeat and wrong `acknowledged` is traced.
+2. **Lateness:** stated, not judged.
+3. **Load.** The busiest page's bytes and all RTC bytes are in no round more than a quarter above T's, and the server's copies no more than a quarter above T's or half a copy more.
+4. **Better somewhere, worse nowhere.** Better at a size and load: the busiest page's bytes below T's in all five rounds, and by more than a tenth in the mean. Worse: the same the other way round.
+5. **Between two ways that both hold 1 and 3**, one is lighter in a cell when its busiest page is lighter in all five rounds; chance gives that once in 32. Otherwise they are close there, and where they are close everywhere the simpler one is preferred, by the plan's way of judging simplicity.
+6. "Undecided" and "none is good enough" are answers.
+
+**Which figure decides at which size:**
+
+| Pages | Decides                                                                                                                                                                                   |
+| ----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   100 | The busiest page with one sender, against the limit of 94 kB a second: past it when it is over in all five rounds, under it when it is under in all five, else on both sides. Then mark 5 |
+|    50 | The same                                                                                                                                                                                  |
+|    30 | The busiest page against T's, with both loads. The limit is far away                                                                                                                      |
+|   200 | Nothing. One round says whether the trend goes on                                                                                                                                         |
+
+- Part B judges nothing by itself, with two rounds: it says whether the order of the ways at MEDIUM also shows at LOW and HIGH. The paces are never pooled.
+- EQ has two rounds with all sending, so no mark 5 there.
+- EQ stays at 2 s. The verdict says what an end that names who left as gone would change; it is not built.
+- **The simulator limits all of it:** no figure above 30 pages was compared with a browser, and an overloaded page does not show.
+- **EB came after part A had begun**, and its marks are [with its description](#joining-confirmations-at-the-relays-the-way-eb). It takes E's place in parts B and C.
+
+### Fairness, on tuning rounds and before part A
+
+How much of E's earlier arrival could today's design take over by its times alone? O with a resend at 0.5 and 1 s and the hand-over at 1.5 s, against O as it is and E, on the tuning rounds 30100, 30101 (7 pages) and 30150 (15). These times are a setting: a send may carry its own wait and number of resends (`qos.ack` and `qos.retry`). It judges nothing.
+
+**Result: on the good network E's earlier arrival comes from its times and not from its design.** With a resend at 0.5 and 1 s and the hand-over at 1.5 s, today's design has no pair later than 3 s either, at the same traffic. It is a setting of each send and takes no code.
+
+| Rounds 30100, 30101 (7 pages), 30150 (15) | T as shipped     | T, E's times     | O as built       | O, E's times     | E                |
+| ----------------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| Pairs later than 3 s, %                   | 0.40, 0.94, 0.42 | 0, 0, 0          | 0.36, 0.82, 0.44 | 0, 0, 0          | 0, 0, 0          |
+| Pairs later than 0.5 s, %                 | 1.87, 2.55, 0.61 | 1.67, 2.63, 0.59 | 1.51, 2.04, 0.59 | 1.63, 1.69, 0.67 | 1.35, 1.80, 0.58 |
+| RTC kB a message                          | 25.7, 30.4, 93.5 | 26.0, 30.7, 93.7 | 21.8, 22.5, 64.5 | 20.5, 22.0, 65.8 | 25.2, 27.4, 90.9 |
+| Server copies a message                   | 0.11, 0.12, 0.26 | 0.16, 0.12, 0.27 | 0.13, 0.11, 0.26 | 0.16, 0.12, 0.25 | 0.09, 0.06, 0.17 |
+
+- **So lateness is no reason to prefer E's design on a good network.** What stays its own is the traffic in rooms of 30 and more, the relays without state, and a wait that follows the round trip.
+- **The last matters on a bad network, where this says nothing.** A fixed 2 s in place of 4 s, and 8 s in place of 15, did harm there in the [earlier check](alm-edge-reliable-rtc-cache-network-check.md), so 0.5 s for everybody is not proposed. The adjustment to look at is today's design with a wait that follows the round trip, which needs code.
+- The wait of a send also reaches its relays and the server's leg, so it is not only the sender that repeats sooner. One round for each cell; nothing missed, given twice or wrongly told.
+- Part A runs T and O as they are, as set above.
+
+### Why E needs twice the confirmation frames in some rounds
+
+Found while part A ran, and traced afterwards on one of its rounds. **The code was not changed**, so the judged figures hold it.
+
+At 100 pages with one sender E sends from 342 to 929 confirmation frames a message, and in round 40202 its busiest page needs 113 kB a second, past the limit of 94. Round 40110 (50 pages, all sending) shows the same: 295 frames, where the other rounds have 144 to 156. It was run again with a note at each confirmation frame, and gave the same 295.
+
+- **120 of its 4,033 confirmations, 3 %, make 44 % of the frames**: about 93 each, up to 157, where the others take 3.6.
+- **All of them ran while a page held two layouts**, as each does for 15 s after a change of the layout, and all but one within 6 s.
+- **The one-path rule gives up there.** A copy that got between the two layouts goes from page to page, mostly 7 to 20 of them, until no open way is left that avoids those it visited. The rule then answers "no path", and the send falls back to every neighbour, at every page that gets it.
+- **It belongs to the way a confirmation travels, not to the ledger of the two ends.** EB and EQ use the same rule and can meet it too.
+- **An adjustment for the plan, not built:** where a confirmation finds no way that avoids the pages it visited, drop it and let the sender's resend ask again. If the 120 had taken as many frames as the others, the round would have had about 170 frames a message; that is calculated. Whether dropping them brings more resends was not measured.
+- Round 40202 itself was not traced. That it has the same cause is likely and not shown.
+
+## Stage 2: results
+
+### 100 pages, one sender, a mean stay of 10 minutes
+
+All five rounds, 40200 to 40204, for all five ways: 25 runs, 450 messages and 43,687 pairs a way, 70 joins and 75 leaves. No round was void.
+
+| Busiest page, kB a second | 40200 | 40201 | 40202 | 40203 | 40204 | Mean | Of T, mean by round | Limit of 94               |
+| ------------------------- | ----: | ----: | ----: | ----: | ----: | ---: | ------------------: | ------------------------- |
+| T                         |   129 |   107 |   151 |   170 |   138 |  139 |                   1 | past it in all five       |
+| O                         |    58 |    46 |    58 |    62 |    56 |   56 |                0.41 | under it in all five      |
+| E                         |    76 |    68 |   113 |    88 |    68 |   83 |                0.60 | on both sides (one round) |
+| EB                        |    54 |    49 |    64 |    56 |    51 |   55 |                0.40 | under it in all five      |
+| EQ                        |    46 |    41 |    58 |    45 |    42 |   46 |                0.34 | under it in all five      |
+
+| Mean of the five rounds                     |     T |     O |     E |    EB |    EQ |
+| ------------------------------------------- | ----: | ----: | ----: | ----: | ----: |
+| Missed, given twice, wrongly `acknowledged` |     0 |     0 |     0 |     0 |     0 |
+| Told undelivered, all had it, one had left  |     0 |     0 |     0 |     0 |    93 |
+| Told undelivered though all stayed          |     0 |     0 |     0 |     0 |     0 |
+| RTC kB a message, all pages                 | 3,855 | 2,527 | 2,606 | 2,416 | 2,021 |
+| Confirmation frames a message               | 1,802 |   499 |   566 |   276 |   249 |
+| ms to `acknowledged`, median                |    86 |   195 |    93 |   161 | 2,043 |
+| Pairs later than 3 s (stated, not judged)   |    53 |    51 |     0 |     0 |     0 |
+
+The truth rows and the last row are sums over the five rounds.
+
+**By the marks, in this cell:**
+
+- **Today's `main` is past the limit in every round.** All four others are lighter than T in all five rounds.
+- **O and EB are close.** EB / O by round is 0.93, 1.07, 1.11, 0.89, 0.91: neither is lighter in all five.
+- **E is heavier than O in all five rounds** (1.23 to 1.94 times), and EB is lighter than E in all five (0.57 to 0.74). So without the joining, E loses to O here.
+- **EQ is lighter than EB in all five** (0.81 to 0.90) and than O in all five, but in round 40202 only by 0.2 %. **It holds the truth mark in the first reading only:** 93 of its 450 messages, about one in five, were told undelivered because a player left, where T has none.
+
+**What speaks against each:**
+
+- **O:** 51 pairs came later than 3 s, as in T. With E's times today's design had none [on the tuning rounds](#fairness-on-tuning-rounds-and-before-part-a), and that was not run at this size.
+- **E:** it went past the limit in round 40202, [probably for the reason traced on another round](#why-e-needs-twice-the-confirmation-frames-in-some-rounds).
+- **EB:** its joining exists only in the harness, and it uses the same one-path rule as E.
+- **EQ:** the 93 wrong ends, and `acknowledged` after 2 s.
+- **All:** no figure at this size was compared with a browser, and this is one load at one pace.
+
+### Part A and EB: all six cells
+
+**141 runs, none failed and no round void.** A mean stay of 10 minutes, five rounds a cell. T, O, E and EB have 2,682 messages and 154,276 pairs each, with 250 joins and 260 leaves. EQ has 1,877 messages, since it ran two rounds with all sending.
+
+| Truth, summed over the cells                  |   T |   O |  E | EB |           EQ |
+| --------------------------------------------- | --: | --: | -: | -: | -----------: |
+| Missed, given twice, wrongly `acknowledged`   |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered though all stayed            |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered, all have a record, one left |   0 |   0 |  0 |  0 | 194 of 1,877 |
+| Told undelivered, a leaver has no record      |   6 |   8 | 12 | 13 |            5 |
+| – of these the leaver very probably had it    |   0 |   2 |  7 |  8 |            2 |
+| `acknowledged`, a leaver has no record        |   7 |   6 |  2 |  0 |            0 |
+| Pairs later than 3 s (stated, not judged)     | 148 | 147 |  0 |  0 |            0 |
+
+- **The first reading of the truth mark all five hold. The second EQ does not, and E and EB do not hold it cleanly either.** EQ's 194 are 18, 37 and 93 of 450 with one sender at 30, 50 and 100 pages, and 5 of 178, 14 of 175 and 27 of 174 with all sending.
+- **E and EB also tell a few more senders "undelivered" than T, about a player who left.** A closed page still runs for 68 ms and can take a message after its record was read. Counted with that, E has 2 and 5 and EB 2 and 6 such ends at 30 and 100 pages with all sending, where T has none and O has 2 at 100. That is 8 of EB's 2,682 messages. The arrival is estimated from the slowest delay seen on each link. **The cause is the wait before confirming**, [tested below](#why-e-and-eb-tell-more-undelivered-about-a-leaver).
+- **The 15 `acknowledged` without a record at a leaver were looked at one by one**, and again by a second reader together with part B's. In each the player left between 54 ms before the send and 4 ms after it, inside the 68 ms. None speaks against a way.
+- **With one sender the zeros say little about leavers.** Sends and leaves both fall on whole-second steps, so in one run nearly all leaves lie equally far from a send. The 15 rounds are 15 draws and not 130 leaves. The late pairs of T and O come in the same clumps.
+- Share of messages that ended `acknowledged` at 100 pages with all sending: T 99.3 %, O 98.9, E 98.2, EB 98.0, EQ 81.0.
+- E has one pair more than the others: the first message of a page in round 40214 already had a player on its list who had just joined.
+
+**The busiest page, kB a second**, mean and lowest to highest round:
+
+| Pages, who sends | T             | O          | E           | EB         | EQ                     |
+| ---------------- | ------------- | ---------- | ----------- | ---------- | ---------------------- |
+| 30, one          | 51 (42–57)    | 25 (21–27) | 31 (24–38)  | 23 (19–27) | 19 (16–22)             |
+| 50, one          | 78 (58–106)   | 34 (29–43) | 46 (32–66)  | 33 (25–44) | 27 (20–36)             |
+| 100, one         | 139 (107–170) | 56 (46–62) | 83 (68–113) | 55 (49–64) | 46 (41–58)             |
+| 30, all          | 31 (29–32)    | 21 (21–22) | 18 (17–18)  | 16 (15–17) | 21 (21–22), two rounds |
+| 50, all          | 44 (40–46)    | 27 (25–29) | 25 (21–33)  | 22 (19–28) | 30 (28–31), two rounds |
+| 100, all         | 76 (68–89)    | 41 (38–46) | 42 (34–61)  | 32 (30–34) | 50 (47–54), two rounds |
+
+**Between two ways, by round.** "Lighter" needs all five rounds.
+
+| Pages, who sends | EB / O                                | E / O                                 | EB / E       | EQ / EB      |
+| ---------------- | ------------------------------------- | ------------------------------------- | ------------ | ------------ |
+| 30, one          | 0.91 0.78 1.11 1.01 0.91: close       | 1.17 1.03 1.57 1.35 1.20: E heavier   | 0.70 to 0.78 | 0.79 to 0.88 |
+| 50, one          | 1.07 0.92 0.89 1.23 0.72: close       | 1.44 1.22 1.27 1.83 0.93: close       | 0.67 to 0.77 | 0.81 to 0.87 |
+| 100, one         | 0.93 1.07 1.11 0.89 0.91: close       | 1.32 1.50 1.94 1.40 1.23: E heavier   | 0.57 to 0.74 | 0.81 to 0.90 |
+| 30, all          | 0.74 0.74 0.72 0.78 0.73: **lighter** | 0.79 0.84 0.80 0.86 0.85: **lighter** | 0.85 to 0.94 | 1.29, 1.38   |
+| 50, all          | 0.98 0.74 0.78 0.76 0.78: **lighter** | 1.14 0.84 0.88 0.83 0.88: close       | 0.86 to 0.91 | 1.12, 1.37   |
+| 100, all         | 0.76 0.89 0.72 0.70 0.79: **lighter** | 0.85 1.02 0.82 0.85 1.59: close       | 0.50 to 0.89 | 1.53, 1.57   |
+
+**By the marks, for part A:**
+
+- **O, E, EB and EQ are all lighter than T in every round of every cell**, and none breaks the load mark. T is past the limit of 94 at 100 pages with one sender and on both sides of it at 50.
+- **O against EB, which decides most:** EB is lighter in the three cells where all send and close in the three with one sender. It is heavier in none. The figure that decides at 50 and 100 pages is the one with one sender, and there **the two are close**. At 30 both loads decide, and EB is ahead.
+- **So O and EB are close where it decides**, at the place where a page is nearest its limit. EB is ahead by 19 to 26 % where all send, and there no page of either is above 46. Both stay far below 94 everywhere: at most 64 for EB and 62 for O.
+- **E alone does not beat O.** It is heavier with one sender at 30 and 100 pages and lighter only at 30 with all sending. What makes it level or better is the joining, which is lighter than E in all 30 rounds.
+- **EQ is the lightest with one sender in all 15 rounds** (against O at 50 and 100 pages in one round each only by 0.2 %). With all sending it was heavier than EB in all six rounds it ran; two rounds a cell judge nothing.
+
+**What speaks against this:** EB was added after part A had begun. "Lighter in all five rounds" was asked in six cells and of several pairs, so chance gives it somewhere more often than once in 32. The bench does not show an overloaded page, a bad network was not run, and no figure above 30 pages was compared with a browser. EB's worst rounds were milder than E's, but it uses the same one-path rule, and five rounds do not show how rare its bad case is.
+
+### Does `acknowledged` ever hide a leaver who got nothing?
+
+**Not in any run read, in 98 cases of parts A and B** (T 43, O 45, E 2, EB 2, EQ 6) where a player who left has no record and the sender was told `acknowledged`. A second reader, who did not build the bench, looked for the opposite.
+
+- **Shown:** each player left between 54 ms before the send and 17 ms after it, and a neighbour sent the message to that player while the page still ran. Eight cases of T and O ended only about 8 s after the send, at the hand-over to the server. In all eight the server was asked about somebody else, so the leaver's confirmation had come before. Five more ended after 2 or 4 s, with a resend. In the logs read, the server never closed a message by striking a leaver from the list.
+- **The counter-test:** 143 times in T and O no frame was sent to the leaver in time. All 143 ended `expired`, none `acknowledged`.
+- **Likely, not shown:** that the leaver's own signed confirmation arrived in each of the fast cases. No run recorded confirmations one by one.
+- **Not read:** the server logs of the four runs of T and O at the high pace with 30 pages all sending, and of E, EB and EQ.
+
+**An open question about today's code, from reading only.** When the server has taken a message and a player on its list leaves before confirming, the server may record the player as outside the audience. `compute-al-delivery-lifecycle.ts` then reads the message as `acknowledged` once nobody else is missing. Both are on purpose: the ruling S4-R9 ([D532](../../docs/decisions/alm/d477-d681.md#d532)) records a session the server did not send to as outside and not as unconfirmed. So a sender in T and O could read `acknowledged` for a player who left without the message. No run showed it. It would need a test before any change. E, EB and EQ count only the players the server names as having confirmed.
+
+### Why E and EB tell more "undelivered" about a leaver
+
+**Because they wait before confirming.** T confirms at once, E after 50 ms, and in EB a relay holds a confirmation up to 25 ms more. A page that closes runs on for 68 ms, so the confirmation often comes too late.
+
+In 13 of the 15 cases at MEDIUM the 50 ms ended only after the leaver's page had stopped. The other two are EB's in round 40214, where E has neither. Two rounds that hold such cases were run again with the 50 ms set to 0 (`--ack-delay 0`), and E also with its 50 ms at the high pace, where it had not run. Five runs, 30 pages, no code changed:
+
+| Round, load, pace                | Figure                             |    T |    O | E, 50 ms | E, 0 | EB, 50 ms | EB, 0 |
+| -------------------------------- | ---------------------------------- | ---: | ---: | -------: | ---: | --------: | ----: |
+| 40012, all, 10 minutes (87 sent) | Told undelivered, leaver no record |    0 |    0 |        2 |    0 |         2 |     0 |
+|                                  | Busiest page, kB a second          | 31.0 | 21.3 |     17.0 | 16.8 |      15.2 |  15.1 |
+|                                  | Confirmation frames a message      |  288 |  124 |       76 |   77 |        49 |    49 |
+|                                  | ms to `acknowledged`, median       |   37 |   88 |       77 |   30 |       121 |    75 |
+| 42001, one, 90 seconds (90 sent) | Told undelivered, leaver no record |    0 |    0 |        3 |    2 |        29 |     2 |
+|                                  | Busiest page, kB a second          | 47.0 | 22.1 |     33.3 | 33.3 |      26.0 |  26.5 |
+|                                  | Confirmation frames a message      |  282 |  114 |       76 |   76 |        49 |    52 |
+|                                  | ms to `acknowledged`, median       |   42 |  104 |       77 |   29 |       121 |    71 |
+
+- **Without the 50 ms the wrong ends are gone in both rounds.** The two that stay are true: no frame was sent to that player before the page was gone. In T another neighbour had sent one.
+- **In round 42001 it is the two waits together:** E with 50 ms alone tells 3, EB with 50 and up to 25 tells 29. All leaves there fall 1 ms after a send, so that is one coincidence and not 29 events.
+- **The 50 ms save nothing here:** the traffic is the same without them. The room sends one message a second, so there is seldom a second message to confirm with the first. In a room that sends more they may save something; that was not run.
+- **Adjustments for the plan, not built:** confirm at once, or after a wait that only starts to count when messages come thick. A page that sends on `pagehide` what it holds would help in the same place, for its own confirmations and those it holds for others; whether a browser still sends it then was not tried.
+- **Against it:** two rounds, chosen because they hold such cases. The judged figures of E and EB stay those with 50 ms.
+
+### Part B: players who stay 30 minutes, or 90 seconds
+
+**The order of part A shows at both paces, and it is clearer with many joins and leaves.** 60 runs, no round void. Two rounds a cell at 30 and 50 pages and one at 100, so **this judges nothing by itself**. E did not run here. EQ ran only with one sender.
+
+T at 100 pages was stopped once by the machine for memory, with two other runs beside it. It was run again alone on the same round. EB's first start there was taken out by hand to make room, and repeated in the same way.
+
+**The busiest page, kB a second**, each round:
+
+| Stay, pages, who sends |       T |      O |     EB |     EQ | EB / O     |
+| ---------------------- | ------: | -----: | -----: | -----: | ---------- |
+| 30 minutes, 30, one    |  49, 34 | 24, 21 | 20, 17 | 16, 14 | 0.82, 0.83 |
+| 30 minutes, 30, all    |  33, 33 | 21, 21 | 16, 16 |      – | 0.78, 0.78 |
+| 30 minutes, 50, one    | 88, 113 | 41, 48 | 29, 26 | 25, 21 | 0.71, 0.55 |
+| 30 minutes, 50, all    |  38, 42 | 25, 27 | 21, 22 |      – | 0.83, 0.80 |
+| 90 seconds, 30, one    |  53, 47 | 24, 22 | 20, 26 | 16, 21 | 0.84, 1.17 |
+| 90 seconds, 30, all    |  29, 35 | 20, 22 | 15, 17 |      – | 0.76, 0.76 |
+| 90 seconds, 50, one    | 136, 91 | 53, 36 | 38, 27 | 23, 22 | 0.70, 0.76 |
+| 90 seconds, 50, all    |  46, 49 | 30, 26 | 24, 24 |      – | 0.79, 0.90 |
+| 90 seconds, 100, one   |     211 |     89 |     59 |     41 | 0.67       |
+
+- **At 100 pages and 90 seconds O comes close to the limit of 94, with 89.** T is at more than twice the limit. EB has 59. One round.
+- EB is lighter than O in 16 of 17 rounds. In part A the two were close with one sender; here EB is lighter in eight of nine such rounds. That is a sign and not a judgement.
+- **Not in everything:** over all pages together EB sends more than O in that round at 100 pages, 3.0 MB a message against 2.6. Its load is spread better there, and not smaller.
+
+**Truth.** Nothing was missed, given twice or wrongly `acknowledged` in any run.
+
+| Players stay 90 seconds                   | Pages, who sends |         T |         O |       EB |         EQ |
+| ----------------------------------------- | ---------------- | --------: | --------: | -------: | ---------: |
+| Ended `acknowledged`, %                   | 30, one          |        83 |        83 |       67 |         43 |
+|                                           | 50, one          |        90 |        90 |       94 |         32 |
+|                                           | 100, one         |        83 |        76 |       62 |         11 |
+|                                           | 30, all          |        94 |        95 |       96 |          – |
+|                                           | 50, all          |        88 |        88 |       92 |          – |
+| Told undelivered, all have a record       | 30, one          |         0 |         0 |        0 |         49 |
+|                                           | 50, one          |         0 |         0 |        0 |        109 |
+|                                           | 100, one         |         0 |         0 |        4 |         52 |
+|                                           | 30, all          |         0 |         0 |        0 |          – |
+|                                           | 50, all          |         0 |         0 |        1 |          – |
+| Pairs later than 3 s (stated, not judged) | 30, one          |        24 |        21 |        0 |         16 |
+|                                           | 50, one          |        78 |        78 |       17 |         64 |
+|                                           | 100, one         |       159 |       174 |      106 |        137 |
+|                                           | 30, all          |        23 |        23 |        0 |          – |
+|                                           | 50, all          |        74 |        76 |        0 |          – |
+| ms to `acknowledged`, median, by round    | 50, one          | 2022, 218 | 2058, 307 | 802, 751 | 2581, 2562 |
+|                                           | 100, one         |      8332 |      8338 |     3524 |       4080 |
+
+180 messages a way with one sender at 30 and 50 pages and 90 at 100; 171 and 164 with all sending. The rest of the messages mostly ended undelivered about a leaver who has no record.
+
+- **EQ hardly ever says `acknowledged` when players leave often**: 10 of 90 at 100 pages. While it waits 2 s, almost always somebody on the list leaves.
+- **EB tells more "undelivered" than T at 30 and at 100 pages with one sender**, [by its waits](#why-e-and-eb-tell-more-undelivered-about-a-leaver). At 30 pages 29 of its 59 are the coincidence of one round.
+- **T and O need about 8 s to end a message at 100 pages**, which is their hand-over to the server.
+- **The 9 s rule hides something at this pace, in favour of T and O.** Players who stayed up to 9 s after a message, left, and have no record of it are not in the pairs. At 30 and 50 pages that is T 14, O 16, EB 2, EQ 4 (the second reader's count). None of those messages was told `acknowledged`.
+- At a stay of 30 minutes almost nothing happens: 1 to 4 late pairs in T and O, none in EB. Undelivered about a leaver: EB 3, EQ 3, T and O none.
+
+### Would joining help EQ?
+
+**By calculation only.** Taken is the share of the confirmation bytes that joining saved on E's busiest page in the same round, put on EQ's confirmation bytes.
+
+| Busiest page, kB a second | 30, one | 50, one | 100, one | 30, all | 50, all | 100, all |
+| ------------------------- | ------: | ------: | -------: | ------: | ------: | -------: |
+| EQ, measured              |      19 |      27 |       46 |      21 |      30 |       50 |
+| EQ with joining           |      16 |      22 |       35 |      19 |      25 |       41 |
+| EB, same rounds           |      23 |      33 |       55 |      16 |      24 |       32 |
+
+The second reader gets 42 in place of 41 in the last column. It would help, and would not change the picture: lighter still with one sender, and with all sending still heavier than EB. It takes for granted that EQ's confirmations meet at the relays as often as E's, and the wrong ends for leavers stay.
+
+### What EB costs over E, and what stays of E's gain
+
+- **Lines:** 192 in the harness in two files, comments included, and 272 of tests. They replace the page's data channel functions, which a product cannot do.
+- **State at a relay:** the frames held for up to 25 ms, and whose messages it passed on since it last confirmed to them. No row, nothing stored, nothing that decides an end.
+- **Timers:** one for each link that holds something, at most 25 ms.
+- **It does give the relays a job again.** What stays is that the job decides nothing: when a relay leaves with what it holds, the sender asks again. In T and O the relay's rows and receipts are part of the answer.
+- **E's gain in code to delete stays whole**, about 1,900 lines and four kinds of stored row, on the condition stated [above](#what-each-way-costs). EB needs none of today's relay receipt code, and O's 534 lines go with it.
+- **A shipped form needs in `packages/shared`, beside all that E needs:**
+  - the hold in the RTC carrier's send path, where a frame's next link is known;
+  - a frame type of its own, with its limits of size and number checked where it arrives, before any part is used;
+  - the parts given to the same check of signature and room as single ones;
+  - the hold dropped when a link closes or the page stops;
+  - the routing case in which a confirmation finds no path, since [E's worst rounds](#why-e-needs-twice-the-confirmation-frames-in-some-rounds) come from it.
+- That code was not written, so its number of lines is not known. The 192 are a lower bound.
+
+## One busy page in real Chromium: what is run and how it is judged
+
+Written and committed before its first counted run. The bench takes no time for work, so it cannot say whether a page's processor keeps up. This does, for one page.
+
+**How.** The trial's own page runs in real Chromium with real signatures, a real WebSocket and real data channels to a second page in its own process. It gets the frames that one page of a judged bench run received, whole and at their times. Nothing is joined or made up by the replay. Replaced in the measured page: the clock (moved to the recorded time), the random ids, the signing key and the handshake.
+
+**A trial of the method came first**, on round 40002 with 30 pages (page p24), and judges nothing. The page gave the application all 90 messages once in each way and sent the same data as on the bench. T and O sent the same confirmation frames, within 6 of 488. EB sent 289 frames in place of 448 with the same number of confirmations, since a real page takes time to check them and so more meet in one frame.
+
+| Pages | Round | T's busiest page | O's | EB's | The same page for all |
+| ----: | ----: | ---------------- | --- | ---- | --------------------- |
+|    30 | 40000 | p5               | p6  | p5   | p5                    |
+|    50 | 40100 | p28              | p30 | p45  | p45                   |
+|   100 | 40200 | p16              | p16 | p29  | p16                   |
+
+The first judged round of each size, one sender, one message a second. The busiest page is the one with the most bytes among those in the room from the first message to the end. The last column has the highest sum of shares of each way's highest.
+
+**Then higher rates**, on the common page, each from a bench run of its own at that rate with about 100 messages: 10 and 20 a second at 30 pages, 5 and 10 at 50, 4 at 100. No recording is played faster than it was made.
+
+**Counted, three runs each, the ways in turn, nothing else running on the machine:** the main thread's share, the share of all threads of the page's process, ms from a message's arrival to its last confirmation sent, and tries refused by a full channel. For EB also the frames its joining sends although the channel is over the product's limit: it holds frames above the native channel, so the product's check does not see them.
+
+**Marks:**
+
+1. **A page keeps up** when, in at least two of three runs, 95 % of the confirmations due are sent while messages still come and half of the messages have their last one within 500 ms.
+2. **A way is lighter for the processor** than another at a size when both its main thread and its whole process are lower in all three runs, by more than a tenth in the mean. If the two figures disagree, that is said and neither is lighter.
+3. A way whose busiest page does not keep up at one message a second at a size is **not good enough at that size**.
+4. Higher rates are stated as "kept up" or "did not", and are no mark: nobody has set a rate that must be reached.
+
+**What it cannot show:** one page, one machine, one round a size; the neighbours answer as on the bench and take no time to work, which makes EB and O join too little; no limit on the network's upload; no phone and no game beside it. EQ is not run.
+
+**Added on 2026-12-31, after uncounted practice and before the first counted run:**
+
+- **"EB with the limit" runs beside the judged EB.** It took 28 lines, off by default: what the joining holds counts as unsent, so the product's own check refuses the next frame. The judged EB is unchanged; its runs were made again with that code switched off and are equal. It is fed with EB's recordings, so its neighbours act as EB's.
+- **At 50 pages the higher rates are read on p28 and not on p45.** In those short runs p45 is almost a leaf and sends 5 to 9 kB a message, against 24 to 42 at p28. At one message a second p45 stays.
+- **Not due** are EB's own confirmations that the sender no longer asks for, and, in all ways, a confirmation that the bench sent more than 1 s after its message. Both numbers are printed. A message without its last confirmation counts as late.
+- All nine recorded runs at one message a second equal the judged runs.
+- Processor and bytes are not added up to one score. The verdict says for each way at which size and rate a page first stops keeping up.

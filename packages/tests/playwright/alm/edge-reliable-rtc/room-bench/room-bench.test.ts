@@ -67,11 +67,11 @@ describe('the room bench', () => {
     it('lets each statement of the server take the time that the browser runs measured', async () => {
         const lines = (await readFile(join(directory, 'today', TODAY_RUN.replace('.json', '.api.log')), 'utf8')).split('\n');
         const transactions = lines.filter((line) => line.includes('"component":"app-inbox-phase"'))
-            .map((line) => JSON.parse(line).details as { readonly statements: number; readonly executorWaitMs: number; });
+            .map((line) => JSON.parse(line) as { readonly durationMs: number; readonly details: { readonly statements: number; }; });
 
         expect(transactions.length).toBeGreaterThan(20);
-        for (const { statements, executorWaitMs } of transactions) {
-            expect(executorWaitMs / statements).toBeGreaterThanOrEqual(0.86);
+        for (const { durationMs, details: { statements } } of transactions) {
+            expect(durationMs / statements).toBeGreaterThanOrEqual(0.86);
         }
     });
 
@@ -107,7 +107,7 @@ describe('the room bench', () => {
 
     it('refuses a way that it does not know, and runs none under its name', async () => {
         await expect(startBench(['--seconds', '2', '--out', join(directory, 'refused-way'), '--arm', 'today-fallbak']))
-            .rejects.toThrow('--arm is one of today, today-fallback, ends-only, ends-and-cache, and not today-fallbak');
+            .rejects.toThrow(/--arm is one of today, today-fallback, .*, and not today-fallbak/);
     }, 60_000);
 
     it.each(['closed', 'silent'] as const)('keeps one link %s for a time, and the room delivers around it', async (fault) => {

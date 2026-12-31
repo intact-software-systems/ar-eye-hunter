@@ -84,6 +84,14 @@ export function createTrialRun(
             confirmationTtlMs: 5_000,
             ackTimeoutMs: 2_000,
             maxResends: 3,
+            repair: {
+                todayReceipt: undefined,
+                minWaitMs: 2_000,
+                maxWaitMs: 2_000,
+                refusedRetryMs: undefined,
+                handOverAfterMs: undefined,
+                asking: { slowConfirmationMs: 0, gapRandomMs: 0, joinMs: 0 }
+            },
             gapWaitMs: 300,
             lossShare: 0,
             cacheForgetShare: 0,

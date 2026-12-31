@@ -5,9 +5,20 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 
 /**
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
- * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache.
+ * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache, and
+ * `ends-and-server` in its place a wait that follows the round trip, a new try after a refusal, and the server for who is
+ * still missing. `ends-asking` is `ends-and-server` whose receivers ask the sender for a gap at once and hold every other
+ * confirmation longer. `ends-joining` is `ends-and-server` whose relays send the confirmations for one neighbour together.
  */
-export const EDGE_TRIAL_ARMS = ['today', 'today-fallback', 'ends-only', 'ends-and-cache'] as const;
+export const EDGE_TRIAL_ARMS = [
+    'today',
+    'today-fallback',
+    'ends-only',
+    'ends-and-cache',
+    'ends-and-server',
+    'ends-asking',
+    'ends-joining'
+] as const;
 
 export type EdgeTrialArm = typeof EDGE_TRIAL_ARMS[number];
 
@@ -34,7 +45,9 @@ export interface EdgeTrialPageInput {
     /** How long the sender's ledger waits before each resend, and after the last one before it gives up. */
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
-    /** How long a page waits for a missing position before it asks its neighbour's cache. */
+    /** What the arms `ends-and-server`, `ends-asking` and `ends-joining` add to the two values above; no other arm reads it. */
+    readonly repair: EdgeTrialRepairInput;
+    /** How long a page waits for a missing position before it asks its neighbour's cache, or in `ends-asking` the sender. */
     readonly gapWaitMs: number;
     /** The share of data and confirmation frames each hop loses on purpose; 0 in every measured run. */
     readonly lossShare: number;
@@ -47,6 +60,24 @@ export interface EdgeTrialPageInput {
     readonly channelLimitBytes: number | undefined;
     /** Lets the run hold and close links of the page, and send probes over them. */
     readonly closesLinks: boolean;
+}
+
+export interface EdgeTrialRepairInput {
+    /** Today's arms alone: how long each copy waits for its receipt, and how often it is resent. Undefined: as shipped. */
+    readonly todayReceipt: { readonly timeoutMs: number; readonly maxAttempts: number; } | undefined;
+    /** Bounds of the wait that follows the round trip, from `ackTimeoutMs` on. Both as `ackTimeoutMs`: a fixed wait. */
+    readonly minWaitMs: number;
+    readonly maxWaitMs: number;
+    /** Undefined: a refused copy waits like one that was sent. */
+    readonly refusedRetryMs: number | undefined;
+    /** Undefined: the server gets nothing. */
+    readonly handOverAfterMs: number | undefined;
+    /** Of the arm `ends-asking` alone. */
+    readonly asking: {
+        readonly slowConfirmationMs: number;
+        readonly gapRandomMs: number;
+        readonly joinMs: number;
+    };
 }
 
 export interface EdgeTrialPayload {
@@ -98,8 +129,8 @@ export interface EdgeTrialSettlement {
 }
 
 /**
- * How a message came: as the sender's first copy or a resend of its ledger, lent by a neighbour's cache, or in today's
- * arms by the carrier that brought it.
+ * How a message came: as the sender's first copy or a resend of its ledger, lent by a neighbour's cache, or by the carrier
+ * that brought it: in today's arms either, in the ledger's the server.
  */
 export type EdgeTrialArrivalWay = 'first-copy' | 'resend' | 'cache' | 'rtc' | 'ws';
 
