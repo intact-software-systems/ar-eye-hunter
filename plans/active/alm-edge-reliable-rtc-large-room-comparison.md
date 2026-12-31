@@ -3,7 +3,51 @@
 The comparison in large rooms of [the search for the best way](alm-edge-reliable-rtc.md#the-search-for-the-best-way-proposed). The maintainer was asked on 2026-12-28 "Shall I prepare and run the large-room comparison, for measurement only?" and answered "Run the comparison".
 A fourth way was added the same day ("Add it to the comparison"). **Measurement only.** No product code changes, nothing here is approved to ship, and no pull request belongs to it.
 
-**Status: the judging runs of stage 2 and the check of one page in real Chromium are done, and the verdict is being written (2026-12-31).** Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything above that part is stage 1, the building and tuning, and judges nothing.
+**Status: the judging runs of stage 2 and the check of one page in real Chromium are done and recounted, and the [verdict](#verdict) stands (2026-12-31).** Rooms of 200 pages are still being run, and judge nothing. Stage 2 began on the word of the coordinating session (2026-12-29). Its rounds and marks are [below](#stage-2-what-is-run-and-how-it-is-judged) and were committed before the first of them. Everything between the verdict and that part is stage 1, the building and tuning, and judges nothing.
+
+## Verdict
+
+**Two ways hold in rooms up to 100 pages on the good network: O and EB. Between those two it is undecided. Today's `main` (T) does not hold at 100.** By [the marks](#the-marks) that were committed before the runs. It covers the good network only; bad networks are judged from the trial in browser rooms. Rooms of 200 are not judged.
+
+| Way                                       | Good enough at 100?                                                                                                                                                                                                              |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **T**, today                              | **No.** With one sender the busiest page is past 94 kB a second in all five rounds, 139 in the mean. In real Chromium it falls behind at one message a second. At 50 pages it is on both sides of 94, and its processor keeps up |
+| **O**, today with bundling and one step   | **Yes.** 56 kB a second, and the processor keeps up                                                                                                                                                                              |
+| **E**, the two ends own delivery          | **Not alone.** It is heavier than O with one sender at 30 and 100 pages and went past 94 in one round                                                                                                                            |
+| **EB**, E whose relays join confirmations | **Yes, in the form that was run**, which is a harness and not product code. 55 kB a second, and the processor keeps up                                                                                                           |
+| **EQ**, ask fast and confirm slowly       | **Open.** The fewest bytes with one sender, but one message in ten, and one in five at 100 pages with one sender, ends "undelivered" because a player left who had it                                                            |
+
+**O against EB, one by one.** They are not added up to a score.
+
+- **Truth.** Neither missed a pair, gave one twice or said a wrong `acknowledged`. On the first reading of mark 1 both hold. On the second, taken strictly, neither is clean at MEDIUM: of 2,682 messages EB told 8, E 7 and O 2 "undelivered" about a leaver who very probably had it, and T none. **For E and EB that is a possible breach of mark 1.** Its cause is their wait of 50 ms before confirming.
+- **Bytes, the figure that decides at 50 and 100 pages: close.** One sender, EB / O by round at 100 is 0.93, 1.07, 1.11, 0.89 and 0.91.
+- **Bytes where all send: EB**, lighter in all 15 rounds but far from the limit for both. When players leave after 90 seconds O had 89 of 94 at 100 pages and EB 59, in one round that judges nothing.
+- **Processor, one message a second:** even at 30 pages, O at 50, open at 100. EB with the product's limit for a full channel, which a shipped form must keep, missed the mark by half a percent on one page at 100. Most of that is a limit of the replay.
+- **Simplicity cannot be judged yet.** The plan judges finished forms, and EB has none. EB's relays store nothing and decide nothing, and about 1,900 lines and four kinds of stored row could go. Against that, a new ledger and a new frame come in. O is 534 lines on today's code and keeps every row and receipt of the relays.
+
+**Where a page would first stop, of what was run**, with one sender:
+
+|                                                      | T                                  | O                                              | EB                                                                                                 |
+| ---------------------------------------------------- | ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Bytes, past 94 kB a second at 1 a second, 10 minutes | 50 pages in one round, 100 in all  | nowhere up to 100, at most 62                  | nowhere up to 100, at most 64                                                                      |
+| The same, a stay of 90 seconds                       | 50 pages in one of two rounds, 100 | nowhere, but 89 at 100                         | nowhere, 59 at 100                                                                                 |
+| Processor                                            | 100 pages at 1 a second; 30 at 20  | nowhere; one run of three behind at 30 with 20 | nowhere; one run of three behind at 100 with 4. With the limit: 100 at 4, and one page of two at 1 |
+
+**What it would mean, as advice and not as a result.** O is the smaller step: it is written in product code, and it brings `main` under the limit at 100 pages. EB is the candidate for afterwards, if the bad networks speak for it. Its gain on the good network is bytes where many send or leave, and simpler relays. It is not a clear win where a page is nearest its limit.
+
+**What E and EB would probably be without the wait of 50 ms**, as an expectation: in the two rounds tried the wrong ends were gone and the traffic was the same. The judged cells were not run that way. Confirming at once, or sending on `pagehide`, is not built.
+
+**What an honest end would change for EQ.** Nearly all its wrong ends name a player who left while EQ waited its 2 s. An end that says "all who are still here have it, this one left" would make them true. Then EQ would be a candidate again with one sender. With all sending it was heavier than EB in the six rounds it ran, and it still says `acknowledged` only after 2 s. That end is not built.
+
+**What EB still needs in `packages/shared`** is listed [below](#what-eb-costs-over-e-and-what-stays-of-es-gain): the join in the RTC carrier, a checked frame, the hold dropped when a link closes, and the limit of a full channel. The judged EB could send past a full channel, which **may have helped it** in browser rounds. The bench has no browser channel, so there it shows in neither direction.
+
+**What speaks against the verdict:**
+
+- Nothing above 30 pages was compared with a room of browsers. The check in Chromium is one page with recorded neighbours, one round a size.
+- One pace decides, at 5 rounds a cell, and with one sender those are few independent draws.
+- EB was added after part A had begun, and the choice of the common page in Chromium decides who looks lighter at 100.
+- T and O ran with today's times. With shorter ones their late pairs were gone [at 7 and 15 pages](#fairness-on-tuning-rounds-and-before-part-a), so lateness is no point for EB here.
+- **It is not "beats today" in the plan's full sense**: that also asks for speed and for the mobile-like and poor networks.
 
 ## The ways
 
@@ -386,8 +430,9 @@ The truth rows and the last row are sums over the five rounds.
 
 ### Does `acknowledged` ever hide a leaver who got nothing?
 
-**Not in any run read, in 98 cases of parts A and B** (T 43, O 45, E 2, EB 2, EQ 6) where a player who left has no record and the sender was told `acknowledged`. A second reader, who did not build the bench, looked for the opposite.
+**Not in any run read, in 114 cases of parts A and B** (T 52, O 52, E 2, EB 2, EQ 6) where a player who left has no record and the sender was told `acknowledged`. A second reader, who did not build the bench, looked for the opposite.
 
+- **98 of them were read first; 16 came with the round at 100 pages and 90 seconds.** In all 16 a neighbour had sent the message before the leaver's page stopped, and 15 ended after about 8 s. Their server logs were not read, so the next point holds for the 98.
 - **Shown:** each player left between 54 ms before the send and 17 ms after it, and a neighbour sent the message to that player while the page still ran. Eight cases of T and O ended only about 8 s after the send, at the hand-over to the server. In all eight the server was asked about somebody else, so the leaver's confirmation had come before. Five more ended after 2 or 4 s, with a resend. In the logs read, the server never closed a message by striking a leaver from the list.
 - **The counter-test:** 143 times in T and O no frame was sent to the leaver in time. All 143 ended `expired`, none `acknowledged`.
 - **Likely, not shown:** that the leaver's own signed confirmation arrived in each of the fast cases. No run recorded confirmations one by one.
@@ -413,6 +458,7 @@ In 13 of the 15 cases at MEDIUM the 50 ms ended only after the leaver's page had
 |                                  | ms to `acknowledged`, median       |   42 |  104 |       77 |   29 |       121 |    71 |
 
 - **Without the 50 ms the wrong ends are gone in both rounds.** The two that stay are true: no frame was sent to that player before the page was gone. In T another neighbour had sent one.
+- **They became `acknowledged`, as T and O say it.** In round 42001 E and EB without the 50 ms told that 27 times about a leaver without a record, where T has 29 and E with 50 ms has 26. In 40012 E and EB without it told it twice each, as T.
 - **In round 42001 it is the two waits together:** E with 50 ms alone tells 3, EB with 50 and up to 25 tells 29. All leaves there fall 1 ms after a send, so that is one coincidence and not 29 events.
 - **The 50 ms save nothing here:** the traffic is the same without them. The room sends one message a second, so there is seldom a second message to confirm with the first. In a room that sends more they may save something; that was not run.
 - **Adjustments for the plan, not built:** confirm at once, or after a wait that only starts to count when messages come thick. A page that sends on `pagehide` what it holds would help in the same place, for its own confirmations and those it holds for others; whether a browser still sends it then was not tried.
@@ -540,7 +586,7 @@ The first judged round of each size, one sender, one message a second. The busie
 
 111 runs on 2026-12-31, all finished, nothing else running. Raw figures: [`chromium.csv`](alm-edge-reliable-rtc-large-room-comparison-runs/chromium.csv).
 
-**The reading tool was corrected after the runs.** A confirmation that is not due was left out of the count but not out of the time to the last one. The rule above leaves it out, so now both do. It changes one row: EB at 50 pages and 5 a second had a middle time of 3.2 s and "did not keep up", and now has 0.14 s and keeps up. The correction favours EB. Both readings are in the raw figures.
+**The reading tool was corrected after the runs.** A confirmation that is not due was left out of the count but not out of the time to the last one. The rule above leaves it out, so now both do. It changes the answer in one cell, 50 pages with 5 a second, for EB and for EB with the limit: their middle time was 3.2 s and "did not keep up", and is now 0.14 s and keeps up. The correction applies to every way and favours EB, which had 374 such confirmations there and O two at most. Both readings are in the raw figures.
 
 **One message a second.** Main thread and whole process are means of three runs, in % of one processor.
 
@@ -583,22 +629,40 @@ The first judged round of each size, one sender, one message a second. The busie
 
 **Where a page first stops, of what was run:** T at 100 pages with 1 a second, and at 30 pages between 10 and 20. O nowhere; its weakest place is 30 pages at 20 a second, with one run of three behind. EB nowhere by the rule; its weakest is 100 pages at 4 a second, with one run of three behind and two at 267 and 405 ms. EB with the limit at 100 pages with 1 a second on p16, and with 4.
 
-**Why EB with the limit fell behind on p16, as far as it was looked at.** In the two runs behind 93 % were sent in time, and the mark is 95. The processor had room, with 12 to 13 %.
+**A second reader, who did not build it, recounted all 111 runs** and gets the same processor figures, refused tries and answers to the marks. The reader also found what follows.
 
-- Most of what is missing over the judged EB, about 45 of 937, belongs to four or five messages in a row. In those seconds the page answered `not-yet-in-sync`: a message named a newer room than the page had fetched.
-- That answer came in one of the six runs of the judged EB at 100 pages and in four of the six with the limit. The third run on p16 had the most refused tries, 228, and kept up with 98 %.
-- **So the refused tries alone do not explain it.** One of six against four of six is too few to say whether the limit makes such seconds more likely.
+**A fault of the replay, for every way on p16 at 100 pages.** Late in the run one link never opens in the measured page: the neighbour's recorded answer was not played, and why is not known. The replay then holds back what came over that link. Without the confirmations that came only over it:
+
+| p16, 100 pages, 1 a second | Sent in time, %, as counted | Without the dead link       |
+| -------------------------- | --------------------------- | --------------------------- |
+| T                          | 97, 97, 97                  | 98, half still 1.7 to 3.9 s |
+| O                          | 95.2, 95.2, 95.3            | 99.8, 99.8, 99.9            |
+| EB                         | 97.5, 97.5, 97.2            | 99.3, 99.3, 98.9            |
+| EB with the limit          | 92.5, 92.8, 97.5            | 94.9, 94.5, 99.1            |
+
+- **No answer changes, but two change weight.** O is not close to the mark. EB with the limit misses it by half a percent, in two runs.
+- **Those two runs are explained for the most part, and the limit is not shown to be the cause.** The extra 45 to 50 belong to four or five messages in a row, in seconds when the page answered `not-yet-in-sync`: a message named a newer room than the page had. The page then sent no copy to one or two neighbours, and the replay kept back all confirmations behind them. A real sender would have sent again; the replay's cannot.
+- That answer came in four of six runs with the limit, one of six of the judged EB, two of three of O and three of three of T. That is too few to say that the limit makes it more likely. The third run on p16 had the most refused tries, 228, and kept up.
+
+**Messages that the page refused and never got again.** On p16 at 100 pages, of 90 messages at 1 a second and 100 at 4:
+
+| Not given to the application | T          | O | EB      | EB with the limit |
+| ---------------------------- | ---------- | - | ------- | ----------------- |
+| 1 a second, by run           | 5, 5, 5    | 0 | 0, 0, 1 | 0, 0, 1           |
+| 4 a second, by run           | 47, 25, 40 | 0 | 1, 1, 1 | 2, 5, 1           |
+
+EB's were refused as `not-yet-in-sync`, and the page did not confirm them. For three of those with the limit no refusal was found. **This shows no loss in the product**, since the sender in the replay cannot send again. It does show how far T's page lags.
 
 **What speaks against these results:**
 
-- **O's 95 % at 100 pages is close: 95.2 to 95.3.** 245 of its confirmations are missing in all three runs, the same ones, for messages of the last eight seconds. The same ones each time points to the recording or the replay and not to the load, but the cause was not traced.
-- **On the common page at 100 the two do not have the same work.** O's p16 owes 5,086 confirmations and EB's 937, since the rooms of two ways take different shapes. On p29 EB owes 2,913.
+- **On the common page the two do not have the same work**, since the rooms of two ways take different shapes. T and O confirm twice for a player, `accepted` and `subtree-complete`, so the numbers due do not compare. By player and message O's p16 has 3,457 at 100 pages and EB's 940, and EB's own p29 has 2,949. At 50 pages O has 2,032 on p45 and EB 1,414, and O is still the lighter one there.
+- **One rule excuses EB alone:** its own confirmations that the sender no longer asks for. That is up to 80 a run at 100 pages with 4 a second, and up to 68 at 30 pages with 20, and they are late because the page was slow. Counted as due, one answer changes: EB with the limit keeps up in 2 of 3 and not 3 at 30 pages with 20 a second.
 - **The neighbours take no time to work**, so less meets in one frame. That costs EB more, which checks each confirmation inside the frame.
 - **The main thread alone favours EB**, whose signature checks run on other threads. The whole process is therefore beside it.
 - **"With the limit" counts the held confirmations at their size before joining**, which is more than the joined frame needs. A shipped form could count less and would refuse less.
-- One page, one machine, one round a size, a free link, no game beside it. The runs of one cell differ by up to 36 %.
+- One page, one machine, one round a size, a free link, no game beside it. The runs of one cell differ by up to 43 %.
 
-**Processor and bytes say different things, and are not added up.** Bytes are [lower for EB with all sending and close with one sender](#part-a-and-eb-all-six-cells). The processor is lower for O at 50 pages, open at 100, and lower for O by a third at 100 pages with 4 a second.
+**Processor and bytes say different things, and are not added up.** Bytes are [lower for EB with all sending and close with one sender](#part-a-and-eb-all-six-cells). With one message a second the processor is even at 30 pages, lower for O at 50 and open at 100. At higher rates it goes both ways: O is lower by 26 % at 30 pages with 10 a second and by 36 % at 100 with 4, and EB by 16 % at 50 with 10.
 
 ### An adjustment for every way, not built: a full channel is asked again and again
 
