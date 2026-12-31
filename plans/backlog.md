@@ -387,6 +387,19 @@ fault that was only read before building its repair.
   joins of a running match on a fast connection had a late drop or a gap, and the match was shown each time (local
   runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API). Slow networks, and whether the
   periodic snapshot restores the state after a drop, were not tried. [run: a unit test, only when forced]
+- AR Eye Hunter tells a player whose own connection is slow that it plays alone. When no pose of the others has come for
+  10 to 12 s, the page removes them (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/start-arena-session-subscriptions.ts:109-117`)
+  and says "<name> lost signal" for each. The chip counts only the players it has poses of
+  (`apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-presence-lifecycle.ts:57`), so with none left it says "Solo arena", "No squadmates
+  linked yet." (`apps/ar-eye-hunter-v1/src/game/squad-link.ts:119-126`), in the tone of a good connection, although the room still lists the
+  others. A slice of its own, a failing test first: while the room lists others whose poses do not come, the page says that
+  its connection is behind. Poses go over the direct links first, so it takes a page that gets little over both ways.
+  [read in code, not run]
+- AR Eye Hunter does not say that it is still trying. A player thrown out by a slow connection reads "Entering the arena…"
+  and about 11 s later "Could not enter the room. Check your connection and retry."
+  (`packages/shared-web/browser/rooms/entry/to-room-entry-failure.ts:64`), while the page goes on trying by itself and gets
+  back in seconds after the connection is fast again. Three browser runs of 2026-12-31. The words should say that the
+  connection is too slow and that the page keeps trying. [run: `playground/alm/alm-room-online.md`]
 - A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
   The maintainer keeps that as a limit (D1325, 2026-12-24). A relay service is configured for the live
   API: measure how many such players it connects. Measured with two pages in Chromium and RTC cut off
@@ -2014,3 +2027,20 @@ fault that was only read before building its repair.
   up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
   two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
   would decide it.
+- A guest without an account can lose its room for seconds when the server's HTTP answers are slow. The page first reads the
+  guest's own record, once its copy has lapsed, and only then renews the room, in one round of limited time
+  (`packages/shared-web/browser/session/refresh-state-heartbeat.ts`). Where the two do not fit, the round is cut and begun
+  again: in Dropworks (2.5 s a round) from 1.25 s for each request on, with Grumpy Town's settings (2 s) from 1.0 s or less
+  (simulated time). Dropworks in a browser on `main` 0db45a326, 2026-12-31, HTTP 1.5 s slower, WebSocket fast, 160 s: with
+  the answers late the guest read "Waiting for the host to reconnect…" five times for about 8 s, in two runs of two. With the
+  requests late the host counted the guest as gone once for 11 to 12 s, in three of three. A repair is prepared: both requests
+  side by side. A player with an account meets the same limit; no loss was seen at 1.5 s, and slower was not run.
+  [run: this entry]
+- The server's queue for a slow WebSocket grows without regard to the lifetime of its messages. Shown with a page that kept
+  its socket (a trial build, with fallback, one run): on a path that takes less than the room sends, the median age of what
+  arrived grew to 225 s in 7.5 minutes, and nearly all of it was dropped as too old. On `main` it stayed at 1 to 13 s, because
+  the page loses its connection about every 72 s and the queue goes with it. Without that the server closes the socket when
+  its queue is full, about every 295 s over `ws`. Ideas, not tested: drop what is too old before it is written, or hold back
+  while the socket has not drained; the second is the server-side WS backpressure above, not built for 1.0 (D1400). Compare
+  over ten minutes, not two: a form that looked clearly better after two minutes was worse after ten.
+  [run: `playground/alm/alm-room-online.md`]
