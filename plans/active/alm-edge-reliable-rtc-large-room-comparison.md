@@ -418,6 +418,60 @@ In 13 of the 15 cases at MEDIUM the 50 ms ended only after the leaver's page had
 - **Adjustments for the plan, not built:** confirm at once, or after a wait that only starts to count when messages come thick. A page that sends on `pagehide` what it holds would help in the same place, for its own confirmations and those it holds for others; whether a browser still sends it then was not tried.
 - **Against it:** two rounds, chosen because they hold such cases. The judged figures of E and EB stay those with 50 ms.
 
+### Part B: players who stay 30 minutes, or 90 seconds
+
+**The order of part A shows at both paces, and it is clearer with many joins and leaves.** 60 runs, no round void. Two rounds a cell at 30 and 50 pages and one at 100, so **this judges nothing by itself**. E did not run here. EQ ran only with one sender.
+
+T at 100 pages was stopped once by the machine for memory, with two other runs beside it. It was run again alone on the same round. EB's first start there was taken out by hand to make room, and repeated in the same way.
+
+**The busiest page, kB a second**, each round:
+
+| Stay, pages, who sends |       T |      O |     EB |     EQ | EB / O     |
+| ---------------------- | ------: | -----: | -----: | -----: | ---------- |
+| 30 minutes, 30, one    |  49, 34 | 24, 21 | 20, 17 | 16, 14 | 0.82, 0.83 |
+| 30 minutes, 30, all    |  33, 33 | 21, 21 | 16, 16 |      – | 0.78, 0.78 |
+| 30 minutes, 50, one    | 88, 113 | 41, 48 | 29, 26 | 25, 21 | 0.71, 0.55 |
+| 30 minutes, 50, all    |  38, 42 | 25, 27 | 21, 22 |      – | 0.83, 0.80 |
+| 90 seconds, 30, one    |  53, 47 | 24, 22 | 20, 26 | 16, 21 | 0.84, 1.17 |
+| 90 seconds, 30, all    |  29, 35 | 20, 22 | 15, 17 |      – | 0.76, 0.76 |
+| 90 seconds, 50, one    | 136, 91 | 53, 36 | 38, 27 | 23, 22 | 0.70, 0.76 |
+| 90 seconds, 50, all    |  46, 49 | 30, 26 | 24, 24 |      – | 0.79, 0.90 |
+| 90 seconds, 100, one   |     211 |     89 |     59 |     41 | 0.67       |
+
+- **At 100 pages and 90 seconds O comes close to the limit of 94, with 89.** T is at more than twice the limit. EB has 59. One round.
+- EB is lighter than O in 16 of 17 rounds. In part A the two were close with one sender; here EB is lighter in six of seven such rounds. That is a sign and not a judgement.
+- **Not in everything:** over all pages together EB sends more than O in that round at 100 pages, 3.0 MB a message against 2.6. Its load is spread better there, and not smaller.
+
+**Truth.** Nothing was missed, given twice or wrongly `acknowledged` in any run.
+
+| Players stay 90 seconds                   | Pages, who sends |         T |         O |       EB |         EQ |
+| ----------------------------------------- | ---------------- | --------: | --------: | -------: | ---------: |
+| Ended `acknowledged`, %                   | 30, one          |        83 |        83 |       67 |         43 |
+|                                           | 50, one          |        90 |        90 |       94 |         32 |
+|                                           | 100, one         |        83 |        76 |       62 |         11 |
+|                                           | 30, all          |        94 |        95 |       96 |          – |
+|                                           | 50, all          |        88 |        88 |       92 |          – |
+| Told undelivered, all have a record       | 30, one          |         0 |         0 |        0 |         49 |
+|                                           | 50, one          |         0 |         0 |        0 |        109 |
+|                                           | 100, one         |         0 |         0 |        4 |         52 |
+|                                           | 30, all          |         0 |         0 |        0 |          – |
+|                                           | 50, all          |         0 |         0 |        1 |          – |
+| Pairs later than 3 s (stated, not judged) | 30, one          |        24 |        21 |        0 |         16 |
+|                                           | 50, one          |        78 |        78 |       17 |         64 |
+|                                           | 100, one         |       159 |       174 |      106 |        137 |
+|                                           | 30, all          |        23 |        23 |        0 |          – |
+|                                           | 50, all          |        74 |        76 |        0 |          – |
+| ms to `acknowledged`, median, by round    | 50, one          | 2022, 218 | 2058, 307 | 802, 751 | 2581, 2562 |
+|                                           | 100, one         |      8332 |      8338 |     3524 |       4080 |
+
+180 messages a way with one sender at 30 and 50 pages and 90 at 100; 171 and 164 with all sending. The rest of the messages mostly ended undelivered about a leaver who has no record.
+
+- **EQ hardly ever says `acknowledged` when players leave often**: 10 of 90 at 100 pages. While it waits 2 s, almost always somebody on the list leaves.
+- **EB tells more "undelivered" than T at 30 and at 100 pages with one sender**, [by its waits](#why-e-and-eb-tell-more-undelivered-about-a-leaver). At 30 pages 29 of its 59 are the coincidence of one round.
+- **T and O need about 8 s to end a message at 100 pages**, which is their hand-over to the server.
+- **The 9 s rule hides something at this pace, in favour of T and O.** Players who stayed up to 9 s after a message, left, and have no record of it are not in the pairs. At 30 and 50 pages that is T 14, O 16, EB 2, EQ 4 (the second reader's count). None of those messages was told `acknowledged`.
+- At a stay of 30 minutes almost nothing happens: 1 to 4 late pairs in T and O, none in EB. Undelivered about a leaver: EB 3, EQ 3, T and O none.
+
 ### Would joining help EQ?
 
 **By calculation only.** Taken is the share of the confirmation bytes that joining saved on E's busiest page in the same round, put on EQ's confirmation bytes.
