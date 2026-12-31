@@ -5,6 +5,7 @@ import { button, pageControls, sketch } from './sketch/page-controls.ts';
 const nav = document.querySelector('nav')!;
 export function controls(play: Play) {
     nav.replaceChildren();
+    document.getElementById('turns')!.replaceChildren();
     const game = play.game;
     const guide = document.querySelector('ellipse')!;
     guide.style.visibility = 'hidden';

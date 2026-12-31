@@ -65,14 +65,15 @@ export function pageControls(play: Play) {
     }, { icon: 'eraser' });
     eraser.setAttribute('aria-pressed', 'false');
     eraser.disabled = !page.parts.length;
+    const turns = document.getElementById('turns')!;
     if (book.number > 1) {
-        button('Previous page', () => turn(false), { icon: 'previous', compact: true });
+        turns.append(button('Previous page', () => turn(false), { icon: 'previous', compact: true }));
     }
     if (book.canNext) {
-        button(book.number < book.record.pages.length ? 'Next page' : 'New page', () => turn(true), {
+        turns.append(button(book.number < book.record.pages.length ? 'Next page' : 'New page', () => turn(true), {
             icon: book.number < book.record.pages.length ? 'next' : 'new',
             compact: true
-        });
+        }));
     }
     button('Done', () => play.toggleBook());
     if (!page.parts.length) {

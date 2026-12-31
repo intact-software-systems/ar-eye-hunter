@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { profile } from '../../../../apps/fjordfall/magic-pencil/sketch/profile.ts';
 import { Sketchbook } from '../../../../apps/fjordfall/magic-pencil/sketch/sketchbook.ts';
 import { anchor, cubeSide, guidedProfile } from '../../../../apps/fjordfall/magic-pencil/sketch/snap.ts';
 
@@ -40,4 +41,31 @@ it('holds an existing endpoint while levelling a stroke despite nearby grid poin
 it('preserves a diagonal even when just one coordinate is near the grid', () => {
     const [a, b, c, d] = guidedProfile([{ x: 0, y: 0 }, { x: 1, y: .96 }], [], 90)!;
     expect(b.x + c.x - a.x - d.x).toBeCloseTo(b.y + c.y - a.y - d.y);
+});
+
+it('keeps a freehand sea creature with eight curved arms through snapping, 3D and offline restore', () => {
+    const book = new Sketchbook();
+    const head = Array.from({ length: 49 }, (_, i) => {
+        const angle = i * Math.PI / 24;
+        return { x: .82 * Math.cos(angle), y: .6 + .7 * Math.sin(angle) + .07 * Math.sin(4 * angle) };
+    });
+    expect(book.add(profile(head)!)).toBe(true);
+    for (let i = 0; i < 8; i++) {
+        const spread = (i - 3.5) / 3.5;
+        const arm = Array.from({ length: 41 }, (_, j) => {
+            const t = j / 40;
+            return { x: spread * (.59 + .95 * t) + .13 * Math.sin(2 * Math.PI * t), y: .28 - 1.65 * t };
+        });
+        const outline = profile(arm)!;
+        expect(outline.length).toBeGreaterThan(12);
+        expect(book.add(outline)).toBe(true);
+    }
+    const parts = structuredClone(book.page.parts);
+    book.snap = true;
+    book.toggle3D();
+    book.snap = false;
+    const reopened = new Sketchbook();
+    expect(reopened.restore(JSON.parse(JSON.stringify(book.record)))).toBe(true);
+    expect(reopened.page.parts).toEqual(parts);
+    expect(reopened.page.parts).toHaveLength(9);
 });

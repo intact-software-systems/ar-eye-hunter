@@ -309,3 +309,26 @@ test('erase one part, undo after reopening, and redo in both views', async ({ pa
     await click(page, 'Redo');
     await expect(page.getByRole('button', { name: 'Eraser' })).toBeDisabled();
 });
+
+test('page controls stay clear of Retry and Open update', async ({ page }) => {
+    await page.goto(new URL('sketchbook.html', island).href);
+    await expect(page.getByText('Ready offline', { exact: true })).toBeVisible();
+    await loop(page);
+    await click(page, 'New page');
+    await loop(page);
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    // Exercise the tallest possible header independently of storage and network faults.
+    await page.evaluate(() => {
+        const update = document.createElement('button');
+        update.textContent = 'Open update';
+        document.getElementById('offline')!.replaceChildren(update);
+        document.getElementById('saved')!.textContent = 'Unsaved';
+        document.getElementById('retry')!.hidden = false;
+    });
+    const status = await page.locator('#status').boundingBox();
+    for (const name of ['Previous page', 'New page']) {
+        const bounds = await page.getByRole('button', { name, exact: true }).boundingBox();
+        expect(bounds!.y).toBeGreaterThan(status!.y + status!.height);
+    }
+    await page.getByRole('button', { name: 'Retry' }).click({ trial: true });
+});
