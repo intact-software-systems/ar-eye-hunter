@@ -15,7 +15,7 @@ const SESSION = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Answer = () => Response;
+type Answer = () => Response | Promise<Response>;
 const lost: Answer = () => {
     throw new TypeError('connection lost');
 };
@@ -89,4 +89,12 @@ it('signs out after a refused change, and signs in again for the next one', asyn
     await expect(setting.change(CHANGE)).rejects.toThrow('401');
 
     expect(requests.map(({ path }) => path.split('/').at(-3))).toEqual(['login', 'change', 'logout', 'login']);
+});
+
+it('gives the result of a change or a refusal without waiting for the sign-out', async () => {
+    const silent: Answer = () => new Promise(() => {});
+    const { setting } = createSetting([answer(SESSION), answer(REPLACED), silent, answer(SESSION), refuse(409), silent]);
+
+    expect(await setting.change(CHANGE)).toEqual(REPLACED);
+    await expect(setting.change(CHANGE)).rejects.toThrow('409');
 });

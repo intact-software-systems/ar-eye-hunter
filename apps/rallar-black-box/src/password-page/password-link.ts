@@ -7,13 +7,18 @@ export interface PasswordLink {
     readonly expiresAtEpochMs: number | null;
 }
 
+/** The address for a player who types the code by hand. */
+export function toPasswordPageAddress(origin: string): string {
+    return origin + PAGE_PATH;
+}
+
 /** The page's address with the username and the code behind the `#`, which never reaches a server. */
 export function toPasswordLink(
     origin: string,
-    { username, code, expiresAtEpochMs }: PasswordLink
+    { username, code, expiresAtEpochMs }: PasswordLink & { readonly expiresAtEpochMs: number; }
 ): string {
-    const parts = new URLSearchParams({ username, code, until: String(expiresAtEpochMs ?? '') });
-    return `${origin}${PAGE_PATH}#${parts}`;
+    const parts = new URLSearchParams({ username, code, until: String(expiresAtEpochMs) });
+    return `${toPasswordPageAddress(origin)}#${parts}`;
 }
 
 /** Reads the link that opened the page and takes it out of the address, so that a screenshot does not pass it on. */

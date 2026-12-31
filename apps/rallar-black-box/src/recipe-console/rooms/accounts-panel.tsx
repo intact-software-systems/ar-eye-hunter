@@ -3,7 +3,7 @@ import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import type { AdminPasswordResetResponse } from '@shared/api/admin-moderation/admin-password-reset.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { toPasswordLink } from '../../password-page/password-link.ts';
+import { toPasswordLink, toPasswordPageAddress } from '../../password-page/password-link.ts';
 import { CopyButton } from './copy-button.tsx';
 import { RoomOperatorContext } from './room-operations-provider.tsx';
 import styles from './room-operations.module.css';
@@ -134,7 +134,9 @@ function IssuedCode({ issued }: { readonly issued: AdminPasswordResetResponse; }
                     label="Copy link"
                     value={toPasswordLink(location.origin, issued)}
                     copied="Link copied."
-                    refused="This browser did not copy the link. Send the code instead."
+                    refused={`This browser did not copy the link. Send the code and this address: ${
+                        toPasswordPageAddress(location.origin)
+                    }`}
                 />
                 <CopyButton
                     label="Copy code"

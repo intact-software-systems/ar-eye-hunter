@@ -56,6 +56,7 @@ function WayChoice({ knowsPassword, onChoose }: WayChoiceProps) {
     return (
         <fieldset>
             <legend>What do you have?</legend>
+            <p>Did you get a link? Open it again from the message.</p>
             <label className="choice">
                 <input type="radio" name="way" checked={!knowsPassword} onChange={() => onChoose(false)} />A code
             </label>

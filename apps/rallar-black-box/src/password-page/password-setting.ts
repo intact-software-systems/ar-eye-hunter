@@ -61,12 +61,12 @@ export class PasswordSetting {
                 this.toOptions(attempt.requestId, session),
                 this.apiBaseUrl
             );
-            await this.endAttempt(session);
+            this.endAttempt(session);
             return replaced;
         }
         catch (error) {
             if (isDefinitiveApiMutationFailure(toError(error))) {
-                await this.endAttempt(session);
+                this.endAttempt(session);
             }
             throw error;
         }
@@ -79,15 +79,11 @@ export class PasswordSetting {
         return this.attempt;
     }
 
-    private async endAttempt(session: AuthSession): Promise<void> {
+    /** The player gets the answer at once; the page kept this session nowhere, so its sign-out may end later or fail. */
+    private endAttempt(session: AuthSession): void {
         this.attempt = null;
-        try {
-            await logoutFromApi(this.toOptions(this.createId(), session), this.apiBaseUrl);
-        }
-        catch (error) {
-            // The password has its answer already, and the page kept this session nowhere.
-            console.warn('The sign-out after the password change failed', error);
-        }
+        void logoutFromApi(this.toOptions(this.createId(), session), this.apiBaseUrl)
+            .catch((error: unknown) => console.warn('The sign-out after the password change failed', error));
     }
 
     private toOptions(requestId: string, authSession: AuthSession | null) {
