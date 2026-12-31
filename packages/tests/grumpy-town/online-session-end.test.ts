@@ -284,3 +284,33 @@ describe('a registered player who leaves the town without a connection', () => {
         expect(online.selectedTown()).toEqual(MARKET);
     });
 });
+
+it('asks for an invitation code only once the server wants one for a new account, and sends it with no sign-in', async () => {
+    await rallar.auth.endLocalSession();
+    const online = openOnlinePage();
+    const account = { username: 'bea', password: 'password', invitationCode: 'summer-party-2027' };
+    const sent: object[] = [];
+    vi.spyOn(rallar.auth, 'login').mockImplementation(async (request) => {
+        sent.push(request);
+        throw createRefusedSignIn({ request: 'login', status: 401, message: 'Unauthorized', retryAfterMs: null });
+    });
+    await online.authenticate(account, false);
+    expect(online.getState().asksInvitationCode).toBe(false);
+
+    vi.spyOn(rallar.auth, 'registerAndLogin').mockImplementation(async (request) => {
+        sent.push(request);
+        throw createRefusedSignIn({
+            request: 'register',
+            status: 403,
+            message: 'Forbidden',
+            retryAfterMs: null,
+            code: 'invitation-code-required'
+        });
+    });
+    await online.authenticate(account, true);
+    expect(sent).toEqual([{ username: 'bea', password: 'password' }, { ...account, displayName: 'bea' }]);
+    expect(online.getState()).toMatchObject({
+        asksInvitationCode: true,
+        error: 'A new account needs an invitation code. Ask the person who invited you.'
+    });
+});

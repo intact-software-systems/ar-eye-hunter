@@ -35,6 +35,7 @@ import {
 } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
@@ -194,6 +195,7 @@ describe('Rallar server WS fanout carriers', () => {
         onTestFinished(() => service.dispose());
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
+            fastMessages: NO_FAST_MESSAGES,
             authorizeRoomMessage: ({ message }) =>
                 message.targets === undefined ? false : {
                     authorized: true,
@@ -339,6 +341,7 @@ function createCarrierFixture(
     const recording = createRecordingLiveWsPublication();
     const router = new RallarServerWsRouter(createCarrierService(socketServer, outboundStores, authenticated), {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         defaultFanout,
         readServerPublishAudience: async ({ message }) =>
             Either.ofRight({

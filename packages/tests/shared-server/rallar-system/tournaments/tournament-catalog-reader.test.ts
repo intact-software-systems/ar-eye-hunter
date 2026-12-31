@@ -3,6 +3,7 @@ import { TournamentCatalogReader } from '@shared-server/rallar-system/tournament
 import { TOURNAMENT_PUBLICATIONS_NAMESPACE } from '@shared-server/rallar-system/tournaments/tournament-publication.ts';
 import { TOURNAMENTS_NAMESPACE } from '@shared-server/rallar-system/tournaments/tournament-repository.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { decodeTournamentCatalogPage } from '@shared/api/tournaments/tournament-catalog.ts';
 import type { Tournament } from '@shared/api/tournaments/tournament-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { computeTournament, createTournament } from '@shared/tournaments/compute-tournament.ts';
@@ -52,6 +53,51 @@ describe('bounded tournament discovery and personal history', () => {
             });
         }
     }
+
+    it('delivers only the published bracket without organizer, player, attempt or room identifiers', async () => {
+        let tournament = bracket('cup');
+        for (const actorPrincipalId of ['red', 'blue', 'green', 'gold']) {
+            tournament = computeTournament({ state: tournament, command: { type: 'register' }, actorPrincipalId, nowEpochMs: 2, results: [] }).state;
+        }
+        tournament = computeTournament({ state: tournament, command: { type: 'launch' }, actorPrincipalId: 'host', nowEpochMs: 3, results: [] }).state;
+        await seed(tournament, 'listed');
+        await seed(bracket('private'));
+        await seed(bracket('link-only'), 'unlisted');
+        const page = await reader.read({ ...request, view: 'showcase' });
+        expect(decodeTournamentCatalogPage(page)).toEqual(page);
+        expect(() => decodeTournamentCatalogPage({ ...page, entries: [{ ...page.entries[0], organizerPrincipalId: 'host' }] })).toThrow();
+        expect(page.entries).toHaveLength(1);
+        expect(page.entries[0]).toMatchObject({
+            title: 'cup',
+            status: 'active',
+            matches: [
+                { slot: 'semifinal-1', status: 'ready' },
+                { slot: 'semifinal-2', status: 'ready' },
+                { slot: 'final', status: 'waiting' }
+            ]
+        });
+        expect(JSON.stringify(page.entries)).not.toMatch(/host|red|blue|green|gold|attempt|groupId|principal|count|private|link-only/i);
+        tournament = computeTournament({ state: tournament, command: { type: 'cancel' }, actorPrincipalId: 'host', nowEpochMs: 4, results: [] }).state;
+        await seed(tournament, 'listed');
+        expect(decodeTournamentCatalogPage(await reader.read({ ...request, view: 'showcase' })).entries[0].status).toBe('cancelled');
+        expect((await reader.read(request)).entries).toEqual([]);
+        await seed(tournament, 'unlisted');
+        expect((await reader.read({ ...request, view: 'showcase' })).entries).toEqual([]);
+    });
+
+    it('decodes a published registration and cancellation before launch without inventing matches', async () => {
+        const cup = bracket('early');
+        for (
+            const tournament of [
+                cup,
+                computeTournament({ state: cup, command: { type: 'cancel' }, actorPrincipalId: 'host', nowEpochMs: 2, results: [] }).state
+            ]
+        ) {
+            await seed(tournament, 'listed');
+            const page = await reader.read({ ...request, view: 'showcase' });
+            expect(decodeTournamentCatalogPage(page).entries[0]).toMatchObject({ status: tournament.status, matches: [] });
+        }
+    });
 
     it('returns an empty catalogue when no brackets exist', async () => {
         expect(await reader.read(request)).toEqual({ scope, principalId: 'alice', view: 'public', observedAtEpochMs: 1000, entries: [], nextCursor: null });

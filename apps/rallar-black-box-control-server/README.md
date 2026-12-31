@@ -25,6 +25,18 @@ change detection skips a flush whose content did not move; the write streams in 
 are handled between slices. Each flush logs a `rallar.timing` line with `operation` `snapshot.flush` (`bytes`,
 `serializeMs`, `writeMs`).
 
+## What an answer shows
+
+The server answers a run, a distributed run and an operator's request without the values of secret names. Under a
+key whose name contains, for example, `password`, `token`, `authorization` or `encryption`, each text is answered as
+`<redacted>`. The list of names is in `packages/shared-test/rallar-bb-test/redaction.ts` (D1486).
+
+- Only the answer changes; a run is executed as it was given.
+- Every other value keeps its type, so a reader can still decode the answer.
+- The rule goes by the name of the key, as in the downloads.
+- A number under a secret name is shown.
+- A value inside a longer text is shown.
+
 ## Snapshot startup and recovery
 
 When storage is configured, the server restores `control-snapshot.json` before starting HTTP,

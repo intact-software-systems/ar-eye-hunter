@@ -9,7 +9,8 @@ import { Either } from '@shared/resilience/Either.ts';
 import type {
     ApiV1Configuration,
     ApiV1GrantedWsTopicConfiguration,
-    ApiV1RoomScopedWsTopicConfiguration
+    ApiV1RoomScopedWsTopicConfiguration,
+    ApiV1RoomWsTopicConfiguration
 } from './api-v1-configuration.ts';
 import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configuration-values.ts';
 
@@ -28,21 +29,23 @@ interface RoomWsTopicShape {
 }
 
 /** One configured list of room topics: its configuration field, its issue code, its shape and how one entry decodes. */
-interface RoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration> {
+interface RoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration> {
     readonly field: 'grantedWsTopics' | 'roomScopedWsTopics';
     readonly code: string;
     readonly shape: RoomWsTopicShape;
     readonly decodeTopic: RoomWsTopicDecoder<T>;
 }
 
+const ROOM_TOPIC_KEYS = ['topicId', 'typeId', 'fanout'] as const;
+
 const ROOM_SCOPED_TOPIC: RoomWsTopicShape = {
     name: 'Room-scoped',
-    keys: new Set(['topicId', 'typeId', 'fanout'])
+    keys: new Set([...ROOM_TOPIC_KEYS, 'allowsFast'])
 };
 
 const GRANTED_TOPIC: RoomWsTopicShape = {
     name: 'Granted',
-    keys: new Set([...ROOM_SCOPED_TOPIC.keys, 'serverProducerIds'])
+    keys: new Set([...ROOM_TOPIC_KEYS, 'serverProducerIds'])
 };
 
 const GRANTED_TOPICS: RoomWsTopicList<ApiV1GrantedWsTopicConfiguration> = {
@@ -74,7 +77,7 @@ export function decodeApiV1RoomWsTopics(
     };
 }
 
-function readRoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration>(
+function readRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
     decoder: ApiV1ConfigurationValueDecoder,
     list: RoomWsTopicList<T>,
     grantedTopicIds: ReadonlySet<string>
@@ -94,7 +97,7 @@ function readRoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration>(
 }
 
 /** Exact keys, a user topic id, a known fanout, each topic and type once, and no topic id the granted list names. */
-function decodeRoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration>(
+function decodeRoomWsTopicList<T extends ApiV1RoomWsTopicConfiguration>(
     value: unknown,
     list: RoomWsTopicList<T>,
     grantedTopicIds: ReadonlySet<string>
@@ -123,7 +126,7 @@ function decodeGrantedWsTopic(
     path: string,
     shape: RoomWsTopicShape
 ): Either<readonly RallarValidationIssue[], ApiV1GrantedWsTopicConfiguration> {
-    const topic = decodeRoomScopedWsTopic(entry, path, shape);
+    const topic = decodeRoomWsTopic(entry, path, shape);
     const { serverProducerIds } = entry;
     if (!isNonEmptyStringList(serverProducerIds)) {
         return Either.ofLeft([
@@ -141,6 +144,29 @@ function decodeRoomScopedWsTopic(
     path: string,
     shape: RoomWsTopicShape
 ): Either<readonly RallarValidationIssue[], ApiV1RoomScopedWsTopicConfiguration> {
+    const topic = decodeRoomWsTopic(entry, path, shape);
+    const { allowsFast, fanout } = entry;
+    if (allowsFast === undefined) {
+        return topic;
+    }
+    if (typeof allowsFast !== 'boolean' || (allowsFast && fanout !== 'live-only')) {
+        return Either.ofLeft([
+            ...(topic.left ?? []),
+            issue(
+                `${path}.allowsFast`,
+                'invalid-allows-fast',
+                'allowsFast must be a boolean, and true only beside the fanout live-only.'
+            )
+        ]);
+    }
+    return topic.mapRight((decoded) => ({ ...decoded, allowsFast }));
+}
+
+function decodeRoomWsTopic(
+    entry: ApiJsonObject,
+    path: string,
+    shape: RoomWsTopicShape
+): Either<readonly RallarValidationIssue[], ApiV1RoomWsTopicConfiguration> {
     const { topicId, typeId, fanout } = entry;
     const issues: Issues = [
         ...Object.keys(entry).filter((key) => !shape.keys.has(key))
@@ -161,7 +187,7 @@ function decodeRoomScopedWsTopic(
     return Either.ofRight({ topicId, ...(isNonEmptyString(typeId) ? { typeId } : {}), fanout });
 }
 
-function toDuplicateIssues<T extends ApiV1RoomScopedWsTopicConfiguration>(
+function toDuplicateIssues<T extends ApiV1RoomWsTopicConfiguration>(
     topics: readonly T[],
     list: RoomWsTopicList<T>
 ): Issues {
@@ -172,7 +198,7 @@ function toDuplicateIssues<T extends ApiV1RoomScopedWsTopicConfiguration>(
 }
 
 function toGrantedTopicIssues(
-    topics: readonly ApiV1RoomScopedWsTopicConfiguration[],
+    topics: readonly ApiV1RoomWsTopicConfiguration[],
     grantedTopicIds: ReadonlySet<string>
 ): Issues {
     return topics.flatMap((topic, index) =>

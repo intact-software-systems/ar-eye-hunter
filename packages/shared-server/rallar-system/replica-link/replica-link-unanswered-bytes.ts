@@ -1,23 +1,29 @@
 /**
- * How many bytes of signals and notices a link sends ahead of its peer's answers. A peer that stopped reading makes this
+ * How many bytes of messages a link sends ahead of its peer's answers. A peer that stopped reading makes this
  * process hold what it sends, and nothing on the transport says so before the heartbeat timeout; past the bound a
- * signal or notice is dropped. When all 200 members of a room dialed at once on three processes, up to 5 MiB were unanswered on a
+ * message is dropped. When all 200 members of a room dialed at once on three processes, up to 5 MiB were unanswered on a
  * healthy link; with 150 members a bound of 1 MiB dropped 20 to 39 % of their signals (D1279).
  */
 export const REPLICA_LINK_MAX_UNANSWERED_BYTES = 8 * 1_024 * 1_024;
 
 /**
- * A ping leaves after each so many bytes of signals and notices, beside the heartbeat. A healthy peer has then answered for a
+ * A ping leaves after each so many bytes of messages, beside the heartbeat. A healthy peer has then answered for a
  * burst one round trip after it left, except for less than this many bytes at its end, which wait for the next ping
  * or heartbeat; what a link carries is bounded by its round trip and not by the heartbeat interval.
  */
 export const REPLICA_LINK_PING_AFTER_BYTES = 64 * 1_024;
 
 /**
- * How much of that one sender may hold, so that its burst leaves a quarter to everybody else's signals. Past it that
- * sender's signals are dropped.
+ * Past how many unanswered bytes a link takes no more fast messages, whoever sent the bytes: the other half is left to
+ * signals and notices, which set connections up and move sessions. A fast message may get lost, so it gives way (D1426).
  */
-export const REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER = REPLICA_LINK_MAX_UNANSWERED_BYTES * 3 / 4;
+export const REPLICA_LINK_MAX_UNANSWERED_BYTES_FOR_FAST = REPLICA_LINK_MAX_UNANSWERED_BYTES / 2;
+
+/**
+ * How much of what a link takes, for its kind of message, one sender may hold, so that a quarter is left to everybody
+ * else. Past it that sender's messages are dropped.
+ */
+export const REPLICA_LINK_SENDER_SHARE = 3 / 4;
 
 interface UnansweredSend {
     readonly senderId: string;
@@ -46,10 +52,10 @@ export class ReplicaLinkUnansweredBytes {
         return this.answeredBytes;
     }
 
-    /** Whether the bounds of the link and of the sender both take this many bytes more. */
-    hasRoomFor(senderId: string, bytes: number): boolean {
-        return this.sentBytes - this.answeredBytes + bytes <= REPLICA_LINK_MAX_UNANSWERED_BYTES &&
-            this.getBytesOf(senderId) + bytes <= REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER;
+    /** Whether `maxUnansweredBytes` and the share of the sender in it both take this many bytes more. */
+    hasRoomFor(senderId: string, bytes: number, maxUnansweredBytes: number): boolean {
+        return this.sentBytes - this.answeredBytes + bytes <= maxUnansweredBytes &&
+            this.getBytesOf(senderId) + bytes <= maxUnansweredBytes * REPLICA_LINK_SENDER_SHARE;
     }
 
     /** Of the unanswered bytes, those of one sender. */

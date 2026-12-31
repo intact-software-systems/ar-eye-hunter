@@ -12,7 +12,7 @@ import defaultsSource from '../../../resources/configuration/defaults-config.jso
 import type { ApiV1StateApiRateLimits } from '../../../src/configuration/api-v1-configuration.ts';
 import { computeApiReplicaLimitShare } from '../../../src/configuration/compute-api-replica-limit-share.ts';
 import { toAuthErrorResponse } from '../../../src/services/request-auth-service.ts';
-import { createStateApiResilienceMiddleware } from '../../../src/services/state-api/state-api-resilience-middleware.ts';
+import { createStateApiRateLimitMiddleware } from '../../../src/services/state-api/state-api-rate-limit-middleware.ts';
 import {
     createGroupStateRouteSnapshotWithMember,
     createGroupStateRouteTestRuntime,
@@ -59,17 +59,11 @@ class CountingAuthSessionRepository extends AuthSessionRepository {
 }
 
 function createQuota(limits: Partial<ApiV1StateApiRateLimits>): MiddlewareHandler {
-    return createStateApiResilienceMiddleware({
+    return createStateApiRateLimitMiddleware({
         namespace: crypto.randomUUID(),
         configuration: {
             strictReadAuthorization: true,
-            rateLimits: { windowMs: 60_000, request: 300, eventList: 60, refusedLogin: 600, ...limits },
-            circuitBreaker: {
-                failureThreshold: 10,
-                openDurationMs: 10_000,
-                resetDurationMs: 10_000,
-                samplingDurationMs: 10_000
-            }
+            rateLimits: { windowMs: 60_000, request: 300, eventList: 60, refusedLogin: 600, ...limits }
         }
     });
 }
@@ -237,7 +231,7 @@ test('an accepted login gives the address its allowance back when its call fails
     await left;
 
     assert.equal((await send('bob', 'fails')).status, 500);
-    assert.equal((await send('carol', 'throws')).status, 503);
+    await assert.rejects(async () => await send('carol', 'throws'), /Route failed/);
     assert.equal((await send('dave', 'slow')).status, 200);
 });
 

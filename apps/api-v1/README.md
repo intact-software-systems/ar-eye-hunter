@@ -54,13 +54,13 @@ contracts use mandatory fields by default.
 
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod` for the default production snapshot. It keeps
 PostgreSQL and PostgreSQL pub/sub, exact HTTPS/WSS public URLs and CORS origins, strict state-read
-authorization, Metered TURN, and the explicit black-box operator-token issuer while enabling public
-registration and the bundled `admin`, `user`, `guest`, `test`, `test2`, `alice`, `bob`, and `charlie`
-logins. Bundled identities are ordinary users: configured administrator and operator client IDs must
-not overlap them.
+authorization, Metered TURN, and the explicit black-box operator-token issuer. A new account needs
+the invitation code or an administrator, and the server accepts no bundled demo login and no session of
+a bundled client ([hosted accounts](../../docs/hosted-accounts.md)). It starts without an administrator;
+`AUTH_ADMIN_CLIENT_IDS` names one, and neither that list nor the operator list may hold a bundled identity.
 
-Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for admin-only registration, disabled static
-clients, and forced production hardening. Both profiles require a stable
+Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for forced production hardening: it does not start
+without a named administrator, Metered TURN and exact HTTPS origins. Both profiles require a stable
 `RALLAR_AUTH_CREDENTIAL_SECRET` of at least 32 characters and keep secrets outside committed JSON.
 Set the six `RALLAR_REPLICA_LINK_*` variables, also for one process: both profiles use PostgreSQL
 pub/sub, and the server does not start without them
@@ -77,8 +77,7 @@ See [Production Env Hardening Checklist](../../docs/production-env-hardening-che
 Client point reads accept one optional canonical non-negative safe-integer `minStateRevision`. Group
 point reads accept `minGroupRevision` and `minPresenceRevision` only as a complete pair. Malformed
 floors return typed `400` responses; authorized durable shortfall or causal incomparability returns
-typed `409 state-revision-floor-not-satisfied`. Repeated floor conflicts do not trip the
-infrastructure circuit breaker.
+typed `409 state-revision-floor-not-satisfied`.
 
 Tokenless point reads observe durable current state. Eligible tokened reads may use a presence-fresh
 cache entry that satisfies the requested floor, while strict authorization always uses durable

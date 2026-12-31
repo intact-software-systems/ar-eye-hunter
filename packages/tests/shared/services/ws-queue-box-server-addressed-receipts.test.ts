@@ -12,14 +12,18 @@ import {
     decodeALReceiptPayload
 } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
+    decodeALControlMessage,
     newALAckControlMessage,
     type ALAckPayload,
     type ALNackPayload,
+    type ALParsedControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
+import { WsQueueBoxServerReceiptAggregation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts';
 import {
     createDefaultWsQueueBoxServerService,
     type WsQueueBoxServerService
@@ -40,7 +44,14 @@ const ROOM = { ...SCOPE, groupId: 'room-1' };
 /** The sessions the room's authority admits; `c` is connected but not a member. */
 const ROOM_SESSIONS: readonly string[] = ['a', 'b'];
 
+interface AddressedRoom {
+    sessionIds: readonly string[];
+    read(): readonly string[];
+}
+
 interface AddressedFixture {
+    /** The sessions the room's authorizer admits, read once for each message. */
+    readonly room: AddressedRoom;
     readonly service: WsQueueBoxServerService;
     readonly engine: InboxOutboxEngine;
     readonly sockets: Readonly<Record<'a' | 'b' | 'c', SimulatedWebSocket>>;
@@ -54,6 +65,9 @@ interface RoomUnicastInput {
     readonly ack: 'receiver' | 'none';
     readonly qos?: ALMessage['qos'];
 }
+
+/** The sessions a room broadcast states, and the ones it skips. */
+type RoomList = Pick<Extract<ALMessage['targets'], { mode: 'broadcast'; }>, 'recipientPeerIds' | 'exceptPeerIds'>;
 
 describe('WS server receipts for addressed sends', () => {
     afterEach(() => vi.restoreAllMocks());
@@ -222,6 +236,193 @@ describe('WS server receipts for addressed sends', () => {
         expect(fixture.routed.map((message) => message.id.msgId)).toEqual(['to-server']);
     });
 
+    it.each<{ name: string; list: RoomList; }>([
+        { name: 'the sender alone', list: { recipientPeerIds: ['a'] } },
+        { name: 'absent sessions alone', list: { recipientPeerIds: ['c', 'd'] } },
+        { name: 'absent, skipped and the sender\'s own session', list: { recipientPeerIds: ['a', 'b', 'c'], exceptPeerIds: ['b'] } },
+        { name: 'the server, which it skips', list: { recipientPeerIds: [SERVER_ID, 'c'], exceptPeerIds: [SERVER_ID] } }
+    ])('refuses each copy of a receipted list of $name with a NACK, hands it to no handler and opens no receipt (D1433)', async ({ list }) => {
+        const fixture = await createAddressedFixture();
+        const listed = roomList('listed', list, 'receiver');
+
+        const refused = [await fixture.service.acceptIncomingMessage(listed, 'a'), await fixture.service.acceptIncomingMessage(listed, 'a')];
+        await fixture.engine.runOnce();
+
+        const rejection = { code: 'unauthorized', message: 'AL list send listed names no session of the audience its room admitted' };
+        expect(refused.map(({ left }) => left)).toEqual([rejection, rejection]);
+        expect(readNacks(fixture.sockets.a).map((nack) => [nack.msgId, nack.reason])).toEqual([
+            ['listed', 'unauthorized'],
+            ['listed', 'unauthorized']
+        ]);
+        expect(fixture.routed).toEqual([]);
+        expect(readReceipts(fixture.sockets.a)).toEqual([]);
+    });
+
+    // Pins a report that reaches a session beside the list's origin, or names one (D1433).
+    it('reports a refused ordered list to its origin alone, naming nobody, and only when the copy asks for the report (D1433)', async () => {
+        const fixture = await createAddressedFixture();
+        const ordering = { orderingKey: 'conversation', seq: 2 };
+        const list = { recipientPeerIds: ['c', 'gone'] };
+
+        await fixture.service.acceptIncomingMessage({ ...roomList('unasked', list, 'receiver'), ordering }, 'a');
+        const unasked = readControls(fixture.sockets.a);
+        await fixture.service.acceptIncomingMessage(
+            { ...roomList('asked', list, 'receiver'), ordering: { ...ordering, originPriorSeqByRecipient: {}, carrierPriorSeq: 1, reportAudience: true } },
+            'a'
+        );
+        await fixture.engine.runOnce();
+
+        expect(unasked.map(({ type }) => type)).toEqual(['nack']);
+        expect(readControls(fixture.sockets.a).slice(1)).toEqual([
+            expect.objectContaining({ type: 'nack' }),
+            {
+                type: 'ordering-report',
+                payload: {
+                    msgId: 'asked',
+                    originPeerId: 'a',
+                    ...ordering,
+                    audiencePeerIds: [],
+                    droppedPeerIds: [],
+                    observedAtEpochMs: expect.any(Number)
+                }
+            }
+        ]);
+        expect([fixture.sockets.b.sent, fixture.sockets.c.sent]).toEqual([[], []]);
+    });
+
+    // Pins a report that cannot be sent undoing the refusal, whose NACK already left (D1433).
+    it('refuses an ordered list although its ordering report cannot be sent (D1433)', async () => {
+        const fixture = await createAddressedFixture();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { prototype } = WsQueueBoxServerLiveDelivery;
+        const send = prototype.sendToResolvedPeer;
+        vi.spyOn(prototype, 'sendToResolvedPeer').mockImplementation(function (this: WsQueueBoxServerLiveDelivery, input) {
+            if (decodeALControlMessage(input.message).right?.type === 'ordering-report') {
+                throw new Error('socket lost');
+            }
+            return send.call(this, input);
+        });
+
+        const refused = await fixture.service.acceptIncomingMessage(
+            {
+                ...roomList('asked', { recipientPeerIds: ['c'] }, 'receiver'),
+                ordering: { orderingKey: 'conversation', seq: 2, originPriorSeqByRecipient: {}, carrierPriorSeq: 1, reportAudience: true }
+            },
+            'a'
+        );
+
+        expect(refused.left?.code).toBe('unauthorized');
+        expect(readNacks(fixture.sockets.a).map(({ msgId }) => msgId)).toEqual(['asked']);
+        expect(warn).toHaveBeenCalledWith('The ordering report of asked was not sent: Error: socket lost');
+    });
+
+    it('refuses a list in silence where the authorizer sends no NACK, as it refuses a unicast (D1433)', async () => {
+        const fixture = await createAddressedFixture(false);
+
+        const refused = await fixture.service.acceptIncomingMessage(roomList('listed', { recipientPeerIds: ['c'] }, 'receiver'), 'a');
+
+        expect(refused.left?.code).toBe('unauthorized');
+        expect(readNacks(fixture.sockets.a)).toEqual([]);
+    });
+
+    it('charges a flood of lists that name nobody as it charges room sends, and reads for none past the gate (D1433)', async () => {
+        freezeClock();
+        const reads = vi.spyOn(WsQueueBoxServerReceiptAggregation.prototype, 'readReceiptView');
+        const lists = await readFloodOutcomes({ recipientPeerIds: ['c'] });
+        const readsForLists = reads.mock.calls.length;
+        const roomSends = await readFloodOutcomes({ exceptPeerIds: ['b'] });
+
+        const taken = roomSends.filter((outcome) => outcome === 'admitted').length;
+        expect(lists).toEqual(roomSends.map((outcome) => outcome === 'admitted' ? 'unauthorized' : outcome));
+        expect(new Set(roomSends)).toEqual(new Set(['admitted', 'capacity']));
+        expect(readsForLists).toBe(taken);
+    });
+
+    it('spends one send and one track token on a refused list, and neither twice (D1433)', async () => {
+        freezeClock();
+        const offerAll = async (messages: readonly ALMessage[]): Promise<number> => {
+            const { service } = await createAddressedFixture();
+            const kinds: (string | undefined)[] = [];
+            for (const message of messages) {
+                kinds.push((await service.acceptIncomingMessage(message, 'a')).left?.code);
+            }
+            return kinds.filter((code) => code !== 'capacity').length;
+        };
+        const plain = (list: RoomList, count: number): readonly ALMessage[] =>
+            Array.from({ length: count }, (...[, index]) => roomList(`${JSON.stringify(list)}-${index}`, list, 'receiver'));
+        const conversation = (list: RoomList, count: number): readonly ALMessage[] =>
+            plain(list, count).map((message, index) => ({ ...message, ordering: { orderingKey: 'conversation', seq: index + 1 } }));
+        const nobody = { recipientPeerIds: ['c'] };
+
+        const mixed = await offerAll([...plain(nobody, 20), ...plain({}, 100)]);
+        const whole = await offerAll(plain({}, 120));
+        const mixedTrack = await offerAll([...conversation(nobody, 2), ...conversation({}, 10).slice(2)]);
+        const wholeTrack = await offerAll(conversation({}, 10));
+
+        expect([mixed, mixedTrack]).toEqual([whole, wholeTrack]);
+    });
+
+    it.each<{ name: string; before: readonly string[]; after: readonly string[]; outcome: string; routed: readonly string[]; }>([
+        { name: 'empties', before: ['a', 'b'], after: ['a'], outcome: 'admitted', routed: ['listed'] },
+        { name: 'fills', before: ['a'], after: ['a', 'b'], outcome: 'unauthorized', routed: [] }
+    ])('holds a list to the room its authorizer read when the room $name before the write (D1433)', async ({ before, after, outcome, routed }) => {
+        const fixture = await createAddressedFixture();
+        fixture.room.sessionIds = before;
+        const judged = vi.spyOn(fixture.room, 'read').mockImplementationOnce(() => {
+            fixture.room.sessionIds = after;
+            return before;
+        });
+
+        const accepted = await fixture.service.acceptIncomingMessage(roomList('listed', { recipientPeerIds: ['b'] }, 'receiver'), 'a');
+        await fixture.engine.runOnce();
+
+        expect(accepted.right?.kind ?? accepted.left?.code).toBe(outcome);
+        expect(fixture.routed.map(({ id }) => id.msgId)).toEqual(routed);
+        expect(judged).toHaveBeenCalled();
+    });
+
+    it.each<{ name: string; message: () => ALMessage; expected: readonly string[]; }>([
+        { name: 'a list with one session there', message: () => roomList('kept', { recipientPeerIds: ['a', 'b', 'c'] }, 'receiver'), expected: ['b'] },
+        { name: 'a list that names the server', message: () => roomList('kept', { recipientPeerIds: [SERVER_ID] }, 'receiver'), expected: [] },
+        { name: 'a whole room with everyone else skipped', message: () => roomList('kept', { exceptPeerIds: ['b'] }, 'receiver'), expected: [] },
+        {
+            name: 'an audience an RTC leg froze to nobody',
+            message: () => ({
+                ...roomList('kept', {}, 'receiver'),
+                targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [], snapshotVersion: 2 }
+            }),
+            expected: []
+        },
+        {
+            name: 'an audience an RTC leg froze to sessions that left since',
+            message: () => ({
+                ...roomList('kept', {}, 'receiver'),
+                targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['c'], snapshotVersion: 2 }
+            }),
+            expected: ['c']
+        }
+    ])('admits a receipted room send of $name, expecting $expected (D1433)', async ({ message, expected }) => {
+        const fixture = await createAddressedFixture();
+
+        const admitted = await fixture.service.acceptIncomingMessage(message(), 'a');
+
+        expect(admitted.right?.kind).toBe('admitted');
+        await expect.poll(async () => {
+            await fixture.engine.runOnce();
+            return readReceipts(fixture.sockets.a).find(({ phase }) => phase === 'admitted')?.expectedRecipientPeerIds;
+        }).toEqual(expected);
+        expect(readNacks(fixture.sockets.a)).toEqual([]);
+    });
+
+    it('admits a list of absent sessions that asks no receipt (D1433)', async () => {
+        const fixture = await createAddressedFixture();
+
+        const admitted = await fixture.service.acceptIncomingMessage(roomList('unreceipted', { recipientPeerIds: ['c'] }, 'none'), 'a');
+
+        expect(admitted.right?.kind).toBe('admitted');
+        expect(readNacks(fixture.sockets.a)).toEqual([]);
+    });
+
     it('acknowledges a hop room unicast to another session itself, as the origin\'s one hop', async () => {
         const fixture = await createAddressedFixture();
 
@@ -307,13 +508,17 @@ async function createAddressedFixture(sendNacks = true): Promise<AddressedFixtur
             resolveBroadcastRecipients: recipients
         }
     });
+    const room: AddressedRoom = {
+        sessionIds: ROOM_SESSIONS,
+        read: () => room.sessionIds
+    };
     service.authorizeInboundMessagesWith({
         sendNacks,
         authorize: async (message) =>
             isRoomScopedALMessage(message)
                 ? {
                     authorized: true,
-                    roomAudience: { recipientPeerIds: ROOM_SESSIONS, snapshotVersion: 3 }
+                    roomAudience: { recipientPeerIds: room.read(), snapshotVersion: 3 }
                 }
                 : { authorized: true }
     });
@@ -334,7 +539,7 @@ async function createAddressedFixture(sendNacks = true): Promise<AddressedFixtur
         }
     });
     onTestFinished(() => service.dispose());
-    return { service, engine, sockets, routed };
+    return { service, engine, sockets, routed, room };
 }
 
 function roomUnicast(input: RoomUnicastInput): ALMessage {
@@ -348,6 +553,30 @@ function roomUnicast(input: RoomUnicastInput): ALMessage {
         delivery: { reliability: 'at-least-once', ack },
         ...(qos === undefined ? {} : { qos }),
         payload: { typeId: 'command.v1', contentType: 'application/json', resource: '{}' }
+    };
+}
+
+/** The gate refills with time, so what a test compares is offered in one instant. */
+function freezeClock(): void {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
+}
+
+/** What the ingress answers each of 200 sends of one sender, offered at once. */
+async function readFloodOutcomes(list: RoomList): Promise<readonly string[]> {
+    const fixture = await createAddressedFixture();
+    const outcomes: string[] = [];
+    for (let index = 0; index < 200; index += 1) {
+        const accepted = await fixture.service.acceptIncomingMessage(roomList(`flood-${index}`, list, 'receiver'), 'a');
+        outcomes.push(accepted.right?.kind ?? accepted.left!.code);
+    }
+    return outcomes;
+}
+
+function roomList(msgId: string, list: RoomList, ack: 'receiver' | 'none'): ALMessage {
+    return {
+        ...roomUnicast({ msgId, toPeerId: 'b', ack }),
+        targets: { mode: 'broadcast', scope: 'room', groupRef: ROOM, ...list }
     };
 }
 
@@ -369,6 +598,10 @@ function addresseeAck(ackedMsgId: string, recipient: string): ALMessage {
 
 function readMessages(socket: SimulatedWebSocket): readonly ALMessage[] {
     return socket.sent.map((frame) => decodePersistedALMessage(frame));
+}
+
+function readControls(socket: SimulatedWebSocket): readonly ALParsedControlMessage[] {
+    return readMessages(socket).flatMap((message) => decodeALControlMessage(message).right ?? []);
 }
 
 function readFrames(socket: SimulatedWebSocket): readonly ALMessage[] {

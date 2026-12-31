@@ -40,8 +40,8 @@ export class RtcRttReceiptFamilyCleanupError extends RtcTopologyRepositoryInvari
     constructor(removedCount: number, failures: readonly RtcRttReceiptFamilyCleanupFailure[]) {
         super(
             'rtc-rtt:receipt-family-cleanup',
-            `RTC RTT receipt cleanup preserved ${failures.length} corrupt receipts ` +
-                `after removing ${removedCount}`
+            `RTC RTT receipt cleanup kept ${failures.length} receipts after removing ${removedCount} ` +
+                `(${toCauseCounts(failures)})`
         );
         this.removedCount = removedCount;
         this.failures = failures;
@@ -49,17 +49,22 @@ export class RtcRttReceiptFamilyCleanupError extends RtcTopologyRepositoryInvari
     }
 }
 
+/** A log shows the message, and the failures only as objects. */
+function toCauseCounts(failures: readonly RtcRttReceiptFamilyCleanupFailure[]): string {
+    const byCause = Object.groupBy(failures, ({ error }) => error.name);
+    return Object.entries(byCause).map(([cause, kept = []]) => `${kept.length} ${cause}`).join(', ');
+}
+
 export async function cleanupExpiredRtcRttReceipts(repository: RtcRttRepository): Promise<number> {
     const observedAtEpochMs = repository.nowEpochMs();
-    const entries = await repository.runtimeRepository.findAllEntries(RTC_RTT_RECEIPTS_NAMESPACE);
-    const candidateIds = entries
-        .filter((entry) => entry.expireAtTimestamp <= observedAtEpochMs)
-        .map((entry) => entry.key)
-        .sort(compareRtcTopologyIdentifiers);
+    const expiredIds = await repository.runtimeRepository.findExpiredKeys(
+        RTC_RTT_RECEIPTS_NAMESPACE,
+        observedAtEpochMs
+    );
     let removedCount = 0;
     const failures: RtcRttReceiptFamilyCleanupFailure[] = [];
 
-    for (const receiptId of candidateIds) {
+    for (const receiptId of expiredIds.toSorted(compareRtcTopologyIdentifiers)) {
         try {
             if (await cleanupExpiredRtcRttReceipt(repository, receiptId, observedAtEpochMs)) {
                 removedCount += 1;

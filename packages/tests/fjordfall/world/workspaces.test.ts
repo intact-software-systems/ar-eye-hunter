@@ -467,7 +467,7 @@ it('settles an in-flight private save even when the player is in a room', async 
         attach: () => {},
         close: async () => {}
     });
-    await studio.join((local) => RoomSession.open({ username: 'guest', password: '', register: false, roomId: 'cove' }, local));
+    await studio.join((local) => RoomSession.open({ roomId: 'cove' }, local));
     expect(studio.snapshot().draft).toBeUndefined();
     studio.create();
     studio.paint({ ...studio.sketch, depth: 2 });

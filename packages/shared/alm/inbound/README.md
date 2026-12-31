@@ -163,7 +163,9 @@ as well. Before S3c-ii the owner row stayed for an hour and the history row
 An inbound data admission on the volatile pair is recorded in the session's volatile budget
 ([`admitALInboundVolatileBudget`](./lane/admit-al-inbound-volatile-budget.ts)) and released at the earlier of the
 message deadline and 30 s after its arrival (`AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS`, R-S3c-ii-6); it is
-never refused for capacity (D74, D78). It counts in the ledger's inbound pool (D189) and raises the totals (R-S3c-ii-3):
+never refused for capacity (D74, D78); over RTC a message can be given up before that, while it waits for its turn
+to be judged ([`rtc-neighbour-turns.ts`](../../services/rtc-neighbour-turns.ts), D1481). It counts in the ledger's
+inbound pool (D189) and raises the totals (R-S3c-ii-3):
 its count, its bytes and the age of the oldest counted admission, but never the track count, since the ledger records
 it with no ordering track (D179). The session's own send is refused, and `overloaded` read, only once the totals are at
 the limit and the own pool at its share as well, so arrivals alone refuse no own send. A duplicate, a rejected arrival and a message whose sender named no
@@ -520,8 +522,8 @@ withholds the server's own ACK
 the receipt speaks for the audience, and a relay row would forward the
 receivers' ACKs as well. A `receiver` message whose logical
 recipient is the server keeps its ACK. The server receives an authorized room unicast to another
-session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience is
-refused before admission. A receiver's ACK for a room message
+session itself (D71), so its router delivers it; a unicast to a session outside the room's admitted audience, and a
+receipted list that names no session of it (D1433), are refused before admission. A receiver's ACK for a room message
 is addressed to the origin, not to the server; the server admits it as the
 hop that relayed the message, on whichever instance it arrives, and counts it in the
 [receipt record](../receipt-record/README.md) every instance shares. At ingress the
@@ -1578,14 +1580,19 @@ edge were judged when it arrived. The sender's verdict, the room topology's own 
 audience, expiry and supersedence are judged again (the planner is told which copy it plans,
 `ALInboundPlanningObservations.copy`, and every other plan states `arriving`). So a copy a relay handed
 over while it was an authorized neighbour is delivered after that relay left the room or was removed or
-expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over. The
-WS server applies the same two floors and fences a sender with no
+expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over.
+The sender's verdict stands from the admission too when the sender has since left the room itself, which its
+member row states: `left`, by the sender's own session (`hasRtcRoomSessionLeft`). A room send taken in before
+such a leave is delivered; a frame on a granted topic is not, since a member that left holds no grant (D1482).
+The WS server applies the same two floors and fences a sender with no
 live session or no active member at its admission and its dispatch-time re-authorization
 ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts)); the
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the
 message as a pending admission ([`retainPending`](./al-inbound-message-admission.ts)) instead of
 refusing it, answers the advisory NACK only once that pending admission is saved, and its replay
-re-authorizes the message every 50 ms until the floor is met or the deadline passes. The NACK ends the sending WS
+re-authorizes the message until the floor is met or the deadline passes, each time after a fiftieth of the time it has
+waited, at least 50 ms. A sender session has at most 4 messages waiting so on a server; a further one is refused `overloaded`, and a message
+holds its place until its deadline. The NACK ends the sending WS
 client's first-hop wait and nothing else, so the client writes the send no more. A park whose write fails is answered
 nothing, so a client whose send is receipted keeps retrying it and a later retry parks it (an unreceipted send has no
 first-hop wait, so its lost park loses it); `retainPending` counts each failed park
@@ -1875,7 +1882,8 @@ since the last rotation read); it never waits for the rotation to come round to 
 Pending replay uses the currently configured planner. The WS server additionally supplies
 `readPendingAdmissionAuthority`, which calls its existing asynchronous authority owner before
 admission and applies the addressee check ingress applies, so a kept unicast whose addressee has
-left the audience is refused, not admitted to nobody. Current authorized recipients intersect the
+left the audience, or a kept receipted list all of whose sessions have, is refused, not admitted to nobody (a list whose
+receipt or admission row a store holds is not). Current authorized recipients intersect the
 captured recipients, and the answer states the room snapshot version they were read at. An admitted
 room multicast counts the server among its group members, so the server delivers it locally to the
 topic router, which owns the room's fanout; the server never forwards it. A refusal answers the
@@ -1991,16 +1999,33 @@ doubling to the 3 s idle ceiling, paces an idle lane
 ([`al-inbound-idle-engine-pass-rate.test.ts`](../../../tests/shared/alm/inbound/al-inbound-idle-engine-pass-rate.test.ts)).
 
 A held row — one eligibility defers, for a missing predecessor or consumer, a group snapshot not
-yet in sync, or a congestion defer — adds no readiness and no timer of its own. The worker is
-constructed with `AL_WORK_PROBE_EVERY_ROUND` rather than the remembered readiness the outbound
-owners use, so every engine pass walks the rotation again and re-reads it: at once after any wake
+yet in sync, or a congestion defer — adds no readiness and no timer of its own. Every engine pass
+walks the rotation of a lane that holds any row again and re-reads it: at once after any wake
 (a commit, a batch's progress, a consumer registration through `onInboxMessageDo`, a group snapshot
 refresh), and otherwise on the engine's idle backoff, within the idle ceiling plus its jitter.
-Measured over a hundred engine passes of an idle owner — `al-indexeddb-operation-counts.test.ts`,
-both an empty queue and one holding a row no consumer claims — each pass walks NEW, RETRY and
-RESERVED once, 302 page reads in all (the first pass also finishes, at RETRY and RESERVED, the
-rotation the bootstrap batch began), and no batch runs. Over a held backlog an idle pass reads one
-rotation's pages and makes one eligibility read per held row.
+Measured over a hundred engine passes of an idle owner holding a row no consumer claims
+(`al-indexeddb-operation-counts.test.ts`), each pass walks NEW, RETRY and RESERVED once, 302 page
+reads in all (the first pass also finishes, at RETRY and RESERVED, the rotation the bootstrap batch
+began), and no batch runs. Over a held backlog an idle pass reads one rotation's pages and makes one
+eligibility read per held row.
+
+A session's durable lane whose walk read no row at all remembers that answer, with its next look's
+time, in the work loop's readiness memory, which the outbound owners use too. Until something may have
+written to it, engine passes read nothing for it: a live frame costs no IndexedDB operation, and an
+empty queue costs 5 page reads over a hundred passes within the memory's bound. These empty the memory,
+and keep a walk still running from storing its answer: the lane's own commits and batches; every commit
+on the inbound store object the page's two carriers share, since one carrier's commit can write the
+other's rows or move its next look; and another tab's announced commit, which every inbound lane of the
+page hears. The bound, `AL_INBOUND_EMPTY_LANE_MEMORY_MS`, is 1.2 s, half the shortest idle gap, so a busy
+page still walks about once every 1.2 s a lane. It matters only for a write nobody announced: every pass
+at the engine's idle ceiling still walks, and a page going idle walks again within the longest idle gap,
+plus this bound where another task's timed pass started nothing. In a browser with the Locks API two
+writers are not heard: a tab that is closing or disconnecting can store a frame after it gave up the
+lock, and a tab of another build speaks another version of the session channel. The owner finds such a row within the bound, where a lane walked on every pass would find it at
+its next pass. The WS server's lane, whose rows other processes write,
+and the volatile lane, which reads memory only, pass `AL_WORK_PROBE_EVERY_ROUND`; a lane whose work
+another tab may own beside it (`isALDurableWorkShared`, no Locks API) lets no answer stand
+([`al-inbound-empty-store-memory.test.ts`](../../../tests/shared/alm/inbound/al-inbound-empty-store-memory.test.ts)).
 
 The runtime relays no `readiness-probe` for it. One event per engine round is cheap in
 storage and expensive in the conformance lane, where every relayed diagnostic is a round

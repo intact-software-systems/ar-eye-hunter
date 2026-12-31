@@ -11,6 +11,7 @@ Black Box is the operator console for proving those behaviors with recipes.
 - [Quickstart](docs/rallar-quickstart-and-recipes.md)
 - [Examples](examples/README.md)
 - [Production deployment](docs/production-deployment.md)
+- [Server handbook](docs/server-handbook.md) — something is wrong on the live servers, what now?
 
 People changing the repository start at [AGENTS.md](AGENTS.md).
 

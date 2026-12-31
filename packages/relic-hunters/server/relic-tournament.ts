@@ -98,7 +98,7 @@ function relicTournamentCommandRefusal(
     if (command.move?.kind === 'leave-expedition') {
         return {
             code: 'tournament-withdrawal-required',
-            message: 'Withdraw from the tournament to leave this match.',
+            message: 'Withdraw from the tournament to give up this match.',
             httpStatus: 409
         };
     }

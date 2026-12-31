@@ -353,14 +353,25 @@ describe('useRelicHunters auth lifecycle', () => {
 
     it.each(
         [
-            { mode: 'login', status: 401, told: 'Wrong username or password.' },
-            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+            { mode: 'login', status: 401, code: 'authentication-required', told: 'Wrong username or password.' },
+            {
+                mode: 'register',
+                status: 409,
+                code: 'auth-user-exists',
+                told: 'This username is taken. Log in if it is yours, or choose another one.'
+            },
+            {
+                mode: 'register',
+                status: 403,
+                code: 'invitation-code-required',
+                told: 'New accounts are not made here. Log in with an account you have.'
+            }
         ] as const
-    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+    )('tells a refused $mode with $status in words the player can use, and as no fault of the connection', async ({ mode, status, code, told }) => {
         mockRallar.auth.restore.mockReturnValue(undefined);
         mockRallar.session.mockReturnValue(undefined);
         await renderHook();
-        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null, code });
         mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
         await act(async () => current?.[mode]('relic', 'wrong'));
         expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });

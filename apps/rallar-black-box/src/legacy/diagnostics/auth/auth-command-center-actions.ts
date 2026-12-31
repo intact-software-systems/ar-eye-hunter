@@ -1,4 +1,5 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type * as React from 'react';
 import { authenticateRallarBlackBox, authErrorMessage, bootstrapPatchFromAuthSession } from '../../../auth-flow.ts';
 import type {
@@ -212,7 +213,7 @@ export class AuthCommandCenterActions implements AuthCommandCenterOperations {
             await action();
         }
         catch (error) {
-            this.input.setLocalError(authErrorMessage(error));
+            this.input.setLocalError(authErrorMessage(toError(error)));
         }
         finally {
             this.input.setBusyAction(undefined);

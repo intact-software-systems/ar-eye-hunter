@@ -16,13 +16,20 @@ test('a guest can read only its room and only while its current durable seat rem
     const runtime = createGroupStateRouteTestRuntime({
         installStateAuthentication: false,
         strictReadAuthorization: true,
-        requireApiAuthSession: async () => { throw new Error('Guest cannot use account authentication'); },
+        requireApiAuthSession: async () => {
+            throw new Error('Guest cannot use account authentication');
+        },
         nowEpochMs: () => now,
         readGroupSnapshot: async (_ref, opts) => ({
             source: opts.strictMode ? 'durable' : 'cache',
-            status: 'found', snapshot: { ...snapshot, members: revoked ? [] : [{
-                ...original, guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
-            }] }
+            status: 'found',
+            snapshot: {
+                ...snapshot,
+                members: revoked ? [] : [{
+                    ...original,
+                    guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
+                }]
+            }
         })
     });
     assert.equal((await runtime.app.request(path, { headers })).status, 200);
@@ -34,3 +41,37 @@ test('a guest can read only its room and only while its current durable seat rem
     now = 150;
     assert.equal((await runtime.app.request(path, { headers })).status, 403);
 });
+
+test('a temporary player can verify only its own session in its live private room', async () => {
+    const ref = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
+    const credential = await toRoomGuestCredential(ref, 'ab'.repeat(32));
+    const headers = { authorization: 'Bearer ' + credential.accessToken, 'x-client-id': credential.clientId };
+    const snapshot = createGroupStateRouteSnapshotWithMember(ref.groupId, credential.clientId, 'active');
+    let live = true;
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        strictReadAuthorization: false,
+        nowEpochMs: () => 120,
+        isTemporaryGroupAvailable: async () => live,
+        readGroupSnapshot: async () => ({
+            source: 'durable',
+            status: 'found',
+            snapshot: {
+                ...snapshot,
+                group: { ...snapshot.group, temporaryPlayerRoom: true },
+                members: [{ ...snapshot.members[0]!, guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 } }]
+            }
+        }),
+        groupService: { readGroupSessionTopicSubscriptions: async () => [] }
+    });
+    const path = scopePathForGuest(ref.groupId, credential.sessionId);
+    assert.equal((await runtime.app.request(path, { headers })).status, 200);
+    assert.equal((await runtime.app.request(scopePathForGuest('room-2', credential.sessionId), { headers })).status, 403);
+    assert.equal((await runtime.app.request(scopePathForGuest(ref.groupId, 'another'), { headers })).status, 403);
+    live = false;
+    assert.equal((await runtime.app.request(path, { headers })).status, 403);
+});
+
+function scopePathForGuest(room: string, session: string) {
+    return '/api/state/apps/app-1/workspaces/workspace-1/groups/' + room + '/sessions/' + session + '/subscriptions';
+}

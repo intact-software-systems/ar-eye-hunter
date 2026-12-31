@@ -1,6 +1,10 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { isRoomGuestAccess, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import {
+    isRoomGuestAccess,
+    type RoomGuestAccess,
+    type RoomGuestRedemption
+} from '@shared/api/room-guests/invitation.ts';
 
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
@@ -43,14 +47,22 @@ export class GuestEventTransfer {
         return readGuestEventAccess(this.guest.key);
     }
 
-    async join(invitationSecret: string, signal?: AbortSignal): Promise<RoomGuestAccess> {
+    async join(
+        invitationSecret: string,
+        signal?: AbortSignal,
+        expectedParticipation?: RoomGuestRedemption['expectedParticipation']
+    ): Promise<RoomGuestAccess> {
         const saved = await this.savedAccess();
         if (saved) {
             return saved;
         }
         const guestSecret = await this.guest.proof();
         const requestId = await browserCredentialStore.readOrCreate(this.guest.key + '.invite', crypto.randomUUID());
-        const access = await redeemRoomGuestInvitation(this.lobby, { invitationSecret, guestSecret }, {
+        const access = await redeemRoomGuestInvitation(this.lobby, {
+            invitationSecret,
+            guestSecret,
+            expectedParticipation
+        }, {
             requestId,
             signal
         });

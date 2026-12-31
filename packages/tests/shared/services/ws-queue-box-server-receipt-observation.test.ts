@@ -31,6 +31,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import { WsQueueBoxServerUnreachableListRefusal } from '@shared/services/ws-queue-box-server/ingress/ws-queue-box-server-unreachable-list-refusal.ts';
 import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
 import type { WsServerInboundAuthorizer } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -921,19 +922,35 @@ function createObservedAuthority(
     authorizeInboundMessage: WsQueueBoxServerInboundAuthority.Dependencies['authorizeInboundMessage'] = Either.ofRight
 ): WsQueueBoxServerInboundAuthority {
     const clock = { nowMs: () => 1000 };
+    const liveDelivery = {
+        sendToResolvedPeer: () => {
+            throw new Error('no control send expected');
+        }
+    };
+    const inboundLosses = new ALInboundParkLosses();
     const controlDelivery = new WsQueueBoxServerControlDelivery({
-        liveDelivery: {
-            sendToResolvedPeer: () => {
-                throw new Error('no control send expected');
-            }
-        },
+        liveDelivery,
         clusterPublication: { hasPublisher: () => false },
         outbound: {
             enqueueIfAbsent: async () => {
                 throw new Error('no enqueue expected');
             }
         },
-        inboundLosses: new ALInboundParkLosses()
+        inboundLosses
+    });
+    const unreachableLists = new WsQueueBoxServerUnreachableListRefusal({
+        serverPeerId: 'server',
+        clock,
+        newControlId: () => 'nack',
+        liveDelivery,
+        inboundLosses,
+        reportSentToNobody: () => {
+            throw new Error('no ordering report expected');
+        },
+        readReceiptView: (ref) => aggregation.readReceiptView(ref),
+        readIngressAdmission: async () => {
+            throw new Error('no admission read expected');
+        }
     });
     return new WsQueueBoxServerInboundAuthority({
         socket,
@@ -944,6 +961,7 @@ function createObservedAuthority(
         targetResolution: new WsQueueBoxServerTargetResolution({ socket, targetResolver: { requiresFrozenAudience: () => false } }),
         controlDelivery,
         receipts: aggregation,
+        unreachableLists,
         readRelayedRepairRequestRejection: () => Promise.resolve({ code: 'unauthorized', message: 'No relayed track' }),
         authorizeInboundMessage,
         readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: 30000 })

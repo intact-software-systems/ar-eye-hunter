@@ -6,6 +6,7 @@ import {
     type RallarGameMatchConfig,
     type RallarGameMatchHandle
 } from '@shared-web/game/mod.ts';
+import { appointHost } from './appoint-host.ts';
 
 import type { FriendDiagnostics } from '../diagnostics/friend.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
@@ -15,7 +16,7 @@ import {
     type OnlineView
 } from './online-view.ts';
 import { TableAuthority } from './table-authority.ts';
-import { TableCommands, type TableAction } from './table-commands.ts';
+import { TableCommands, type PlayerAction } from './table-commands.ts';
 import { TablePresence } from './table-presence.ts';
 import {
     compareSnapshots,
@@ -33,7 +34,7 @@ export type { OnlineView } from './online-view.ts';
 const protocol = 'rallar-table/v1';
 const retryMs = 2_000;
 const idleSyncMs = 5_000;
-const hostLossMs = 8_000;
+const hostLossMs = 60_000;
 const matchClock = createRallarGameMatchClock({
     server: rallar,
     nowMonotonicMs: () => performance.now(),
@@ -141,27 +142,15 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     play(action: A): void {
-        const view = this.view();
-        if (view.canPlay) {
-            this.submit({ kind: 'turn', action });
-        }
-        else if (!view.connected) {
-            this.commands.reportMissedTurn(this.snapshot);
-            this.publish();
-        }
+        this.submit({ kind: 'turn', action });
     }
 
     resign(): void {
-        const view = this.view();
-        if (this.snapshot?.phase === 'active' && view.connected && !view.pending) {
-            this.submit({ kind: 'resign' });
-        }
+        this.submit({ kind: 'resign' });
     }
 
     rematch(): void {
-        if (this.view().canRematch) {
-            this.submit({ kind: 'rematch' });
-        }
+        this.submit({ kind: 'rematch' });
     }
 
     sync(): void {
@@ -259,7 +248,7 @@ export class OnlineTable<P extends TurnState, A> {
             this.commands.confirmReadiness(snapshot);
         }
         else {
-            this.commands.retryAfterSync();
+            this.commands.sendWaiting(this.presence.seatsReady(snapshot));
         }
     }
 
@@ -277,13 +266,12 @@ export class OnlineTable<P extends TurnState, A> {
         }
     }
 
-    private submit(action: TableAction<A>): void {
+    private submit(action: PlayerAction<A>): void {
         const snapshot = this.snapshot;
-        if (!snapshot || !this.isActive()) {
-            return;
+        if (snapshot && this.isActive()) {
+            this.commands.act(snapshot, action, this.view().connected);
+            this.publish();
         }
-        this.commands.submit(snapshot, action);
-        this.publish();
     }
 
     private readSnapshot(): TableSnapshot<P> | undefined {
@@ -357,7 +345,6 @@ export class OnlineTable<P extends TurnState, A> {
         const directorAvailable = !!this.presence.currentDirector();
         this.config.diagnostics?.observeDirector(directorAvailable);
         return computeOnlineView({
-            moveError: this.commands.moveError,
             snapshot: this.snapshot,
             boardGeneration: this.boardGeneration,
             principal: this.presence.principal,
@@ -395,7 +382,7 @@ function createDefaultDependencies<P extends TurnState, A>(
         session: () => rallar.session(),
         connected: () => rallar.ws.status().isOpen,
         director: () => rallar.director.status(room.roomRef),
-        appoint: (signal) => rallar.director.appoint(room.roomRef, { signal, heartbeatTtlMs: 10_000 }),
+        appoint: (signal) => appointHost(room, signal),
         createGameMatch: (config) => createRallarGameMatch({ ...config, rallar, nowEpochMs: matchClock.nowEpochMs }),
         serverClock: rallar,
         nowMonotonicMs: () => performance.now(),

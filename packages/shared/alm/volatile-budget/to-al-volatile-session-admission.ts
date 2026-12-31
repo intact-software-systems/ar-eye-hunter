@@ -1,8 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import {
-    AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
-} from '../../al-contracts/al-message-resource-limits.ts';
+import { toALMessageEnvelopeBytes } from '../../al-contracts/al-message-resource-limits.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALVolatileSessionBudget } from './al-volatile-session-budget.ts';
@@ -10,8 +7,8 @@ import type { ALVolatileSessionBudget } from './al-volatile-session-budget.ts';
 /**
  * The budget's view of one planned or arrived data message, or `undefined` when its sender named no deadline.
  * Such an envelope's expiry is `ttl-only` with no `expiresAtMs` of its own: its
- * `constraints.expiresAtMs` is only the lifetime every planner stamps (`toALOutboundMessage`). RTC signaling
- * (`WsRtcSignalingTransportUsingWsQBox.send`) travels that way, and the bound must neither count nor refuse it.
+ * `constraints.expiresAtMs` is only the lifetime every planner stamps (`toALOutboundMessage`), and the bound neither
+ * counts nor refuses it.
  */
 export function toALVolatileSessionAdmission(
     msg: ALMessage,
@@ -23,7 +20,7 @@ export function toALVolatileSessionAdmission(
     }
     return {
         msgId: msg.id.msgId,
-        bytes: computeALMessageEnvelopeBytes(msg).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
+        bytes: toALMessageEnvelopeBytes(msg),
         deadlineAtMs,
         nowMs,
         trackKey: toALOrderingTrackKey(msg)

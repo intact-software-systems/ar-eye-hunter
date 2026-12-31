@@ -1,3 +1,5 @@
+import { useEffect, useState, type FormEvent } from 'react';
+
 import type { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import type { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
 import type { FriendsRequest } from '@shared/api/friends/friends-request.ts';
@@ -6,11 +8,10 @@ import type { FriendInvitation } from '@shared/api/friends/friendship.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { useEffect, useState, type FormEvent } from 'react';
 
 export interface FriendsPanelProps {
     readonly owner: RallarFriends;
-    readonly sessions: Pick<RallarScheduledSessions, 'getState' | 'onChange'>;
+    readonly sessions?: Pick<RallarScheduledSessions, 'getState' | 'onChange'>;
     readonly enabled: boolean;
     readonly roomRef: GroupRef | null;
     readonly scope: StateScope;
@@ -78,38 +79,42 @@ interface FriendsDirectoryProps extends Pick<FriendsPanelProps, 'owner' | 'sessi
 }
 
 function FriendsDirectory({ owner, sessions, roomRef, scope, view, disabled }: FriendsDirectoryProps) {
-    const [scheduled, setScheduled] = useState(sessions.getState());
+    const [scheduled, setScheduled] = useState(sessions?.getState());
     const [selected, setSelected] = useState('current');
-    useEffect(() => sessions.onChange(setScheduled), [sessions]);
-    const destinations = toInvitationDestinations(roomRef, scheduled.sessions);
+    useEffect(() => sessions?.onChange(setScheduled), [sessions]);
+    const invitationsEnabled = sessions !== undefined || roomRef !== null;
+    const destinations = toInvitationDestinations(roomRef, sessions ? scheduled?.sessions ?? [] : []);
     const destination = destinations.find((candidate) => candidate.key === selected) ?? null;
     return (
         <>
-            <label>
-                Invitation destination
-                <select
-                    aria-label="Invitation destination"
-                    value={selected}
-                    disabled={disabled}
-                    onChange={(event) => setSelected(event.target.value)}
-                >
-                    <option value="">Choose a room or scheduled session</option>
-                    {destinations.map((candidate) => (
-                        <option key={candidate.key} value={candidate.key}>{candidate.label}</option>
-                    ))}
-                </select>
-            </label>
+            {invitationsEnabled && (
+                <label>
+                    Invitation destination
+                    <select
+                        aria-label="Invitation destination"
+                        value={selected}
+                        disabled={disabled}
+                        onChange={(event) => setSelected(event.target.value)}
+                    >
+                        <option value="">Choose a room or scheduled session</option>
+                        {destinations.map((candidate) => (
+                            <option key={candidate.key} value={candidate.key}>{candidate.label}</option>
+                        ))}
+                    </select>
+                </label>
+            )}
             {view.contacts.map((person) => (
                 <FriendCard
                     key={person.principalId}
                     person={person}
                     owner={owner}
                     disabled={disabled}
+                    invitationsEnabled={invitationsEnabled}
                     destination={destination}
                 />
             ))}
             {view.contacts.length === 0 && <p>No friends or pending requests yet.</p>}
-            {view.invitations.filter((invite) =>
+            {invitationsEnabled && view.invitations.filter((invite) =>
                 invite.roomRef.applicationId === scope.applicationId &&
                 invite.roomRef.workspaceId === scope.workspaceId
             )
@@ -195,11 +200,12 @@ function FriendsVisibility({ owner, view, disabled }: FriendsVisibilityProps) {
 }
 
 interface FriendCardProps extends FriendRequestFormProps {
+    readonly invitationsEnabled: boolean;
     readonly person: FriendPerson;
     readonly destination: InvitationDestination | null;
 }
 
-function FriendCard({ person, owner, disabled, destination }: FriendCardProps) {
+function FriendCard({ person, owner, disabled, invitationsEnabled, destination }: FriendCardProps) {
     const act = (action: Exclude<FriendsRequest['action'], 'request' | 'visibility' | 'invite' | 'dismiss'>) =>
         void owner.act({ action, principalId: person.principalId });
     return (
@@ -226,12 +232,14 @@ function FriendCard({ person, owner, disabled, destination }: FriendCardProps) {
                 )}
                 {person.status === 'friend' && (
                     <>
-                        <InviteFriendButton
-                            person={person}
-                            owner={owner}
-                            disabled={disabled}
-                            destination={destination}
-                        />
+                        {invitationsEnabled && (
+                            <InviteFriendButton
+                                person={person}
+                                owner={owner}
+                                disabled={disabled}
+                                destination={destination}
+                            />
+                        )}
                         <button type="button" disabled={disabled} onClick={() => act('remove')}>Remove friend</button>
                     </>
                 )}
@@ -247,7 +255,7 @@ function FriendCard({ person, owner, disabled, destination }: FriendCardProps) {
     );
 }
 
-function InviteFriendButton({ person, owner, disabled, destination }: FriendCardProps) {
+function InviteFriendButton({ person, owner, disabled, destination }: Omit<FriendCardProps, 'invitationsEnabled'>) {
     return (
         <button
             type="button"

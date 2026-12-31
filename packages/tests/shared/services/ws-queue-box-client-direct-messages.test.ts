@@ -229,6 +229,60 @@ describe('direct messages of the WS client', () => {
         expect(fixture.handed).toEqual(msgIds);
     });
 
+    it('gives a fast message of any topic to the listeners in the socket\'s turn, once, in arrival order, and stores none', async () => {
+        const fixture = await createDirectMessageFixture();
+        const seen: string[] = [];
+        // A listener that never settles holds no later message back, however many it leaves unsettled.
+        fixture.service.onAnyInboxMessageDo('any', {
+            onMessage: (message) => {
+                seen.push(message.id.msgId);
+                return new Promise(() => {});
+            }
+        });
+        const msgIds = Array.from({ length: AL_VOLATILE_SESSION_LIMITS.maxAdmissions + 1 }, (_, index) => `jump-${index}`);
+
+        for (const msgId of msgIds) {
+            const frame = JSON.stringify(createFastMessage(msgId));
+            fixture.socket.receive(frame);
+            fixture.socket.receive(frame);
+        }
+
+        expect(seen).toEqual(msgIds);
+        expect(readAdmissions(fixture, 'jump-0')).toEqual([['committed', 'admitted'], ['not-handled', 'duplicate']]);
+        expect(await fixture.readStoredWorkCount()).toBe(0);
+    });
+
+    it('takes a fast message while every place in flight of a direct topic is taken', async () => {
+        const fixture = await createDirectMessageFixture();
+        fixture.onHanded = () => new Promise(() => {});
+        for (let index = 0; index <= AL_VOLATILE_SESSION_LIMITS.maxAdmissions; index += 1) {
+            fixture.socket.receive(JSON.stringify(createMessage(`signal-${index}`)));
+        }
+
+        fixture.socket.receive(JSON.stringify(createFastMessage('jump')));
+
+        expect(readAdmissions(fixture, `signal-${AL_VOLATILE_SESSION_LIMITS.maxAdmissions}`)).toEqual([['rejected', 'overloaded']]);
+        expect(readAdmissions(fixture, 'jump')).toEqual([['committed', 'admitted']]);
+    });
+
+    it('gives a fast message to nobody when nobody listens as it arrives, or its deadline passed', async () => {
+        const fixture = await createDirectMessageFixture();
+        const seen: string[] = [];
+        fixture.socket.receive(JSON.stringify(createFastMessage('too-early')));
+        fixture.service.onAnyInboxMessageDo('any', {
+            onMessage: async (message) => {
+                seen.push(message.id.msgId);
+            }
+        });
+
+        fixture.socket.receive(JSON.stringify(createFastMessage('too-late', { createdAtEpochMs: Date.now() - 31_000 })));
+        fixture.socket.receive(JSON.stringify(createFastMessage('jump')));
+
+        expect(readAdmissions(fixture, 'too-late')).toEqual([['rejected', 'expired']]);
+        expect(seen).toEqual(['jump']);
+        expect(await fixture.readStoredWorkCount()).toBe(0);
+    });
+
     it('hands nothing on once the client is closed', async () => {
         const fixture = await createDirectMessageFixture();
         await fixture.service.close();
@@ -310,6 +364,11 @@ function createMessage(msgId: string, options: MessageOptions = {}): ALMessage {
         options: { ttlMs: 30_000 }
     });
     return { ...message, id: { ...message.id, msgId } };
+}
+
+function createFastMessage(msgId: string, options: MessageOptions = {}): ALMessage {
+    const message = createMessage(msgId, { topicId: 'app.jump', typeId: 'app.jump.v1', ...options });
+    return { ...message, delivery: { ...message.delivery, reliability: 'fast', ack: 'none' } };
 }
 
 function readAdmissions(fixture: DirectMessageFixture, msgId: string): readonly (readonly [string, string])[] {

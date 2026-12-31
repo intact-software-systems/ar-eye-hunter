@@ -93,7 +93,8 @@ describe('the WS server sender gate enforcing the ordered track rate', () => {
                 connectionPeerId: 'peer',
                 effective: normalizeALQosPolicy(message).effective,
                 nowEpochMs: T0,
-                durableEffectTtlMs: THIRTY_MINUTES_MS
+                durableEffectTtlMs: THIRTY_MINUTES_MS,
+                waitsForRoom: false
             });
         }
 
@@ -330,7 +331,8 @@ function admit(
         connectionPeerId: 'peer',
         effective: normalizeALQosPolicy(message).effective,
         nowEpochMs: send.atMs,
-        durableEffectTtlMs: THIRTY_MINUTES_MS
+        durableEffectTtlMs: THIRTY_MINUTES_MS,
+        waitsForRoom: false
     });
 }
 

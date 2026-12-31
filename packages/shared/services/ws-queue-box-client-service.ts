@@ -105,6 +105,8 @@ export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientServ
 };
 
 export namespace WsQueueBoxClientService {
+    export type LiveSendResult = 'sent' | 'socket-closed' | 'congested';
+
     export interface ReconnectOptions {
         /** Reconnecting stops at this many tries or at `maxElapsedMsecs`, whichever comes first. */
         readonly maxAttempts: number;
@@ -661,12 +663,15 @@ export class WsQueueBoxClientService {
     }
 
     /**
-     * One message straight to an open socket: no admission, work row or retry. Only for latest-value
-     * telemetry a newer message replaces, so a dropped send costs nothing worth recovering.
+     * One message straight to an open socket in the calling turn: no admission, work row or retry. For messages whose
+     * sender can lose one: it repairs it, sends a newer one, or states the loss.
      */
-    sendLive(message: ALMessage): 'sent' | 'socket-closed' {
+    sendLive(message: ALMessage): WsQueueBoxClientService.LiveSendResult {
         if (!this.isSocketOpen()) {
             return 'socket-closed';
+        }
+        if (this.decideBackpressure(message)) {
+            return 'congested';
         }
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(
             message,

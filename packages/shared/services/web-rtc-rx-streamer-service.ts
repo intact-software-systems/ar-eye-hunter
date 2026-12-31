@@ -6,7 +6,10 @@ import {
     decodePersistedALMessage,
     type ALMessageRejection
 } from '../al-contracts/al-message-persistence-validation.ts';
-import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
+import {
+    AL_MESSAGE_RESOURCE_LIMITS,
+    toALMessageEnvelopeBytes
+} from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
@@ -22,6 +25,7 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import { resolveALInboundStoreDurability } from '../alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import {
     isALExpiredCopy,
     toALUnreceiptedLiveStream
@@ -54,6 +58,7 @@ import type { QRtcMediaPolicy } from '../webrtc/qrtc-peer-connection.ts';
 import type { InboxOutboxEngine } from './inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type { OnMessageCallback } from './queue-message-callbacks.ts';
+import { RTC_NEIGHBOUR_TURN_LIMITS, RtcNeighbourTurns } from './rtc-neighbour-turns.ts';
 import type { WebRtcConnectionService } from './web-rtc-connection-service.ts';
 import {
     defaultMaxMissedPings,
@@ -164,6 +169,11 @@ const UNKNOWN_MESSAGE_ID_FORM: ALMessageRejection = {
     message: 'The message id is not of the form pages make'
 };
 
+const WAITING_BOUND_REACHED: ALMessageRejection = {
+    code: 'capacity',
+    message: 'The bound of the copies that wait for their turn is reached'
+};
+
 interface ObservedRtcAdmission {
     readonly message: ALMessage;
     readonly source: ALInboundMessageRuntime.Source;
@@ -193,6 +203,11 @@ export class WebRtcRxStreamerService {
     private readonly peersByPeerId = new Map<PeerId, WebRtcConnectionService.Peer>();
     /** An ES private field: app code reaches the streamer, never the receipt signer its inbound runtime holds. */
     readonly #inboundRuntime: ALInboundMessageRuntime;
+    readonly #turns: Readonly<Record<'control' | 'durable' | 'volatile', RtcNeighbourTurns>> = {
+        control: new RtcNeighbourTurns(RTC_NEIGHBOUR_TURN_LIMITS),
+        durable: new RtcNeighbourTurns(RTC_NEIGHBOUR_TURN_LIMITS),
+        volatile: new RtcNeighbourTurns(RTC_NEIGHBOUR_TURN_LIMITS)
+    };
     private disposed = false;
     private rttReportingPeerIds: ReadonlySet<PeerId> | undefined;
     /**
@@ -292,13 +307,56 @@ export class WebRtcRxStreamerService {
             this.recordUndecodedRejection(peer.peerId, UNKNOWN_MESSAGE_ID_FORM);
             return;
         }
+        const turns = this.selectTurns(message);
+        const turn = turns.begin({
+            fromPeerId: peer.peerId,
+            originPeerId: message.id.senderId,
+            isOrdered: message.ordering !== undefined,
+            computeByteLength: () => toALMessageEnvelopeBytes(message)
+        });
+        if (turn !== true && !await turn) {
+            if (!this.disposed) {
+                this.recordUndecodedRejection(peer.peerId, WAITING_BOUND_REACHED);
+            }
+            return;
+        }
+        let endTurn: (() => void) | undefined = () => void turns.end();
+        const endTurnOnce = () => {
+            endTurn?.();
+            endTurn = undefined;
+        };
+        try {
+            await this.admitDecodedPeerMessage(peer, message, endTurnOnce);
+        }
+        finally {
+            endTurnOnce();
+        }
+    }
+
+    /** Each kind has turns of its own: browser storage answers later than memory. */
+    private selectTurns(message: ALMessage): RtcNeighbourTurns {
+        if (message.payload.typeId.startsWith('al.control.')) {
+            return this.#turns.control;
+        }
+        return resolveALInboundStoreDurability(message) === 'durable' ? this.#turns.durable : this.#turns.volatile;
+    }
+
+    /** Ends its turn after the first judgement, or before one that waits for the room. */
+    private async admitDecodedPeerMessage(
+        peer: WebRtcConnectionService.Peer,
+        message: ALMessage,
+        endTurn: () => void
+    ): Promise<void> {
         const source = toALRtcPeerSource(peer.peerId, message);
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();
         const refresh = this.dependencies.roomAuthorityRefresh;
-        const turn = refresh?.beforeInboundAdmission(message, peer.peerId);
-        if (turn && !await turn) {
-            return;
+        const roomTurn = refresh?.beforeInboundAdmission(message, peer.peerId);
+        if (roomTurn) {
+            endTurn();
+            if (!await roomTurn) {
+                return;
+            }
         }
         let pass: ObservedRtcAdmission['pass'] = 'initial';
         // A copy that waited is judged also when its connection has ended since, and then waits no more.
@@ -306,6 +364,7 @@ export class WebRtcRxStreamerService {
             const authorityBefore = refresh?.readRoomAuthority(message);
             const arrivalContext = this.multicast.readArrivalContext(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            endTurn();
             if (acceptance?.kind === 'admitted') {
                 this.multicast.acceptAdmission(message, arrivalContext);
             }
@@ -432,6 +491,7 @@ export class WebRtcRxStreamerService {
 
     async dispose(): Promise<void> {
         this.disposed = true;
+        Object.values(this.#turns).forEach((turns) => turns.dispose());
         let failure: Error | undefined;
         try {
             this.dependencies.roomAuthorityRefresh?.dispose();

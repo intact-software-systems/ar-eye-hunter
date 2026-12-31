@@ -14,8 +14,8 @@ names and configuration paths without reporting secret values.
 ## API-v1 Production
 
 - Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened`.
-  The `prod` profile keeps public registration and bundled demo clients and
-  enforces none of the hardening invariants, so this step is a manual
+  The `prod` profile turns open registration and the bundled demo clients off
+  but enforces none of the hardening invariants, so this step is a manual
   responsibility, not a deploy gate.
 - Keep the profile-owned PostgreSQL, PostgreSQL pub/sub, strict read auth,
   admin-only registration, disabled static clients, Metered ICE, HTTPS/WSS

@@ -16,6 +16,9 @@ RALLAR_ROLLOUT_CONTROL_STATE_DIR="${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/r
 RALLAR_ROLLOUT_TMP_DIR="${RALLAR_ROLLOUT_TMP_DIR:-/tmp}"
 RALLAR_API_ENV_FILE="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
 RALLAR_API_SERVER_TIMING="${RALLAR_API_SERVER_TIMING:-0}"
+# Only this script writes the code; npm's install scripts and the page builds do not get it.
+RALLAR_BLACK_BOX_INVITATION_CODE="${RALLAR_BLACK_BOX_INVITATION_CODE:-}"
+export -n RALLAR_BLACK_BOX_INVITATION_CODE
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
@@ -140,7 +143,7 @@ cleanup_rollout_disk_pressure() {
 
 sanitize_api_environment_file() {
 	local env_file="$1"
-	local tmp_file key line
+	local tmp_file key line hosted_games
 	local allowed_names="|CORS_ORIGINS|RALLAR_API_BASE_URL|RALLAR_WS_BASE_URL|DATABASE_URL|"
 	allowed_names+="RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON|"
 	allowed_names+="RALLAR_LOGIN_USER_RATE_LIMIT|RALLAR_TIMING_LOGS|RALLAR_APP_INBOX_PHASE_TIMING|"
@@ -149,12 +152,14 @@ sanitize_api_environment_file() {
 	allowed_names+="RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS|RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT|RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE|"
 	allowed_names+="RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE|RALLAR_RTC_TOPOLOGY_MESH_PARAM_K|RALLAR_WS_COMPRESSION|"
+	allowed_names+="AUTH_ADMIN_CLIENT_IDS|AUTH_REGISTRATION_INVITATION_CODE|"
 
 	if [[ ! -f "${env_file}" ]]; then
 		echo "Missing ${env_file}. Run 02-deploy-controller.sh first." >&2
 		return 1
 	fi
 
+	hosted_games="$(read_rallar_hosted_games "${env_file}")" || return 1
 	tmp_file="$(mktemp)"
 	while IFS= read -r line; do
 		key="${line%%=*}"
@@ -162,7 +167,7 @@ sanitize_api_environment_file() {
 			printf '%s\n' "${line}" >>"${tmp_file}"
 		fi
 	done <"${env_file}"
-	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\n' >>"${tmp_file}"
+	printf 'RALLAR_API_CONFIGURATION_PROFILE=prod\nRALLAR_ICE_MODE=local\nRALLAR_HOSTED_GAMES=%s\n' "${hosted_games}" >>"${tmp_file}"
 	install -m 0600 "${tmp_file}" "${env_file}"
 	rm -f "${tmp_file}"
 }
@@ -285,6 +290,23 @@ update_api_rtc_topology_env() {
 	done
 }
 
+# Hosted test runs register their users with the code in the GitHub secret, so a rollout from GitHub gives the server the
+# same one. Without that secret the server keeps the code it has.
+write_api_invitation_code() {
+	local code="${RALLAR_BLACK_BOX_INVITATION_CODE}" effective_code
+	[[ -n "${code}" ]] || return 0
+	if [[ "${code}" == *[\'\"\\]* || "${code}" =~ [[:space:]] ]]; then
+		echo "The GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE must be one line without spaces, quotes or backslashes. Save it again." >&2
+		return 1
+	fi
+	update_env_value "${RALLAR_API_ENV_FILE}" "AUTH_REGISTRATION_INVITATION_CODE" "${code}"
+	effective_code="$(read_rallar_api_effective_env_value "${RALLAR_API_ENV_FILE}" AUTH_REGISTRATION_INVITATION_CODE)" || return $?
+	if [[ "${effective_code}" != "${code}" ]]; then
+		echo "Remove AUTH_REGISTRATION_INVITATION_CODE from ${RALLAR_API_SECRET_FILE}: it overrides the code in the GitHub secret RALLAR_BLACK_BOX_INVITATION_CODE." >&2
+		return 1
+	fi
+}
+
 require_writable_api_diagnostic_configuration() {
 	local key status server_timing requested=0
 	server_timing="$(printf '%s' "${RALLAR_API_SERVER_TIMING}" | tr '[:upper:]' '[:lower:]')"
@@ -354,6 +376,10 @@ run_rollout_self_test() {
 	write-api-optional-environment)
 		update_api_rtc_topology_env
 		echo "wroteApiOptionalEnvironment=true"
+		;;
+	write-api-invitation-code)
+		write_api_invitation_code
+		echo "wroteApiInvitationCode=true"
 		;;
 	write-role-units)
 		write_rallar_role_units
@@ -489,6 +515,9 @@ update_api_environment() {
 
 	echo "==> Updating API RTC topology env"
 	update_api_rtc_topology_env
+
+	echo "==> Writing the invitation code of the GitHub secret, when there is one"
+	write_api_invitation_code
 
 	echo "==> Writing API timing env"
 	write_api_timing_environment

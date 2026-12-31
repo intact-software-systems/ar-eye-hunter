@@ -20,8 +20,12 @@ import {
 import { decodePersistedAuthSession, type PersistedAuthSession } from './persisted-auth-session.ts';
 
 export class AuthSessionPersistence extends RuntimeStateJsonStore {
-    constructor(repository: RuntimeStateRepositoryLike) {
+    readonly #refusedClientIds: ReadonlySet<string>;
+
+    /** A stored session of a refused client reads as absent, so nothing that asks for a session accepts it. */
+    constructor(repository: RuntimeStateRepositoryLike, refusedClientIds: readonly string[] = []) {
         super(repository);
+        this.#refusedClientIds = new Set(refusedClientIds);
     }
 
     async putSession(session: IssuedAuthSession): Promise<void> {
@@ -55,7 +59,9 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
         expectedRevision: number | null = null
     ): Promise<RuntimeStateConditionalWriteResult> {
         const persisted = decodePersistedAuthSession(session);
-        if (persisted.guestRoom) throw new TypeError('Guest transport cannot appear in the account token index.');
+        if (persisted.guestRoom) {
+            throw new TypeError('Guest transport cannot appear in the account token index.');
+        }
         return expectedRevision === null
             ? await this.putValueIfAbsent(
                 {
@@ -133,11 +139,13 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
             return { value: undefined, expiredEntry: read.expiredEntry };
         }
         const value = decodePersistedAuthSession(read.value.value);
-        if (value.guestRoom) throw new TypeError('Guest transport cannot appear in the account token index.');
+        if (value.guestRoom) {
+            throw new TypeError('Guest transport cannot appear in the account token index.');
+        }
         if (value.accessTokenDigest !== accessTokenDigest) {
             throw new TypeError('Persisted auth session token digest identity differs');
         }
-        return { value: { entry: read.value.entry, value }, expiredEntry: undefined };
+        return this.#toAcceptedRead({ entry: read.value.entry, value });
     }
 
     async findSessionBySessionIdEntry(
@@ -154,8 +162,15 @@ export class AuthSessionPersistence extends RuntimeStateJsonStore {
             authSessionKey(sessionId)
         );
         return read.value
-            ? { value: decodeAuthSessionBySessionIdEntry(sessionId, read.value), expiredEntry: undefined }
+            ? this.#toAcceptedRead(decodeAuthSessionBySessionIdEntry(sessionId, read.value))
             : { value: undefined, expiredEntry: read.expiredEntry };
+    }
+
+    #toAcceptedRead(stored: RuntimeStateEntryValue<PersistedAuthSession>): RuntimeStateEntryRead<PersistedAuthSession> {
+        return {
+            value: this.#refusedClientIds.has(stored.value.clientId) ? undefined : stored,
+            expiredEntry: undefined
+        };
     }
 
     async deleteSession(session: IssuedAuthSession): Promise<void> {

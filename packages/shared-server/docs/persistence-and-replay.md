@@ -171,18 +171,37 @@ authorised socket generation. Its owner is
   confirms it cancelled the renewal statement on timeout, the process warns
   and waits for the next scheduled heartbeat. Only a successful renewal
   grants more time. Repeated timeouts never postpone fencing.
-- **A server that misses its lease is fenced as a whole.** A process stops
-  when renewal is refused, the outcome is uncertain, another error occurs,
-  or its monotonic clock reaches the send time of the last confirmed
-  registration or renewal plus the lease, even with a renewal in flight.
-  A fenced server stops its queue workers, closes every socket with `1012`
-  `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
-  server, closes the requests still open, and exits: 0, or 1 when a step failed or
-  `RALLAR_SHUTDOWN_DEADLINE_MS` passed. While the process's monotonic clock keeps pace with the database's,
-  as it does through a suspension of the process, the local deadline is never
-  later than the database's expiry, so a process fences itself before a
-  survivor closes its sockets; a renewal slower than the lease fences a live
-  process.
+- **A short outage of the database stops no server.** A renewal that fails
+  because the database cannot be reached leaves the confirmed lease and its
+  deadline as they are. At every heartbeat the process also asks the database a
+  small query, each time on a new connection. Without a connection within 4 s
+  and an answer within 5 s the database counts as unreachable; any answer, a
+  refusal included, counts as reachable, so a slow or locked database never
+  stops a server this way. A process whose database is still unreachable 40 to
+  55 s after it last answered, a confirmed renewal or the small query, stops,
+  and its players move to a server that reaches it. It asks once more before it
+  stops, which in a silent outage adds up to 5 s, so the stop can come 60 s
+  after the last answer. The limit is one heartbeat plus 30 s, so an outage of
+  up to 30 s stops none; its random part keeps the servers from stopping at one
+  moment (D1404).
+- **A database that answers with a full disk, no memory or an I/O error**
+  (SQLSTATE classes 53 and 58) also leaves the confirmed lease and its
+  deadline as they are, and the warning names the error's code. Such a
+  database answers the small query, so only the lease deadline stops the
+  server.
+- **A server that misses its lease is fenced as a whole.** A process stops when
+  renewal is refused, an error other than these occurs, its database stays
+  unreachable past that limit, or its monotonic clock reaches the send time of
+  the last confirmed registration or renewal plus the lease, even with a renewal
+  in flight. A fenced server stops its queue workers, closes every socket with
+  `1012` `rtc-topology-delivery-lease-lost`, stops its background tasks and its
+  HTTP server, closes the requests still open, and exits: 0, or 1 when a step
+  failed or its deadline passed: 5 s when the database cannot be reached, else
+  `RALLAR_SHUTDOWN_DEADLINE_MS`. While the process's monotonic clock keeps pace
+  with the database's, as it does through a suspension of the process, the local
+  deadline is never later than the database's expiry, so a process fences itself
+  before a survivor closes its sockets; a renewal slower than the lease fences a
+  live process.
 - **A false positive:** a server that was slow and not dead, suspended past its
   lease, is treated as lost: a survivor closes its sockets' presence as
   `server-lost`, dated at the lapse, and the server fences itself when it runs
@@ -575,6 +594,15 @@ statements has its own: `idle_in_transaction_session_timeout` (10 s by
 default) ends the connection of a handler idle inside a transaction, a
 suspended server's included, so its locks do not outlast it. That attempt
 fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
+
+**Limit: a command does not outlive a long partial fault.** While a queue can claim rows but its commands fail, for
+example because a table they need is missing, each command uses its 20 attempts in about five and a half minutes and
+ends `FAILED`. None of its writes remain. Its caller reads 503 with the code `app-inbox-retry-exhausted`, and so does
+every repetition of the same request id for the finished retention (24 hours by default), also after the repair. A new
+request id runs the command again. An operator can read the row through the admin routes but has no action that runs it
+again. A database that cannot be reached at all costs a waiting row no attempts, since no row can be claimed; a row
+claimed before has used that one. Only such a failure of the server pauses a queue; a missing table does not (D1454).
+`APP_OUTBOX` rows have the same 20 attempts and no caller.
 
 ## Outbox and publication boundary
 

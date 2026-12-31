@@ -1,6 +1,7 @@
 import type { View } from '../battleship/battleship.ts';
 import type * as Checkers from '../checkers/checkers.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
+import { checkersGame, hexGame } from '../games.ts';
 import type * as Hex from '../hex/hex.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type { Match, Seat } from '../table-match.ts';
@@ -13,12 +14,13 @@ export interface PublicPositions {
 }
 
 export const nightGames = {
-    checkers: 'Checkers',
+    [checkersGame.id]: 'Checkers',
     battleship: 'Battleship',
-    hex: 'Hex',
+    [hexGame.id]: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
 } satisfies Record<keyof PublicPositions | 'battleship', string>;
+export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
 export function isNightGame(value: unknown): value is NightGame {

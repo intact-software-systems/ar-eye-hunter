@@ -10,6 +10,7 @@ import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistenc
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
@@ -53,6 +54,10 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { BrowserOrderedTrackStorage } from './browser-ordered-track-storage.ts';
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
+import {
+    resolveBrowserFastRefusal,
+    writeBrowserFastMessage
+} from './fast/write-browser-fast-message.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
     RallarMessageHandle,
@@ -148,6 +153,10 @@ export class BrowserRallarMessageDispatch {
         }
         const refusal = this.readAdmissionRefusal(delivery);
         const { publication } = delivery;
+        if (isALFastMessage(delivery.message)) {
+            writeBrowserFastMessage(delivery, epoch.settlements[delivery.carrier], refusal?.verdict);
+            return;
+        }
         if (refusal === undefined && publication !== undefined) {
             this.input.publicationStages.stage({
                 delivery: { ...delivery, publication },
@@ -615,6 +624,10 @@ export class BrowserRallarMessageDispatch {
         const { message, access } = delivery;
         const { wsTopicPolicy: policy, webSocketQueueBox } = delivery.context.middleware;
         const topicId = message.route.topicId;
+        const fastRefusal = resolveBrowserFastRefusal(delivery);
+        if (fastRefusal !== undefined) {
+            return toUnsupported(fastRefusal);
+        }
         const carried = isRallarServerWsCarriedTopic(policy, message);
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');

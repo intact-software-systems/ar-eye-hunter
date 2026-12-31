@@ -1,14 +1,10 @@
-import {
-    AL_MESSAGE_ENVELOPE_VERSION,
-    readALTargetGroupRef,
-    type ALMessage
-} from '@shared/al-contracts/al-contract.ts';
+import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
-import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
 import { readALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
+import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
@@ -23,6 +19,7 @@ import type {
     RallarServerWsTopicDeclarations,
     RallarServerWsTopicPolicy
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsFastRefusal } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-fast-refusal.ts';
 import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
 import { toRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/to-rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -43,6 +40,7 @@ import {
     toRallarServerWsMessage,
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
+import { deliverRallarServerWsFastMessage } from './deliver-rallar-server-ws-fast-message.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
@@ -70,6 +68,7 @@ import {
     type RallarServerWsLiveCopyAuthorization
 } from './republish-rallar-server-ws-live-copy.ts';
 import { toRallarServerWsFirstLivePublication } from './to-rallar-server-ws-first-live-publication.ts';
+import { toRallarServerWsRejectionNack } from './to-rallar-server-ws-rejection-nack.ts';
 
 const ROUTER_CALLBACK_ID = 'rallar-server-ws-router';
 
@@ -148,6 +147,7 @@ export class RallarServerWsRouter {
     private readonly readServerPublishAudience: RallarServerWsRouterOptions['readServerPublishAudience'];
     private readonly wakeOutbox: RallarServerWsRouterOptions['wakeOutbox'];
     private readonly livePublication: RallarServerWsRouterOptions['livePublication'];
+    private readonly fastMessages: RallarServerWsRouterOptions['fastMessages'];
     private readonly service: WsQueueBoxServerService;
     private readonly nowEpochMs: () => number;
     /** The peer id the WS server answers as: the id clients address it by and its own publishes carry (D57, D58). */
@@ -162,9 +162,13 @@ export class RallarServerWsRouter {
         assertAdvertisedPayloadLimit(maxPayloadBytes);
         this.service = service;
         this.serverPeerId = service.name;
-        this.registry = new RallarServerWsTopicRegistry(options.grantedTopics);
         this.sendNacks = options.sendNacks ?? true;
         this.defaultFanout = options.defaultFanout ?? 'live-only';
+        this.fastMessages = options.fastMessages;
+        this.registry = new RallarServerWsTopicRegistry({
+            grantedTopics: options.grantedTopics,
+            defaultFanout: this.defaultFanout
+        });
         this.topicDeclarations = {
             defaultFanout: this.defaultFanout,
             allowImplicitUserTopics: options.allowImplicitUserTopics ?? true,
@@ -210,6 +214,17 @@ export class RallarServerWsRouter {
                     computeAdmittedRallarServerWsMessage(message, entry.audit.expiryTs.epochMilliseconds),
                     context.source
                 )
+        });
+        this.service.onFastMessageDo({
+            onMessage: async (message, scope) =>
+                await deliverRallarServerWsFastMessage({
+                    message,
+                    scope,
+                    fastMessages: this.fastMessages,
+                    registry: this.registry,
+                    nowEpochMs: this.nowEpochMs,
+                    createContext: () => this.toMessageContext(this.registry.find(message), message, scope)
+                })
         });
         this.installed = true;
         return this;
@@ -341,6 +356,32 @@ export class RallarServerWsRouter {
         };
     }
 
+    /**
+     * What the message and its topic say by themselves. The room is asked by the delivery, which remembers it, so no
+     * room is read here.
+     */
+    private authorizeFastMessage(message: ALMessage): WsServerInboundAuthorization {
+        const rejection = isMiddlewareOwnedMessage(message)
+            ? {
+                code: 'unsupported' as const,
+                reason: 'unsupported' as const,
+                logMessage: `Rejected a fast message on a topic or type of the platform: ${message.route.topicId}`
+            }
+            : this.decodeIngress(message).left;
+        return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
+    }
+
+    private toRefusedAuthorization(rejection: RallarServerWsRouter.Rejection): WsServerInboundAuthorization {
+        return {
+            authorized: false,
+            reason: rejection.reason,
+            rejectionCode: rejection.code,
+            logMessage: rejection.logMessage,
+            sendNack: this.sendNacks,
+            serverSnapshotVersion: rejection.serverSnapshotVersion
+        };
+    }
+
     private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {
         const noneKeptReport = readALNoneKeptReport(message);
         if (noneKeptReport !== undefined) {
@@ -349,6 +390,9 @@ export class RallarServerWsRouter {
                 registry: this.registry,
                 authorizeRoomMessage: this.authorizeRoomMessage
             });
+        }
+        if (isALFastMessage(message)) {
+            return this.authorizeFastMessage(message);
         }
         if (isMiddlewareOwnedMessage(message)) {
             return message.proof === undefined ? { authorized: true } : {
@@ -366,14 +410,7 @@ export class RallarServerWsRouter {
             resendSenderPrincipalId: undefined
         });
         if (admitted.left) {
-            return {
-                authorized: false,
-                reason: admitted.left.reason,
-                rejectionCode: admitted.left.code,
-                logMessage: admitted.left.logMessage,
-                sendNack: this.sendNacks,
-                serverSnapshotVersion: admitted.left.serverSnapshotVersion
-            };
+            return this.toRefusedAuthorization(admitted.left);
         }
         const audience = admitted.right!.audience;
         return audience === undefined ? { authorized: true } : {
@@ -507,9 +544,14 @@ export class RallarServerWsRouter {
     /**
      * A live publication never enters an outbox (D482): the server refuses it by the shared topic-policy rule.
      * Like the reserved, unknown and oversized refusals it runs in `decodeIngress`, before authorization, so an
-     * unauthorised sender's live publication on an outbox topic is told `unsupported`.
+     * unauthorised sender's live publication on an outbox topic is told `unsupported`. A fast message its topic or its own
+     * settings do not let pass is refused here in the same way (D1425).
      */
     private resolveFanoutRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
+        const fastRefusal = resolveRallarServerWsFastRefusal(this.topicDeclarations, message, this.serverPeerId);
+        if (fastRefusal !== undefined) {
+            return { code: 'unsupported', reason: 'unsupported', logMessage: fastRefusal };
+        }
         return isRallarServerWsRefusedLivePublication(this.topicDeclarations, message, this.serverPeerId)
             ? {
                 code: 'unsupported',
@@ -655,13 +697,6 @@ export class RallarServerWsRouter {
     }
 }
 
-/** The server's own stamp on a NACK it answers a refused message with. */
-interface RallarServerWsNackStamp {
-    readonly serverPeerId: string;
-    readonly nackMsgId: string;
-    readonly observedAtEpochMs: number;
-}
-
 /** The topic policy advertises the router's own payload limit, so the limit needs a JSON form a page decodes. */
 function assertAdvertisedPayloadLimit(maxPayloadBytes: number): void {
     if (!isRallarServerWsPayloadLimit(maxPayloadBytes)) {
@@ -669,36 +704,6 @@ function assertAdvertisedPayloadLimit(maxPayloadBytes: number): void {
             `Rallar server WS router maxPayloadBytes must be a finite number of bytes at or above 0: ${maxPayloadBytes}`
         );
     }
-}
-
-/** The NACK the server answers a refused message's origin with, naming the refusal's reason. */
-function toRallarServerWsRejectionNack(
-    message: ALMessage,
-    rejection: RallarServerWsRouter.Rejection,
-    { serverPeerId, nackMsgId, observedAtEpochMs }: RallarServerWsNackStamp
-): ALMessage {
-    return newALNackControlMessage(
-        {
-            v: AL_MESSAGE_ENVELOPE_VERSION,
-            msgId: nackMsgId,
-            senderId: serverPeerId,
-            ts: observedAtEpochMs,
-            traceId: message.id.traceId
-        },
-        {
-            fromPeerId: serverPeerId,
-            toPeerId: message.id.senderId,
-            logicalRecipientPeerId: serverPeerId,
-            originPeerId: message.id.senderId,
-            msgId: message.id.msgId,
-            reason: rejection.reason,
-            observedAtEpochMs,
-            ...(rejection.serverSnapshotVersion === undefined
-                ? {}
-                : { serverSnapshotVersion: rejection.serverSnapshotVersion }),
-            proof: null
-        }
-    );
 }
 
 /** A proxy rule's room broadcast: the room's route and targets, less the peers the rule leaves out. */

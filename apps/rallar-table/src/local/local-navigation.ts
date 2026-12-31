@@ -27,6 +27,7 @@ export class LocalNavigation {
     private restore: 'prompt' | 'stay' | undefined;
     private destination: 'library' | 'setup' = 'setup';
     private departing = false;
+    private returning = false;
     private forwardLimit: number = depth.library;
 
     constructor(browser: Window, publish: (entry: LocalEntry) => void) {
@@ -57,6 +58,7 @@ export class LocalNavigation {
         }
         return () => {
             this.browser.removeEventListener('popstate', this.traverse);
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
             this.browser.removeEventListener('beforeunload', warnBeforeReload);
         };
     }
@@ -121,17 +123,22 @@ export class LocalNavigation {
     leave = () => {
         if (!this.departing && this.overlay === 'leave') {
             this.departing = true;
-            this.browser.history.go(depth[this.destination] - 4);
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
+            if (!this.returning) {
+                this.browser.history.go(depth[this.destination] - 4);
+            }
         }
     };
 
     private traverse = (event: PopStateEvent) => {
+        this.returning = false;
+        if (this.departing) {
+            // The departure moves on from here. A second return would overshoot its destination.
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
+        }
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
-            // Fragments add a history stop outside the local path, even after their URL is scrubbed.
-            if (this.screen !== 'library') {
-                this.browser.history.back();
-            }
+            this.returnToLocalPath();
             return;
         }
         const position = historyPosition(target);
@@ -159,6 +166,11 @@ export class LocalNavigation {
             this.browser.history.go(depth.playing - position);
             return;
         }
+        if (this.departing && position !== depth[this.destination]) {
+            // A fragment shifted the starting point. Only the chosen destination ends a departure.
+            this.browser.history.go(depth[this.destination] - position);
+            return;
+        }
         if (this.departing || (this.screen === 'result' && position < depth.result)) {
             this.forwardLimit = depth.setup;
             this.departing = false;
@@ -175,14 +187,34 @@ export class LocalNavigation {
         this.display(target);
     };
 
+    /** Fragments add a history stop outside the local path, even after their URL is scrubbed. */
+    private returnToLocalPath() {
+        if (this.browser.location.hash) {
+            // Alerts are read from the address at hashchange. Returning before then would lose them.
+            this.browser.addEventListener('hashchange', this.leaveFragment, { once: true });
+        }
+        else {
+            this.leaveFragment();
+        }
+    }
+
+    private leaveFragment = () => {
+        if (this.screen !== 'library') {
+            this.returning = true;
+            this.browser.history.back();
+        }
+    };
+
     private write(entry: LocalEntry, replace = false) {
         const history = this.browser.history;
         const state = { ...history.state, tableLocal: entry };
+        // Without a fragment of its own, a local entry differs from every fragment, so hashchange always follows.
+        const { pathname, search } = this.browser.location;
         if (replace) {
-            history.replaceState(state, '');
+            history.replaceState(state, '', pathname + search);
         }
         else {
-            history.pushState(state, '');
+            history.pushState(state, '', pathname + search);
         }
         // A resignation belongs to the player who opened it. Forward cannot renew that intent.
         this.forwardLimit = entry.overlay === 'resign' ? depth[entry.screen] : historyPosition(entry);

@@ -1,5 +1,6 @@
 import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { PartyOfferReader } from '@shared-server/rallar-system/parties/party-offer-reader.ts';
 import type { PartyReader } from '@shared-server/rallar-system/parties/party-reader.ts';
 import type { PartyService } from '@shared-server/rallar-system/parties/party-service.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
@@ -17,6 +18,7 @@ import {
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 
 export interface PartyRouteDependencies {
+    readonly offers: PartyOfferReader | null;
     readonly reader: Pick<PartyReader, 'read'>;
     readonly mutation: Pick<PartyService['mutate'], 'submit'>;
     readonly mutationQuota: RateLimiterPolicy;
@@ -24,14 +26,31 @@ export interface PartyRouteDependencies {
 }
 
 export function registerPartyRoutes(app: Hono, dependencies: PartyRouteDependencies): void {
-    app.get('/api/parties/apps/:applicationId/workspaces/:workspaceId', (context) => readParty(context, dependencies));
+    app.get(
+        '/api/parties/apps/:applicationId/workspaces/:workspaceId',
+        (context) => readParty(context, dependencies, 'party')
+    );
+    if (dependencies.offers) {
+        app.get(
+            '/api/parties/apps/:applicationId/workspaces/:workspaceId/offers',
+            (context) => readParty(context, dependencies, 'offers')
+        );
+        app.get(
+            '/api/parties/apps/:applicationId/workspaces/:workspaceId/offer-settings',
+            (context) => readParty(context, dependencies, 'offer-settings')
+        );
+    }
     app.post(
         '/api/parties/apps/:applicationId/workspaces/:workspaceId/requests/:requestId',
         (context) => changeParty(context, dependencies)
     );
 }
 
-async function readParty(context: Context, dependencies: PartyRouteDependencies): Promise<Response> {
+async function readParty(
+    context: Context,
+    dependencies: PartyRouteDependencies,
+    view: 'party' | 'offers' | 'offer-settings'
+): Promise<Response> {
     context.header('Cache-Control', 'private, no-store');
     try {
         const session = await dependencies.requireSession(context.req);
@@ -39,6 +58,12 @@ async function readParty(context: Context, dependencies: PartyRouteDependencies)
             applicationId: context.req.param('applicationId'),
             workspaceId: context.req.param('workspaceId')
         });
+        if (view === 'offers') {
+            return context.json(await dependencies.offers!.readOffers(scope, session.clientId));
+        }
+        if (view === 'offer-settings') {
+            return context.json(await dependencies.offers!.readSettings(scope, session.clientId));
+        }
         return context.json(await dependencies.reader.read(scope, session.clientId));
     }
     catch (error) {
@@ -57,11 +82,14 @@ async function changeParty(context: Context, dependencies: PartyRouteDependencie
                 dependencies.mutationQuota.timebasedFilterMs
             );
         }
+        const request = decodePartyRequest(await context.req.json());
+        if ('expectedPartyRevision' in request.intent && dependencies.offers === null) {
+            throw new TypeError('Party offers are disabled');
+        }
         const scope = decodeStateScope({
             applicationId: context.req.param('applicationId'),
             workspaceId: context.req.param('workspaceId')
         });
-        const request = decodePartyRequest(await context.req.json());
         if (request.ref.applicationId !== scope.applicationId || request.ref.workspaceId !== scope.workspaceId) {
             throw new TypeError('Party request differs from its HTTP scope');
         }

@@ -136,7 +136,7 @@ export type RallarRtcSignalAdmission =
     }>
     | Readonly<{ outcome: 'never-admitted'; }>;
 
-/** One handshake signal this browser could not hand to the transport. */
+/** One handshake signal that is lost: this browser could not send it and does not keep it for later. */
 export interface RallarRtcSignalingFailure {
     readonly peerId: string;
     readonly signalKind: 'offer' | 'answer' | 'candidate';
