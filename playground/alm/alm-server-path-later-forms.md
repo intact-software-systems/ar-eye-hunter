@@ -171,10 +171,32 @@ The append stands for what the same message would cost through AppInbox: about f
 
 - **`command` gains when others leave the links,** clearly so with 3 players; with 7 no clear gain was seen. In the runs with a silent server the harm came only from moving a message that must arrive without a way back.
 - **`live` alone may move without that harm,** as the second form did. But alone it makes AR Eye Hunter worse at 625 kbit/s. So the two failures pull in opposite directions, and no form measured escapes both.
-- **Counting a gap between two looks for 250 ms at most** cured the false starts in 5 of 5 runs with stalls. A later signal can use it. But in one of 40 runs with a silent server a page with a free upload started, and why is not known.
+- **Counting a gap between two looks for 250 ms at most** cured the false starts in 5 of 5 runs with stalls. But the sign under it is unreliable, see [below](#what-the-sign-really-reads). In one of 40 runs with a silent server a page with a free upload started, and why is not known.
 - **Sending less does not repair AR Eye Hunter either.** It was measured beside this trial and is not built ([D1445](../../docs/decisions/alm/d1445.md)): 38 % against today's 81 % at 0.75 Mbit/s, no gain at 1.0, a gain at 1.25, on a device that keeps up. A slowed device gained at 1.0 and lost at 0.75.
 - **An app can choose `ws` today** for a channel. In every place with a full upload and a server that answers, that delivered most, but for 240 kbit/s with 7 players, where nothing helps the weak player. It costs the server on every network, and it cuts off a player whose own path to the server is silent.
 - A way back for a message that reached no one, or not everyone, over the server, or both ways at once, would be a new form with a trial of its own. Neither is built or measured, and no further form is planned. A fallback for each recipient alone, for one full link among others, has [its own plan](../../plans/active/alm-per-recipient-fallback.md).
+
+## What the sign really reads
+
+Added on 31 December 2026, after the verdict. Both forms call a link standing when bytes handed to it one second ago are still unsent, and they read that from the channel's `bufferedAmount`. **That number does not follow the bytes closely.** Another session measured on two bare pages without Rallar code that in Chromium it falls only after more than 100 KiB have left, or when nothing waits any more.
+Our channels hold about 64 KiB at most, so on a slow link the page can read "nothing has left" while the messages arrive at the other side.
+
+Checked in this trial's recordings, 3 players, no new runs. A channel is ordered, so when a message sent after the mark has already arrived, the marked bytes have arrived too, and the reading was false. The recordings do not say which of the page's two links leads to which player, so there are two figures: false for certain (such a message had arrived at both players), and false at most (at one of them).
+
+| Upload of the weak player            | Way | Readings that a link stands | False for certain | False at most | First such reading of a run, false for certain |
+| ------------------------------------ | --- | --------------------------- | ----------------- | ------------- | ---------------------------------------------- |
+| 240 kbit/s                           | A   | 2,431                       | 15 %              | 52 %          | 0 of 5                                         |
+| 240 kbit/s                           | N   | 268                         | 61 %              | 87 %          | 0 of 5                                         |
+| 500 kbit/s                           | A   | 819                         | 98 %              | 100 %         | 5 of 5                                         |
+| 500 kbit/s                           | N   | 11                          | 100 %             | 100 %         | 5 of 5                                         |
+| 384 kbit/s, server silent 20 to 50 s | A   | 16,661                      | 54 %              | 91 %          | 31 of 45                                       |
+| 384 kbit/s, server silent 20 to 50 s | N   | 947                         | 77 %              | 97 %          | 4 of 5                                         |
+| 384 kbit/s, server silent 20 to 50 s | T   | 7,933                       | 59 %              | 92 %          | 20 of 40                                       |
+
+- **So the sign does not say that a link stands.** It says that bytes have waited in the page and that the browser has not reported progress for a second. With a narrow upload that mostly comes together with late messages, which is why the switch still helped. At 500 kbit/s it started although both links were moving.
+- **The figures of the runs stand,** since they count what arrived and when. The verdict stays: not proposed.
+- The figures under A come from replaying the rule on the unsent bytes recorded each 100 ms. They are not recounted. Rooms of 7 and AR Eye Hunter were not checked. This may also explain the false starts after a stall and the one start on a free upload; neither was tested.
+- **A further attempt needs another sign,** for example bytes that the other side has confirmed, and rules of its own.
 
 ## What this does not show
 
