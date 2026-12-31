@@ -213,6 +213,8 @@ The bench of two bare pages again, 60 s, seeds 11 to 15. The sender offers a `li
 3. **`command`s:** the share that came within 3 s, and the longest. Read in the same way.
 4. **The good network:** if today's sign never says full there, the wrong number does nothing on it.
 
+**A follow-up, set after the 60 runs of the four signs were read and before its own.** Today's sign did better for commands than the true ones at 64 KiB, so the size of the limit is on trial too: `told-16` and `confirmed-16`, the same signs from 16 KiB, on poor and narrow with the same seeds. Read as above: a sign **does harm** against today's if the share of commands within 3 s, or of `live` values within 1 s, is lower in all five seeds, and it is **better** if one of them is higher in all five and the other not lower in all five.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.
