@@ -38,6 +38,8 @@ interface Room {
     readonly origin: RtcOriginOverlayFixture;
     /** Each player's page as it is now: a page loaded again takes the place of the one before it. */
     readonly players: Record<string, RtcRelayOverlayFixture>;
+    /** The topics c is subscribed to now; b stays subscribed. */
+    readonly topicsOfC: string[];
     /** What each link has carried so far, by its two ends and the page that sent it. */
     readonly carried: Map<string, number>;
 }
@@ -110,7 +112,36 @@ describe('a receipted ordered send that a player receives only below its positio
         await exchangeFor(room, PAST_RETRIES_MS, () => true);
 
         expect(await countCopiesToC(room, late)).toBe(copiesToC);
+        // A relay gets each of them too; answered, it got one.
+        expect(readCopies(room.origin.channels[layout.a!.at(-1)!]!.sent, late)).toBe(copiesToC);
         expect(readHandle(room, late)).toMatchObject({ state: 'failed', evidence: { unconfirmedRecipientPeerIds: ['c'] } });
+    });
+});
+
+describe('a receipted ordered send to a player that passed over it unsubscribed', () => {
+    useFakeClock();
+
+    // c never waited for 2: it passed the track's position on while it took nothing. Subscribed again, it cannot tell that from
+    // a give-up, so it stays silent, where the sender once read `acknowledged` with c outside.
+    it('ends failed when its lost copy comes again only once the player subscribed again', async () => {
+        const room = await createRoom(DIRECT, 'receiver');
+        await send(room, 1);
+        await exchangeFor(room, SETTLE_MS, () => true);
+        const missed = await send(room, 2);
+        await exchange(room, () => false);
+        room.topicsOfC.length = 0;
+        const passedOver = await send(room, 3);
+        await exchangeFor(room, SETTLE_MS, () => true);
+        room.topicsOfC.push(PUBLICATION_TOPIC_ID);
+
+        await exchangeFor(room, PAST_RETRIES_MS, () => true);
+
+        expect(room.players.c!.heard).toEqual(['1']);
+        expect(readHandle(room, passedOver)).toMatchObject({ state: 'acknowledged', evidence: { outsideAudienceRecipientPeerIds: ['c'] } });
+        expect(readHandle(room, missed)).toMatchObject({
+            state: 'failed',
+            evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
+        });
     });
 });
 
@@ -243,7 +274,7 @@ async function createRoom(layout: Layout, receipt: Receipt, grantOfC: GroupPubli
         grantedTopics: createRtcGrantedTopicsFixture([PUBLICATION_TOPIC_ID]),
         publicationCrypto: chain.keys.a
     });
-    const room: Room = { chain, layout, receipt, origin, players: {}, carried: new Map() };
+    const room: Room = { chain, layout, receipt, origin, players: {}, topicsOfC: [PUBLICATION_TOPIC_ID], carried: new Map() };
     openPage(room, 'b');
     openPage(room, 'c');
     return room;
@@ -255,7 +286,7 @@ function openPage(room: Room, peerId: string): void {
     room.players[peerId] = createChainHop(room.chain, {
         selfPeerId: peerId,
         neighbourPeerIds: [parentPeerId, ...room.layout[peerId]!],
-        topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID])
+        topicSubscriptions: createRtcTopicSubscriptionsFixture(peerId === 'c' ? room.topicsOfC : [PUBLICATION_TOPIC_ID])
     });
     [...room.carried.keys()].filter((link) => link.startsWith(`${peerId}>`)).forEach((link) => room.carried.delete(link));
 }

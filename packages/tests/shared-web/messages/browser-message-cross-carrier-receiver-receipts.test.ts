@@ -115,6 +115,8 @@ interface ReceiptLoopExpectation {
     readonly orderedSeq?: number;
     /** The origin's carriers share the session's ordering heads, as in a browser; absent, each keeps its own. */
     readonly sharesOrderingHeads?: true;
+    /** Who is in the room when the loop starts; absent, everybody. */
+    readonly startsWith?: readonly string[];
 }
 
 const RECEIVER_EXPECTATION: ReceiptLoopExpectation = {
@@ -496,6 +498,74 @@ describe('cross-carrier receipts', () => {
         expect(c.delivered).toEqual(['{"beforeStart":5}']);
     });
 
+    // What the sender sent the room without c is not c's to wait for: neither its first message ever nor its first after an
+    // absence is held or refused.
+    it.each(
+        (['ws', 'rtc-with-ws-fallback'] as const).flatMap((route) => [
+            { route, arrival: 'joined late', heardBefore: [], missed: 1 },
+            { route, arrival: 'left and came back', heardBefore: [1], missed: 2 }
+        ])
+    )('ends acknowledged by c, which $arrival, for the first message the server hands it after that ($route)', async ({ route, heardBefore, missed }) => {
+        const loop = await createReceiptLoop({
+            ...BELOW_POSITION_EXPECTATION,
+            orderedSeq: missed + 1,
+            startsWith: heardBefore.length === 0 ? ['a', 'b'] : ['a', 'b', 'c']
+        });
+        for (const seq of heardBefore) {
+            await deliverOrdered(loop, route, seq, ['b', 'c']);
+        }
+        acceptRoom(loop, ['a', 'b']);
+        await deliverOrdered(loop, route, missed, ['b']);
+        acceptRoom(loop, ['a', 'b', 'c']);
+        await sendLoopMessage(loop, route);
+        if (route === 'rtc-with-ws-fallback') {
+            await handOverToServer(loop);
+        }
+
+        expect(await readAnswersToServerCopy(loop, 'b')).toEqual(['delivered']);
+        expect(await readAnswersToServerCopy(loop, 'c')).toEqual(['delivered']);
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(loop.receivers.c.delivered).toEqual([...heardBefore.map((seq) => `{"beforeStart":${seq}}`), '{"start":true}']);
+        expect(loop.origin.handle.lifecycle()).toMatchObject({
+            state: 'acknowledged',
+            evidence: { confirmedRecipientPeerIds: ['b', 'c'], unconfirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: [] }
+        });
+    });
+
+    // The message lies below c's position, but it names whom the room held when it was sent, so nobody asks c for it.
+    it.each(['ws', 'rtc-with-ws-fallback'] as const)(
+        'ends acknowledged by b alone for a message sent before c joined that reaches b only after c is past it (%s)',
+        async (route) => {
+            const loop = await createReceiptLoop({
+                ...BELOW_POSITION_EXPECTATION,
+                expectedRecipientPeerIds: ['b'],
+                handedOverPeerIds: ['b'],
+                orderedSeq: 1,
+                startsWith: ['a', 'b']
+            });
+            await sendLoopMessage(loop, route);
+            await loop.clock.advanceBy(100);
+            acceptRoom(loop, ['a', 'b', 'c']);
+            await deliverOrdered(loop, route, 2, ['c']);
+            if (route === 'rtc-with-ws-fallback') {
+                await handOverToServer(loop);
+            }
+
+            expect(await readAnswersToServerCopy(loop, 'b')).toEqual(['delivered']);
+            await loop.clock.advanceBy(100);
+            await returnReceiptToOrigin(loop, 'complete');
+
+            expect(loop.receivers.c.delivered).toEqual(['{"beforeStart":2}']);
+            expect(loop.server.sockets.c.sent.some((frame) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId)).toBe(false);
+            expect(loop.origin.handle.lifecycle()).toMatchObject({
+                state: 'acknowledged',
+                evidence: { expectedRecipientPeerIds: ['b'], confirmedRecipientPeerIds: ['b'], outsideAudienceRecipientPeerIds: [] }
+            });
+        }
+    );
+
     it('times out naming c, and keeps b that confirmed over RTC, when the ACK of c never reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
@@ -795,7 +865,8 @@ async function createReceiptLoop(
     const submission: ReceiptLoop['submission'] = { holdFinalAck: false, heldFinalAcks: [] };
     const room = createOriginSnapshot(['a', 'b', 'c'], 4);
     const snapshot = expectation.mode === 'leader' ? toOriginDirectedSnapshot(room, 'c', Date.now()) : room;
-    const server = await createReceiptLoopServer(snapshot, expectation.fanout ?? 'live-only');
+    const start = expectation.startsWith === undefined ? snapshot : createOriginSnapshot(expectation.startsWith, 4);
+    const server = await createReceiptLoopServer(start, expectation.fanout ?? 'live-only');
     const registry = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -809,7 +880,7 @@ async function createReceiptLoop(
     const ws = await createReceiptLoopPeer('a', (settlement) => registry.record(settlement), () => undefined, sharedStores?.ws);
     const rtc = createRtcOriginOverlayFixture({
         stores: sharedStores?.rtc,
-        snapshot,
+        snapshot: start,
         nextHopPeerIds: ['b', 'c'],
         onSettlement: (settlement) => registry.record(settlement)
     });
@@ -1214,6 +1285,58 @@ async function deliverOriginalRtcMessage(loop: ReceiptLoop): Promise<void> {
     });
 }
 
+type OrderedRoute = 'ws' | 'rtc-with-ws-fallback';
+
+/** The origin's seq on the ordered track, which each of `recipients` is handed; the server records whom it sent it. */
+async function deliverOrdered(loop: ReceiptLoop, route: OrderedRoute, seq: number, recipients: readonly ('b' | 'c')[]): Promise<void> {
+    if (route === 'rtc-with-ws-fallback') {
+        await loop.origin.rtc.manager.enqueueLegIfAbsent(createOrderedPredecessor(seq, 'at-least-once'), 'hold');
+        await loop.clock.advanceBy(100);
+    }
+    else {
+        await loop.origin.ws.ws.enqueueOutboxIfAbsent(createOrderedPredecessor(seq, 'at-least-once'));
+        await submitToServer(loop, seq);
+    }
+    for (const peerId of recipients) {
+        const readCopy = () =>
+            (route === 'ws' ? loop.server.sockets[peerId].sent.map(decodePersistedALMessage) : loop.origin.rtc.channels[peerId]!.sent)
+                .find((message) => message.ordering?.seq === seq);
+        await loop.clock.advanceUntil(() => readCopy() !== undefined);
+        const { rtc, ws } = loop.receivers[peerId];
+        const admitted = route === 'ws'
+            ? await ws.acceptIncomingMessage(readCopy()!)
+            : await rtc.admitIncomingMessage(readCopy()!, { kind: 'rtc-peer', peerId: 'a' });
+        expect(admitted.right?.kind).toBe('admitted');
+    }
+    await loop.clock.advanceBy(100);
+}
+
+/** The server receives the origin's frame of the ordered track's `seq`. */
+async function submitToServer(loop: ReceiptLoop, seq: number): Promise<void> {
+    const readFrame = () => loop.origin.ws.socket.sent.find((frame) => decodePersistedALMessage(frame).ordering?.seq === seq);
+    await loop.clock.advanceUntil(() => readFrame() !== undefined);
+    await loop.server.sockets.a.receive(readFrame()!);
+}
+
+/** The origin sends the loop's message: `ws` to the server, the fallback over RTC, where every copy is lost. */
+async function sendLoopMessage(loop: ReceiptLoop, route: OrderedRoute): Promise<void> {
+    if (route === 'ws') {
+        loop.origin.dispatch.send({ ...loop.origin.delivery, carrier: 'ws', canFallback: false });
+        await submitToServer(loop, loop.expectation.orderedSeq!);
+        return;
+    }
+    loop.origin.dispatch.send(loop.origin.delivery);
+    await loop.clock.advanceUntil(() => loop.origin.rtc.channels.b!.sent.some((message) => message.id.msgId === loop.origin.handle.msgId));
+}
+
+/** The server and the origin see `peerIds` in the room from now on; each receiver's page sees the whole room throughout. */
+function acceptRoom(loop: ReceiptLoop, peerIds: readonly string[]): void {
+    const snapshot = createOriginSnapshot(peerIds, 4);
+    loop.server.setRoom(snapshot);
+    loop.origin.rtc.groups.accept('room', snapshot);
+    loop.origin.roomView.activeSessions = snapshot.activeSessions;
+}
+
 /** The loop's ordered message reaches b, whose answer the origin records, and is lost on its way to c. */
 async function confirmAtBAndLoseAtC(loop: ReceiptLoop): Promise<void> {
     const { b } = loop.receivers;
@@ -1239,19 +1362,23 @@ async function readAnswersToServerCopy(loop: ReceiptLoop, peerId: 'b' | 'c'): Pr
     return receiver.socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource)).map(({ status, reason }) => status ?? reason);
 }
 
+function createOrderedPredecessor(seq: number, reliability: 'best-effort' | 'at-least-once'): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'room.ar-eye-hunter.director', resourceId: `before-start-${seq}`, contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: 'chat.message.v1',
+        resource: { beforeStart: seq },
+        options: { ack: 'none', reliability, ttlMs: 30_000, orderingKey: ORDERED_TRACK_KEY, seq }
+    });
+}
+
 /** The origin's seq on the ordered track, sent before the receipt loop's message and lost on the way to c. */
 async function sendOrderedPredecessorToC(loop: ReceiptLoop, seq: number): Promise<ALMessage> {
     const sentBefore = loop.origin.rtc.channels.c!.sent.length;
     await loop.origin.rtc.manager.enqueueLegIfAbsent(
-        newALMulticastMessage({
-            createdAtEpochMs: Date.now(),
-            senderId: 'a',
-            route: { topicId: 'room.ar-eye-hunter.director', resourceId: `before-start-${seq}`, contextId: 'room' },
-            groupRef: ORIGIN_ROOM,
-            typeId: 'chat.message.v1',
-            resource: { beforeStart: seq },
-            options: { ack: 'none', reliability: 'best-effort', ttlMs: 30_000, orderingKey: ORDERED_TRACK_KEY, seq }
-        }),
+        createOrderedPredecessor(seq, 'best-effort'),
         'hold'
     );
     await loop.clock.advanceBy(100);

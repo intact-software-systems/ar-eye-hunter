@@ -3378,8 +3378,8 @@ position answers a `before-entry` NACK for itself and asks no repair, when the
 copy's record names it the prior `0` (the sender sent it nothing before);
 relays carry it toward the origin as they carry `not-subscribed`, and the receipt
 records the recipient in `outsideAudienceRecipientPeerIds`, never failing the
-message. With a prior above `0` the recipient was there and gave the message up:
-it answers nothing, so a `receiver` or `leader` receipt over RTC ends `failed`
+message. With a prior above `0` the recipient had been sent something before and
+gave the message up, or passed it over while unsubscribed: it answers nothing, so a `receiver` or `leader` receipt over RTC ends `failed`
 with it unconfirmed, unless the message's deadline comes first (`expired`). A stale
 copy no authority recorded is dropped with no NACK, as before
 recorded tracks.

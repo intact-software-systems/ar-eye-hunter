@@ -613,8 +613,8 @@ the recipient outside. Such a recipient witnesses the copy's ordering track: its
 is buffered and no gap is ever asked for, so a copy past where a gap would have been is answered the same way. A
 recipient that receives a recorded frozen copy below its position answers `before-entry` for itself, which places it
 outside the audience as `not-subscribed` does, when the record names it the prior `0`: the sender sent it nothing
-before that copy, so the copy may lie before its entry. With a prior above `0` it was already in the conversation and
-gave the copy up, so it answers nothing and the receipt leaves it unconfirmed (D1494). A relay admits a child's
+before that copy, so the copy may lie before its entry. With a prior above `0` the sender had sent it something
+earlier and the copy never reached its application (given up, or passed over unsubscribed), so it answers nothing and the receipt leaves it unconfirmed (D1494). A relay admits a child's
 relayed NACK
 (`not-subscribed`, `before-entry`, `gap` -- the NACKs inbound control admission handles; every other NACK stays its
 outbound owner's) from a child hop its row waits on and for a recipient of the frozen audience it has neither

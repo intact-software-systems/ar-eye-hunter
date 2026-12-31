@@ -652,8 +652,9 @@ function planNack(
     }
 
     // A prior of 0 says the sender sent this recipient nothing before a stale recorded frozen copy, so the copy may lie
-    // before the recipient's entry. Above 0 the recipient was already in the conversation and gave the copy up: it stays
-    // silent, so the receipt never reads as confirmed (D1494). An unrecorded copy speaks for no entry either.
+    // before the recipient's entry. Above 0 the sender had sent it something earlier, and the copy never reached its
+    // application: given up, or passed over while it took nothing. It stays silent, so the receipt never reads as confirmed
+    // (D1494). An unrecorded copy speaks for no entry either.
     if (
         drop?.code === 'ordering-rejected' && orderingRuntime.status === 'stale' && rejection.frozenRecipient &&
         orderingRuntime.priorSeq === 0

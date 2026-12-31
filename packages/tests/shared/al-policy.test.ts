@@ -849,7 +849,7 @@ describe('a frozen copy below the recipient\'s position', () => {
         expect(plan.nack).toEqual({ enabled: true, toPeerId: 'sender', reason: 'before-entry', missingRanges: [] });
     });
 
-    it('is dropped with no NACK when its record names an earlier message sent to the recipient, which gave it up', () => {
+    it('is dropped with no NACK when its record names an earlier message sent to the recipient', () => {
         const plan = planBelow({ ...stale, priorSeq: 2 });
 
         expect(plan.dropReasonCode).toBe('ordering-rejected');
