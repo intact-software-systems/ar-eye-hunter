@@ -2027,15 +2027,15 @@ fault that was only read before building its repair.
   up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
   two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
   would decide it.
-- A guest without an account can lose its room for seconds when the server's HTTP answers are slow. The page first reads the
-  guest's own record, once its copy has lapsed, and only then renews the room, in one round of limited time
-  (`packages/shared-web/browser/session/refresh-state-heartbeat.ts`). Where the two do not fit, the round is cut and begun
-  again: in Dropworks (2.5 s a round) from 1.25 s for each request on, with Grumpy Town's settings (2 s) from 1.0 s or less
-  (simulated time). Dropworks in a browser on `main` 0db45a326, 2026-12-31, HTTP 1.5 s slower, WebSocket fast, 160 s: with
-  the answers late the guest read "Waiting for the host to reconnect…" five times for about 8 s, in two runs of two. With the
-  requests late the host counted the guest as gone once for 11 to 12 s, in three of three. A repair is prepared: both requests
-  side by side. A player with an account meets the same limit; no loss was seen at 1.5 s, and slower was not run.
-  [run: this entry]
+- A player with an account may lose a room for seconds when the server's HTTP answers are slow, where a game gives a round of
+  presence renewal little time. The page first renews the client session, when that is due, and only then the room, in one round
+  of limited time (`packages/shared-web/browser/session/refresh-state-heartbeat.ts`). With a trial build that keeps a
+  slow connection (K2), Grumpy Town's settings (2 s a round, 11 s of lease) and answers of 1.5 s, two rounds in a row were cut
+  about every 22 s and the third passed. No room was lost in three runs of 150 s, but one more cut round would have left less
+  than 2 s of the lease. On `main` the 50 s rule ended the connection first, after 66 s. Slower answers were not run, nor HTTP
+  alone being slow. For a
+  guest D1492 (#1595) repairs the same limit by sending both at once; for an account the first request writes, so that
+  order needs its own look. [run: `playground/alm/alm-room-online.md`]
 - The server's queue for a slow WebSocket grows without regard to the lifetime of its messages. Shown with a page that kept
   its socket (a trial build, with fallback, one run): on a path that takes less than the room sends, the median age of what
   arrived grew to 225 s in 7.5 minutes, and nearly all of it was dropped as too old. On `main` it stayed at 1 to 13 s, because
@@ -2046,7 +2046,7 @@ fault that was only read before building its repair.
   [run: `playground/alm/alm-room-online.md`]
 - A page whose presence renewals fail asks again every 0.3 s for as long as they fail, and never slower: about 190 requests a
   minute with Dropworks' settings and 240 with Grumpy Town's (`retryMs`, which `browser-session-heartbeat.ts` takes as the
-  first and the longest wait). With #1595 a guest whose own record is missing sends twice that, 380 and 450, and after 61 s of
+  first and the longest wait). Since D1492 (#1595) a guest whose own record is missing sends twice that, 380 and 450, and after 61 s of
   an outage at the latest that is every guest. Tried once, a second form ruled out on paper: a wait that doubles and shrinks
   again as the lease runs out. It brought 194 to 50 or 52 with Dropworks' settings and 237 to 92 or 94 with Grumpy Town's, and
   97 and 175 for a guest whose record is missing. It missed three rules set beforehand. A player with an account and answers
