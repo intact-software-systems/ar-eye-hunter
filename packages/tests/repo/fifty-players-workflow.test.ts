@@ -71,15 +71,15 @@ function planMachines(inputs: Readonly<Record<string, string>>): Readonly<{ stat
     return { status, output: status === 0 ? readFileSync(outputFile, 'utf8') : '' };
 }
 
-/** Runs the playing step's own script as the runner does, with an `npm` that says something and a `sleep` that ends at once. */
+/** Runs the playing step's own script as the runner does, with a `node` that says something and a `sleep` that ends at once. */
 function playMachine(
-    { target, startAt, npmStatus }: Readonly<{ target: string; startAt: string; npmStatus: number; }>
+    { target, startAt, nodeStatus }: Readonly<{ target: string; startAt: string; nodeStatus: number; }>
 ): Readonly<{ status: number | null; shown: string; log: string; sleptSeconds: number; }> {
     const commands = path.join(workingDirectory, 'bin');
     const sleeps = path.join(workingDirectory, 'sleeps');
     const log = path.join(workingDirectory, 'tmp/fifty-players-live.log');
     mkdirSync(commands, { recursive: true });
-    writeFileSync(path.join(commands, 'npm'), `#!/bin/sh\necho figures\necho reasons >&2\nexit ${npmStatus}\n`, { mode: 0o755 });
+    writeFileSync(path.join(commands, 'node'), `#!/bin/sh\necho figures\necho reasons >&2\nexit ${nodeStatus}\n`, { mode: 0o755 });
     writeFileSync(path.join(commands, 'sleep'), `#!/bin/sh\necho "$1" >'${sleeps}'\n`, { mode: 0o755 });
     const script = playAction.runs.steps.find(({ name }) => name === 'Play the rooms of this machine')?.run ?? '';
     const { status, stdout, stderr } = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
@@ -172,23 +172,23 @@ describe('fifty players workflow', () => {
         expect(workflow.jobs.verdict.if).toContain('inputs.target == \'local\'');
     });
 
-    it.each([0, 1])('shows nobody how a live machine went when it ends with %i', (npmStatus) => {
+    it.each([0, 1])('shows nobody how a live machine went when it ends with %i', (nodeStatus) => {
         const startAt = new Date(Date.now() + 60_000).toISOString();
-        const { status, shown, log, sleptSeconds } = playMachine({ target: 'live', startAt, npmStatus });
-        expect({ status, shown }).toEqual({ status: npmStatus, shown: '' });
+        const { status, shown, log, sleptSeconds } = playMachine({ target: 'live', startAt, nodeStatus });
+        expect({ status, shown }).toEqual({ status: nodeStatus, shown: '' });
         expect(log).toContain('figures');
         expect(log).toContain('reasons');
         expect(sleptSeconds, 'the step lasts beyond the window, though its room was lost at once').toBeGreaterThan(650);
     });
 
     it('ends a live machine at once when the whole window has passed', () => {
-        const { status, sleptSeconds } = playMachine({ target: 'live', startAt: '2026-01-01T00:00:00Z', npmStatus: 0 });
+        const { status, sleptSeconds } = playMachine({ target: 'live', startAt: '2026-01-01T00:00:00Z', nodeStatus: 0 });
         expect({ status, sleptSeconds }).toEqual({ status: 0, sleptSeconds: 0 });
     });
 
     it('shows how a rehearsal went, and ends it with its command', () => {
         const startAt = new Date(Date.now() + 60_000).toISOString();
-        const { status, shown, sleptSeconds } = playMachine({ target: 'local', startAt, npmStatus: 1 });
+        const { status, shown, sleptSeconds } = playMachine({ target: 'local', startAt, nodeStatus: 1 });
         expect(status).toBe(1);
         expect(shown).toContain('figures');
         expect(sleptSeconds).toBe(0);
@@ -226,6 +226,6 @@ describe('fifty players workflow', () => {
     it('judges the run whatever became of the machines', () => {
         expect(workflow.jobs.verdict.needs).toEqual(['plan', 'rehearsal']);
         expect(workflow.jobs.verdict.if).toContain('always()');
-        expect(workflow.jobs.verdict.steps.some(({ run }) => run === 'npm run perf:fifty-players -- --merge')).toBe(true);
+        expect(workflow.jobs.verdict.steps.some(({ run }) => run === 'node tests/playwright/fifty-players/run-fifty-players.ts --merge')).toBe(true);
     });
 });

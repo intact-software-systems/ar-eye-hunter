@@ -60,7 +60,7 @@ runs:
         fi
         read -ra target_words <<<"$PLAY_TARGET_WORDS"
         status=0
-        npm run perf:fifty-players -- --target "$PLAY_TARGET" "${target_words[@]}" --players "$PLAY_PLAYERS" \
+        node tests/playwright/fifty-players/run-fifty-players.ts --target "$PLAY_TARGET" "${target_words[@]}" --players "$PLAY_PLAYERS" \
           --play-seconds "$PLAY_SECONDS" --start-at "$PLAY_START_AT" --machine "$PLAY_MACHINE" || status=$?
         if [ "$PLAY_TARGET" = live ]; then
           remaining=$(($(date -d "$PLAY_START_AT" +%s) + PLAY_SECONDS + 60 - $(date +%s)))

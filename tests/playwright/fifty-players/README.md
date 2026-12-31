@@ -5,8 +5,11 @@ shared API. The verdict is about players: were all of them in play together for 
 act, and was each action shown to the others in time?
 
 ```sh
-DATABASE_URL=postgres://app:app@127.0.0.1:5432/appdb npm run perf:fifty-players -- --players 8 --play-seconds 60
+DATABASE_URL=postgres://app:app@127.0.0.1:5432/appdb node tests/playwright/fifty-players/run-fifty-players.ts --players 8 --play-seconds 60
 ```
+
+There is no npm script for it, because each change to the root `package.json` starts the hosted distributed tests on the
+live servers once it is on `main`.
 
 It needs a PostgreSQL server, Bun and Playwright's Chromium. It creates a database of its own there and drops it. The exit
 code of a local run on one machine, and of `--merge`, is 0 only when the verdict passed. One machine of several, and every
@@ -85,7 +88,7 @@ gh run download <run> --dir tmp/live-result/files
 for file in tmp/live-result/files/*/*.cms; do
   openssl cms -decrypt -binary -inform DER -in "$file" -inkey tmp/live-result/key.pem | tar -x --exclude='*.log'
 done
-npm run perf:fifty-players -- --merge
+node tests/playwright/fifty-players/run-fifty-players.ts --merge
 ```
 
 Without the `--exclude` the log of the last machine is `tmp/fifty-players-live.log`. Remove `tmp/live-result` afterwards.

@@ -194,7 +194,7 @@ jobs:
           merge-multiple: true
 
       - name: Join them into the verdict
-        run: npm run perf:fifty-players -- --merge
+        run: node tests/playwright/fifty-players/run-fifty-players.ts --merge
 
       - name: Publish the verdict
         if: ${{ always() }}
