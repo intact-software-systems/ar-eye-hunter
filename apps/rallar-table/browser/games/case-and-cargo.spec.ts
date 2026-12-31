@@ -88,6 +88,7 @@ for (const name of ['Lantern Case', 'Word Ferries']) {
                 await expect(notes).not.toContainText('Exclude');
                 await expect(guest.getByRole('region', { name: 'Private notes' })).not.toContainText('Jun →');
                 await seal(host);
+                await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
                 await expect(guest.getByText('Case closed')).toHaveCount(0);
                 await seal(guest);
                 await expect(host.getByText('Case closed')).toBeVisible();

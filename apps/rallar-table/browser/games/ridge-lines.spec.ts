@@ -8,7 +8,10 @@ test.use({ trace: 'off', screenshot: 'off', video: 'off', hasTouch: true });
 
 async function order(page: Page, site: RegExp) {
     const board = page.getByRole('group', { name: 'Ridge Lines board' });
-    await board.getByRole('button', { name: site }).first().press('Space');
+    const target = board.getByRole('button', { name: site });
+    await expect(target).toBeEnabled();
+    await target.press('Space');
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
     await board.getByRole('button', { name: 'Send order' }).click();
 }
 

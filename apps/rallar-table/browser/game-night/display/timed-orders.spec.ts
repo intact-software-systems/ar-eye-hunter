@@ -37,7 +37,6 @@ for (const title of ['Festival Faces', 'Ridge Lines', 'Night Market', 'Waypoints
                 await expect(tv.getByText('Red hid the mask')).toBeVisible();
                 await placeMask(host);
                 await expect(guest.getByRole('group', { name: 'Mask preview' })).toBeVisible();
-                await expect(tv.getByRole('group', { name: 'Mask preview' })).toHaveCount(0);
             }
             else if (title === 'Ridge Lines') {
                 await host.getByRole('button', { name: /^Pine pass/ }).first().click();
@@ -53,13 +52,14 @@ for (const title of ['Festival Faces', 'Ridge Lines', 'Night Market', 'Waypoints
                     ? /Inspect roster/i
                     : /Pass crossing/;
                 await host.getByRole('button', { name: action }).click();
-                await expect(tv.getByRole('group', { name: title + ' board' })).toBeVisible();
-                await expect(tv.getByText(/^Your goal/)).toHaveCount(0);
-                await expect(tv.getByRole('region', { name: 'Private notes' })).toHaveCount(0);
-                await expect(tv.getByRole('group', { name: 'Your cargo' })).toHaveCount(0);
             }
             await expect(guest.getByText('Your turn')).toBeVisible();
             await expect(tv.getByText('Blue to move')).toBeVisible();
+            await expect(tv.getByRole('group', { name: title + ' board' })).toBeVisible();
+            await expect(tv.getByRole('group', { name: 'Mask preview' })).toHaveCount(0);
+            await expect(tv.getByText(/^Your goal/)).toHaveCount(0);
+            await expect(tv.getByRole('region', { name: 'Private notes' })).toHaveCount(0);
+            await expect(tv.getByRole('group', { name: 'Your cargo' })).toHaveCount(0);
             await expect(host.getByText('Opponent’s turn')).toBeVisible();
         }
         finally {
