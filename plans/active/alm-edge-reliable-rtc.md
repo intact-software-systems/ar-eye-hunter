@@ -745,6 +745,8 @@ who moved, links that closed and full queues, not from single packets, which the
 - **All four are lighter than today's way in every round.** E alone does not beat O; the joining makes the difference.
 - EQ told 194 of 1,877 messages undelivered since someone had left, the others none.
 - **What the figures do not hold:** the two ends on a bad network in their finished form, a browser above 30 pages, an overloaded page, the other paces. An unfinished form of the two ends missed 21 pairs on the poor network. And EB's joining exists in the harness only, so its lines in a shipped form are not known.
+- **Corrected after an independent recount (2026-12-31): the two ends are not quite clean when somebody leaves.** Told undelivered though the player who left very probably had the message: T 0, O 2, E 7, EB 8 of 2,682 messages each, and EQ 2 beside its 194. Likely cause, not shown: E waits up to 50 ms before it confirms and EB holds up to 25 ms more. Whether that breaches mark 1 is for the verdict.
+- **What today's `acknowledged` means for a leaver:** "every expected recipient confirmed or outside the audience" (`compute-al-delivery-lifecycle.ts`, D532). So once the server has taken a message, somebody who left counts as outside and the sender reads `acknowledged`. That is the rule as written, not a fault. E, EB and EQ count only the confirmed, so the ways do not say quite the same thing.
 - Lateness favours neither: O with shorter waits had none on the small rounds.
 - No verdict yet. The other paces and one round at 200 pages follow.
 
