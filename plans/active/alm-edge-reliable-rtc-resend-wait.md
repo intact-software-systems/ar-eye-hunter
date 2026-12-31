@@ -289,6 +289,29 @@ Nothing is built. Each changes what D184 and D185 rule, so it is the maintainer'
 
 **Checked by an agent that did not make it.** It showed the wrong number again with a relay and a script of its own, and counted all tables again with the same figures. It corrected the reading of the every-hop-full check, the 889 pairs first given above (269 of them had no route), and how far the bench speaks for the product. A trial of 20 s (seed 900) of the four signs came before their counted runs and is not in the figures.
 
+### 16 KiB in rooms: how it is read, set before the runs
+
+Asked by the coordinating session. Newest `main`, unchanged; the limit is set by the same patch in the page, for every channel. Each round is run with 64 and with 16 KiB one after the other, in turning order, the other settings as before.
+
+| Network, pages | A page sends every | Rounds         |
+| -------------- | -----------------: | -------------- |
+| Poor, 7        |                4 s | 63000 to 63007 |
+| Mobile-like, 7 |                1 s | 63100 to 63103 |
+| Good, 7        |                1 s | 63200 to 63203 |
+| Good, 15       |              2.5 s | 63300 to 63303 |
+
+The void rules are those of the first look; a void round takes its pair with it, and the next number takes its place. Differences are 16 less 64 KiB, by pair.
+
+1. **Truth first.** A pair missed, a message given twice or a wrong end with 16 KiB, in a round where 64 KiB has none, is looked into one by one and told. One that the limit caused **rules 16 KiB out**.
+2. **Lost at a leave:** players who stayed and never got a message of somebody who left. Read as 3.
+3. **Lateness on poor,** pairs later than 3 s: **sooner** or **later** if chance shows such a difference in at most one case of twenty (signs flipped, two-sided); **no difference** only if the range of 95 % of 4,000 redraws lies within 5 points either way; else **undecided**.
+4. **Mobile-like** has four pairs, which cannot prove anything alone: it **points** one way if all four do, else undecided.
+5. **On good only harm can show.** The margin is 0.3 points of the pairs later than 3 s, as much as today's whole share. **Harm** if all four pairs are later and the mean is above the margin; **no harm** only if the whole range lies within the margin; else undecided. For 7 and 15 pages apart.
+6. **The server's price:** messages handed over, by reason; pairs that the server brought; rows inserted for a message, by table. It is **too dear** by the limit of mark 6: more than a quarter above 64 KiB, or 2.5 rows where that has under five.
+7. **Confirmations:** refusals, the time from a player's having a message to the sender's knowing it over RTC, and resends for which everybody who owed had the message.
+8. **Large frames,** by reading and a test: if one larger than the limit could never leave, that rules 16 KiB out.
+9. **A link that hangs:** a channel on which nothing arrives for 20 s while copies are refused is named with its round. Not searched for.
+
 ### Confirmation times
 
 From the first copy leaving to a player's confirmation over RTC; later ones than 8 s cannot be seen, as RTC has ended.
