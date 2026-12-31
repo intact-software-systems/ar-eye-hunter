@@ -208,6 +208,34 @@ the room record, which is how it fences the director's appointment, so every mem
 Pace automatic saves accordingly. The checkpoint is deleted with the room. Deploy checkpoint-aware API processes on
 every writer before saving checkpoints.
 
+## Sharing a move list and agreeing on a result
+
+A turn-based app can keep a room's moves on Rallar Server without a server of its own. Use `RallarRoomMoveList` from
+`@shared-web/browser/rooms/move-list/rallar-room-move-list.ts` and create `new RallarRoomMoveList(rallar, roomRef)`.
+A present player calls `moveList.open({ listId, rulesId, requestId })`. The server seats the players present at that moment,
+in the order they joined; spectators get no seat and nobody can name one. `rulesId` names the app's rules and their version.
+Opening the same `listId` again returns the same list. A room has one current list. A new `listId` replaces it, and deletes
+its moves, once it has a result or none of its seats is present.
+
+A seated player calls `moveList.append({ listId, expectedNumber, value, requestId })`. The value is JSON of at
+most 4 KiB, and a list holds up to 2,000 moves and 1 MiB. The server gives the move its number, seat and time. It judges
+neither the move nor the turn: every page replays the list with the same rules and ignores what they do not allow.
+A refusal is a returned value, `{ status: 'refused', code }`. After `number-conflict`, read the list before trying again.
+Retry a change after a lost answer with its original request ID; the server then returns the first answer.
+
+`moveList.watch(listener)` delivers each move once and in order, to spectators and guests too. Start it after
+entering the room and call the returned function to stop it. It reads on a small room notice and after a reconnect, and never
+polls. `moveList.read({ fromNumber })` reads one page of up to 100 moves.
+
+At the end each seated player calls `moveList.report({ listId, lastNumber, value, requestId })` with the
+result it computed. When every seat reports equal JSON for the same last move, the result is `agreed` and final.
+It is `unconfirmed` while some seats are silent, and `disputed` when two reports differ. A seat cannot change its report
+for the same last move. Another move removes the earlier reports, because they described a shorter list.
+The result's `trust` is `player-agreed` or `player-reported`: players made the claim and the server did not check it.
+Do not use it where a player could gain by an agreement between players. Every member can read every move, so
+do not put a secret in one. The list is deleted with the room. Deploy move-list-aware API processes everywhere before
+opening lists.
+
 ## Temporary games and pickup events
 
 An app can enable private games for players with temporary identities. Starting a game creates the room and seats its creator in one operation. An invitation preview shows the room name and available seats. Joining takes an explicit action. The room has a fixed expiry, an empty-room return window, and an app-configured capacity that includes the creator. Grumpy Town uses four seats by default. Opening the shared link on a different device creates a separate visit.
