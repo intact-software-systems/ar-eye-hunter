@@ -1,0 +1,541 @@
+trial,condition,way,run,page,kind,sent,in_1s,by_server
+second,no cap,A,1,others,input,1400,100.0,0
+second,no cap,A,1,others,intent,93,100.0,0
+second,no cap,A,1,others,presence,1400,100.0,0
+second,no cap,A,1,weak,event,93,100.0,0
+second,no cap,A,1,weak,heartbeat,12,100.0,100
+second,no cap,A,1,weak,live,465,100.0,0
+second,no cap,A,1,weak,presence,626,100.0,0
+second,no cap,A,1,weak,snapshot,52,100.0,0
+second,no cap,A,1,weak,snapshot/rtc-only,50,100.0,0
+second,no cap,A,2,others,input,1351,100.0,0
+second,no cap,A,2,others,intent,94,100.0,0
+second,no cap,A,2,others,presence,1351,100.0,0
+second,no cap,A,2,weak,event,89,100.0,0
+second,no cap,A,2,weak,heartbeat,12,100.0,100
+second,no cap,A,2,weak,live,467,100.0,0
+second,no cap,A,2,weak,presence,588,100.0,0
+second,no cap,A,2,weak,snapshot,53,100.0,0
+second,no cap,A,2,weak,snapshot/rtc-only,51,100.0,0
+second,no cap,A,3,others,input,1337,100.0,0
+second,no cap,A,3,others,intent,94,100.0,0
+second,no cap,A,3,others,presence,1337,100.0,0
+second,no cap,A,3,weak,event,90,100.0,0
+second,no cap,A,3,weak,heartbeat,12,100.0,100
+second,no cap,A,3,weak,live,457,100.0,0
+second,no cap,A,3,weak,presence,610,100.0,0
+second,no cap,A,3,weak,snapshot,53,100.0,0
+second,no cap,A,3,weak,snapshot/rtc-only,53,100.0,0
+second,no cap,A,4,others,input,1250,100.0,0
+second,no cap,A,4,others,intent,108,100.0,0
+second,no cap,A,4,others,presence,1250,100.0,0
+second,no cap,A,4,weak,event,89,100.0,0
+second,no cap,A,4,weak,heartbeat,12,100.0,100
+second,no cap,A,4,weak,live,476,100.0,0
+second,no cap,A,4,weak,presence,802,100.0,0
+second,no cap,A,4,weak,snapshot,53,100.0,0
+second,no cap,A,4,weak,snapshot/rtc-only,40,100.0,0
+second,no cap,A,5,others,input,1362,100.0,0
+second,no cap,A,5,others,intent,92,100.0,0
+second,no cap,A,5,others,presence,1362,100.0,0
+second,no cap,A,5,weak,event,86,100.0,0
+second,no cap,A,5,weak,heartbeat,12,100.0,100
+second,no cap,A,5,weak,live,453,100.0,0
+second,no cap,A,5,weak,presence,566,100.0,0
+second,no cap,A,5,weak,snapshot,51,100.0,0
+second,no cap,A,5,weak,snapshot/rtc-only,45,100.0,0
+second,no cap,N,1,others,input,1291,100.0,0
+second,no cap,N,1,others,intent,109,100.0,0
+second,no cap,N,1,others,presence,1291,100.0,0
+second,no cap,N,1,weak,event,83,100.0,0
+second,no cap,N,1,weak,heartbeat,12,100.0,100
+second,no cap,N,1,weak,live,476,100.0,0
+second,no cap,N,1,weak,presence,638,100.0,0
+second,no cap,N,1,weak,snapshot,53,100.0,0
+second,no cap,N,1,weak,snapshot/rtc-only,57,100.0,0
+second,no cap,N,2,others,input,1220,100.0,0
+second,no cap,N,2,others,intent,123,100.0,0
+second,no cap,N,2,others,presence,1220,100.0,0
+second,no cap,N,2,weak,event,86,100.0,0
+second,no cap,N,2,weak,heartbeat,12,100.0,100
+second,no cap,N,2,weak,live,473,100.0,0
+second,no cap,N,2,weak,presence,731,100.0,0
+second,no cap,N,2,weak,snapshot,53,100.0,0
+second,no cap,N,2,weak,snapshot/rtc-only,56,100.0,0
+second,no cap,N,3,others,input,1312,100.0,0
+second,no cap,N,3,others,intent,103,100.0,0
+second,no cap,N,3,others,presence,1312,100.0,0
+second,no cap,N,3,weak,event,84,100.0,0
+second,no cap,N,3,weak,heartbeat,12,100.0,100
+second,no cap,N,3,weak,live,461,100.0,0
+second,no cap,N,3,weak,presence,599,100.0,0
+second,no cap,N,3,weak,snapshot,53,100.0,0
+second,no cap,N,3,weak,snapshot/rtc-only,66,100.0,0
+second,no cap,N,4,others,input,1260,100.0,0
+second,no cap,N,4,others,intent,111,100.0,0
+second,no cap,N,4,others,presence,1260,100.0,0
+second,no cap,N,4,weak,event,81,100.0,0
+second,no cap,N,4,weak,heartbeat,12,100.0,100
+second,no cap,N,4,weak,live,460,100.0,0
+second,no cap,N,4,weak,presence,582,100.0,0
+second,no cap,N,4,weak,snapshot,53,100.0,0
+second,no cap,N,4,weak,snapshot/rtc-only,66,100.0,0
+second,no cap,N,5,others,input,1422,100.0,0
+second,no cap,N,5,others,intent,93,100.0,0
+second,no cap,N,5,others,presence,1422,100.0,0
+second,no cap,N,5,weak,event,86,100.0,0
+second,no cap,N,5,weak,heartbeat,12,100.0,100
+second,no cap,N,5,weak,live,463,100.0,0
+second,no cap,N,5,weak,presence,609,100.0,0
+second,no cap,N,5,weak,snapshot,53,100.0,0
+second,no cap,N,5,weak,snapshot/rtc-only,57,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,others,input,1401,84.2,0
+second,no cap; page stalls 3 s each 20 s,A,1,others,intent,86,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,others,presence,1401,92.1,0
+second,no cap; page stalls 3 s each 20 s,A,1,weak,event,76,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,A,1,weak,live,400,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,weak,presence,486,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,1,weak,snapshot/rtc-only,55,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,others,input,1232,84.3,0
+second,no cap; page stalls 3 s each 20 s,A,2,others,intent,91,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,others,presence,1232,92.1,0
+second,no cap; page stalls 3 s each 20 s,A,2,weak,event,72,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,A,2,weak,live,391,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,weak,presence,420,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,weak,snapshot,45,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,2,weak,snapshot/rtc-only,56,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,others,input,1286,83.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,others,intent,78,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,others,presence,1286,91.5,0
+second,no cap; page stalls 3 s each 20 s,A,3,weak,event,76,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,A,3,weak,live,395,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,weak,presence,474,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,3,weak,snapshot/rtc-only,44,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,others,input,1372,86.2,0
+second,no cap; page stalls 3 s each 20 s,A,4,others,intent,85,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,others,presence,1372,93.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,weak,event,74,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,A,4,weak,live,389,99.9,0
+second,no cap; page stalls 3 s each 20 s,A,4,weak,presence,486,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,weak,snapshot,43,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,4,weak,snapshot/rtc-only,47,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,5,others,input,1345,85.7,0
+second,no cap; page stalls 3 s each 20 s,A,5,others,intent,104,98.6,0
+second,no cap; page stalls 3 s each 20 s,A,5,others,presence,1345,92.9,0
+second,no cap; page stalls 3 s each 20 s,A,5,weak,event,79,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,5,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,A,5,weak,live,395,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,5,weak,presence,622,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,5,weak,snapshot,47,100.0,0
+second,no cap; page stalls 3 s each 20 s,A,5,weak,snapshot/rtc-only,48,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,1,others,input,1275,84.7,0
+second,no cap; page stalls 3 s each 20 s,N,1,others,intent,88,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,1,others,presence,1275,92.4,0
+second,no cap; page stalls 3 s each 20 s,N,1,weak,event,73,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,1,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,N,1,weak,live,385,100.0,74
+second,no cap; page stalls 3 s each 20 s,N,1,weak,presence,472,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,1,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,1,weak,snapshot/rtc-only,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,2,others,input,1267,84.5,0
+second,no cap; page stalls 3 s each 20 s,N,2,others,intent,86,97.7,0
+second,no cap; page stalls 3 s each 20 s,N,2,others,presence,1267,92.2,0
+second,no cap; page stalls 3 s each 20 s,N,2,weak,event,77,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,2,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,N,2,weak,live,391,100.0,70
+second,no cap; page stalls 3 s each 20 s,N,2,weak,presence,423,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,2,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,2,weak,snapshot/rtc-only,53,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,3,others,input,1136,84.7,0
+second,no cap; page stalls 3 s each 20 s,N,3,others,intent,111,98.2,0
+second,no cap; page stalls 3 s each 20 s,N,3,others,presence,1136,92.3,0
+second,no cap; page stalls 3 s each 20 s,N,3,weak,event,77,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,3,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,N,3,weak,live,410,100.0,68
+second,no cap; page stalls 3 s each 20 s,N,3,weak,presence,588,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,3,weak,snapshot,45,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,3,weak,snapshot/rtc-only,49,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,4,others,input,1422,83.3,0
+second,no cap; page stalls 3 s each 20 s,N,4,others,intent,81,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,4,others,presence,1422,91.7,0
+second,no cap; page stalls 3 s each 20 s,N,4,weak,event,79,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,4,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,N,4,weak,live,400,100.0,66
+second,no cap; page stalls 3 s each 20 s,N,4,weak,presence,509,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,4,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,4,weak,snapshot/rtc-only,48,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,5,others,input,1244,86.6,0
+second,no cap; page stalls 3 s each 20 s,N,5,others,intent,105,98.1,0
+second,no cap; page stalls 3 s each 20 s,N,5,others,presence,1244,93.3,0
+second,no cap; page stalls 3 s each 20 s,N,5,weak,event,75,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,5,weak,heartbeat,12,100.0,100
+second,no cap; page stalls 3 s each 20 s,N,5,weak,live,393,100.0,75
+second,no cap; page stalls 3 s each 20 s,N,5,weak,presence,579,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,5,weak,snapshot,46,100.0,0
+second,no cap; page stalls 3 s each 20 s,N,5,weak,snapshot/rtc-only,41,100.0,0
+second,625 kbit/s,A,1,others,input,1190,100.0,0
+second,625 kbit/s,A,1,others,intent,101,100.0,0
+second,625 kbit/s,A,1,others,presence,1202,99.4,0
+second,625 kbit/s,A,1,weak,event,84,52.4,76
+second,625 kbit/s,A,1,weak,heartbeat,12,58.3,100
+second,625 kbit/s,A,1,weak,live,457,56.0,79
+second,625 kbit/s,A,1,weak,presence,551,43.5,0
+second,625 kbit/s,A,1,weak,snapshot,52,54.8,83
+second,625 kbit/s,A,1,weak,snapshot/rtc-only,43,37.2,0
+second,625 kbit/s,A,2,others,input,1130,98.5,0
+second,625 kbit/s,A,2,others,intent,120,99.2,0
+second,625 kbit/s,A,2,others,presence,1204,96.0,0
+second,625 kbit/s,A,2,weak,event,95,56.8,85
+second,625 kbit/s,A,2,weak,heartbeat,12,70.8,100
+second,625 kbit/s,A,2,weak,live,468,59.3,84
+second,625 kbit/s,A,2,weak,presence,625,43.1,0
+second,625 kbit/s,A,2,weak,snapshot,53,57.5,83
+second,625 kbit/s,A,2,weak,snapshot/rtc-only,52,33.7,0
+second,625 kbit/s,A,3,others,input,1159,99.9,0
+second,625 kbit/s,A,3,others,intent,109,100.0,0
+second,625 kbit/s,A,3,others,presence,1175,99.1,0
+second,625 kbit/s,A,3,weak,event,84,67.9,88
+second,625 kbit/s,A,3,weak,heartbeat,12,66.7,100
+second,625 kbit/s,A,3,weak,live,465,64.1,85
+second,625 kbit/s,A,3,weak,presence,498,53.8,0
+second,625 kbit/s,A,3,weak,snapshot,52,64.4,83
+second,625 kbit/s,A,3,weak,snapshot/rtc-only,61,56.6,0
+second,625 kbit/s,A,4,others,input,923,92.5,0
+second,625 kbit/s,A,4,others,intent,105,91.9,0
+second,625 kbit/s,A,4,others,presence,1278,83.1,0
+second,625 kbit/s,A,4,weak,event,88,60.2,78
+second,625 kbit/s,A,4,weak,heartbeat,12,83.3,100
+second,625 kbit/s,A,4,weak,live,441,63.7,76
+second,625 kbit/s,A,4,weak,presence,558,49.9,0
+second,625 kbit/s,A,4,weak,snapshot,50,53.0,78
+second,625 kbit/s,A,4,weak,snapshot/rtc-only,43,50.0,0
+second,625 kbit/s,A,5,others,input,999,94.8,0
+second,625 kbit/s,A,5,others,intent,125,98.8,1
+second,625 kbit/s,A,5,others,presence,1232,87.6,0
+second,625 kbit/s,A,5,weak,event,86,64.5,86
+second,625 kbit/s,A,5,weak,heartbeat,12,58.3,100
+second,625 kbit/s,A,5,weak,live,452,64.4,85
+second,625 kbit/s,A,5,weak,presence,628,50.8,0
+second,625 kbit/s,A,5,weak,snapshot,54,63.9,85
+second,625 kbit/s,A,5,weak,snapshot/rtc-only,57,44.7,0
+second,625 kbit/s,N,1,others,input,1201,100.0,0
+second,625 kbit/s,N,1,others,intent,113,100.0,0
+second,625 kbit/s,N,1,others,presence,1201,100.0,0
+second,625 kbit/s,N,1,weak,event,80,16.9,20
+second,625 kbit/s,N,1,weak,heartbeat,12,45.8,100
+second,625 kbit/s,N,1,weak,live,461,57.4,99
+second,625 kbit/s,N,1,weak,presence,497,1.2,0
+second,625 kbit/s,N,1,weak,snapshot,52,12.5,17
+second,625 kbit/s,N,1,weak,snapshot/rtc-only,50,2.0,0
+second,625 kbit/s,N,2,others,input,1134,98.3,0
+second,625 kbit/s,N,2,others,intent,98,100.0,0
+second,625 kbit/s,N,2,others,presence,1258,93.9,0
+second,625 kbit/s,N,2,weak,event,79,20.3,16
+second,625 kbit/s,N,2,weak,heartbeat,12,50.0,100
+second,625 kbit/s,N,2,weak,live,459,61.5,99
+second,625 kbit/s,N,2,weak,presence,508,18.1,0
+second,625 kbit/s,N,2,weak,snapshot,52,14.4,10
+second,625 kbit/s,N,2,weak,snapshot/rtc-only,47,11.7,0
+second,625 kbit/s,N,3,others,input,1244,98.2,0
+second,625 kbit/s,N,3,others,intent,108,99.1,0
+second,625 kbit/s,N,3,others,presence,1302,96.9,0
+second,625 kbit/s,N,3,weak,event,88,18.2,20
+second,625 kbit/s,N,3,weak,heartbeat,12,58.3,100
+second,625 kbit/s,N,3,weak,live,456,59.1,100
+second,625 kbit/s,N,3,weak,presence,572,14.7,0
+second,625 kbit/s,N,3,weak,snapshot,53,19.8,23
+second,625 kbit/s,N,3,weak,snapshot/rtc-only,44,4.5,0
+second,625 kbit/s,N,4,others,input,1275,100.0,0
+second,625 kbit/s,N,4,others,intent,99,99.5,1
+second,625 kbit/s,N,4,others,presence,1275,100.0,0
+second,625 kbit/s,N,4,weak,event,90,14.4,14
+second,625 kbit/s,N,4,weak,heartbeat,12,58.3,100
+second,625 kbit/s,N,4,weak,live,452,59.3,100
+second,625 kbit/s,N,4,weak,presence,557,11.5,0
+second,625 kbit/s,N,4,weak,snapshot,52,10.6,10
+second,625 kbit/s,N,4,weak,snapshot/rtc-only,38,3.9,0
+second,625 kbit/s,N,5,others,input,1176,96.3,0
+second,625 kbit/s,N,5,others,intent,107,98.6,0
+second,625 kbit/s,N,5,others,presence,1316,92.6,0
+second,625 kbit/s,N,5,weak,event,95,17.4,27
+second,625 kbit/s,N,5,weak,heartbeat,12,54.2,100
+second,625 kbit/s,N,5,weak,live,448,67.7,100
+second,625 kbit/s,N,5,weak,presence,486,7.0,0
+second,625 kbit/s,N,5,weak,snapshot,52,11.5,21
+second,625 kbit/s,N,5,weak,snapshot/rtc-only,43,3.5,0
+second,625 kbit/s,W,1,others,input,1270,99.8,0
+second,625 kbit/s,W,1,others,intent,93,100.0,0
+second,625 kbit/s,W,1,others,presence,1270,100.0,0
+second,625 kbit/s,W,1,weak,event,88,100.0,100
+second,625 kbit/s,W,1,weak,heartbeat,12,100.0,100
+second,625 kbit/s,W,1,weak,live,466,99.6,100
+second,625 kbit/s,W,1,weak,presence,536,100.0,0
+second,625 kbit/s,W,1,weak,snapshot,52,100.0,100
+second,625 kbit/s,W,1,weak,snapshot/rtc-only,41,100.0,0
+second,625 kbit/s,W,2,others,input,1328,100.0,0
+second,625 kbit/s,W,2,others,intent,93,100.0,0
+second,625 kbit/s,W,2,others,presence,1328,100.0,0
+second,625 kbit/s,W,2,weak,event,86,99.4,100
+second,625 kbit/s,W,2,weak,heartbeat,12,100.0,100
+second,625 kbit/s,W,2,weak,live,469,99.3,100
+second,625 kbit/s,W,2,weak,presence,604,99.6,0
+second,625 kbit/s,W,2,weak,snapshot,53,99.1,100
+second,625 kbit/s,W,2,weak,snapshot/rtc-only,44,98.9,0
+second,625 kbit/s,W,3,others,input,1225,98.9,0
+second,625 kbit/s,W,3,others,intent,116,100.0,0
+second,625 kbit/s,W,3,others,presence,1302,96.1,0
+second,625 kbit/s,W,3,weak,event,88,95.5,100
+second,625 kbit/s,W,3,weak,heartbeat,12,83.3,100
+second,625 kbit/s,W,3,weak,live,457,94.2,100
+second,625 kbit/s,W,3,weak,presence,726,95.0,0
+second,625 kbit/s,W,3,weak,snapshot,54,91.7,100
+second,625 kbit/s,W,3,weak,snapshot/rtc-only,49,90.8,0
+second,625 kbit/s,W,4,others,input,1099,98.7,0
+second,625 kbit/s,W,4,others,intent,113,100.0,0
+second,625 kbit/s,W,4,others,presence,1164,96.5,0
+second,625 kbit/s,W,4,weak,event,79,98.1,100
+second,625 kbit/s,W,4,weak,heartbeat,12,100.0,100
+second,625 kbit/s,W,4,weak,live,464,97.4,100
+second,625 kbit/s,W,4,weak,presence,658,99.1,0
+second,625 kbit/s,W,4,weak,snapshot,53,95.3,100
+second,625 kbit/s,W,4,weak,snapshot/rtc-only,60,98.3,0
+second,625 kbit/s,W,5,others,input,1310,100.0,0
+second,625 kbit/s,W,5,others,intent,103,100.0,0
+second,625 kbit/s,W,5,others,presence,1311,100.0,0
+second,625 kbit/s,W,5,weak,event,85,100.0,100
+second,625 kbit/s,W,5,weak,heartbeat,12,100.0,100
+second,625 kbit/s,W,5,weak,live,456,100.0,100
+second,625 kbit/s,W,5,weak,presence,587,100.0,0
+second,625 kbit/s,W,5,weak,snapshot,52,100.0,100
+second,625 kbit/s,W,5,weak,snapshot/rtc-only,65,100.0,0
+second,1000 kbit/s,A,1,others,input,1278,100.0,0
+second,1000 kbit/s,A,1,others,intent,125,100.0,0
+second,1000 kbit/s,A,1,others,presence,1278,100.0,0
+second,1000 kbit/s,A,1,weak,event,82,34.8,44
+second,1000 kbit/s,A,1,weak,heartbeat,12,58.3,100
+second,1000 kbit/s,A,1,weak,live,483,39.2,48
+second,1000 kbit/s,A,1,weak,presence,635,27.2,0
+second,1000 kbit/s,A,1,weak,snapshot,53,40.6,49
+second,1000 kbit/s,A,1,weak,snapshot/rtc-only,68,22.8,0
+second,1000 kbit/s,A,2,others,input,1051,98.4,0
+second,1000 kbit/s,A,2,others,intent,101,99.5,0
+second,1000 kbit/s,A,2,others,presence,1073,98.1,0
+second,1000 kbit/s,A,2,weak,event,87,17.8,17
+second,1000 kbit/s,A,2,weak,heartbeat,12,37.5,100
+second,1000 kbit/s,A,2,weak,live,454,17.8,22
+second,1000 kbit/s,A,2,weak,presence,512,26.6,0
+second,1000 kbit/s,A,2,weak,snapshot,52,19.2,31
+second,1000 kbit/s,A,2,weak,snapshot/rtc-only,44,13.6,0
+second,1000 kbit/s,A,3,others,input,961,100.0,0
+second,1000 kbit/s,A,3,others,intent,113,100.0,0
+second,1000 kbit/s,A,3,others,presence,961,100.0,0
+second,1000 kbit/s,A,3,weak,event,79,30.4,38
+second,1000 kbit/s,A,3,weak,heartbeat,12,50.0,100
+second,1000 kbit/s,A,3,weak,live,437,33.0,44
+second,1000 kbit/s,A,3,weak,presence,507,35.2,0
+second,1000 kbit/s,A,3,weak,snapshot,51,32.4,37
+second,1000 kbit/s,A,3,weak,snapshot/rtc-only,56,22.3,0
+second,1000 kbit/s,A,4,others,input,1275,100.0,0
+second,1000 kbit/s,A,4,others,intent,105,99.0,2
+second,1000 kbit/s,A,4,others,presence,1275,100.0,0
+second,1000 kbit/s,A,4,weak,event,95,70.0,72
+second,1000 kbit/s,A,4,weak,heartbeat,13,88.5,100
+second,1000 kbit/s,A,4,weak,live,473,67.7,66
+second,1000 kbit/s,A,4,weak,presence,583,68.9,0
+second,1000 kbit/s,A,4,weak,snapshot,53,69.8,68
+second,1000 kbit/s,A,4,weak,snapshot/rtc-only,46,58.7,0
+second,1000 kbit/s,A,5,others,input,1152,100.0,0
+second,1000 kbit/s,A,5,others,intent,108,100.0,0
+second,1000 kbit/s,A,5,others,presence,1152,100.0,0
+second,1000 kbit/s,A,5,weak,event,84,23.2,31
+second,1000 kbit/s,A,5,weak,heartbeat,12,54.2,100
+second,1000 kbit/s,A,5,weak,live,460,27.2,31
+second,1000 kbit/s,A,5,weak,presence,624,27.7,0
+second,1000 kbit/s,A,5,weak,snapshot,51,26.5,33
+second,1000 kbit/s,A,5,weak,snapshot/rtc-only,45,17.8,0
+second,1000 kbit/s,N,1,others,input,1156,99.6,0
+second,1000 kbit/s,N,1,others,intent,119,100.0,0
+second,1000 kbit/s,N,1,others,presence,1197,97.7,0
+second,1000 kbit/s,N,1,weak,event,86,96.5,2
+second,1000 kbit/s,N,1,weak,heartbeat,12,95.8,100
+second,1000 kbit/s,N,1,weak,live,461,96.2,96
+second,1000 kbit/s,N,1,weak,presence,699,97.9,0
+second,1000 kbit/s,N,1,weak,snapshot,53,95.3,4
+second,1000 kbit/s,N,1,weak,snapshot/rtc-only,52,92.3,0
+second,1000 kbit/s,N,2,others,input,1206,100.0,0
+second,1000 kbit/s,N,2,others,intent,96,100.0,0
+second,1000 kbit/s,N,2,others,presence,1206,100.0,0
+second,1000 kbit/s,N,2,weak,event,80,93.1,5
+second,1000 kbit/s,N,2,weak,heartbeat,12,91.7,100
+second,1000 kbit/s,N,2,weak,live,458,92.7,88
+second,1000 kbit/s,N,2,weak,presence,557,92.8,0
+second,1000 kbit/s,N,2,weak,snapshot,50,93.0,4
+second,1000 kbit/s,N,2,weak,snapshot/rtc-only,43,95.3,0
+second,1000 kbit/s,N,3,others,input,1167,100.0,0
+second,1000 kbit/s,N,3,others,intent,95,99.5,1
+second,1000 kbit/s,N,3,others,presence,1167,100.0,0
+second,1000 kbit/s,N,3,weak,event,85,96.5,2
+second,1000 kbit/s,N,3,weak,heartbeat,12,100.0,100
+second,1000 kbit/s,N,3,weak,live,445,94.8,93
+second,1000 kbit/s,N,3,weak,presence,518,95.8,0
+second,1000 kbit/s,N,3,weak,snapshot,51,94.1,4
+second,1000 kbit/s,N,3,weak,snapshot/rtc-only,44,92.0,0
+second,1000 kbit/s,N,4,others,input,1213,100.0,0
+second,1000 kbit/s,N,4,others,intent,105,100.0,0
+second,1000 kbit/s,N,4,others,presence,1213,100.0,0
+second,1000 kbit/s,N,4,weak,event,86,95.3,2
+second,1000 kbit/s,N,4,weak,heartbeat,12,91.7,100
+second,1000 kbit/s,N,4,weak,live,441,93.7,93
+second,1000 kbit/s,N,4,weak,presence,602,95.4,0
+second,1000 kbit/s,N,4,weak,snapshot,52,92.3,2
+second,1000 kbit/s,N,4,weak,snapshot/rtc-only,43,88.4,0
+second,1000 kbit/s,N,5,others,input,1221,99.5,0
+second,1000 kbit/s,N,5,others,intent,105,100.0,0
+second,1000 kbit/s,N,5,others,presence,1242,98.8,0
+second,1000 kbit/s,N,5,weak,event,87,94.3,0
+second,1000 kbit/s,N,5,weak,heartbeat,12,91.7,100
+second,1000 kbit/s,N,5,weak,live,479,92.9,94
+second,1000 kbit/s,N,5,weak,presence,770,92.4,0
+second,1000 kbit/s,N,5,weak,snapshot,51,89.2,0
+second,1000 kbit/s,N,5,weak,snapshot/rtc-only,40,88.8,0
+second,1000 kbit/s,W,1,others,input,1278,99.8,0
+second,1000 kbit/s,W,1,others,intent,107,100.0,0
+second,1000 kbit/s,W,1,others,presence,1278,100.0,0
+second,1000 kbit/s,W,1,weak,event,85,100.0,100
+second,1000 kbit/s,W,1,weak,heartbeat,12,100.0,100
+second,1000 kbit/s,W,1,weak,live,477,100.0,100
+second,1000 kbit/s,W,1,weak,presence,626,100.0,0
+second,1000 kbit/s,W,1,weak,snapshot,53,100.0,100
+second,1000 kbit/s,W,1,weak,snapshot/rtc-only,57,100.0,0
+second,1000 kbit/s,W,2,others,input,1162,99.8,0
+second,1000 kbit/s,W,2,others,intent,109,100.0,0
+second,1000 kbit/s,W,2,others,presence,1162,99.9,0
+second,1000 kbit/s,W,2,weak,event,92,100.0,100
+second,1000 kbit/s,W,2,weak,heartbeat,12,100.0,100
+second,1000 kbit/s,W,2,weak,live,470,99.9,100
+second,1000 kbit/s,W,2,weak,presence,716,100.0,0
+second,1000 kbit/s,W,2,weak,snapshot,52,100.0,100
+second,1000 kbit/s,W,2,weak,snapshot/rtc-only,39,100.0,0
+second,1000 kbit/s,W,3,others,input,1036,99.7,0
+second,1000 kbit/s,W,3,others,intent,119,100.0,0
+second,1000 kbit/s,W,3,others,presence,1036,99.6,0
+second,1000 kbit/s,W,3,weak,event,84,100.0,100
+second,1000 kbit/s,W,3,weak,heartbeat,12,95.8,100
+second,1000 kbit/s,W,3,weak,live,468,99.7,100
+second,1000 kbit/s,W,3,weak,presence,655,100.0,0
+second,1000 kbit/s,W,3,weak,snapshot,52,100.0,100
+second,1000 kbit/s,W,3,weak,snapshot/rtc-only,54,100.0,0
+second,1000 kbit/s,W,4,others,input,1207,99.9,0
+second,1000 kbit/s,W,4,others,intent,101,100.0,0
+second,1000 kbit/s,W,4,others,presence,1207,100.0,0
+second,1000 kbit/s,W,4,weak,event,82,100.0,100
+second,1000 kbit/s,W,4,weak,heartbeat,12,100.0,100
+second,1000 kbit/s,W,4,weak,live,458,100.0,100
+second,1000 kbit/s,W,4,weak,presence,534,100.0,0
+second,1000 kbit/s,W,4,weak,snapshot,51,100.0,100
+second,1000 kbit/s,W,4,weak,snapshot/rtc-only,54,100.0,0
+second,1000 kbit/s,W,5,others,input,1326,100.0,0
+second,1000 kbit/s,W,5,others,intent,94,100.0,0
+second,1000 kbit/s,W,5,others,presence,1326,100.0,0
+second,1000 kbit/s,W,5,weak,event,89,100.0,100
+second,1000 kbit/s,W,5,weak,heartbeat,12,100.0,100
+second,1000 kbit/s,W,5,weak,live,468,100.0,100
+second,1000 kbit/s,W,5,weak,presence,588,100.0,0
+second,1000 kbit/s,W,5,weak,snapshot,53,100.0,100
+second,1000 kbit/s,W,5,weak,snapshot/rtc-only,42,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,others,input,1256,86.2,0
+third,no cap; page stalls 3 s each 20 s,A,1,others,intent,82,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,others,presence,1256,93.1,0
+third,no cap; page stalls 3 s each 20 s,A,1,weak,event,74,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,A,1,weak,live,385,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,weak,presence,426,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,weak,snapshot,46,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,1,weak,snapshot/rtc-only,46,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,others,input,960,85.6,0
+third,no cap; page stalls 3 s each 20 s,A,2,others,intent,105,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,others,presence,960,92.8,0
+third,no cap; page stalls 3 s each 20 s,A,2,weak,event,69,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,A,2,weak,live,393,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,weak,presence,555,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,weak,snapshot,44,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,2,weak,snapshot/rtc-only,46,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,others,input,1318,84.3,0
+third,no cap; page stalls 3 s each 20 s,A,3,others,intent,85,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,others,presence,1318,92.1,0
+third,no cap; page stalls 3 s each 20 s,A,3,weak,event,76,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,A,3,weak,live,403,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,weak,presence,469,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,weak,snapshot,48,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,3,weak,snapshot/rtc-only,54,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,4,others,input,1296,87.1,0
+third,no cap; page stalls 3 s each 20 s,A,4,others,intent,103,98.1,0
+third,no cap; page stalls 3 s each 20 s,A,4,others,presence,1296,93.6,0
+third,no cap; page stalls 3 s each 20 s,A,4,weak,event,73,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,4,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,A,4,weak,live,394,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,4,weak,presence,578,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,4,weak,snapshot,45,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,4,weak,snapshot/rtc-only,53,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,others,input,1366,85.6,0
+third,no cap; page stalls 3 s each 20 s,A,5,others,intent,100,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,others,presence,1366,92.8,0
+third,no cap; page stalls 3 s each 20 s,A,5,weak,event,79,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,A,5,weak,live,396,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,weak,presence,603,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,weak,snapshot,46,100.0,0
+third,no cap; page stalls 3 s each 20 s,A,5,weak,snapshot/rtc-only,49,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,1,others,input,1149,83.5,0
+third,no cap; page stalls 3 s each 20 s,T,1,others,intent,88,98.3,0
+third,no cap; page stalls 3 s each 20 s,T,1,others,presence,1149,91.7,0
+third,no cap; page stalls 3 s each 20 s,T,1,weak,event,74,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,1,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,T,1,weak,live,393,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,1,weak,presence,448,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,1,weak,snapshot,46,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,1,weak,snapshot/rtc-only,48,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,others,input,1330,84.5,0
+third,no cap; page stalls 3 s each 20 s,T,2,others,intent,84,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,others,presence,1330,92.3,0
+third,no cap; page stalls 3 s each 20 s,T,2,weak,event,73,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,T,2,weak,live,389,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,weak,presence,440,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,weak,snapshot,45,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,2,weak,snapshot/rtc-only,48,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,others,input,1426,85.2,0
+third,no cap; page stalls 3 s each 20 s,T,3,others,intent,80,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,others,presence,1426,92.6,0
+third,no cap; page stalls 3 s each 20 s,T,3,weak,event,78,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,T,3,weak,live,397,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,weak,presence,531,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,weak,snapshot,47,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,3,weak,snapshot/rtc-only,50,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,others,input,1449,84.1,0
+third,no cap; page stalls 3 s each 20 s,T,4,others,intent,83,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,others,presence,1449,92.1,0
+third,no cap; page stalls 3 s each 20 s,T,4,weak,event,77,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,T,4,weak,live,398,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,weak,presence,512,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,weak,snapshot,47,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,4,weak,snapshot/rtc-only,49,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,others,input,1353,87.1,0
+third,no cap; page stalls 3 s each 20 s,T,5,others,intent,104,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,others,presence,1353,93.6,0
+third,no cap; page stalls 3 s each 20 s,T,5,weak,event,79,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,weak,heartbeat,12,100.0,100
+third,no cap; page stalls 3 s each 20 s,T,5,weak,live,403,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,weak,presence,664,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,weak,snapshot,47,100.0,0
+third,no cap; page stalls 3 s each 20 s,T,5,weak,snapshot/rtc-only,48,100.0,0
