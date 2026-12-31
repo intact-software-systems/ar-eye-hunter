@@ -16,12 +16,16 @@ export namespace ResourceInboxResilience {
         readonly retryPolicy: ResourceInboxRetryPolicy;
         /** How long a claim may stay RESERVED before the TIMEOUT lane reclaims it from its absent owner. */
         readonly reservationLeaseMs: number;
+        /** Whether a row's failure speaks about the server; only such a failure fails the breaker. */
+        readonly isServerFailure: (error: Error) => boolean;
     }
 
     export interface Input {
         readonly circuitBreakerPolicy: CircuitBreakerPolicy;
         readonly retryPolicy: ResourceInboxRetryPolicy;
         readonly reservationLeaseMs: number;
+        /** Whether a row's failure speaks about the server; only such a failure fails the breaker. */
+        readonly isServerFailure: (error: Error) => boolean;
     }
 }
 
@@ -38,6 +42,7 @@ export class ResourceInboxResilience {
     readonly checkFinalization: ResourceInboxResilience.StatusChecks;
     readonly retryPolicy: ResourceInboxRetryPolicy;
     readonly reservationLeaseMs: number;
+    readonly isServerFailure: (error: Error) => boolean;
 
     constructor(dependencies: ResourceInboxResilience.Dependencies) {
         this.circuitBreaker = dependencies.circuitBreaker;
@@ -45,13 +50,16 @@ export class ResourceInboxResilience {
         this.checkFinalization = dependencies.checkFinalization;
         this.retryPolicy = dependencies.retryPolicy;
         this.reservationLeaseMs = dependencies.reservationLeaseMs;
+        this.isServerFailure = dependencies.isServerFailure;
     }
 
+    /** For a queue that cannot tell a row's own failure from its server's: every failure counts. */
     static createDefault(circuitBreakerPolicy: CircuitBreakerPolicy): ResourceInboxResilience {
         return ResourceInboxResilience.create({
             circuitBreakerPolicy,
             retryPolicy: DEFAULT_RESOURCE_INBOX_RETRY_POLICY,
-            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+            isServerFailure: () => true
         });
     }
 
@@ -67,7 +75,8 @@ export class ResourceInboxResilience {
                 ResourceInboxResilience.RATE_LIMITER_RESERVED_TIMEOUT_SLIDING_WINDOW_DURATION_MS
             ),
             retryPolicy: input.retryPolicy,
-            reservationLeaseMs: input.reservationLeaseMs
+            reservationLeaseMs: input.reservationLeaseMs,
+            isServerFailure: input.isServerFailure
         });
     }
 

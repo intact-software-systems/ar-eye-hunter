@@ -220,6 +220,10 @@ class RuntimeStatePrefixBenchRepository implements RuntimeStateTransactionalRepo
         return [];
     }
 
+    findExpiredKeys(): Promise<never> {
+        return Promise.reject(new Error('This benchmark reads no expired keys'));
+    }
+
     async readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {
