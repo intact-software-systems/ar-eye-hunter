@@ -1,0 +1,24 @@
+main.sketch { max-width: 26rem; }
+.sketch .prompt { font-size: 1.35rem; }
+.sketch .prompt strong { color: var(--accent); }
+.drawing {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    aspect-ratio: 1;
+    background: #fffdfa;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+}
+.party .drawing button {
+    border: 0;
+    padding: 0;
+    min-height: 0;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 0.5px #becdbd;
+}
+.party .drawing button:hover:enabled { background: #ffdfc6; }
+.drawing [data-ink=true], .party .drawing button[aria-pressed=true] { background: #082f21; }
+.party .drawing button:focus-visible { outline: 3px solid #ff713a; outline-offset: -3px; }
+.sketch footer button:last-child:enabled { background: var(--accent); color: #fffdfa; }

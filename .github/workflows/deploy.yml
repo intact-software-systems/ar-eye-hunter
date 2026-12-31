@@ -93,6 +93,12 @@ jobs:
             prebuilt: true
             api_variable: TABLE_API_TARGET
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-party
+            worker: rallar-party
+            prebuilt: true
+            release_variable: RALLAR_PARTY_DEPLOY
+            api_variable: PARTY_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
           - app: fjordfall
             worker: fjordfall
             api_variable: VITE_RALLAR_API_BASE_URL
