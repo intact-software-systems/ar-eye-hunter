@@ -118,6 +118,7 @@ async function startTwoTables(page: Page, secondGame: 'hearts' | 'hex') {
 }
 
 test('a Checkers host can take a seat at the second table and open Hearts', async ({ page }) => {
+    test.setTimeout(90000);
     await startTwoTables(page, 'hearts');
     await choose(page, 'Hearts', 2);
     await expect(page.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();

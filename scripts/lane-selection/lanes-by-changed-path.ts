@@ -168,25 +168,12 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     // API-v1 hosts Checkers with the same rules and match contracts as Table.
     {
         paths: [
-            /^apps\/rallar-table\/server\/checkers-(?:court|event-policy)\.ts$/u,
+            /^apps\/rallar-table\/public-description\.ts$/u,
+            /^apps\/rallar-table\/server\/checkers-court\.ts$/u,
             /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
             /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
         ],
-        lanes: [
-            'unit',
-            'bun',
-            'e2e-app',
-            'alm-smoke',
-            'alm-full',
-            'black-box',
-            'e2e-live-recipes',
-            'postgres-proofs',
-            'checks-games',
-            'fjordfall-multiplayer',
-            'e2e-rallar-table',
-            'dropworks',
-            'grumpy-town'
-        ]
+        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
     },
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
     { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
