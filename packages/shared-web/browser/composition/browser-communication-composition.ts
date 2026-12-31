@@ -161,8 +161,7 @@ export function createBrowserMessagingComposition(
             createUnicast: newALUnicastMessage,
             createMulticast: newALMulticastMessage,
             createBroadcast: newALBroadcastMessage,
-            createPrincipalBroadcast: newALPrincipalBroadcastMessage,
-            newResourceId: crypto.randomUUID.bind(crypto)
+            createPrincipalBroadcast: newALPrincipalBroadcastMessage
         },
         wsInbox: input.wsInbox,
         deliveries: input.deliveries,

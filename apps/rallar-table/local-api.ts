@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { gameNightCapacity, matchedNight, tableLayouts } from './src/game-night/table-layout.ts';
+import { courtGames, gameNightCapacity, matchedNight, tableLayouts } from './src/game-night/table-layout.ts';
 
 const origin = process.env.TABLE_ORIGIN ?? 'http://127.0.0.1:5181';
 Object.assign(process.env, {
@@ -26,6 +26,7 @@ Object.assign(process.env, {
         process.env.TABLE_GAME_NIGHT_API === 'false' ? {} : {
             'rallar-table': {
                 workspaceId: 'default',
+                courtActivities: courtGames,
                 maximumCourts: 2,
                 defaultCapacity: gameNightCapacity,
                 maximumCapacity: gameNightCapacity

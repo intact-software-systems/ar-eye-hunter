@@ -5,6 +5,7 @@ import { checkersGame, hexGame } from '../games.ts';
 import type * as Hex from '../hex/hex.ts';
 import type * as Reversi from '../reversi/reversi.ts';
 import type { Match, Seat } from '../table-match.ts';
+import { courtGames } from './table-layout.ts';
 
 export interface PublicPositions {
     readonly checkers: Checkers.Position;
@@ -31,18 +32,34 @@ export const turnSeconds = 30;
 export const timeExpired = 'Time expired';
 export const timedGame = 'four-in-a-row';
 
-export function nightTitle(game: NightGame, host: string, timed = false) {
+export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
+    const { timed, secondGame } = settings ?? {};
+    if (secondGame) {
+        return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
+    }
     return nightGames[game] + (timed && game === timedGame ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
     readonly game: NightGame;
     readonly host: string;
+    readonly secondGame?: NightGame | 'hearts';
     readonly timed: boolean;
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
-    const timedPrefix = nightTitle(timedGame, '', true);
+    const hearts = nightTitle('checkers', '', { timed: false, secondGame: 'hearts' });
+    if (value.startsWith(hearts) && value.length > hearts.length) {
+        return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
+    }
+    for (const game of courtGames) {
+        const secondGame = courtGames.find((other) => other !== game);
+        const prefix = nightTitle(game, '', { timed: false, secondGame });
+        if (value.startsWith(prefix) && value.length > prefix.length) {
+            return { game, secondGame, host: value.slice(prefix.length), timed: false };
+        }
+    }
+    const timedPrefix = nightTitle(timedGame, '', { timed: true });
     if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
         return { game: timedGame, host: value.slice(timedPrefix.length), timed: true };
     }

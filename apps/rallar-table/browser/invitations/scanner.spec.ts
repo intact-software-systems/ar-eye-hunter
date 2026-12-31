@@ -113,22 +113,24 @@ if (process.env.TABLE_GAME_NIGHT_API !== 'false') {
         await host.getByRole('button', { name: 'Copy link' }).click();
         const link = await host.getByLabel('Game Night link').inputValue();
 
+        await page.setViewportSize({ width: 360, height: 740 });
         await installCamera(page, 'deny');
         await expect(page.getByRole('alert')).toContainText(/camera/i);
         await page.getByRole('button', { name: 'Paste link' }).click();
         const invitation = page.getByLabel('Invitation link');
-        await expect(invitation).toBeVisible();
+        await expect(invitation).toBeFocused();
         await invitation.fill('https://example.org/');
         await page.getByRole('button', { name: 'Continue' }).click();
         await expect(page.getByRole('alert')).toContainText(/invalid/i);
         await invitation.fill(link);
-        await page.getByRole('button', { name: 'Continue' }).click();
+        await invitation.press('Enter');
+        await expect(page.getByLabel('Display name')).toBeFocused();
         await expect(page.getByRole('heading', { name: 'Join Game Night' })).toBeVisible();
         await expect(page.getByLabel('Password')).toBeHidden();
         const participants = host.getByRole('list', { name: 'Participants' }).getByRole('listitem');
         await expect(participants).toHaveCount(1);
         await page.getByLabel('Display name').fill('Bea');
-        await page.getByRole('button', { name: 'Join', exact: true }).click();
+        await page.getByLabel('Display name').press('Enter');
         await expect(participants.filter({ hasText: 'Bea' })).toBeVisible();
         await host.close();
     });

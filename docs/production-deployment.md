@@ -1,7 +1,8 @@
 # Production Deployment
 
 Production deployments run from `main`. Feature branches use **Branch Release
-Gate** for repository validation and deploy nothing.
+Gate** for repository validation and deploy nothing. When something is wrong on the live
+servers, start at the [server handbook](./server-handbook.md).
 
 Server hosting is on Hetzner across three controller VMs. The API server is updated
 by **Run Hetzner Supported Distributed Manifests** at each push to `main` that

@@ -2520,7 +2520,9 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 
 - **The send input.** A send takes an optional `traceId` to link it to an earlier
   operation's trace. A trace outside the grammar is refused with the issue
-  `$.traceId` before anything is queued. A send without one gets a fresh trace.
+  `$.traceId` before anything is queued. A send without one starts a trace of its
+  own, the random part of its message id. A send without a `resourceId` names that
+  same random part as its resource.
 - **The handle and the message.** `handle.traceId` and `RallarMessage.traceId` read
   the envelope's trace. Retries, the RTC-to-WS fallback, repair and checkpoint
   restore keep it.

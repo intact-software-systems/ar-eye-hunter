@@ -203,7 +203,8 @@ export function createAppInboxTestResilience(firstRetryDelayMs?: number): Resour
             jitterRatio: 0,
             staleDueThresholdMs: 30_000
         },
-        reservationLeaseMs: APP_INBOX_RESERVATION_LEASE_MS
+        reservationLeaseMs: APP_INBOX_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
 }
 

@@ -1,0 +1,58 @@
+.night-tv { font-size: clamp(1.15rem, 2vw, 2.5rem); }
+.night-tv h1 { font-size: clamp(2.8rem, 9vh, 8rem); margin: 0 0 4vh; }
+.night-tv:not(:has(.tiles)) {
+    padding: clamp(24px, 5vw, 84px);
+    border-radius: 17px;
+    background: linear-gradient(90deg, var(--ink) 44%, transparent 78%), url('/tv.webp') right center / 56% auto no-repeat;
+    color: var(--paper);
+    min-height: 64vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: start;
+}
+.night-tv > p { max-width: 44%; }
+.night-tv output {
+    color: var(--gold);
+    font-size: clamp(2.2rem, 6vw, 8rem);
+    letter-spacing: .12em;
+    font-weight: 700;
+}
+.tiles { display: flex; gap: 2vw; }
+.tiles article { flex: 1; min-width: 0; padding: 3vh 1vw; margin: 0; text-align: center; }
+.ribbon { color: var(--gold); font-size: .75em; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
+.game-art { width: min(28vh, 90%); margin: 2.5vh auto; }
+.tiles h2 { font-size: clamp(2rem, 4vw, 5rem); }
+.tiles p { margin: .4em 0 0; }
+.places { display: flex; justify-content: center; gap: .3em; margin-top: 2.4vh; }
+.places span { width: min(3.8vw, 7vh); aspect-ratio: 1; border: 2px dashed var(--gold); border-radius: 50%; }
+.places .taken { margin: 0; border: 2px solid var(--gold); }
+@media (prefers-reduced-motion: no-preference) {
+    .places .taken { animation: arrive .65s both; }
+}
+@media (orientation: portrait) {
+    .tiles { flex-direction: column; }
+    .night-tv h1 { font-size: 10vw; }
+    .game-art { width: min(45vw, 15vh); }
+    .places span { width: 9vw; }
+    .night-tv:not(:has(.tiles)) {
+        background: linear-gradient(var(--ink) 50%, transparent 80%), url('/tv.webp') bottom / 100% auto no-repeat;
+        justify-content: start;
+        min-height: max(500px, 68vh);
+    }
+    .night-tv > p { max-width: none; }
+}
+@media (orientation: landscape) {
+    .night-tv .burst {
+        top: calc(76px + 8vh);
+        left: 80%;
+        font-size: 2.4vw;
+        padding: .32em .6em;
+    }
+    .night-tv .burst:not([aria-label=arrival]) {
+        font-size: min(5.6vw, 9vh);
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+    }
+}
