@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { toALJsonText } from '../../../packages/shared-test/shared/to-al-json-text.ts';
 import { findInFrame, isJsonObject, type JsonObject, type JsonValue } from './director-frame-capture.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -79,7 +80,7 @@ export function observeDirectorPoseFrames(page: Page): readonly DirectorPoseFram
     const arrivals: DirectorPoseFrameArrival[] = [];
     page.on('websocket', (socket) => {
         socket.on('framereceived', ({ payload }) => {
-            const text = payload.toString();
+            const text = toALJsonText(payload.toString());
             if (text.includes(POSE_FRAME_MARK)) {
                 arrivals.push(toDirectorPoseFrameArrival(text));
             }

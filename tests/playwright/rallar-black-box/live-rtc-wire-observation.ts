@@ -1,4 +1,5 @@
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 
 import {
     jsonRecord,
@@ -153,7 +154,7 @@ function decodeLiveRtcWireFrame(
 ): DecodedLiveRtcWireFrame {
     let message;
     try {
-        message = jsonRecord(normalizeJson(JSON.parse(frame)));
+        message = jsonRecord(normalizeJson(parseALWireText(frame)));
     }
     catch {
         return { malformed: true, typeId: null, nack: null };
