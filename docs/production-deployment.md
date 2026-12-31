@@ -50,12 +50,10 @@ The matrix still checks the builds. Only the selected Worker publishes
 and the games server stays unchanged. Unknown targets fail.
 An empty selection keeps the normal rollout.
 
-Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
-A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
-entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
-with a Cloudflare configuration has no entry. Its origin also belongs in the API
-CORS defaults in `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`,
-which take effect at the next Hetzner rollout.
+A new web app joins by committing its `cloudflare.config.ts`, adding a matrix
+entry and giving it a [public address](#public-addresses);
+`packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
+with a Cloudflare configuration has no entry.
 
 Arena publishes Games at `/`, Apps at `/apps/` and `/catalog.json` in one
 Worker. Before rebuilding, set `ARENA_WITHDRAWN_APPS` to comma-separated
@@ -64,8 +62,8 @@ for a temporary launch suspension. Keep exclusions during rollback and
 check both routes and the JSON after publishing.
 
 Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
-If the controller overrides `RALLAR_API_CORS_ORIGINS`, include
-`https://fjordfall.intact-software-systems.workers.dev` in that list.
+If the controller overrides `RALLAR_API_CORS_ORIGINS`, include both addresses of
+Fjordfall in that list.
 
 The hosted API grants CRDT access in application `fjordfall`, workspace `default`, for
 `fjordfall` (room), `fjordfall-library` (principal) and `fjordfall-copy` (app). A final
@@ -75,7 +73,29 @@ The controller's read-only inspection reports the SHA-256 of that setting for ea
 Deploying the SPA alone leaves API access policies unchanged.
 
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
+`CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account and
+**Zone > Workers Routes > Edit** on `rallar.app`. Without the second, a deployment
+cannot attach the domains and its job fails.
+
+## Public addresses
+
+Rallar Arena is at `https://rallar.app` and every other app at a name under it.
+`scripts/public-apps/public-root.ts` owns and lists the names ([D1500](./decisions/alm/d1500.md)).
+`https://<worker>.intact-software-systems.workers.dev` answers too for now. The two are
+different sites to a browser: sign-ins, saved games and installed apps do not carry over.
+A Game Night opened on its workers.dev address cannot start a match or collect a result.
+
+To change a name, change it in `public-root.ts` and in the CORS defaults of
+`rallar-public-spa-env.sh` and `rallar-controller-role.sh` in `scripts/hosted-rallar/controller/`.
+Those scripts also run without a checkout, so they hold the list themselves;
+`packages/tests/hetzner/spa-env-script.test.ts` fails until they agree. The API and
+the game servers accept the new address from their next rollout, which follows the pages.
+
+To remove the workers.dev addresses:
+
+- in `public-root.ts`, `workersDev` and the second entry of `publicOrigins`;
+- the same addresses in the two controller scripts;
+- in `deploy.yml`, the address that **Keep the files of older builds** reads.
 
 ## Files of older builds
 
@@ -140,9 +160,9 @@ room-owned stores stay reserved even when the corresponding game is off.
 Verify the API rollout separately from Worker publication.
 Check **Run Hetzner Supported Distributed Manifests** for the deployed
 commit and compare `/api/time`. The staged configuration check validates
-the profile, strict state reads, database, exact Worker origins, policies
+the profile, strict state reads, database, both origins of each Worker, policies
 and bindings before stopping services. If the controller overrides
-`RALLAR_API_CORS_ORIGINS`, include each selected Worker origin and include
+`RALLAR_API_CORS_ORIGINS`, include both origins of each selected Worker and of
 Table for Checkers. An alternate API must serve the same contracts.
 Keep Table and Game Night on the same API.
 

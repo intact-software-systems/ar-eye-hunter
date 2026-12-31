@@ -211,10 +211,8 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Tooling
-    {
-        paths: [/^scripts\/public-apps\/public-root\.ts$/u],
-        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
-    },
+    // The Worker configuration of every web app reads its address here.
+    { paths: [/^scripts\/public-apps\/public-root\.ts$/u], lanes: toLanesWithout('bun-games') },
     {
         paths: [
             /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,

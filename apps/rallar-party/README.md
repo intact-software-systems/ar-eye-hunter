@@ -120,7 +120,7 @@ default off in production. Set both to false to test Trivia alone locally.
 ## Production Worker
 
 Follow the [game deployment runbook](../../docs/production-deployment.md#game-workers).
-Allow `https://rallar-party.intact-software-systems.workers.dev` on the game API.
+Allow both [public addresses](../../docs/production-deployment.md#public-addresses) of the Worker on the game API.
 Use `PARTY_API_TARGET` for an alternate HTTPS API origin.
 
 Hetzner runs `trivia` on the shared API-v1 replicas. The controller selects

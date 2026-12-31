@@ -181,7 +181,7 @@ feature would first need approved retention, deletion and revocation rules.
 ## Production Worker
 
 The gated web deployment publishes the catalogue at
-`https://rallar-arena.intact-software-systems.workers.dev`.
+`https://rallar.app`.
 The static build has no API target, local match proxies or live feeds.
 It serves Games, Apps and the public JSON catalogue. Missing assets return 404.
 Roll back this Worker independently to restore a prior catalogue.

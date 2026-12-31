@@ -33,7 +33,7 @@ it('keeps game deployments private until each destination is approved', () => {
 });
 
 it('rejects deployment drift by owner but can withdraw the broken destination', () => {
-    const targets = [{ app: 'ar-eye-hunter-v1', worker: 'elsewhere' }, { app: 'fjordfall', worker: 'fjordfall' }];
+    const targets = [{ app: 'ar-eye-hunter-v1', worker: 'dropworks' }, { app: 'fjordfall', worker: 'fjordfall' }];
     expect(() => readAppCatalog(targets, [])).toThrow(/ar-eye-hunter-v1/);
     expect(readAppCatalog(targets, ['ar-eye-hunter-v1']).entries.map((app) => app.key)).toEqual(['fjordfall']);
 });
@@ -45,7 +45,7 @@ it('can withdraw Table from the directory and restore its approved destination',
         key: 'rallar-table',
         name: 'Rallar Table',
         description: expect.any(String),
-        href: 'https://rallar-table.intact-software-systems.workers.dev/'
+        href: 'https://table.rallar.app/'
     }]);
 });
 

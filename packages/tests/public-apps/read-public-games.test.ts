@@ -20,7 +20,7 @@ it('suspends selected launches without dropping descriptions', () => {
     expect(games.map((game) => [game.title, game.href])).toEqual([
         ['Checkers', undefined],
         ['Relic Hunters', undefined],
-        ['AR Eye Hunter', 'https://ar-eye-hunter.intact-software-systems.workers.dev/'],
+        ['AR Eye Hunter', 'https://areye.rallar.app/'],
         ['Hearts', undefined],
         ['Trivia', undefined]
     ]);

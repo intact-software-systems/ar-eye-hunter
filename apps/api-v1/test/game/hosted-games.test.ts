@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync } from 'node:fs';
 
+import { publicOrigins } from '../../../../scripts/public-apps/public-root.ts';
 import { readHostedApi } from '../../src/game/read-hosted-api.ts';
 import { createApiProcessConfigurationInput } from '../../src/runtime/create-api-process-configuration-input.ts';
 import { REPLICA_LINK_ENVIRONMENT } from '../configuration/api-v1-configuration-test-fixture.ts';
 
 const input = createApiProcessConfigurationInput();
+const workers = ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party'];
 const environment = {
     ...REPLICA_LINK_ENVIRONMENT,
     RALLAR_API_CONFIGURATION_PROFILE: 'prod',
@@ -16,8 +18,7 @@ const environment = {
     RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: crypto.randomUUID(),
     RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS: 'test-operator',
     DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
-    CORS_ORIGINS: ['rallar-table', 'rallar-game-night', 'rallar-cards', 'rallar-party']
-        .map((worker) => 'https://' + worker + '.intact-software-systems.workers.dev').join(',')
+    CORS_ORIGINS: workers.flatMap(publicOrigins).join(',')
 };
 
 function read(overrides: Record<string, string> = {}) {
@@ -48,8 +49,8 @@ describe('private games on the controller API', () => {
         const event = group.guestEventPoliciesByApplication['rallar-game-night'];
         if (installed.includes('checkers')) {
             expect(event.courtDestinations).toMatchObject([{
-                launchUrl: 'https://rallar-table.intact-software-systems.workers.dev/checkers-court',
-                returnUrl: 'https://rallar-game-night.intact-software-systems.workers.dev/',
+                launchUrl: 'https://table.rallar.app/checkers-court',
+                returnUrl: 'https://gamenight.rallar.app/',
                 activity: 'checkers',
                 capacity: 2
             }]);
@@ -67,6 +68,10 @@ describe('private games on the controller API', () => {
         }
         await expect(read({ RALLAR_STATE_STRICT_READ_AUTH: 'false' })).rejects.toThrow('strict state reads');
         await expect(read({ CORS_ORIGINS: 'https://example.test' })).rejects.toThrow('Worker origin');
+        for (const address of [0, 1]) {
+            const oneAddress = workers.map((worker) => publicOrigins(worker)[address]).join(',');
+            await expect(read({ CORS_ORIGINS: oneAddress })).rejects.toThrow('Worker origin');
+        }
         await expect(read({ RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]' })).rejects.toThrow('room-owned binding');
         await expect(read({
             RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{}',

@@ -17,22 +17,15 @@ import {
 } from 'vitest';
 import type { TestContext } from 'vitest';
 
+import { publicOrigins } from '../../../scripts/public-apps/public-root.ts';
+import { readWebTargets } from '../../../scripts/public-apps/read-web-targets.ts';
 import { createBuildCheckout } from './create-build-checkout.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScript = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 const spaHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-public-spa-env.sh');
-const cloudflareWorkerOrigins = [
-    'https://ar-eye-hunter.intact-software-systems.workers.dev',
-    'https://relic-hunters-v1.intact-software-systems.workers.dev',
-    'https://grumpy-town.intact-software-systems.workers.dev',
-    'https://dropworks.intact-software-systems.workers.dev',
-    'https://fjordfall.intact-software-systems.workers.dev',
-    'https://rallar-table.intact-software-systems.workers.dev',
-    'https://rallar-game-night.intact-software-systems.workers.dev',
-    'https://rallar-cards.intact-software-systems.workers.dev',
-    'https://rallar-party.intact-software-systems.workers.dev'
-];
+// Arena is a static page without an API.
+const workersThatCallTheApi = readWebTargets().map(({ worker }) => worker).filter((worker) => worker !== 'rallar-arena');
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
 
@@ -87,12 +80,12 @@ describe('Hetzner SPA public env wiring', () => {
         });
 
         const [apiOrigins, controlOrigins] = result.stdout.trim().split('\n');
-        expect(apiOrigins).toContain('https://fixture.example.test');
-        for (const workerOrigin of cloudflareWorkerOrigins) {
-            expect(apiOrigins.split(',')).toContain(workerOrigin);
-            expect(controlOrigins.split(',')).not.toContain(workerOrigin);
-        }
-        expect(controlOrigins).toContain('https://fixture.example.test');
+        expect(apiOrigins.split(',').toSorted()).toEqual([
+            'https://blackbox.rallar.intactss.com',
+            'https://fixture.example.test',
+            ...workersThatCallTheApi.flatMap(publicOrigins)
+        ].toSorted());
+        expect(controlOrigins).toBe('https://fixture.example.test');
         const builds = (await readFile(buildLog, 'utf8')).trim().split('\n');
         expect(builds).toHaveLength(2);
         for (const build of builds) {
@@ -107,6 +100,18 @@ describe('Hetzner SPA public env wiring', () => {
         }
         expect(builds[0]).toContain('--workspace rallar-black-box run build');
         expect(builds[1]).toContain('--workspace rallar-black-box-headless run build');
+    });
+
+    it('lets both game servers answer their pages on every address of the two games', async (context) => {
+        const { stdout } = await execFileAsync('bash', [
+            '-c',
+            'source "$1"; apply_rallar_controller_role; printf "%s\\n" "$RALLAR_RELIC_CORS_ORIGINS" "$RALLAR_AR_EYE_CORS_ORIGINS"',
+            'bash',
+            roleHelper
+        ], { env: { ...toEnvironmentWithoutGit(await createEnvironmentFixture(context)), RALLAR_CONTROLLER_ROLE: 'games' } });
+
+        const origins = ['ar-eye-hunter', 'relic-hunters-v1'].flatMap(publicOrigins).toSorted();
+        expect(stdout.trim().split('\n').map((list) => list.split(',').toSorted())).toEqual([origins, origins]);
     });
 
     // A page that stated no build would never learn that a newer server replaced its own, so neither SPA is built without one.
