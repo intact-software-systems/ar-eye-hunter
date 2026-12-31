@@ -582,12 +582,13 @@ the signature proves who published, not that the payload is secret
 the publisher, never the payload's confidentiality"). A topic that needs subscriber-only bytes stays
 on `ws` ([Carriers](./rallar-alm-limits.md#carriers)), and encrypted publications are outside 1.0
 ([Outside 1.0](./rallar-alm-limits.md#outside-10)).
-The WS server keeps a room message's copy for a recipient it cannot send to at once, and checks again
-whether that recipient may read it before it sends it: on a granted topic by its grant and
-subscription, on any other by its membership of the room
+
+**Kept copies.** The WS server keeps a room message's copy for a recipient it cannot send to at once.
+Before it sends a kept copy, it checks whether the recipient may read it: on a granted topic by its
+grant and subscription, on any other by its membership of the room
 ([D1491](decisions/alm/d1491.md#d1491)). After a reconnect a page does not get the granted-topic
-messages kept for its earlier connection, also when its grant still holds: the new connection
-subscribes anew and gets what is published from then on.
+messages it missed while it was away, even when its grant still holds. On other room topics a member
+still gets the copies the server kept.
 
 **How fast a revoke takes effect.** A page reads that its `subscribe` was revoked at its next
 subscription renewal, up to 20 s later, and until then its subscription reads `active`

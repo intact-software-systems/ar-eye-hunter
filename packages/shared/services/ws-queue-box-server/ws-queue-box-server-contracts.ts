@@ -147,8 +147,8 @@ export interface WsCapturedRecipientEligibilityFilters {
     readonly roomAudience: WsCapturedRecipientEligibilityFilter;
     /**
      * The candidates that may still read a room copy kept for them (D1491): for a granted row what `local` keeps, its
-     * publisher gone from the room or not; for any other the sockets open here whose principal is an active member of
-     * the active room, present in it or not.
+     * publisher with a session in the room or without; for any other the sockets open here whose principal is an active
+     * member of the active room, present in it or not.
      */
     readonly keptCopy: WsCapturedRecipientEligibilityFilter;
 }

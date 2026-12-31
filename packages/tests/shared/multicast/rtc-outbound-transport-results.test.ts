@@ -473,7 +473,6 @@ describe('RTC outbound transport results', () => {
                 signal,
                 expiresAtMs: message.constraints?.expiresAtMs,
                 plannedAtMs: Date.now(),
-                firstAttempt: true,
                 getLeaseUntilMs: () => Date.now() + 10_000,
                 canonicalMessage: message,
                 sentPositions: null

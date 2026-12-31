@@ -630,7 +630,13 @@ function createFixture(fixtureInput: DequeueAuthorityFixtureInput = {}): Dequeue
         readProducerProvenance,
         capturedRecipientEligibilityFilters: recheck === undefined
             ? undefined
-            : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck, keptCopy: recheck },
+            : {
+                durable: recheck,
+                local: recheck,
+                socket: recheck,
+                roomAudience: recheck,
+                keptCopy: async ({ candidateSessionIds }) => candidateSessionIds
+            },
         clusterPublisher
     };
     const service = createDefaultWsQueueBoxServerService(input);

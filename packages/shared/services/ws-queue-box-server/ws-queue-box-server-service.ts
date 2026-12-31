@@ -106,7 +106,6 @@ import {
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
 import { computeWsQueueBoxServerUnopenedRecipientResult } from './scope/compute-ws-queue-box-server-unopened-recipient-result.ts';
-import type { WsQueueBoxServerPreparedRecipient } from './scope/is-ws-queue-box-server-kept-copy.ts';
 import {
     toWsQueueBoxServerCapturedSendInput,
     toWsQueueBoxServerHeldSessionPolicy
@@ -152,7 +151,10 @@ import { WsQueueBoxServerTargetResolution } from './ws-queue-box-server-target-r
 import { WsQueueBoxServerTrackOrder, type WsOutsideAudienceJudgement } from './ws-queue-box-server-track-order.ts';
 
 interface WsQueueBoxServerPreparedRecipientInput {
-    readonly prepared: WsQueueBoxServerPreparedRecipient;
+    readonly prepared: Extract<
+        WsQueueBoxServerPreparedMessage,
+        { kind: 'recipient' | 'scoped-recipient' | 'room-recipient' | 'invalidated-session'; }
+    >;
     readonly lifecycle: ALOutboundMessageRuntime.SendLifecycle;
     readonly message: ALMessage;
     readonly transport: JsonWebSocketServer.SendEvidence | undefined;
@@ -1109,7 +1111,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     private async sendPreparedRecipient(
-        prepared: WsQueueBoxServerPreparedRecipient,
+        prepared: WsQueueBoxServerPreparedRecipientInput['prepared'],
         lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALOutboundSettledSendResult> {
         const canonical = reconstructALOutboundTransportMessage(prepared.message, lifecycle.canonicalMessage);
@@ -1122,11 +1124,10 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             await this.trackOrder.writeOutsideAudience(canonical, [prepared.peerId], 'open-here');
             return { status: 'no-targets', submissionAttempted: false, reason: 'A later row of the track reached it' };
         }
-        const connection = this.socket.connections.get(prepared.connectionId);
         const refusal = await this.dequeueAuthority.readKeptCopyRefusal(canonical, {
-            prepared,
-            lifecycle,
-            connection,
+            peerId: prepared.peerId,
+            plannedAtMs: lifecycle.plannedAtMs,
+            connection: this.socket.connections.get(prepared.connectionId),
             nowMs: this.clock.nowMs()
         });
         if (refusal !== undefined) {

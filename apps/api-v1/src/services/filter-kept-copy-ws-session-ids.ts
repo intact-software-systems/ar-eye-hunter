@@ -16,9 +16,10 @@ export interface FilterKeptCopyWsSessionIdsInput
 
 /**
  * Who may still read a room copy kept for them (D1491), as of one fresh read. A granted row is judged as every step
- * judges it, but a publisher that has left the room takes nothing from its recipients. Any other asks for membership and not presence: a page that reconnects opens its socket before it is
- * present in the room again. Nobody for a room with no current snapshot, one that is not active, or a read that
- * answers for another room; a failed read rejects, so the copy waits for its retry.
+ * judges it, but a publisher that has no session in the room takes nothing from its recipients. Any other asks for
+ * membership and not presence: a page that reconnects opens its socket before it is present in the room again. Nobody
+ * for a room with no current snapshot, one that is not active, or a read that answers for another room; a failed read
+ * rejects, so the copy waits for its retry.
  */
 export async function filterKeptCopyWsSessionIds(
     input: FilterKeptCopyWsSessionIdsInput

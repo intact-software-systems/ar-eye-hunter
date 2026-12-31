@@ -135,14 +135,14 @@ here is waited for 50 ms at a time. Any other connection ended, or another proce
 and no process can tell which: the copy is tried again, uncharged, after a thirtieth of its age, and ends after about
 six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
 
-The server checks again whether the recipient may read a kept copy before it sends it (D1491). A kept copy
-(`isWsQueueBoxServerKeptCopy`) is a room copy that an earlier attempt failed on, whose connection is newer than the copy,
-or that is two seconds old. `WsQueueBoxServerDequeueAuthority.readKeptCopyRefusal` runs the re-check above with the
-`keptCopy` filter: a granted topic asks for the grant and the captured subscription, and for the publisher's grant while
-the publisher is in the room; any other for active membership, not presence. A refused recipient is recorded outside the
-receipt; a read that fails leaves the copy for its retry. Any other copy, a resend included, goes out on the judgement of
-the dequeue or the repair that planned it and reads nothing. A refused copy keeps its position on an ordered track, so a
-later message names it as earlier.
+Before it sends a kept copy, the server checks whether the recipient may read it (D1491). The judgement of its plan
+serves a room copy for `PLANNED_JUDGEMENT_LIFETIME_MS`, and only a connection that was open that long before the plan;
+any other room copy is a kept copy (`isWsQueueBoxServerKeptCopy`).
+`WsQueueBoxServerDequeueAuthority.readKeptCopyRefusal` runs the re-check above with the `keptCopy` filter: a granted
+topic asks for the grant and the captured subscription, and for the publisher's grant unless the publisher has no session
+in the room; any other for active membership, not presence. A refused recipient is recorded outside the receipt; a read
+that fails leaves the copy for its retry. One room read for each kept copy; other copies use the judgement of their plan.
+A refused copy keeps its position on an ordered track, so a later message names it as earlier.
 
 ## Private receipt evidence
 

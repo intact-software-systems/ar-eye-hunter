@@ -863,11 +863,11 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; ordinary room sends on several API processes.
   - Removed by: Nothing planned. The way back is in D1235.
   - Source: [D1235](decisions/alm/d962-onwards.md#d1235), ruled 2026-12-23: "State it as a limit (Recommended)". Two API processes on PostgreSQL, not kept as tests: 18 of 28 removals, 60 to 305 ms; the longest seen in any run, 1.9 s.
-- **Stated limit for 1.0.** A stored copy already on its way when its recipient's right to read ends can still reach that recipient for up to about 2 seconds. The server judges the recipient when it plans the copy, and again just before it sends a kept copy; it reads nothing between the last of these and the write to the socket.
+- **Stated limit for 1.0.** A stored copy already on its way when its recipient's right to read ends can still reach that recipient, normally for up to about 2 seconds. The server judges the recipient when it plans the copy, and again just before it sends a kept copy.
   - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; room sends the server stores as one copy for each recipient.
   - Removed by: Nothing planned.
   - Source: [D1491](decisions/alm/d1491.md#d1491), beside [D1235](decisions/alm/d962-onwards.md#d1235).
-- **Stated limit for 1.0.** After a reconnect a page does not get the granted-topic messages kept for its earlier connection, also when its grant still holds. An application that needs them reads its state again when it is back.
+- **Stated limit for 1.0.** After a reconnect a page does not get the granted-topic messages it missed while it was away, even when its grant still holds. On other room topics a member still gets the copies the server kept. An application that needs the missed messages reads its state again when it is back.
   - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; granted topics.
   - Removed by: Nothing planned.
   - Source: [D1491](decisions/alm/d1491.md#d1491), "Effect".

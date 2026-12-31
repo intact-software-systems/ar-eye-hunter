@@ -33,10 +33,11 @@ export interface FilterGrantedWsRecipientSessionIdsInput extends CapturedWsRecip
 
 /**
  * The D498 re-check of one dispatch step. A `members` row keeps the socket and scope filter's result. A granted row is
- * re-admitted on the probed authority: its publisher must still hold `publish`, or for a kept copy alone may have left
- * the room (D1491), and only durable-eligible sessions whose live subscription still asserts the generation the row
- * captured for them stay (D489); a row that captured no generations reaches nobody. A failed read rejects, so the step sends nothing and its row retries; a room the read
- * finds no current snapshot of is a fact, not a failure: the row reaches nobody and completes, charging nothing.
+ * re-admitted on the probed authority: its publisher must still hold `publish`, or for a kept copy alone may have no
+ * session in the room (D1491), and only durable-eligible sessions whose live subscription still asserts the generation
+ * the row captured for them stay (D489); a row that captured no generations reaches nobody. A failed read rejects, so
+ * the step sends nothing and its row retries; a room the read finds no current snapshot of is a fact, not a failure:
+ * the row reaches nobody and completes, charging nothing.
  */
 export async function filterGrantedWsRecipientSessionIds(
     input: FilterGrantedWsRecipientSessionIdsInput

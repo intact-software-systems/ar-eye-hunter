@@ -74,7 +74,7 @@ test('a granted row whose publisher lost its publish grant reaches nobody', asyn
     assert.deepEqual(eligible, []);
 });
 
-test('a granted row whose publisher has left the room reaches its subscribers only where that is allowed', async () => {
+test('a granted row whose publisher has no session in the room reaches its subscribers only where that is allowed', async () => {
     const { snapshot, ...rest } = grantedAuthority();
     const withoutAlice = { ...snapshot, activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== 'alice') };
     const input = {

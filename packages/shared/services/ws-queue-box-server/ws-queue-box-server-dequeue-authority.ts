@@ -8,16 +8,12 @@ import {
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundDequeueAuthority } from '../../alm/outbound/al-outbound-message-runtime.ts';
-import type { ALOutboundCopyAttempt } from '../../alm/outbound/attempt-identity/to-al-outbound-copy-attempt.ts';
 import { EnqueuedType } from '../../api/api-config.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import type { ConnectionContext } from '../../websocket/json-web-socket-server.ts';
-import {
-    isWsQueueBoxServerKeptCopy,
-    type WsQueueBoxServerPreparedRecipient
-} from './scope/is-ws-queue-box-server-kept-copy.ts';
+import { isWsQueueBoxServerKeptCopy } from './scope/is-ws-queue-box-server-kept-copy.ts';
 import { readWsQueueBoxServerEligibleAudience } from './scope/read-ws-queue-box-server-eligible-audience.ts';
 import { validateWsQueueBoxServerRecipientAuthority } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import {
@@ -122,8 +118,8 @@ export namespace WsQueueBoxServerDequeueAuthority {
 
     /** One recipient's prepared copy as its send finds it. */
     export interface RecipientCopy {
-        readonly prepared: WsQueueBoxServerPreparedRecipient;
-        readonly lifecycle: ALOutboundCopyAttempt;
+        readonly peerId: string;
+        readonly plannedAtMs: number;
         /** The connection the copy names, when this process holds it. */
         readonly connection: ConnectionContext | undefined;
         readonly nowMs: number;
@@ -285,7 +281,7 @@ export class WsQueueBoxServerDequeueAuthority {
         message: ALMessage,
         copy: WsQueueBoxServerDequeueAuthority.RecipientCopy
     ): Promise<Pick<WsQueueBoxServerDequeueAuthority.CurrentAudience, 'dropped'> | undefined> {
-        const { connection, prepared } = copy;
+        const { peerId, connection } = copy;
         if (!connection?.isOpen || !isWsQueueBoxServerKeptCopy({ ...copy, message, connection })) {
             return undefined;
         }
@@ -294,12 +290,12 @@ export class WsQueueBoxServerDequeueAuthority {
             ? await admissionStore.readStoredMessage(message.id.msgId)
             : undefined;
         const audience = await this.readCurrentAudience(message, {
-            admittedAudience: [prepared.peerId],
+            admittedAudience: [peerId],
             admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
             recipientScope: undefined,
             sessionInvalidation: undefined
         }, 'keptCopy');
-        return audience.eligible?.includes(prepared.peerId) ? undefined : audience;
+        return audience.eligible?.includes(peerId) ? undefined : audience;
     }
 
     /**

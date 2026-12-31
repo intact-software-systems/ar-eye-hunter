@@ -509,7 +509,6 @@ describe('a granted RTC publication at its relays and receivers', () => {
                 signal: new AbortController().signal,
                 expiresAtMs,
                 plannedAtMs: Date.now(),
-                firstAttempt: true,
                 getLeaseUntilMs: () => Infinity
             },
             null
