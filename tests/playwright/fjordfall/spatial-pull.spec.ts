@@ -14,6 +14,9 @@ import {
     worldFile
 } from './studio-controls.ts';
 
+// Chromium can dither the paper gradient differently between frames. Keep every model pixel in the comparison.
+const comparison = { style: '.spatial-paper { background: #19344e !important; }' };
+
 async function openPull(page: Page, shape: 'Cube' | 'Ball') {
     if (shape === 'Cube') {
         await drawSquare(page);
@@ -50,12 +53,12 @@ test('pull a hook from a full cube and orbit from the background without another
     await picture(page, 'hook-preview');
     await page.mouse.up();
     await expect(apply).toBeEnabled();
-    const before = await canvas.screenshot();
+    const before = await canvas.screenshot(comparison);
     await page.mouse.move(box.x + 15, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 160, y, { steps: 4 });
     await page.mouse.up();
-    expect(before.equals(await canvas.screenshot())).toBe(false);
+    expect(before.equals(await canvas.screenshot(comparison))).toBe(false);
     await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByRole('button', { name: 'Undo' }).click();
     await expect(apply).toBeDisabled();
@@ -87,9 +90,9 @@ test('a one-pixel tap drift on a fitted full drawing leaves no preview or stroke
     const y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    const before = await canvas.screenshot();
+    const before = await canvas.screenshot(comparison);
     await page.mouse.move(x + 1, y);
-    const preview = await canvas.screenshot();
+    const preview = await canvas.screenshot(comparison);
     await page.mouse.up();
     expect.soft(before.equals(preview)).toBe(true);
     await expect(button(page, 'Apply')).toBeDisabled({ timeout: 2000 });
@@ -109,12 +112,12 @@ test('pulling past the edge cancels without turning the model on continued drag'
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + box.width / 2, y);
     await page.mouse.down();
-    const before = await canvas.screenshot();
+    const before = await canvas.screenshot(comparison);
     await page.mouse.move(box.x + box.width * .95, y, { steps: 18 });
     await expect(dialog.getByRole('status')).toContainText(/edge/i);
     await page.mouse.up();
     await expect(button(page, 'Apply')).toBeDisabled();
-    expect(before.equals(await canvas.screenshot())).toBe(true);
+    expect(before.equals(await canvas.screenshot(comparison))).toBe(true);
 });
 
 async function checkTools(dialog: Locator) {
@@ -205,12 +208,12 @@ test('choose a solid, resize by dragging, and place the whole cube', async ({ pa
     await page.mouse.click(x, y);
     await expect(apply).toBeDisabled();
     await page.mouse.down();
-    const before = await canvas.screenshot();
+    const before = await canvas.screenshot(comparison);
     await page.mouse.move(x + .4 * size, y);
-    const large = await canvas.screenshot();
+    const large = await canvas.screenshot(comparison);
     expect(large.equals(before)).toBe(false);
     await page.mouse.move(x + .22 * size, y);
-    const small = await canvas.screenshot();
+    const small = await canvas.screenshot(comparison);
     expect(small.equals(large)).toBe(false);
     expect(small.equals(before)).toBe(false);
     await page.mouse.move(x, y);
