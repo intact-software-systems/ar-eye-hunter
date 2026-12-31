@@ -70,6 +70,7 @@ test('the pencil makes land, the boots walk and the same friend survives an offl
     await click(page, 'Suggest wings');
     await click(page, 'Keep wings');
     await expect(page.locator('canvas')).toHaveAttribute('data-camera', 'close');
+    await expect(page.locator('body')).toHaveCSS('background-repeat', 'no-repeat');
     await shot(page, 'book');
     await click(page, 'Close book');
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();

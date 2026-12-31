@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{font:700 clamp(15px,2vmin,20px)/1.2 system-ui,sans-serif;color:#103c48;--edge:clamp(12px,3vmin,32px);--foot:max(var(--edge),env(safe-area-inset-bottom));--head:max(var(--edge),env(safe-area-inset-top))}
-body{margin:0;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#1a4059 url(./lagoon.webp) center/cover}
+body{height:100dvh;margin:0;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#1a4059 url(./lagoon.webp) center/cover no-repeat}
 main,canvas,#trace{position:fixed;inset:0;width:100%;height:100%}
 canvas{touch-action:none;outline-offset:-4px}
 #trace,header,#paper,#cue,#heart{pointer-events:none}
@@ -40,5 +40,5 @@ button[aria-label="Put away"]{background:#61e9c6;color:#082438}
 
 #nib{display:none;position:fixed;pointer-events:none;width:clamp(115px,35vmin,235px);filter:drop-shadow(4px 8px 5px #00203755)}
 main[data-book] #nib, #nib.active{display:block}
-main[data-book] #nib:not(.active){left:calc(50% + 22vmin);top:calc(50% + 13vmin)}
+main[data-book] #nib:not(.active){left:calc(50% + 30vmin);top:calc(50% + 17vmin)}
 main[data-book] canvas{cursor:crosshair}
