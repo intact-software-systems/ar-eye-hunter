@@ -109,9 +109,9 @@ What these single rounds suggest, for stage 2 to test:
 
 The maintainer was asked "Shall I also test the edge design with bundled confirmations?" and answered "Test edge with bundling" (2026-12-30).
 
-**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A relay's own confirmation waits with them when it passed on a message of the sender it answers, since those behind it answer next. A leaf's own goes at once. Nothing is kept once the frame is sent. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
+**EB is E whose relays hold the confirmations for one neighbour until the next mark of 25 ms, as O does, and send them in one frame.** A relay's own confirmation waits with them when it passed on a message of the sender it answers, since those behind it answer next. A leaf's own goes at once. Of what it held nothing is kept once the frame is sent; it only remembers whose messages it passed on since it last confirmed to them. The frame has the first confirmation whole and of each other only what differs, and the receiving page puts each back letter for letter, since each is signed.
 
-- **It is built in the trial's harness, at the data channel** (arm `ends-joining`). No line of `packages/shared` changes, so T, O, E and EQ are not touched. A shipped form would need the join in the RTC carrier, a frame of its own with its limits and checks, and one timer for each link that holds something. **So the relays get a small job back**: up to 25 ms of memory and a timer, but no receipt state.
+- **It is built in the trial's harness, at the data channel** (arm `ends-joining`). No line of `packages/shared` changes, so T, O, E and EQ are not touched. A shipped form would need the join in the RTC carrier, a frame of its own with its limits and checks, and one timer for each link that holds something. **So the relays get a small job back**: up to 25 ms of held frames and a timer, but no receipt state.
 - **O's frame could not be used:** it names one message and its receipts between two neighbours. E's confirmation is a signed room message that may answer several senders. Taken over from O are the marks, what waits, and the limits of a frame.
 - **An earlier calculation here was wrong.** It took 0.33 kB for each further confirmation, as in O, and promised 35 kB in place of 69 for the busiest page at 100 pages with one sender. On real frames it is about 1.0 kB, somewhat less with one sender. The number of frames falls as calculated, the bytes much less.
 
@@ -330,3 +330,78 @@ The truth rows and the last row are sums over the five rounds.
 - **EB:** its joining exists only in the harness, and it uses the same one-path rule as E.
 - **EQ:** the 93 wrong ends, and `acknowledged` after 2 s.
 - **All:** no figure at this size was compared with a browser, and this is one load at one pace.
+
+### Part A and EB: all six cells
+
+**141 runs, none failed and no round void.** A mean stay of 10 minutes, five rounds a cell. T, O, E and EB have 2,682 messages and 154,276 pairs each, with 250 joins and 260 leaves. EQ has 1,877 messages, since it ran two rounds with all sending.
+
+| Truth, summed over the cells                    |   T |   O |  E | EB |           EQ |
+| ----------------------------------------------- | --: | --: | -: | -: | -----------: |
+| Missed, given twice, wrongly `acknowledged`     |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered though all stayed              |   0 |   0 |  0 |  0 |            0 |
+| Told undelivered since one on the list had left |   0 |   0 |  0 |  0 | 194 of 1,877 |
+| `acknowledged`, a leaver has no record          |   7 |   6 |  2 |  0 |            0 |
+| Pairs later than 3 s (stated, not judged)       | 148 | 147 |  0 |  0 |            0 |
+
+- **The first reading of the truth mark all five hold; the second EQ does not.** Its 194 are 18, 37 and 93 of 450 with one sender at 30, 50 and 100 pages, and 5 of 178, 14 of 175 and 27 of 174 with all sending.
+- **The 15 `acknowledged` without a record at a leaver were looked at one by one.** In each the player left between 54 ms before the send and 4 ms after it. A closed page still runs for 68 ms, so it could take the message and confirm it after its record was read. None speaks against a way.
+- E has one pair more than the others: the first message of a page in round 40214 already had a player on its list who had just joined.
+
+**The busiest page, kB a second**, mean and lowest to highest round:
+
+| Pages, who sends | T             | O          | E           | EB         | EQ                     |
+| ---------------- | ------------- | ---------- | ----------- | ---------- | ---------------------- |
+| 30, one          | 51 (42–57)    | 25 (21–27) | 31 (24–38)  | 23 (19–27) | 19 (16–22)             |
+| 50, one          | 78 (58–106)   | 34 (29–43) | 46 (32–66)  | 33 (25–44) | 27 (20–36)             |
+| 100, one         | 139 (107–170) | 56 (46–62) | 83 (68–113) | 55 (49–64) | 46 (41–58)             |
+| 30, all          | 31 (29–32)    | 21 (21–22) | 18 (17–18)  | 16 (15–17) | 21 (21–22), two rounds |
+| 50, all          | 44 (40–46)    | 27 (25–29) | 25 (21–33)  | 22 (19–28) | 30 (28–31), two rounds |
+| 100, all         | 76 (68–89)    | 41 (38–46) | 42 (34–61)  | 32 (30–34) | 50 (47–54), two rounds |
+
+**Between two ways, by round.** "Lighter" needs all five rounds.
+
+| Pages, who sends | EB / O                                | E / O                                 | EB / E       | EQ / EB      |
+| ---------------- | ------------------------------------- | ------------------------------------- | ------------ | ------------ |
+| 30, one          | 0.91 0.78 1.11 1.01 0.91: close       | 1.17 1.03 1.57 1.35 1.20: E heavier   | 0.70 to 0.78 | 0.79 to 0.88 |
+| 50, one          | 1.07 0.92 0.89 1.23 0.72: close       | 1.44 1.22 1.27 1.83 0.93: close       | 0.67 to 0.77 | 0.81 to 0.87 |
+| 100, one         | 0.93 1.07 1.11 0.89 0.91: close       | 1.32 1.50 1.94 1.40 1.23: E heavier   | 0.57 to 0.74 | 0.81 to 0.90 |
+| 30, all          | 0.74 0.74 0.72 0.78 0.73: **lighter** | 0.79 0.84 0.80 0.86 0.85: **lighter** | 0.85 to 0.94 | 1.29, 1.38   |
+| 50, all          | 0.98 0.74 0.78 0.76 0.78: **lighter** | 1.14 0.84 0.88 0.83 0.88: close       | 0.86 to 0.91 | 1.12, 1.37   |
+| 100, all         | 0.76 0.89 0.72 0.70 0.79: **lighter** | 0.85 1.02 0.82 0.85 1.59: close       | 0.50 to 0.89 | 1.53, 1.57   |
+
+**By the marks, for part A:**
+
+- **O, E, EB and EQ are all lighter than T in every round of every cell**, and none breaks the load mark. T is past the limit of 94 at 100 pages with one sender and on both sides of it at 50.
+- **O against EB, which decides most:** EB is lighter in the three cells where all send and close in the three with one sender. It is heavier in none. The figure that decides at 50 and 100 pages is the one with one sender, and there **the two are close**. At 30 both loads decide, and EB is ahead.
+- **So EB is ahead of O by load, and not at the place where a page is nearest its limit.** Both stay far below 94: at most 64 for EB and 62 for O.
+- **E alone does not beat O.** It is heavier with one sender at 30 and 100 pages and lighter only at 30 with all sending. What makes it level or better is the joining, which is lighter than E in all 30 rounds.
+- **EQ is the lightest with one sender in all 15 rounds** (against O at 50 and 100 pages in one round each only by 0.2 %). With all sending it was heavier than EB in all six rounds it ran; two rounds a cell judge nothing.
+
+**What speaks against this:** the bench does not show an overloaded page, a bad network was not run, and no figure above 30 pages was compared with a browser. EB's worst rounds were milder than E's, but it uses the same one-path rule, and five rounds do not show how rare its bad case is.
+
+### Would joining help EQ?
+
+**By calculation only.** Taken is the share of the confirmation bytes that joining saved on E's busiest page in the same round, put on EQ's confirmation bytes.
+
+| Busiest page, kB a second | 30, one | 50, one | 100, one | 30, all | 50, all | 100, all |
+| ------------------------- | ------: | ------: | -------: | ------: | ------: | -------: |
+| EQ, measured              |      19 |      27 |       46 |      21 |      30 |       50 |
+| EQ with joining           |      16 |      22 |       35 |      19 |      25 |       41 |
+| EB, same rounds           |      23 |      33 |       55 |      16 |      24 |       32 |
+
+It would help, and would not change the picture: lighter still with one sender, and with all sending still heavier than EB. It takes for granted that EQ's confirmations meet at the relays as often as E's, and the wrong ends for leavers stay.
+
+### What EB costs over E, and what stays of E's gain
+
+- **Lines:** 192 in the harness in two files, comments included, and 272 of tests. They replace the page's data channel functions, which a product cannot do.
+- **State at a relay:** the frames held for up to 25 ms, and whose messages it passed on since it last confirmed to them. No row, nothing stored, nothing that decides an end.
+- **Timers:** one for each link that holds something, at most 25 ms.
+- **It does give the relays a job again.** What stays is that the job decides nothing: when a relay leaves with what it holds, the sender asks again. In T and O the relay's rows and receipts are part of the answer.
+- **E's gain in code to delete stays whole**, about 1,900 lines and four kinds of stored row, on the condition stated [above](#what-each-way-costs). EB needs none of today's relay receipt code, and O's 534 lines go with it.
+- **A shipped form needs in `packages/shared`, beside all that E needs:**
+  - the hold in the RTC carrier's send path, where a frame's next link is known;
+  - a frame type of its own, with its limits of size and number checked where it arrives, before any part is used;
+  - the parts given to the same check of signature and room as single ones;
+  - the hold dropped when a link closes or the page stops;
+  - the routing case in which a confirmation finds no path, since [E's worst rounds](#why-e-needs-twice-the-confirmation-frames-in-some-rounds) come from it.
+- That code was not written, so its number of lines is not known. The 192 are a lower bound.
