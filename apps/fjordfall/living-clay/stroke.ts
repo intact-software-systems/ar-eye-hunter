@@ -1,5 +1,3 @@
-import { Vector3 } from 'three';
-
 import type { Point, Point3 } from '../creature/clay.ts';
 import type { Edit } from './creation.ts';
 import type { Lagoon } from './lagoon.ts';
@@ -66,11 +64,11 @@ export function sculpt(view: Lagoon, s: Stroke, p: Point): Edit {
     }
     line.removeAttribute('points');
     seam.style.visibility = 'hidden';
-    const delta = new Vector3(dx, -dy, 0).divideScalar(view.scale).applyAxisAngle(new Vector3(0, 1, 0), -view.yaw);
+    const delta = view.localDrag(dx, dy);
     let kind: 'pull' | 'bend' | 'press' = s.held ? 'bend' : 'pull';
     if (s.held && distance < 8) {
         kind = 'press';
-        delta.set(0, 0, -.18).applyAxisAngle(new Vector3(0, 1, 0), -view.yaw);
+        delta.copy(view.localDrag(0, 0, -1)).setLength(.18);
     }
     if (kind === 'bend') {
         delta.clampLength(0, .55);

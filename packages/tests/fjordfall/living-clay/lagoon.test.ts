@@ -132,3 +132,14 @@ it('preserves a turned body when a player reverses direction mid-flight', () => 
     show(view, 'shape');
     expect(view.pet.body.matrixWorld).toEqual(pose);
 });
+
+it('keeps the pulled point under the finger while approaching a small tilted friend', () => {
+    const view = createLagoon(390, 844);
+    show(view, 'play');
+    show(view, 'shape');
+    view.render(0, .12);
+    const a = project(view, view.pet.body);
+    const end = view.pet.body.localToWorld(view.localDrag(14, -8)).project(view.camera);
+    expect((end.x - a.x) * 195).toBeCloseTo(14);
+    expect((a.y - end.y) * 422).toBeCloseTo(-8);
+});

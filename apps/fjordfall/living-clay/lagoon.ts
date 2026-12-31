@@ -82,6 +82,11 @@ export class Lagoon {
     get scale() {
         return this.canvas.clientWidth / this.span;
     }
+    localDrag(dx: number, dy: number, depth = 0) {
+        const world = new T.Vector3(dx / this.scale, -dy / this.scale, depth).applyQuaternion(this.camera.quaternion);
+        const inverse = new T.Matrix3().setFromMatrix4(this.pet.body.matrixWorld).invert();
+        return world.applyMatrix3(inverse);
+    }
     private aim(p: Point) {
         this.ray.setFromCamera(
             new T.Vector2(2 * p.x / this.canvas.clientWidth - 1, 1 - 2 * p.y / this.canvas.clientHeight),
