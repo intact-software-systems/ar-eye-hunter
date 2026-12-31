@@ -1,6 +1,6 @@
 name: Wire Budget Observation
 
-# Whether a moving Grumpy Town guest and a member of an idle room stay within the bytes accepted for them (RW26). It only
+# Whether a moving Grumpy Town guest and a member of an idle room stay within the bytes accepted for them (RW26, RW28). It only
 # reports: no pull request or deployment waits for it. It has no continue-on-error, so a budget that is exceeded or was not
 # measured turns it red.
 #

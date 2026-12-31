@@ -56,7 +56,7 @@ function computeRunVerdict(budget: WireBudget, { run, failed, windows }: WireBud
     const refusal = failed
         ? RUN_FAILED
         : reading.refusal ??
-            computePaceRefusal(budget, reading.unitsPerSecondByMember, isWithin) ??
+            computePaceRefusal(budget, reading.unitsPerSecondByMember) ??
             (isWithin ? reading.refusalToPass : undefined);
     return {
         run,
@@ -82,15 +82,11 @@ function isWithinLimits({ maximumBytes }: WireBudget, figures: WireBudgetRunFigu
 }
 
 function computePaceRefusal(
-    { plausibleUnitsPerSecond: { minimum, minimumToExceed, maximum } }: WireBudget,
-    unitsPerSecondByMember: readonly number[],
-    isWithin: boolean
+    { plausibleUnitsPerSecond: { minimum, maximum } }: WireBudget,
+    unitsPerSecondByMember: readonly number[]
 ): string | undefined {
     const implausible = unitsPerSecondByMember.find((pace) => !(pace >= minimum && pace <= maximum));
-    if (implausible !== undefined) {
-        return `a member received ${implausible.toFixed(2)} a second, not ${minimum} to ${maximum}`;
-    }
-    return isWithin || unitsPerSecondByMember.every((pace) => pace >= minimumToExceed)
+    return implausible === undefined
         ? undefined
-        : `it was above the limit at fewer than ${minimumToExceed} a second, where the traffic the limit was set for can be too`;
+        : `a member received ${implausible.toFixed(2)} a second, not ${minimum} to ${maximum}`;
 }

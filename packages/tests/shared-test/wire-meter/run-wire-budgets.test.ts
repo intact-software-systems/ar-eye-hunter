@@ -163,11 +163,11 @@ function checkBudgets(townRuns: readonly PlayedRun[], idleRuns: readonly PlayedR
 }
 
 it('passes when three runs of each budget are within its limits', () => {
-    const { status, stdout, report } = checkBudgets([toTownRun(1, 600), toTownRun(2, 700), toTownRun(3, 650)]);
+    const { status, stdout, report } = checkBudgets([toTownRun(1, 420), toTownRun(2, 460), toTownRun(3, 440)]);
 
     expect(status).toBe(0);
     expect(report).toContain('## within');
-    expect(report).toMatch(/Run 1: within; 600\.0 B.*\n- Run 2: within; 700\.0 B.*\n- Run 3: within; 650\.0 B/u);
+    expect(report).toMatch(/Run 1: within; 420\.0 B.*\n- Run 2: within; 460\.0 B.*\n- Run 3: within; 440\.0 B/u);
     expect(stdout).toContain('::notice title=Wire budget within::');
     expect(report).toContain('Run 3: within; 2100.0 B');
     expect(readFileSync(path.join(workingDirectory, 'npx.log'), 'utf8').trim().split('\n')).toEqual([
@@ -190,24 +190,24 @@ it('judges each budget by its own runs, so that one that failed leaves the other
 });
 
 it('fails on one run slightly above the limit', () => {
-    const { status, stdout, report } = checkBudgets([toTownRun(1, 600), toTownRun(2, 700.005), toTownRun(3, 650)]);
+    const { status, stdout, report } = checkBudgets([toTownRun(1, 420), toTownRun(2, 460.005), toTownRun(3, 440)]);
 
     expect(status).toBe(1);
     expect(report).toContain('## EXCEEDED');
-    expect(report).toContain('Run 2: EXCEEDED; 700.1 B');
+    expect(report).toContain('Run 2: EXCEEDED; 460.1 B');
     expect(stdout).toContain('::error title=Wire budget EXCEEDED::');
 });
 
 it('does not count a run that wrote its window and then failed', () => {
-    const { status, report } = checkBudgets([toTownRun(1, 600), toTownRun(2, 600), toTownRun(3, 710, 1)]);
+    const { status, report } = checkBudgets([toTownRun(1, 420), toTownRun(2, 420), toTownRun(3, 470, 1)]);
 
     expect(status).toBe(1);
     expect(report).toContain('## NOT MEASURED');
-    expect(report).toMatch(/Run 3: NOT MEASURED; it failed.*710\.0 B/u);
+    expect(report).toMatch(/Run 3: NOT MEASURED; it failed.*470\.0 B/u);
 });
 
 it('fails when every run does, and shows no figure an earlier check left behind', () => {
-    writeFileSync(path.join(path.dirname(toReportPath()), 'town-moving-1.json'), toTownRun(1, 600).window ?? '');
+    writeFileSync(path.join(path.dirname(toReportPath()), 'town-moving-1.json'), toTownRun(1, 420).window ?? '');
 
     const { status, stdout, report } = checkBudgets([FAILED, FAILED, FAILED]);
 
