@@ -101,6 +101,7 @@ describe('Release Gate lanes', () => {
             'test:postgres:integration',
             'test:rallar:full-stack:postgres:rest',
             'test:rallar:full-stack:postgres:control',
+            'test:rallar:full-stack:postgres:alm:cluster',
             'test:api-v1:black-box:postgres:view-push',
             'test:api-v1:black-box:postgres:ordering',
             'test:api-v1:black-box:postgres:group-delta',
@@ -231,8 +232,13 @@ describe('Release Gate lanes', () => {
             'Upload RTC signal proof artifacts',
             'Run session ownership proof without the scenarios that wait out a lease',
             'Upload session ownership proof artifacts',
-            'Run Postgres full-stack smoke tests'
+            'Run Postgres full-stack smoke tests',
+            'Run fast delivery between three API processes',
+            'Upload the failed run\'s lane results'
         ]);
+        const composedRun = lanes.proofs?.steps.find((step) => step.run?.includes('postgres:alm:cluster'));
+        expect(composedRun?.run, 'Without a bound of its own the lane waits for longer than the job may take')
+            .toContain('--global-timeout=300000');
         for (const lane of [lanes.integration, lanes.proofs]) {
             expect(lane?.steps.slice(0, 2).map((step) => step.uses)).toEqual([
                 'actions/checkout@v7',

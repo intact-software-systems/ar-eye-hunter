@@ -5,13 +5,14 @@ import type {
     AlmConformanceStepInput,
     CreateAlmConformanceRecipesInput
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
-import { ALM_CONFORMANCE_TOPIC_ID, toScenarioTopicId } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
+import { toScenarioTopicId } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
 import {
     createAlmConformanceRecipes,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import { readAlmReceiptRolesEntries } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-receipt-role-identity.ts';
 import { worldRouting } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/audiences/world-routing.ts';
+import { ALM_CONFORMANCE_TOPIC_ID } from '@shared-test/rallar-bb-test/conformance/alm/topic/alm-conformance-topic-ids.ts';
 import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
 import type {
     RallarBlackBoxTestCommand,

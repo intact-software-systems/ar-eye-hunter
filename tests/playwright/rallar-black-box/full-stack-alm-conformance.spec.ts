@@ -83,6 +83,7 @@ import {
     runAlmLaneAgentCell,
     runAlmLanePairCell
 } from './alm-lane-cell/run-alm-lane-cell.ts';
+import { runWithFastMessageCounts } from './alm-lane-cell/run-with-fast-message-counts.ts';
 import { announceAlmLaneProcessor, announceAlmLaneTimeToCell } from './announce-alm-lane-runner-speed.ts';
 import {
     closeAgentConnections,
@@ -741,7 +742,10 @@ async function runAgentScenarios(scenarios: AgentScenariosRun): Promise<void> {
             nowEpochMs: Date.now()
         });
         const ran = await recorder.runScenario(cell.scenarioKey, async () => {
-            const roleRoots = await runAlmLaneAgentCell(run, scenario, checkSoftly);
+            const roleRoots = await runWithFastMessageCounts(
+                { carrier, scenario, baseApiUrl: config.apiBaseUrl, check: checkSoftly },
+                () => runAlmLaneAgentCell(run, scenario, checkSoftly)
+            );
             if (isAlmLaneRoomLeftAfter(plan, index)) {
                 await closeAgentConnections(run, cell.scenarioKey);
             }
