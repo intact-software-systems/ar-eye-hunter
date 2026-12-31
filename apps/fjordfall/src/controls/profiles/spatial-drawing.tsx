@@ -3,6 +3,7 @@ import {
     Pencil,
     Redo2,
     Rotate3D,
+    Spline,
     Undo2,
     X
 } from 'lucide-react';
@@ -66,6 +67,9 @@ function nextAction(mode: DrawingSession['mode'], count: number) {
     if (mode === 'Turn') {
         return 'Drag to turn. Pinch or scroll to zoom.';
     }
+    if (mode === 'Pull') {
+        return 'Pull on paint. Drag empty space to turn.';
+    }
     const width = mode === 'Pencil' ? 'thin' : 'thick';
     if (!count) {
         return 'Drag for a ' + width + ' line. Choose Turn to rotate. Grid in Shape → Edit details.';
@@ -109,13 +113,13 @@ function SpatialDialog(props: ShapeDialogProps) {
     );
 }
 
-const modes = { Pencil, Brush, Turn: Rotate3D };
+const modes = { Pencil, Brush, Pull: Spline, Turn: Rotate3D };
 
 function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof useDrawing>) {
     const { ink, mode, report } = session;
     return (
         <div className="spatial-tools">
-            {(['Pencil', 'Brush', 'Turn'] as const).map((name) => {
+            {(['Pencil', 'Brush', 'Pull', 'Turn'] as const).map((name) => {
                 const Icon = modes[name];
                 return (
                     <button

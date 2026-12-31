@@ -12,10 +12,10 @@ export interface DrawingSession {
     readonly finish: (stroke: SpatialStroke) => void;
 }
 
-interface ActiveStroke extends SpatialStroke {
+type ActiveStroke = SpatialStroke & {
     readonly points: number[];
     readonly guide: DrawingPlane;
-}
+};
 
 const edge = 'Edge reached. Turn the model or start closer to the middle.';
 
@@ -35,7 +35,20 @@ export class SpatialInput {
         if (mode === 'Turn') {
             return;
         }
-        const guide = this.stage.view.start(point, this.stage.model, item.sketch.depth);
+        const guide = this.stage.view.start(point, { model: this.stage.model, depth: item.sketch.depth, mode });
+        if (mode === 'Pull') {
+            if (guide && 'address' in guide) {
+                this.stroke = {
+                    points: [guide.start],
+                    item,
+                    tool: mode,
+                    guide,
+                    address: guide.address,
+                    backRoom: guide.backRoom
+                };
+            }
+            return;
+        }
         if (!guide) {
             session.report(edge);
             return;
@@ -54,6 +67,10 @@ export class SpatialInput {
         }
         const cell = this.stage.view.project(point, stroke.guide);
         if (cell === undefined) {
+            if (stroke.tool === 'Pull') {
+                this.stroke = undefined;
+                this.stage.clear();
+            }
             session.report(edge);
             return;
         }
@@ -66,7 +83,7 @@ export class SpatialInput {
     private release(session: DrawingSession) {
         const stroke = this.stroke;
         this.interrupt(session);
-        if (stroke) {
+        if (stroke && (stroke.tool !== 'Pull' || stroke.points.length > 1)) {
             session.finish(stroke);
         }
     }
@@ -117,7 +134,7 @@ export class SpatialInput {
                 this.stage.view.turn((point.x - previous.x) / 2, (point.y - previous.y) / 2, factor);
             }
         }
-        else if (session.mode === 'Turn') {
+        else if (session.mode === 'Turn' || session.mode === 'Pull') {
             this.stage.view.turn(point.x - previous.x, point.y - previous.y);
         }
         this.stage.render();

@@ -1,0 +1,125 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { openDiskShapes } from './open-disk-shapes.ts';
+import { button, drawSquare, picture, worldFile } from './studio-controls.ts';
+
+async function openPull(page: Page, shape: 'Cube' | 'Ball') {
+    if (shape === 'Cube') {
+        await drawSquare(page);
+        for (const label of ['Make 3D', 'Shape', 'Change shape']) {
+            await button(page, label).click();
+        }
+    }
+    else {
+        await openDiskShapes(page);
+    }
+    for (const label of [shape, 'Use shape', 'Draw in 3D']) {
+        await button(page, label).click();
+    }
+    await expect(button(page, 'Pull')).toBeVisible({ timeout: 3000 });
+    await button(page, 'Pull').click();
+    return page.getByRole('dialog', { name: 'Draw in 3D' });
+}
+
+test('pull a hook from a full cube and orbit from the background without another stroke', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const dialog = await openPull(page, 'Cube');
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    const apply = button(page, 'Apply');
+    const box = (await canvas.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const size = Math.min(box.width, box.height);
+    await page.mouse.click(x, y);
+    await expect(apply).toBeDisabled();
+    await page.mouse.down();
+    await page.mouse.move(x + .62 * size, y, { steps: 10 });
+    await page.mouse.move(x + .62 * size, y - .32 * size, { steps: 8 });
+    await page.mouse.move(x + .43 * size, y - .32 * size, { steps: 5 });
+    await picture(page, 'hook-preview');
+    await page.mouse.up();
+    await expect(apply).toBeEnabled();
+    const before = await canvas.screenshot();
+    await page.mouse.move(box.x + 15, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 160, y, { steps: 4 });
+    await page.mouse.up();
+    expect(before.equals(await canvas.screenshot())).toBe(false);
+    await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: 'Undo' }).click();
+    await expect(apply).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Redo' }).click();
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const volume = computeVolume(world.objects[0].sketch);
+    expect(volume.maxX).toBeGreaterThan(45);
+    expect(volume.minRow).toBeLessThan(24);
+    expect(volume.maxZ).toBe(15);
+    expect(new Set(volume.cells.filter(Boolean)).size).toBe(1);
+});
+
+async function checkTools(dialog: Locator) {
+    for (const control of await dialog.getByRole('button').all()) {
+        await expect(control).toBeInViewport({ ratio: .99 });
+        const box = (await control.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        expect(await control.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+}
+
+test.describe('touch pull', () => {
+    test.use({ hasTouch: true });
+    test('ignore interruptions, then grow a rounded arm from a ball @chromium-touch', async ({ page }) => {
+        const dialog = await openPull(page, 'Ball');
+        const canvas = dialog.getByLabel('3D drawing canvas');
+        const apply = button(page, 'Apply');
+        for (const [width, height] of [[320, 568], [480, 320]]) {
+            await page.setViewportSize({ width, height });
+            await checkTools(dialog);
+            await picture(page, 'tools-' + width);
+        }
+        const box = (await canvas.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const touch = await page.context().newCDPSession(page);
+        const first = { x, y, id: 1 };
+        const end = { ...first, x: x + 115 };
+        for (const interruption of ['cancel', 'second finger', 'finish']) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+            if (interruption === 'finish') {
+                for (const [dx, dy] of [[128, 10], [132, 26], [125, 42], [107, 48], [95, 42], [93, 30]]) {
+                    await touch.send('Input.dispatchTouchEvent', {
+                        type: 'touchMove',
+                        touchPoints: [{ ...first, x: x + dx, y: y + dy }]
+                    });
+                }
+            }
+            if (interruption === 'second finger') {
+                await touch.send('Input.dispatchTouchEvent', {
+                    type: 'touchStart',
+                    touchPoints: [end, { x, y, id: 2 }]
+                });
+            }
+            await touch.send('Input.dispatchTouchEvent', {
+                type: interruption === 'cancel' ? 'touchCancel' : 'touchEnd',
+                touchPoints: []
+            });
+            if (interruption !== 'finish') {
+                await expect(apply).toBeDisabled();
+            }
+        }
+        await touch.detach();
+        await expect(apply).toBeEnabled();
+        await picture(page, 'arm');
+        await apply.click();
+        await button(page, 'Place in world').click();
+        await button(page, 'Place').click();
+        const { world } = await worldFile(page);
+        expect(world.objects[0].surface).toBe('Smooth');
+        expect(computeVolume(world.objects[0].sketch).maxX).toBeGreaterThan(44);
+    });
+});

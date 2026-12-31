@@ -6,6 +6,7 @@ import {
     MAX_DEPTH,
     type Volume
 } from '../../drawing/extrusion.ts';
+import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { VoxelMesh } from '../../scene/voxel-mesh.ts';
 
 export interface CanvasPoint {
@@ -18,6 +19,17 @@ export interface DrawingPlane {
     readonly backRoom: number;
     readonly plane: THREE.Plane;
     readonly surface?: THREE.Plane;
+}
+
+interface PullPlane extends DrawingPlane {
+    readonly address: number;
+    readonly pullOffset: THREE.Vector3;
+}
+
+interface StrokeTarget {
+    readonly model: VoxelMesh;
+    readonly depth: number;
+    readonly mode: SpatialStroke['tool'];
 }
 
 export function cellCentre(block: number) {
@@ -100,13 +112,16 @@ export class SpatialView {
         return this.ray;
     }
 
-    start(point: CanvasPoint, model: VoxelMesh, depth: number): DrawingPlane | undefined {
+    start(point: CanvasPoint, { model, depth, mode }: StrokeTarget): DrawingPlane | PullPlane | undefined {
         const ray = this.aim(point);
         const hit = ray.intersectObject(model.mesh, false)[0];
         const normal = ray.ray.direction.clone();
         // When looking at the back, reserve the unused depth behind the model for this stroke.
         const backRoom = normal.z > 0 ? MAX_DEPTH - depth : 0;
         if (hit?.faceIndex == null) {
+            if (mode === 'Pull') {
+                return;
+            }
             const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, this.centre);
             const position = ray.ray.intersectPlane(plane, new THREE.Vector3());
             const start = position ? cellAt(position, backRoom) : undefined;
@@ -116,6 +131,11 @@ export class SpatialView {
         const address = model.faces[Math.floor(hit.faceIndex / 2)];
         const block = Math.floor(address / 6);
         const start = block + backRoom * AREA;
+        if (mode === 'Pull') {
+            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
+            const pullOffset = cellCentre(block).sub(hit.point);
+            return { address, start, plane, backRoom, pullOffset };
+        }
         const face = address % 6;
         const axis = Math.floor(face / 2);
         const outward = new THREE.Vector3().setComponent(axis, [-1, 1, 1, -1, -1, 1][face]);
@@ -133,9 +153,17 @@ export class SpatialView {
         return { start, plane, surface, backRoom };
     }
 
-    project(point: CanvasPoint, { plane, surface, backRoom }: DrawingPlane) {
+    project(point: CanvasPoint, guide: DrawingPlane | PullPlane) {
+        const { plane, surface, backRoom } = guide;
         const ray = this.aim(point).ray;
         const position = ray.intersectPlane(plane, new THREE.Vector3());
+        if (position && 'pullOffset' in guide) {
+            position.add(guide.pullOffset);
+            // A full-depth model can still grow sideways across its front or back.
+            if (Math.abs(ray.direction.z) >= .5) {
+                position.z = THREE.MathUtils.clamp(position.z, -backRoom, MAX_DEPTH - 1 - backRoom);
+            }
+        }
         // Keep the screen-facing stroke outside the model when the tilted plane cuts into it.
         if (position && surface && surface.distanceToPoint(position) < 0) {
             ray.intersectPlane(surface, position);
