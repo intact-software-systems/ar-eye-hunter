@@ -280,14 +280,14 @@ it('blocks hosting before sign-in', async () => {
     });
     const account = { username: '', password: '', register: false, invitationCode: '' };
     const studio = await openSavedWorld();
-    const { left } = await enterRoom({
+    const refusal = await enterRoom({
         studio,
         account,
         room: { roomId: '' },
         world: studio.snapshot().world,
         signal: new AbortController().signal
     });
-    expect(left?.message).toMatch(/solo|swim/i);
+    expect(refusal?.message).toMatch(/solo|swim/i);
     expect(studio.snapshot().world).toEqual(world);
     expect(studio.snapshot().busy).toBe(false);
     await studio.dispose();

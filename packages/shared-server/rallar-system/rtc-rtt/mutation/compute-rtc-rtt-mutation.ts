@@ -26,6 +26,7 @@ import type {
     RtcRttMutationCommand,
     RtcRttMutationComputed,
     RtcRttMutationFacts,
+    RtcRttMutationLifecycleFacts,
     RtcRttMutationRead
 } from './rtc-rtt-mutation-contracts.ts';
 import { toRtcRttMutationReceiptId, toRtcRttTopologyOutboxId } from './rtc-rtt-mutation-identifiers.ts';
@@ -97,10 +98,13 @@ export function computeRtcRttMutation(
         };
     }
 
+    const liveIncidentMeasurements = authorityRead.incidentMeasurements.filter(
+        ({ entry }) => entry.expireAtTimestamp > authority.facts.requestedAtEpochMs
+    );
     const acceptance = evaluateRtcRttMeasurement({
         ...authority.command,
         requestedAtEpochMs: authority.facts.requestedAtEpochMs,
-        existingMeasurements: authorityRead.incidentMeasurements.map(({ value }) => value)
+        existingMeasurements: liveIncidentMeasurements.map(({ value }) => value)
     });
     const affectedGroups = canonicalRtcRttAffectedGroups(acceptance.affectedGroups);
     if (!acceptance.accepted) {
@@ -133,31 +137,13 @@ export function computeRtcRttMutation(
         const stored = admissionByEndpoint.get(endpointId);
         const expired = expiredAdmissionByEndpoint.get(endpointId);
         const expectedRevision = stored?.entry.revision ?? expired?.revision ?? null;
-        const peerExpiry = new Map<string, number>();
-        for (const peer of stored?.value.peers ?? []) {
-            if (peer.expiresAtEpochMs > authority.facts.requestedAtEpochMs) {
-                peerExpiry.set(peer.peerSessionId, peer.expiresAtEpochMs);
-            }
-        }
-        for (const peer of peersForEndpoint(endpointId, authorityRead.incidentMeasurements)) {
-            peerExpiry.set(
-                peer.peerSessionId,
-                Math.max(peerExpiry.get(peer.peerSessionId) ?? 0, peer.expiresAtEpochMs)
-            );
-        }
-        const incomingPeer = endpointId === authority.command.rtt.sessionIdFrom
-            ? authority.command.rtt.sessionIdTo
-            : authority.command.rtt.sessionIdFrom;
-        peerExpiry.set(
-            incomingPeer,
-            Math.max(peerExpiry.get(incomingPeer) ?? 0, authority.facts.purgeAfterEpochMs)
-        );
-        const peers = [...peerExpiry]
-            .map(([peerSessionId, expiresAtEpochMs]) => ({
-                peerSessionId,
-                expiresAtEpochMs
-            }))
-            .sort((left, right) => compareRtcTopologyIdentifiers(left.peerSessionId, right.peerSessionId));
+        const peers = computeEndpointPeerLeases({
+            endpointId,
+            storedPeers: stored?.value.peers ?? [],
+            liveIncidentMeasurements,
+            rtt: authority.command.rtt,
+            facts: authority.facts
+        });
         return {
             endpointId,
             expectedRevision,
@@ -284,29 +270,35 @@ function exceedsEndpointAdmissionDegree(input: ExceedsEndpointAdmissionDegreeInp
     return false;
 }
 
-function peersForEndpoint(
-    endpointId: string,
-    incidentMeasurements: readonly RuntimeStateEntryValue<RttMeasurementInfo>[]
-): readonly Readonly<{ peerSessionId: string; expiresAtEpochMs: number; }>[] {
-    const peers = new Map<string, number>();
-    for (const measurement of incidentMeasurements) {
-        const peerSessionId = measurement.value.sessionIdFrom === endpointId
-            ? measurement.value.sessionIdTo
-            : measurement.value.sessionIdTo === endpointId
-            ? measurement.value.sessionIdFrom
-            : undefined;
-        if (peerSessionId) {
-            peers.set(
-                peerSessionId,
-                Math.max(peers.get(peerSessionId) ?? 0, measurement.entry.expireAtTimestamp)
-            );
+interface ComputeEndpointPeerLeasesInput {
+    readonly endpointId: string;
+    readonly storedPeers: RtcRttEndpointAdmission['peers'];
+    readonly liveIncidentMeasurements: readonly RuntimeStateEntryValue<RttMeasurementInfo>[];
+    readonly rtt: RttMeasurementInfo;
+    readonly facts: RtcRttMutationLifecycleFacts;
+}
+
+function computeEndpointPeerLeases(input: ComputeEndpointPeerLeasesInput): RtcRttEndpointAdmission['peers'] {
+    const { endpointId, rtt, facts } = input;
+    const leases = [
+        ...input.storedPeers.filter((peer) => peer.expiresAtEpochMs > facts.requestedAtEpochMs),
+        ...input.liveIncidentMeasurements
+            .filter(({ value }) => value.sessionIdFrom === endpointId || value.sessionIdTo === endpointId)
+            .map(({ entry, value }) => ({
+                peerSessionId: value.sessionIdFrom === endpointId ? value.sessionIdTo : value.sessionIdFrom,
+                expiresAtEpochMs: entry.expireAtTimestamp
+            })),
+        {
+            peerSessionId: endpointId === rtt.sessionIdFrom ? rtt.sessionIdTo : rtt.sessionIdFrom,
+            expiresAtEpochMs: facts.purgeAfterEpochMs
         }
+    ];
+    const peerExpiry = new Map<string, number>();
+    for (const { peerSessionId, expiresAtEpochMs } of leases) {
+        peerExpiry.set(peerSessionId, Math.max(peerExpiry.get(peerSessionId) ?? 0, expiresAtEpochMs));
     }
-    return [...peers]
-        .map(([peerSessionId, expiresAtEpochMs]) => ({
-            peerSessionId,
-            expiresAtEpochMs
-        }))
+    return [...peerExpiry]
+        .map(([peerSessionId, expiresAtEpochMs]) => ({ peerSessionId, expiresAtEpochMs }))
         .sort((left, right) => compareRtcTopologyIdentifiers(left.peerSessionId, right.peerSessionId));
 }
 

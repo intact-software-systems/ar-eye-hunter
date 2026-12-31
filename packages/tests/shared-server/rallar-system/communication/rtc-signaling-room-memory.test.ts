@@ -32,6 +32,18 @@ describe('the RTC signal delivery and a room it has just read', () => {
         expect(reads).toHaveLength(2);
     });
 
+    it('writes a signal in the turn it arrived while its room is remembered', async () => {
+        const { receiver, send } = await createRoomProcess([createRtcSignalingRoom()]);
+        await send();
+
+        let writtenBeforeTurnEnded: number | undefined;
+        setImmediate(() => writtenBeforeTurnEnded = receiver.sent.length);
+        void send();
+        await expect.poll(() => writtenBeforeTurnEnded).toBeDefined();
+
+        expect(writtenBeforeTurnEnded).toBe(2);
+    });
+
     it('counts the second from the moment the read is current at, so that a slow read is remembered for less', async () => {
         const { timers, reads, answers, send } = await createRoomProcess([createRtcSignalingRoom()]);
         answers.push(async (stored) => {

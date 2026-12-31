@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
+import { parseALControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import { createInMemoryALAdmissionState, InMemoryAdmissionBackend, type ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -643,6 +644,104 @@ describe('the WS server counts a receipt through the record every instance share
         }
     );
 
+    // Pins a copy judged by the room as it is now: its one session left between the lost open and the copy (D1433).
+    it('a re-sent copy of a list opens the record its admission never opened, though its one session left since', async () => {
+        const cluster = createRecordCluster();
+        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), toRecordStores: failingFirstWrite });
+        const c = await startInstance(cluster, instanceInput('c', ['o', 'r2']));
+        await connectOrigin(cluster, a);
+        await connectOrigin(cluster, c);
+        await expect(a.service.acceptIncomingMessage(listMessage(cluster, ['r1']), ORIGIN)).rejects.toThrow('storage down');
+
+        expect((await c.service.acceptIncomingMessage(listMessage(cluster, ['r1']), ORIGIN)).right?.kind).toBe('duplicate');
+
+        await expect.poll(() => tickPhases(cluster)).toEqual(['admitted']);
+        expect(readOriginReceipts(cluster.originSockets, MSG_ID)[0]!.receipt.expectedRecipientPeerIds).toEqual(['r1']);
+    });
+
+    // Pins a list refused by an instance that holds its receipt alone: the other one admitted it in its own memory (D1433).
+    it('a copy of a list another instance admitted in memory is answered from the record, though its one session left since', async () => {
+        const cluster = createRecordCluster();
+        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), volatile: true });
+        const c = await startInstance(cluster, { ...instanceInput('c', ['o', 'r2']), volatile: true });
+        await connectOrigin(cluster, a);
+        await connectOrigin(cluster, c);
+        const list = { ...listMessage(cluster, ['r1']), qos: volatileMessage(cluster).qos };
+        await a.service.acceptIncomingMessage(list, ORIGIN);
+        await expect.poll(() => tickPhases(cluster)).toEqual(['admitted']);
+        cluster.clock.nowMs += 1;
+
+        expect((await c.service.acceptIncomingMessage(list, ORIGIN)).left).toBeUndefined();
+
+        expect((await cluster.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open', opening: { expectedRecipientPeerIds: ['r1'] } }
+        });
+    });
+
+    // Pins a refused list leaving a row, whether it was live, kept, or answered with no socket of its sender (D1433).
+    it.each([
+        { name: 'refused at its arrival', kept: false, connected: true, keptRows: 0, reasons: ['unauthorized'] },
+        { name: 'refused at its replay', kept: true, connected: true, keptRows: 1, reasons: ['not-yet-in-sync', 'unauthorized'] },
+        { name: 'refused at its replay with its sender gone', kept: true, connected: false, keptRows: 1, reasons: ['not-yet-in-sync'] }
+    ])('a list that names nobody, $name, writes no row but the one that kept it', async ({ kept, connected, keptRows, reasons }) => {
+        const cluster = createRecordCluster();
+        const a = await startInstance(cluster, instanceInput('a', [ORIGIN]));
+        const socket = await connectOrigin(cluster, a);
+        cluster.roomView.inSync = !kept;
+
+        await a.service.acceptIncomingMessage(listMessage(cluster, ['x']), ORIGIN);
+        const arrival = await readClusterRowCounts(cluster);
+        if (!connected) {
+            a.service.socket.connections.delete(ORIGIN);
+        }
+        cluster.roomView.inSync = true;
+        cluster.clock.nowMs += 1_000;
+        a.engine.wake();
+        await expect.poll(() => readNackReasons(socket)).toEqual(reasons);
+        await settleEngines([a]);
+
+        expect([arrival, await readClusterRowCounts(cluster)]).toEqual([
+            { inbound: keptRows, record: 0, outbound: 0 },
+            { inbound: keptRows, record: 0, outbound: 0 }
+        ]);
+    });
+
+    // Pins a cluster whose instances answer one list differently (D1433).
+    it.each(['durable', 'volatile'] as const)('a %s list that names nobody is refused by each instance its copies reach', async (lane) => {
+        const cluster = createRecordCluster();
+        const [a, c] = [
+            await startInstance(cluster, { ...instanceInput('a', ['o', 'r2']), volatile: true }),
+            await startInstance(cluster, { ...instanceInput('c', ['o', 'r2']), volatile: true })
+        ];
+        const list = { ...listMessage(cluster, ['r1']), qos: (lane === 'volatile' ? volatileMessage(cluster) : durableMessage(cluster)).qos };
+        const sockets = [await connectOrigin(cluster, a), await connectOrigin(cluster, c)];
+
+        const refused = [await a.service.acceptIncomingMessage(list, ORIGIN), await c.service.acceptIncomingMessage(list, ORIGIN)];
+        await settleEngines([a, c]);
+
+        expect(refused.map(({ left }) => left?.code)).toEqual(['unauthorized', 'unauthorized']);
+        expect(sockets.map(readNackReasons)).toEqual([['unauthorized'], ['unauthorized']]);
+        expect(await readClusterRowCounts(cluster)).toEqual({ inbound: 0, record: 0, outbound: 0 });
+    });
+
+    // Pins a list refused by the room of a later copy, though its first copy was admitted to a session then there (D1433).
+    it.each(['durable', 'volatile'] as const)('a copy of a %s list another instance admitted is not refused once its session left', async (lane) => {
+        const cluster = createRecordCluster();
+        const a = await startInstance(cluster, { ...instanceInput('a', ['o', 'r1']), volatile: true });
+        const c = await startInstance(cluster, { ...instanceInput('c', ['o', 'r2']), volatile: true });
+        const list = { ...listMessage(cluster, ['r1']), qos: (lane === 'volatile' ? volatileMessage(cluster) : durableMessage(cluster)).qos };
+        await connectOrigin(cluster, a);
+        await a.service.acceptIncomingMessage(list, ORIGIN);
+        await expect.poll(() => readHeadKeys(cluster).length).toBe(1);
+        const onC = await connectOrigin(cluster, c);
+
+        await c.service.acceptIncomingMessage(list, ORIGIN);
+        await settleEngines([a, c]);
+
+        expect(readNackReasons(onC)).toEqual([]);
+        expect(readOriginReceipts(cluster.originSockets, MSG_ID).map(({ receipt }) => receipt.expectedRecipientPeerIds)).toContainEqual(['r1']);
+    });
+
     // Pins a copy after the end reopening the ended head or giving it new deadline work.
     it('a re-sent copy after the end does not reopen it', async () => {
         const cluster = createRecordCluster();
@@ -915,6 +1014,38 @@ async function loseOpen(cluster: RecordCluster, a: RecordInstance, hold: WorkerH
 
 function message(cluster: RecordCluster, lifetimeMs = LIFETIME_MS): ALMessage {
     return roomMessage({ msgId: MSG_ID, originPeerId: ORIGIN, nowMs: cluster.sentAtMs, lifetimeMs });
+}
+
+interface ClusterRowCounts {
+    readonly inbound: number;
+    readonly record: number;
+    readonly outbound: number;
+}
+
+async function readClusterRowCounts(cluster: RecordCluster): Promise<ClusterRowCounts> {
+    return {
+        inbound: await readStateRowCount(cluster.state.inbound),
+        record: await readStateRowCount(cluster.state.record),
+        outbound: await readStateRowCount(cluster.outbound)
+    };
+}
+
+/** Every row of one state's store and of its work queue. */
+async function readStateRowCount(state: ALAdmissionMemoryState): Promise<number> {
+    return state.data.size + (await state.workQueue.getAllKeys()).length;
+}
+
+function readNackReasons(socket: SimulatedWebSocket): readonly string[] {
+    return socket.sent.map(decodePersistedALMessage).flatMap((sent) => {
+        const control = parseALControlMessage(sent);
+        return control?.type === 'nack' ? [control.payload.reason] : [];
+    });
+}
+
+/** The room send for the sessions it lists alone. */
+function listMessage(cluster: RecordCluster, recipientPeerIds: readonly string[]): ALMessage {
+    const listed = message(cluster);
+    return listed.targets?.mode === 'broadcast' ? { ...listed, targets: { ...listed.targets, recipientPeerIds } } : listed;
 }
 
 /** The origin's `receiver` send to one session, on a topic that names no room. */

@@ -14,6 +14,8 @@ import type { StateScope } from '../../api/state-types.ts';
 import { Either } from '../../resilience/Either.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { toWsQueueBoxServerSenderNack } from './ingress/to-ws-queue-box-server-sender-nack.ts';
+import type { WsQueueBoxServerUnreachableListRefusal } from './ingress/ws-queue-box-server-unreachable-list-refusal.ts';
+import { computeWsQueueBoxServerRoomWaitMs } from './scope/compute-ws-queue-box-server-room-wait-ms.ts';
 import {
     toWsQueueBoxServerScopeAuthorization,
     type WsQueueBoxServerScopeAuthorization,
@@ -51,6 +53,7 @@ export namespace WsQueueBoxServerInboundAuthority {
         readonly targetResolution: WsQueueBoxServerTargetResolution;
         readonly controlDelivery: WsQueueBoxServerControlDelivery;
         readonly receipts: WsQueueBoxServerReceiptAggregation;
+        readonly unreachableLists: WsQueueBoxServerUnreachableListRefusal;
         readonly readRelayedRepairRequestRejection: ALInboundReceiver['readRelayedRepairRequestRejection'];
         readonly authorizeInboundMessage: (message: ALMessage) => Either<ALMessageRejection, ALMessage>;
         readonly readAuthenticatedConnectionScope:
@@ -118,8 +121,6 @@ export namespace WsQueueBoxServerInboundAuthority {
 }
 
 export class WsQueueBoxServerInboundAuthority {
-    private static readonly READINESS_RETRY_AFTER_MS = 50;
-
     readonly #socket: JsonWebSocketServer;
     readonly #serverPeerId: string;
     readonly #clock: ALOutboundMessageRuntime.Clock;
@@ -127,6 +128,7 @@ export class WsQueueBoxServerInboundAuthority {
     readonly #targetResolution: WsQueueBoxServerTargetResolution;
     readonly #controlDelivery: WsQueueBoxServerControlDelivery;
     readonly #receipts: WsQueueBoxServerReceiptAggregation;
+    readonly #unreachableLists: WsQueueBoxServerUnreachableListRefusal;
     readonly #readRelayedRepairRequestRejection: ALInboundReceiver['readRelayedRepairRequestRejection'];
     readonly #authorizeInboundMessage: (message: ALMessage) => Either<ALMessageRejection, ALMessage>;
     readonly #readAuthenticatedConnectionScope:
@@ -144,6 +146,7 @@ export class WsQueueBoxServerInboundAuthority {
         this.#targetResolution = dependencies.targetResolution;
         this.#controlDelivery = dependencies.controlDelivery;
         this.#receipts = dependencies.receipts;
+        this.#unreachableLists = dependencies.unreachableLists;
         this.#readRelayedRepairRequestRejection = dependencies.readRelayedRepairRequestRejection;
         this.#authorizeInboundMessage = dependencies.authorizeInboundMessage;
         this.#readAuthenticatedConnectionScope = dependencies.readAuthenticatedConnectionScope;
@@ -263,6 +266,32 @@ export class WsQueueBoxServerInboundAuthority {
                 socketFacts
             }
         };
+    }
+
+    /**
+     * The admission of a receipted list the sender gate let through. Its judgement may read the stores, so the gate comes
+     * first, and the connection and scope are checked again after it.
+     */
+    async readListAdmission(
+        { origin, authorization }: WsQueueBoxServerInboundAuthority.AuthorizedCandidate,
+        connectionId: string
+    ): Promise<WsQueueBoxServerInboundAuthority.AdmissionDecision> {
+        const rejection = await this.readListRejection(origin.message, authorization);
+        return rejection === undefined
+            ? this.resolveAuthorizedSocketAdmission({ origin, authorization }, connectionId)
+            : {
+                ...toFinishedRejection(rejection),
+                socketFacts: origin.socketFacts,
+                roomNackReason: 'unauthorized'
+            };
+    }
+
+    private async readListRejection(
+        message: ALMessage,
+        { roomAudience }: Extract<WsServerInboundAuthorization, { authorized: true; }>
+    ): Promise<ALMessageRejection | undefined> {
+        const sendsNack = this.#authorizer?.sendNacks ?? false;
+        return await this.#unreachableLists.refuse({ message, roomAudience, sendsNack });
     }
 
     /** The scope is checked before anything reads the addressed room, so a foreign scope learns nothing of it. */
@@ -393,12 +422,13 @@ export class WsQueueBoxServerInboundAuthority {
 
     async readPendingAdmissionAuthority(
         message: ALMessage,
-        source: ALInboundMessageRuntime.Source
+        source: ALInboundMessageRuntime.Source,
+        waitedMs: number
     ): Promise<ALInboundMessageRuntime.PendingAuthority> {
         const current = await this.readCurrentAuthorization(message);
         if (typeof current === 'string') {
             return current === 'retry'
-                ? { kind: 'retry', retryAfterMs: WsQueueBoxServerInboundAuthority.READINESS_RETRY_AFTER_MS }
+                ? { kind: 'retry', retryAfterMs: computeWsQueueBoxServerRoomWaitMs(waitedMs) }
                 : { kind: 'rejected' };
         }
         const authority = toWsQueueBoxServerAddresseeAuthorization({
@@ -409,6 +439,9 @@ export class WsQueueBoxServerInboundAuthority {
         });
         if (!authority.authorized) {
             await this.sendAdvisoryNack(message, authority);
+            return { kind: 'rejected' };
+        }
+        if (await this.readListRejection(message, authority) !== undefined) {
             return { kind: 'rejected' };
         }
         const { roomAudience } = authority;

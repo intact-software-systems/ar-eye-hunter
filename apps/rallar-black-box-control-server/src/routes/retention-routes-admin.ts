@@ -40,5 +40,5 @@ export async function routeRetentionAdminRequest(
         tokens: retentionPlanTokens,
         persistNow: () => persistence.persistNow()
     });
-    return responses.json(cleanup.body, cleanup.status);
+    return responses.jsonWithToken(cleanup.body, cleanup.status);
 }

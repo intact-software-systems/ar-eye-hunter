@@ -46,6 +46,8 @@ export class RoomDocument {
     private readonly timers = createDefaultTimers();
     private readonly waiting = new Set<ExpectedHead>();
     private interrupted = false;
+    /** Fences a revision that arrives after its catch-up failed. The next catch-up lifts it. */
+    private missedRevision = false;
     private readonly revisions = new RevisionHistory();
 
     private readonly queue = new KeyedSerialRuns<string>();
@@ -112,7 +114,8 @@ export class RoomDocument {
     }
 
     get failed() {
-        return this.interrupted || this.document.failedPendingUpdates().some((failure) => !failure.retryable);
+        return this.interrupted || this.missedRevision ||
+            this.document.failedPendingUpdates().some((failure) => !failure.retryable);
     }
 
     follow() {
@@ -122,6 +125,7 @@ export class RoomDocument {
     async sync(revision: number) {
         const expected = { revision, ready: Promise.withResolvers<void>() };
         this.waiting.add(expected);
+        this.missedRevision = false;
         try {
             const result = await runWithClaimableDeadline(this.timers, 10000, () => this.catchUp(expected));
             if (result.kind === 'expired' || this.closed || this.failed) {
@@ -129,7 +133,7 @@ export class RoomDocument {
             }
         }
         catch (error) {
-            this.interrupted = true;
+            this.missedRevision = true;
             throw error;
         }
         finally {
@@ -163,7 +167,7 @@ export class RoomDocument {
         }
     }
     private async read(board: Board) {
-        if (this.closed || this.interrupted) {
+        if (this.closed || this.interrupted || this.missedRevision) {
             return;
         }
         const head = board?.head;

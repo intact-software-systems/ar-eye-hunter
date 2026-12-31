@@ -260,7 +260,8 @@ Common fields:
   unordered in every mode_ below before asserting on a sequence
 - `output`: optional output name for the step result
 - `outputPath`: optional path inside the result to store under `output`
-- `outputs`: optional map of output names to result paths
+- `outputs`: optional map of output names to result paths. A step fails when a path leads to a
+  value that is shown as `<redacted>`, or when a text is made with one
 
 HTTP examples should treat Rallar Server as an external service. For example,
 create or join a group by calling the public REST API, then assert the HTTP

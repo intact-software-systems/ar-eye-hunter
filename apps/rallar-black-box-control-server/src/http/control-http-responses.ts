@@ -1,3 +1,5 @@
+import { redactRallarBlackBoxAnswer } from '@shared-test/rallar-bb-test/redaction.ts';
+
 import { createControlResponseHeaders } from '../cors.ts';
 
 export interface ControlHttpRejection {
@@ -7,7 +9,10 @@ export interface ControlHttpRejection {
 
 export interface ControlHttpResponses {
     readonly corsOrigins: readonly string[];
+    /** Hides the texts under secret names, so that no route has to think of it. */
     json<TBody>(body: TBody, status: number): Response;
+    /** For the answers that hand a token to the caller who asked for it. */
+    jsonWithToken<TBody>(body: TBody, status: number): Response;
     /** Streams a bundle member by member instead of building one string for the whole bundle. */
     artifactBundle(bundle: ArtifactBundleJson, status: number): Response;
     text(text: string, status: number, contentType: string): Response;
@@ -24,7 +29,13 @@ export function createControlHttpResponses(corsOrigins: readonly string[]): Cont
         createControlResponseHeaders(undefined, { contentType, corsOrigins });
     return {
         corsOrigins,
-        json: (body, status) => new Response(JSON.stringify(body), { status, headers: toHeaders('application/json') }),
+        json: (body, status) =>
+            new Response(JSON.stringify(redactRallarBlackBoxAnswer(body)), {
+                status,
+                headers: toHeaders('application/json')
+            }),
+        jsonWithToken: (body, status) =>
+            new Response(JSON.stringify(body), { status, headers: toHeaders('application/json') }),
         artifactBundle: (bundle, status) =>
             new Response(toUtf8Stream(toArtifactBundleJsonChunks(bundle)), {
                 status,
