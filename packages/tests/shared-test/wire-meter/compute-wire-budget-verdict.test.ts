@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest';
 
-import {
-    computeWireBudgetVerdicts,
-    type WireBudgetRun
-} from '@shared-test/wire-meter/compute-wire-budget-verdicts.ts';
+import { computeWireBudgetVerdict, type WireBudgetRun } from '@shared-test/wire-meter/compute-wire-budget-verdict.ts';
 import type { WireDirectionFigures, WireFigures, WireMemberFigures } from '@shared-test/wire-meter/compute-wire-figures.ts';
 import type { WireBudget } from '@shared-test/wire-meter/wire-budgets.ts';
 
@@ -11,12 +8,17 @@ const BUDGET: WireBudget = {
     subject: 'What a guest receives for each move',
     ruling: 'RW0',
     workload: 'game',
-    role: 'guest',
-    messageTopicId: 'game.move',
-    maximumBytesPerMessage: 100,
-    plausibleMessagesPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
+    unit: { kind: 'message', role: 'guest', topicId: 'game.move' },
+    maximumBytes: { wire: 100, plain: undefined },
+    plausibleUnitsPerSecond: { minimum: 7, minimumToExceed: 8, maximum: 15 }
 };
 const NO_HTTP = { count: 0, receivedBytes: 0, sentBytes: 0 };
+const NO_EXCHANGES = {
+    count: 0,
+    http2Count: 0,
+    plainReceivedBytes: 0,
+    roomRenewals: { count: 0, preflightCount: 0, compressedCount: 0, receivedBytes: 0, listedSessionCounts: [] }
+};
 
 interface GuestTraffic {
     readonly messageCount?: number;
@@ -45,7 +47,9 @@ function toMember(role: string, received: GuestTraffic, sent: GuestTraffic): Wir
         role,
         directions: { received: toReceived(received), sent: toReceived(sent) },
         http: NO_HTTP,
-        heartbeats: NO_HTTP
+        heartbeats: NO_HTTP,
+        httpConnectionBytes: null,
+        exchanges: NO_EXCHANGES
     };
 }
 
@@ -70,7 +74,7 @@ function toRun(window: WireFigures | undefined, failed = false): WireBudgetRun {
 }
 
 function computeOutcome(...runs: readonly WireBudgetRun[]): string {
-    return computeWireBudgetVerdicts([BUDGET], runs)[0].outcome;
+    return computeWireBudgetVerdict(BUDGET, runs).outcome;
 }
 
 function computeGuestOutcome(guestReceives: GuestTraffic): string {
@@ -78,18 +82,18 @@ function computeGuestOutcome(guestReceives: GuestTraffic): string {
 }
 
 it('is within at the limit and exceeded just above it, with the figures of what the guest received', () => {
-    const [{ outcome, runs }] = computeWireBudgetVerdicts([BUDGET], [
+    const { outcome, runs } = computeWireBudgetVerdict(BUDGET, [
         toRun(toWindow({ wireBytes: 10_000, derivedBytes: 9_900 })),
         { ...toRun(toWindow({ wireBytes: 10_001, derivedBytes: 9_900 })), run: 2 }
     ]);
 
     const figures = {
         compression: 'server-default',
-        messagesPerSecond: 10,
-        wireBytesPerMessage: 100,
-        plainBytesPerMessage: 500,
+        unitsPerSecond: 10,
+        wireBytesPerUnit: 100,
+        plainBytesPerUnit: 500,
         wireBytesPerSecond: 1_000,
-        deflatedBytesPerMessage: 60,
+        deflatedBytesPerUnit: 60,
         otherDeflatedBytesPerSecond: 390
     };
     expect(outcome).toBe('exceeded');
@@ -99,7 +103,7 @@ it('is within at the limit and exceeded just above it, with the figures of what 
             run: 2,
             outcome: 'exceeded',
             refusal: undefined,
-            figures: { ...figures, wireBytesPerMessage: 100.01, wireBytesPerSecond: 1_000.1 }
+            figures: { ...figures, wireBytesPerUnit: 100.01, wireBytesPerSecond: 1_000.1 }
         }
     ]);
 });
@@ -117,11 +121,11 @@ it('is within only when every run is, and one run above the limit decides also b
 });
 
 it('judges no run that failed, and still gives the figures of the window it wrote', () => {
-    const [{ outcome, runs }] = computeWireBudgetVerdicts([BUDGET], [toRun(toWindow({ wireBytes: 11_000 }), true)]);
+    const { outcome, runs } = computeWireBudgetVerdict(BUDGET, [toRun(toWindow({ wireBytes: 11_000 }), true)]);
 
     expect(outcome).toBe('not-measured');
     expect(runs[0].refusal).toContain('failed');
-    expect(runs[0].figures).toMatchObject({ wireBytesPerMessage: 110, deflatedBytesPerMessage: 60 });
+    expect(runs[0].figures).toMatchObject({ wireBytesPerUnit: 110, deflatedBytesPerUnit: 60 });
 });
 
 it('has no figure for a run that wrote no window of the workload or none of the member', () => {

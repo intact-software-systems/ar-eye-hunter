@@ -1,11 +1,12 @@
 name: Wire Budget Observation
 
-# Whether a moving Grumpy Town guest stays within the bytes accepted for it (RW26). It only reports: no pull request or
-# deployment waits for it. It has no continue-on-error, so a budget that is exceeded or was not measured turns it red.
+# Whether a moving Grumpy Town guest and a member of an idle room stay within the bytes accepted for them (RW26). It only
+# reports: no pull request or deployment waits for it. It has no continue-on-error, so a budget that is exceeded or was not
+# measured turns it red.
 #
 # Once a day and not on each main push: 148 of the 235 merges in the two weeks before 2026-12-28 changed code that can
-# change the figure (apps/api-v1, apps/grumpy-town, and packages/shared* without shared-test and shared-rtc-bench). A
-# dispatch on a branch or tag narrows a day's merges down.
+# change the Grumpy Town figure (apps/api-v1, apps/grumpy-town, and packages/shared* without shared-test and
+# shared-rtc-bench). A dispatch on a branch or tag narrows a day's merges down.
 on:
   schedule:
     - cron: '37 4 * * *'
@@ -28,8 +29,9 @@ jobs:
   wire-budget-observation:
     name: Wire budget observation
     runs-on: ubuntu-latest
-    # The three runs take two and a half minutes on a 4-core machine; each test may take six, besides its servers.
-    timeout-minutes: 40
+    # The six runs take about eight minutes on a 4-core machine; each test may take six, besides its servers. The idle room's
+    # Caddy is a Docker image, which the first of its runs pulls.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repo

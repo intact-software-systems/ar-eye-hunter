@@ -119,34 +119,61 @@ first: to compare before and after a change, copy that folder away before the se
 - Both players walk back and forth in the moving Town window. Until 2026-12-28 each held one key: in the run that read their
   positions, the guest stood at a wall after 2 s of the 20 and the host after 8. That gave a guest 584 to 616 B a match frame,
   against 614 to 640 B walking. Do not compare the two.
-- RTC frames, the guest booking watch's notices and TLS overhead are not counted.
+- RTC frames, the guest booking watch's notices, preflights and TLS overhead are not counted.
 - The figures name topics and types only. No recorded frame is written.
 - Set `WIRE_METER_CHROMIUM` to use an installed Chromium instead of Playwright's own.
 
 ### The wire budgets
 
-`npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts`. Today that is
-one: all that a moving Grumpy Town guest receives over the WebSocket is at most 700 B on the wire for each match frame
-(RW26). It plays the moving Town window three times, without the window of standing still and without the servers of the
-idle room, takes about two and a half minutes, writes `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is
-**within**.
+`npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts` (RW26). It
+measures each budget's workload three times on servers of its own, takes about eight minutes, writes
+`tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is **within**:
 
-- **Exceeded**: at least one run was above the limit. A median would hide it, and the limit already stands above the highest
-  run it was set from. Lost compression shows here, with the wire figure near the one before compression.
-- **Not measured**: a run gave no figure to trust, and no run was above the limit. That is never a pass. A run gives none when
-  it failed, when fewer than 7 or more than 15 match frames came a second, when it was above the limit at fewer than 8 a second,
-  or when the proxy counted more than 3% less than the recorded frames compress to. The report still gives the figures of its
-  window. The same traffic reads higher at a slower pace, so from 7 a second a figure within the limit counts.
+| Budget                                                                                                  | Limit for each                                     |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| All that a moving Grumpy Town guest receives over the WebSocket, for each match frame                   | 700 B on the wire                                  |
+| All that a member of an idle room of two receives, WebSocket and HTTP, for each renewal of its presence | 2,250 B on the wire and 7,500 B before compression |
+
+- **Exceeded**: at least one run was above a limit. A median would hide it, and the limits already stand above the highest
+  run they were set from.
+- **Not measured**: a run gave no figure to trust, and no run was above a limit. That is never a pass. A run gives none when
+  it failed or when a condition below did not hold. The report still gives the figures of its window.
+- Either workload can fail without the other: each budget is judged by its own runs.
+- The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
+  replaces it, and the report then names that value.
+- It does not see RTC, what the players or members send, or a room of more than two.
+
+**Grumpy Town.** The moving Town window without the window of standing still.
+
+- A run is not measured when fewer than 7 or more than 15 match frames came a second, when it was above the limit at fewer
+  than 8 a second, or when the proxy counted more than 3% less than the recorded frames compress to. The same traffic reads
+  higher at a slower pace, so from 7 a second a figure within the limit counts.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames took unchanged traffic down to 480 to 500 B a frame.
+- Lost compression shows as exceeded, with the wire figure near the one before compression.
 - The figure depends on the pace: a frame alone is 415 to 445 B compressed, and everything else 1,800 to 2,070 B a second
   however many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
   and the total a second. Read them before you say what grew.
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
   lower (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
-- The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
-  replaces it, and the report then names that value.
-- It does not see HTTP, RTC, what the players send, or a room of more than two.
+
+**The idle room.** Two members of a room with nobody else, each a page with the platform and no app, renew their presence every
+second for 60 s, 15 s after the last one joined. They reach the API as a user of the hosted one does: over TLS and HTTP/2,
+through the api role's own Caddyfile in the hosted Caddy version. This needs Docker; Caddy runs in a container on the
+machine's network.
+
+- On the wire: every byte of a member's connections, counted by a proxy between its browser and Caddy, so with TLS records,
+  HTTP headers and preflights. Before compression: the WebSocket's texts and frame headers, and of every HTTP answer, also a
+  preflight's, the headers as HTTP/1.1 text and the body. Both are divided by the room renewals answered in the window, and the two
+  members are taken together.
+- The limits were set from 2,047 to 2,060 B and 7,068 to 7,074 B, counted the same way. A member also renews its client session two
+  or three times in a window; one more adds 1 to 3% to its figures, so both members with three read about 2,080 B and
+  7,180 B.
+- A run is not measured unless both members were there, every room renewal's answer listed two sessions, every answer came whole
+  over HTTP/2, a preflight came for each renewal, a member renewed 0.75 to 1.05 times a second, and the proxy
+  counted at least 97% of what the browser says it received.
+- When a renewal's answer came uncompressed, or the WebSocket did not compress, a run is never within: it is exceeded if it is
+  above a limit, and else not measured.
 
 `.github/workflows/wire-budget-observation.yml` runs it once a day on `main` and on dispatch. It turns red unless every
 budget is within, and no pull request or deployment waits for it. An annotation on the run's page tells exceeded from not

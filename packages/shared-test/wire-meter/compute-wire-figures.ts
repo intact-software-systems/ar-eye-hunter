@@ -4,7 +4,14 @@ import { computeDeflatedByteLengthsInBun } from './compute-deflated-byte-lengths
 import { computeDeflatedByteLengths, type DeflatedByteLengths } from './compute-deflated-byte-lengths.ts';
 import { computeSum } from './compute-sum.ts';
 import { parseWireObject, toFullyUnnestedText, toPlatformUnnestedText, toWireObject } from './to-unnested-wire-text.ts';
-import type { WireDirection, WireExchange, WireFrame, WireMember, WireWindow } from './wire-window.ts';
+import {
+    isRoomRenewalPath,
+    type WireDirection,
+    type WireExchange,
+    type WireFrame,
+    type WireMember,
+    type WireWindow
+} from './wire-window.ts';
 
 export interface WireMessageFigures {
     /** Null for a frame that names no topic. */
@@ -42,12 +49,34 @@ export interface WireHttpFigures {
     readonly sentBytes: number;
 }
 
-export interface WireMemberFigures {
+export interface WireRoomRenewalFigures {
+    readonly count: number;
+    readonly preflightCount: number;
+    /** The answers that travelled compressed. */
+    readonly compressedCount: number;
+    /** The answers as they travelled, without the preflights. */
+    readonly receivedBytes: number;
+    /** How many sessions the answers say the room has, each number once; null for an answer that says none. */
+    readonly listedSessionCounts: readonly (number | null)[];
+}
+
+/** Every HTTP exchange of the window, preflights included. */
+export interface WireExchangeFigures {
+    readonly count: number;
+    /** Those that got a whole answer over HTTP/2. */
+    readonly http2Count: number;
+    readonly plainReceivedBytes: number;
+    readonly roomRenewals: WireRoomRenewalFigures;
+}
+
+export interface WireMemberFigures extends Pick<WireMember, 'httpConnectionBytes'> {
     readonly role: string;
     readonly directions: Readonly<Record<WireDirection, WireDirectionFigures>>;
+    /** The answered requests, without preflights: the browser does not tell what one of those received. */
     readonly http: WireHttpFigures;
     /** The part of `http` that renews the member's client session and room presence. */
     readonly heartbeats: WireHttpFigures;
+    readonly exchanges: WireExchangeFigures;
 }
 
 /** A window's figures. They name topics and types and hold no frame, so they can be kept and quoted. */
@@ -74,14 +103,17 @@ async function computeMemberFigures(
     member: WireMember,
     serverCompressesFromCharacters: number
 ): Promise<WireMemberFigures> {
+    const answered = member.exchanges.filter(({ kind, protocol }) => kind === 'request' && protocol !== undefined);
     return {
         role: member.role,
         directions: {
             received: await computeDirectionFigures({ member, direction: 'received', serverCompressesFromCharacters }),
             sent: await computeDirectionFigures({ member, direction: 'sent', serverCompressesFromCharacters })
         },
-        http: computeHttpFigures(member.exchanges),
-        heartbeats: computeHttpFigures(member.exchanges.filter(({ path }) => path.includes('/heartbeat/')))
+        httpConnectionBytes: member.httpConnectionBytes,
+        http: computeHttpFigures(answered),
+        heartbeats: computeHttpFigures(answered.filter(({ path }) => path.includes('/heartbeat/'))),
+        exchanges: computeExchangeFigures(member.exchanges)
     };
 }
 
@@ -180,5 +212,22 @@ function computeHttpFigures(exchanges: readonly WireExchange[]): WireHttpFigures
         count: exchanges.length,
         receivedBytes: computeSum(exchanges.map(({ receivedBytes }) => receivedBytes)),
         sentBytes: computeSum(exchanges.map(({ sentBytes }) => sentBytes))
+    };
+}
+
+function computeExchangeFigures(exchanges: readonly WireExchange[]): WireExchangeFigures {
+    const ofRoomRenewals = exchanges.filter(({ path }) => isRoomRenewalPath(path));
+    const renewals = ofRoomRenewals.filter(({ kind }) => kind === 'request');
+    return {
+        count: exchanges.length,
+        http2Count: exchanges.filter(({ protocol }) => protocol === 'h2').length,
+        plainReceivedBytes: computeSum(exchanges.map(({ plainReceivedBytes }) => plainReceivedBytes)),
+        roomRenewals: {
+            count: renewals.length,
+            preflightCount: ofRoomRenewals.length - renewals.length,
+            compressedCount: renewals.filter(({ contentEncoding }) => contentEncoding !== undefined).length,
+            receivedBytes: computeSum(renewals.map(({ receivedBytes }) => receivedBytes)),
+            listedSessionCounts: [...new Set(renewals.map(({ listedSessionCount }) => listedSessionCount ?? null))]
+        }
     };
 }
