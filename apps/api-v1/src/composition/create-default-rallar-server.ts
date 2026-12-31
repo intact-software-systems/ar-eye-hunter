@@ -1,3 +1,4 @@
+import type { AccountRemovalService } from '@shared-server/rallar-system/account-removal/account-removal-service.ts';
 import type { Hono } from 'hono';
 import { randomBytes } from 'node:crypto';
 
@@ -62,6 +63,7 @@ import {
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
+import { createApiV1AccountRemoval } from './create-api-v1-account-removal.ts';
 import { createApiV1FriendsServices, type ApiV1FriendsServices } from './create-api-v1-friends-services.ts';
 import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
 import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
@@ -463,6 +465,15 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
         roomEvents,
         tournaments,
         parties,
+        accountRemoval: createApiV1AccountRemoval({
+            configuration,
+            runtime,
+            runtimeStateRepository,
+            database: rest.input.databaseLifecycle.database,
+            authUserRepository,
+            partyMutation: parties.mutation,
+            nowEpochMs
+        }),
         authUserRepository,
         nowEpochMs
     });
@@ -658,6 +669,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
+    readonly accountRemoval: AccountRemovalService;
     readonly nowEpochMs: () => number;
 }
 
@@ -676,6 +688,7 @@ function createDefaultApiV1RouteInstallers({
     roomEvents,
     tournaments,
     parties,
+    accountRemoval,
     authUserRepository,
     nowEpochMs
 }: DefaultApiV1RouteInstallersInput) {
@@ -707,6 +720,7 @@ function createDefaultApiV1RouteInstallers({
         roomEvents,
         tournaments,
         parties,
+        accountRemoval,
         authUserRepository,
         ...toApiV1RouteConfiguration(configuration, runtime),
         nowEpochMs,

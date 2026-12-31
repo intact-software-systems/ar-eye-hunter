@@ -345,8 +345,9 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
     };
 }
 
-function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
+function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'accountRemoval' | 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
     return {
+        accountRemoval: { remove: rejectUnusedOperation },
         parties: {
             offers: null,
             reader: { read: rejectUnusedOperation },

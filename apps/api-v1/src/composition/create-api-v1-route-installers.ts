@@ -34,6 +34,10 @@ import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
 import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
 import {
+    registerAdminAccountRemovalRoute,
+    type AdminAccountRemovalRouteDependencies
+} from '../admin-operations/register-admin-account-removal-route.ts';
+import {
     registerAdminAccountRoutes,
     type AdminAccountRouteDependencies
 } from '../admin-operations/register-admin-account-routes.ts';
@@ -172,6 +176,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly nearby: NearbyAdmissionRoutes | null;
     readonly eventInvitations: Omit<EventInvitationRoutes, 'requireSession'> | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
+    readonly accountRemoval: AdminAccountRemovalRouteDependencies['removal'];
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
@@ -516,6 +521,11 @@ function registerApiV1AdministrationRoutes<
     });
     registerAdminAccountRoutes(app, {
         accounts: input.runtime.appAuthInboxService,
+        adminClientIds: input.topology.adminClientIds,
+        requireApiAuthSession: requireSession
+    });
+    registerAdminAccountRemovalRoute(app, {
+        removal: input.accountRemoval,
         adminClientIds: input.topology.adminClientIds,
         requireApiAuthSession: requireSession
     });
