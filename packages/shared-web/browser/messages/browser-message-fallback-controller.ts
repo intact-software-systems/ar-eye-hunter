@@ -40,7 +40,7 @@ export interface BrowserMessageFallbackCandidate {
 /**
  * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` waits in its track's
  * order for its hand-over, and any WS first admission of the track that runs before that hand-over takes it. Its
- * `fallback` is recorded once it is taken: until then RTC still speaks for the message.
+ * `fallback` is recorded once it is taken: until then a receipt over RTC still settles the message.
  */
 type BrowserMessageFallbackWatch =
     | Readonly<{ state: 'watching'; candidate: BrowserMessageFallbackCandidate; notReadyRun: number; }>
@@ -221,12 +221,13 @@ export class BrowserMessageFallbackController {
      * Marks a watched RTC leg handing over when this settlement ends it inside the deadline, and names it for the
      * registry to hand over in its track's order. The registry records the settlement itself, but no
      * `receipt-exhausted`, which would otherwise end a message the WS leg is to own. A leg already handing over drops a
-     * later `receipt-exhausted` for the same reason.
+     * later `receipt-exhausted` or `relay-rejected` for the same reason.
      */
     recordSettlement(settlement: ALDeliverySettlement): BrowserMessageFallbackController.Recorded {
         const watch = this.watches.get(settlement.msgId);
         if (watch?.state === 'handing-over') {
-            return { settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement], handOver: undefined };
+            const isRtcEnd = settlement.kind === 'receipt-exhausted' || settlement.kind === 'relay-rejected';
+            return { settlements: isRtcEnd ? [] : [settlement], handOver: undefined };
         }
         if (watch === undefined) {
             return { settlements: [settlement], handOver: undefined };

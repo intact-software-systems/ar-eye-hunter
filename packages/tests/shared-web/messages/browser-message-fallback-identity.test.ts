@@ -666,14 +666,21 @@ describe('typed message fallback identity', () => {
     });
 
     it('states the send\'s trace on each carrier admission and on the fallback it starts', async () => {
-        const recorded = vi.spyOn(BrowserMessageFallbackController.prototype, 'recordSettlement');
+        const { recordSettlement, runHandOver } = BrowserMessageFallbackController.prototype;
+        const stated: (string | undefined)[][] = [];
+        const state = (settlements: readonly ALDeliverySettlement[]) =>
+            stated.push(...settlements.map(({ carrier, kind, traceId }) => [carrier, kind, traceId]));
+        const recorded = vi.spyOn(BrowserMessageFallbackController.prototype, 'recordSettlement')
+            .mockImplementation(function (this: BrowserMessageFallbackController, settlement) {
+                const result = recordSettlement.call(this, settlement);
+                state(result.settlements);
+                return result;
+            });
         onTestFinished(() => recorded.mockRestore());
-        const { runHandOver } = BrowserMessageFallbackController.prototype;
-        const fallbackTraceIds: (string | undefined)[] = [];
         const handOver = vi.spyOn(BrowserMessageFallbackController.prototype, 'runHandOver')
             .mockImplementation(async function (this: BrowserMessageFallbackController, candidate, write) {
                 await runHandOver.call(this, candidate, async (taken, turn) => {
-                    fallbackTraceIds.push(...taken.settlements.map(({ traceId }) => traceId));
+                    state(taken.settlements);
                     await write(taken, turn);
                 });
             });
@@ -697,15 +704,12 @@ describe('typed message fallback identity', () => {
             traceId: 'trace-hand-over'
         });
 
-        const stated = () =>
-            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value.settlements : [])
-                .map((settlement) => [settlement.carrier, settlement.kind, settlement.traceId]);
-        await vi.waitFor(() => expect(stated()).toContainEqual(['ws', 'admission', 'trace-hand-over']));
-        expect(stated()).toEqual([
+        await vi.waitFor(() => expect(stated).toContainEqual(['ws', 'admission', 'trace-hand-over']));
+        expect(stated).toEqual([
             ['rtc', 'admission', 'trace-hand-over'],
+            ['rtc', 'carrier-fallback', 'trace-hand-over'],
             ['ws', 'admission', 'trace-hand-over']
         ]);
-        expect(fallbackTraceIds).toEqual(['trace-hand-over']);
     });
 
     it('keeps a re-ask\'s corrId across the volatile downgrade', async () => {

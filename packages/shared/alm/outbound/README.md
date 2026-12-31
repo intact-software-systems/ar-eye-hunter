@@ -1312,7 +1312,8 @@ takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, 
 reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. So is
 a leg of an ended connection that the new one has not taken over yet (D1490). The `carrier-fallback` is stated when the
 leg is taken: a receipt that comes over RTC while the hand-over waits its turn still settles the send, and nothing goes
-to WS. A leg already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+to WS, while an exhausted receipt or a relay's refusal over RTC is dropped, since WS is to answer for the send. A leg
+already handing over is taken without a look at its deadline: its WS admission judges that
 again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
 fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
 mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver

@@ -59,6 +59,19 @@ describe('an RTC send with a WS fallback of this page whose connection ended', (
         expect(handle.lifecycle().state).toBe('acknowledged');
     });
 
+    it('goes to WS once after two connections ended one after the other', async () => {
+        const page = createPage();
+        const handle = await page.send('local-outbox');
+        await page.loseConnection();
+        await page.connect();
+        await page.loseConnection();
+        await page.connect();
+
+        await page.settleNotReadyThrice(handle.msgId);
+
+        expect(page.wsMsgIds).toEqual([handle.msgId]);
+    });
+
     it('counts the attempts of both connections as one run', async () => {
         const page = createPage();
         const handle = await page.send('local-outbox');
@@ -192,6 +205,31 @@ describe('ordered RTC sends with a WS fallback whose connection ended', () => {
 
         expect(first.lifecycle().state).toBe('acknowledged');
         expect(page.wsMsgIds).toEqual([]);
+    });
+
+    it('goes to WS all the same when a peer refuses it over RTC while its hand-over waits for its track', async () => {
+        const page = createPage();
+        await page.connect();
+        const first = await page.send('local-outbox', 'track');
+        const release = page.holdRtcAdmissions();
+        await page.send('local-outbox', 'track');
+        await page.settleNotReadyThrice(first.msgId);
+
+        mocks.deliverySettlements!.rtc({
+            kind: 'relay-rejected',
+            msgId: first.msgId,
+            traceId: 'trace-relay-rejected',
+            carrier: 'rtc',
+            atMs: Date.now(),
+            relayRejection: { relay: 'peer', peerId: 'peer-1', reason: 'resync-required' },
+            detail: 'A peer refused the message: resync-required.'
+        });
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        mocks.deliverySettlements!.ws(toCompleteReceipt(first.msgId, 'ws'));
+
+        expect(page.wsMsgIds).toEqual([first.msgId]);
+        expect(first.lifecycle().state).toBe('acknowledged');
     });
 
     it('reads the RTC receipt when a WS send of its track went before the hand-over it still waited for', async () => {
