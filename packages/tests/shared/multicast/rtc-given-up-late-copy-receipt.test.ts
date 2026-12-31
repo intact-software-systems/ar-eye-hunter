@@ -122,30 +122,52 @@ describe('a receipted ordered send that a player receives only below its positio
 describe('a receipted ordered send to a player that passed over it unsubscribed', () => {
     useFakeClock();
 
-    // c never waited for the message: it passed the track's position on while it took nothing. Subscribed again, it cannot
-    // tell that from a give-up, so it stays silent, where the sender once read `acknowledged` with c outside.
+    // The price of the silence. A copy below c's position does not say why c is past it, so c answers none. For a first
+    // message the sender once read `acknowledged` with c outside.
     it.each([
-        { lost: 'the first message sent to it', heardBefore: [] },
-        { lost: 'a later message', heardBefore: [1] }
-    ])('ends failed when the lost copy of $lost comes again only once the player subscribed again', async ({ heardBefore }) => {
-        const room = await createRoom(DIRECT, 'receiver');
+        { lost: 'the first message sent to it, before its app ever subscribed', route: 'directly', layout: DIRECT, heardBefore: [] },
+        { lost: 'the first message sent to it, before its app ever subscribed', route: 'through a relay', layout: RELAYED, heardBefore: [] },
+        { lost: 'a later message', route: 'directly', layout: DIRECT, heardBefore: [1] }
+    ])('ends failed when a player reached $route lost $lost, and gets it again only once it subscribed', async ({ layout, heardBefore }) => {
+        const room = await createRoom(layout, 'receiver');
         for (const seq of heardBefore) {
             await send(room, seq);
             await exchangeFor(room, SETTLE_MS, () => true);
         }
+        room.topicsOfC.length = 0;
         const missedSeq = heardBefore.length + 1;
         const missed = await send(room, missedSeq);
         await exchange(room, () => false);
-        room.topicsOfC.length = 0;
-        const passedOver = await send(room, missedSeq + 1);
-        await exchangeFor(room, SETTLE_MS, () => true);
-        room.topicsOfC.push(PUBLICATION_TOPIC_ID);
+        const passedOver = await passOverThenSubscribe(room, missedSeq + 1);
 
         await exchangeFor(room, PAST_RETRIES_MS, () => true);
 
         expect(room.players.c!.heard).toEqual(heardBefore.map(String));
         expect(readHandle(room, passedOver)).toMatchObject({ state: 'acknowledged', evidence: { outsideAudienceRecipientPeerIds: ['c'] } });
         expect(readHandle(room, missed)).toMatchObject({
+            state: 'failed',
+            evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
+        });
+    });
+
+    it.each([
+        { route: 'directly', layout: DIRECT },
+        { route: 'through a relay', layout: RELAYED }
+    ])('ends failed though a player reached $route ran it, when its answer was lost and its page loaded again', async ({ layout }) => {
+        const room = await createRoom(layout, 'receiver');
+        const ran = await send(room, 1);
+        await carryDown(room, () => true);
+        expect(room.players.c!.heard).toEqual(['1']);
+        // The page that ran it is gone, and its answer with it.
+        room.topicsOfC.length = 0;
+        openPage(room, 'c');
+        await carryUp(room);
+        await passOverThenSubscribe(room, 2);
+
+        await exchangeFor(room, PAST_RETRIES_MS, () => true);
+
+        expect(room.players.c!.heard).toEqual([]);
+        expect(readHandle(room, ran)).toMatchObject({
             state: 'failed',
             evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
         });
@@ -282,14 +304,30 @@ async function send(room: Room, seq: number): Promise<ALMessage> {
     return admitted.message;
 }
 
+/** c, not subscribed, passes over the message at `seq`, and subscribes after it. */
+async function passOverThenSubscribe(room: Room, seq: number): Promise<ALMessage> {
+    const passedOver = await send(room, seq);
+    await exchangeFor(room, SETTLE_MS, () => true);
+    room.topicsOfC.push(PUBLICATION_TOPIC_ID);
+    return passedOver;
+}
+
 /** Each link carries what it holds since the last exchange; a copy to c that `reachesC` refuses is lost. */
 async function exchange(room: Room, reachesC: (copy: ALMessage) => boolean): Promise<void> {
+    await carryDown(room, reachesC);
+    await carryUp(room);
+}
+
+async function carryDown(room: Room, reachesC: (copy: ALMessage) => boolean): Promise<void> {
     for (const [upperPeerId, lowerPeerIds] of Object.entries(room.layout)) {
         for (const lowerPeerId of lowerPeerIds) {
             const down = await takeUncarried(room, upperPeerId, lowerPeerId);
             await room.players[lowerPeerId]!.receiveEach(down.filter((copy) => lowerPeerId !== 'c' || reachesC(copy)), upperPeerId);
         }
     }
+}
+
+async function carryUp(room: Room): Promise<void> {
     for (const [upperPeerId, lowerPeerIds] of Object.entries(room.layout).reverse()) {
         for (const lowerPeerId of lowerPeerIds) {
             const up = await takeUncarried(room, lowerPeerId, upperPeerId);

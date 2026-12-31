@@ -611,9 +611,9 @@ that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
 the recipient outside. Such a recipient witnesses the copy's ordering track: its position moves to the copy, nothing
 is buffered and no gap is ever asked for, so a copy past where a gap would have been is answered the same way. A
-recipient that receives a copy below its position answers nothing: its application never ran the message (given up, or
-passed over unsubscribed), so the receipt leaves it unconfirmed (D1494). A page of an older build answers `before-entry`,
-which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
+recipient that receives a copy below its position answers nothing, so the receipt leaves it unconfirmed (D1494): it gave
+the message up, or passed over it unsubscribed, or an earlier page of the session ran it. A page of an older build answers
+`before-entry`, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
 (`not-subscribed`, `before-entry`, `gap` -- the NACKs inbound control admission handles; every other NACK stays its
 outbound owner's) from a child hop its row waits on and for a recipient of the frozen audience it has neither
 recorded outside nor relayed a confirmation for by the same statement. When the history no longer holds any control
@@ -1361,19 +1361,18 @@ equals `L` is released as its successor (at the WS server, one whose prior is at
 completed ([`al-inbound-delivery-progress.ts`](./admission/al-inbound-delivery-progress.ts)). A witness moves its
 position to the copy and buffers, asks and releases nothing; its progress passes the copy only when nothing below is
 pending delivery, so a session that witnessed while its own deliveries were pending, and is a recipient again,
-resyncs its next delivered copy. A copy below a recipient's position is `stale` and dropped with no NACK, recorded or not
-(D1494); over `ws` the server skips a copy below a
-recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
+resyncs its next delivered copy. A copy below a recipient's position is `stale` and dropped with no NACK, recorded or
+not (D1494); over `ws` the server skips a copy below a recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
 end that enters at a copy (below),
 [`recordALInboundOrderingPosition`](./admission/record-al-inbound-ordering-position.ts) states an `ordering-position`
-diagnostic for an `entered`, an `omitted` and a `witnessed` copy that moved the position, with the lane's `workerId`, the track, `seq`, the record's `priorSeq` (`null` without one) and the
-carrier. Its bounded dimensions are `status` (three values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
+diagnostic for an `entered`, an `omitted` and a `witnessed` copy that moved the position, with the lane's `workerId`,
+the track, `seq`, the record's `priorSeq` (`null` without one) and the carrier. Its bounded dimensions are `status` (three values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
 trace (`msgId`, `traceId`, `corrId`) are identifiers for logs and traces, and `seq` and `priorSeq` are values, never
 metric labels. [`computeALInboundOrderingCounters`](./admission/al-inbound-ordering-counters.ts) folds those events
 into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), returning its input unchanged for
 any other event; it counts events, not distinct copies, so a duplicate `witnessed` counts again.
-`beforeEntry` stays in the public report and is always `0` (D1494). The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
-both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
+`beforeEntry` stays in the public report and is always `0` (D1494). The browser keeps one fold per connect in a tee
+around the connect's inbound diagnostics sink, shared by both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
 evicted track from one row, `<namespace>:ordering-evicted`
 ([`al-inbound-evicted-ordering-tracks.ts`](./admission/al-inbound-evicted-ordering-tracks.ts)): the tracks the browser's
 256-track cap evicted, each until its eviction plus the ordering TTL, newest last, at most 256. The eviction pass

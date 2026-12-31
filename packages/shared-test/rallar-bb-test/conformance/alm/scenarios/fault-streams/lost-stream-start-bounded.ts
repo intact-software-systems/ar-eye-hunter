@@ -27,8 +27,8 @@ import {
  * entered: the receiver asks the gap and asks again, and 7 to 10.5 s after the gap it gives it up (the wait ruled
  * on 2026-12-17), delivers 2 and 3 in order and tells its app the conversation started at 2: a page that passed
  * nothing yet tells `started-here` for 1, never `gave-up` (ruled 2026-12-17, "Starts here"). Send 1, released after
- * the skip, is dropped with no answer and never delivered, and its handle ends `failed` once its receipt is spent. Over `rtc` alone: over
- * `ws` the WS server hop orders the track by another rule.
+ * the skip, is dropped with no answer and never delivered, and its handle ends `failed` once its receipt is spent.
+ * Over `rtc` alone: over `ws` the WS server hop orders the track by another rule.
  */
 export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     scenarioId: 'lost-stream-start-bounded',

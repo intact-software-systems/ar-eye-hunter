@@ -3373,10 +3373,12 @@ A frozen recipient that may not deliver -- a granted session without an active
 token -- witnesses the copy: its position moves, nothing is buffered and no gap
 is asked, so on activation it neither delivers nor asks for what it witnessed.
 A peer outside the frozen audience and a pure relay observe nothing and forward
-whatever the track. A recipient that receives a copy below its position gave the message up, or
-passed it over while unsubscribed. It answers nothing and asks no repair, so a
+whatever the track. A recipient that receives a copy below its position gave
+the message up, passed it over while unsubscribed, or ran it before a reload. It
+cannot tell these apart, so it answers nothing and asks no repair, and a
 `receiver` or `leader` receipt over RTC ends `failed` with it unconfirmed,
-unless the message's deadline comes first (`expired`). A page of an older build
+unless the message's deadline comes first (`expired`)
+([limits](./rallar-alm-limits.md#delivery-and-repeats)). A page of an older build
 still answers `before-entry`: relays carry that toward the origin as they carry
 `not-subscribed`, and the receipt records the recipient in
 `outsideAudienceRecipientPeerIds`.

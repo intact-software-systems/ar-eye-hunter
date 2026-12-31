@@ -186,7 +186,11 @@ function toOrderingEntryCommands({ step, aboveFirstSeq }: OrderingEntryInput): r
             name: 'no-stale',
             topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
             historyFrom: 'cell',
-            payloadFields: { 'data.kind': 'admission-outcome', 'data.reason': STALE_DROP_REASON },
+            payloadFields: {
+                'data.kind': 'admission-outcome',
+                'data.typeId': AppTopics.clientStateEvent,
+                'data.reason': STALE_DROP_REASON
+            },
             absent: true
         })
     ];

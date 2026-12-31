@@ -32,6 +32,7 @@ import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-t
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import { validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
 import { RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/crdt-types.ts';
 
@@ -164,6 +165,14 @@ const TOPIC_POLICY_KEYS = [
  * lane's server that is under the page's own.
  */
 const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
+
+/** The types a cell names that are not its pair's own. */
+const FOREIGN_TYPE_IDS_BY_KEY: Readonly<Record<string, readonly string[]>> = {
+    // Its refused send names the CRDT update type, whose declaration states the limit.
+    [DECLARED_LIMIT_KEY]: [RALLAR_CRDT_UPDATE_TYPE_ID],
+    // It watches the track of the server's own client-state events.
+    'server-ordered-entry': [AppTopics.clientStateEvent]
+};
 
 /** The topic-policy cell whose refused send addresses the world on the lane server's room-scoped `app.` topic. */
 const ROOM_SCOPED_KEY = 'room-scoped-send-without-room';
@@ -815,12 +824,11 @@ describe('alm-conformance recipe family', () => {
                     .flatMap((recipe) => recipe.commands.flatMap(toRoutedTypeIds));
 
                 const pairTypeId = `alm.conformance.${carrier}.${scenario.scenarioKey}`;
-                // The declared-limit cell's refused send names the CRDT update type, whose declaration states the limit.
-                const sentTypeIds = scenario.scenarioKey === DECLARED_LIMIT_KEY ? [RALLAR_CRDT_UPDATE_TYPE_ID] : [];
+                const foreignTypeIds = FOREIGN_TYPE_IDS_BY_KEY[scenario.scenarioKey] ?? [];
 
                 expect(routed.length).toBeGreaterThan(0);
                 // A cell's cues may travel on a type of their own, which is still the pair's.
-                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId, ...sentTypeIds]));
+                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId, ...foreignTypeIds]));
             }
         }
     });

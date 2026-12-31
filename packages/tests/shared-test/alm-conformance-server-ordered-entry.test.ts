@@ -168,6 +168,7 @@ describe('ALM server-ordered-entry cell', () => {
                     payloadPath: 'data',
                     payloadFields: {
                         'data.kind': 'admission-outcome',
+                        'data.typeId': 'client-state.event',
                         'data.reason': 'Ordering runtime rejected message as stale'
                     },
                     sinceCommandIdPrefix: `${PREFIX}-${role}-`
