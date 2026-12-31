@@ -32,6 +32,7 @@ export function createTrialParticipant(
         receipts: [],
         sentFrames: {},
         webSocket: undefined,
+        serverConnections: [],
         lostFrames: 0,
         signatures: 0,
         verifications: 0,

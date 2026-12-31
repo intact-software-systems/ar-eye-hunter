@@ -278,6 +278,18 @@ export interface EdgeTrialFullChannel {
     readonly unsentBytes: number;
 }
 
+/** One connection of a page to the server. A page that leaves is read before it closes, so its leaving is not in it. */
+export interface EdgeTrialServerConnection {
+    readonly openedAtMs: number | undefined;
+    /** Set when the page's own code closed it. */
+    readonly closedByPage:
+        | { readonly atMs: number; readonly code: number | undefined; readonly reason: string | undefined; }
+        | undefined;
+    readonly end:
+        | { readonly atMs: number; readonly code: number; readonly reason: string; readonly wasClean: boolean; }
+        | undefined;
+}
+
 export interface EdgeTrialPageRecord {
     /** Undefined in a run that did not ask for it; one that closes a link always does. */
     readonly linkObservation: EdgeTrialLinkObservation | undefined;
@@ -289,6 +301,8 @@ export interface EdgeTrialPageRecord {
     readonly sentFrames: Readonly<Record<string, EdgeTrialFrameCount>>;
     /** Undefined in a run recorded before the trial counted it, as the counted runs of 2026-12-25 are. */
     readonly webSocket: EdgeTrialWebSocketCounts | undefined;
+    /** In the order they were opened; undefined in a run recorded before they were noted. */
+    readonly serverConnections: readonly EdgeTrialServerConnection[] | undefined;
     readonly lostFrames: number;
     readonly signatures: number;
     readonly verifications: number;

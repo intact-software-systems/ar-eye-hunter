@@ -1,5 +1,10 @@
-import type { EdgeTrialFrameCount, EdgeTrialWebSocketCounts } from '../edge-trial-contract.ts';
+import type {
+    EdgeTrialFrameCount,
+    EdgeTrialServerConnection,
+    EdgeTrialWebSocketCounts
+} from '../edge-trial-contract.ts';
 import { EdgeWebSocketTally } from './edge-web-socket-tally.ts';
+import { noteServerConnection } from './note-server-connection.ts';
 
 const LOSABLE_TYPE = /^(edge\.trial|al\.control\.ack)\./;
 const TYPE_ID = /"typeId":"([^"]+)"/;
@@ -7,6 +12,7 @@ const TYPE_ID = /"typeId":"([^"]+)"/;
 export interface ObservedPageCost {
     readonly sentFrames: Record<string, EdgeTrialFrameCount>;
     readonly webSocket: EdgeTrialWebSocketCounts;
+    readonly serverConnections: readonly EdgeTrialServerConnection[];
     lossShare: number;
     lostFrames: number;
     signatures: number;
@@ -15,9 +21,11 @@ export interface ObservedPageCost {
 
 /** Counts what the page puts on its data channels, both ways of its WebSocket, and each signature it makes or checks. Installed before Rallar loads. */
 export function observePageCost(): ObservedPageCost {
+    const serverConnections: EdgeTrialServerConnection[] = [];
     const cost: ObservedPageCost = {
         sentFrames: {},
-        webSocket: observeWebSocket(),
+        webSocket: observeWebSocket(serverConnections),
+        serverConnections,
         lossShare: 0,
         lostFrames: 0,
         signatures: 0,
@@ -47,11 +55,12 @@ export function observePageCost(): ObservedPageCost {
     return cost;
 }
 
-function observeWebSocket(): EdgeTrialWebSocketCounts {
+function observeWebSocket(serverConnections: EdgeTrialServerConnection[]): EdgeTrialWebSocketCounts {
     const tally = new EdgeWebSocketTally();
     globalThis.WebSocket = class extends WebSocket {
         constructor(...input: ConstructorParameters<typeof WebSocket>) {
             super(...input);
+            noteServerConnection(this, serverConnections);
             this.addEventListener('message', ({ data }) => tally.countReceived(data));
         }
 

@@ -10,6 +10,7 @@ import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.t
 import { computeHandOverFigures, type HandOverFigures } from './compute-hand-over-figures.ts';
 import { computeJointTrialVoidReasons } from './compute-joint-trial-void-reasons.ts';
 import { computeRowFigures, type RowFigures, type RowsNote } from './compute-row-figures.ts';
+import { computeServerConnectionEnds, type ServerConnectionEnd } from './compute-server-connection-ends.ts';
 import {
     computeTruthCases,
     countUndeliveredOnlyLeaversLack,
@@ -53,6 +54,8 @@ export interface JointTrialFigures {
     readonly truth: TruthFigures;
     /** The same for the pairs with the slowed page itself, which count nowhere else; undefined when no page was slowed. */
     readonly ofSlowedPage: TruthFigures & { readonly name: string; readonly shareOfPairs: number; } | undefined;
+    /** Of the pages that stayed, told without a mark; undefined where the run did not note them. */
+    readonly serverConnectionEnds: readonly ServerConnectionEnd[] | undefined;
     /** Told without a mark: the sender was right. */
     readonly undeliveredOnlyLeaversLackIt: UndeliveredOnlyLeaversLack;
     /** Players who stayed and never got a message of somebody who left. */
@@ -122,6 +125,7 @@ export function computeJointTrialFigures(
                 shareOfPairs: run.slowPage.shareOfPairs,
                 ...toTruthFigures(delays.ofSlowedPage, cases.filter(({ isOfSlowedPage }) => isOfSlowedPage))
             },
+            serverConnectionEnds: computeServerConnectionEnds(run),
             undeliveredOnlyLeaversLackIt: countUndeliveredOnlyLeaversLack(run),
             lostToALeaver: countLostToALeaver(run),
             shareLaterThan: {

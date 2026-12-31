@@ -351,3 +351,31 @@ describe('what voids a run of the joint trial', () => {
         expect(toFigures([createTrialParticipant('a', { refusals: { [limited]: 1 } })]).figures.voidReasons).toEqual([limited]);
     });
 });
+
+describe('the connections to the server that ended', () => {
+    it('tells whose ended, by whom, and how long the page was without one', () => {
+        const { figures } = toFigures([
+            createTrialParticipant('a'),
+            createTrialParticipant('c', {
+                serverConnections: [
+                    {
+                        openedAtMs: TRIAL_STARTED_AT_MS - 9_000,
+                        closedByPage: undefined,
+                        end: { atMs: TRIAL_STARTED_AT_MS + 77_000, code: 1006, reason: '', wasClean: false }
+                    },
+                    { openedAtMs: TRIAL_STARTED_AT_MS + 79_000, closedByPage: undefined, end: undefined }
+                ]
+            })
+        ], { slowPage: SLOW_PAGE });
+
+        expect(figures.serverConnectionEnds).toEqual([{
+            page: 'c',
+            isOfSlowedPage: true,
+            endedAtMs: 77_000,
+            code: 1006,
+            reason: '',
+            closedByPage: false,
+            withoutConnectionMs: 2_000
+        }]);
+    });
+});
