@@ -564,7 +564,7 @@ Limits of task 5, stated:
 
 Notes for slice 3, from this work and its neighbours:
 
-- Settled by D1494: a page answers nothing to a copy below its position, one before its entry included.
+- Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
 - #1199 adds diagnostics for the slow gap cell; its cause is to be read from hosted runs. The fix of that
   failure is paused (D1129).
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.

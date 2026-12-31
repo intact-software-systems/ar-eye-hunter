@@ -1232,11 +1232,10 @@ mints again when it commits, replacing the retained request in the canonical row
 change a pending canonical row accepts). An admission of a `msgId` that already has its sent row mints nothing and
 answers with the stored message. The head row keeps the receivers' track retention: a durable pair keeps it
 `max(deadline, repositoryTtlMs, controlHistoryTtlMs)` past the mint, and a receiver's ordering-track TTL defaults to
-the repository TTL (60 minutes), counted from the last copy's arrival, so a receiver remembers a track for as long after
-its sender dropped the head as that copy was on its way (D1495). Two limits
+the repository TTL (60 minutes), so a receiver remembers a track as long as its sender keeps the head. Two limits
 remain: sequences follow commit order, so under contention two publications of one track can commit out of publish order
 (a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
-1, where a send that falls between the two ends is refused as old. Each browser carrier marks the first admission of its own room send that names an ordering key
+1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
 `unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
 session keep one head per track under the pair input `orderingHeadNamespace` (the session's
@@ -2426,9 +2425,7 @@ A `not-subscribed` NACK speaks for one recipient, as an ACK does: under a logica
 under `hop` and `subtree` only from the recipient itself. It comes from a next hop of the message or from a peer a repair may come from (a recipient the receipt expects, a unicast's addressee,
 a hop every frame passes), and a WS session's NACK speaks only for itself; it moves a recipient the receipt still owes
 into the row's `outsideAudiencePeerIds` and is refused for any other peer, a repeat or a confirmed one, and no ACK
-confirms a recipient after it. A recipient that gave an ordered message up sends none, so it stays unconfirmed and the
-retries run on until the receipt is spent (D1494). A dishonest peer can thus remove itself. Under a
-`receiver` or `leader` receipt on RTC
+confirms a recipient after it. A dishonest peer can thus remove itself. Under a `receiver` or `leader` receipt on RTC
 a NACK for a counted recipient must carry that recipient's verified signature, so a next hop can no longer remove a
 recipient it claims to relay for, though the origin does not know a hop's subtree. The recipient's own
 `subtree-complete-not-subscribed` ACK, from a next hop, is admitted as that hop's completion and confirms nobody;

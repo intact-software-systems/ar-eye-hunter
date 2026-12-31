@@ -562,6 +562,7 @@ describe('repair-exhausted', () => {
                 'received-4',
                 'received-5',
                 'no-omitted',
+                'no-before-entry',
                 'no-stale',
                 'stats'
             ]);

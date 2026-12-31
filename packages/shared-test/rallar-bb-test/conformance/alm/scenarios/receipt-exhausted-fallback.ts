@@ -26,10 +26,10 @@ import {
 } from '../alm-conformance-scenario-definition.ts';
 
 /**
- * The RTC receipt budget alone runs ≈8 s from admission (a 2 000 ms ACK timeout, then three retries), and a
- * hand-over's WS copy and server receipt follow it, so a wait for the end outlasts the state's own 10 s budget.
+ * The RTC receipt budget alone runs ≈8 s from admission (a 2 000 ms ACK timeout, then three retries); the WS
+ * copy and its server receipt follow it, so the acknowledged wait outlasts the state's own 10 s budget.
  */
-export const RECEIPT_EXHAUSTION_OBSERVE_MS = NON_EXPIRING_SEND_TIMEOUT_MS + MESSAGE_CONTROL_TIMEOUT_MS;
+const RECEIPT_EXHAUSTION_OBSERVE_MS = NON_EXPIRING_SEND_TIMEOUT_MS + MESSAGE_CONTROL_TIMEOUT_MS;
 
 /**
  * D56 and Q6: the receiver withholds its RTC ACKs, so the RTC receipt runs out of retries. That

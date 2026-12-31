@@ -389,6 +389,10 @@ function expectInOrderOnce(recipe: RallarBlackBoxTestRecipe, count: number): voi
             payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'omitted' }
         }),
         expect.objectContaining({
+            contains: track,
+            payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'before-entry' }
+        }),
+        expect.objectContaining({
             payloadFields: { 'data.kind': 'admission-outcome', 'data.typeId': typeId, 'data.reason': STALE_REASON }
         })
     ]));

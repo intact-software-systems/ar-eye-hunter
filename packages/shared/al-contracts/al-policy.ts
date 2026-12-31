@@ -293,8 +293,8 @@ export const AL_MESSAGE_DROP_REASON_CODES: readonly ALMessageDropReasonCode[] = 
 ]);
 
 /**
- * Every NACK reason an inbound plan names: `planNack`'s, the RTC room and publication refusals', and `not-subscribed`,
- * which places the receiver outside the audience.
+ * Every NACK reason an inbound plan names: `planNack`'s, the RTC room and publication refusals', and the two that place
+ * the receiver outside the audience, `not-subscribed` and `before-entry`.
  */
 export type ALInboundNackPlanReason =
     | 'resync-required'
@@ -305,7 +305,8 @@ export type ALInboundNackPlanReason =
     | 'not-yet-in-sync'
     | 'membership-fenced'
     | 'unauthorized'
-    | 'not-subscribed';
+    | 'not-subscribed'
+    | 'before-entry';
 
 export interface ALMessageHandlingPlan {
     readonly requested: ALQosPolicyRequest;
@@ -391,6 +392,8 @@ interface ALMessageDeliveryPolicy {
 interface ALMessageRejection {
     readonly orderingRuntime: ALOrderingObservation;
     readonly drop: ALMessageDrop | undefined;
+    /** Whether the message's frozen audience names this peer. */
+    readonly frozenRecipient: boolean;
 }
 
 const LOW_PRIORITY_OVERLOAD_THRESHOLD = 0;
@@ -428,7 +431,11 @@ export function planALMessageHandling(
         dropReasonCode: drop?.code,
         ...delivery,
         ack: planAck(result.effective, context, delivery),
-        nack: planNack(result.effective, context, { orderingRuntime, drop }),
+        nack: planNack(result.effective, context, {
+            orderingRuntime,
+            drop,
+            frozenRecipient: isALFrozenMulticastRecipient(msg.targets, context.selfPeerId)
+        }),
         repair: drop
             ? { enabled: false, algo: 'none' }
             : planRepair(result.effective, msg.targets, missesOwnedChild),
@@ -644,8 +651,14 @@ function planNack(
         return { enabled: true, toPeerId: context.fromPeerId, reason: 'resync-required', missingRanges: [] };
     }
 
-    // A copy below this peer's position gets no answer. Its application may never have run it (given up, or passed over
-    // unsubscribed), and the sender would count an answer as a confirmation (D1494).
+    // A recorded frozen copy below the position the recipient entered its track at is one it was never owed; a copy
+    // no authority recorded speaks for no entry, so its stale drop states nothing.
+    if (
+        drop?.code === 'ordering-rejected' && orderingRuntime.status === 'stale' && rejection.frozenRecipient &&
+        orderingRuntime.priorSeq !== undefined
+    ) {
+        return { enabled: true, toPeerId: context.fromPeerId, reason: 'before-entry', missingRanges: [] };
+    }
 
     if (!drop && orderingRuntime.status === 'gap' && effective.repair.algo !== 'none') {
         return {

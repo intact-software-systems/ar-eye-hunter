@@ -1,6 +1,7 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
 import { ALM_CONFORMANCE_SINGLE_HOP_CARRIERS } from '../../alm-conformance-carriers.ts';
+import { toOrderingPositionWait } from '../../alm-conformance-diagnostic-waits.ts';
 import { toHeldMessageFaultCommands, toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
 import {
     toOrderedSendCommands,
@@ -8,7 +9,7 @@ import {
     toReachedCommands
 } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
-import { toGapNackWait, toRepairDispatchWait, toStaleDropWait } from '../../alm-conformance-repair-waits.ts';
+import { toGapNackWait, toRepairDispatchWait } from '../../alm-conformance-repair-waits.ts';
 import {
     FULL_TAGS,
     type AlmConformanceScenarioDefinition,
@@ -56,13 +57,18 @@ function toLostStreamStartSenderCommands(sender: AlmConformanceStepInput): reado
 }
 
 /**
- * Send 1 can reach the receiver twice, by the gap repair and at the release, so a fourth arrival fails the cell. The
- * second is a duplicate by its message id, not a copy below the position.
+ * Send 1 can reach the receiver twice, by the gap repair and at the release, so a fourth arrival fails the cell. One
+ * sender holds the cell's track, so the ordering key alone names it.
  */
 function toLostStreamStartReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false, ascendingBy: 'seq' }),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true }),
-        toStaleDropWait(receiver, { name: 'no-stale', absent: true })
+        toOrderingPositionWait(receiver, {
+            name: 'no-before-entry',
+            status: 'before-entry',
+            track: toOrderingKey(receiver),
+            absent: true
+        })
     ];
 }

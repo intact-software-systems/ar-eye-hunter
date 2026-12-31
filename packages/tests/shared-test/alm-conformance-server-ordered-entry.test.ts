@@ -97,17 +97,17 @@ describe('ALM server-ordered-entry cell', () => {
             'profile-3-arrived'
         ]);
         expect(sender.commands.filter((command) => command.kind === 'wait' && command.absent === true).map(({ commandId }) => commandId))
-            .toEqual([`${PREFIX}-sender-no-stale`]);
+            .toEqual([`${PREFIX}-sender-no-before-entry`]);
     });
 
-    it('waits on the principal\'s own pages for the last write\'s copy, its entry at prior 0 on the sender principal track from the page\'s history, and no stale copy; the sender above seq 1', () => {
+    it('waits on the principal\'s own pages for the last write\'s copy, its entry at prior 0 on the sender principal track from the page\'s history, and no before-entry; the sender above seq 1', () => {
         const scenario = readServerOrderedEntry();
         const expectations = [
             ['sender', scenario.sender, { aboveFirstSeq: true }],
             ['sibling', scenario.sibling!, { aboveFirstSeq: false }]
         ] as const;
         for (const [role, recipe, entry] of expectations) {
-            const names = ['profile-3-arrived', 'entered', 'no-stale'].map((name) => `${PREFIX}-${role}-${name}`);
+            const names = ['profile-3-arrived', 'entered', 'no-before-entry'].map((name) => `${PREFIX}-${role}-${name}`);
             const aboveFirst = `${PREFIX}-${role}-entered-above-first`;
             const ids = recipe.commands.map(({ commandId }) => commandId);
             const entryCommands = ids.slice(ids.indexOf(names[0]), ids.indexOf(names[2]) + 1);
@@ -166,11 +166,7 @@ describe('ALM server-ordered-entry cell', () => {
                     kind: 'diagnostic',
                     topic: 'rallar.browser.alm.inbound_diagnostics',
                     payloadPath: 'data',
-                    payloadFields: {
-                        'data.kind': 'admission-outcome',
-                        'data.typeId': 'client-state.event',
-                        'data.reason': 'Ordering runtime rejected message as stale'
-                    },
+                    payloadFields: { 'data.kind': 'ordering-position', 'data.status': 'before-entry' },
                     sinceCommandIdPrefix: `${PREFIX}-${role}-`
                 },
                 absent: true,
@@ -181,7 +177,7 @@ describe('ALM server-ordered-entry cell', () => {
 
     it('cues the receiver once the sender\'s last write reached the sender\'s own page and its entry was judged', () => {
         const ids = readServerOrderedEntry().sender.commands.map(({ commandId }) => commandId);
-        const written = ids.slice(ids.indexOf(`${PREFIX}-sender-no-stale`) + 1, ids.indexOf(`${CUES}-sender-cue-written-sent`) + 1);
+        const written = ids.slice(ids.indexOf(`${PREFIX}-sender-no-before-entry`) + 1, ids.indexOf(`${CUES}-sender-cue-written-sent`) + 1);
         expect(written).toEqual([`${CUES}-sender-cue-written`, `${CUES}-sender-cue-written-sent`]);
     });
 

@@ -16,6 +16,7 @@ import {
 import type { BlackBoxRallarEvent } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import { toRallarBlackBoxRuntimeDiagnostic } from '@shared-test/rallar-bb-test/diagnostics.ts';
 import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
+import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
@@ -45,6 +46,10 @@ import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-tes
 
 afterEach(() => vi.restoreAllMocks());
 
+/** A relay's ACK leaves at the next mark of the clock (`al-inbound-work-entry.ts`); on this clock it is always at one. */
+const ACK_MARK_MS = 25;
+const readMarkMs = () => Math.floor(Date.now() / ACK_MARK_MS) * ACK_MARK_MS;
+
 namespace AcknowledgementFixture {
     export interface Input {
         readonly diagnostics?: ALInboundRuntimeDiagnosticsSink;
@@ -57,7 +62,7 @@ namespace AcknowledgementFixture {
 class AcknowledgementFixture {
     readonly events: BlackBoxRallarEvent[] = [];
     readonly sent: ALMessage[] = [];
-    private nowMs = Date.now;
+    private nowMs = readMarkMs;
     readonly state = createInMemoryALAdmissionState(new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(this.nowMs())));
     readonly backend = new InMemoryAdmissionBackend(this.state, () => this.nowMs());
     readonly store = createALInboundAdmissionStore({
@@ -104,7 +109,7 @@ class AcknowledgementFixture {
     sendFailure: Error | undefined;
 
     constructor(input: AcknowledgementFixture.Input = {}) {
-        this.nowMs = input.nowMs ?? Date.now;
+        this.nowMs = input.nowMs ?? readMarkMs;
         this.runtime = new ALInboundMessageRuntime({
             onOrderingSkip: () => {},
             appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
@@ -118,7 +123,7 @@ class AcknowledgementFixture {
                 selfPeerId: 'relay',
                 stores: { admissionStore: this.store, workQueue: this.state.workQueue },
                 queueEngine: this.engine,
-                nowMs: input.nowMs,
+                nowMs: this.nowMs,
                 newControlId: () => `generated-${++this.controlSequence}`,
                 toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
             }),
@@ -283,7 +288,7 @@ class AcknowledgementCaptureScenario {
         this.fixture = new AcknowledgementFixture({
             diagnostics: sink,
             nowMs: () => {
-                const now = clockEpoch + this.clockReads.length;
+                const now = clockEpoch + this.clockReads.length * ACK_MARK_MS;
                 this.clockReads.push(now);
                 return now;
             }
@@ -378,7 +383,7 @@ class AcknowledgementClaimClockScenario {
                     throw this.original;
                 }
                 this.trace.push(`read-${next}`);
-                return clockEpoch + next;
+                return clockEpoch + next * ACK_MARK_MS;
             }
         });
     }
@@ -490,6 +495,41 @@ it('associates the exact received ACK with independently stored regenerated cont
     fixture.sendGate.resolve();
     await expect.poll(() => fixture.handoffs.length).toBe(1);
     expect(fixture.sent.map((msg) => msg.id.msgId).sort()).toEqual(['generated-1:0']);
+});
+
+it('names each ACK of a frame, and each ACK of the frame it hands on', async () => {
+    const fixture = new AcknowledgementFixture();
+    await fixture.seed();
+    const [frame, ...rest] = toALAckBundles(['leaf', 'twig'].map((recipient) =>
+        newALAckControlMessage(
+            { ...fixture.message.id, msgId: `ack-of-${recipient}`, senderId: 'child' },
+            toTestALAckPayload({
+                ackedMsgId: 'subject',
+                originPeerId: 'origin',
+                logicalRecipientPeerId: recipient,
+                fromPeerId: 'child',
+                toPeerId: 'relay',
+                status: 'delivered',
+                carrier: 'rtc',
+                observedAtEpochMs: 2
+            })
+        )
+    ));
+    expect(rest).toEqual([]);
+
+    await fixture.runtime.admitIncomingMessage(frame!, { kind: 'rtc-peer', peerId: 'child' });
+    fixture.sendGate.resolve();
+    await expect.poll(() => fixture.handoffs.length).toBe(2);
+
+    const associations = fixture.events.map(({ data }) => decodeRecord(data)).filter(({ kind }) => kind === 'acknowledgement-association');
+    const toRecipients = (kind: 'leaf' | 'twig') => expect.objectContaining({ control: 'ack', subjectMsgId: 'subject', logicalRecipientPeerId: kind });
+    expect(associations).toMatchObject((['leaf', 'twig'] as const).map((recipient) => ({
+        incoming: { control: 'ack', controlMsgId: frame!.id.msgId, logicalRecipientPeerId: recipient },
+        attempts: [{ candidate: { generated: [toRecipients('leaf'), toRecipients('twig')] }, commit: 'committed' }],
+        result: 'control'
+    })));
+    expect(fixture.handoffs.map(({ data }) => decodeRecord(data).control)).toEqual([toRecipients('leaf'), toRecipients('twig')]);
+    expect(fixture.sent).toHaveLength(1);
 });
 
 it('names the reason of a gap NACK the relay refused in its evidence', async () => {
@@ -630,7 +670,7 @@ it('publishes a failed handoff only after the real retry release and retains the
 it.each(['disabled', 'constructor-fails', 'snapshot-fails', 'claim-snapshot-fails', 'batch-fails', 'sink-throws'] as const)(
     'preserves real commit, work, release and mandatory clocks when capture is %s',
     async (mode) => {
-        const clockEpoch = Date.now();
+        const clockEpoch = readMarkMs();
         const baseline = await new AcknowledgementCaptureScenario('disabled', clockEpoch).run();
         const actual = await new AcknowledgementCaptureScenario(mode, clockEpoch).run();
         expect(actual).toEqual(baseline);
@@ -714,7 +754,7 @@ it('preserves the original business exception even when every diagnostic sink in
 });
 
 it('preserves the returned handoff and actual retry when the mandatory claim duration clock throws', async () => {
-    const clockEpoch = Date.now();
+    const clockEpoch = readMarkMs();
     const baseline = new AcknowledgementClaimClockScenario(false, clockEpoch);
     await baseline.run();
     const capturing = new AcknowledgementClaimClockScenario(true, clockEpoch);

@@ -18,7 +18,8 @@ const NACK_REASON_BY_PLAN_REASON = {
     'not-yet-in-sync': 'not-yet-in-sync',
     'membership-fenced': 'membership-fenced',
     unauthorized: 'unauthorized',
-    'not-subscribed': 'not-subscribed'
+    'not-subscribed': 'not-subscribed',
+    'before-entry': 'before-entry'
 } satisfies Record<ALInboundNackPlanReason, ALNackReason>;
 
 const message = newALUnicastMessage({
@@ -58,9 +59,9 @@ describe('inbound NACK effects', () => {
         }
     );
 
-    it('sends a not-subscribed NACK alone: it places the receiver outside the audience and asks for no repair', () => {
+    it('sends a before-entry NACK alone: it places the receiver outside the audience and asks for no repair', () => {
         expect(toEffectKindsBelowPosition('gap')).toEqual(['send-nack', 'send-repair']);
-        expect(toEffectKindsBelowPosition('not-subscribed')).toEqual(['send-nack']);
+        expect(toEffectKindsBelowPosition('before-entry')).toEqual(['send-nack']);
     });
 
     it('sends no NACK for an enabled plan that names no reason', () => {

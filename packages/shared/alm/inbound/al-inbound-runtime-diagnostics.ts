@@ -1,5 +1,6 @@
+import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, isALAckTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { parseALControlMessage } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
@@ -192,8 +193,8 @@ export type ALInboundRuntimeDiagnosticsEvent =
     | (
         & Readonly<{
             /**
-             * A recipient's position event on a recorded track: entry, omission or witness. The admission emits it
-             * after its commit, so a replayed pending admission reports its position too.
+             * A recipient's position event on a recorded track: entry, omission, witness, or a copy below it. The
+             * admission emits it after its commit, so a replayed pending admission reports its position too.
              */
             kind: 'ordering-position';
             workerId: string;
@@ -201,7 +202,7 @@ export type ALInboundRuntimeDiagnosticsEvent =
             seq: number;
             /** The prior sequence the copy's record named for this recipient; null when the copy carried no record. */
             priorSeq: number | null;
-            status: 'entered' | 'omitted' | 'witnessed';
+            status: 'entered' | 'omitted' | 'witnessed' | 'before-entry';
             carrier: ALDeliveryCarrier;
         }>
         & ALMessageTrace
@@ -480,6 +481,9 @@ export function toALInboundClaimTrace(payload: ALInboundDurableEffect): ALMessag
 
 /** An ACK names the message it acknowledges; a NACK and a repair name the message they concern. */
 function toALControlSubjectMsgId(msg: ALMessage): string | null {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        return decodeALAcks(msg).right?.[0]?.ackedMsgId ?? null;
+    }
     const control = parseALControlMessage(msg);
     if (control === undefined) {
         return null;
@@ -647,7 +651,7 @@ export class ALInboundRtcAckObservation {
     ): ALInboundRtcAckObservation | undefined {
         try {
             const sink = dependencies.inboundDiagnostics;
-            if (!sink || message?.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
+            if (!sink || message === undefined || !isALAckTypeId(message.payload.typeId)) {
                 return;
             }
             return new this(

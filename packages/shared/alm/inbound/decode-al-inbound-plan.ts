@@ -32,7 +32,8 @@ const NACK_PLAN_REASONS: { readonly [TReason in ALInboundNackPlanReason]: TReaso
     'not-yet-in-sync': 'not-yet-in-sync',
     'membership-fenced': 'membership-fenced',
     unauthorized: 'unauthorized',
-    'not-subscribed': 'not-subscribed'
+    'not-subscribed': 'not-subscribed',
+    'before-entry': 'before-entry'
 };
 
 export const AL_INBOUND_NACK_PLAN_REASONS: readonly ALInboundNackPlanReason[] = Object.values(NACK_PLAN_REASONS);

@@ -19,7 +19,8 @@ describe('ALInboundOrderingCounters', () => {
     it.each<[OrderingStatus, keyof ALInboundOrderingCounters]>([
         ['entered', 'entered'],
         ['omitted', 'omitted'],
-        ['witnessed', 'witnessed']
+        ['witnessed', 'witnessed'],
+        ['before-entry', 'beforeEntry']
     ])('counts a %s position under %s and leaves the other keys', (status, key) => {
         expect(computeALInboundOrderingCounters(NONE, toOrderingPosition(status))).toEqual({ ...NONE, [key]: 1 });
     });
@@ -36,12 +37,13 @@ describe('ALInboundOrderingCounters', () => {
         expect(computeALInboundOrderingCounters(counters, event)).toBe(counters);
     });
 
-    it('counts events, not distinct copies: the same witnessed copy stated twice counts twice', () => {
-        const repeat = toOrderingPosition('witnessed');
+    // A refused copy keeps no dedup row, so each repeat arrival below the position states another before-entry (S4-i).
+    it('counts events, not distinct copies: the same before-entry copy stated twice counts twice', () => {
+        const repeat = toOrderingPosition('before-entry');
 
         const counters = [repeat, repeat].reduce(computeALInboundOrderingCounters, createALInboundOrderingCounters());
 
-        expect(counters).toEqual({ ...NONE, witnessed: 2 });
+        expect(counters).toEqual({ ...NONE, beforeEntry: 2 });
     });
 });
 

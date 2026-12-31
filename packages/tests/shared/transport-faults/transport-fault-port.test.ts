@@ -1,3 +1,4 @@
+import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
@@ -26,6 +27,23 @@ const ackFrame = JSON.stringify(newALAckControlMessage(
         carrier: 'ws'
     })
 ));
+const ackBundleFrame = JSON.stringify(
+    toALAckBundles(['b', 'c'].map((recipient) =>
+        newALAckControlMessage(
+            { v: 4, msgId: `ctl-of-${recipient}`, senderId: 'b', ts: 1, traceId: 'trace-transport-fault-port' },
+            toTestALAckPayload({
+                ackedMsgId: 'msg-1',
+                originPeerId: 'a',
+                logicalRecipientPeerId: recipient,
+                fromPeerId: 'b',
+                toPeerId: 'a',
+                status: 'delivered',
+                observedAtEpochMs: 1,
+                carrier: 'rtc'
+            })
+        )
+    ))[0]
+);
 const nackFrame = JSON.stringify(newALNackControlMessage(
     { v: 4, msgId: 'ctl-2', senderId: 'b', ts: 1, traceId: 'trace-transport-fault-port' },
     toTestALNackPayload({
@@ -179,6 +197,19 @@ describe('transport fault port', () => {
             carrier: 'ws',
             decision: 'drop'
         }]);
+    });
+
+    it('drops the frame that carries several ACKs of the message as it drops one ACK', () => {
+        const port = createScriptedTransportFaultPort();
+        port.inject({
+            faultId: 'hold-ack',
+            carrier: 'rtc',
+            match: { controlType: 'ack', typeId: undefined, msgId: 'msg-1' },
+            action: 'drop',
+            remaining: 'until-cleared'
+        });
+
+        expect(port.decideSend('rtc', ackBundleFrame)).toEqual({ kind: 'drop', faultId: 'hold-ack' });
     });
 
     it('drops a matching NACK by the msgId it references', () => {

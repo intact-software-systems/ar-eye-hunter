@@ -515,6 +515,26 @@ whose `originPeerId` names another origin. An
 like any unknown control id. The same file defines `al.control.receipt.v1`, the
 WS server's word to an origin, addressed and routed to `originPeerId`.
 
+**Several ACKs in one RTC frame (D1499).** The ACKs of one message that a peer sends one neighbour over RTC
+leave in one frame, `al.control.ack.bundle.v1`
+([`al-ack-bundle.ts`](../../al-contracts/al-ack-bundle.ts)). The envelope names both peers and the payload
+the message once; each ACK keeps its recipient, status, time and proof, so a bundle states exactly what its
+ACKs would state alone, and one ACK alone travels as `al.control.ack.v3`. A bundle holds at most 256 ACKs
+and stays inside the payload limit; more are split into halves. A NACK is never bundled, and no
+bundle travels over WS.
+
+- _Joining._ A relay's `send-control` row that holds an ACK or a bundle waits on `rtc` for the next mark of
+  the clock, at most 25 ms ([`computeALInboundWorkEntry`](./al-inbound-work-entry.ts)). So what one stretch
+  of work produced leaves in one round, and `toALAckBundles` joins it by message and neighbour. A leaf's own
+  `delivered` has nobody below it to wait for and leaves at once.
+- _Admission._ A relay admits a frame in one step: one read, a fold that judges each ACK against the state
+  the ones before it left, and one commit with one row for all that goes up. A refused ACK leaves
+  the others theirs. A conflict parks the whole frame, which is judged again from fresh state. The relay's
+  own terminal ACK keeps a row of its own, since it is signed. One ACK alone takes the same path as a list
+  of one.
+- _At the sending side._ `WebRtcRxStreamerService` offers the outbound owner each ACK of a frame alone,
+  since each settles its own send.
+
 On the WS server the same inbound admission runs for every client message,
 with two receipt rules. A `receiver` or `leader` room message the server answers a receipt for
 withholds the server's own ACK
@@ -586,7 +606,7 @@ group exists at every key site (R-S2c-i-2, amending D40; see the outbound
 README). A relay's inbound `pending` row tracks the child hops it forwarded
 to (S2c-ii). A child's confirming ACK it admits is forwarded upward at once,
 with the child's own status, time and proof, when the origin counts that
-recipient and no earlier child ACK made the same statement about it, so a far
+recipient and no earlier child ACK made the same statement about it (on `rtc` at the next mark, above), so a far
 recipient is never lost
 behind a relay whose row already completed. Under `receiver` and `leader` a
 relay that is itself a logical recipient confirms itself at once with
@@ -611,9 +631,8 @@ that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
 the recipient outside. Such a recipient witnesses the copy's ordering track: its position moves to the copy, nothing
 is buffered and no gap is ever asked for, so a copy past where a gap would have been is answered the same way. A
-recipient that receives a copy below its position answers nothing, so the receipt leaves it unconfirmed (D1494): it gave
-the message up, or passed over it unsubscribed, or an earlier page of the session ran it. A page of an older build answers
-`before-entry`, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
+recipient that receives a recorded frozen copy below the position it entered the track at answers `before-entry`
+for itself, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
 (`not-subscribed`, `before-entry`, `gap` -- the NACKs inbound control admission handles; every other NACK stays its
 outbound owner's) from a child hop its row waits on and for a recipient of the frozen audience it has neither
 recorded outside nor relayed a confirmation for by the same statement. When the history no longer holds any control
@@ -1312,9 +1331,8 @@ server publication that carries a sequence is ordered on the track
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
 publication (D153). The recovery owner of a server track is the typed channel the publication's
 topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository
-TTL (60 minutes), from the last copy's arrival; the server's head lasts as long from the send. So a track silent for
-over an hour restarts at `seq` 1, and only a publication sent in between, for as long as the last one was on its way, is
-refused as old (D1495). Since the server's sequences follow commit order, two publications of one
+TTL (60 minutes) that also bounds the server's head, so a track silent for over an hour restarts at
+`seq` 1 on both sides, and since the server's sequences follow commit order, two publications of one
 track can commit out of publish order under contention.
 
 **Entry, omission and witness.** A copy an ordering authority recorded carries
@@ -1362,18 +1380,21 @@ equals `L` is released as its successor (at the WS server, one whose prior is at
 completed ([`al-inbound-delivery-progress.ts`](./admission/al-inbound-delivery-progress.ts)). A witness moves its
 position to the copy and buffers, asks and releases nothing; its progress passes the copy only when nothing below is
 pending delivery, so a session that witnessed while its own deliveries were pending, and is a recipient again,
-resyncs its next delivered copy. A copy below a recipient's position is `stale` and dropped with no NACK, recorded or
-not (D1494); over `ws` the server skips a copy below a recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
+resyncs its next delivered copy. A recorded frozen copy below a recipient's position is `stale` and answers a
+`before-entry` NACK (above, under the relay); an unrecorded stale copy is dropped with no NACK, as before recorded
+tracks, and so is a copy of a WS send, which carries no frozen audience: over `ws` the server skips a copy below a
+recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
 end that enters at a copy (below),
 [`recordALInboundOrderingPosition`](./admission/record-al-inbound-ordering-position.ts) states an `ordering-position`
-diagnostic for an `entered`, an `omitted` and a `witnessed` copy that moved the position, with the lane's `workerId`,
-the track, `seq`, the record's `priorSeq` (`null` without one) and the carrier. Its bounded dimensions are `status` (three values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
+diagnostic for an `entered`, an `omitted`, a `witnessed` copy that moved the position and a `before-entry`
+refusal, with the lane's `workerId`, the track, `seq`, the record's `priorSeq` (`null` without one) and the
+carrier. Its bounded dimensions are `status` (four values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
 trace (`msgId`, `traceId`, `corrId`) are identifiers for logs and traces, and `seq` and `priorSeq` are values, never
 metric labels. [`computeALInboundOrderingCounters`](./admission/al-inbound-ordering-counters.ts) folds those events
 into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), returning its input unchanged for
-any other event; it counts events, not distinct copies, so a duplicate `witnessed` counts again.
-`beforeEntry` stays in the public report and is always `0` (D1494). The browser keeps one fold per connect in a tee
-around the connect's inbound diagnostics sink, shared by both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
+any other event; it counts events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed`
+counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
+both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
 evicted track from one row, `<namespace>:ordering-evicted`
 ([`al-inbound-evicted-ordering-tracks.ts`](./admission/al-inbound-evicted-ordering-tracks.ts)): the tracks the browser's
 256-track cap evicted, each until its eviction plus the ordering TTL, newest last, at most 256. The eviction pass
@@ -1457,10 +1478,10 @@ admission of that copy would, from that copy's own admission surface: the new po
 through the buffered-release path; after its commit it states the copy's `entered` `ordering-position`, as an entered
 admission does, so `readUsage().ordering` counts the hold's entry;
 `computeALInboundPassedTrack` moves the position and the delivery progress past the buffered sequences, as a witness
-does, and states no position event: it judges no copy, and none of the three statuses describes passing expired copies.
+does, and states no position event: it judges no copy, and none of the four statuses describes passing expired copies.
 Both are guarded by the track as read, so an arrival that moved the track first wins and the timer runs again, as does
 an end that cannot commit because its copy expired meanwhile. A copy below the new
-position that arrives later is `stale` and gets no answer (D1494). A track that delivered anything,
+position that arrives later is `stale` and answers `before-entry`, as at any entry. A track that delivered anything,
 or whose start range's revealing copy owes no start (an unrecorded track, the WS server's initial window included),
 keeps the mid-track behaviour: the fourth request goes out and the track waits.
 
@@ -1475,7 +1496,7 @@ it is dropped `stale` with no NACK and stays unconfirmed in the origin's receipt
 asks for its ordering report and reaches the WS server after the server's position passed it (its bounded hold ended
 first) is answered instead (ruling 8): the server, which will never forward it, sends the origin live, and writes
 nothing, a terminal `complete` receipt naming the ingress audience outside, for a receipted copy, and an ordering report
-naming every recipient dropped
+naming every recipient dropped, as RTC's `before-entry` NACK records the recipient outside
 ([`toWsQueueBoxServerStaleCopyAnswer`](../../services/ws-queue-box-server/ordering-report/to-ws-queue-box-server-stale-copy-answer.ts)).
 A lost answer heals itself: the origin sends the copy again and it is answered again.
 
@@ -1531,9 +1552,7 @@ best-effort: the admission has committed, so a failed removal write or a throwin
 count, the commit still answers `committed`, and the next new track evicts. A snapshot that does not decode is neither
 counted nor evicted: a session's look drops it. The snapshots removed are those that end first
 ([`computeALOrderingRecordEndMs`](./session-conversation/is-al-ordering-record-live.ts)): the WS server's one TTL after
-its update, a session's record no sooner than the last copy it owes can be delivered. A session's look that only forgets
-a delivered copy whose time is up writes the record but is no update: it keeps `updatedAtMs`, or the position would
-outlive the sender's head and the next message, numbered 1 again, would be refused (D1495). The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
+its update, a session's record no sooner than the last copy it owes can be delivered. The evicted track's next arrival is read as a new track's: a recorded copy enters it again, an
 unrecorded one reads from sequence 1, and
 the release of a message buffered on a track evicted beyond its delivered head reads `resync-required`. Only
 the snapshot leaves: the track's `delivered` marker has its own cap. A store that
@@ -2075,7 +2094,8 @@ The black-box browser diagnostic installer supplies its class and the existing
 `acknowledgementCapture`. Runtime/lane/admission reference that owner only as a
 type; ordinary sinks create no new ACK evidence. It covers both controls the relay
 admits — a child's ACK and its `not-subscribed` NACK — through one recording path,
-each identity naming its `control`. The association retains exact
+each identity naming its `control`. A bundle publishes one association, and one handoff, for each of its
+ACKs, all under the frame's `controlMsgId`; an ACK the relay refused in a frame of which others were taken is not told apart. The association retains exact
 received and generated control identities, logical recipient, prior owner/source,
 pending parent, candidate validity, actual conditional commit and retention results.
 A conflict's candidate IDs remain distinguishable from a replay's newly generated

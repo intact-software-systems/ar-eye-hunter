@@ -1215,15 +1215,16 @@ publication succeed. The event's `data` is the event itself:
   carrier, and states nothing when it passes every copy because all
   expired), `omitted` (a copy whose record
   names the recipient's own position as its prior, delivered across the
-  sequences never meant for it) or `witnessed` (a frozen recipient that may not
-  deliver, its position moved to `seq`; only a copy that moved it). A copy below
-  the recipient's position is dropped with no answer and states no event. `priorSeq` is the prior the copy's record named for this
+  sequences never meant for it), `witnessed` (a frozen recipient that may not
+  deliver, its position moved to `seq`; only a copy that moved it) or
+  `before-entry` (a recorded frozen copy below the recipient's position,
+  refused with that NACK). `priorSeq` is the prior the copy's record named for this
   recipient, `seq - 1` when the record lists it not, and `null` when no
   authority recorded the copy. `workerId` is the inbound lane's owner (the
   volatile lane's ends `/volatile`), which can differ from the
   `admission-outcome` of the same copy: join the two by `traceId` and
   `corrId`, never by `workerId`. A relay states none: it observes no track.
-  Its bounded dimensions are `status` (three values) and `carrier` (`rtc`,
+  Its bounded dimensions are `status` (four values) and `carrier` (`rtc`,
   `ws`); `workerId`, `trackKey` and the trace are identifiers, and `seq` and
   `priorSeq` are values, never metric labels. The page counts these events by
   `status` in `stats.rallar.alm.ordering`.
@@ -1367,7 +1368,11 @@ facts without application payloads, raw work keys or arbitrary exception text:
   its `control` (`ack` or `nack`), `controlMsgId`, `controlSenderId`, `subjectMsgId`,
   `logicalRecipientPeerId`, `fromPeerId`, `toPeerId`, actual `carrier` and the
   producer's `producerObservedAtEpochMs`; an ACK identity also names `originPeerId`
-  and `status`, which a NACK does not carry.
+  and `status`, which a NACK does not carry. A frame of several ACKs
+  (`al.control.ack.bundle.v1`, `rtc` only) gives one event for each ACK, all with the
+  frame's `controlMsgId`; `acknowledgement-handoff` does the same for the frame it hands on.
+  `rtc-ack-submission`, `rtc-ack-ingress`, `admission-outcome` and `claim-settled` name the
+  frame once.
 - Each lane attempt records the computed candidate separately from `commit`
   (`not-called`, `pending`, `committed`, `conflict`, `expired`), `retention`
   (`not-called`, `pending`, `returned`) and admission `result`. A candidate names

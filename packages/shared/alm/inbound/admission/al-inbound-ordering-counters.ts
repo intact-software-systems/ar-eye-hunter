@@ -3,20 +3,20 @@ import type { ALInboundOrderingPosition } from './to-al-inbound-ordering-positio
 
 /**
  * The `ordering-position` events a recipient's admissions stated, by status. They count events, not distinct copies:
- * each duplicate witness states another `witnessed`.
+ * each repeat arrival below the position states another `before-entry`, and each duplicate witness another `witnessed`.
  */
 export interface ALInboundOrderingCounters {
     readonly entered: number;
     readonly omitted: number;
     readonly witnessed: number;
-    /** Always 0: a copy below the position gets no answer and states no event (D1494). Kept for readers of the counters. */
     readonly beforeEntry: number;
 }
 
 const COUNTER_BY_STATUS: Readonly<Record<ALInboundOrderingPosition['status'], keyof ALInboundOrderingCounters>> = {
     entered: 'entered',
     omitted: 'omitted',
-    witnessed: 'witnessed'
+    witnessed: 'witnessed',
+    'before-entry': 'beforeEntry'
 };
 
 export function createALInboundOrderingCounters(): ALInboundOrderingCounters {

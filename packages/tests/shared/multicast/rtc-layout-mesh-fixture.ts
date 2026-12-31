@@ -7,12 +7,7 @@ import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import {
-    createOriginOverlay,
-    createRtcOriginOverlayFixture,
-    type RtcOriginOverlayFixture,
-    type RtcOriginOverlayFixtureInput
-} from './rtc-origin-overlay-fixture.ts';
+import { createOriginOverlay, createRtcOriginOverlayFixture, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
 
 /**
@@ -53,10 +48,6 @@ export interface LayoutMeshInput {
     readonly originQuotaNow?: () => number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
     readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
-    /** The durable outbound pair of the origin; absent, an in-memory pair of its own. */
-    readonly originStores?: RtcOriginOverlayFixtureInput['stores'];
-    /** Told every settlement of the origin; absent, the origin only records it. */
-    readonly onOriginSettlement?: RtcOriginOverlayFixtureInput['onSettlement'];
 }
 
 export interface LayoutMesh {
@@ -124,9 +115,7 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
         snapshot,
         nextHopPeerIds: initialTree.a ?? [],
         nextHopsBySessionId: initialTree,
-        quotaNow: input.originQuotaNow,
-        stores: input.originStores,
-        onSettlement: input.onOriginSettlement
+        quotaNow: input.originQuotaNow
     });
     origin.ready.peerIds = input.openEdgePeerIds('a');
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);

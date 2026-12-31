@@ -5,8 +5,8 @@ export type ALOutsideAudienceNackReason = Extract<ALNackReason, 'not-subscribed'
 
 /**
  * A NACK that speaks for one recipient and places it outside the message's audience: `not-subscribed`, or
- * `before-entry`, which a page of a build before D1494 sends for a copy below its position. It never ends a receipt by
- * itself, but it may be the commit that leaves a receipt owing nobody: complete, or ended for the refusals it holds.
+ * `before-entry` for a recorded copy below the position the recipient entered the track at. It never ends a receipt
+by itself, but it may be the commit that leaves a receipt owing nobody: complete, or ended for the refusals it holds.
  */
 export function isALOutsideAudienceNackReason(reason: ALNackReason): reason is ALOutsideAudienceNackReason {
     return reason === 'not-subscribed' || reason === 'before-entry';

@@ -406,41 +406,51 @@ describe('a recorded ordered track at its frozen recipients', () => {
         expect(toControlTuples(await leaf.readSentControls('a')).filter(isRepairRequest)).toEqual([]);
     });
 
-    it('answers no arrival of a copy below its position, through a relay either: the receipt at the origin still waits', async () => {
+    it('answers a copy below its position before-entry, carried through a relay and recorded outside at the origin, never ending its receipt', async () => {
         const chain = await createRelayChain(['a', 'r', 'c'], { a: PUBLISH_AND_SUBSCRIBE, c: SUBSCRIBE_ONLY });
         const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['a', 'c'] });
-        const topicIds = [PUBLICATION_TOPIC_ID];
-        const leaf = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['r'], topicSubscriptions: createRtcTopicSubscriptionsFixture(topicIds) });
-        // c joined late, so the first message that names it is 3.
-        const [entry, below, passedOver] = await signTrack(chain, [
+        const leaf = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['r'], topicSubscriptions: ACTIVE_TOKEN });
+        const [below, entry] = await signTrack(chain, [
             { seq: 3, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 }, nextHopPeerId: 'r' },
-            { seq: 4, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 3 }, nextHopPeerId: 'r' },
-            { seq: 5, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 4 }, nextHopPeerId: 'r' }
+            { seq: 5, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 }, nextHopPeerId: 'r' }
         ]);
         const origin = await createOriginReceipt(below!, { expectedPeerIds: ['c'], nextHopPeerIds: ['r'] });
 
         await relay.receive(entry!, 'a');
-        const entryCopy = (await relay.readSent('c'))[0]!;
-        await leaf.receive(entryCopy, 'r');
-        topicIds.length = 0;
-        await relay.receive(passedOver!, 'a');
-        await leaf.receive((await relay.readSent('c'))[1]!, 'r');
-        topicIds.push(PUBLICATION_TOPIC_ID);
+        await leaf.receive((await relay.readSent('c'))[0]!, 'r');
         await relay.receive(below!, 'a');
-        const belowCopy = (await relay.readSent('c'))[2]!;
-        await leaf.receive(belowCopy, 'r');
-        await leaf.receive(belowCopy, 'r');
-        // A retried copy of the entry is a duplicate: it commits no position, so it states none.
-        await leaf.receive(entryCopy, 'r');
+        await leaf.receive((await relay.readSent('c'))[1]!, 'r');
         await deliverEach((await leaf.readSent('r')).filter((control) => toControlledMsgIdOf(control) === below!.id.msgId), relay, 'c');
         await origin.accept((await relay.readSent('a')).filter((control) => toControlledMsgIdOf(control) === below!.id.msgId));
+        // A retried copy of the entry is a duplicate: it commits no position, so it states none.
+        await leaf.receive((await relay.readSent('c'))[0]!, 'r');
 
-        expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([3]);
-        expect(readOrderingPositions(leaf)).toEqual([['entered', 3, 0], ['witnessed', 5, 4]]);
-        // The one NACK is the passed-over message's own.
-        expect(toControlTuples(await leaf.readSentControls('r')).filter(([type]) => type === 'nack')).toEqual([['nack', 'c', 'not-subscribed']]);
-        // No answer came back, so the receipt states no progress.
-        expect(toReceiptStatement(origin.facts)).toBeUndefined();
+        expect(leaf.delivered.map((message) => message.ordering?.seq)).toEqual([5]);
+        expect(readOrderingPositions(leaf)).toEqual([['entered', 5, 0], ['before-entry', 3, 0]]);
+        expect(toControlTuples(await relay.readSentControls('a')).filter(([type]) => type === 'nack')).toEqual([['nack', 'c', 'before-entry']]);
+        // A before-entry NACK places its recipient outside; it never ends the receipt as a refusal would.
+        expect(toReceiptStatement(origin.facts)).toEqual({ confirmed: [], outside: ['c'], complete: false });
+    });
+
+    it('answers each arrival of a copy below its position: a refused copy keeps no row that would make a retry a duplicate', async () => {
+        const chain = await createRelayChain(['a', 'r', 'c'], { a: PUBLISH_AND_SUBSCRIBE, c: SUBSCRIBE_ONLY });
+        const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['a', 'c'] });
+        const leaf = createChainHop(chain, { selfPeerId: 'c', neighbourPeerIds: ['r'], topicSubscriptions: ACTIVE_TOKEN });
+        const [below, entry] = await signTrack(chain, [
+            { seq: 3, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 }, nextHopPeerId: 'r' },
+            { seq: 5, recipientPeerIds: ['c'], priorSeqByRecipient: { c: 0 }, nextHopPeerId: 'r' }
+        ]);
+        await relay.receive(entry!, 'a');
+        await leaf.receive((await relay.readSent('c'))[0]!, 'r');
+        await relay.receive(below!, 'a');
+        const belowCopy = (await relay.readSent('c'))[1]!;
+
+        await leaf.receive(belowCopy, 'r');
+        await leaf.receive(belowCopy, 'r');
+
+        expect(readOrderingPositions(leaf)).toEqual([['entered', 5, 0], ['before-entry', 3, 0], ['before-entry', 3, 0]]);
+        expect(toControlTuples(await leaf.readSentControls('r')).filter(([type]) => type === 'nack'))
+            .toEqual([['nack', 'c', 'before-entry'], ['nack', 'c', 'before-entry']]);
     });
 });
 

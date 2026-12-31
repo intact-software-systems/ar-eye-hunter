@@ -25,10 +25,10 @@ export interface ToWsQueueBoxServerStaleCopyAnswerInput {
 
 /**
  * The live answer to a WS-leg copy the server refused after its position on the track already passed the copy's
- * sequence (ruling 8): it will never forward the copy, so it tells the origin so. A receipted copy gets its terminal
- * receipt, every recipient outside; a copy that asked for a report gets one naming every recipient dropped. Nothing is
- * written: a lost answer heals itself, since the origin sends the copy again and the copy is answered again. None for a
- * copy the server's position has not passed, or that asked for no report.
+ * sequence (ruling 8): it will never forward the copy, so it tells the origin so, as RTC's `before-entry` NACK does. A
+ * receipted copy gets its terminal receipt, every recipient outside; a copy that asked for a report gets one naming
+ * every recipient dropped. Nothing is written: a lost answer heals itself, since the origin sends the copy again and
+ * the copy is answered again. None for a copy the server's position has not passed, or that asked for no report.
  */
 export function toWsQueueBoxServerStaleCopyAnswer(input: ToWsQueueBoxServerStaleCopyAnswerInput): readonly ALMessage[] {
     const { message, originPeerId, serverPeerId, nowMs } = input;

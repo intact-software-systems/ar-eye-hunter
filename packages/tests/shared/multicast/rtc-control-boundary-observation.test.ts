@@ -8,9 +8,9 @@ import {
     vi
 } from 'vitest';
 
+import { decodeALAcks } from '@shared/al-contracts/al-ack-bundle.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -62,8 +62,9 @@ describe('exact RTC ACK boundary observations', () => {
         async (mode) => {
             vi.useRealTimers();
             if (mode === 'relay-quota-exhausted') {
-                // A frozen quota clock keeps the relay's spent quota spent for the whole exchange.
-                const frozenNowMs = 1791883286866;
+                // A frozen quota clock keeps the relay's spent quota spent for the whole exchange. It stands at a mark at
+                // which a relay's ACKs leave (`al-inbound-work-entry.ts`): short of one they would wait for ever.
+                const frozenNowMs = 1791883286875;
                 vi.spyOn(Date, 'now').mockImplementation(() => frozenNowMs);
             }
             // This substitutes native capabilities. It does not execute browser ICE, DTLS or SCTP.
@@ -301,10 +302,8 @@ describe('exact RTC ACK boundary observations', () => {
                         vi.spyOn(native, 'send').mockImplementation((frame) => {
                             send(frame);
                             const message = decodePersistedALMessageValue(JSON.parse(String(frame)));
-                            const control = parseALControlMessage(message);
-                            const key = control?.type === 'ack' && control.payload.logicalRecipientPeerId === 'director'
-                                ? `${control.payload.ackedMsgId}/${sessionId}/${peerId}`
-                                : undefined;
+                            const ack = decodeALAcks(message).right?.find(({ logicalRecipientPeerId }) => logicalRecipientPeerId === 'director');
+                            const key = ack && `${ack.ackedMsgId}/${sessionId}/${peerId}`;
                             if (key) {
                                 nativeSubmissionAtByHop.set(key, Date.now());
                                 frames.get(key)?.resolve(message);
@@ -369,18 +368,15 @@ describe('exact RTC ACK boundary observations', () => {
                         decodePersistedALMessageValue(JSON.parse(String(frame)))
                     );
                     expect(nativeFrames).toContainEqual(ack);
-                    expect(parseALControlMessage(ack)).toEqual({
-                        type: 'ack',
-                        payload: expect.objectContaining({
-                            ackedMsgId: hop.subject.id.msgId,
-                            originPeerId: hop.subject.id.senderId,
-                            logicalRecipientPeerId: 'director',
-                            fromPeerId: hop.fromPeerId,
-                            toPeerId: hop.toPeerId,
-                            carrier: 'rtc',
-                            status: hop.status
-                        })
-                    });
+                    expect(decodeALAcks(ack).right).toContainEqual(expect.objectContaining({
+                        ackedMsgId: hop.subject.id.msgId,
+                        originPeerId: hop.subject.id.senderId,
+                        logicalRecipientPeerId: 'director',
+                        fromPeerId: hop.fromPeerId,
+                        toPeerId: hop.toPeerId,
+                        carrier: 'rtc',
+                        status: hop.status
+                    }));
                     const identity = {
                         controlMsgId: ack.id.msgId,
                         controlSenderId: ack.id.senderId,

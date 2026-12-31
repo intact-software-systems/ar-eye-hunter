@@ -5,6 +5,7 @@ import {
     decodeALControlMessage,
     type ALAckPayload,
     type ALAckStatus,
+    type ALNackPayload,
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
@@ -23,6 +24,10 @@ import {
     computeALInboundBufferedReleasePlanningObservations,
     computeALInboundPlanningObservations
 } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import {
+    toALReceiptAckSubject,
+    toALReceiptStatementHistory
+} from '@shared/alm/inbound/control/is-al-same-receipt-statement.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import {
     acceptALPendingAckPayload,
@@ -67,7 +72,7 @@ const RELAY_ROW: ALPendingAckSnapshot = {
 
 describe('inbound pending ACK transition', () => {
     it('relays an ACK a child relay forwards without completing that hop', () => {
-        const transition = acceptALPendingAckPayload({
+        const transition = acceptAck({
             current: RELAY_ROW,
             acks: [],
             nacks: [],
@@ -80,13 +85,13 @@ describe('inbound pending ACK transition', () => {
     });
 
     it('completes once every child hop sent its own completion ACK, and only once', () => {
-        const afterRelay = acceptALPendingAckPayload({
+        const afterRelay = acceptAck({
             current: { ...RELAY_ROW, ackedFromPeerIds: ['leaf'] },
             acks: [],
             nacks: [],
             ack: toChildAck('child-relay', 'child-relay', 'subtree-complete')
         });
-        const late = acceptALPendingAckPayload({
+        const late = acceptAck({
             current: afterRelay.pending,
             acks: [],
             nacks: [],
@@ -117,7 +122,7 @@ describe('inbound pending ACK transition', () => {
     });
 
     it('reads a forwarded not-subscribed hop-end as implying its NACK without completing the forwarding hop', () => {
-        const transition = acceptALPendingAckPayload({
+        const transition = acceptAck({
             current: { ...RELAY_ROW, upwardAudiencePeerIds: ['grandchild'] },
             acks: [],
             nacks: [],
@@ -135,9 +140,9 @@ describe('inbound pending ACK transition', () => {
         const first = { ...toChildAck('child-relay', 'X', 'delivered'), proof: toTestSignatureProof(1) };
         const second = { ...first, proof: toTestSignatureProof(2) };
 
-        expect(acceptALPendingAckPayload({ current, acks: [first], nacks: [], ack: second }).relayedRecipientPeerIds)
+        expect(acceptAck({ current, acks: [first], nacks: [], ack: second }).relayedRecipientPeerIds)
             .toEqual(['X']);
-        expect(acceptALPendingAckPayload({ current, acks: [first, second], nacks: [], ack: { ...first } }).relayedRecipientPeerIds)
+        expect(acceptAck({ current, acks: [first, second], nacks: [], ack: { ...first } }).relayedRecipientPeerIds)
             .toEqual([]);
     });
 
@@ -145,13 +150,13 @@ describe('inbound pending ACK transition', () => {
         const first = { ...toChildAck('child-relay', 'X', 'subtree-complete-not-subscribed'), proof: toTestSignatureProof(1) };
         const second = { ...first, proof: toTestSignatureProof(2) };
 
-        const afterFirst = acceptALPendingAckPayload({
+        const afterFirst = acceptAck({
             current: { ...RELAY_ROW, upwardAudiencePeerIds: ['X'] },
             acks: [],
             nacks: [],
             ack: first
         });
-        const afterSecond = acceptALPendingAckPayload({ current: afterFirst.pending, acks: [first], nacks: [], ack: second });
+        const afterSecond = acceptAck({ current: afterFirst.pending, acks: [first], nacks: [], ack: second });
 
         expect([afterFirst.relayedOutsidePeerIds, afterSecond.relayedOutsidePeerIds]).toEqual([['X'], ['X']]);
         expect(afterSecond.pending?.outsideAudiencePeerIds).toEqual(['X']);
@@ -202,7 +207,7 @@ describe('a logical recipient that relays a group-leader send', () => {
         const completions = [];
 
         for (const childPeerId of DIRECTOR_CHILD_PEER_IDS) {
-            const transition = acceptALPendingAckPayload({
+            const transition = acceptAck({
                 current,
                 acks: [],
                 nacks: [],
@@ -308,6 +313,20 @@ function readPendingRow(bundle: ALInboundCommitBundle): ALPendingAckSnapshot {
 }
 
 /** Each child ends its own empty subtree: none of them is in the audience. */
+/** `ack` accepted by a row that admitted `acks` and `nacks` before. */
+function acceptAck({ current, acks, nacks, ack }: {
+    readonly current: ALPendingAckSnapshot | undefined;
+    readonly acks: readonly ALAckPayload[];
+    readonly nacks: readonly ALNackPayload[];
+    readonly ack: ALAckPayload;
+}): ALPendingAckTransition {
+    return acceptALPendingAckPayload({
+        current,
+        history: toALReceiptStatementHistory(acks, nacks),
+        ack: toALReceiptAckSubject(ack)
+    });
+}
+
 function acceptChildCompletions(pending: ALPendingAckSnapshot, childPeerIds: readonly string[]): ALPendingAckTransition {
     let transition: ALPendingAckTransition = {
         pending,
@@ -316,7 +335,7 @@ function acceptChildCompletions(pending: ALPendingAckSnapshot, childPeerIds: rea
         relayedOutsidePeerIds: []
     };
     for (const childPeerId of childPeerIds) {
-        transition = acceptALPendingAckPayload({
+        transition = acceptAck({
             current: transition.pending,
             acks: [],
             nacks: [],

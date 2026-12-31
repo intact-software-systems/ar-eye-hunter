@@ -13,7 +13,6 @@ import {
     toVerdictTimeoutMs
 } from '../alm-conformance-diagnostic-waits.ts';
 import { toResultAssertion } from '../alm-conformance-message-commands.ts';
-import { STALE_DROP_REASON } from '../alm-conformance-repair-waits.ts';
 import { ALM_CONFORMANCE_SAME_PRINCIPAL_ROLES } from '../alm-conformance-roles.ts';
 import {
     FULL_TAGS,
@@ -50,7 +49,7 @@ const ORDERING_POSITION = 'ordering-position';
  * The sibling, the principal's second session, enters the same track, prior 0, at its session's first copy on it.
  * The prior-0 entry is a fact of the session, which outlives the cell (the rule at `toCellHistoryMarkedCommands`), so
  * the entry wait reads the page's whole history, matched on the track of the cell's own arrival: an earlier cell's
- * entry satisfies it, so it does not show that this cell's connects produced one. Neither page drops a copy as stale
+ * entry satisfies it, so it does not show that this cell's connects produced one. Neither page states `before-entry`
  * in the window after the last write's copy arrived.
  * The receiver, a session of another principal in the same room, waits for the sender's cue that its writes arrived
  * and hears no client-state event of the sender's principal in the cell.
@@ -183,14 +182,10 @@ function toOrderingEntryCommands({ step, aboveFirstSeq }: OrderingEntryInput): r
             : []),
         toDiagnosticWait({
             step,
-            name: 'no-stale',
+            name: 'no-before-entry',
             topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
             historyFrom: 'cell',
-            payloadFields: {
-                'data.kind': 'admission-outcome',
-                'data.typeId': AppTopics.clientStateEvent,
-                'data.reason': STALE_DROP_REASON
-            },
+            payloadFields: { 'data.kind': ORDERING_POSITION, 'data.status': 'before-entry' },
             absent: true
         })
     ];
