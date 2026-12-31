@@ -8,6 +8,19 @@ The question: a weak player's WebSocket connection is full. The server keeps wri
 copies of messages whose first copy still waits. Do a fixed limit at the server and fewer second copies bring more of the important messages
 through in time, in every condition that matters, with nothing clearly worse?
 
+## The answer
+
+**No way passes, so nothing here is proposed for building.** Each way had to bring 10 points more of the weak player's `command`s in time in two places. All three did too little in the second, a path of 40 kbit/s with text like a game's.
+
+- **Both parts together (N + S) help much in one place and little in the other:** 30.6 ± 7.1 points more at 160 kbit/s with text that hardly shrinks, 5.2 ± 4.0 points more at 40 kbit/s with game text. No clear harm was found in the four conditions that judge it. The rules left the other nine out, because no way had passed.
+- **The limit at the server alone (S)** gives 13.6 ± 2.8 and 2.0 ± 2.6 points, and it does harm: a sender goes 32 s longer without a `live` value reaching the weak player and without being told.
+- **No second copy alone (N)** gives 5.5 ± 3.2 and 1.6 ± 2.9 points.
+- **The price of N is silence.** Today 17.1 % of the `command`s end in a wrong "failed" for the weak player, though everybody had them. Under N none does, but 17.4 % get no end at all, against 1.6 % today. So N as built does not "fail typed". A repair of `main` that another session works on would probably turn the silence into `expired`; that is not measured.
+- **A server that refuses without a word costs N + S nothing that was found:** 94.8 % of the `command`s came in time there, 92.3 % today. That condition eased the test for N: its server is silent only because its budget of answers is set to 1 a second and not 10, and it was therefore made to judge nothing, on 2026-12-30, after pilots of today and of R + S and before any run of N.
+- **A fault of `main` stands in the way, under every way:** a weak upload switches the compression of the download off. It probably explains most of the small gain with game text. Once it is repaired, 40 kbit/s may no longer be a full connection, and the question would need a new trial with its own rules.
+
+**What stays the maintainer's to decide:** whether the server may refuse a `live` copy to a full connection (question 11 of the plan), and whether the ruling "Keep 2 s, state the limit" (D828) may be reopened for N. This trial gives no reason to do either now.
+
 ## The weakness on today's `main`
 
 `main` at f79f67a0, unchanged, three players over `ws`, one of them weak with 160 kbit/s each way for 120 s, "mostly `live`", hard text (both
@@ -58,9 +71,9 @@ One run each unless two figures are given, on the condition above. **None of the
   and within 20.0 s under R, because a refused send also waits 10 s for its next try. In the same two runs more `command`s came in time under R, 70 % and not 47 %: which sends that server refused was chance, and the condition was rebuilt (below). In the rebuilt one 86 % of the `command`s came within 5 s today and 52 % under R + S.
 - **5 % lost packets cost R nothing**, neither over `rtc` nor over `ws` (all `command`s in time, 95 % within 0.2 s): a data channel and a WebSocket repair a lost packet themselves.
 
-## Results so far, 2026-12-30
+## Results
 
-**No way passes. S, N and N + S each miss the mark in "narrow, game text", and S also does harm in "narrow".** 70 counted runs from commit f05db39e, none void, none left out, the processors at most 46 % busy. The recount by someone else's code is still to come.
+**No way passes. S, N and N + S each miss the mark in "narrow, game text", and S also does harm in "narrow".** 110 counted runs from commit f05db39e, 70 of them in the two deciding places, none void, none left out, the processors at most 48 % busy. [`runs/`](full-connection-trial/runs/) has a small table of each run with the SHA-256 of its full file; the full files, 169 MB, are not in the repository.
 
 `command`s in time, both ways, points against today; ± is the 95 % half width over five values. A pass needs a clear gain of 10 or more in both places.
 
@@ -94,6 +107,48 @@ So N alone takes a wrong answer away and gives none. "No end told" means that th
 **The cause is a fault of `main`, and it is not N's.** Under A 126 of the 999 `command`s that the weak player's page sent in the bad time of the ten runs had no end ([`commands-without-outcome.json`](full-connection-trial/commands-without-outcome.json)). All were due in the last 9.6 s before a connection ended, 4 to 9 at each of the 16 ends.
 The deadline of a sent `command` is read on the clock of the connection it left on, which ends with that connection. Another session has proven it with failing tests, and a repair is under way. With it such a `command` reads `expired`: a last word, but nothing more is delivered. N's 17.4 % would then probably read `expired` too, although everybody had them; that is not measured.
 
+### The price where a server refuses and where a connection breaks
+
+Five blocks each, all three players judged in the first two, the cut player in the third. Lowest to highest run, and the difference to today.
+
+| Condition         | Measure                    | A            | N + S        | Difference | R + S, for reference |
+| ----------------- | -------------------------- | ------------ | ------------ | ---------- | -------------------- |
+| Refusing          | `command`s in time, %      | 88.9 to 95.6 | 91.7 to 96.1 | 2.6 ± 3.4  | -1.1 ± 5.8           |
+|                   | `command`s within 5 s, %   | 80.0 to 90.0 | 87.2 to 95.0 | 4.0 ± 3.3  | **-25.7 ± 21.4**     |
+|                   | `notification`s in time, % | 85.0 to 100  | 90.6 to 97.2 | 2.2 ± 8.3  | -0.2 ± 10.2          |
+| Refusing silently | `command`s in time, %      | 91.1 to 95.0 | 86.7 to 100  | 2.4 ± 5.4  | not run              |
+|                   | `command`s within 5 s, %   | 85.6 to 89.4 | 76.1 to 100  | 3.9 ± 13.4 | not run              |
+|                   | `notification`s in time, % | 90.6 to 97.8 | 93.9 to 98.3 | 3.7 ± 2.6  | not run              |
+| Reconnects        | `command`s in time, %      | 98.5 to 100  | 98.3 to 100  | -0.1 ± 1.9 | 0.1 ± 1.0            |
+|                   | `command`s within 5 s, %   | 97.1 to 100  | 96.5 to 100  | 0.2 ± 2.9  | **-22.5 ± 1.8**      |
+
+- **N + S does no clear harm in any of them.** "Not shown to be harmless": `notification`s under "refusing", whose interval reaches down to -6.1 with the mark at -5.
+- **Waiting 10 s for every receipt (R + S) is slow where something is refused or lost:** a quarter of the `command`s no longer came within 5 s. N avoids that, which is what it was built for.
+- In "reconnects" the server wrote 13 % fewer `live` copies under N + S, 1,617 to 1,682 and not 1,890 to 1,900, and held at most 18 KiB unsent for the cut player, not 113.
+
+### Refusals without an answer, and what the sender sees
+
+The server answers at most 10 refusals a second on one connection. Past that it is silent, with the default budget too: in "narrow" the refusals fall in bursts within one second. All refusals of a run from the start of the bad time on:
+
+| Condition         | Way   | Runs with a silent refusal | Refused | Of them silent | `command`s and `notification`s sent up to 3 s before a silent refusal ended as |
+| ----------------- | ----- | -------------------------- | ------- | -------------- | ------------------------------------------------------------------------------ |
+| Narrow            | A     | 9 of 10                    | 910     | 692            | 57 % failed, 22 % acknowledged, 21 % no end                                    |
+|                   | S     | 9 of 10                    | 947     | 676            | 53 % failed, 42 % acknowledged, 5 % no end                                     |
+|                   | N     | 4 of 5                     | 176     | 110            | **all without an end** (24 of 24)                                              |
+|                   | N + S | 4 of 5                     | 292     | 215            | **all without an end** (25 of 25)                                              |
+|                   | R + S | 3 of 5                     | 79      | 29             | all without an end (12 of 12)                                                  |
+| Narrow, game text | A     | 4 of 10                    | 277     | 230            | 50 % failed, 50 % acknowledged                                                 |
+|                   | S     | 4 of 10                    | 211     | 134            | 80 % failed, 20 % no end                                                       |
+|                   | N     | 0 of 10                    | 0       | 0              | -                                                                              |
+|                   | N + S | 0 of 5                     | 0       | 0              | -                                                                              |
+| Refusing silently | A     | 5 of 5                     | 5,839   | 4,637          | 93 % acknowledged, 7 % failed                                                  |
+|                   | N + S | 5 of 5                     | 4,913   | 3,732          | 96 % acknowledged, 4 % failed                                                  |
+
+"Refusing" and "reconnects" had no silent refusal under any way. The record of a refusal names no message, so the last column shows the weak player's sends nearby (all players' in "refusing silently"), not proven to be the refused ones; most refused copies are `live`.
+
+- **While the connection stands, nobody is left without a word:** in "refusing" and "refusing silently" every `command` and `notification` ended, as acknowledged where everybody had it, and as failed (expired under R + S) where somebody missed it.
+- **On the full path the sender under N and N + S hears nothing.** The connection ends before the page gives the send up, and then the fault above leaves it without an end. Today about half of them end as failed.
+
 ### Why game text gains so little
 
 The fault of the compression explains probably most of it. Two further runs each of A and N + S kept every frame of the weak player's path, outside the marks:
@@ -116,6 +171,18 @@ It is not proven: that needs runs with the compression repaired. Those would be 
 
 - **It is lost when a page offers more than its upload takes**, here about 67 and 44 kbit/s. The download, in kbit/s, then grows 4 to 9 times.
 - While a frame of the page was arriving, 97 to 100 % of the server's frames went out plain; at other times 0 to 7 %.
+
+### What it costs the server
+
+One message to 200 connections, of which half hold unsent bytes, measured alone and not in a room of that size: S adds about 5 to 6 µs for each `live` message, N about 20 µs for each `command` or `notification`; nothing measurable with the switches off.
+Calculated for a room of 200 in which each player sends 8 `live`, one `command` and one `notification` a second: about 9 ms and 8 ms of one processor each second, under 1 % each.
+
+### What is not known
+
+- The nine conditions that were not run: fallback, too much, short queue, room of 8, many senders, lossy, good, slow page and the burst after a reconnect. N + S is not shown to be harmless there.
+- What S and N are worth with the compression repaired, and what the sender is told with the repaired deadline.
+- One machine, one weak player, local servers, three players. The two deciding places are alike, see the rules.
+- S alone was not tried in the price conditions, nor N alone.
 
 ## The rules
 
@@ -233,9 +300,9 @@ delay, which this kernel cannot make. All ways run from one commit, switched by 
 
 Read on 2026-12-30. None of the trials measures what is measured here. N changes the page's outbound runtime and its store lane, two files that #1512 changes too, so the second of the two to land merges by hand.
 
-- **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try.
+- **#1512**, a `command` keeps its time: `rtc` only. N gives the same idea to `ws`: a copy that waits charges no try. By its own account #1512 does not reach the WebSocket client or server, so with it in, what N does over `ws` stays the same: by reading, not by a run.
 - **#1513**, a room stays online: it changes when a page ends a slow connection. Under it the queue is not thrown away after 70 s, so the server would hold even more for a weak player than the 5 MB above. S and N limit that.
 - **#1514**, `live` goes over the server while a peer link stands still: a healthy player whose link to the weak one is full then sends all its `live` through the server, which writes a copy to the weak player's connection. That is the case S is for. Today, with
-  fallback, S has nothing to drop.
+  fallback, S has nothing to drop. **Its form was not run beside S:** the rules give it a run only if a way passes.
 - **D828**, "Keep 2 s, state the limit", is about the server's own resend. N at the server keeps the 2 s and skips a try whose first copy still waits, but it changes what that ruling left alone, and question 7 of the plan's section 9 is open. So N and S are the maintainer's to decide, whatever the figures.
 - An application that sets its own time to wait for a receipt: whether N's 10 s may stand above it (ruling 1) is part of that question.
