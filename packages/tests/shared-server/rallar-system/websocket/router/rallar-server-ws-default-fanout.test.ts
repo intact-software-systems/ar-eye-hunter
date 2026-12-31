@@ -23,6 +23,7 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
 import { toTestALAckPayload } from '../../../../al-control-test-payloads.ts';
@@ -184,7 +185,7 @@ function createWorldFixture(input: { readonly routerFanout: 'none' | 'live-only'
     });
     onTestFinished(() => service.dispose());
     if (input.routerFanout !== undefined) {
-        new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() }).install().defineTopic({
+        new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES }).install().defineTopic({
             participation: 'members',
             topicId: 'app.news',
             fanout: input.routerFanout
@@ -228,6 +229,7 @@ function createLiveRoomFixture(receiverIds: readonly string[]): LiveRoomFixture 
     const service = createLiveRoomService(socketServer, outboundStores, peerIds);
     const router = new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: ({ message }) =>
             message.targets === undefined ? false : {
                 authorized: true,

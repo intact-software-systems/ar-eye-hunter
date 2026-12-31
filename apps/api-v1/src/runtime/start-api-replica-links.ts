@@ -56,7 +56,7 @@ export interface StartApiReplicaLinksInput {
 }
 
 export interface ApiReplicaLinks
-    extends Pick<ReplicaLinkService, 'sendSignal' | 'onSignalDo' | 'sendNotice' | 'onNoticeDo'> {
+    extends Pick<ReplicaLinkService, 'sendDirectMessage' | 'onDirectMessageDo' | 'sendNotice' | 'onNoticeDo'> {
     /**
      * The address to write into this process's lease row. It resolves once the listener listens, so no row ever
      * names an address nobody listens on; it rejects when the listener cannot listen, and the process must then
@@ -66,7 +66,7 @@ export interface ApiReplicaLinks
     /**
      * Reads the peers and dials them once `registered` resolved, which waits for `advertisedAddress`: a process
      * that dials before its own lease row is written is refused as unknown. A registration that fails starts nothing
-     * here; its owner reports it. The answer never rejects. It settles once signals pass both ways between this
+     * here; its owner reports it. The answer never rejects. It settles once messages pass both ways between this
      * process and every other that was registered before it, or after `API_REPLICA_LINK_START_MAX_WAIT_MS`: a client
      * this process takes sooner could not be signaled from there.
      */
@@ -96,7 +96,7 @@ const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
 };
 
 /**
- * This API process's links to the others (live delivery, slice 3), which carry its RTC signals and session route notices: the process
+ * This API process's links to the others (live delivery, slice 3), which carry its RTC signals, fast messages and session route notices: the process
  * keeps one link per other process that holds a valid lease and an address, and says which are up. Without settings
  * it starts nothing and says so once.
  *
@@ -152,8 +152,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
     return {
         advertisedAddress: listening.then(() => settings.advertisedAddress),
         followRegistration,
-        sendSignal: (signal) => service.sendSignal(signal),
-        onSignalDo: (listener) => service.onSignalDo(listener),
+        sendDirectMessage: (message) => service.sendDirectMessage(message),
+        onDirectMessageDo: (kind, listener) => service.onDirectMessageDo(kind, listener),
         sendNotice: (notice) => service.sendNotice(notice),
         onNoticeDo: (listener) => service.onNoticeDo(listener),
         read: () => toAdminReplicaLinks(service, timers.nowMs()),
@@ -171,13 +171,13 @@ function createDisabledReplicaLinks(log: StartApiReplicaLinksInput['log']): ApiR
         event: 'api-v1.replica-links',
         mode: 'disabled',
         message:
-            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process sends no RTC signal to another process.'
+            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process sends no RTC signal and no fast message to another process.'
     }));
     return {
         advertisedAddress: Promise.resolve(undefined),
         followRegistration: () => Promise.resolve(),
-        sendSignal: () => NOTHING_SENT,
-        onSignalDo: () => {},
+        sendDirectMessage: () => NOTHING_SENT,
+        onDirectMessageDo: () => {},
         sendNotice: () => {},
         onNoticeDo: () => {},
         read: () => ({

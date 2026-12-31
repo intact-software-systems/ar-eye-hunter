@@ -8,6 +8,9 @@ import {
 } from './native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 
+/** The channel's default high watermark: from here on it drops a new send. */
+const FULL_CHANNEL_BYTES = 64 * 1024;
+
 interface HeartbeatRuntime {
     readonly service: WebRtcHeartbeatService;
     readonly channel: SimulatedNativeRtcDataChannel;
@@ -110,7 +113,47 @@ describe('WebRtcHeartbeatService', () => {
         expect(runtime.missedPeers).toEqual([]);
         await vi.advanceTimersByTimeAsync(5);
         expect(runtime.missedPeers).toEqual(['peer-1']);
-        expect(runtime.channel.sent).toHaveLength(2);
+    });
+
+    it('goes on pinging a silent peer, reports each silence once and reports the pong that ends it', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        await answerEach(runtime, [40, 40, 40]);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.channel.sent).toHaveLength(13);
+        expect(runtime.missedPeers).toEqual(['peer-1']);
+
+        await receiveAnswer(runtime, 41);
+        expect(toRoundTrips(runtime)).toEqual([40, 40, 40, 41]);
+
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.missedPeers).toEqual(['peer-1', 'peer-1']);
+    });
+
+    it('measures again once a channel that was full and dropped every ping has room', async () => {
+        const runtime = await createHeartbeatRuntime(5);
+        runtime.channel.bufferedAmount = FULL_CHANNEL_BYTES;
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.channel.sent).toEqual([]);
+
+        runtime.channel.bufferedAmount = 0;
+        await answerEach(runtime, [40]);
+        expect(runtime.channel.sent).toHaveLength(1);
+        expect(toRoundTrips(runtime)).toEqual([40]);
+    });
+
+    it.each<{ end: string; endPings: (runtime: HeartbeatRuntime) => void | Promise<void>; }>([
+        { end: 'the channel closes', endPings: ({ channel }) => channel.close() },
+        { end: 'reporting stops', endPings: ({ service }) => service.stopReporting() },
+        { end: 'the service stops', endPings: ({ service }) => service.stop() }
+    ])('ends the pings to a silent peer when $end', async ({ endPings }) => {
+        const runtime = await createHeartbeatRuntime(2);
+        await vi.advanceTimersByTimeAsync(20);
+        const sentInSilence = [...runtime.channel.sent];
+        await endPings(runtime);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.channel.sent).toEqual(sentInSilence);
+        expect(runtime.missedPeers).toEqual(['peer-1']);
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('stops reporting when the native data channel closes', async () => {

@@ -20,7 +20,10 @@ without pulling in DOM, HTTP-server, Postgres, or app-specific runtime wiring.
   recovery from presence, and `resolveRoomDirectorSuccessionCommand`, the pure
   choice of the one command a room seat may send now under that same rule. The
   policy an app configures before a room's first appointment, or none, is an
-  explicit input.
+  explicit input. `room-director-lease.ts` owns the director's lease end as
+  liveness: a renewal stores a later one without a room revision, so two
+  snapshots at one revision can differ in it, and the later lease wins. A
+  shorter one raises the revision, so across revisions the newer room wins.
 - `api/room-guests/` owns guest-invitation contracts: the invitation and its
   verifier, guest access, temporary rooms, and `resolveRoomGuestRedemption`,
   the pure rule that retries a kept redemption only for the invitation it was

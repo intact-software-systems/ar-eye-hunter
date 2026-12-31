@@ -49,10 +49,10 @@ const service = new ReplicaLinkService(
     }
 );
 // Every signal it receives goes back to its sender.
-service.onSignalDo(({ scope, message }) => {
+service.onDirectMessageDo('signal', ({ scope, recipientSessionIds, message }) => {
     const { right } = decodeALMessageValue(message);
     if (right !== undefined) {
-        service.sendSignal({ scope, message: right });
+        service.sendDirectMessage({ kind: 'signal', scope, recipientSessionIds, message: right });
     }
 });
 await service.start();

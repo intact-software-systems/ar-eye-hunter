@@ -441,6 +441,12 @@ later snapshot may be the first to show it. A refused or failed drain leaves at 
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
 layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
+At the default overlap the leave of a session that relays takes about 8 s, any other about 0.2 s.
+
+A message sent just before the leave can still be on its way when the room learns of the leave, and a page that gets it
+after that refuses it. To be sure the last messages arrive, send them with a receipt, wait with
+`handle.wait({ until: ['acknowledged'] })`, check that they read `acknowledged`, and then call `rooms.leave`. The
+[limits page](rallar-alm-limits.md) states two rare exceptions.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
 leave) is still written, outside the aborted signal and with the operation's own retry and timeout, the room is
@@ -1057,7 +1063,20 @@ if (status.isDirector && status.isFresh) {
 
 `rooms.changeDirector(room, command, requestId)` sends one director succession
 command; `rooms.readDirector` and `rooms.watchDirector` return the appointment
-and succession record it acts on. `resolveRoomDirectorSuccessionCommand(input)`
+and succession record it acts on. `watchDirector` reports an appointment, a
+policy change, a loss, a recovery and a takeover. It does not report the
+director's lease renewals: a presence renewal that only moves the lease end is
+stored without a new room revision and without publishing an event. The lease end
+in a watched view is therefore the one stored when the view was read; `readDirector`
+reads the current one. A page's own room snapshot, and with it
+`rallar.director.status`, takes the later lease from the page's own presence
+renewals and room reads. All pages of one room should therefore use the same `groupPresence`
+policy: a page that renews less often than the director's lease lasts sees a
+live director as lost until its next renewal answers. The server judges every
+claim by the stored lease, so a page that is behind can ask too early but cannot
+take the room.
+
+`resolveRoomDirectorSuccessionCommand(input)`
 (`@shared/api/room-directors/resolve-room-director-succession-command.ts`)
 chooses the command a seat may send now from that record, its seat (principal,
 session and role), the app's `initialPolicy` and the caller's
@@ -1375,7 +1394,8 @@ an arrival that predates its subscription is an open question of this release.
 (the default), `'reject'` or `'defer'`, and the priority defaults to 5 for an
 at-least-once send and 0 otherwise. A lane send defaults to at-least-once, and
 a typed channel send is at-least-once under `command` and `notification`;
-either is best-effort only when it names `reliability: 'best-effort'`. A `live`
+either is best-effort only when it names `reliability: 'best-effort'`, or `'fast'`,
+which goes past admission and storage altogether (below). A `live`
 channel send is always best-effort. The policy
 applies only while the carrier reads congestion when it plans the session's own
 data: `overloaded`, the session refusing its next send at its count or byte
@@ -1552,7 +1572,7 @@ app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
 `members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
-each entry exactly `{ topicId, typeId?, fanout }` (see
+each entry exactly `{ topicId, typeId?, fanout, allowsFast? }` (see
 `docs/environment-variables.md`). The server's declaration alone decides
 whether a topic is granted, on every carrier: the page reads it at each connect
 (see Topic Policy below), so a send on a declared granted topic needs `publish`
@@ -1646,7 +1666,9 @@ and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
 send `unauthorized` at once. Under `rtc` alone a cache older than the
 addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
-server decides.
+server decides. A receipted list on any room topic has the same two limits: a
+provider's default receipt is not judged, and under `rtc` alone an old cached
+room refuses a list whose session the server already knows (D1433).
 
 A granted channel reaches only sessions that subscribed: `subscribe(listener)`
 registers the listener and returns a `RallarTopicSubscription` token whose
@@ -1711,7 +1733,8 @@ active members holding effective `subscribe` whose subscription their current
 connection generation asserted and whose lease holds, narrowed by the send's
 targeting and leader. A dispatch step drops a recipient whose connection
 generation changed since admission, and an empty audience is admitted with no
-recipients. A session a dispatch step drops, when it is connected to the
+recipients; only a receipted list its sender stated is refused `unauthorized`
+(D1433). A session a dispatch step drops, when it is connected to the
 server instance that sends, is recorded in the receipt's
 `outsideAudienceRecipientPeerIds` of a session's publication rather than left
 unconfirmed; a session connected to another instance stays expected, and the
@@ -1818,7 +1841,7 @@ than `volatile` `$.durability` `invalid-durability`. A live send is
 best-effort, asks no receipt, is volatile and lives 1 s
 (`AL_LIVE_CHANNEL_TTL_MS`), which `ttlMs` overrides. It names the `resourceId`
 of the stream it publishes, and a send without one is refused `$.resourceId`
-`missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or
+`missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or `'fast'`, or
 an at-least-once `qos.delivery`, an `ack` or `qos.ack` other than `none`, `seq`,
 `orderingKey`, `ownership: 'exclusive'`, a `qos.supersedence` or a durability
 other than `volatile` is refused `unsupported` at that path, thrown before a
@@ -2312,8 +2335,8 @@ those declarations as `wsTopicPolicy` in the `/api/config` response:
 `defaultFanout`, `allowImplicitUserTopics`, `maxPayloadBytes` (the router's own
 payload limit, required), `topics` (each `topicId`, `typeId` where the
 declaration names one, `participation`, `scope` where the declaration names
-one, its resolved `fanout`, and `maxPayloadBytes` where the declaration names
-one) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
+one, its resolved `fanout`, `maxPayloadBytes` where the declaration names one,
+and `allowsFast` where it names it) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
 one, and `suppressDefaultFanout`). No callback or producer list is stated. The
 page reads the response at every connect and refuses a response without a valid
 `wsTopicPolicy`; a policy without `maxPayloadBytes` is not valid.
@@ -2336,6 +2359,10 @@ handed to the other carrier:
   reason, so this is felt only on a server that sets its limit lower;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
+- a send with `reliability: 'fast'` on a topic whose declaration does not say
+  `allowsFast`, one that names no room or addresses the server, one that asks for
+  a receipt, an order, a claim, storage, a retry, a repair or a replacement, and
+  one whose strategy is `rtc`: `unsupported`, and the reason names the setting;
 - a send on a topic the policy declares `granted` without `publish` in the
   page's cached room: `no-publish-grant`, on every carrier, whatever the channel
   or lane declared; one that names no room: `unsupported`;
@@ -2360,6 +2387,12 @@ handed to the other carrier:
   `rtc-with-ws-fallback` the send rides RTC, and a hand-over to WS ends it
   `rejected` at the origin; under `ws-then-rtc` the refused WS leg is handed to
   RTC, the one refusal here that is.
+
+A fast send that passes is written to the open WebSocket in the caller's turn, once. It enters no outbox, and
+its handle ends there: `transport-accepted`, `failed` with `no-route` on a closed socket, or `rejected` with
+`congested` when the socket holds more than its watermark. What the server refuses or drops after that does not
+change the state. See
+[Sending fast](./rallar-alm-guide.md#sending-fast).
 
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
@@ -2503,10 +2536,11 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 A send addresses one audience. `room`, `principal` and a fixed list are room
 audiences: each names its room (`roomId` or `roomRef`) and resolves to that
 room's live sessions at the sender's room snapshot, minus `exceptPeerIds`, on
-both carriers. RTC alone refuses as `unsupported` a send that names only
-`exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt, since
-its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries
-it instead. `world` and `all` name no room (D156).
+both carriers. On a granted topic, RTC alone refuses as `unsupported` a send that
+names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients`
+receipt, since its origin never freezes that audience there; under
+`rtc-with-ws-fallback` WS carries it instead. On a members topic RTC freezes and
+sends it. `world` and `all` name no room (D156).
 
 | Audience   | Who receives it                                                               | Send input                                                       | RTC                                                                 | WS                                                               | Receipts                                                                                                                              |
 | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2532,13 +2566,33 @@ refused `world-on-room-topic` before either carrier admits it. A WS scope other
 than the three is refused with "WS scope must be room, world, or principal.".
 
 A principal or list audience is narrowed, never widened: a `principalId` with no
-live session in the room, or a list of sessions outside it, leaves an empty
-audience, which settles as an empty room audience does, and a listed session
-that is not in the room is dropped silently. Both are room sends: they carry the
-room's `minSnapshotVersion` and `rosterVersion` and are fenced as any room send
-(see Membership Fencing below), the RTC origin freezes the narrowed audience at
-its `snapshotVersion`, and the WS server admits the narrowed audience as the
-room audience its receipt expects and its repair serves (D159).
+live session in the room leaves an empty audience, which settles as an empty
+room audience does, and a listed session that is not in the room is dropped
+silently while another listed one is there.
+
+A list can leave nobody who is in the room: it names only your own session,
+sessions that are not there, or those and sessions in `exceptPeerIds`. Such a
+list is refused when it asks a `receiver` or `all-logical-recipients` receipt
+(D1433), and the handle ends `rejected`:
+
+- **`ws`.** The server decides from the room as it is now. `failure.kind` is
+  `relay-rejected`, reason `unauthorized`. The server refuses the list before it
+  does anything, so its own handlers do not get it. A list that names the server
+  is taken by the server.
+- **`rtc`.** The page decides from the room as it sees it, with
+  `failure: { kind: 'refused', reason: 'unauthorized' }`, and sends nothing. An
+  old room view refuses a list the server would deliver.
+- **`rtc-with-ws-fallback`.** The list goes to WS, where the server decides as
+  above.
+
+On a granted topic a listed player who is in the room without `subscribe` counts
+as not there. With `ack: 'none'` nothing tells you.
+
+Principal and list sends are both room sends: they carry the room's
+`minSnapshotVersion` and `rosterVersion` and are fenced as any room send (see
+Membership Fencing below), the RTC origin freezes the narrowed audience at its
+`snapshotVersion`, and the WS server admits the narrowed audience as the room
+audience its receipt expects and its repair serves (D159).
 Receivers enforce the audience on both carriers: an RTC peer delivers a narrowed
 multicast only when the frozen audience names it, and the shared planner
 delivers a room broadcast that carries `recipientPeerIds` only at a listed
@@ -3664,8 +3718,10 @@ A receiver judges a room send against the room snapshot it holds:
   in a page, shared fairly between neighbours. The WS server retains the send as a
   pending admission, answers an advisory NACK once that pending admission is saved (a send it fails to save
   is answered nothing, so the sender of a receipted send retries), and
-  re-authorizes it every 50 ms
-  until its room meets the floor or the message's deadline passes. Over WS
+  re-authorizes it after ever longer waits (a fiftieth of the time it has waited, at least 50 ms)
+  until its room meets the floor or the message's deadline passes. A sender session has at most 4 sends
+  waiting this way on a server; a further one is refused `overloaded`, and each holds its place until its
+  deadline. Over WS
   that NACK ends the sender's wait for its server to answer, so the sender
   writes the send no more and states nothing. A send the server retains this
   way starts its receipt when its room catches up and the server admits it, so
@@ -3738,8 +3794,10 @@ A receiver judges a room send against the room snapshot it holds:
   before it but submitted after it ends `failed` with `attempt-failed`
   `no-targets`, a send frozen before it but signed after it is refused
   `unsupported` (`key-not-registered`), a receipted send already sent stays
-  `transport-accepted` until it expires, and a send the fallback strategy
-  handed to WS before it is carried by WS, whose server fences it. An exclusive send,
+  `transport-accepted` until its receipt runs out (`failed` after about 8 s
+  under `rtc`, `expired` at its deadline under `rtc-with-ws-fallback`), and a
+  send the fallback strategy handed to WS before it is carried by WS, whose
+  server fences it. An exclusive send,
   a `local-checkpoint` send that asks for a sequence and a send on a granted
   topic are refused `unsupported` first, which hands them to WS under the
   fallback strategy. A fenced NACK carries no ordering hints, asks for no
@@ -4720,10 +4778,15 @@ Read routes:
   this process has no link), `link-down`, `link-full` (the peer has not answered for 8 MiB, or for 6 MiB of the same sender) and `too-large`, each one
   for each link, `pair-full` (512 of one sender to one recipient waited), `process-full` (the signals that wait
   in this process hold 64 MiB), `invalid` and `failed`. `waiting` is what waits in this process at the moment of the read,
-  for a read of its room or behind another signal of its pair: how many `signals`, and the memory they take in `bytes`.
+  for a read of its room or behind another signal of its pair: how many `messages`, and the memory they take in `bytes`.
   `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
-  it let no signal pass.
-  `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
+  it let no message pass; fast messages share those reads.
+  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
+  many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
+  `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
+  for a read of its room until its own deadline, or for a second, or a recipient here when the deadline passed on a link. `link-full` starts at half of what signals have. There is no
+  `pair-full` for them, and no line behind another message: `waiting` is for a read of the room alone.
+  `replicaLinks` is this process's links to the other API processes, which carry those signals, the fast messages and the notices that a session moved: `mode` is
   `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
   requires, otherwise `mutual-tls`;
   `links` has one entry per other process with a valid delivery stream lease and a link address, for each address
@@ -4933,7 +4996,13 @@ The server application exposes:
   `serverProducerIds` lists, refuses every session publisher with
   `topic-not-granted`, and reaches the live sessions of the room's active
   members, each only on the connection generation its room presence records
-  while that generation is still an active client connection. Defining
+  while that generation is still an active client connection. `allowsFast: true` lets
+  a page send with `reliability: 'fast'` on the topic ([Sending fast](./rallar-alm-guide.md#sending-fast)): the server writes such a message to its
+  recipients first and keeps it nowhere. Declaring it throws on a topic that is not a
+  `'members'` topic with `scope: 'room'`, has a `validate` or an `authorize`, has
+  another fan-out than `live-only`, or is met by a proxy rule, whichever of the two is
+  declared first. A `ws.on` listener hears a fast message after that write, outside
+  AppInbox, and nobody waits for it: hand work that must last to AppInbox. Defining
   one `topicId` with two participations, a granted topic without a room scope,
   a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
   that is not a finite number of bytes at or above 0, throws. Declare

@@ -182,11 +182,8 @@ export class WebRtcHeartbeatService {
             this.stop();
             return;
         }
-        if (this.status.missedPings >= this.input.maxMissedPings) {
-            await callbacks.onMissedHeartbeat(this.input.peerSessionId);
-            return;
-        }
-
+        const isSilenceDue = this.status.missedPings === this.input.maxMissedPings;
+        // A full channel drops pings, so a silent peer is still pinged: only an answer ends the silence.
         this.status.missedPings++;
         if (this.lastReport !== undefined) {
             this.lastReport.pingsSince++;
@@ -198,6 +195,9 @@ export class WebRtcHeartbeatService {
                 ts: performance.now()
             } satisfies PingPayload
         );
+        if (isSilenceDue) {
+            await callbacks.onMissedHeartbeat(this.input.peerSessionId);
+        }
     }
 }
 

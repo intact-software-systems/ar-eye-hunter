@@ -8,7 +8,7 @@ import {
 } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     AL_MESSAGE_RESOURCE_LIMITS,
-    computeALMessageEnvelopeBytes
+    toALMessageEnvelopeBytes
 } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
 import { isPageMadeALMessageId } from '../al-contracts/message-id/al-message-id.ts';
@@ -312,8 +312,7 @@ export class WebRtcRxStreamerService {
             fromPeerId: peer.peerId,
             originPeerId: message.id.senderId,
             isOrdered: message.ordering !== undefined,
-            computeByteLength: () =>
-                computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes
+            computeByteLength: () => toALMessageEnvelopeBytes(message)
         });
         if (turn !== true && !await turn) {
             if (!this.disposed) {

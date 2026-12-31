@@ -18,6 +18,7 @@ import {
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
@@ -232,7 +233,7 @@ function createIngressService(): IngressService {
 
 function createIngressFixture(fanout: RallarServerWsFanout): IngressFixture {
     const fixture = createIngressService();
-    const router = new RallarServerWsRouter(fixture.service, { grantedTopics: new WsGrantedTopicSet() }).install()
+    const router = new RallarServerWsRouter(fixture.service, { grantedTopics: new WsGrantedTopicSet(), fastMessages: NO_FAST_MESSAGES }).install()
         .defineTopic({ participation: 'members', topicId: TOPIC_ID, fanout });
     return { ...fixture, router };
 }
@@ -243,6 +244,7 @@ function createScopedTopicFixture(definition: RallarServerWsTopicMetadata): Scop
     const authorized: string[] = [];
     new RallarServerWsRouter(fixture.service, {
         grantedTopics: new WsGrantedTopicSet(),
+        fastMessages: NO_FAST_MESSAGES,
         authorizeRoomMessage: ({ message }) => {
             authorized.push(message.id.msgId);
             return true;

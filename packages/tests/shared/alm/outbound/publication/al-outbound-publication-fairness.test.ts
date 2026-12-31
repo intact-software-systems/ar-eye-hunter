@@ -101,6 +101,7 @@ function createCarrierGate(carrier: LiveWorkload['carrier']): (message: ALMessag
             nowEpochMs: atMs,
             durableEffectTtlMs: 1_800_000,
             isExemptSignal: () => false,
+            waitsForRoom: false,
             state
         }).right !== undefined;
 }

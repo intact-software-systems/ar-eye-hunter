@@ -146,8 +146,8 @@ directory does not own product workflows.
   on a page whose `groupPresence` policy renews its rooms more often. The first one runs up to 20 s before its deadline,
   by an offset each page draws, so pages that start together do not renew together; a shorter policy interval comes first
   and has no offset. The socket's own connect, not a heartbeat,
-  restores a missing client session. An answer older than the held room snapshot gives it only its later session leases
-  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
+  restores a missing client session. An answer older than the held room snapshot gives it only its later session
+  and director leases ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
   the code of a room read makes the page forget that room at once, and leaves its other rooms alone. Client-session
   HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
@@ -463,9 +463,11 @@ Message ownership is concentrated under [`messages/`](./messages/):
     for an earlier retried send that is still missing, like any message. A stream none of whose sends is retried
     never makes a receiver wait, not even at its entry.
   - **Narrowed audiences.** A room send may narrow its room: `recipientPeerIds`, `scope: 'principal'` with
-    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. RTC alone refuses as
-    `unsupported` a send that names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt,
-    since its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries it instead. A session left out
+    `principalId`, `exceptPeerIds`, or `peerId` for one browser session, over WS or RTC. On a granted topic, RTC
+    alone refuses as `unsupported` a send that names only `exceptPeerIds` and asks a `receiver` or
+    `all-logical-recipients` receipt, since its origin never freezes that audience there; under `rtc-with-ws-fallback`
+    WS carries it instead. On a members topic RTC freezes and sends it. A receipted send
+    whose `recipientPeerIds` leave nobody who is in the room ends `rejected`, `unauthorized`, on every strategy (D1433). A session left out
     of a send must never wait for it, so one stream is one channel, room and audience
     ([EdgeOrderSendStreams.openSend](./messages/edge-order/edge-order-send-streams.ts)): the whole room is one
     audience, each principal, each peer, each set of listed sessions and each set of skipped sessions another, in
