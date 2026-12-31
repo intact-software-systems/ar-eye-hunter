@@ -410,7 +410,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
 - Trace identity rides the envelope's `id.traceId`. A send takes an optional `traceId`, checked by
   [`browser-message-input-validator.ts`](./messages/browser-message-input-validator.ts) against the trace grammar
   (1 to 128 characters of `[A-Za-z0-9_-]`, refused as `$.traceId` before anything is queued); absent, the envelope
-  builder mints one per send. The fallback, the post-admission hand-over, repair and checkpoint restore re-send that
+  builder takes the random part of the message id. The fallback, the post-admission hand-over, repair and checkpoint restore re-send that
   envelope, the hand-over perhaps for fewer recipients (D1440), so they keep its trace. `RallarMessageHandle.traceId` is read from the envelope when the delivery
   registry opens the observation, and `RallarMessage.traceId` from the received envelope. `sendReply` copies the
   request's trace into the reply ([`to-browser-reply-send-input.ts`](./messages/reply/to-browser-reply-send-input.ts)).
