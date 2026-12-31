@@ -17,12 +17,12 @@ function sampleWalk(width: number, height: number) {
     assert(volume);
     const friend = new ClayFriend();
     friend.show(volume, [], true);
-    friend.pose(0, { awake: true, moving: false });
+    friend.pose(0, { awake: true, moving: false, flying: false });
     const ground = friend.model.position.y;
     let lift = 0;
     let sway = 0;
     for (let frame = 0; frame < 60; frame++) {
-        friend.pose(frame / 60, { awake: true, moving: true });
+        friend.pose(frame / 60, { awake: true, moving: true, flying: false });
         lift = Math.max(lift, friend.model.position.y - ground);
         sway = Math.max(sway, Math.abs(friend.model.rotation.z));
     }

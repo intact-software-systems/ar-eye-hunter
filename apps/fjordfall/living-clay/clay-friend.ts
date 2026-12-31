@@ -16,7 +16,7 @@ export namespace ClayFriend {
     export interface Motion {
         readonly awake: boolean;
         readonly moving: boolean;
-        readonly flying?: boolean;
+        readonly flying: boolean;
     }
 
     export interface Expression {
