@@ -439,7 +439,7 @@ T at 100 pages was stopped once by the machine for memory, with two other runs b
 | 90 seconds, 100, one   |     211 |     89 |     59 |     41 | 0.67       |
 
 - **At 100 pages and 90 seconds O comes close to the limit of 94, with 89.** T is at more than twice the limit. EB has 59. One round.
-- EB is lighter than O in 16 of 17 rounds. In part A the two were close with one sender; here EB is lighter in six of seven such rounds. That is a sign and not a judgement.
+- EB is lighter than O in 16 of 17 rounds. In part A the two were close with one sender; here EB is lighter in eight of nine such rounds. That is a sign and not a judgement.
 - **Not in everything:** over all pages together EB sends more than O in that round at 100 pages, 3.0 MB a message against 2.6. Its load is spread better there, and not smaller.
 
 **Truth.** Nothing was missed, given twice or wrongly `acknowledged` in any run.
