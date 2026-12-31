@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { register } from '../players.ts';
 import {
     hostParty,
     members,
@@ -185,3 +186,60 @@ test('refused guest admission leaves no lobby to resume', async ({ page, browser
     await expect(host.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(1);
     await host.close();
 });
+
+if (process.env.TABLE_PARTIES !== 'false') {
+    test('switching accounts separates signed-in parties and keeps the guest visit private', async ({ browser, page }) => {
+        test.setTimeout(60000);
+        const host = await browser.newPage();
+        await createGameNight(host);
+        await admit(page, await copyInvitation(host), 'Bea');
+        await page.getByRole('button', { name: 'Back to library' }).click();
+        await page.getByRole('button', { name: 'Play with friends' }).click();
+        await register(page);
+        const party = page.getByRole('region', { name: 'Party', exact: true });
+        const create = party.getByRole('button', { name: 'Create party' });
+        await create.click();
+        await expect(party.getByText(/Leader/)).toBeVisible();
+        await page.getByRole('button', { name: 'Sign out' }).click();
+        await expect(party).toHaveCount(0);
+        await register(page);
+        await expect(create).toBeEnabled();
+        await expect(party.getByText(/Leader/)).toHaveCount(0);
+        await page.getByRole('button', { name: /Game library/ }).click();
+        await page.getByRole('button', { name: 'Resume Game Night' }).click();
+        await expectVisitor(page);
+        await expect(page.getByText('Bea', { exact: true })).toBeVisible();
+        await expect(party).toHaveCount(0);
+        await expect(host.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(2);
+        await host.close();
+    });
+}
+
+if (process.env.TABLE_NEARBY !== 'false') {
+    test('a private evening stays off Nearby and cancelling the invitation preview takes no seat', async ({ browser, page }) => {
+        test.setTimeout(60000);
+        const phone = await browser.newPage();
+        const address = { 'x-forwarded-for': '192.0.2.84' };
+        await page.setExtraHTTPHeaders(address);
+        await phone.setExtraHTTPHeaders(address);
+        await createGameNight(page);
+        const link = await copyInvitation(page);
+
+        await phone.goto('/');
+        const listing = phone.waitForResponse('**/nearby');
+        await phone.getByRole('button', { name: 'Find nearby' }).click();
+        const response = await listing;
+        expect((await response.json()).rooms).toEqual([]);
+        await expect(phone.getByText(/No nearby rooms yet/)).toBeVisible();
+
+        await openInvitation(phone, link);
+        await expect(phone.getByRole('heading', { name: 'Join Game Night' })).toBeVisible();
+        await phone.getByRole('button', { name: 'Back to library' }).click();
+        await expect(phone.getByRole('heading', { name: 'Game library' })).toBeVisible();
+        await expect(phone.getByRole('button', { name: 'Resume Game Night' })).toHaveCount(0);
+        await expect(page.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(1);
+        await admit(phone, link, 'Bea');
+        await expect(phone.getByRole('region', { name: 'Nearby sharing' })).toHaveCount(0);
+        await phone.close();
+    });
+}

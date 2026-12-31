@@ -144,7 +144,6 @@ export interface ApiV1CircuitBreakerConfiguration {
 export interface ApiV1StateApiConfiguration {
     readonly strictReadAuthorization: boolean;
     readonly rateLimits: ApiV1StateApiRateLimits;
-    readonly circuitBreaker: ApiV1CircuitBreakerConfiguration;
 }
 
 export interface ApiV1GroupAdmissionConfiguration {
@@ -374,6 +373,7 @@ export interface ApiV1FriendsConfiguration extends FriendsConfig {
 }
 
 export interface ApiV1PartiesConfiguration {
+    readonly testOffers: boolean;
     readonly maxInvitations: number;
     readonly invitationLifetimeMs: number;
     readonly rateLimit: ApiV1RateLimitConfiguration;

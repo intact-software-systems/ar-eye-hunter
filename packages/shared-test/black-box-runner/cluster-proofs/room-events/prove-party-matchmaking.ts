@@ -349,3 +349,61 @@ function headers(session: AuthSession): Record<string, string> {
         'content-type': 'application/json'
     };
 }
+
+/** Discovery never grants admission, even when a host lists an active matchmaking party. */
+export async function provePartyOffers(api: MatchmakingApi): Promise<void> {
+    const host = await registerPlayer(api, 'host');
+    const member = await registerPlayer(api, 'member');
+    const outsider = await registerPlayer(api, 'viewer');
+    const path = '/api/parties/apps/game/workspaces/default';
+    for (const method of ['offers', 'offer-settings']) {
+        assert.equal((await api.request(path + '/' + method, {})).status, 401);
+    }
+    await searchAsParty(api, host, member);
+    const offers = async () => {
+        const response = await api.request(path + '/offers?principalId=' + host.clientId, {
+            headers: headers(outsider)
+        });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+        return await response.json();
+    };
+    assert.deepEqual(await offers(), { offers: [] });
+    await changeOffer(api, host, 'publish-offer');
+    await changeOffer(api, member, 'Otter');
+    assert.deepEqual(await offers(), { offers: [{ label: 'Party', availability: 'full', aliases: ['Otter'] }] });
+    const privateView = await api.request(path, { headers: headers(outsider) });
+    assert.equal(requireRecord(await privateView.json(), 'Party view').party, null);
+    assert.deepEqual(await (await api.request(path + '/offer-settings', { headers: headers(outsider) })).json(), {
+        settings: null
+    });
+    await changeOffer(api, member, null);
+    assert.deepEqual(await offers(), { offers: [{ label: 'Party', availability: 'full', aliases: [] }] });
+    await changeOffer(api, host, 'hide-offer');
+    assert.deepEqual(await offers(), { offers: [] });
+    assert.equal((await read(api, member)).state.status, 'searching');
+}
+
+async function changeOffer(
+    api: MatchmakingApi,
+    session: AuthSession,
+    choice: 'publish-offer' | 'hide-offer' | 'Otter' | null
+): Promise<void> {
+    const path = '/api/parties/apps/game/workspaces/default';
+    const response = await api.request(path + '/offer-settings', { headers: headers(session) });
+    assert.equal(response.status, 200);
+    const { ref, rosterRevision, expectedPartyRevision } = requireRecord(
+        requireRecord(await response.json(), 'Settings').settings,
+        'My party settings'
+    );
+    const intent = choice === 'publish-offer' || choice === 'hide-offer'
+        ? { action: choice, expectedPartyRevision }
+        : { action: 'set-offer-alias', alias: choice, expectedPartyRevision };
+    const changed = await api.request(path + '/requests/' + crypto.randomUUID(), {
+        method: 'POST',
+        headers: headers(session),
+        body: JSON.stringify({ ref, expectedRosterRevision: rosterRevision, intent })
+    });
+    assert.equal(changed.status, 200);
+    assert.equal(requireRecord(await changed.json(), 'Offer result').status, 'applied');
+}

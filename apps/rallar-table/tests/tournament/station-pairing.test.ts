@@ -84,3 +84,26 @@ test('concurrent station claims only take one slot and revocation frees that slo
     expect(await table.station(second.screen)).toMatchObject({ status: 'live', station: 2 });
     expect(await table.station(replacement.screen)).toMatchObject({ status: 'live', station: 1 });
 });
+
+test('handover keeps the station and TV live but transfers control of both grants', async () => {
+    const table = await startTable();
+    await table.tournament(host, 0, create);
+    const { screen, pair } = await requestStation(table, 1);
+    const tv = { kind: 'display', key: crypto.randomUUID() };
+    const { code } = await table.display(tv);
+    expect(await table.station(pair, host)).toEqual({ ok: true });
+    expect(await table.display({ kind: 'pair', code }, host)).toEqual({ ok: true });
+
+    table.event.organizerId = 'visitor';
+    const revokeStation = { kind: 'revoke', station: 1 };
+    const revokeDisplay = { kind: 'revoke' };
+    expect(await table.station(revokeStation, host)).toEqual({ ok: false });
+    expect(await table.display(revokeDisplay, host)).toEqual({ ok: false });
+    expect(await table.station(screen)).toMatchObject({ status: 'live', station: 1 });
+    expect(await table.display(tv)).toMatchObject({ status: 'live' });
+
+    expect(await table.station(revokeStation, 'visitor')).toEqual({ ok: true });
+    expect(await table.display(revokeDisplay, 'visitor')).toEqual({ ok: true });
+    expect(await table.station(screen)).toEqual({ status: 'revoked' });
+    expect(await table.display(tv)).toEqual({ status: 'revoked' });
+});

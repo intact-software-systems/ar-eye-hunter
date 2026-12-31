@@ -1,5 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
+import { isPostgresServerFailure } from '@shared-server/postgres/postgres-failure.ts';
 import { APP_INBOX_RESERVATION_LEASE_MS } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import type { RallarMiddlewareResilience } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
@@ -51,6 +52,7 @@ export function createApiV1QueueResilience(
             Temporal.Duration.from({ milliseconds: configuration.samplingDurationMs })
         ),
         retryPolicy,
-        reservationLeaseMs
+        reservationLeaseMs,
+        isServerFailure: isPostgresServerFailure
     });
 }

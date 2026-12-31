@@ -16,31 +16,10 @@ import {
     openInvitation,
     takeSeat
 } from '../guest-lobby.ts';
+import { launchAlert, readNextOffer } from './launch-alert.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
-
-async function readNextOffer(page: Page): Promise<CourtAlertMessage> {
-    const response = await page.waitForResponse(async (response) =>
-        response.url().endsWith('/event') && response.ok() && !!(await response.json())?.offer
-    );
-    const { lobby, offer } = await response.json();
-    return {
-        type: 'rallar-court-ready',
-        lobby,
-        offerRevision: offer.offerRevision,
-        tag: crypto.randomUUID().replaceAll('-', '')
-    };
-}
-
-async function launchAlert(page: Page, message: CourtAlertMessage) {
-    const target = new URL('/', page.url());
-    target.hash = new URLSearchParams({ courtAlert: JSON.stringify(message) }).toString();
-    const returning = await page.context().newPage();
-    await page.close();
-    await openInvitation(returning, target.href);
-    return returning;
-}
 
 test('a queued guest returns to the offered table without disturbing the other game', async ({ browser, page }) => {
     test.setTimeout(90000);

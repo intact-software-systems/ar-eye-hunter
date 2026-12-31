@@ -1,8 +1,7 @@
 import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { GuestRoomRequests } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
-import { redeemRoomGuestInvitation } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
-import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
+import { readGuestAdmission, startGuestAdmission } from '@shared-web/browser/rooms/events/guest-admission.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -77,45 +76,31 @@ export async function saveApprovedVisit(lobby: GroupRef, displayName: string, si
 
 export async function startAdmission(visit: InvitedGameNightVisit, signal: AbortSignal): Promise<GameNightAdmission> {
     // Only an explicit Join can create a new proof or request.
-    const guest = new GuestRoomRequests(visit.lobby, 'room');
-    await guest.proof();
-    const { requestId } = await guest.decide('.table-join', 'join', '', visit.displayName);
+    const requestId = await startGuestAdmission(visit, '.table-join');
     const admission = { visit, pendingRequestId: requestId };
     await saveAdmission(admission, signal);
     return admission;
 }
 
-// The high-level transfer join omits displayName. Keep its proof and grant store for named admissions.
 export async function readAdmissionAccess(admission: GameNightAdmission, signal: AbortSignal) {
     const { visit, pendingRequestId } = admission;
     const { lobby } = visit;
-    let access = await new GuestEventTransfer(lobby).savedAccess();
     if (pendingRequestId === undefined) {
+        return new GuestEventTransfer(lobby).savedAccess();
+    }
+    try {
+        const access = await readGuestAdmission(visit, pendingRequestId, signal);
+        if (access) {
+            await saveAdmission({ visit }, signal);
+        }
         return access;
     }
-    if (!access) {
-        const { displayName, invitationSecret } = visit;
-        const guest = new GuestRoomRequests(lobby, 'room');
-        const guestSecret = await browserCredentialStore.read(guest.key);
-        if (!isGuestInvitationVerifier(guestSecret)) {
-            return;
+    catch (error) {
+        if (error instanceof Error && isDefinitiveApiMutationFailure(error)) {
+            const guest = new GuestRoomRequests(lobby, 'room');
+            await browserCredentialStore.removeIfEqual(guest.key + '.table-visit', toSavedAdmission(admission));
+            await forgetRoomVisit('game-night', lobby.groupId);
         }
-        signal.throwIfAborted();
-        try {
-            access = await redeemRoomGuestInvitation(lobby, { guestSecret, displayName, invitationSecret }, {
-                requestId: pendingRequestId,
-                signal
-            });
-        }
-        catch (error) {
-            if (error instanceof Error && isDefinitiveApiMutationFailure(error)) {
-                await browserCredentialStore.removeIfEqual(guest.key + '.table-visit', toSavedAdmission(admission));
-                await forgetRoomVisit('game-night', lobby.groupId);
-            }
-            throw error;
-        }
-        await saveEventGuestAccess(guest.key, access);
+        throw error;
     }
-    await saveAdmission({ visit }, signal);
-    return access;
 }

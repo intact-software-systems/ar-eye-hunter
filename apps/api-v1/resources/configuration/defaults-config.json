@@ -59,12 +59,6 @@
       "request": 300,
       "eventList": 60,
       "refusedLogin": 6000
-    },
-    "circuitBreaker": {
-      "failureThreshold": 10,
-      "openDurationMs": 10000,
-      "resetDurationMs": 10000,
-      "samplingDurationMs": 10000
     }
   },
   "group": {
@@ -77,7 +71,16 @@
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },
     "eventInvitationScopes": [],
-    "temporaryRoomPoliciesByApplication": { "dropworks": {}, "grumpy-town": {} },
+    "temporaryRoomPoliciesByApplication": {
+      "dropworks": {},
+      "grumpy-town": {},
+      "rallar-table": {
+        "workspaceId": "default",
+        "defaultCapacity": 6,
+        "maximumCapacity": 6,
+        "emptyReturnWindowMs": 14400000
+      }
+    },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,
     "admission": {
@@ -212,6 +215,7 @@
     }
   },
   "parties": {
+    "testOffers": false,
     "maxInvitations": 16,
     "invitationLifetimeMs": 600000,
     "rateLimit": {

@@ -57,15 +57,14 @@ function toCauseCounts(failures: readonly RtcRttReceiptFamilyCleanupFailure[]): 
 
 export async function cleanupExpiredRtcRttReceipts(repository: RtcRttRepository): Promise<number> {
     const observedAtEpochMs = repository.nowEpochMs();
-    const entries = await repository.runtimeRepository.findAllEntries(RTC_RTT_RECEIPTS_NAMESPACE);
-    const candidateIds = entries
-        .filter((entry) => entry.expireAtTimestamp <= observedAtEpochMs)
-        .map((entry) => entry.key)
-        .sort(compareRtcTopologyIdentifiers);
+    const expiredIds = await repository.runtimeRepository.findExpiredKeys(
+        RTC_RTT_RECEIPTS_NAMESPACE,
+        observedAtEpochMs
+    );
     let removedCount = 0;
     const failures: RtcRttReceiptFamilyCleanupFailure[] = [];
 
-    for (const receiptId of candidateIds) {
+    for (const receiptId of expiredIds.toSorted(compareRtcTopologyIdentifiers)) {
         try {
             if (await cleanupExpiredRtcRttReceipt(repository, receiptId, observedAtEpochMs)) {
                 removedCount += 1;

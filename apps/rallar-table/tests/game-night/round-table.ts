@@ -36,11 +36,14 @@ const lobby = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 
 
 class GuestEvent {
     readonly admitted = new Set(['organizer', 'visitor', 'player-a', 'player-b']);
+    organizerId = 'organizer';
     closesAt = Date.now() + 60000;
     occurrence = 1;
     availableSeats = 2;
     mixed = false;
     matchedActivity?: string;
+    courtActivity?: string;
+    courtCapacity = 2;
     title: string;
     inactive: string | undefined;
     players = ['player-a', 'player-b'];
@@ -80,12 +83,23 @@ class GuestEvent {
         return {
             principalId,
             ...(this.matchedActivity && { matchedActivity: this.matchedActivity }),
-            isOrganizer: principalId === 'organizer',
+            isOrganizer: principalId === this.organizerId,
             lobby: { ...lobby, workspaceId: this.workspaceId },
             revision: 10 * occurrence,
             closesAt,
             closed: false,
-            courts: this.mixed
+            courts: this.courtActivity
+                ? [
+                    { groupId: 'first', capacity: 2, occurrence: 1, availableSeats: 2, activity: 'checkers' },
+                    {
+                        groupId: 'court',
+                        capacity: this.courtCapacity,
+                        occurrence,
+                        availableSeats: this.availableSeats,
+                        activity: this.courtActivity
+                    }
+                ]
+                : this.mixed
                 ? [
                     { groupId: 'human', capacity: 2, occurrence: 1, availableSeats: 0 },
                     { groupId: 'court', capacity: 1, occurrence, availableSeats: this.availableSeats }

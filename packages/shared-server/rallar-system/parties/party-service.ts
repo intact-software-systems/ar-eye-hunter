@@ -23,6 +23,7 @@ import type { PartyRepository } from './persistence/party-repository.ts';
 
 export namespace PartyService {
     export interface Config {
+        readonly offersEnabled: boolean;
         readonly serviceId: string;
         readonly defaultPolicy: PartyPolicy;
         readonly finishedRetentionMs: number;
@@ -39,6 +40,7 @@ export namespace PartyService {
         readonly timing: RallarTimingSink | undefined;
     }
     export interface Read {
+        readonly offersEnabled: boolean;
         readonly command: PartyCommand;
         readonly serviceId: string;
         readonly traceId: string;
@@ -58,11 +60,13 @@ export class PartyService {
     private readonly dependencies: PartyService.Dependencies;
     private readonly finishedRetentionMs: number;
     private readonly serviceId: string;
+    private readonly offersEnabled: boolean;
 
     constructor(dependencies: PartyService.Dependencies, config: PartyService.Config) {
         this.dependencies = dependencies;
         this.finishedRetentionMs = config.finishedRetentionMs;
         this.serviceId = config.serviceId;
+        this.offersEnabled = config.offersEnabled;
         this.mutate = dependencies.appInbox.register({
             type: 'app:rallar-parties:mutate',
             decodeEnvelope: ({ data }) => decodePartyCommand(data),
@@ -157,6 +161,7 @@ export class PartyService {
         return {
             command,
             serviceId: this.serviceId,
+            offersEnabled: this.offersEnabled,
             traceId,
             party,
             finishedRetentionMs: this.finishedRetentionMs,
@@ -188,7 +193,7 @@ export class PartyService {
                     })
                 )
             ),
-            ['invite', 'decline', 'revoke'].includes(intent.action)
+            'expectedPartyRevision' in intent || ['invite', 'decline', 'revoke'].includes(intent.action)
                 ? Promise.resolve(null)
                 : this.dependencies.matchmaking.read(
                     { applicationId: ref.applicationId, workspaceId: ref.workspaceId },

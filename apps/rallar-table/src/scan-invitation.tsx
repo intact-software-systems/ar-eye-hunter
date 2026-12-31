@@ -5,7 +5,8 @@ import {
     readGameNightInvitation,
     readInvitation,
     readPairingSecret,
-    readPartyInvitation
+    readPartyInvitation,
+    readPrivateTableLink
 } from './read-invitation.ts';
 
 interface ScanProps {
@@ -20,7 +21,7 @@ export function ScanInvitation({ cancel, open }: ScanProps) {
     function onLink(link: string) {
         if (
             !readGameNightInvitation(link) && !readPartyInvitation(link) && !readPairingSecret(link) &&
-            !readInvitation(link)
+            !readPrivateTableLink(link) && !readInvitation(link)
         ) {
             return false;
         }
@@ -45,7 +46,7 @@ export function ScanInvitation({ cancel, open }: ScanProps) {
             <form onSubmit={submit} onInput={() => setInvalid(false)}>
                 <label>
                     Invitation link
-                    <input name="invitation" required autoComplete="off" inputMode="url" spellCheck={false} />
+                    <input autoFocus name="invitation" required autoComplete="off" inputMode="url" spellCheck={false} />
                 </label>
                 {invalid && <p role="alert">Invalid invitation. Paste the full link for this Rallar Table site.</p>}
                 <button className="primary">Continue</button>

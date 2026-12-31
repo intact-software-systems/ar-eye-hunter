@@ -1,5 +1,6 @@
 import { requireOneOf } from '@shared/api/exact-object-decoding.ts';
 import { decodeStateScope } from '@shared/api/state-types.ts';
+import { tournamentCatalogViews } from '@shared/api/tournaments/tournament-catalog.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { Context } from 'hono';
 import { toApiMutationFailureResponse } from '../routes/api-mutation-route-failure.ts';
@@ -11,13 +12,16 @@ export async function readTournamentCatalog(
 ): Promise<Response> {
     try {
         const session = await dependencies.requireSession(context.req);
+        if (session.guestRoom) {
+            return context.json({ error: 'Account required' }, 403);
+        }
         const scope = decodeStateScope({
             applicationId: context.req.param('applicationId'),
             workspaceId: context.req.param('workspaceId')
         });
         const view = requireOneOf(
             context.req.query('view') ?? 'public',
-            ['public', 'mine'],
+            tournamentCatalogViews,
             'Tournament catalogue view'
         );
         const limit = Number(context.req.query('limit') ?? 20);

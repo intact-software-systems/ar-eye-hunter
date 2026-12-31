@@ -89,6 +89,10 @@ class FakeRuntimeStateRepository implements RuntimeStateTransactionalRepositoryL
         );
     }
 
+    findExpiredKeys(): Promise<never> {
+        return Promise.reject(new Error('This test reads no expired keys'));
+    }
+
     readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {

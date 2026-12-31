@@ -158,6 +158,29 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
 
     // Game apps
+    // API-v1 hosts Checkers with the same rules and match contracts as Table.
+    {
+        paths: [
+            /^apps\/rallar-table\/server\/checkers-(?:court|event-policy)\.ts$/u,
+            /^apps\/rallar-table\/src\/checkers\/(?:checkers|is-position|movement)\.ts$/u,
+            /^apps\/rallar-table\/src\/(?:games|party\/games|table-match|table-participants)\.ts$/u
+        ],
+        lanes: [
+            'unit',
+            'bun',
+            'e2e-app',
+            'alm-smoke',
+            'alm-full',
+            'black-box',
+            'e2e-live-recipes',
+            'postgres-proofs',
+            'checks-games',
+            'fjordfall-multiplayer',
+            'e2e-rallar-table',
+            'dropworks',
+            'grumpy-town'
+        ]
+    },
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
     { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
     { paths: [/^apps\/grumpy-town\//u], lanes: ['unit', 'grumpy-town'] },
@@ -171,9 +194,20 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         paths: [/^apps\/relic-hunter-server-v1\//u],
         lanes: ['unit', 'bun', 'postgres-integration', 'checks-games', 'bun-games', ...RELIC_ROOMS]
     },
-    { paths: [/^apps\/rallar-table\//u], lanes: ['unit', 'checks-games', 'e2e-rallar-table'] },
+    {
+        paths: [
+            /^apps\/rallar-table\//u,
+            /^scripts\/game-worker\/(?:edge-socket|serve-game-page)\.ts$/u,
+            /^scripts\/proxy-page-settings\.ts$/u
+        ],
+        lanes: ['unit', 'checks-games', 'e2e-rallar-table']
+    },
 
     // Tooling
+    {
+        paths: [/^scripts\/public-apps\/public-root\.ts$/u],
+        lanes: toLanesWithout('bun-games', ...AR_EYE_ROOMS, ...RELIC_ROOMS)
+    },
     {
         paths: [
             /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,

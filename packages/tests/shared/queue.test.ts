@@ -373,7 +373,8 @@ describe('resource inbox retry and fairness lanes', () => {
         const custom = ResourceInboxResilience.create({
             circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
             retryPolicy: retryPolicy,
-            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+            reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+            isServerFailure: () => true
         });
 
         expect(custom.toWorkAdvertisementOptions().maxAttempts).toBe(2);
@@ -683,6 +684,7 @@ function toTestResilience(
     return ResourceInboxResilience.create({
         circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
         retryPolicy: retryPolicy,
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
 }

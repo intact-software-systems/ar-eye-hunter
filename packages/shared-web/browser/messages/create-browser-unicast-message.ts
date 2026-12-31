@@ -10,7 +10,7 @@ import {
     type BrowserTypedChannelPolicy
 } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import {
-    newALRoute,
+    newALEventRoute,
     type ALActions,
     type ALMessage,
     type newALUnicastMessage
@@ -25,7 +25,7 @@ export type BrowserPeerSendStrategy = Exclude<RallarTypedMessageSendStrategy, 'w
 
 export interface CreateBrowserUnicastMessageInput<T> {
     readonly times: BrowserServerMessageTimes;
-    readonly creation: Readonly<{ createUnicast: typeof newALUnicastMessage; newResourceId(): string; }>;
+    readonly creation: Readonly<{ createUnicast: typeof newALUnicastMessage; }>;
     readonly resolved: ResolvedWsMessageInput<T>;
     readonly peerId: string;
     readonly payload: RallarMessagePayload;
@@ -57,10 +57,10 @@ export function createBrowserUnicastMessage<T>(
         {
             ...input.times,
             senderId: input.senderId,
-            route: newALRoute(
+            route: newALEventRoute(
                 send.topicId ?? send.typeId,
                 send.contextId ?? resolved.roomId ?? resolved.scope,
-                send.resourceId ?? input.creation.newResourceId()
+                send.resourceId
             ),
             toPeerId: input.peerId,
             typeId: send.typeId,
