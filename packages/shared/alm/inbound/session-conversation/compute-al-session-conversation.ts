@@ -238,12 +238,12 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
     const forgotLooked = conversation.arrived.some((each) =>
         each.deliverableUntilMs <= nowMs && !settled.arrived.includes(each)
     );
-    const changed = asks.length > 0 || skipped.length > 0 || settled.notices.length > conversation.notices.length ||
-        forgotLooked;
-    const next = changed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
+    // Forgetting alone keeps the record's time: the sender counts the hour a position lasts from its own last send.
+    const renewed = asks.length > 0 || skipped.length > 0 || settled.notices.length > conversation.notices.length;
+    const next = renewed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
     return {
         next,
-        changed,
+        changed: renewed || forgotLooked,
         releasableSeqs: conversation.bufferedSeqs.filter((heldSeq) =>
             heldSeq <= position && input.liveHeldWaitedSeqs[heldSeq] !== undefined
         ),

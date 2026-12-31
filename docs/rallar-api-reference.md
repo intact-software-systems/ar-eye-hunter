@@ -3661,9 +3661,11 @@ asks again. A request past one receiver's budget settles the publication
 receiver: nothing is sent for it afterwards. Sequences follow commit order, so under contention a
 publication fenced out by the server's sender version takes the next sequence
 when its replay commits and two publications of one track can commit out of
-publish order; and since a receiver's ordering-track TTL defaults to the
-repository TTL (60 minutes), the lifetime of the server's head and of a
-browser's, a track silent for over an hour restarts at `seq` 1 on both sides. A
+publish order. A track silent for over an hour restarts at `seq` 1. The sender
+forgets its number 60 minutes after its last send (the repository TTL), and a
+receiver forgets its position 60 minutes after that message arrived, so a send
+that falls between the two is refused as old (see the ALM limits page,
+Ordering). A
 `resync-required` NACK from a receiver settles the publication `relay-rejected`
 (`{ relay: 'peer', peerId, reason: 'resync-required' }`) and removes its whole
 pending receipt, so no recipient is retried after it. The receiver invokes the

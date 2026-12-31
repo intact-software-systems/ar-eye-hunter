@@ -1232,10 +1232,11 @@ mints again when it commits, replacing the retained request in the canonical row
 change a pending canonical row accepts). An admission of a `msgId` that already has its sent row mints nothing and
 answers with the stored message. The head row keeps the receivers' track retention: a durable pair keeps it
 `max(deadline, repositoryTtlMs, controlHistoryTtlMs)` past the mint, and a receiver's ordering-track TTL defaults to
-the repository TTL (60 minutes), so a receiver remembers a track as long as its sender keeps the head. Two limits
+the repository TTL (60 minutes), counted from the last copy's arrival, so a receiver remembers a track for as long after
+its sender dropped the head as that copy was on its way (D1495). Two limits
 remain: sequences follow commit order, so under contention two publications of one track can commit out of publish order
 (a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
-1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
+1, where a send that falls between the two ends is refused as old. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
 `unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
 session keep one head per track under the pair input `orderingHeadNamespace` (the session's
