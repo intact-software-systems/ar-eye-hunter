@@ -500,6 +500,7 @@ function admit(input: AdmitInput): ReturnType<typeof admitWsQueueBoxServerSend> 
         nowEpochMs: input.nowEpochMs ?? T0,
         durableEffectTtlMs: THIRTY_MINUTES_MS,
         isExemptSignal: (message) => message.route.topicId === SIGNAL_TOPIC,
+        waitsForRoom: false,
         state: input.state
     });
 }

@@ -1,5 +1,6 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
+    byteLengthOfRallarCrdtJson,
     decodeRallarCrdtSyncRequestEnvelope,
     decodeRallarCrdtSyncResponseEnvelope,
     decodeRallarCrdtUpdateEnvelope,
@@ -15,11 +16,12 @@ import {
     decodeRallarCrdtCatchUpRequestEnvelope,
     decodeRallarCrdtCatchUpResponseEnvelope
 } from './decode-rallar-crdt-catch-up-envelope.ts';
-import type {
-    RallarCrdtServerEnvelopeKind,
-    RallarCrdtServerLiveValidationContext,
-    RallarCrdtServerTopicBridgeOptions,
-    RallarCrdtServerTopicScope
+import {
+    toRallarCrdtServerMaxUpdateBytes,
+    type RallarCrdtServerEnvelopeKind,
+    type RallarCrdtServerLiveValidationContext,
+    type RallarCrdtServerTopicBridgeOptions,
+    type RallarCrdtServerTopicScope
 } from './rallar-crdt-server-contracts.ts';
 
 export interface ValidateRallarCrdtServerLiveEnvelopeInput {
@@ -46,6 +48,9 @@ export function validateRallarCrdtServerLiveEnvelope(
     }
 
     if (envelope.right !== undefined) {
+        if (input.kind === 'update') {
+            issues.push(...validateStoredUpdateBytes(input.value, toRallarCrdtServerMaxUpdateBytes(options)));
+        }
         issues.push(
             ...validateLiveDocumentScope({
                 kind: input.kind,
@@ -63,6 +68,16 @@ export function validateRallarCrdtServerLiveEnvelope(
         valid: issues.length === 0,
         issues
     };
+}
+
+/** The store and every catch-up answer hold the whole update as the server writes it, so that is what is measured. */
+function validateStoredUpdateBytes(
+    update: JsonWireValue,
+    maxUpdateBytes: number
+): readonly RallarCrdtValidationIssue[] {
+    return byteLengthOfRallarCrdtJson(update) > maxUpdateBytes
+        ? [{ path: '$', code: 'update-too-large', message: `CRDT update exceeds ${maxUpdateBytes} bytes as stored.` }]
+        : [];
 }
 
 interface ValidateLiveDocumentScopeInput {
