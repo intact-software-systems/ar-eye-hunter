@@ -3,7 +3,12 @@ import { expect, test } from '@playwright/test';
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
 import { loseGraphicsContext, workshopFrame } from './rendering-checks.ts';
-import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -32,7 +37,10 @@ test('recover offline edits then transfer a tested creation without carrying the
     const privateCopy = await worldFile(page);
     expect(privateCopy.world.objects).toHaveLength(0);
     await button(page, 'Close').click();
-    await button(page, 'Place in world').click();
+    const chooseSpot = button(page, 'Choose spot');
+    await expect(chooseSpot).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
+    await expect(button(page, 'Play in world')).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await chooseSpot.click();
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Height' }).fill('1');
     await expect(button(page, 'Place')).toBeDisabled();
@@ -65,33 +73,31 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await button(page, 'Ideas').click();
     await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
-    const life = button(page, 'Play in world');
-    const place = button(page, 'Place in world');
+    const playInWorld = button(page, 'Play in world');
+    const chooseSpot = button(page, 'Choose spot');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
-    await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
-    await expect(life).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
     await button(page, 'Shape').click();
     await expect(depth).toBeInViewport({ ratio: 1 });
-    await expect(life).toBeInViewport({ ratio: 1 });
+    await expect(playInWorld).toBeInViewport({ ratio: 1 });
     await picture(page, 'create-actions');
     await page.getByLabel('Object name').fill('Harbour trout');
     await page.getByLabel('Object name').press('Enter');
     await button(page, 'Paint').click();
     await page.getByLabel('Mirror across').scrollIntoViewIfNeeded();
-    await expect(life).toBeInViewport({ ratio: 1 });
-    await expect(place).toBeInViewport({ ratio: 1 });
+    await expect(playInWorld).toBeInViewport({ ratio: 1 });
+    await expect(chooseSpot).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Hide tools')).toBeInViewport({ ratio: 1 });
-    await life.click();
+    await playInWorld.click();
     await button(page, 'Cancel').click();
     await button(page, 'Hide tools').click();
-    await expect(life).toBeInViewport({ ratio: 1 });
+    await expect(playInWorld).toBeInViewport({ ratio: 1 });
     await expect(page.getByLabel('Mirror across')).toBeHidden();
     await button(page, 'Paint').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Object name')).toHaveValue('Harbour trout');
-    await place.click();
-    await button(page, 'Place').click();
+    await chooseSpot.click();
+    await button(page, 'Place here').click();
     expect((await worldFile(page)).world.objects[0].name).toBe('Harbour trout');
 });
 
@@ -509,6 +515,7 @@ test('keep dark edges visible and all views reachable when turning a small phone
         await expect.soft(dialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1, timeout: 1100 });
     }
 });
+
 test('retain the keyboard block cursor between consecutive edits in a projection', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
@@ -619,6 +626,7 @@ test('sample a textured colour, recall it after reload and remove it without pai
     await button(page, 'Cancel').click();
     expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toEqual(Array(9).fill(19));
 });
+
 test('sample a different view in Create without changing the model', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
@@ -688,6 +696,7 @@ test('preview a custom repeating pattern on the drawing, cancel it, then apply a
     expect(world.sketch.grid.filter(Boolean)).toHaveLength(createTrout().grid.filter(Boolean).length);
     expect(world.sketch.grid).toContain(40);
 });
+
 test('stamp a surface on one visible block from the workshop, undo and redo, then place', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Ideas').click();
