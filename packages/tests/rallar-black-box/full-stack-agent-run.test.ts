@@ -61,7 +61,7 @@ function toScenarios(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]) {
 }
 
 describe('ALM run on an agent per role', () => {
-    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, hand-over, leader, claim, reply-first-wins and room frame proof scenarios for the three-agent family on every carrier', () => {
+    it('selects exactly the exhausted repair, paced list-isolation, receipted-audience, membership fence, hand-over, leader, claim, reply-first-wins, fast and room frame proof scenarios for the three-agent family on every carrier', () => {
         const rtcScenarioKeys = [
             'aggregated-receipt',
             'missing-recipient-retry',
@@ -86,7 +86,8 @@ describe('ALM run on an agent per role', () => {
                 'leader-outside-list',
                 'claim-first-wins',
                 'claim-expires-reclaims',
-                'reply-first-wins'
+                'reply-first-wins',
+                'fast-delivery'
             ],
             rtc: [
                 'repair-exhausted',
@@ -98,6 +99,7 @@ describe('ALM run on an agent per role', () => {
                 'leader-confirms',
                 'no-leader-refused',
                 'claim-refused-on-rtc',
+                'fast-delivery',
                 // The forged sender and the forged ordered sequence name recipient-b's principal, which this run's
                 // callers do not name.
                 'room-rtc-missing-proof',
@@ -116,6 +118,7 @@ describe('ALM run on an agent per role', () => {
                 'hand-over-late-joiner',
                 'leader-confirms',
                 'claim-first-wins',
+                'fast-delivery',
                 'room-rtc-missing-proof'
             ]
         };

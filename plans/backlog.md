@@ -1240,6 +1240,19 @@ fault that was only read before building its repair.
   re-root (`leader-rooting`) and a mesh's too-large delta in time. A rebuild after a failed update or a broken
   invariant is not held. The quality bound for these paths, the tree-keeping gate of #810 that they skip, is still
   open. [read in code, not run]
+- A room's mesh is planned anew after new delay measurements without the question whether that gains anything; a tree is
+  rebuilt only for a path at least a quarter shorter (`resolveRttRefinementNextHops`, D230). A known limit. The direction is
+  decided: decision 11 of [the group dynamics damping plan](active/group-dynamics-damping.md), a reshape only when a fresh plan
+  would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
+  of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
+  [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
+  version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
+  measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, and the comparison with 30 agents does not replace it.
+- How often does a real API process stand still for about a second? That ends its links to the other processes for a moment (heartbeat
+  timeout 1,000 ms, D1263), and signals of that moment are lost: an unanswered offer is sent again after 2, 4 and 8 s. In local runs
+  with 30 browser pages on the same 4 cores it was 3 of 16. Each process logs when a link goes down and why;
+  count `heartbeat-timeout` in the servers' logs before the timeout is judged. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
 - Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.

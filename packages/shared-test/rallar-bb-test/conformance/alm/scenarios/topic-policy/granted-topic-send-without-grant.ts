@@ -8,12 +8,12 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../alm-conformance-step-identities.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
 import { toAlmCellPrincipalStartCommands } from '../../granted-topic/to-alm-cell-start-state.ts';
 import { toGrantAppliedHeadCommands } from '../../granted-topic/to-grant-applied-head-commands.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../topic/alm-conformance-topic-ids.ts';
 
 /**
  * A7 row 1. The receiver, which owns the room, revokes every permission of its own on the topic the lane's server

@@ -1,3 +1,4 @@
+import { FULL_COHORT_AGENT_COUNT } from '../../../src/hetzner/full-cohort-waves.ts';
 import { readLivenessCapture } from '../read-liveness-capture.ts';
 
 // #1194. First 15 C heartbeats in the historical incident had a 39.351 s
@@ -15,6 +16,12 @@ export class HeartbeatDelay {
         ) {
             throw new Error(
                 'Heartbeat delay requires early or late with liveness capture and the replica C stall replay'
+            );
+        }
+        const agents = Number(env.RALLAR_BLACK_BOX_SIGNALING_AGENTS ?? FULL_COHORT_AGENT_COUNT);
+        if (agents !== FULL_COHORT_AGENT_COUNT) {
+            throw new Error(
+                `Heartbeat delay holds 15 heartbeats of replica C and needs ${FULL_COHORT_AGENT_COUNT} agents, not ${agents}`
             );
         }
         if (env.RALLAR_API_BASE_URL === env.VITE_RALLAR_API_BASE_URL_C) {

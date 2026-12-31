@@ -156,7 +156,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
     {
         paths: [/^tests\/playwright\/rallar-black-box\/full-stack-alm-conformance\.spec\.ts$/u],
-        lanes: ['e2e-app', 'alm-smoke', 'alm-full']
+        lanes: ['e2e-app', 'postgres-proofs', 'alm-smoke', 'alm-full']
     },
     {
         paths: [/^tests\/playwright\/rallar-black-box\/full-stack-recipe-console-monitor\.spec\.ts$/u],
