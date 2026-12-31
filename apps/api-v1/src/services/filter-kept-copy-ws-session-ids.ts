@@ -9,14 +9,14 @@ import {
 } from './filter-granted-ws-recipient-session-ids.ts';
 
 export interface FilterKeptCopyWsSessionIdsInput
-    extends Omit<FilterGrantedWsRecipientSessionIdsInput, 'durableEligibleSessionIds'> {
+    extends Omit<FilterGrantedWsRecipientSessionIdsInput, 'durableEligibleSessionIds' | 'departedPublisher'> {
     /** The candidates whose socket here is open and in the row's scope, with the principal each is signed in as. */
     readonly principalIdBySessionId: ReadonlyMap<string, string>;
 }
 
 /**
  * Who may still read a room copy kept for them (D1491), as of one fresh read. A granted row is judged as every step
- * judges it. Any other asks for membership and not presence: a page that reconnects opens its socket before it is
+ * judges it, but a publisher that has left the room takes nothing from its recipients. Any other asks for membership and not presence: a page that reconnects opens its socket before it is
  * present in the room again. Nobody for a room with no current snapshot, one that is not active, or a read that
  * answers for another room; a failed read rejects, so the copy waits for its retry.
  */
@@ -26,7 +26,11 @@ export async function filterKeptCopyWsSessionIds(
     const { message, principalIdBySessionId, nowEpochMs } = input;
     const openSessionIds = input.candidateSessionIds.filter((sessionId) => principalIdBySessionId.has(sessionId));
     if (input.grantedTopics.has(message.route.topicId)) {
-        return await filterGrantedWsRecipientSessionIds({ ...input, durableEligibleSessionIds: openSessionIds });
+        return await filterGrantedWsRecipientSessionIds({
+            ...input,
+            durableEligibleSessionIds: openSessionIds,
+            departedPublisher: 'allowed'
+        });
     }
     const groupRef = readALTargetGroupRef(message);
     if (groupRef === undefined || openSessionIds.length === 0) {

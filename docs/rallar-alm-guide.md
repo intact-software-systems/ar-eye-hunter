@@ -585,9 +585,9 @@ on `ws` ([Carriers](./rallar-alm-limits.md#carriers)), and encrypted publication
 The WS server keeps a room message's copy for a recipient it cannot send to at once, and checks again
 whether that recipient may read it before it sends it: on a granted topic by its grant and
 subscription, on any other by its membership of the room
-([D1491](decisions/alm/d1491.md#d1491)). A page that reconnects therefore gets a kept copy of a granted
-topic only while the subscription the message was admitted for still holds; a new connection
-subscribes anew.
+([D1491](decisions/alm/d1491.md#d1491)). After a reconnect a page does not get the granted-topic
+messages kept for its earlier connection, also when its grant still holds: the new connection
+subscribes anew and gets what is published from then on.
 
 **How fast a revoke takes effect.** A page reads that its `subscribe` was revoked at its next
 subscription renewal, up to 20 s later, and until then its subscription reads `active`

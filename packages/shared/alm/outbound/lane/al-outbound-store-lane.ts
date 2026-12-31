@@ -742,7 +742,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
-                    ...toALOutboundCopyAttempt(effect.entry, payload.attemptIdentity),
+                    ...toALOutboundCopyAttempt(effect.entry),
                     getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
                 },
                 attempts: effect.attempts

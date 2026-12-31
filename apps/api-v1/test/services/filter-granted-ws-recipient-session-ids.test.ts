@@ -74,6 +74,18 @@ test('a granted row whose publisher lost its publish grant reaches nobody', asyn
     assert.deepEqual(eligible, []);
 });
 
+test('a granted row whose publisher has left the room reaches its subscribers only where that is allowed', async () => {
+    const { snapshot, ...rest } = grantedAuthority();
+    const withoutAlice = { ...snapshot, activeSessions: snapshot.activeSessions.filter((session) => session.sessionId !== 'alice') };
+    const input = {
+        ...portInput(feedMessage('alice'), ['bob', 'carol']),
+        readPublicationAuthority: () => Promise.resolve({ ...rest, snapshot: withoutAlice })
+    };
+
+    assert.deepEqual(await filterGrantedWsRecipientSessionIds(input), []);
+    assert.deepEqual(await filterGrantedWsRecipientSessionIds({ ...input, departedPublisher: 'allowed' }), ['bob']);
+});
+
 test('a server-origin granted row re-checks the subscribe half only', async () => {
     const eligible = await filterGrantedWsRecipientSessionIds({
         ...portInput(feedMessage(SERVER_PEER_ID), ['alice', 'bob', 'carol']),
@@ -118,6 +130,7 @@ function portInput(message: ALMessage, durableEligibleSessionIds: readonly strin
         durableEligibleSessionIds,
         grantedTopics,
         serverPeerId: SERVER_PEER_ID,
+        departedPublisher: 'refused',
         readPublicationAuthority: () => Promise.resolve(grantedAuthority()),
         nowEpochMs: Date.now()
     };

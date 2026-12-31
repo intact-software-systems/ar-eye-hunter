@@ -18,6 +18,8 @@ export interface FilterGrantedWsRecipientSessionIdsInput extends CapturedWsRecip
     readonly grantedTopics: WsGrantedTopicSet;
     /** The id the WS server publishes its own rows under: such a row re-checks the subscribe half alone (D496). */
     readonly serverPeerId: string;
+    /** Whether a row still reaches its recipients once its publisher has no session in the room. */
+    readonly departedPublisher: 'refused' | 'allowed';
     /**
      * The version-probed snapshot with the topic's subscription rows and live generations read fresh after it: durable
      * authority as of this step, never a TTL cache.
@@ -31,9 +33,9 @@ export interface FilterGrantedWsRecipientSessionIdsInput extends CapturedWsRecip
 
 /**
  * The D498 re-check of one dispatch step. A `members` row keeps the socket and scope filter's result. A granted row is
- * re-admitted on the probed authority: its publisher must still hold `publish`, and only durable-eligible sessions
- * whose live subscription still asserts the generation the row captured for them stay (D489); a row that captured no
- * generations reaches nobody. A failed read rejects, so the step sends nothing and its row retries; a room the read
+ * re-admitted on the probed authority: its publisher must still hold `publish`, or for a kept copy alone may have left
+ * the room (D1491), and only durable-eligible sessions whose live subscription still asserts the generation the row
+ * captured for them stay (D489); a row that captured no generations reaches nobody. A failed read rejects, so the step sends nothing and its row retries; a room the read
  * finds no current snapshot of is a fact, not a failure: the row reaches nobody and completes, charging nothing.
  */
 export async function filterGrantedWsRecipientSessionIds(
@@ -70,10 +72,13 @@ function readGrantedRowAudience(
         message,
         nowEpochMs: input.nowEpochMs
     } as const;
-    if (message.id.senderId === input.serverPeerId) {
+    const origin = authority.snapshot.activeSessions.find((session) => session.sessionId === message.id.senderId);
+    if (
+        message.id.senderId === input.serverPeerId ||
+        (origin === undefined && input.departedPublisher === 'allowed')
+    ) {
         return Either.ofRight(computeRoomPublicationAudience(admission));
     }
-    const origin = authority.snapshot.activeSessions.find((session) => session.sessionId === message.id.senderId);
     return origin === undefined
         ? Either.ofLeft({ code: 'no-publish-grant', logMessage: `Publisher ${message.id.senderId} has left the room.` })
         : computeRoomPublicationAdmission({

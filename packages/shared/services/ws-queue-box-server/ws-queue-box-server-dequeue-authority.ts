@@ -126,6 +126,7 @@ export namespace WsQueueBoxServerDequeueAuthority {
         readonly lifecycle: ALOutboundCopyAttempt;
         /** The connection the copy names, when this process holds it. */
         readonly connection: ConnectionContext | undefined;
+        readonly nowMs: number;
     }
 
     /** The durable re-check of a sent admission's audience, and the frozen recipients its route left out (B6). */
@@ -284,8 +285,8 @@ export class WsQueueBoxServerDequeueAuthority {
         message: ALMessage,
         copy: WsQueueBoxServerDequeueAuthority.RecipientCopy
     ): Promise<Pick<WsQueueBoxServerDequeueAuthority.CurrentAudience, 'dropped'> | undefined> {
-        const { prepared, lifecycle, connection } = copy;
-        if (!connection?.isOpen || !isWsQueueBoxServerKeptCopy({ prepared, message, lifecycle, connection })) {
+        const { connection, prepared } = copy;
+        if (!connection?.isOpen || !isWsQueueBoxServerKeptCopy({ ...copy, message, connection })) {
             return undefined;
         }
         const { admissionStore, targetResolution } = this.dependencies;

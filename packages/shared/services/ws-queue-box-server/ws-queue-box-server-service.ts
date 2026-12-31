@@ -1123,7 +1123,12 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'no-targets', submissionAttempted: false, reason: 'A later row of the track reached it' };
         }
         const connection = this.socket.connections.get(prepared.connectionId);
-        const refusal = await this.dequeueAuthority.readKeptCopyRefusal(canonical, { prepared, lifecycle, connection });
+        const refusal = await this.dequeueAuthority.readKeptCopyRefusal(canonical, {
+            prepared,
+            lifecycle,
+            connection,
+            nowMs: this.clock.nowMs()
+        });
         if (refusal !== undefined) {
             await this.trackOrder.writeOutsideAudience(canonical, refusal.dropped, 'open-here');
             return { status: 'no-targets', submissionAttempted: false, reason: 'It may not read the kept copy' };

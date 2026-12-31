@@ -1,6 +1,10 @@
 import { afterEach, setSystemTime, spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import { toAccountSessionLogout } from '@shared-server/rallar-system/auth/mutation/compute/compute-auth-account-access.ts';
+import { toAuthLogoutOutbox } from '@shared-server/rallar-system/auth/mutation/compute/to-auth-logout-outbox.ts';
+import { toAuthLogoutProvenanceFacts } from '@shared-server/rallar-system/auth/mutation/compute/to-auth-logout-provenance-facts.ts';
+import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { GroupPublicationAuthority } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import { encodeLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
@@ -143,6 +147,18 @@ interface KeptCopyRead {
     readonly fact: string;
     readonly topicId: string;
     readonly read: RoomRead;
+}
+
+/** What the next attempt reads after Carol's first copy failed to send, and how many copies she gets. */
+interface FailedSendCheck extends KeptCopyRead {
+    readonly delivered: 0 | 1;
+}
+
+/** What differs for the publisher Alice from the room of `GRANTS`. */
+interface PublisherReadInput {
+    readonly mayPublish?: boolean;
+    /** False once the room holds no session of hers. */
+    readonly present?: boolean;
 }
 
 /** What differs for Carol, or for the whole room, from the room of `GRANTS`. */
@@ -860,6 +876,13 @@ for (const [ack, delivery] of OVER_WIRE_LIMIT_DELIVERIES) {
     });
 }
 
+/** Carol's session signs in on another instance: her subscription is a new one, her membership the same. */
+const KEPT_ELSEWHERE_CHECKS = [
+    { topicId: FEED, refused: true },
+    { topicId: MEMBERS_TOPIC, refused: true },
+    { topicId: MEMBERS_TOPIC, refused: false }
+] as const;
+
 const KEPT_COPY_REFUSALS: readonly KeptCopyRead[] = [
     { fact: 'the grant is revoked', topicId: FEED, read: revokedReads() },
     { fact: 'the topic is unsubscribed', topicId: FEED, read: subscriptionReads(UNSUBSCRIBED_CAROL) },
@@ -893,61 +916,130 @@ for (const { fact, topicId, read } of KEPT_COPY_REFUSALS) {
     });
 }
 
-const KEPT_COPY_DELIVERIES: readonly KeptCopyRead[] = [
-    { fact: 'the subscription still holds', topicId: FEED, read: subscriptionReads(SUBSCRIBED) },
-    { fact: 'the member is not present in the room yet', topicId: MEMBERS_TOPIC, read: carolReads({ present: false }) }
+test('a kept copy is sent once when the member is not present in the room yet', async () => {
+    await withHarness({ fanout: 'outbox' }, async (harness) => {
+        addConnection(harness.server, 'alice');
+        addConnection(harness.server, 'bob');
+        const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-delivered', topicId: MEMBERS_TOPIC });
+        await keepCopyForCarol(harness, message);
+
+        harness.recheck.read = carolReads({ present: false });
+        const carol = addConnection(harness.server, 'carol');
+        await waitFor(() => readDelivered(carol, message) > 0);
+        await settle();
+
+        assert.equal(readDelivered(carol, message), 1);
+        assert.deepEqual(await readUnfinishedCopies(harness, message), []);
+    });
+});
+
+const FAILED_SEND_CHECKS: readonly FailedSendCheck[] = [
+    { fact: 'the grant is revoked', topicId: FEED, read: revokedReads(), delivered: 0 },
+    { fact: 'the member is removed', topicId: MEMBERS_TOPIC, read: carolReads({ member: { status: 'removed' } }), delivered: 0 },
+    { fact: 'the publisher may no longer publish', topicId: FEED, read: publisherReads({ mayPublish: false }), delivered: 0 },
+    { fact: 'the subscription still holds', topicId: FEED, read: subscriptionReads(SUBSCRIBED), delivered: 1 },
+    { fact: 'the publisher has left the room', topicId: FEED, read: publisherReads({ present: false }), delivered: 1 },
+    { fact: 'the publisher has left the room', topicId: MEMBERS_TOPIC, read: publisherReads({ present: false }), delivered: 1 }
 ];
 
-for (const { fact, topicId, read } of KEPT_COPY_DELIVERIES) {
-    test(`a kept copy is sent once when ${fact} (${topicId})`, async () => {
+for (const { fact, topicId, read, delivered } of FAILED_SEND_CHECKS) {
+    test(`a copy whose send failed is ${delivered === 0 ? 'not sent' : 'sent once'} by its next attempt when ${fact} (${topicId})`, async () => {
         await withHarness({ fanout: 'outbox' }, async (harness) => {
-            addConnection(harness.server, 'alice');
-            addConnection(harness.server, 'bob');
-            const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-delivered', topicId });
-            await keepCopyForCarol(harness, message);
+            const frames = addAudience(harness.server);
+            const message = feedMessage({ senderId: 'alice', msgId: 'failed-send', topicId });
+            await failFirstSendToCarol(harness, message, read);
 
-            harness.recheck.read = read;
-            const carol = addConnection(harness.server, 'carol');
-            await waitFor(() => readDelivered(carol, message) > 0);
-            await settle();
+            await waitFor(async () => (await readUnfinishedCopies(harness, message)).length === 0);
 
-            assert.equal(readDelivered(carol, message), 1);
-            assert.deepEqual(await readUnfinishedCopies(harness, message), []);
+            assert.equal(readDelivered(frames.carol, message), delivered);
         });
     });
 }
 
 for (const topicId of [FEED, MEMBERS_TOPIC]) {
-    test(`a kept copy whose check cannot read waits, and is sent once the check reads again (${topicId})`, async () => {
+    test(`a copy whose check cannot read waits, and is sent once the check reads again (${topicId})`, async () => {
         await withHarness({ fanout: 'outbox' }, async (harness) => {
-            addConnection(harness.server, 'alice');
-            addConnection(harness.server, 'bob');
+            const frames = addAudience(harness.server);
             const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-unread', topicId });
-            await keepCopyForCarol(harness, message);
-
             let failedReads = 0;
-            harness.recheck.read = () => {
+            await failFirstSendToCarol(harness, message, () => {
                 failedReads += 1;
                 return Promise.reject(new Error('room read failed'));
-            };
-            const carol = addConnection(harness.server, 'carol');
+            });
+
             await waitFor(() => failedReads >= 2);
-            assert.equal(readDelivered(carol, message), 0);
+            assert.equal(readDelivered(frames.carol, message), 0);
             assert.equal((await readUnfinishedCopies(harness, message)).length, 1);
 
             harness.recheck.read = subscriptionReads(SUBSCRIBED);
-            await waitFor(() => readDelivered(carol, message) > 0);
+            await waitFor(() => readDelivered(frames.carol, message) > 0);
             await settle();
 
-            assert.equal(readDelivered(carol, message), 1);
+            assert.equal(readDelivered(frames.carol, message), 1);
+        });
+    });
+
+    test(`a kept copy is not sent to a member whose account was blocked (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            const frames = addAudience(harness.server);
+            const message = feedMessage({ senderId: 'alice', msgId: 'blocked-account', topicId });
+            // The block ends her session, not her membership: every read of the room still finds her in it.
+            await failFirstSendToCarol(harness, message, subscriptionReads(SUBSCRIBED));
+
+            logOutBlockedAccount(harness.service, 'carol');
+            const [atLogout] = await readUnfinishedCopies(harness, message);
+            await waitFor(async () => {
+                const [copy] = await readUnfinishedCopies(harness, message);
+                return copy !== undefined && copy.dequeueAudit.nextTs?.epochMilliseconds !== atLogout?.dequeueAudit.nextTs?.epochMilliseconds;
+            });
+
+            assert.equal(harness.server.connections.get('carol')?.isOpen, false);
+            assert.equal(readDelivered(frames.carol, message), 0);
+        });
+    });
+
+    test(`a copy that has waited two seconds for its first send is checked again before it is sent (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            const frames = addAudience(harness.server);
+            const message = feedMessage({ senderId: 'alice', msgId: 'waited-in-line', topicId });
+            setSystemTime(Date.now());
+            const bob = harness.server.connections.get('bob')!.socket;
+            const send = bob.send.bind(bob);
+            // Bob's copy goes first; Carol's waits behind it.
+            spyOn(bob, 'send').mockImplementationOnce((frame) => {
+                setSystemTime(Date.now() + 2_000);
+                harness.recheck.read = toCarolRefusal(topicId);
+                return send(frame);
+            });
+
+            await harness.service.acceptIncomingMessage(message, 'alice');
+            await waitFor(() => readDelivered(frames.bob, message) > 0);
+            await waitFor(async () => (await readUnfinishedCopies(harness, message)).length === 0);
+
+            assert.equal(readDelivered(frames.carol, message), 0);
         });
     });
 
     for (const cluster of [false, true]) {
-        test(`a copy planned again for a missing receipt is checked again before it is sent (${topicId}, cluster ${cluster})`, async () => {
+        test(`copies planned again for a missing receipt are judged by one read of the room (${topicId}, cluster ${cluster})`, async () => {
             await withHarness({ fanout: 'outbox', cluster }, async (harness) => {
                 const frames = addAudience(harness.server);
-                harness.recheck.read = entitledTwiceThen(toCarolRefusal(topicId));
+                const message = shortReceiptWaitMessage('second-copy', topicId, 50);
+
+                await harness.service.acceptIncomingMessage(message, 'alice');
+                await waitFor(() => readDelivered(frames.bob, message) >= 2 && readDelivered(frames.carol, message) >= 2);
+
+                // Admission, dispatch, route and dequeue read the room, then the plan of the second copies.
+                assert.equal(harness.readCount(), 5);
+            });
+        });
+    }
+
+    for (const cluster of [false, true]) {
+        test(`no second copy is planned for a member who may no longer read it (${topicId}, cluster ${cluster})`, async () => {
+            await withHarness({ fanout: 'outbox', cluster }, async (harness) => {
+                const frames = addAudience(harness.server);
+                harness.recheck.read = entitledOnceThen(toCarolRefusal(topicId));
                 const message = shortReceiptWaitMessage('second-copy', topicId, 50);
 
                 await harness.service.acceptIncomingMessage(message, 'alice');
@@ -960,45 +1052,25 @@ for (const topicId of [FEED, MEMBERS_TOPIC]) {
     }
 }
 
-for (const topicId of [FEED, MEMBERS_TOPIC]) {
-    for (const refused of [true, false]) {
-        test(`a kept copy another instance planned is checked by the one that sends it (${topicId}, ${refused ? 'refused' : 'sent'})`, async () => {
-            await withHarness({ fanout: 'outbox', cluster: true }, async (planning) => {
-                addConnection(planning.server, 'alice');
-                addConnection(planning.server, 'bob');
-                // Long enough that the receipt still waits when the second instance takes the copy.
-                const message = shortReceiptWaitMessage('kept-copy-elsewhere', topicId, 500);
-                await keepCopyForCarol(planning, message, 'second');
-                await planning.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
+for (const { topicId, refused } of KEPT_ELSEWHERE_CHECKS) {
+    test(`a kept copy another instance planned is checked by the one that sends it (${topicId}, ${refused ? 'refused' : 'sent'})`, async () => {
+        await withHarness({ fanout: 'outbox', cluster: true }, async (planning) => {
+            addConnection(planning.server, 'alice');
+            addConnection(planning.server, 'bob');
+            // Long enough that the receipt still waits when the second instance takes the copy.
+            const message = shortReceiptWaitMessage('kept-copy-elsewhere', topicId, 500);
+            await keepCopyForCarol(planning, message, 'second');
+            await planning.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
 
-                await planning.engine.stop();
+            await planning.engine.stop();
 
-                planning.recheck.read = refused ? toCarolRefusal(topicId) : subscriptionReads(SUBSCRIBED);
-                await withHarness({ fanout: 'outbox', cluster: true, cell: planning.cell }, async (sending) => {
-                    const carol = addConnection(sending.server, 'carol');
-                    await waitFor(async () => (await readUnfinishedCopies(sending, message)).length === 0);
+            planning.recheck.read = refused ? toCarolRefusal(topicId) : carolReads({ present: false });
+            await withHarness({ fanout: 'outbox', cluster: true, cell: planning.cell }, async (sending) => {
+                const carol = addConnection(sending.server, 'carol');
+                await waitFor(async () => (await readUnfinishedCopies(sending, message)).length === 0);
 
-                    assert.equal(readDelivered(carol, message), refused ? 0 : 1);
-                });
+                assert.equal(readDelivered(carol, message), refused ? 0 : 1);
             });
-        });
-    }
-
-    test(`a copy whose send failed is checked again before its next attempt (${topicId})`, async () => {
-        await withHarness({ fanout: 'outbox' }, async (harness) => {
-            const frames = addAudience(harness.server);
-            const message = feedMessage({ senderId: 'alice', msgId: 'failed-send', topicId });
-            const carolSocket = harness.server.connections.get('carol')!.socket;
-            const send = spyOn(carolSocket, 'send').mockImplementationOnce(() => {
-                harness.recheck.read = toCarolRefusal(topicId);
-                return DROPPED_FRAME;
-            });
-
-            await harness.service.acceptIncomingMessage(message, 'alice');
-            await waitFor(() => send.mock.calls.length > 0 && readDelivered(frames.bob, message) > 0);
-            await waitFor(async () => (await readUnfinishedCopies(harness, message)).length === 0);
-
-            assert.equal(readDelivered(frames.carol, message), 0);
         });
     });
 }
@@ -1118,6 +1190,7 @@ function createRecipientEligibilityFilters(
                 durableEligibleSessionIds: filterOpenSessionIds(captured.candidateSessionIds),
                 grantedTopics,
                 serverPeerId: SERVER_PEER_ID,
+                departedPublisher: 'refused',
                 readPublicationAuthority: roomReads.readRecheckRoom,
                 nowEpochMs: Date.now()
             }),
@@ -1217,13 +1290,14 @@ function toCarolRefusal(topicId: string): RoomRead {
     return topicId === FEED ? revokedReads() : carolReads({ member: { status: 'removed' } });
 }
 
-/** The dequeue and the plan of the second copies find Carol entitled; every read after them is `next`. */
-function entitledTwiceThen(next: RoomRead): RoomRead {
-    const entitled = grantedReads(2);
+/** The dequeue finds Carol entitled; every read after it is `next`. */
+function entitledOnceThen(next: RoomRead): RoomRead {
+    const entitled = grantedReads(1);
     return () => (entitled.shift() ?? next)();
 }
 
-function carolReads({ member, group, present = true }: CarolReadInput): RoomRead {
+/** The room holds sessions of active members alone, and none once it is not active. */
+function carolReads({ member, group, present = member === undefined && group === undefined }: CarolReadInput): RoomRead {
     const { snapshot, ...rest } = createAuthority(GRANTS, { snapshotVersion: 4 });
     const authority = {
         ...rest,
@@ -1235,6 +1309,13 @@ function carolReads({ member, group, present = true }: CarolReadInput): RoomRead
         }
     };
     return () => Promise.resolve(present ? authority : withoutLiveGeneration(authority, 'carol'));
+}
+
+/** The room as Alice's own right to publish or presence changes; Bob and Carol stay entitled. */
+function publisherReads({ mayPublish = true, present = true }: PublisherReadInput): RoomRead {
+    const { snapshot, ...rest } = createAuthority(mayPublish ? GRANTS : { ...GRANTS, alice: undefined }, { snapshotVersion: 4 });
+    const activeSessions = snapshot.activeSessions.filter((session) => present || session.sessionId !== 'alice');
+    return () => Promise.resolve({ ...rest, snapshot: { ...snapshot, activeSessions } });
 }
 
 interface CreateAuthorityOptions {
@@ -1490,6 +1571,49 @@ async function keepCopyForCarol(
     });
     encoding.mockRestore();
     assert.equal(readDelivered(socket.sent, message), deliveredBefore);
+}
+
+/** Publishes the message and fails Carol's first copy on her open socket; her next attempt reads `next`. */
+async function failFirstSendToCarol(harness: GrantedDeliveryHarness, message: ALMessage, next: RoomRead): Promise<void> {
+    const carol = harness.server.connections.get('carol')!.socket;
+    const send = spyOn(carol, 'send').mockImplementationOnce(() => {
+        harness.recheck.read = next;
+        return DROPPED_FRAME;
+    });
+    await harness.service.acceptIncomingMessage(message, 'alice');
+    await waitFor(() => send.mock.calls.length > 0);
+}
+
+/** Delivers the logout that blocking an account commits for the session. */
+function logOutBlockedAccount(service: WsQueueBoxServerService, sessionId: string): void {
+    const capturedAtEpochMs = Date.now();
+    const session = toAuthSession(sessionId, capturedAtEpochMs);
+    const command = toAccountSessionLogout({
+        version: 1,
+        kind: 'set-account-access',
+        requestId: 'block-account',
+        capturedAtEpochMs,
+        administrator: toAuthSession('administrator', capturedAtEpochMs),
+        target: { kind: 'client-id', clientId: session.clientId },
+        status: 'disabled'
+    }, session);
+    const message = decodePersistedALMessage(toAuthLogoutOutbox(command, { serviceId: SERVER_PEER_ID, traceId: 'trace-block-account' }).resource);
+    const { target } = toAuthLogoutProvenanceFacts(command, message);
+    if (target.kind !== 'exact-invalidated-session') {
+        throw new Error('a logout names the session it ends');
+    }
+    service.sendToTargetsWithResult({ message, sessionInvalidation: target.sessionInvalidation, sentPositions: null });
+}
+
+function toAuthSession(sessionId: string, issuedAtEpochMs: number): PersistedAuthSession {
+    return {
+        clientId: sessionId,
+        username: sessionId,
+        sessionId,
+        accessTokenDigest: `digest-${sessionId}`,
+        issuedAtEpochMs,
+        expiresAtEpochMs: issuedAtEpochMs + 3_600_000
+    };
 }
 
 async function readUnfinishedCopies(harness: GrantedDeliveryHarness, message: ALMessage) {

@@ -136,11 +136,13 @@ and no process can tell which: the copy is tried again, uncharged, after a thirt
 six minutes (D1453). `computeWsQueueBoxServerUnopenedRecipientResult` decides it.
 
 The server checks again whether the recipient may read a kept copy before it sends it (D1491). A kept copy
-(`isWsQueueBoxServerKeptCopy`) is a room copy that is a resend, that an earlier attempt failed on, or whose connection is
-newer than the copy. `WsQueueBoxServerDequeueAuthority.readKeptCopyRefusal` runs the re-check above with the `keptCopy`
-filter: a granted topic asks for the grant and the captured subscription, any other for active membership, not
-presence. A refused recipient is recorded outside the receipt; a read that fails leaves the copy for its retry. A first
-copy to the connection it was planned for reads nothing.
+(`isWsQueueBoxServerKeptCopy`) is a room copy that an earlier attempt failed on, whose connection is newer than the copy,
+or that is two seconds old. `WsQueueBoxServerDequeueAuthority.readKeptCopyRefusal` runs the re-check above with the
+`keptCopy` filter: a granted topic asks for the grant and the captured subscription, and for the publisher's grant while
+the publisher is in the room; any other for active membership, not presence. A refused recipient is recorded outside the
+receipt; a read that fails leaves the copy for its retry. Any other copy, a resend included, goes out on the judgement of
+the dequeue or the repair that planned it and reads nothing. A refused copy keeps its position on an ordered track, so a
+later message names it as earlier.
 
 ## Private receipt evidence
 

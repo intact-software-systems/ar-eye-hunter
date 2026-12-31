@@ -49,6 +49,7 @@ export function createApiV1CapturedRecipientEligibilityFilters(
                 durableEligibleSessionIds: filterEligibleDurableWsSessionIds({ ...captured, socketServer, nowMs }),
                 grantedTopics,
                 serverPeerId,
+                departedPublisher: 'refused',
                 readPublicationAuthority,
                 nowEpochMs: nowMs
             });
