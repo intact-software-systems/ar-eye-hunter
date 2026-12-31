@@ -39,7 +39,7 @@ export function appDirectory(apps: readonly PublicApp[], games: readonly PublicG
 
 function toAppListing(app: PublicApp, games: readonly PublicGame[]): string {
     const artwork = app.key === 'dropworks'
-        ? '../../dropworks/public/drawbridge.jpg'
+        ? '../../dropworks/public/drawbridge.webp'
         : games.find((game) => game.href === app.href)?.artwork;
     const cover = artwork
         ? '<img alt="" src="' + escapeAttribute(artwork) + '">'
