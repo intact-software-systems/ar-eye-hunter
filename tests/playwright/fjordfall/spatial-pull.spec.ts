@@ -1,8 +1,18 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Locator,
+    type Page
+} from '@playwright/test';
 
 import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { openDiskShapes } from './open-disk-shapes.ts';
-import { button, drawSquare, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function openPull(page: Page, shape: 'Cube' | 'Ball') {
     if (shape === 'Cube') {
@@ -250,12 +260,20 @@ test.describe('solid touch', () => {
         const box = (await canvas.boundingBox())!;
         const first = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
         const touch = await page.context().newCDPSession(page);
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+        // A machine-speed swipe can make Chromium suppress the click on the next tap.
+        // Model a 250 ms drag and a 150 ms hold before lifting the finger.
+        const releaseSeconds = Date.now() / 1000;
+        await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            timestamp: releaseSeconds - 0.4,
+            touchPoints: [first]
+        });
         await touch.send('Input.dispatchTouchEvent', {
             type: 'touchMove',
+            timestamp: releaseSeconds - 0.15,
             touchPoints: [{ ...first, x: first.x + 40 }]
         });
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: releaseSeconds, touchPoints: [] });
         await touch.detach();
         const apply = button(page, 'Apply');
         await expect(apply).toBeEnabled();
