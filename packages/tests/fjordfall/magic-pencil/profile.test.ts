@@ -88,3 +88,47 @@ it('keeps the tapered edge of a leg inside the sketchbook page', () => {
     const leg = polygon([{ x: 1.99, y: 0 }, { x: 1.99, y: -1 }]);
     expect(Math.max(...leg.map((point) => point.x))).toBeLessThanOrEqual(2);
 });
+
+it('keeps the hand-drawn bend until snapping straightens a nearly horizontal stroke', () => {
+    const stroke = [{ x: -1, y: 0 }, { x: -.45, y: .08 }, { x: .2, y: -.02 }, { x: 1, y: .07 }];
+    const drawn = profile(stroke, false);
+    assert.isDefined(drawn);
+    expect(drawn.length).toBeGreaterThan(4);
+    const line = polygon(stroke);
+    expect(line).toHaveLength(4);
+    expect(line[0].x).toBeCloseTo(line[3].x);
+    expect(line[1].x).toBeCloseTo(line[2].x);
+    expect(line[0].y + line[3].y).toBeCloseTo(line[1].y + line[2].y);
+});
+
+it('aligns near verticals and diagonals but keeps a deliberate shallow slope', () => {
+    for (const [x, y, angle] of [[.06, 1, Math.PI / 2], [-1, .96, 3 * Math.PI / 4], [1, .3, Math.atan(.3)]]) {
+        const [a, b, c, d] = polygon([{ x: 0, y: 0 }, { x, y }]);
+        expect(Math.atan2(b.y + c.y - a.y - d.y, b.x + c.x - a.x - d.x)).toBeCloseTo(angle, 6);
+    }
+});
+
+it('evens an almost-square and levels its sides only when requested', () => {
+    const stroke = [{ x: 0, y: 0 }, { x: 1.09, y: .05 }, { x: 1.05, y: 1.05 }, { x: -.04, y: 1 }, { x: 0, y: 0 }];
+    const drawn = profile(stroke, false);
+    expect(drawn).toContainEqual({ x: 1.09, y: .05 });
+    const square = polygon(stroke);
+    const xs = square.map((p) => p.x);
+    const ys = square.map((p) => p.y);
+    expect(new Set(xs).size).toBe(2);
+    expect(new Set(ys).size).toBe(2);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(Math.max(...ys) - Math.min(...ys), 6);
+});
+
+it('corrects an uneven circle while retaining the original ripples in freehand mode', () => {
+    const stroke = Array.from({ length: 81 }, (_, index) => {
+        const angle = index * Math.PI / 40;
+        const radius = 1 + .065 * Math.sin(angle * 4) + .055 * Math.sin(angle * 8);
+        return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+    });
+    const drawn = profile(stroke, false);
+    assert.isDefined(drawn);
+    expect(Math.max(...drawn.map((p) => Math.hypot(p.x, p.y)))).toBeGreaterThan(1.09);
+    const radii = polygon(stroke).map((p) => Math.hypot(p.x, p.y));
+    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(.01);
+});

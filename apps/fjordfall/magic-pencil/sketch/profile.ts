@@ -6,15 +6,14 @@ import {
 
 import { crosses, type Point } from '../../creature/clay.ts';
 
-export function profile(points: readonly Point[]): Point[] | undefined {
+export function profile(points: readonly Point[], snap = true): Point[] | undefined {
+    if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) {
+        return undefined;
+    }
     const path: Vector2[] = [];
     for (const { x, y } of points) {
-        if (!Number.isFinite(x) || !Number.isFinite(y)) {
-            return undefined;
-        }
         const point = new Vector2(x, y);
-        const last = path.at(-1);
-        if (!last || last.distanceTo(point) > .01) {
+        if (path.length === 0 || path[path.length - 1].distanceTo(point) > .01) {
             path.push(point);
         }
     }
@@ -25,7 +24,7 @@ export function profile(points: readonly Point[]): Point[] | undefined {
     }
 
     const gap = path[0].distanceTo(path[path.length - 1]);
-    const shape = gap < span * .19 ? computeLoop(trimOverlap(path, span), bounds, span) : computeRibbon(path, span);
+    const shape = gap < span * .19 ? computeLoop(trimOverlap(path, span), span, snap) : computeRibbon(path, span, snap);
     for (const point of shape) {
         point.clampScalar(-2, 2);
     }
@@ -50,8 +49,8 @@ function trimOverlap(path: Vector2[], span: number): Vector2[] {
     return path.slice(0, end + (path[end].distanceTo(path[0]) < span * .055 ? 0 : 1));
 }
 
-function computeLoop(path: Vector2[], bounds: Box2, span: number): Vector2[] {
-    const center = bounds.getCenter(new Vector2());
+function computeLoop(path: Vector2[], span: number, snap: boolean): Vector2[] {
+    const center = new Box2().setFromPoints(path).getCenter(new Vector2());
     // Start at an extremity so lifting the pen midway along a side does not invent a corner.
     let start = 0;
     for (const [index, point] of path.entries()) {
@@ -60,9 +59,9 @@ function computeLoop(path: Vector2[], bounds: Box2, span: number): Vector2[] {
         }
     }
     const loop = path.slice(start).concat(path.slice(0, start + 1));
-    const contour = simplify(loop, Math.max(.009, span * .009)).slice(0, -1);
-    if (contour.length < 3 || contour.length > 96 || crosses(contour)) {
-        return [];
+    const contour = simplify(loop, snap ? Math.max(.009, span * .009) : Math.max(.005, span * .005)).slice(0, -1);
+    if (!snap || contour.length < 3 || contour.length > 96 || crosses(contour)) {
+        return contour;
     }
     const corners = simplify(loop, span * .045).slice(0, -1);
     if (corners.length === 3) {
@@ -87,7 +86,7 @@ function computeCircle(path: Vector2[]): Vector2[] | undefined {
     }
     center.divideScalar(6 * area);
     const radius = Math.sqrt(Math.abs(area) / Math.PI);
-    if (path.some((point) => Math.abs(point.distanceTo(center) - radius) > radius * .095)) {
+    if (path.some((point) => Math.abs(point.distanceTo(center) - radius) > radius * .13)) {
         return undefined;
     }
     return Array.from({ length: 48 }, (_, index) => {
@@ -109,9 +108,15 @@ function computeBox(corners: Vector2[]): Vector2[] | undefined {
         return undefined;
     }
     const center = a.clone().add(b).add(c).add(d).multiplyScalar(.25);
-    const axis = width.add(opposite).multiplyScalar(.25);
+    const axis = aligned(width.add(opposite).multiplyScalar(.25), false);
     const normal = new Vector2(-axis.y, axis.x).normalize();
-    normal.multiplyScalar(normal.dot(height) / 2);
+    normal.multiplyScalar(normal.dot(height.add(c.clone().sub(b))) / 4);
+    const longer = Math.max(axis.length(), normal.length());
+    if (Math.abs(axis.length() - normal.length()) <= longer * .12) {
+        const halfSide = (axis.length() + normal.length()) / 2;
+        axis.setLength(halfSide);
+        normal.setLength(halfSide);
+    }
     return [
         center.clone().sub(axis).sub(normal),
         center.clone().add(axis).sub(normal),
@@ -120,8 +125,36 @@ function computeBox(corners: Vector2[]): Vector2[] | undefined {
     ];
 }
 
-function computeRibbon(path: Vector2[], span: number): Vector2[] {
-    const spine = simplify(path, Math.max(.012, span * .014));
+function aligned(edge: Vector2, diagonals: boolean): Vector2 {
+    const tolerance = edge.length() * .085;
+    if (Math.abs(edge.x) < tolerance) {
+        return new Vector2(0, edge.y);
+    }
+    if (Math.abs(edge.y) < tolerance) {
+        return new Vector2(edge.x, 0);
+    }
+    if (diagonals && Math.abs(Math.abs(edge.x) - Math.abs(edge.y)) < tolerance * Math.SQRT2) {
+        return new Vector2(Math.sign(edge.x), Math.sign(edge.y)).setLength(edge.length());
+    }
+    return edge;
+}
+
+function computeSpine(path: Vector2[], span: number, snap: boolean): Vector2[] {
+    if (!snap) {
+        return simplify(path, Math.max(.005, span * .005));
+    }
+    if (simplify(path, span * .045).length > 2) {
+        return simplify(path, Math.max(.012, span * .014));
+    }
+    const start = path[0];
+    const end = path[path.length - 1];
+    const mid = start.clone().lerp(end, .5);
+    const direction = aligned(end.clone().sub(start), true);
+    return [mid.clone().addScaledVector(direction, -.5), mid.clone().addScaledVector(direction, .5)];
+}
+
+function computeRibbon(path: Vector2[], span: number, snap: boolean): Vector2[] {
+    const spine = computeSpine(path, span, snap);
     if (spine.length > 48) {
         return [];
     }
