@@ -12,7 +12,7 @@ import {
     type IndexedDbQueueComputedWrite
 } from './indexed-db-queue-box-entry.ts';
 import {
-    isIdempotentHandlerFinalizedRelease,
+    isIdempotentRemoteDeliveryRequeue,
     ResourceInboxLostReservationError,
     type ResourceInboxRelease
 } from './queue-box-types.ts';
@@ -53,7 +53,7 @@ export function computeIndexedDbQueueRelease(
                     stored.status !== EntityStatus.RESERVED ||
                     !hasSameResourceEntryValue(current, resource)
                 ) &&
-                !isIdempotentHandlerFinalizedRelease({
+                !isIdempotentRemoteDeliveryRequeue({
                     current,
                     reserved: resource,
                     disposition: release.disposition,

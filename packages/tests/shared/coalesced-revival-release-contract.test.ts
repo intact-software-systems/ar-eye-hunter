@@ -6,7 +6,7 @@ import {
 } from 'vitest';
 
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/queue-box-types.ts';
+import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/is-idempotent-handler-finalized-release.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const KEY = {

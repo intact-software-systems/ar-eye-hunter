@@ -15698,7 +15698,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1331
 
 - Date: 2026-12-25
-- Status: In force
+- Status: Amended by [D1506](d1506.md#d1506): the second option, refused here, is carried out
 - Other entries: D1323 (the 390 KiB budget, which stays)
 - Question: `browser/rallar.ts` measures 388.65 KiB brotli on `main` (84c5bc444) and 390.34 KiB with #1347, #1268
   and #1362, against a budget of 390 KiB. Which saving is honest: no changed behaviour, and no code made harder to

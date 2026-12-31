@@ -5,7 +5,7 @@ import {
     it
 } from 'vitest';
 
-import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/queue-box-types.ts';
+import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/is-idempotent-handler-finalized-release.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { HANDLER_FINALIZED_SUMMARY_SCENARIOS } from './handler-finalized-summary-test-support.ts';

@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/is-idempotent-handler-finalized-release.ts';
 
 import type { PersistenceSetItemOptions } from '@shared/persistence/PersistenceProvider.ts';
 import {
@@ -7,7 +8,6 @@ import {
 } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import {
-    isIdempotentHandlerFinalizedRelease,
     ResourceInboxLostReservationError,
     toResourceInboxFairnessReservationOptions,
     toResourceInboxFinalizationReservationOptions,

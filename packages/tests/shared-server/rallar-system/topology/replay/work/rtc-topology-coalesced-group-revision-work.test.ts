@@ -44,7 +44,7 @@ import { GROUP_MINIMUM_LAYOUT_AGE_MS } from '@shared/api/group-lifecycle/activat
 import { resolveGroupLifecyclePolicyPreset } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import { toCanonicalGroupTopologyConfigPatch } from '@shared/api/group-topology-config-canonical.ts';
 import type { AuditStamp, GroupSnapshot } from '@shared/api/group-types.ts';
-import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/queue-box-types.ts';
+import { isIdempotentHandlerFinalizedRelease } from '@shared/queuebox/is-idempotent-handler-finalized-release.ts';
 import {
     EntityStatus,
     type Key,
