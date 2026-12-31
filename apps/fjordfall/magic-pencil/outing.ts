@@ -71,7 +71,7 @@ export class Outing {
         if (!this.pencil && !this.book) {
             return hit ? 'greet' : 'walk';
         }
-        if (this.friend && (hit || this.book)) {
+        if (this.friend && (hit || this.book || this.onIsland)) {
             return hit ? 'shape' : 'turn';
         }
         if (this.book || this.onIsland && !this.friend) {

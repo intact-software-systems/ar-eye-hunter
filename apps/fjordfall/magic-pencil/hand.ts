@@ -209,7 +209,7 @@ export class Hand {
         if (tap && s.intent === 'greet') {
             if (play.game.awake) {
                 play.view.celebrate();
-                play.say('Your friend says hello!');
+                play.say('Tap the ground to walk together.');
             }
             else {
                 play.toggleBook();

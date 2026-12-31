@@ -13,6 +13,14 @@ it('keeps sculpted tips pickable and applies gold only where the brush meets the
     expect(tip.intersectObject(carving.body)).not.toHaveLength(0);
     const before = surfaceColour(carving, new THREE.Vector3(0, .6, .8));
     expect(before.b).toBeGreaterThan(before.r);
+    const blank = carving.body.geometry.getAttribute('color');
+    let gold = 0;
+    for (let i = 0; i < blank.count; i++) {
+        if (blank.getX(i) > 4 * blank.getZ(i)) {
+            gold++;
+        }
+    }
+    expect(gold).toBe(0);
 
     carving.show(volume, [new THREE.Vector3(0, .6, .8)], false);
     const stroke = surfaceColour(carving, new THREE.Vector3(0, .6, .8));

@@ -95,7 +95,7 @@ export class Play {
             this.view.refresh();
             return false;
         }
-        this.view.pet.show(next, pigment([...body.record.edits, edits]), this.game.awake && !this.game.book);
+        this.view.pet.show(next, pigment([...body.record.edits, edits]), this.game.awake);
         return true;
     }
     suggest() {

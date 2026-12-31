@@ -125,12 +125,8 @@ function stain(colour: THREE.Color, { x, y, z }: THREE.Vector3, height: number) 
     const grain = y - .33 * x + .095 * Math.sin(5 * x + 2 * z) + .026 * Math.sin(14 * x + 6 * z);
     const facet = Math.floor(7 * grain) * 5 + Math.floor(5 * (x + z - .39 * y));
     const ivory = height < .25 + .06 * Math.cos(4 * x - z) + .018 * Math.sin(12 * x);
-    const vein = Math.abs(Math.sin(grain * 5.6 + 1.1)) < .112 && Math.sin(x * 4 + z * 2) > -.28;
     colour.setHex(ivory ? 0xf4dfb7 : 0x356776);
     colour.multiplyScalar(.92 + .23 * Math.sin(facet * 42) + .11 * Math.cos(grain * 78));
-    if (vein) {
-        colour.setHex(0xe1ad58);
-    }
 }
 
 function createEye(side: number) {

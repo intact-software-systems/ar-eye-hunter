@@ -32,7 +32,7 @@ export function controls(play: Play) {
     const guide = document.querySelector('ellipse')!;
     guide.style.visibility = 'hidden';
     if (game.moving) {
-        play.say(game.awake ? 'Off we go together!' : 'Off we go!');
+        play.say('Crossing the jetty…');
         return;
     }
     if (play.pending) {
@@ -40,8 +40,8 @@ export function controls(play: Play) {
             ? 'Keep ' + play.suggestion.name
             : game.islandPreview
             ? 'Raise island'
-            : 'Keep friend';
-        play.say(game.islandPreview ? 'Pull up or tap Raise island.' : 'How does that look?');
+            : 'Keep shape';
+        play.say(game.islandPreview ? 'Pull up or tap Raise island.' : 'Keep this shape or cancel to redraw.');
         button('Cancel', () => play.cancel());
         button(label, () => play.accept(), { primary: true });
         return;
@@ -71,19 +71,19 @@ function exploring(play: Play) {
         play.say('Tap your island to walk across.');
     }
     else if (game.awake) {
-        play.say(game.shore ? 'Tap the grass to explore together.' : 'Draw an island for your friend.');
+        play.say(game.shore ? 'Tap the grass to explore together.' : 'Draw a shoreline on the water.');
     }
     else if (game.friend) {
-        play.say('Open your sketchbook to wake your friend.');
+        play.say('Open the sketchbook to continue shaping.');
     }
     else {
-        play.say(game.shore ? 'Pick up the pencil to draw a friend.' : 'Pick up the pencil to draw an island.');
+        play.say(game.shore ? 'Use the pencil to draw on the island.' : 'Use the pencil to draw an island.');
     }
 }
 function creating(play: Play) {
     const { game } = play;
     if (game.book) {
-        button('Close book', () => play.toggleBook());
+        button('Done', () => play.toggleBook());
     }
     else {
         button('Put away', () => play.togglePencil());
@@ -97,21 +97,21 @@ function creating(play: Play) {
             button('Suggest ' + proposal.name, () => play.suggest(), { icon: 'sparkle', compact: true });
         }
         if (!game.awake) {
-            button('Wake up', () => play.wake(), { primary: true });
+            button('Bring to life', () => play.wake(), { primary: true });
         }
 
         play.say(
             game.book
                 ? 'Pull an edge. Stroke to paint. Drag beside to turn.'
-                : 'Pull an edge or open the book for a closer look.'
+                : 'Pull an edge. Drag beside it to turn.'
         );
         return;
     }
     const island = game.intent(false) === 'island';
     if (!island) {
-        button('Start with a blob', () => play.preview(loop()));
+        button('Try a sketch', () => play.preview(sketch()));
     }
-    play.say(island ? 'Draw a loop on the water.' : 'Draw your friend. Any shape!');
+    play.say(island ? 'Draw a loop on the water.' : 'Draw an outline or a single stroke.');
     const guide = document.querySelector('ellipse')!;
     guide.style.visibility = 'visible';
     guide.setAttribute('cx', '50%');
@@ -119,9 +119,30 @@ function creating(play: Play) {
     guide.setAttribute('rx', island ? '21vmin' : '16vmin');
     guide.setAttribute('ry', island ? '14vmin' : '17vmin');
 }
-function loop() {
-    return Array.from(
-        { length: 41 },
-        (_, i) => ({ x: 100 * Math.cos(Math.PI * i / 20), y: 82 * Math.sin(Math.PI * i / 20) })
-    );
+function sketch() {
+    return [
+        [-91, -91],
+        [-58, -66],
+        [-35, -44],
+        [0, -49],
+        [35, -44],
+        [58, -66],
+        [91, -91],
+        [82, -39],
+        [72, -22],
+        [89, 4],
+        [70, 6],
+        [76, 22],
+        [47, 30],
+        [23, 59],
+        [0, 71],
+        [-23, 59],
+        [-47, 30],
+        [-76, 22],
+        [-70, 6],
+        [-89, 4],
+        [-72, -22],
+        [-82, -39],
+        [-91, -91]
+    ].map(([x, y]) => ({ x, y }));
 }

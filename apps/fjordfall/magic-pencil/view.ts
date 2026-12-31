@@ -1,7 +1,6 @@
 import * as T from 'three';
 import type { Point } from '../creature/clay.ts';
-import { element } from '../creature/elements.ts';
-import { ClayFriend } from '../living-clay/clay-friend.ts';
+import { Carving } from './carving.ts';
 import { Explorer } from './explorer.ts';
 import { Fjord } from './fjord.ts';
 import { Island } from './island.ts';
@@ -20,11 +19,20 @@ function shadow() {
 
 export class View {
     readonly canvas = document.querySelector('canvas')!;
-    readonly pet = new ClayFriend();
+    readonly pet = new Carving();
     readonly island = new Island();
     readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
     private readonly lagoon = new Lagoon();
     private drawing = 0;
+    private sculpt = 0;
+    private flying = false;
+    private get shaping() {
+        return Number(this.game.pencil && !this.game.book && this.game.onIsland && this.friend.visible);
+    }
+    private get companionX() {
+        const x = this.game.position.x;
+        return x > 2.6 ? x - 1.13 : x + 1.13;
+    }
     readonly fjord = new Fjord();
     readonly explorer = new Explorer();
     readonly camera = new T.OrthographicCamera(-5, 5, 5, -5, .1, 100);
@@ -94,7 +102,8 @@ export class View {
         return hit && this.pet.body.worldToLocal(hit.point);
     }
     drag(dx: number, dy: number) {
-        return new T.Vector3(dx / this.scale, -dy / this.scale, 0).applyQuaternion(this.camera.quaternion).applyMatrix3(
+        const pixels = this.scale * this.camera.zoom;
+        return new T.Vector3(dx / pixels, -dy / pixels, 0).applyQuaternion(this.camera.quaternion).applyMatrix3(
             new T.Matrix3().setFromMatrix4(this.pet.body.matrixWorld).invert()
         );
     }
@@ -104,14 +113,16 @@ export class View {
         const clay = game.clayPreview ?? game.friend;
         this.friend.visible = !!clay;
         if (clay) {
-            this.pet.show(clay.volume, clay.ink, game.awake && !game.book);
+            this.flying = game.awake && clay.canFly;
+            this.pet.show(clay.volume, clay.ink, game.awake);
         }
     }
     celebrate() {
         this.joy = this.time + 1.2;
     }
     get animated() {
-        return this.drawing !== Number(this.game.pencil && !this.game.book) || this.joy > this.time ||
+        return this.sculpt !== this.shaping || this.drawing !== Number(this.game.pencil && !this.game.book) ||
+            this.joy > this.time ||
             this.island.lifting || this.focus !== Number(this.game.book);
     }
     private frameCamera(dt: number) {
@@ -120,16 +131,23 @@ export class View {
         this.drawing += T.MathUtils.clamp(goal - this.drawing, -step, step);
         const draw = T.MathUtils.smoothstep(this.drawing, 0, 1);
         const close = T.MathUtils.smoothstep(this.focus, 0, 1);
-        const angle = T.MathUtils.lerp(.45 + .41 * draw, .74, close);
+        this.sculpt += T.MathUtils.clamp(this.shaping - this.sculpt, -step, step);
+        const focus = T.MathUtils.smoothstep(this.sculpt, 0, 1);
+        const angle = T.MathUtils.lerp(.45 + .41 * draw - .49 * focus, .74, close);
+        this.camera.zoom = 1 + 1.95 * focus;
+        this.camera.updateProjectionMatrix();
         const width = this.camera.right * 2, height = this.camera.top * 2;
         const shift = .085 * height * (1 - draw) * (1 - close);
         this.camera.position.set(0, 25 * Math.sin(angle), 25 * Math.cos(angle));
         this.camera.lookAt(0, 0, 0);
-        this.camera.translateY(shift);
+        this.camera.translateY(shift * (1 - focus));
+        this.camera.position.x += this.companionX * focus;
+        this.camera.position.z += this.game.position.z * focus;
+        this.camera.position.y += .85 * focus;
         this.camera.updateMatrixWorld();
         this.lagoon.pose(this.reduced.matches ? 0 : this.time, draw, width / height);
-        if (this.drawing === goal && this.focus === Number(this.game.book)) {
-            this.canvas.dataset.camera = this.game.book ? 'close' : goal ? 'draw' : 'explore';
+        if (this.sculpt === this.shaping && this.drawing === goal && this.focus === Number(this.game.book)) {
+            this.canvas.dataset.camera = this.game.book ? 'close' : this.shaping ? 'sculpt' : goal ? 'draw' : 'explore';
         }
     }
     render(time: number, dt: number) {
@@ -148,9 +166,9 @@ export class View {
         const world = !game.book;
         this.lagoon.model.visible = world;
         this.fjord.model.visible = world;
-        this.explorer.model.visible = world;
+        this.explorer.model.visible = world && this.sculpt < .5;
         this.island.group.visible = world;
-        this.feet.visible = world;
+        this.feet.visible = this.explorer.model.visible;
         this.shade.visible = world && this.friend.visible;
         this.fjord.pose(clock);
         this.posePair(clock);
@@ -170,14 +188,14 @@ export class View {
         }
         const joy = Math.max(0, this.joy - this.time);
         const playing = awake && !book && !pencil;
-        this.pet.pose(playing ? clock : 0, { awake: awake && !book, moving: playing && moving, flying: false }, {
+        this.pet.pose(playing ? clock : 0, { awake, moving: playing && moving, flying: playing && this.flying }, {
             waking: 0,
             delight: playing ? Math.min(1, joy) : 0,
             turn: playing ? -.15 : 0
         });
         const f = T.MathUtils.smoothstep(this.focus, 0, 1);
-        const size = T.MathUtils.lerp(.77, 2.52, f);
-        const px = x > 2.6 ? x - 1.13 : x + 1.13;
+        const size = T.MathUtils.lerp(.77, 2.52 / this.camera.zoom, f);
+        const px = this.companionX;
         this.friend.position.set(px * (1 - f), .22 * (1 - f), z * (1 - f));
         this.friend.rotation.set(-.38 - .36 * f, this.yaw, 0);
         this.friend.scale.setScalar(size);
@@ -185,13 +203,6 @@ export class View {
         this.shade.position.set(px, .238, z);
         if (playing && joy && !this.reduced.matches) {
             this.friend.position.y += .35 * Math.abs(Math.sin(joy * 6));
-        }
-        const heart = element('heart');
-        heart.hidden = !joy || !playing;
-        if (!heart.hidden) {
-            const p = this.friend.position.clone().add(new T.Vector3(0, 2.1, 0)).project(this.camera);
-            heart.style.left = (50 + p.x * 50) + '%';
-            heart.style.top = (50 - p.y * 50) + '%';
         }
     }
 }
