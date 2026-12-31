@@ -60,7 +60,7 @@ function Accounts({ context }: { readonly context: RoomOperatorContext; }) {
                     disabled={disabled}
                     checked={confirmed}
                     onChange={(event) => setConfirmed(event.target.checked)}
-                />Signed out everywhere, and no sign-in until unblocked.
+                />To block: signed out everywhere, and no sign-in until unblocked.
             </label>
             <div className={styles.actions}>
                 <button type="button" disabled={disabled || !confirmed} onClick={() => submit('block')}>

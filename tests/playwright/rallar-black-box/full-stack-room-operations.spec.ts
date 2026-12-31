@@ -416,7 +416,7 @@ async function blockAccount(page: Page, username: string): Promise<void> {
     const block = page.getByRole('button', { name: 'Block account', exact: true });
     await page.getByLabel('Account username', { exact: true }).fill(username);
     await expect(block).toBeDisabled();
-    await page.getByLabel('Signed out everywhere, and no sign-in until unblocked.').check();
+    await page.getByLabel('To block: signed out everywhere, and no sign-in until unblocked.').check();
     await block.click();
 }
 
