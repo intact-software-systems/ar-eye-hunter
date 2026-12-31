@@ -32,6 +32,7 @@ export class SpatialInput {
     private gesture: 'orbit' | 'pending-pull' | 'draw' = 'draw';
     private stroke?: ActiveStroke;
     private keyPoint?: CanvasPoint;
+    private seekingPaint = false;
 
     constructor(stage: SpatialStage) {
         this.stage = stage;
@@ -44,18 +45,19 @@ export class SpatialInput {
             return;
         }
         const guide = this.stage.view.start(point, { model: this.stage.model, depth: item.sketch.depth, mode });
+        if (guide && 'address' in guide) {
+            this.stroke = {
+                points: [guide.start],
+                item,
+                tool: 'Pull',
+                shape: session.shape,
+                guide,
+                address: guide.address,
+                backRoom: guide.backRoom
+            };
+            return;
+        }
         if (mode === 'Pull') {
-            if (guide && 'address' in guide) {
-                this.stroke = {
-                    points: [guide.start],
-                    item,
-                    tool: mode,
-                    shape: session.shape,
-                    guide,
-                    address: guide.address,
-                    backRoom: guide.backRoom
-                };
-            }
             return;
         }
         if (!guide) {
@@ -104,6 +106,10 @@ export class SpatialInput {
     }
 
     interrupt(session: DrawingSession) {
+        if (this.keyPoint) {
+            session.report('');
+        }
+        this.seekingPaint = false;
         this.pointers.clear();
         this.stroke = undefined;
         this.keyPoint = undefined;
@@ -118,16 +124,15 @@ export class SpatialInput {
         this.pointers.set(id, point);
         session.busy(true);
         this.gesture = session.mode === 'Turn' || session.mode === 'Pull' ? 'orbit' : 'draw';
-        if (this.pointers.size === 1) {
-            this.begin(point, session);
-            if (this.stroke?.tool === 'Pull') {
-                this.gesture = 'pending-pull';
-            }
-        }
-        else {
+        if (this.pointers.size > 1) {
             // A second finger changes the whole gesture into a camera gesture.
             this.stroke = undefined;
             this.stage.clear();
+            return;
+        }
+        this.begin(point, session);
+        if (this.stroke?.tool === 'Pull') {
+            this.gesture = 'pending-pull';
         }
     }
 
@@ -204,12 +209,23 @@ export class SpatialInput {
             this.keyPoint = { x: .5, y: .5 };
             session.busy(true);
             this.begin(this.keyPoint, session);
+            this.seekingPaint = session.mode === 'Pull' && !this.stroke;
         }
         const camera = this.stage.view.camera;
         this.keyPoint = {
             x: this.keyPoint.x + dx / (2 * camera.right),
             y: this.keyPoint.y + dy / (2 * camera.top)
         };
-        this.extend(this.keyPoint, session);
+        if (!this.seekingPaint) {
+            this.extend(this.keyPoint, session);
+            return;
+        }
+        this.begin(this.keyPoint, session);
+        this.seekingPaint = !this.stroke;
+        session.report(
+            this.seekingPaint
+                ? 'Use arrows to find paint. Enter to reset.'
+                : 'On paint. Use arrows to pull, Enter to finish.'
+        );
     }
 }

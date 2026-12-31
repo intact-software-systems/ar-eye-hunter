@@ -287,3 +287,52 @@ test.describe('solid touch', () => {
         await expect(apply).toBeEnabled();
     });
 });
+
+test('pull with arrows from an empty centre across a hollow square', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const label of ['Draw mine', 'More tools', 'Rectangle']) {
+        await button(page, label).click();
+    }
+    const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    const cell = Math.min(box.width, box.height) / 64;
+    const x = box.x + box.width / 2 + cell / 2;
+    const y = box.y + box.height / 2 + cell / 2;
+    await page.mouse.move(x - 9 * cell, y - 9 * cell);
+    await page.mouse.down();
+    await page.mouse.move(x + 9 * cell, y + 9 * cell);
+    await page.mouse.up();
+    for (const label of ['Make 3D', 'Cancel preview', 'Shape', 'Draw in 3D', 'Pull']) {
+        await button(page, label).click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Draw in 3D' });
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    const apply = button(page, 'Apply');
+    const status = dialog.getByRole('status');
+    await canvas.press('ArrowRight');
+    await expect(status).toContainText(/find paint/i);
+    await canvas.press('Enter');
+    await expect(apply).toBeDisabled();
+    await expect(button(page, 'Turn')).toBeEnabled();
+
+    for (const direction of ['ArrowRight', 'ArrowLeft']) {
+        for (let step = 0; step < 38; step++) {
+            await canvas.press(direction);
+        }
+        await expect(status).toContainText(/edge/i);
+    }
+    await canvas.press('Enter');
+    await expect(apply).toBeDisabled();
+
+    for (let step = 0; step < 15; step++) {
+        await canvas.press('ArrowRight');
+    }
+    await canvas.press('Enter');
+    await expect(apply).toBeEnabled({ timeout: 2000 });
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const volume = computeVolume(world.objects[0].sketch);
+    expect(volume.maxX).toBeGreaterThan(41);
+    expect(volume.count).toBeGreaterThan(72 * 6);
+});
