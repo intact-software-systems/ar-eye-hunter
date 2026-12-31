@@ -1,0 +1,327 @@
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    font-family: ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+    color: #123d50;
+    --pad: clamp(10px,2.3vmin,25px);
+    --top: max(var(--pad),env(safe-area-inset-top));
+    --foot: max(var(--pad),env(safe-area-inset-bottom));
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+main {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(#63cff4,#c1f1ff 19%,#fff4ce 24%,#46bbd7 24.1%,#54d9dc 52%,#18b6c3 100%);
+}
+
+canvas,#trace {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+#trace {
+    pointer-events: none;
+    fill: none;
+    stroke: #fff8bd;
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 2px 2px #00608161);
+}
+
+#trace line {
+    stroke-width: 3;
+    stroke-dasharray: 4 9;
+}
+
+#trace circle {
+    stroke: #fff;
+    stroke-width: 3;
+    fill: #ffd65859;
+    visibility: hidden;
+}
+
+header {
+    position: absolute;
+    top: var(--top);
+    left: max(var(--pad),env(safe-area-inset-left));
+    right: max(var(--pad),env(safe-area-inset-right));
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 750;
+    text-shadow: 0 1px 2px #ffffff66;
+}
+
+#offline:before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 100%;
+    background: #fff;
+    margin-right: 6px;
+}
+
+.ready:before {
+    background: #116c54!important;
+}
+
+#saved:not(:empty) {
+    border-left: 1px solid #13435850;
+    padding-left: 8px;
+}
+
+h1 {
+    position: absolute;
+    inset: 10% 0 auto;
+    text-align: center;
+    font-size: clamp(34px,8.4vmin,88px);
+    line-height: 1;
+    margin: 0;
+    color: #fffefa;
+    letter-spacing: -.055em;
+    font-weight: 1000;
+    paint-order: stroke fill;
+    -webkit-text-stroke: .105em #155470;
+    text-shadow: 0 .085em #155470,0 .13em .12em #10678555;
+    transform: rotate(-3deg);
+    pointer-events: none;
+}
+
+em {
+    font-style: normal;
+    color: #ffdb5b;
+}
+
+button {
+    font: inherit;
+    font-weight: 850;
+    font-size: clamp(15px,2.2vmin,20px);
+    letter-spacing: -.025em;
+    border: 0;
+    background: #fffef3;
+    color: #14455b;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0 18px;
+    border-radius: 40px;
+    box-shadow: 0 4px #186881,0 8px 16px #1056733d;
+    cursor: pointer;
+    touch-action: manipulation;
+    pointer-events: auto;
+    transition: transform .15s;
+}
+
+button:active {
+    transform: translateY(3px);
+}
+
+button:focus-visible,canvas:focus-visible {
+    outline: 4px solid #733494;
+    outline-offset: -4px;
+}
+
+button.primary {
+    background: #ffdc57;
+    box-shadow: 0 4px #ce812a,0 8px 16px #1056733d;
+}
+
+#help {
+    font-size: 25px;
+    width: 48px;
+    padding: 0;
+}
+
+#cue {
+    position: absolute;
+    top: max(calc(var(--top) + 35px),10%);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(82%,565px);
+    text-align: center;
+    font-size: clamp(16px,2.5vmin,22px);
+    font-weight: 800;
+    line-height: 1.24;
+    pointer-events: none;
+    text-wrap: balance;
+    color: #103c55;
+    text-shadow: 0 1px 3px #fff8;
+}
+
+#heart {
+    position: absolute;
+    left: 50%;
+    top: 29%;
+    font-size: 52px;
+    color: #fa466e;
+    pointer-events: none;
+    text-shadow: 0 3px white;
+}
+
+nav {
+    position: absolute;
+    bottom: calc(var(--foot) + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 18px);
+    width: max-content;
+    pointer-events: none;
+}
+
+nav>div:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+#choices {
+    background: #15556df2;
+    padding: 14px 12px 18px;
+    margin-bottom: 13px;
+    border-radius: 26px;
+    pointer-events: auto;
+    max-height: 47dvh;
+    overflow: auto;
+}
+
+#choices button {
+    font-size: 15px;
+}
+
+main[data-mode=home] nav {
+    bottom: max(8%,var(--foot));
+}
+
+main[data-mode=home] .primary {
+    font-size: clamp(20px,3.7vmin,29px);
+    min-height: 60px;
+    padding: 0 32px;
+}
+
+main[data-mode=shape],main[data-mode=draw] {
+    background: radial-gradient(ellipse at center,#fff4cf 2%,#b7f2f0 60%,#7fdadc);
+}
+
+@media(max-width:530px),(max-height:490px) {
+    button {
+        padding: 0 12px;
+        min-width: 44px;
+        min-height: 44px;
+        font-size: 14px;
+    }
+    nav>div:not([hidden]) {
+        gap: 7px;
+    }
+    #help {
+        width: 44px;
+    }
+    #cue {
+        max-width: 74%;
+        top: calc(var(--top) + 40px);
+    }
+}
+
+@media(max-height:490px) {
+    #cue {
+        top: 10px;
+        max-width: 48%;
+        font-size: 15px;
+    }
+    h1 {
+        top: 6%;
+    }
+    .status {
+        flex-direction: column;
+        align-items: start;
+        gap: 2px;
+        font-size: 10px;
+    }
+    main[data-mode=home] nav {
+        bottom: 6%;
+    }
+    main[data-mode=home] .primary {
+        min-height: 46px;
+        font-size: 19px;
+    }
+}
+
+.sky {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 24%;
+    pointer-events: none;
+}
+
+main:not([data-mode=home]) .sky {
+    display: none;
+}
+
+main[data-mode=play] {
+    background: linear-gradient(#92e9eb,#41cbd4 45%,#1ca7be);
+}
+
+main[data-mode=draw]:before {
+    content: "";
+    position: absolute;
+    width: 41vmin;
+    aspect-ratio: 1;
+    top: 50%;
+    left: 50%;
+    border-radius: 51% 49% 60% 40% / 45% 56% 44% 55%;
+    transform: translate(-50%,-50%) rotate(-15deg);
+    border: 3px dashed #3f8e9666;
+    pointer-events: none;
+}
+
+main[data-mode=shape]:before {
+    content: "";
+    position: absolute;
+    width: 38vmin;
+    height: 6vmin;
+    border-radius: 50%;
+    left: 50%;
+    top: calc(50% + 27vmin);
+    transform: translate(-50%,-50%);
+    background: #0e797c29;
+    filter: blur(5px);
+}
+
+@media(max-height:490px) {
+    main[data-mode=shape]:before {
+        display: none;
+    }
+}
+
+@media(max-width:365px) {
+    nav button {
+        padding: 0 10px;
+        font-size: 13px;
+    }
+}

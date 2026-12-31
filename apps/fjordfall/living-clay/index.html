@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#85dcf4">
+    <title>My First Friend · Living Clay</title>
+  </head>
+  <body>
+    <main>
+      <svg class="sky" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+        <g fill="#fff" opacity=".82">
+          <path d="M-10 102Q23 52 56 80Q85 15 140 74Q177 62 188 99Q217 95 227 108H-10Z" />
+          <path d="M770 98Q780 71 815 76Q861 11 906 61Q932 43 968 83Q983 72 1020 97Z" />
+        </g>
+        <path
+          fill="#94ced9"
+          d="M0 115Q43 66 120 149Q200 76 282 149L310 141L422 200H0ZM587 200L719 122L760 143L870 87L1000 178V200Z"
+        />
+        <path
+          fill="#fff9e4"
+          d="M155 124Q201 93 248 124L212 118L190 127L180 116ZM817 114L870 87L910 115L871 106L854 118L842 107Z"
+        />
+        <path
+          fill="#65b6be"
+          d="M0 146Q83 177 140 161T330 200H0ZM660 200Q743 156 808 165T1000 122V200Z"
+        />
+        <path
+          fill="#3599a6"
+          d="M0 154Q70 190 115 180T220 200H0ZM800 200Q850 180 890 186T1000 147V200Z"
+        />
+        <path
+          fill="#2d8895"
+          d="M11 184l16-56 16 56m-3 0 12-40 11 40m873 2 14-52 14 52m-2 0 15-71 15 71"
+        />
+      </svg>
+      <canvas id="sea" tabindex="0" aria-label="Your island and clay friend"></canvas>
+      <svg id="trace" aria-hidden="true">
+        <polyline />
+        <line />
+        <circle r="18" />
+      </svg>
+      <header>
+        <div class="status">
+          <span id="offline">Checking offline…</span><span id="saved"></span><button
+            hidden
+            id="retry"
+          >
+            Retry
+          </button>
+        </div>
+        <button hidden id="help" aria-label="Show me">?</button>
+      </header>
+      <h1>My First <em>Friend</em></h1>
+      <div id="cue" role="status"></div>
+      <div id="heart" hidden>♥</div>
+      <nav aria-label="Play">
+        <div id="choices" hidden></div>
+        <div id="actions"></div>
+      </nav>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
