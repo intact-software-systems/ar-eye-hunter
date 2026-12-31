@@ -87,7 +87,7 @@ export function sculpt(view: Lagoon, stroke: Stroke, from: Point3): Stroke {
             return { ...stroke, lastSurface: point, edit: { kind: 'paint', points } };
         }
         // Measure drift from the last hit, even after a long sweep along the rim.
-        if (squaredDistance(point, stroke.lastSurface) < 12 ** 2) {
+        if (distance < 8 || squaredDistance(point, stroke.lastSurface) < 12 ** 2) {
             return stroke;
         }
     }

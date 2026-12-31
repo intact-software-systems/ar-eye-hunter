@@ -1,3 +1,4 @@
+import { controls } from './controls.ts';
 import { finishStroke } from './finish-stroke.ts';
 import type { Journey } from './journey.ts';
 import { moveStroke } from './move-stroke.ts';
@@ -87,6 +88,9 @@ export class TouchInput {
         }
         const point = { x: event.clientX, y: event.clientY };
         this.clear();
+        if (this.view.mode === 'draw') {
+            controls(this.game);
+        }
         this.stroke = createStroke(this.game, point);
         if (!this.stroke) {
             return;

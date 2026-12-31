@@ -131,8 +131,8 @@ it('keeps one spot when a tap slips just past the rim', () => {
     const game = startDrawing();
     game.blob();
     pointer('pointerdown', 0);
-    pointer('pointermove', 4);
-    pointer('pointerup', -3);
+    pointer('pointermove', 7);
+    pointer('pointerup', -6);
     expect(game.friend!.ink).toHaveLength(1);
 });
 
@@ -202,4 +202,18 @@ it('leaves a rejected stroke visible until drawing again', () => {
     expect(line.getAttribute('points')).toBe('10,0 40,0 100,0');
     pointer('pointerdown', 35);
     expect(line.hasAttribute('points')).toBe(false);
+});
+
+it.each(['pointerup', 'pointercancel', 'pointerdown'])('drops the previous repair when a retry ends with %s', (type) => {
+    const game = startDrawing();
+    pointer('pointerdown', 0);
+    for (const [clientX, clientY] of [[120, 120], [100, 0], [0, 80]]) {
+        game.view.canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX, clientY }));
+    }
+    pointer('pointerup', 0);
+    expect(game.actions.textContent).toContain('Try outer shape');
+    pointer('pointerdown', 35);
+    pointer(type, 35, type === 'pointerdown' ? 2 : 1);
+    expect(game.actions.textContent).not.toContain('Try outer shape');
+    expect(game.actions.textContent).toContain('Start with a blob');
 });
