@@ -301,6 +301,7 @@ const page: EdgeTrialPage = {
                 channels: RTCDataChannel.prototype,
                 readSelfSessionId: () => sessionId,
                 nowMs: Date.now,
+                countsHeld: input.repair.joiningCountsHeld,
                 schedule: (delayMs, run) => setTimeout(run, delayMs)
             });
         }

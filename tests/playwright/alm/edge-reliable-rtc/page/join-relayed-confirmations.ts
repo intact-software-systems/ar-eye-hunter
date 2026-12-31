@@ -14,6 +14,11 @@ export interface JoinRelayedConfirmationsInput {
     readonly channels: RTCDataChannel;
     readonly readSelfSessionId: () => string;
     readonly nowMs: () => number;
+    /**
+     * Counts what a channel holds here as unsent, so that the product's own check of a full channel sees it and refuses the
+     * next frame itself, by its own limit. Without it the held frames are sent whatever the channel holds.
+     */
+    readonly countsHeld: boolean;
     readonly schedule: (delayMs: number, run: () => void) => void;
 }
 
@@ -28,8 +33,11 @@ export function joinRelayedConfirmations(input: JoinRelayedConfirmationsInput): 
     splitReceived(input.channels);
 }
 
-function joinSent({ channels, readSelfSessionId, nowMs, schedule }: JoinRelayedConfirmationsInput): void {
+function joinSent({ channels, readSelfSessionId, nowMs, countsHeld, schedule }: JoinRelayedConfirmationsInput): void {
     const heldByChannel = new Map<RTCDataChannel, string[]>();
+    if (countsHeld) {
+        countHeldAsUnsent(channels, heldByChannel);
+    }
     /** Whose messages the page passed on since it last confirmed to them. */
     const relayedSenderIds = new Set<string>();
     const { send } = channels;
@@ -72,6 +80,22 @@ function joinSent({ channels, readSelfSessionId, nowMs, schedule }: JoinRelayedC
             schedule((MARK_MS - nowMs() % MARK_MS) % MARK_MS, () => sendHeld(this));
         }
     } as RTCDataChannel['send'];
+}
+
+function countHeldAsUnsent(
+    channels: RTCDataChannel,
+    heldByChannel: ReadonlyMap<RTCDataChannel, readonly string[]>
+): void {
+    const native = Object.getOwnPropertyDescriptor(channels, 'bufferedAmount')?.get;
+    Object.defineProperty(channels, 'bufferedAmount', {
+        configurable: true,
+        get(this: RTCDataChannel) {
+            // The bench's channel has it one class further up.
+            const unsent: number = native?.call(this) ??
+                Reflect.get(Object.getPrototypeOf(channels), 'bufferedAmount', this);
+            return (heldByChannel.get(this) ?? []).reduce((bytes, frame) => bytes + frame.length, unsent);
+        }
+    });
 }
 
 /** Rallar listens by the channel's `onmessage`, so each message of a frame is told there by itself. */

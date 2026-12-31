@@ -72,6 +72,8 @@ export interface EdgeTrialRepairInput {
     readonly refusedRetryMs: number | undefined;
     /** Undefined: the server gets nothing. */
     readonly handOverAfterMs: number | undefined;
+    /** Of the arm `ends-joining` alone: the product's check of a full channel sees what the joining holds. */
+    readonly joiningCountsHeld: boolean;
     /** Of the arm `ends-asking` alone. */
     readonly asking: {
         readonly slowConfirmationMs: number;

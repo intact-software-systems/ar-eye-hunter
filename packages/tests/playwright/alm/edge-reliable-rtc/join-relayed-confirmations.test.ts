@@ -17,12 +17,13 @@ function toFrame(sender: string, typeId = 'edge.trial.confirmation.v1'): string 
 const toData = (sender: string) => toFrame(sender, 'edge.trial.data.v1');
 
 /** A page whose clock the test moves, with data channels that keep what is written to them. */
-function openPage() {
+function openPage({ countsHeld = false } = {}) {
     let nowMs = 1_000;
     let timers: { readonly atMs: number; readonly run: () => void; }[] = [];
     class Channel {
         readonly written: { readonly atMs: number; readonly text: string; }[] = [];
         readyState = 'open';
+        unsentBytes = 0;
         private listener: RTCDataChannel['onmessage'] = null;
 
         // As a browser's channel has it: on the prototype, and only what is set there hears anything.
@@ -32,6 +33,10 @@ function openPage() {
 
         set onmessage(listener: RTCDataChannel['onmessage']) {
             this.listener = listener;
+        }
+
+        get bufferedAmount(): number {
+            return this.unsentBytes;
         }
 
         arrive(data: string): void {
@@ -49,6 +54,7 @@ function openPage() {
         channels: Channel.prototype as unknown as RTCDataChannel,
         readSelfSessionId: () => SELF,
         nowMs: () => nowMs,
+        countsHeld,
         schedule: (delayMs, run) => timers.push({ atMs: nowMs + delayMs, run })
     });
     return {
@@ -187,6 +193,30 @@ describe('a relay that joins confirmations', () => {
 
         expect(channel.written).toEqual([]);
         expect(page.getTimerCount()).toBe(0);
+    });
+
+    it('counts what it holds as unsent when asked to, so that the page refuses the next frame as on a full channel', () => {
+        const page = openPage({ countsHeld: true });
+        const [full, other] = [page.open(), page.open()];
+        page.advanceTo(1_003);
+        full.unsentBytes = 1_000;
+        full.send(toFrame('b'));
+        full.send(toFrame('c'));
+        expect(full.bufferedAmount).toBe(1_000 + toFrame('b').length + toFrame('c').length);
+        expect(other.bufferedAmount).toBe(0);
+
+        page.advanceTo(1_025);
+        expect(full.bufferedAmount).toBe(1_000);
+        expect(full.written).toHaveLength(1);
+    });
+
+    it('tells only what the browser holds when not asked to', () => {
+        const page = openPage();
+        const channel = page.open();
+        page.advanceTo(1_003);
+        channel.send(toFrame('b'));
+
+        expect(channel.bufferedAmount).toBe(0);
     });
 
     it('refuses a confirmation for a closed link at once, as the link itself does', () => {
