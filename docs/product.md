@@ -103,7 +103,8 @@ Deploy clock-aware writers before creating clocks and before permitting raw room
 ## Director-controlled room timelines
 
 A room owner or admin can enable director succession, designate a deputy, or appoint a specific
-present session through `rooms.changeDirector`. An explicitly appointed or designated spectator
+present session through `rooms.changeDirector`. The present director may appoint another present session in its own place.
+An explicitly appointed or designated spectator
 can direct the room. `rooms.readDirector` and `rooms.watchDirector` expose the current appointment
 and succession state to a room client. The observer recovers over the existing room WebSocket. It
 reports an appointment, a policy change, a loss, a recovery and a takeover, not the renewals of the

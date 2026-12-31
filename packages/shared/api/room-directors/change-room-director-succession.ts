@@ -32,9 +32,13 @@ export function changeRoomDirectorSuccession(input: DirectorChangeInput): Direct
     if (snapshot.group.kind !== 'room' || snapshot.group.status !== 'active' || !actorMember) {
         return { rejectionCode: 'group-mutation-rejected', message: 'Director succession requires active room membership.' };
     }
-    const organizerCommand = command.operation === 'configure' || command.operation === 'appoint';
-    if (organizerCommand && actorMember.role !== 'owner' && actorMember.role !== 'admin') {
-        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or admin can appoint or configure.' };
+    const isOrganizer = actorMember.role === 'owner' || actorMember.role === 'admin';
+    if (command.operation === 'configure' && !isOrganizer) {
+        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner or admin can configure the succession.' };
+    }
+    const isDirector = state.loss === null && previous?.principalId === actor.principalId && previous.sessionId === actor.sessionId;
+    if (command.operation === 'appoint' && !isOrganizer && !isDirector) {
+        return { rejectionCode: 'group-mutation-rejected', message: 'Only a room owner, an admin or the present director can appoint.' };
     }
     if (command.operation === 'configure') {
         if (command.expectedRevision !== (readRoomDirectorSuccession(snapshot.group.metadata)?.revision ?? 0)) return { rejectionCode: 'room-director-changed', message: 'The succession policy has changed.' };

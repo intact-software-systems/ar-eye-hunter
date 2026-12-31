@@ -3740,6 +3740,11 @@ paths:
         appointment has an active session. This endpoint does not grant
         owner/admin permissions and does not allow generic group metadata
         updates.
+
+        With `succession`, an owner or admin configures the windows and appoints
+        a present session. The present director may also appoint: it hands its
+        own appointment to another present session, and loses that right once
+        its loss is recorded.
       security:
         - bearerAuth: []
           clientIdHeader: []

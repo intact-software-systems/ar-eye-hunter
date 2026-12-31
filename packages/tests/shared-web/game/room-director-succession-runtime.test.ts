@@ -214,7 +214,7 @@ describe('room director succession', () => {
         const appointments: RallarGroupDirectorAppointment[] = [];
         const refused = await createRuntime(room, guest, appointments).appoint(guest, new AbortController().signal);
         expect(refused.left).toMatchObject({
-            reason: 'Only a room owner or admin can appoint or configure.',
+            reason: 'Only a room owner, an admin or the present director can appoint.',
             view: { appointment: { sessionId: 'owner', epoch: 1 } }
         });
         expect(readRallarGroupDirectorAppointment(room.room.group.metadata)).toMatchObject({ sessionId: 'owner', epoch: 1 });

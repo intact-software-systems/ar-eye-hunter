@@ -79,8 +79,8 @@ export class RoomDirectorSuccessionRuntime {
     }
 
     /**
-     * An owner's or admin's appointment of `target`, epoch-checked against the appointment it read; a room appointed
-     * without a succession policy is configured first. Answers the room after it, or the refusal.
+     * An owner's, an admin's or the present director's appointment of `target`, epoch-checked against the appointment it
+     * read; a room appointed without a succession policy is configured first, which only an owner or admin may. Answers the room after it, or the refusal.
      */
     async appoint(
         target: RoomDirectorSuccessionRuntime.Seat,
