@@ -95,6 +95,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
+                game={game}
                 key={view.lobby.groupId + ':' + view.principalId + ':' + view.isOrganizer}
                 lobbyId={view.lobby.groupId}
                 organizer={view.isOrganizer}
@@ -113,12 +114,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     }
     return (
         <NightDiagnostics value={courts.night}>
-            <h1>Game Night lobby</h1>
-            {turnSeconds && <p>{turnSeconds} seconds per turn. The clock runs even if you disconnect.</p>}
-            <p>
-                Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
-                {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
-            </p>
+            <LobbyHeading view={view} visit={visit} turnSeconds={turnSeconds} />
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             {canEnterTournament && <button onClick={() => setTournament(true)}>Tournament Night</button>}
             {view.eveningPoints !== undefined && <p>Evening points · {view.eveningPoints}</p>}
@@ -133,6 +129,25 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             {scores && <Scoreboard view={view} />}
             <LobbyActions view={view} event={event} courts={courts} visit={visit} />
         </NightDiagnostics>
+    );
+}
+
+interface LobbyHeadingProps {
+    readonly view: RoomEvent.View;
+    readonly visit: GameNightVisit;
+    readonly turnSeconds?: number;
+}
+
+function LobbyHeading({ view, visit, turnSeconds }: LobbyHeadingProps) {
+    return (
+        <>
+            <h1>Game Night lobby</h1>
+            {turnSeconds && <p>{turnSeconds} seconds per turn. The clock runs even if you disconnect.</p>}
+            <p>
+                Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
+                {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
+            </p>
+        </>
     );
 }
 

@@ -15,7 +15,7 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     nightGames,
-    timedGame,
+    supportsTurnClock,
     turnSeconds
 } from './round.ts';
 import { courtGames, isCourtGame } from './table-layout.ts';
@@ -90,14 +90,19 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
 export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     const { entry } = props;
     const { error, busy, setBusy, submit } = useAdmission(props);
+    const matchedGame = gameNightNavigation.matchedGame;
+    if (entry.kind === 'host' && gameNightNavigation.match && !matchedGame) {
+        return <p role="alert">Unsupported activity. Return to your party to find another match.</p>;
+    }
+    const hostPrompt = matchedGame
+        ? nightGames[matchedGame] + ' on two tables. Create your lobby to invite the other party.'
+        : 'Invite up to five friends to a private lobby.';
     return (
         <>
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
-                    ? gameNightNavigation.match
-                        ? 'Checkers on two tables. Create your lobby to invite the other party.'
-                        : 'Invite up to five friends to a private lobby.'
+                    ? hostPrompt
                     : (
                         <>
                             Join the {nightGames[entry.game]}
@@ -157,7 +162,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && first === timedGame && (
+            {tableRollout.hostTimedGames && chooseFormat && supportsTurnClock(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn

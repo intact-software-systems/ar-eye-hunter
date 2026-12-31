@@ -42,7 +42,7 @@ export default defineConfig({
             for (const name of [...Object.keys(bundle), ...readdirSync(dir)].sort()) {
                 if (
                     name === 'index.html' || /^assets\/[^/]+\.(js|css)$/.test(name) ||
-                    /^[a-z0-9-]+\.(webp|png|webmanifest)$/.test(name)
+                    /^[a-z0-9-]+\.(webp|png|svg|webmanifest)$/.test(name)
                 ) {
                     assets[name === 'index.html' ? '/' : '/' + name] = toIntegrity(readFileSync(join(dir, name)));
                 }

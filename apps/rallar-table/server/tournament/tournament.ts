@@ -113,7 +113,7 @@ export class Tournament {
             ? this.play(command, actor)
             : 'Invalid station action.';
         const view = this.project(actor, this.snapshot());
-        return toStationView(view, station, error);
+        return toStationView(view, { station, call: this.stations.getCall(station) }, error);
     }
 
     respond(event: RoomEvent.View, ticket: ApiJsonObject) {

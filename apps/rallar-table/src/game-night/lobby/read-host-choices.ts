@@ -2,17 +2,17 @@ import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import type { GameNightChoices } from '../pending-creation.ts';
-import { isNightGame, nightTitle, timedGame } from '../round.ts';
+import { isNightGame, nightTitle, supportsTurnClock } from '../round.ts';
 import { isCourtGame, matchedNight } from '../table-layout.ts';
 import { tableRollout } from '../table-rollout.ts';
 
 export function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
-    const game = match ? matchedNight.game : form.get('game');
+    const game = match ? gameNightNavigation.matchedGame : form.get('game');
     if (!isNightGame(game)) {
         return 'Choose an available game.';
     }
-    const timed = match ? matchedNight.timed : game === timedGame && form.has('timed');
+    const timed = match ? matchedNight.timed : supportsTurnClock(game) && form.has('timed');
     const second = String(form.get('secondGame') ?? '');
     const secondGame = second && second !== game ? second : undefined;
     if (

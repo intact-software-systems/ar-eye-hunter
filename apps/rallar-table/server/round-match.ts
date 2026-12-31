@@ -1,54 +1,69 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { battleship } from '../src/battleship/battleship.ts';
+import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
 import {
-    timedGame,
-    timeExpired,
     type NightGame,
     type PublicPositions,
     type VisibleMatch
 } from '../src/game-night/round.ts';
+import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
+import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
+import { rollDie } from '../src/roll-die.ts';
+import {
+    createSignalRuns,
+    signalRuns,
+    toView
+} from '../src/signal-runs/signal-runs.ts';
+import { createStigespill, stigespillDefinitions } from '../src/stigespill/stigespill.ts';
+import { createSugoroku, sugoroku } from '../src/sugoroku/sugoroku.ts';
 import {
     createMatch,
     playTurn,
     type Match,
-    type Outcome,
     type Seat,
     type Turn
 } from '../src/table-match.ts';
 import type { RoundAccess } from './verify-round.ts';
 
+const harborRules = createHarborTiles([0, 1] as const);
+const patrolRules = MistPatrol.mistPatrol.rules(2);
+const signalRules = createSignalRuns([0, 1] as const);
 const navalRules = battleship.rules(2);
-
 export type RoundMatch =
     | {
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
+    | { readonly game: 'mist-patrol'; readonly match: Match<MistPatrol.Position>; }
+    | { readonly game: 'signal-runs'; readonly match: Match<ReturnType<typeof signalRules.initial>>; }
     | { readonly game: 'battleship'; readonly match: Match<ReturnType<typeof navalRules.initial>>; };
-
-interface RoundAction {
-    readonly seat: Seat | null;
-    readonly paused: boolean;
-    readonly action: ApiJsonValue | undefined;
-    readonly turnDeadline: number | undefined;
-    readonly now: number;
-}
-
-interface RoundDecision {
-    readonly play: RoundMatch;
-    readonly interrupted: boolean;
-}
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'mist-patrol':
+            return { game, match: createMatch(patrolRules, id) };
+        case 'signal-runs':
+            return { game, match: createMatch(signalRules, id) };
+        case 'harbor-tiles':
+            return { game, match: createMatch(harborRules, id) };
+        case 'sugoroku':
+            return { game, match: createMatch(createSugoroku([0, 1] as const, rollDie), id) };
+        case 'stigespill':
+        case 'stigespill-tactical': {
+            const variant = stigespillGames[game === 'stigespill' ? 0 : 1];
+            return { game, match: createMatch(createStigespill(variant, [0, 1] as const, rollDie), id) };
+        }
+        case 'black-hole':
+            return { game, match: createMatch(blackHole.rules(2), id) };
         case 'checkers':
             return { game, match: createMatch(checkers, id) };
         case 'hex':
@@ -60,29 +75,6 @@ export function createRoundMatch(game: NightGame, id: string): RoundMatch {
         case 'battleship':
             return { game, match: createMatch(navalRules, id) };
     }
-}
-
-export function computeRoundAction(
-    play: RoundMatch,
-    { seat, paused, action, turnDeadline, now }: RoundAction
-): RoundDecision {
-    if (play.game === timedGame && turnDeadline !== undefined && now >= turnDeadline) {
-        const { game, match } = play;
-        const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
-        return { play: { game, match: { ...match, revision: match.revision + 1, result } }, interrupted: false };
-    }
-    const unchanged = { play, interrupted: false };
-    if (seat === null || !isApiJsonObject(action)) {
-        return unchanged;
-    }
-    const { id, revision, kind } = action;
-    if (kind === 'interrupt') {
-        return { play, interrupted: id === play.match.id && revision === play.match.revision };
-    }
-    if (paused || kind !== 'turn' || typeof id !== 'string' || typeof revision !== 'number') {
-        return unchanged;
-    }
-    return { play: computeRoundTurn(play, { id, revision, seat, action: action.action }), interrupted: false };
 }
 
 export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
@@ -104,10 +96,38 @@ export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess)
     return seat === 0 || seat === 1 ? seat : null;
 }
 
-export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): RoundMatch {
+export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
     const { game, match } = play;
     const { action } = turn;
     switch (game) {
+        case 'mist-patrol':
+            return MistPatrol.mistPatrol.isAction(action)
+                ? { game, match: playTurn(patrolRules, match, { ...turn, action }) }
+                : play;
+        case 'signal-runs':
+            return signalRuns.isAction(action)
+                ? { game, match: playTurn(signalRules, match, { ...turn, action }) }
+                : play;
+        case 'harbor-tiles':
+            return harborTiles.isAction(action)
+                ? { game, match: playTurn(harborRules, match, { ...turn, action }) }
+                : play;
+        case 'sugoroku':
+            return sugoroku.isAction(action)
+                ? { game, match: playTurn(createSugoroku([0, 1] as const, roll), match, { ...turn, action }) }
+                : play;
+        case 'stigespill':
+        case 'stigespill-tactical': {
+            const index = game === 'stigespill' ? 0 : 1;
+            const rules = createStigespill(stigespillGames[index], [0, 1] as const, roll);
+            return stigespillDefinitions[index].isAction(action)
+                ? { game, match: playTurn(rules, match, { ...turn, action }) }
+                : play;
+        }
+        case 'black-hole':
+            return blackHole.isAction(action)
+                ? { game, match: playTurn(blackHole.rules(2), match, { ...turn, action }) }
+                : play;
         case 'checkers':
             return isPath(action) ? { game, match: playTurn(checkers, match, { ...turn, action }) } : play;
         case 'hex':
@@ -128,6 +148,17 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): Ro
 export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, seat: Seat | null): VisibleMatch {
     if (!play) {
         return { game };
+    }
+    if (play.game === 'mist-patrol') {
+        const { match } = play;
+        return {
+            game: play.game,
+            match: { ...match, position: MistPatrol.toView(match.position, match.result ? null : seat) }
+        };
+    }
+    if (play.game === 'signal-runs') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: toView(match.position, match.result ? null : seat) } };
     }
     if (play.game !== 'battleship') {
         return play;

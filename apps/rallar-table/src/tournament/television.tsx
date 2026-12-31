@@ -1,7 +1,11 @@
-import { RoundBoard } from '../game-night/round-table.tsx';
+import { useEffect, useState } from 'react';
+
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+
+import { RoundBoard, turnLabel } from '../game-night/round-table.tsx';
 import { nightGames } from '../game-night/round.ts';
 import { InvitationQr } from '../table-invitation.tsx';
-import { equipmentLabel, reportLabel, type AssignmentView } from './cup.ts';
+import { equipmentLabel, reportLabel, type AssignmentView, type CupView } from './cup.ts';
 import { screenLabel } from './entrant-label.ts';
 import type { TournamentView } from './roster.ts';
 import type { TournamentScreen } from './screen.ts';
@@ -11,9 +15,9 @@ import './television.css';
 export function Television({ screen }: { readonly screen: TournamentScreen; }) {
     const { view, mode, invitation } = screen;
     const { cup } = view;
-    const assignments = cup?.assignments ?? [];
-    const final = assignments.find((entry) =>
-        cup?.draw.matches.find((match) => match.slot === entry.slot)?.round === 'Final'
+    const assignments = useTableBoards(cup, mode);
+    const final = cup?.assignments.find((entry) =>
+        cup.draw.matches.find((match) => match.slot === entry.slot)?.round === 'Final'
     );
     const featured = assignments.find((entry) => entry.table === mode);
     const games = final ? [final] : mode === 'bracket' ? [] : featured ? [featured] : assignments;
@@ -21,6 +25,9 @@ export function Television({ screen }: { readonly screen: TournamentScreen; }) {
         <section className="cup-tv" aria-label="TV view">
             <div className="cup-banner">
                 <h1>{view.title}</h1>
+                {cup && games.length > 0 && cup.draw.champion !== null && (
+                    <strong>Champion · {screenLabel(view, cup.draw.champion)}</strong>
+                )}
                 <b>{!cup ? 'Registration open' : cup.mixedGames ? 'Mixed games' : nightGames[cup.game]}</b>
             </div>
             {!cup ? <CheckIn view={view} invitation={invitation} /> : games.length === 0
@@ -73,7 +80,13 @@ function Broadcast({ view, game, final }: BroadcastProps) {
     const { match, paused } = game.view;
     const names = players.map((id) => screenLabel(view, id));
     const side = match?.position.side;
-    const status = physical ? reportLabel(physical) : paused ? 'Paused · reconnecting' : side === undefined
+    const status = match?.result
+        ? turnLabel(game.view)
+        : physical
+        ? reportLabel(physical)
+        : paused
+        ? 'Paused · reconnecting'
+        : side === undefined
         ? 'Called · ' + ready.length + ' of 2 ready'
         : names[side] + ' to move';
     return (
@@ -83,12 +96,33 @@ function Broadcast({ view, game, final }: BroadcastProps) {
                 {view.mixedGames && ' · ' + nightGames[game.view.game]}
             </h2>
             <p>{names.join(' vs ')}</p>
-            <strong data-turn={paused ? undefined : side}>{status}</strong>
+            <strong data-turn={paused || match?.result ? undefined : side}>{status}</strong>
             {match && (
                 <div className="play">
-                    <RoundBoard key={match.id} view={game.view} ended={false} />
+                    <RoundBoard key={match.id} view={game.view} ended={!!match.result} />
                 </div>
             )}
         </section>
     );
+}
+
+function useTableBoards(cup: CupView | null, mode: TournamentScreen['mode']) {
+    const [shown, setShown] = useState('');
+    // Each TV poll replaces the view. Match IDs stay stable through polls and change on a replay.
+    const idleFinish = cup && !cup.assignments.length
+        ? cup.finishes.map((finish) => finish.view.match?.id).join(',')
+        : '';
+    useEffect(() => {
+        if (idleFinish && idleFinish !== shown) {
+            return createDefaultTimers().schedule(() => setShown(idleFinish), 12000);
+        }
+    }, [idleFinish, shown]);
+
+    if (!cup) {
+        return [];
+    }
+    if (mode === 'auto' && idleFinish && idleFinish === shown) {
+        return [];
+    }
+    return [...cup.assignments, ...cup.finishes].sort((a, b) => a.table - b.table);
 }
