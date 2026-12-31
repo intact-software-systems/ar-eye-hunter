@@ -294,9 +294,9 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 2. **T, O and EB are ranked with each other.** For each room the report gives the pairs whose first copy came over RTC, and of those the shares within 1, 3 and 8 s; the pairs that the server served first; and the hand-overs, how many and when. The records name the route of each first copy, for every way.
 3. **Where EB hands over sooner than T and O, it gets the same help as F.** That is named by room. In the pilot it handed over at about 8 s on poor and with the slowed page, like T.
 
-## Prepared on paper: T, O and EB without the server's help
+## The next test: T, O and EB without the server's help
 
-**Nothing of this is built or run. The maintainer is being asked.** It would answer what the rounds above cannot: how far each way gets peer to peer. The server still signs pages in and carries presence, the layout and the messages that open a link. It carries no room message.
+**The maintainer answered "Add the test" on 2026-12-31,** to "Shall I add a test with the server's help switched off?", for measurement only. Nothing of it is built or run yet. It comes after the counted rounds above and the tracing of their losses, and their report does not wait for it. It answers what the rounds above cannot: how far each way gets peer to peer. The server still signs pages in and carries presence, the layout and the messages that open a link. It carries no room message.
 
 **How today's way differs over `rtc` alone** (read in the code):
 
@@ -315,7 +315,19 @@ This page decides nothing about rooms above 15, phones, `live`, ordered or store
 
 Up to 8 s T and O then behave as they ship, but for the load of the tries after that. So **the shares within 1, 3 and 8 s show today's setting,** and those within 18 and 30 s what more patience brings. With as many tries as this a slow link may fill up; frames, bytes and full-channel answers are told for each way.
 
-**Marks:** pairs that arrived within 1, 3, 8, 18 and 30 s, all peer to peer; pairs never reached; messages told wrongly; the load of the busiest page. A missed pair is expected here and fails no way by itself. Limits would be written before the first run.
+**Marks, in this order.** The limits, what counts as a clear difference and what as close, are committed before the first counted round:
+
+1. Pairs delivered peer to peer to players who stayed, at 18 s and at the message's end.
+2. The shares within 1, 3 and 8 s.
+3. Truth: given twice, wrong `acknowledged`, told undelivered though all had it. A missed pair is expected here and fails no way by itself.
+
+Beside them stand the busiest page's bytes and the bytes for each delivered pair, since more tries can buy delivery. All by round, with the range. **When two ways are close, the simpler one wins.**
+
+**Three things to settle before the first counted round:**
+
+- **Do the three run in the same room in the same round?** On the large-room bench rooms drifted apart by way though the seed was equal. How far leavers, joiners and layout agree is stated first, and rounds are compared one by one only if they do.
+- **Pairs without any way between them:** where no link was ever open between the two players while the message lived, over others included, no design can repair. They are counted apart, for all alike.
+- **EB's new try 250 ms after a refused copy,** which T and O lack, stays. The pairs that only this step brought are counted, so that it can be told from the design. If it makes the difference, it is an adjustment that T and O could have too.
 
 **Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
 
