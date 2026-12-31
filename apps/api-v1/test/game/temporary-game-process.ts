@@ -1,0 +1,72 @@
+import { readFreePort } from '@shared-test/read-free-port.ts';
+import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
+import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
+import { randomBytes } from 'node:crypto';
+
+import { heartsGame } from '../../../rallar-cards/server/hearts-game.ts';
+import { createTemporaryGameEnvironment } from '../../src/game/serve-temporary-game.ts';
+
+const CARDS_ROOT = new URL('../../../rallar-cards', import.meta.url).pathname;
+const START_POLL_MS = 100;
+
+export interface TemporaryGameProcess {
+    readonly baseUrl: string;
+    readonly child: Bun.Subprocess;
+}
+
+export interface TemporaryGameGuest {
+    readonly gamePath: string;
+    readonly headers: Readonly<Record<string, string>>;
+}
+
+/** The entry that serves the card games, with publications, on the in-memory profile and no env files. */
+export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess> {
+    const port = readFreePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const child = Bun.spawn({
+        cmd: [process.execPath, '--no-env-file', 'run', 'server/api.ts'],
+        cwd: CARDS_ROOT,
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'inherit',
+        env: {
+            PATH: process.env['PATH'] ?? '',
+            ...createTemporaryGameEnvironment({ binding: heartsGame.binding, origin: baseUrl, port, capacity: 4 }),
+            RALLAR_GAME_PUBLICATION: 'true'
+        }
+    });
+    while (!await isAnswering(baseUrl)) {
+        if (child.exitCode !== null) {
+            throw new Error(`The game server exited with ${child.exitCode} before it answered.`);
+        }
+        await Bun.sleep(START_POLL_MS);
+    }
+    return { baseUrl, child };
+}
+
+export async function createTemporaryGameGuest(baseUrl: string): Promise<TemporaryGameGuest> {
+    const { applicationId, workspaceId } = heartsGame.binding;
+    const roomsPath = `/api/state/apps/${applicationId}/workspaces/${workspaceId}/temporary-rooms`;
+    const response = await fetch(baseUrl + toApiMutationRequestPath(roomsPath, crypto.randomUUID()), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+            guestSecret: randomBytes(32).toString('hex'),
+            invitationVerifier: await hashRoomInvitationSecret(randomBytes(32).toString('hex'))
+        })
+    });
+    const admission = await response.json();
+    if (!isTemporaryRoomAdmission(admission)) {
+        throw new Error(`The game server answered ${response.status} to a new room: ${JSON.stringify(admission)}`);
+    }
+    const { room, access } = admission;
+    return {
+        gamePath: `/api/games/${applicationId}/${workspaceId}/${room.groupId}`,
+        headers: { authorization: `Bearer ${access.accessToken}`, 'x-client-id': access.clientId }
+    };
+}
+
+async function isAnswering(baseUrl: string): Promise<boolean> {
+    return await fetch(`${baseUrl}/api/config`).then((response) => response.ok, () => false);
+}
