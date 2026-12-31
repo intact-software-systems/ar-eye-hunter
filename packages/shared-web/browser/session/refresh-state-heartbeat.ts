@@ -54,7 +54,7 @@ export interface RoomHeartbeatFailure {
 }
 
 export interface RefreshStateHeartbeatResult {
-    /** Undefined when no client renewal was due, so the caller holds nothing newer than it did. */
+    /** Undefined when no client renewal was due or a guest's read failed, so the caller holds nothing newer than it did. */
     readonly client: ClientSnapshot | undefined;
     /** The renewed rooms only. */
     readonly groups: GroupSnapshot[];
@@ -85,10 +85,14 @@ export async function refreshStateHeartbeat(
     const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
-    const client = options.isClientRenewalDue
-        ? await renewClient({ clientData, options, scope, expiresAtEpochMs })
+    const clientRenewal = options.isClientRenewalDue
+        ? renewClient({ clientData, options, scope, expiresAtEpochMs })
         : undefined;
-    const renewals = await Promise.all(joinedGroups.map((snapshot) =>
+    // A guest's client renewal only reads, so the room's renewal does not wait for it: one time limit can cover both.
+    if (!guest) {
+        await clientRenewal;
+    }
+    const groupRenewals = joinedGroups.map((snapshot) =>
         renewGroup({
             snapshot,
             clientData,
@@ -102,7 +106,11 @@ export async function refreshStateHeartbeat(
             authSession: options.authSession,
             commandPolicy: options.policies?.command
         })
-    ));
+    );
+    const [client, renewals] = await Promise.all([
+        clientRenewal && settleClientRenewal(clientRenewal),
+        Promise.all(groupRenewals)
+    ]);
     if (client) {
         validateAuthoritativeClientSnapshot(client, scope);
     }
@@ -154,6 +162,23 @@ async function renewClient(
     ).run();
 }
 
+/** A guest's failed read costs its room no renewal, and the next round reads again. */
+async function settleClientRenewal(
+    renewal: Promise<StateHeartbeatWorkflowValue>
+): Promise<StateHeartbeatWorkflowValue | undefined> {
+    try {
+        return await renewal;
+    }
+    catch (caught) {
+        const error = toError(caught);
+        if (isRoundEnd(error)) {
+            throw error;
+        }
+        console.warn('The heartbeat could not read the guest\'s own record:', error);
+        return undefined;
+    }
+}
+
 interface RenewGroupInput {
     readonly snapshot: GroupSnapshot;
     readonly clientData: ClientInfo;
@@ -166,10 +191,7 @@ interface RenewGroupInput {
     readonly commandPolicy: HeartbeatCommandPolicy;
 }
 
-/**
- * Each room settles on its own, so one that fails costs no other its renewal. A 401 is the session's and a
- * cancellation is the caller's, so both reject.
- */
+/** Each room settles on its own, so one that fails costs no other its renewal. */
 async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatFailure, GroupSnapshot>> {
     const groupId = input.snapshot.group.groupId;
     const requestId = toApiMutationWorkflowRequestId();
@@ -199,12 +221,18 @@ async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatF
         validateAuthoritativeGroupSnapshot(renewed, input.scope);
         return Either.ofRight(renewed);
     }
-    catch (error) {
-        if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
+    catch (caught) {
+        const error = toError(caught);
+        if (isRoundEnd(error)) {
             throw error;
         }
-        return Either.ofLeft({ observed: input.snapshot, error: toError(error) });
+        return Either.ofLeft({ observed: input.snapshot, error });
     }
+}
+
+/** A 401 is the session's and a cancellation is the caller's, so both reject the round. */
+function isRoundEnd(error: Error): boolean {
+    return (error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError;
 }
 
 function resolveClientSessionGenerationId(

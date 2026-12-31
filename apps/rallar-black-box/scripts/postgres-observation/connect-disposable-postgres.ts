@@ -1,8 +1,16 @@
-import postgres, { type ISql, type Sql } from 'postgres';
+import postgres, { type Sql } from 'postgres';
 
 interface DisposableConnection {
     readonly sql: Sql;
     readonly identity: string;
+}
+
+/** The limits only some versions have. PostgreSQL 16 has none on a whole transaction. */
+export function toDisposableVersionLimits(major: number): Readonly<Record<string, number>> {
+    if (major !== 16 && major !== 17) {
+        throw new Error(`Disposable PostgreSQL has to be version 16 or 17, not ${major}`);
+    }
+    return major === 17 ? { transaction_timeout: 4500 } : {};
 }
 
 export async function connectDisposablePostgres(
@@ -13,18 +21,29 @@ export async function connectDisposablePostgres(
     if (!identity || !/^[1-9]\d*$/.test(identity)) {
         throw new Error('Disposable PostgreSQL identity required');
     }
-    const sql = connectLocalPostgres(applicationName, max);
-    try {
-        await verifyDisposable(sql, identity);
-    }
-    catch (error) {
-        await sql.end();
-        throw error;
-    }
-    return { sql, identity };
+    const limits = toDisposableVersionLimits(await readDisposableMajor(applicationName, identity));
+    return { sql: connectLocalPostgres(applicationName, max, limits), identity };
 }
 
-function connectLocalPostgres(applicationName: string, max: 1 | 2): Sql {
+/** Over a connection of its own: the server's version decides what the experiment's connections may ask for at start. */
+async function readDisposableMajor(applicationName: string, identity: string): Promise<number> {
+    const sql = connectLocalPostgres(applicationName, 1, {});
+    try {
+        const [server] = await sql`
+            select system_identifier::text as id, current_setting('server_version_num')::int / 10000 as major
+            from pg_catalog.pg_control_system()
+        `;
+        if (server.id !== identity) {
+            throw new Error('Disposable PostgreSQL identity mismatch');
+        }
+        return server.major;
+    }
+    finally {
+        await sql.end();
+    }
+}
+
+function connectLocalPostgres(applicationName: string, max: 1 | 2, limits: Readonly<Record<string, number>>): Sql {
     const url = URL.parse(process.env.DATABASE_URL ?? '');
     if (
         !url || url.protocol !== 'postgresql:' && url.protocol !== 'postgres:' ||
@@ -45,17 +64,7 @@ function connectLocalPostgres(applicationName: string, max: 1 | 2): Sql {
             lock_timeout: 500,
             statement_timeout: 3000,
             idle_in_transaction_session_timeout: 1000,
-            transaction_timeout: 4500
+            ...limits
         }
     });
-}
-
-export async function verifyDisposable(sql: ISql, identity: string): Promise<void> {
-    const [server] = await sql`
-        select system_identifier::text as id, current_setting('server_version_num')::int / 10000 as major
-        from pg_catalog.pg_control_system()
-    `;
-    if (server.id !== identity || server.major !== 17) {
-        throw new Error('Disposable PostgreSQL 17 identity mismatch');
-    }
 }

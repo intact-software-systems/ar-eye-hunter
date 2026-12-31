@@ -223,7 +223,8 @@ describe('the granted rtc cells', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
             scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
             scenarioId.startsWith('room-rtc-') || scenarioId.startsWith('server-ordered-') ||
-            scenarioId === 'granted-topic-send-without-grant' || scenarioId === 'hand-over-frozen-unsubscribed';
+            scenarioId === 'granted-topic-send-without-grant' || scenarioId === 'hand-over-frozen-unsubscribed' ||
+            scenarioId === 'fast-delivery';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));
@@ -247,6 +248,7 @@ describe('the granted rtc cells', () => {
             'granted-topic-send-without-grant',
             // The same-principal cell grants the sender's principal, which its sibling shares.
             'granted-rtc-principal-delivered',
+            'fast-delivery',
             // A room cell's publisher names its own principal to wait for its key: recipient-b forges in the ordered
             // sequence cell, and the forged sender cell names recipient-b's principal.
             'room-rtc-missing-proof'

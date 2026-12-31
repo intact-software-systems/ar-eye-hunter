@@ -325,14 +325,17 @@ describe('rallar-black-box full-stack API server mode', () => {
         expect(rateLimits.loginUsername).toBe(100);
     });
 
-    it('the profile block configures the granted conformance topic, the publication workload\'s granted topic and the room-scoped conformance topic', async () => {
+    it('the profile block configures the granted conformance topic, the publication workload\'s granted topic, the room-scoped conformance topic and the one that lets a fast message pass', async () => {
         const configuration = await readProfileConfiguration();
 
         expect(configuration.grantedWsTopics).toEqual([
             { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
             { topicId: 'room.publication-workload.granted', fanout: 'live-only', serverProducerIds: [] }
         ]);
-        expect(configuration.roomScopedWsTopics).toEqual([{ topicId: 'app.alm-conformance-room-scoped', fanout: 'none' }]);
+        expect(configuration.roomScopedWsTopics).toEqual([
+            { topicId: 'app.alm-conformance-room-scoped', fanout: 'none' },
+            { topicId: 'app.alm-conformance-fast', fanout: 'live-only', allowsFast: true }
+        ]);
     });
 
     it.each([

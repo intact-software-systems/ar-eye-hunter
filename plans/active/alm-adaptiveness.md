@@ -790,6 +790,7 @@ not show. The weaknesses it looks for:
     In some conditions healthy players lose `live`, and in a room of 8 with fallback some `command`s. The later resend with the server's limit alone gave 23.5 points over `ws` at no price found, in the one condition it was run in, and 9.4 with fallback, below the 10 asked for. Over `ws` the connection was lost in every judged run.
     In a room of 8 over `rtc` a weak player harms the healthy ones first; no repair of the lane passed, and a mesh from 5 players failed too. With the judged mix, a path of 160 kbit/s is full without any `live` past 17 sending players at most (calculated).
     Followed up: a room that stays online in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` given up while it has time, from the severe baseline, is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
+    An ordered `command` a player gave up no longer reads as `acknowledged`: the player stays silent, and the sender reads `failed` or `expired` ([D1494](../../docs/decisions/alm/d1494.md#d1494)).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -868,6 +869,7 @@ not show. The weaknesses it looks for:
   that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
+- **Found and repaired beside the slices** ([D1495](../../docs/decisions/alm/d1495.md#d1495)): the first ordered message after a quiet hour was lost, since a receiving page kept its position longer than the sender kept its number.
 - **Hosted runs were guidance** until the first hosted rung of the readiness plan had passed; it passed on 2026-12-27.
 
 ## 8. Risks

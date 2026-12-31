@@ -34,6 +34,7 @@ import {
     type TwoAgentRunParticipant
 } from './full-stack-helpers.ts';
 import { waitForRecipeGate } from './full-stack-recipe-gate.ts';
+import { readAlmRoleApiBaseUrl } from './read-alm-role-api-base-url.ts';
 import { toNotStartedRecipeRunOutcome } from './to-not-started-recipe-run-outcome.ts';
 
 /** A run's agents by the role each plays in its scenarios; the sender and the receiver are always among them. */
@@ -252,7 +253,7 @@ async function openRoleAgent(
     const agentId = uniqueAgentId(input.testInfo, `alm-${role}`);
     const opened = await openBrowserControlAgent({
         browser: input.browser,
-        config,
+        config: { ...config, apiBaseUrl: readAlmRoleApiBaseUrl(role, config.apiBaseUrl) },
         user,
         runId: input.runId,
         agentId,

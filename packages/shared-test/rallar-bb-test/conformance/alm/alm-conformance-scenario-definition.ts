@@ -128,6 +128,7 @@ export type AlmConformanceScenarioId =
     | 'edge-order-supersedence'
     | 'edge-order-unretried-loss-stream'
     | 'fallback-within-deadline'
+    | 'fast-delivery'
     | 'fenced-catch-up'
     | 'fenced-delivery'
     | 'fenced-rejection'
@@ -265,7 +266,8 @@ export interface AlmConformanceStartGrant {
  * A cell's messages. Without a `messageSelector`, each connect subscribes the scenario's own typed channel; with one,
  * every connect subscribes its lanes to that topic instead, so its pages hear the server's own publications there.
  * Exactly when the topic is granted, the cell also declares the permissions it starts from. A cell that does not grant
- * its topic may declare that its typed channel publishes and listens on the world topic; absent, it uses the room topic.
+ * its topic may declare that its typed channel publishes and listens on the world topic, or on the one that lets a fast
+ * message pass; absent, it uses the room topic.
  * A cell of either kind may declare its typed channels edge-ordered: every connect of the cell then opens its
  * channels with `order: 'edge'`, the granted topic's and the one its cues ride among them, so each page numbers its
  * sends and sorts each sender's stream before it records an arrival.
@@ -274,7 +276,7 @@ export type AlmConformanceMessages =
     | {
         readonly messageSelector?: AlmConformanceMessageSelector & { readonly access?: undefined; };
         readonly startGrants?: undefined;
-        readonly topic?: 'world';
+        readonly topic?: 'world' | 'fast';
         readonly order?: 'edge';
     }
     | {

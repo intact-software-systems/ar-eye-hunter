@@ -266,7 +266,7 @@ describe('ALM conformance hosted lane families', () => {
         ]);
     });
 
-    it('carries the three-agent family in the 3-agent entry, withholding the membership fence, leader, claim, reply, paced list-isolation and exhausted repair cells wherever they run', () => {
+    it('carries the three-agent family in the 3-agent entry, withholding the membership fence, leader, claim, reply, fast, paced list-isolation and exhausted repair cells wherever they run', () => {
         const withheld = [
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-fenced-delivery`),
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-fenced-catch-up`),
@@ -282,6 +282,8 @@ describe('ALM conformance hosted lane families', () => {
             'alm-ws-claim-expires-reclaims',
             'alm-rtc-claim-refused-on-rtc',
             'alm-ws-reply-first-wins',
+            // Its second send names the receiver's principal, which a hosted manifest does not know.
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-fast-delivery`),
             // A hosted run proves the paced send shape on three agents first (D481).
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-paced-isolation-lists`),
             // The exhausted repair's lane evidence is local and the hosted full read's; manifest 22 stays as recorded.
