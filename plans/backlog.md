@@ -1261,6 +1261,10 @@ fault that was only read before building its repair.
   would be better by more than a bound. Seen with 30 members: 11 of 28 runs replaced 2 to 25 of 57 pairs; at each checkpoint every pair of the layout
   of that moment was connected. In two planner cases with simulated round trips the slowest path was no shorter.
   [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- Set-up times of the signaling rig: measure them in runs without the detailed RTC recording, apart from the runs that need it as evidence. With 30 agents it
+  made a set-up 2 to 3 times longer. [run: "Step 6, as it is built" in `plans/active/live-delivery.md`]
+- An offer waits at the answering page until that page's own layout names the sender. With 30 pages on 4 cores 23 of 311 offers waited, 1.0 s at the median, 1.8 s
+  at most. First record what ends the wait (the layout, the next signal or the check once a second), and how often it happens with one page for each machine.
 - The local signaling comparison with 75 agents, before the direct path and with it, on three API processes and one PostgreSQL
   version for both. Condition: a machine that 75 agents do not fill, as 30 already bring 4 cores to a load of 12 to 28 and 75 brought them to 74 and 102; the times then
   measure the path. The rig also refuses the result of a page above 2,000,000 bytes, as 23 of 75 were. Slice 2 of `plans/active/live-delivery.md` asks for it, its protocol and scripts are in

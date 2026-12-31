@@ -1901,6 +1901,11 @@ pages left and none expired. No link went down while signals were sent.
 
 - Each cell is the lowest and the highest of the five runs, of what began before the first checkpoint. Offer and answer have one time for each one
   sent, a repeated one too. The set-up ranges of the two builds overlap; those of the other three rows do not.
+- **The set-up times are mostly the machine and the rig's own recording** (measured later the same day on `main` at `41f50be61`; median of all ends). With 9
+  agents a set-up takes 0.4 s. With 30 agents it takes 5.0 s with the detailed RTC recording and 1.5 and 1.9 s without it (one and two runs); the four
+  cores are then busy all the time in both cases. One pair alone, without the application, takes 28 ms, and 18 ms in plain WebRTC; with a round trip of
+  100 ms it is 593 and 581 ms. So the set-up has no round trip that plain WebRTC does not need. Both builds of the table were recorded in the same way. Why
+  the recording costs so much is not known.
 - Lost and expired count the signals sent before the first page left the room. Signals sent while the pages leave are lost on both builds.
 - The recipe's own word is another matter. It failed at `same-layout` in 3 of 5 runs before and 1 of 5 now (below). The build before ends each run with
   exit code 1, because it asks for a number of dispatches that is for 75 agents.
