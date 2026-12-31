@@ -128,6 +128,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** Which page of the session runs its stored work; absent, this one alone. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
+    /** Whether the stored lanes wait for the first watch of the resumed sends, as a browser page's do. */
+    readonly holdsResumedFallbacks?: boolean;
     /** How far the page's device clock runs ahead of the server's; absent, they agree. */
     readonly deviceAheadMs?: number;
     /** The session's provider the composition hands the manager; absent, the carrier's capabilities alone. */
@@ -189,6 +191,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         volatileStores: input.volatileStores,
         checkpointStores: input.checkpointStores,
         durableWorkOwnership: input.durableWorkOwnership,
+        holdsResumedFallbacks: input.holdsResumedFallbacks,
         orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];

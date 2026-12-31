@@ -38,13 +38,13 @@ export interface BrowserMessageFallbackCandidate {
 }
 
 /**
- * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` has had its
- * `carrier-fallback` recorded and waits in its track's order for its hand-over, and any WS first admission of the
- * track that runs before that hand-over takes it.
+ * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` waits in its track's
+ * order for its hand-over, and any WS first admission of the track that runs before that hand-over takes it. Its
+ * `fallback` is recorded once it is taken: until then RTC still speaks for the message.
  */
 type BrowserMessageFallbackWatch =
     | Readonly<{ state: 'watching'; candidate: BrowserMessageFallbackCandidate; notReadyRun: number; }>
-    | Readonly<{ state: 'handing-over'; candidate: BrowserMessageFallbackCandidate; }>;
+    | Readonly<{ state: 'handing-over'; candidate: BrowserMessageFallbackCandidate; fallback: ALDeliverySettlement; }>;
 
 /** Why a watched leg was handed to WS, as its `carrier-fallback` states it. */
 interface BrowserMessageFallbackCause {
@@ -65,7 +65,7 @@ export namespace BrowserMessageFallbackController {
     /** What the registry records for one settlement, and the leg, if any, whose hand-over it then runs in its track's order. */
     export interface Recorded {
         readonly settlements: readonly ALDeliverySettlement[];
-        readonly handOvers: readonly BrowserMessageFallbackCandidate[];
+        readonly handOver: BrowserMessageFallbackCandidate | undefined;
     }
 
     /** Legs a hand-over takes, ascending by sequence, and the `carrier-fallback` the registry records for each. */
@@ -112,14 +112,14 @@ export class BrowserMessageFallbackController {
      * Moves a watch an ended connection left behind to `candidate`, whose connection took the send over, and answers the
      * leg to hand over when its hand-over was still waiting at the end. A send without such a watch is left alone.
      */
-    resume(candidate: BrowserMessageFallbackCandidate): readonly BrowserMessageFallbackCandidate[] {
+    resume(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackCandidate | undefined {
         const msgId = candidate.message.id.msgId;
         const watch = this.watches.get(msgId);
         if (watch === undefined || watch.candidate.context === candidate.context) {
-            return [];
+            return undefined;
         }
         this.watches.set(msgId, { ...watch, candidate });
-        return watch.state === 'handing-over' ? [candidate] : [];
+        return watch.state === 'handing-over' ? candidate : undefined;
     }
 
     release(msgId: string): void {
@@ -135,8 +135,8 @@ export class BrowserMessageFallbackController {
     }
 
     /**
-     * Takes the legs of the track up to `throughSeq`, ascending: every one handing over, and every one watched inside
-     * its deadline, which gets a `carrier-fallback` (`track-order`). A watched leg past its deadline, or one no clock
+     * Takes the legs of the track up to `throughSeq`, ascending, each with its `carrier-fallback`: every one handing
+     * over, and every one watched inside its deadline (`track-order`). A watched leg past its deadline, or one no clock
      * reading can judge, leaves the watches: it stays on RTC to its own end and never reaches WS behind a later
      * sequence, while a hand-over without a judged deadline would fail its WS admission anyway. So does a leg of an
      * ended connection that this one has not taken over (`resume`): its hand-over could write nothing. The caller runs
@@ -159,11 +159,26 @@ export class BrowserMessageFallbackController {
         return {
             candidates: taken.map(({ candidate }) => candidate),
             settlements: taken.flatMap((watch) =>
-                watch.state === 'watching' && atMs !== undefined
-                    ? [toCarrierFallback(watch.candidate, atMs, TRACK_ORDER_FALLBACK)]
-                    : []
+                watch.state === 'handing-over'
+                    ? [watch.fallback]
+                    : atMs === undefined
+                    ? []
+                    : [toCarrierFallback(watch.candidate, atMs, TRACK_ORDER_FALLBACK)]
             )
         };
+    }
+
+    /** Runs the hand-over of a leg a settlement or a reconnect named, if any, in its track's order: `write` gets what it takes. */
+    async runHandOver(
+        candidate: BrowserMessageFallbackCandidate | undefined,
+        write: (taken: BrowserMessageFallbackController.Take, turn: KeyedSerialRuns.Turn) => Promise<void>
+    ): Promise<void> {
+        if (candidate !== undefined) {
+            await this.runInTrackOrder(
+                toALOrderingTrackKey(candidate.message),
+                async (turn) => await write(this.takeHandOver(candidate), turn)
+            );
+        }
     }
 
     /**
@@ -171,7 +186,7 @@ export class BrowserMessageFallbackController {
      * its track; on none, the leg alone. A leg a WS first admission of its track already took, or whose handle ended
      * first, is not taken again. Nor is one whose connection ended meanwhile: it waits for `resume`.
      */
-    takeHandOver(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackController.Take {
+    private takeHandOver(candidate: BrowserMessageFallbackCandidate): BrowserMessageFallbackController.Take {
         const nothing = { candidates: [], settlements: [] };
         if (readFallbackAtMs(candidate.context) === undefined) {
             return nothing;
@@ -181,11 +196,12 @@ export class BrowserMessageFallbackController {
             return this.takeTrack(trackKey, toLegSeq(candidate), candidate.context);
         }
         const msgId = candidate.message.id.msgId;
-        if (this.watches.get(msgId)?.state !== 'handing-over') {
+        const watch = this.watches.get(msgId);
+        if (watch?.state !== 'handing-over') {
             return nothing;
         }
         this.watches.delete(msgId);
-        return { candidates: [candidate], settlements: [] };
+        return { candidates: [candidate], settlements: [watch.fallback] };
     }
 
     /**
@@ -203,17 +219,17 @@ export class BrowserMessageFallbackController {
 
     /**
      * Marks a watched RTC leg handing over when this settlement ends it inside the deadline, and names it for the
-     * registry to hand over in its track's order. The registry records the settlement itself, or the
-     * `carrier-fallback` beside it -- instead of it for a `receipt-exhausted`, which would otherwise end a message the
-     * WS leg now owns. A leg already handing over drops a later `receipt-exhausted` for the same reason.
+     * registry to hand over in its track's order. The registry records the settlement itself, but no
+     * `receipt-exhausted`, which would otherwise end a message the WS leg is to own. A leg already handing over drops a
+     * later `receipt-exhausted` for the same reason.
      */
     recordSettlement(settlement: ALDeliverySettlement): BrowserMessageFallbackController.Recorded {
         const watch = this.watches.get(settlement.msgId);
         if (watch?.state === 'handing-over') {
-            return { settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement], handOvers: [] };
+            return { settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement], handOver: undefined };
         }
         if (watch === undefined) {
-            return { settlements: [settlement], handOvers: [] };
+            return { settlements: [settlement], handOver: undefined };
         }
         const { candidate } = watch;
         const trigger = resolveALDeliveryFallbackTrigger({
@@ -223,18 +239,18 @@ export class BrowserMessageFallbackController {
         });
         if (trigger.kind === 'continue') {
             this.watches.set(settlement.msgId, { ...watch, notReadyRun: trigger.notReadyRun });
-            return { settlements: [settlement], handOvers: [] };
+            return { settlements: [settlement], handOver: undefined };
         }
         const atMs = readFallbackAtMs(candidate.context);
         if (atMs === undefined || !isInsideDeadline(candidate, atMs)) {
             this.watches.delete(settlement.msgId);
-            return { settlements: [settlement], handOvers: [] };
+            return { settlements: [settlement], handOver: undefined };
         }
-        this.watches.set(settlement.msgId, { state: 'handing-over', candidate });
         const fallback = toCarrierFallback(candidate, atMs, trigger);
+        this.watches.set(settlement.msgId, { state: 'handing-over', candidate, fallback });
         return {
-            settlements: settlement.kind === 'receipt-exhausted' ? [fallback] : [settlement, fallback],
-            handOvers: [candidate]
+            settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement],
+            handOver: candidate
         };
     }
 }

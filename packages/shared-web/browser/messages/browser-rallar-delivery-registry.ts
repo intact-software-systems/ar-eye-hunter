@@ -13,7 +13,6 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALCorrId } from '@shared/al-contracts/reply/to-al-reply-actions.ts';
 import {
@@ -177,7 +176,7 @@ export class BrowserRallarDeliveryRegistry {
         readDeadlineEpochMs: (lifecycle: ALDeliveryLifecycle) => number | undefined
     ): RallarMessageHandle | undefined {
         if (this.entries.has(candidate.message.id.msgId)) {
-            this.startHandOvers(this.fallback.resume(candidate));
+            this.startHandOver(this.fallback.resume(candidate));
             return undefined;
         }
         const handle = this.open({ message: candidate.message, carrier: 'rtc', readDeadlineEpochMs });
@@ -214,17 +213,13 @@ export class BrowserRallarDeliveryRegistry {
     record(settlement: ALDeliverySettlement): void {
         const recorded = this.fallback.recordSettlement(settlement);
         this.recordEach(recorded.settlements);
-        this.startHandOvers(recorded.handOvers);
+        this.startHandOver(recorded.handOver);
     }
 
-    private startHandOvers(candidates: readonly BrowserMessageFallbackCandidate[]): void {
-        candidates.forEach((candidate) => void this.writeHandOver(candidate));
-    }
-
-    private async writeHandOver(candidate: BrowserMessageFallbackCandidate): Promise<void> {
-        await this.fallback.runInTrackOrder(
-            toALOrderingTrackKey(candidate.message),
-            async (turn) => await this.writeTakenHandOvers(this.fallback.takeHandOver(candidate), turn)
+    private startHandOver(candidate: BrowserMessageFallbackCandidate | undefined): void {
+        void this.fallback.runHandOver(
+            candidate,
+            async (taken, turn) => await this.writeTakenHandOvers(taken, turn)
         );
     }
 

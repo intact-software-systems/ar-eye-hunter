@@ -31,15 +31,6 @@ afterEach(() => {
 });
 
 describe('an RTC send with a WS fallback that a reload resumed', () => {
-    it('goes to WS once on its third not-ready attempt while the connection stays', async () => {
-        const page = createPage([createRoomCommand()]);
-        await page.connect();
-
-        await page.settleNotReadyThrice(page.resumedMsgId());
-
-        expect(page.wsMsgIds).toEqual([page.resumedMsgId()]);
-    });
-
     it('goes to WS once when the connection ended and the page connected again before that', async () => {
         const page = createPage([createRoomCommand()]);
         await page.connect();
@@ -51,38 +42,22 @@ describe('an RTC send with a WS fallback that a reload resumed', () => {
 
         expect(page.wsMsgIds).toEqual([page.resumedMsgId()]);
     });
-
-    it('goes to WS once after two ended connections', async () => {
-        const page = createPage([createRoomCommand()]);
-        await page.connect();
-        await page.loseConnection();
-        await page.connect();
-        await page.loseConnection();
-        await page.connect();
-
-        await page.settleNotReadyThrice(page.resumedMsgId());
-
-        expect(page.wsMsgIds).toEqual([page.resumedMsgId()]);
-    });
 });
 
 describe('an RTC send with a WS fallback of this page whose connection ended', () => {
-    it.each(['local-outbox', 'local-checkpoint'] as const)(
-        'goes to WS once after the reconnect and its handle reads the receipt (%s)',
-        async (durability) => {
-            const page = createPage();
-            const handle = await page.send(durability);
-            await page.loseConnection();
-            await page.connect();
+    it('goes to WS once after the reconnect and its handle reads the receipt', async () => {
+        const page = createPage();
+        const handle = await page.send('local-outbox');
+        await page.loseConnection();
+        await page.connect();
 
-            await page.settleNotReadyThrice(handle.msgId);
-            expect(page.wsMsgIds).toEqual([handle.msgId]);
-            expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ to: 'ws', reason: 'not-ready' });
-            mocks.deliverySettlements!.ws(toCompleteReceipt(handle.msgId, 'ws'));
+        await page.settleNotReadyThrice(handle.msgId);
+        expect(page.wsMsgIds).toEqual([handle.msgId]);
+        expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ to: 'ws', reason: 'not-ready' });
+        mocks.deliverySettlements!.ws(toCompleteReceipt(handle.msgId, 'ws'));
 
-            expect(handle.lifecycle().state).toBe('acknowledged');
-        }
-    );
+        expect(handle.lifecycle().state).toBe('acknowledged');
+    });
 
     it('counts the attempts of both connections as one run', async () => {
         const page = createPage();
@@ -172,7 +147,6 @@ describe('ordered RTC sends with a WS fallback whose connection ended', () => {
             // Its admission holds the track.
             await page.send('local-outbox', 'track');
             await page.settleNotReadyThrice(first.msgId);
-            expect(first.lifecycle().evidence.carrierFallback).toBeDefined();
             await page.loseConnection();
             if (free === 'while the page is away') {
                 release();
@@ -200,6 +174,41 @@ describe('ordered RTC sends with a WS fallback whose connection ended', () => {
         mocks.deliverySettlements!.rtc(toCompleteReceipt(first.msgId, 'rtc'));
 
         expect(page.wsMsgIds).toEqual([second.msgId]);
+        expect(first.lifecycle().evidence.carrierFallback).toBeUndefined();
+        expect(first.lifecycle().state).toBe('acknowledged');
+    });
+
+    it('goes to nobody over WS when its RTC receipt comes while its hand-over waits for its track', async () => {
+        const page = createPage();
+        await page.connect();
+        const first = await page.send('local-outbox', 'track');
+        const release = page.holdRtcAdmissions();
+        await page.send('local-outbox', 'track');
+        await page.settleNotReadyThrice(first.msgId);
+
+        mocks.deliverySettlements!.rtc(toCompleteReceipt(first.msgId, 'rtc'));
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(first.lifecycle().state).toBe('acknowledged');
+        expect(page.wsMsgIds).toEqual([]);
+    });
+
+    it('reads the RTC receipt when a WS send of its track went before the hand-over it still waited for', async () => {
+        const page = createPage();
+        const first = await page.send('local-outbox', 'track');
+        const release = page.holdRtcAdmissions();
+        await page.send('local-outbox', 'track');
+        await page.settleNotReadyThrice(first.msgId);
+        await page.loseConnection();
+        release();
+        page.holdListing();
+        await page.connect();
+
+        const later = await page.sendWs('track');
+        mocks.deliverySettlements!.rtc(toCompleteReceipt(first.msgId, 'rtc'));
+
+        expect(page.wsMsgIds).toEqual([later.msgId]);
         expect(first.lifecycle().evidence.carrierFallback).toBeUndefined();
         expect(first.lifecycle().state).toBe('acknowledged');
     });

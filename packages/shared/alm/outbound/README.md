@@ -1309,8 +1309,10 @@ leg from its RTC admission, while it can still hand over later, until its hand-o
 started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
 takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
 (reason `track-order` for a leg taken with another). A watched leg whose deadline is past, or that no server-clock
-reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. A leg
-already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. So is
+a leg of an ended connection that the new one has not taken over yet (D1490). The `carrier-fallback` is stated when the
+leg is taken: a receipt that comes over RTC while the hand-over waits its turn still settles the send, and nothing goes
+to WS. A leg already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
 again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
 fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
 mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
@@ -1321,7 +1323,7 @@ admits nothing on WS, and each leg it still had to admit there settles `failed`.
 past that read when the bound passes, stalled in the WS pair's `ready()` or its commit: it cannot be called back, so it
 can commit behind a later sequence of its track, which the server then drops as stale with no answer (ruling 8's open
 item; slice 2 answers it). A recipient that already took a lower sequence
-over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
+over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (one let go above, or a
 plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **The ordered track rate (R1).** The browser sender charges an eligible ordered send before it waits for a
@@ -2524,9 +2526,10 @@ keyed by the message.
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own
 `attempt-settled`), completes every later effect of the message silently, ends the message on the carrier it
 leaves and deletes its receipt row there (below), and states no settlement -- the message is not cancelled.
-RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. Only the page's live
-handles hand over: a durable RTC message resumed after a reload is not handed over (D64), and one that handed
-over before the reload stays ended on RTC, so the reloaded page sends nothing for it there.
+RTC reaches it through `WebRtcRxStreamerService.handOverOutbox` -> `WebRtcOverlayMulticastManager.handOver`. The page's live
+handles hand over, and so does a stored RTC message that a reload or a reconnect resumed, `local-checkpoint` included,
+once the page owns the session's stored work (D879, D1096, D1490). One that handed over before
+the reload stays ended on RTC, so the reloaded page sends nothing for it there.
 
 ### A cancel and a hand-over end the message
 

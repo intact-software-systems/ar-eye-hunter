@@ -668,6 +668,16 @@ describe('typed message fallback identity', () => {
     it('states the send\'s trace on each carrier admission and on the fallback it starts', async () => {
         const recorded = vi.spyOn(BrowserMessageFallbackController.prototype, 'recordSettlement');
         onTestFinished(() => recorded.mockRestore());
+        const { runHandOver } = BrowserMessageFallbackController.prototype;
+        const fallbackTraceIds: (string | undefined)[] = [];
+        const handOver = vi.spyOn(BrowserMessageFallbackController.prototype, 'runHandOver')
+            .mockImplementation(async function (this: BrowserMessageFallbackController, candidate, write) {
+                await runHandOver.call(this, candidate, async (taken, turn) => {
+                    fallbackTraceIds.push(...taken.settlements.map(({ traceId }) => traceId));
+                    await write(taken, turn);
+                });
+            });
+        onTestFinished(() => handOver.mockRestore());
         const fixture = createChannel({ firstVerdict: ADMITTED_VERDICT });
         const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver', traceId: 'trace-hand-over' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
@@ -693,9 +703,9 @@ describe('typed message fallback identity', () => {
         await vi.waitFor(() => expect(stated()).toContainEqual(['ws', 'admission', 'trace-hand-over']));
         expect(stated()).toEqual([
             ['rtc', 'admission', 'trace-hand-over'],
-            ['rtc', 'carrier-fallback', 'trace-hand-over'],
             ['ws', 'admission', 'trace-hand-over']
         ]);
+        expect(fallbackTraceIds).toEqual(['trace-hand-over']);
     });
 
     it('keeps a re-ask\'s corrId across the volatile downgrade', async () => {
