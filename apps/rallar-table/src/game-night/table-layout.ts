@@ -1,11 +1,18 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
+import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
+import { checkersGame, hexGame } from '../games.ts';
 import type { NightGame } from './round.ts';
+
+export const courtGames = [checkersGame.id, hexGame.id] as const;
+export function isCourtGame(value: string | undefined): value is typeof courtGames[number] {
+    return courtGames.some((game) => game === value);
+}
 
 export const gameNightCapacity = 6;
 export const matchedNight = {
     games: [
-        'checkers',
+        checkersGame.id,
         'black-hole',
         'stigespill',
         'mist-patrol',
@@ -38,4 +45,14 @@ export function readLayout(capacities: ApiJsonValue | undefined) {
             }
         }
     }
+}
+
+export function supportsCourtActivities(courts: readonly RoomEvent.CourtSetup[]) {
+    if (courts.every((court) => court.activity === undefined)) {
+        return true;
+    }
+    if (readLayout(courts.map((court) => court.capacity)) === 'hearts') {
+        return courts[0].activity === 'checkers' && courts[1].activity === 'hearts';
+    }
+    return courts.length === 2 && courts.every((court) => court.capacity === 2 && isCourtGame(court.activity));
 }

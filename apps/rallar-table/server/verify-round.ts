@@ -10,9 +10,11 @@ import {
     type NightGame
 } from '../src/game-night/round.ts';
 import {
+    isCourtGame,
     isMatchedGame,
     matchedNight,
-    readLayout
+    readLayout,
+    supportsCourtActivities
 } from '../src/game-night/table-layout.ts';
 import { scope } from '../src/table-participants.ts';
 import {
@@ -130,7 +132,7 @@ async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promis
     const { principalId } = credentials;
     if (
         event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId }) ||
-        !isTableEvent(event)
+        !isTableEvent(event) || !supportsCourtActivities(event.courts)
     ) {
         return 4001;
     }
@@ -185,7 +187,7 @@ async function hasActiveEventSession(event: RoomEvent.View, { groups, lobbyId, c
 
 async function readCourtAccess(
     event: TableEvent,
-    { groups, lobbyId, credentials }: EventRequest,
+    request: EventRequest,
     { groupId, occurrence, watch, game }: CourtRequest
 ): Promise<RoundAccess | 4001 | 4004> {
     const { groups, lobbyId, credentials } = request;

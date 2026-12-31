@@ -159,7 +159,9 @@ itself cannot referee a game. Use one process for a room's lifetime. Restarting 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
 For Mist Patrol, Signal Runs, Harbor Tiles, Sugoroku, both Stigespill variants, Black Hole, Go, Ludo, Chinese Checkers, Battleship and Dominoes, the Table server
 referees play and keeps each match in memory. Everyone must vote
-to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
+to rotate seats. Leaving ends the table. A page that lost its connection returns by itself. It has one minute.
+In the games that trust the creator's browser, the guest waits one minute for a creator who is gone without leaving
+the table, and a move made while the other player is away is sent when that player is back.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Install on a phone

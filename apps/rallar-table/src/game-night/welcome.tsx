@@ -15,7 +15,6 @@ import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
     activityNames,
     nightGames,
-    nightTitle,
     supportsTurnClock,
     turnSeconds
 } from './round.ts';
@@ -31,25 +30,20 @@ interface AdmissionForm {
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
-function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
-    const match = gameNightNavigation.match;
-    const game = match ? gameNightNavigation.matchedGame : form.get('game');
-    if (!isNightGame(game)) {
-        return 'Choose an available game.';
-    }
-    const timed = match ? matchedNight.timed : supportsTurnClock(game) && form.has('timed');
-    if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
-        return 'Please shorten your display name to fit the game title.';
-    }
-    if (match) {
-        return { match, game, displayName, layout: matchedNight.layout, timed };
-    }
-    const layout = form.has('computer')
-        ? 'mixed'
-        : form.has('twoTables')
-        ? 'double'
-        : 'single';
-    return { game, displayName, layout, timed };
+const hostGames = Object.entries(nightGames).filter(([id]) =>
+    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
+);
+
+interface AdmissionFieldsProps {
+    readonly entry: WelcomeProps<'host' | 'join'>['entry'];
+    readonly busy: boolean;
+}
+
+interface SecondTableFieldsProps {
+    readonly busy: boolean;
+    readonly first: string;
+    readonly second: string;
+    setSecond(game: string): void;
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
@@ -159,13 +153,16 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     Game<select
                         name="game"
                         disabled={busy}
-                        onChange={(event) => setCanTime(supportsTurnClock(event.target.value))}
+                        onChange={(event) => {
+                            setFirst(event.target.value);
+                            setSecond('');
+                        }}
                     >
                         {hostGames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && first === timedGame && (
+            {tableRollout.hostTimedGames && chooseFormat && supportsTurnClock(first) && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn

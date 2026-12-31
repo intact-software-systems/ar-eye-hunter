@@ -2,6 +2,7 @@ import type { View } from '../battleship/battleship.ts';
 import type * as BlackHole from '../black-hole/black-hole.ts';
 import type * as Checkers from '../checkers/checkers.ts';
 import type * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
+import { checkersGame, hexGame } from '../games.ts';
 import { harborTilesMetadata } from '../harbor-tiles/harbor-tiles-metadata.ts';
 import type * as HarborTiles from '../harbor-tiles/harbor-tiles.ts';
 import type * as Hex from '../hex/hex.ts';
@@ -41,10 +42,11 @@ export const nightGames = {
     'harbor-tiles': harborTilesMetadata.name,
     sugoroku: sugorokuGame.name,
     'stigespill-tactical': stigespillGames[1].name,
-    hex: 'Hex',
+    [hexGame.id]: 'Hex',
     reversi: 'Reversi',
     'four-in-a-row': 'Four in a Row'
 } satisfies Record<keyof PublicPositions | 'battleship' | 'signal-runs' | 'mist-patrol', string>;
+export const activityNames = { ...nightGames, hearts: 'Hearts' };
 export type NightGame = keyof typeof nightGames;
 
 export function isNightGame(value: unknown): value is NightGame {
@@ -62,7 +64,11 @@ export function supportsTurnClock(game: string) {
         game === 'stigespill-tactical';
 }
 
-export function nightTitle(game: NightGame, host: string, timed = false) {
+export function nightTitle(game: NightGame, host: string, settings?: Pick<NightTitle, 'timed' | 'secondGame'>) {
+    const { timed, secondGame } = settings ?? {};
+    if (secondGame) {
+        return nightGames[game] + ' + ' + activityNames[secondGame] + ' · ' + host;
+    }
     return nightGames[game] + (timed && supportsTurnClock(game) ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
@@ -74,12 +80,23 @@ export interface NightTitle {
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
+    const hearts = nightTitle('checkers', '', { timed: false, secondGame: 'hearts' });
+    if (value.startsWith(hearts) && value.length > hearts.length) {
+        return { game: 'checkers', secondGame: 'hearts', host: value.slice(hearts.length), timed: false };
+    }
+    for (const game of courtGames) {
+        const secondGame = courtGames.find((other) => other !== game);
+        const prefix = nightTitle(game, '', { timed: false, secondGame });
+        if (value.startsWith(prefix) && value.length > prefix.length) {
+            return { game, secondGame, host: value.slice(prefix.length), timed: false };
+        }
+    }
     for (const game of Object.keys(nightGames)) {
         if (!isNightGame(game)) {
             continue;
         }
         if (supportsTurnClock(game)) {
-            const timedPrefix = nightTitle(game, '', true);
+            const timedPrefix = nightTitle(game, '', { timed: true });
             if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
                 return { game, host: value.slice(timedPrefix.length), timed: true };
             }

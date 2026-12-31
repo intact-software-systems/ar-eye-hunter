@@ -5,12 +5,13 @@ import { TableInvitations } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
 import { GameChoice } from './game-choice.tsx';
 import type { PartyPresentation, PartyUpdate } from './party-game.ts';
+import { ReconnectControls } from './reconnect-controls.tsx';
 
 export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     props: FriendMatchProps & Pick<PartyPresentation<P, A, V>, 'definition' | 'Board'>
 ) {
     const { definition, table, Board, connection, leave } = props;
-    const { offline, pending, send, reconnect } = connection;
+    const { offline, pending, send } = connection;
     // GroupTable mounts only the renderer selected by this update.
     const state = connection.state as PartyUpdate<V> | undefined;
     if (!state?.match) {
@@ -35,7 +36,7 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
             pending={!!blocked || voted || !!connection.state?.proposal}
             controls={
                 <>
-                    {offline && <button onClick={reconnect}>Reconnect</button>}
+                    <ReconnectControls connection={connection} />
                     {state.principals && !interrupted && (
                         <RememberOpponent principals={state.principals} colours={colours} />
                     )}
@@ -60,7 +61,7 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
 }
 
 function PartyLobby({ connection, table, leave }: Pick<FriendMatchProps, 'connection' | 'table' | 'leave'>) {
-    const { offline, reconnect, state } = connection;
+    const { offline, state } = connection;
     return (
         <main className="page lobby">
             <button className="link back" onClick={leave}>← Game library</button>
@@ -70,10 +71,8 @@ function PartyLobby({ connection, table, leave }: Pick<FriendMatchProps, 'connec
                     ? 'Reconnecting…'
                     : 'Waiting for players · ' + (state?.ready ?? 0) + ' of ' + table.count + ' ready'}
             </p>
-            {offline && <button onClick={reconnect}>Reconnect</button>}
-            {table.invitation && (
-                <TableInvitation count={table.count} invitation={table.invitation} key={table.invitation.link} />
-            )}
+            <ReconnectControls connection={connection} />
+            <TableInvitations table={table} />
         </main>
     );
 }

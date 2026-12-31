@@ -29,7 +29,6 @@ import {
     timeExpired,
     type RoundView
 } from './round.ts';
-import { useCountdown } from './use-countdown.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
