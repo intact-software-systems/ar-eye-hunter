@@ -1,9 +1,16 @@
 import { expect, type Page, type Response } from '@playwright/test';
 
-/** Fails the test with each message in which Chromium says that a header of the page refused something, also in its workers. */
+/** Chromium writes "Permissions policy violation", WebKit "Permission policy 'Camera' check failed". */
+export const PAGE_POLICY_REFUSAL = /content[- ]security[- ]policy|permissions?[- ]policy|unsafe-eval/iu;
+
+/** Fails the test with each message or uncaught error in which Chromium or WebKit says that a header of the page refused something, also in its workers. */
 export function failOnPagePolicyRefusal(page: Page): void {
     page.on('console', (message) => {
-        expect.soft(message.text()).not.toMatch(/content security policy|permissions[- ]policy|unsafe-eval/iu);
+        expect.soft(message.text()).not.toMatch(PAGE_POLICY_REFUSAL);
+    });
+    // Chromium reports refused code from a string only as an error of the page.
+    page.on('pageerror', (error) => {
+        expect.soft(String(error)).not.toMatch(PAGE_POLICY_REFUSAL);
     });
 }
 

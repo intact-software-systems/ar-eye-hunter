@@ -4,6 +4,8 @@ import { expectPageHeaders, failOnPagePolicyRefusal } from '../page-headers/page
 import { drawBoardPath } from './board-browser.ts';
 import { workshopTest } from './workshop-test.ts';
 
+workshopTest.use({ playerViewport: ({ viewport }, use) => use(viewport ?? { width: 830, height: 700 }) });
+
 workshopTest('the page headers refuse nothing on a solo board or in a shared workshop', async ({ page, player }) => {
     workshopTest.setTimeout(120_000);
     failOnPagePolicyRefusal(page);
