@@ -6,7 +6,7 @@ import { Companion } from './companion.ts';
 import { Explorer } from './explorer.ts';
 import { Fetch } from './fetch.ts';
 import { scenery } from './scenery.ts';
-import { bindShore } from './shore-input.ts';
+import { bindShore } from './bind-shore.ts';
 import { Walk, type Spot } from './walk.ts';
 
 function shadow() {
