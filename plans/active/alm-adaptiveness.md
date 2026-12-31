@@ -801,8 +801,8 @@ not show. The weaknesses it looks for:
     channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11, 13 and 8 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
     kept the limit for 1.0 (D1346).
-    **Tried twice and stopped** (D1446, [first](../../playground/alm/alm-command-kept-trial.md) and [second report](../../playground/alm/alm-command-kept-second-trial.md)). With three players on a poor network it brought the copies missed from 12.8 to 0.4 of 236. With five it missed clearly fewer
-    `command`s too, but ordered ones were not shown safe and the page's outbound work was clearly more, so it broke its rules. The next attempt is "Timing follows the path" above: the wait before a resend follows how quickly confirmations really arrive.
+    **Tried twice and stopped** (D1446, [first](../../playground/alm/alm-command-kept-trial.md) and [second report](../../playground/alm/alm-command-kept-second-trial.md)). With three players on a poor network it brought the copies missed from 12.8 to 0.4 of 236. With five it broke limits in both trials: the outbound work, in the second
+    for each copy that arrived in time. In the second it missed clearly fewer `command`s in every place, but ordered ones were not shown safe; in the first, with one weak player and ordered `command`s, more were missed than without it. The next attempt is "Timing follows the path" above: the wait before a resend follows how quickly confirmations really arrive.
   - **The server sends no second copy into a connection that is still full** (one run of "narrow" over `ws`).
     The page that only receives is offered twice its cap. 23 of its 120 `command` messages arrived after
     their 30 s and were refused as expired, while the server published 295 messages again in that
