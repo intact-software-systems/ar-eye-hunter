@@ -79,7 +79,9 @@ function toPagesDirectory(game: PlayedGame): string {
 
 async function buildPages(game: PlayedGame): Promise<void> {
     // The software renderer cannot draw several full Grumpy Town pictures at once, so the town uses its test picture.
-    const mode = game === 'grumpy-town' ? ['--mode', 'coarse-picture'] : [];
+    const mode = game === 'grumpy-town' && !process.env.PLAY_MACHINE?.startsWith('3/')
+        ? ['--mode', 'coarse-picture']
+        : [];
     const [exitCode] = await once(runVite(game, ['build', '--emptyOutDir', '--logLevel', 'error', ...mode]), 'exit');
     if (exitCode !== 0) {
         throw new Error(`The build of ${game} failed.`);
