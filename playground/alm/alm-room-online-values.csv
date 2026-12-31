@@ -1,0 +1,535 @@
+table,where,build,run,measure,value
+two minutes,ws,main,1,in_room_pct,68.6
+two minutes,ws,main,1,weak_commands_in_time_pct,50.4
+two minutes,ws,main,1,weak_live_in_time_pct,7.1
+two minutes,ws,main,1,connection_lost,1
+two minutes,ws,main,2,in_room_pct,65.2
+two minutes,ws,main,2,weak_commands_in_time_pct,48.3
+two minutes,ws,main,2,weak_live_in_time_pct,5.8
+two minutes,ws,main,2,connection_lost,1
+two minutes,ws,main,3,in_room_pct,58.5
+two minutes,ws,main,3,weak_commands_in_time_pct,43.1
+two minutes,ws,main,3,weak_live_in_time_pct,3.8
+two minutes,ws,main,3,connection_lost,1
+two minutes,ws,main,4,in_room_pct,58.4
+two minutes,ws,main,4,weak_commands_in_time_pct,45.0
+two minutes,ws,main,4,weak_live_in_time_pct,4.1
+two minutes,ws,main,4,connection_lost,1
+two minutes,ws,main,5,in_room_pct,76.0
+two minutes,ws,main,5,weak_commands_in_time_pct,51.2
+two minutes,ws,main,5,weak_live_in_time_pct,6.8
+two minutes,ws,main,5,connection_lost,1
+two minutes,ws,K2,1,in_room_pct,100.0
+two minutes,ws,K2,1,weak_commands_in_time_pct,64.2
+two minutes,ws,K2,1,weak_live_in_time_pct,3.9
+two minutes,ws,K2,1,connection_lost,0
+two minutes,ws,K2,2,in_room_pct,100.0
+two minutes,ws,K2,2,weak_commands_in_time_pct,65.6
+two minutes,ws,K2,2,weak_live_in_time_pct,3.8
+two minutes,ws,K2,2,connection_lost,0
+two minutes,ws,K2,3,in_room_pct,100.0
+two minutes,ws,K2,3,weak_commands_in_time_pct,65.0
+two minutes,ws,K2,3,weak_live_in_time_pct,3.9
+two minutes,ws,K2,3,connection_lost,0
+two minutes,ws,K2,4,in_room_pct,100.0
+two minutes,ws,K2,4,weak_commands_in_time_pct,64.0
+two minutes,ws,K2,4,weak_live_in_time_pct,3.9
+two minutes,ws,K2,4,connection_lost,0
+two minutes,ws,K2,5,in_room_pct,100.0
+two minutes,ws,K2,5,weak_commands_in_time_pct,66.0
+two minutes,ws,K2,5,weak_live_in_time_pct,4.3
+two minutes,ws,K2,5,connection_lost,0
+two minutes,rtc-with-ws-fallback,main,1,in_room_pct,58.5
+two minutes,rtc-with-ws-fallback,main,1,weak_commands_in_time_pct,57.7
+two minutes,rtc-with-ws-fallback,main,1,weak_live_in_time_pct,0.3
+two minutes,rtc-with-ws-fallback,main,1,connection_lost,1
+two minutes,rtc-with-ws-fallback,main,2,in_room_pct,58.5
+two minutes,rtc-with-ws-fallback,main,2,weak_commands_in_time_pct,51.9
+two minutes,rtc-with-ws-fallback,main,2,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,main,2,connection_lost,1
+two minutes,rtc-with-ws-fallback,main,3,in_room_pct,58.6
+two minutes,rtc-with-ws-fallback,main,3,weak_commands_in_time_pct,62.1
+two minutes,rtc-with-ws-fallback,main,3,weak_live_in_time_pct,0.3
+two minutes,rtc-with-ws-fallback,main,3,connection_lost,1
+two minutes,rtc-with-ws-fallback,main,4,in_room_pct,58.4
+two minutes,rtc-with-ws-fallback,main,4,weak_commands_in_time_pct,61.2
+two minutes,rtc-with-ws-fallback,main,4,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,main,4,connection_lost,1
+two minutes,rtc-with-ws-fallback,main,5,in_room_pct,65.4
+two minutes,rtc-with-ws-fallback,main,5,weak_commands_in_time_pct,65.2
+two minutes,rtc-with-ws-fallback,main,5,weak_live_in_time_pct,0.6
+two minutes,rtc-with-ws-fallback,main,5,connection_lost,1
+two minutes,rtc-with-ws-fallback,K2,1,in_room_pct,100.0
+two minutes,rtc-with-ws-fallback,K2,1,weak_commands_in_time_pct,76.6
+two minutes,rtc-with-ws-fallback,K2,1,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,K2,1,connection_lost,0
+two minutes,rtc-with-ws-fallback,K2,2,in_room_pct,100.0
+two minutes,rtc-with-ws-fallback,K2,2,weak_commands_in_time_pct,79.8
+two minutes,rtc-with-ws-fallback,K2,2,weak_live_in_time_pct,0.3
+two minutes,rtc-with-ws-fallback,K2,2,connection_lost,0
+two minutes,rtc-with-ws-fallback,K2,3,in_room_pct,100.0
+two minutes,rtc-with-ws-fallback,K2,3,weak_commands_in_time_pct,84.8
+two minutes,rtc-with-ws-fallback,K2,3,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,K2,3,connection_lost,0
+two minutes,rtc-with-ws-fallback,K2,4,in_room_pct,100.0
+two minutes,rtc-with-ws-fallback,K2,4,weak_commands_in_time_pct,89.6
+two minutes,rtc-with-ws-fallback,K2,4,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,K2,4,connection_lost,0
+two minutes,rtc-with-ws-fallback,K2,5,in_room_pct,100.0
+two minutes,rtc-with-ws-fallback,K2,5,weak_commands_in_time_pct,83.3
+two minutes,rtc-with-ws-fallback,K2,5,weak_live_in_time_pct,0.2
+two minutes,rtc-with-ws-fallback,K2,5,connection_lost,0
+two minutes,rtc,main,1,in_room_pct,100.0
+two minutes,rtc,main,1,weak_commands_in_time_pct,70.4
+two minutes,rtc,main,1,weak_live_in_time_pct,0.2
+two minutes,rtc,main,1,connection_lost,0
+two minutes,rtc,main,2,in_room_pct,100.0
+two minutes,rtc,main,2,weak_commands_in_time_pct,76.0
+two minutes,rtc,main,2,weak_live_in_time_pct,0.2
+two minutes,rtc,main,2,connection_lost,0
+two minutes,rtc,main,3,in_room_pct,100.0
+two minutes,rtc,main,3,weak_commands_in_time_pct,74.8
+two minutes,rtc,main,3,weak_live_in_time_pct,0.2
+two minutes,rtc,main,3,connection_lost,0
+two minutes,rtc,main,4,in_room_pct,100.0
+two minutes,rtc,main,4,weak_commands_in_time_pct,76.0
+two minutes,rtc,main,4,weak_live_in_time_pct,0.2
+two minutes,rtc,main,4,connection_lost,0
+two minutes,rtc,main,5,in_room_pct,100.0
+two minutes,rtc,main,5,weak_commands_in_time_pct,75.8
+two minutes,rtc,main,5,weak_live_in_time_pct,0.2
+two minutes,rtc,main,5,connection_lost,0
+two minutes,rtc,K2,1,in_room_pct,100.0
+two minutes,rtc,K2,1,weak_commands_in_time_pct,76.9
+two minutes,rtc,K2,1,weak_live_in_time_pct,0.2
+two minutes,rtc,K2,1,connection_lost,0
+two minutes,rtc,K2,2,in_room_pct,100.0
+two minutes,rtc,K2,2,weak_commands_in_time_pct,80.0
+two minutes,rtc,K2,2,weak_live_in_time_pct,0.4
+two minutes,rtc,K2,2,connection_lost,0
+two minutes,rtc,K2,3,in_room_pct,100.0
+two minutes,rtc,K2,3,weak_commands_in_time_pct,75.2
+two minutes,rtc,K2,3,weak_live_in_time_pct,0.2
+two minutes,rtc,K2,3,connection_lost,0
+two minutes,rtc,K2,4,in_room_pct,100.0
+two minutes,rtc,K2,4,weak_commands_in_time_pct,75.6
+two minutes,rtc,K2,4,weak_live_in_time_pct,0.2
+two minutes,rtc,K2,4,connection_lost,0
+two minutes,rtc,K2,5,in_room_pct,100.0
+two minutes,rtc,K2,5,weak_commands_in_time_pct,77.1
+two minutes,rtc,K2,5,weak_live_in_time_pct,0.2
+two minutes,rtc,K2,5,connection_lost,0
+ten minutes,ws,main,1,received_in_time_pct,11.9
+ten minutes,ws,main,1,sent_in_time_pct,64.0
+ten minutes,ws,main,1,in_room_pct,70.8
+ten minutes,ws,main,1,connection_lost,8
+ten minutes,ws,main,1,ever_received_by_minute_pct,25 10 14 3 9 13 12 14 14 3
+ten minutes,ws,main,2,received_in_time_pct,11.6
+ten minutes,ws,main,2,sent_in_time_pct,63.0
+ten minutes,ws,main,2,in_room_pct,70.1
+ten minutes,ws,main,2,connection_lost,8
+ten minutes,ws,main,2,ever_received_by_minute_pct,22 10 13 6 8 13 13 13 13 3
+ten minutes,ws,main,3,received_in_time_pct,14.4
+ten minutes,ws,main,3,sent_in_time_pct,62.5
+ten minutes,ws,main,3,in_room_pct,70.9
+ten minutes,ws,main,3,connection_lost,8
+ten minutes,ws,main,3,ever_received_by_minute_pct,22 10 14 14 6 8 14 14 13 29
+ten minutes,ws,main,4,received_in_time_pct,12.4
+ten minutes,ws,main,4,sent_in_time_pct,62.2
+ten minutes,ws,main,4,in_room_pct,69.6
+ten minutes,ws,main,4,connection_lost,8
+ten minutes,ws,main,4,ever_received_by_minute_pct,21 9 13 12 2 14 13 14 14 11
+ten minutes,ws,K2,1,received_in_time_pct,4.2
+ten minutes,ws,K2,1,sent_in_time_pct,95.5
+ten minutes,ws,K2,1,in_room_pct,100.0
+ten minutes,ws,K2,1,connection_lost,0
+ten minutes,ws,K2,1,ever_received_by_minute_pct,23 0 0 0 0 19 0 0 0 0
+ten minutes,ws,K2,2,received_in_time_pct,6.0
+ten minutes,ws,K2,2,sent_in_time_pct,96.7
+ten minutes,ws,K2,2,in_room_pct,100.0
+ten minutes,ws,K2,2,connection_lost,0
+ten minutes,ws,K2,2,ever_received_by_minute_pct,22 0 0 0 8 7 0 0 0 23
+ten minutes,ws,K2,3,received_in_time_pct,5.2
+ten minutes,ws,K2,3,sent_in_time_pct,96.5
+ten minutes,ws,K2,3,in_room_pct,100.0
+ten minutes,ws,K2,3,connection_lost,0
+ten minutes,ws,K2,3,ever_received_by_minute_pct,23 0 0 0 6 11 0 0 0 12
+ten minutes,ws,K2,4,received_in_time_pct,4.3
+ten minutes,ws,K2,4,sent_in_time_pct,95.3
+ten minutes,ws,K2,4,in_room_pct,100.0
+ten minutes,ws,K2,4,connection_lost,0
+ten minutes,ws,K2,4,ever_received_by_minute_pct,22 0 0 0 0 17 0 0 0 5
+ten minutes,rtc-with-ws-fallback,main,1,received_in_time_pct,71.3
+ten minutes,rtc-with-ws-fallback,main,1,sent_in_time_pct,33.4
+ten minutes,rtc-with-ws-fallback,main,1,in_room_pct,55.4
+ten minutes,rtc-with-ws-fallback,main,1,connection_lost,7
+ten minutes,rtc-with-ws-fallback,main,1,ever_received_by_minute_pct,89 55 82 43 98 52 72 62 70 90
+ten minutes,rtc-with-ws-fallback,main,2,received_in_time_pct,75.6
+ten minutes,rtc-with-ws-fallback,main,2,sent_in_time_pct,33.8
+ten minutes,rtc-with-ws-fallback,main,2,in_room_pct,59.1
+ten minutes,rtc-with-ws-fallback,main,2,connection_lost,7
+ten minutes,rtc-with-ws-fallback,main,2,ever_received_by_minute_pct,100 68 72 62 80 78 63 70 62 100
+ten minutes,rtc-with-ws-fallback,K2,1,received_in_time_pct,37.8
+ten minutes,rtc-with-ws-fallback,K2,1,sent_in_time_pct,38.3
+ten minutes,rtc-with-ws-fallback,K2,1,in_room_pct,90.9
+ten minutes,rtc-with-ws-fallback,K2,1,connection_lost,1
+ten minutes,rtc-with-ws-fallback,K2,1,ever_received_by_minute_pct,100 48 6 9 10 12 12 13 68 100
+ten minutes,rtc-with-ws-fallback,K2,2,received_in_time_pct,35.1
+ten minutes,rtc-with-ws-fallback,K2,2,sent_in_time_pct,52.3
+ten minutes,rtc-with-ws-fallback,K2,2,in_room_pct,91.0
+ten minutes,rtc-with-ws-fallback,K2,2,connection_lost,1
+ten minutes,rtc-with-ws-fallback,K2,2,ever_received_by_minute_pct,100 12 12 8 10 11 12 12 73 100
+ten minutes,rtc,main,1,received_in_time_pct,70.0
+ten minutes,rtc,main,1,sent_in_time_pct,72.8
+ten minutes,rtc,main,1,in_room_pct,100.0
+ten minutes,rtc,main,1,connection_lost,0
+ten minutes,rtc,main,1,ever_received_by_minute_pct,72 77 69 67 70 68 67 63 75 73
+ten minutes,rtc,K2,1,received_in_time_pct,66.1
+ten minutes,rtc,K2,1,sent_in_time_pct,76.0
+ten minutes,rtc,K2,1,in_room_pct,100.0
+ten minutes,rtc,K2,1,connection_lost,0
+ten minutes,rtc,K2,1,ever_received_by_minute_pct,65 70 64 67 59 62 66 70 69 68
+"slow guest, five minutes",ws,main,1,received_in_time_pct,22.0
+"slow guest, five minutes",ws,main,1,sent_in_time_pct,21.7
+"slow guest, five minutes",ws,main,1,in_room_pct,22.1
+"slow guest, five minutes",ws,main,1,others_miss_it_s,253.6
+"slow guest, five minutes",ws,main,1,leaves,1
+"slow guest, five minutes",ws,main,1,connection_lost,1
+"slow guest, five minutes",ws,main,1,socket_dropped,0
+"slow guest, five minutes",ws,main,1,sent_to_it_while_away_and_acknowledged,466
+"slow guest, five minutes",ws,main,2,received_in_time_pct,21.8
+"slow guest, five minutes",ws,main,2,sent_in_time_pct,21.7
+"slow guest, five minutes",ws,main,2,in_room_pct,22.1
+"slow guest, five minutes",ws,main,2,others_miss_it_s,253.6
+"slow guest, five minutes",ws,main,2,leaves,1
+"slow guest, five minutes",ws,main,2,connection_lost,1
+"slow guest, five minutes",ws,main,2,socket_dropped,0
+"slow guest, five minutes",ws,main,2,sent_to_it_while_away_and_acknowledged,467
+"slow guest, five minutes",ws,main,3,received_in_time_pct,22.0
+"slow guest, five minutes",ws,main,3,sent_in_time_pct,21.7
+"slow guest, five minutes",ws,main,3,in_room_pct,22.1
+"slow guest, five minutes",ws,main,3,others_miss_it_s,253.6
+"slow guest, five minutes",ws,main,3,leaves,1
+"slow guest, five minutes",ws,main,3,connection_lost,1
+"slow guest, five minutes",ws,main,3,socket_dropped,0
+"slow guest, five minutes",ws,main,3,sent_to_it_while_away_and_acknowledged,466
+"slow guest, five minutes",ws,K4,1,received_in_time_pct,88.3
+"slow guest, five minutes",ws,K4,1,sent_in_time_pct,100.0
+"slow guest, five minutes",ws,K4,1,in_room_pct,100.0
+"slow guest, five minutes",ws,K4,1,others_miss_it_s,30.4
+"slow guest, five minutes",ws,K4,1,leaves,5
+"slow guest, five minutes",ws,K4,1,connection_lost,0
+"slow guest, five minutes",ws,K4,1,socket_dropped,5
+"slow guest, five minutes",ws,K4,1,sent_to_it_while_away_and_acknowledged,60
+"slow guest, five minutes",ws,K4,2,received_in_time_pct,88.5
+"slow guest, five minutes",ws,K4,2,sent_in_time_pct,100.0
+"slow guest, five minutes",ws,K4,2,in_room_pct,100.0
+"slow guest, five minutes",ws,K4,2,others_miss_it_s,30.4
+"slow guest, five minutes",ws,K4,2,leaves,5
+"slow guest, five minutes",ws,K4,2,connection_lost,0
+"slow guest, five minutes",ws,K4,2,socket_dropped,5
+"slow guest, five minutes",ws,K4,2,sent_to_it_while_away_and_acknowledged,59
+"slow guest, five minutes",ws,K4,3,received_in_time_pct,88.7
+"slow guest, five minutes",ws,K4,3,sent_in_time_pct,100.0
+"slow guest, five minutes",ws,K4,3,in_room_pct,100.0
+"slow guest, five minutes",ws,K4,3,others_miss_it_s,30.4
+"slow guest, five minutes",ws,K4,3,leaves,5
+"slow guest, five minutes",ws,K4,3,connection_lost,0
+"slow guest, five minutes",ws,K4,3,socket_dropped,5
+"slow guest, five minutes",ws,K4,3,sent_to_it_while_away_and_acknowledged,60
+"ten minutes, K4 pair",ws,main,1,received_in_time_pct,13.3
+"ten minutes, K4 pair",ws,main,1,sent_in_time_pct,63.5
+"ten minutes, K4 pair",ws,main,1,in_room_pct,70.1
+"ten minutes, K4 pair",ws,main,1,others_miss_it_s,50.2
+"ten minutes, K4 pair",ws,main,1,leaves,8
+"ten minutes, K4 pair",ws,main,1,connection_lost,8
+"ten minutes, K4 pair",ws,main,1,socket_dropped,0
+"ten minutes, K4 pair",ws,main,1,sent_to_it_while_away_and_acknowledged,99
+"ten minutes, K4 pair",ws,K4,1,received_in_time_pct,11.4
+"ten minutes, K4 pair",ws,K4,1,sent_in_time_pct,85.8
+"ten minutes, K4 pair",ws,K4,1,in_room_pct,96.1
+"ten minutes, K4 pair",ws,K4,1,others_miss_it_s,48.9
+"ten minutes, K4 pair",ws,K4,1,leaves,8
+"ten minutes, K4 pair",ws,K4,1,connection_lost,1
+"ten minutes, K4 pair",ws,K4,1,socket_dropped,7
+"ten minutes, K4 pair",ws,K4,1,sent_to_it_while_away_and_acknowledged,98
+"slow guest, AR Eye Hunter",game,K4,1,guest_pose_seconds_pct,87.6
+"slow guest, AR Eye Hunter",game,K4,1,lost_signal_notices,
+"slow guest, AR Eye Hunter",game,main,1,guest_pose_seconds_pct,34.1
+"slow guest, AR Eye Hunter",game,main,1,lost_signal_notices,
+"slow guest, AR Eye Hunter",game,main,2,guest_pose_seconds_pct,34.1
+"slow guest, AR Eye Hunter",game,main,2,lost_signal_notices,1
+"slow guest, AR Eye Hunter",game,K4,2,guest_pose_seconds_pct,90.6
+"slow guest, AR Eye Hunter",game,K4,2,lost_signal_notices,3
+"slow guest, AR Eye Hunter",game,K4,3,guest_pose_seconds_pct,87.1
+"slow guest, AR Eye Hunter",game,K4,3,lost_signal_notices,3
+"slow guest, AR Eye Hunter",game,main,3,guest_pose_seconds_pct,33.5
+"slow guest, AR Eye Hunter",game,main,3,lost_signal_notices,1
+"slow guest, Dropworks",game,K4,1,gone_and_back_at_s,55.5 66 111.4 122
+"slow guest, Dropworks",game,main,1,gone_and_back_at_s,54.9
+"slow guest, Dropworks",game,main,2,gone_and_back_at_s,55
+"slow guest, Dropworks",game,K4,2,gone_and_back_at_s,55.6 66.3 111.7 122.3
+"slow guest, Dropworks",game,K4,3,gone_and_back_at_s,55 66.1 110.9 121.5
+"slow guest, Dropworks",game,main,3,gone_and_back_at_s,55.1
+return after slow answers,measuring room,"main, 1.0 s slower for 10 min",1,thrown_out_after_s,67.2
+return after slow answers,measuring room,"main, 1.0 s slower for 10 min",1,back_after_the_end_s,1.8
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",1,thrown_out_after_s,67.2
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",1,back_after_the_end_s,2.2
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",2,thrown_out_after_s,67.1
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",2,back_after_the_end_s,4.4
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",3,thrown_out_after_s,67.0
+return after slow answers,measuring room,"main, 1.0 s slower for 2 min",3,back_after_the_end_s,1.7
+return after slow answers,measuring room,"main, 1.5 s slower for 10 min",1,thrown_out_after_s,66.1
+return after slow answers,measuring room,"main, 1.5 s slower for 10 min",1,back_after_the_end_s,0.8
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",1,thrown_out_after_s,66.3
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",1,back_after_the_end_s,2.4
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",2,thrown_out_after_s,66.1
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",2,back_after_the_end_s,1.7
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",3,thrown_out_after_s,66.0
+return after slow answers,measuring room,"main, 1.5 s slower for 2 min",3,back_after_the_end_s,1.5
+return after slow answers,measuring room,"main, 0.5 s slower for 2 min",1,thrown_out_after_s,
+return after slow answers,measuring room,"main, 0.5 s slower for 2 min",1,back_after_the_end_s,
+return after slow answers,measuring room,"main, 0.8 s slower for 2 min",1,thrown_out_after_s,
+return after slow answers,measuring room,"main, 0.8 s slower for 2 min",1,back_after_the_end_s,
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",1,thrown_out_after_s,56.6
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",1,back_after_the_end_s,6.3
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",2,thrown_out_after_s,53.3
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",2,back_after_the_end_s,4.7
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",3,thrown_out_after_s,53.4
+return after slow answers,AR Eye Hunter,"main, 1.5 s slower for 90 s",3,back_after_the_end_s,4.8
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",1,thrown_out_after_s,53.8
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",1,back_after_the_end_s,1.6
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",2,thrown_out_after_s,54.3
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",2,back_after_the_end_s,1.7
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",3,thrown_out_after_s,53.8
+return after slow answers,Dropworks,"main, 1.5 s slower for 90 s",3,back_after_the_end_s,1.6
+"slow host, Dropworks","1.5 s slower, first runs",main,1,guest_hosts_after_s,61.8
+"slow host, Dropworks","1.5 s slower, first runs",main,1,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, first runs",K1,1,guest_hosts_after_s,66.3
+"slow host, Dropworks","1.5 s slower, first runs",K1,1,two_pages_host_for_s,48.0
+"slow host, Dropworks","1.5 s slower, first runs",K2,1,guest_hosts_after_s,62.3
+"slow host, Dropworks","1.5 s slower, first runs",K2,1,two_pages_host_for_s,0.0
+"slow host, Dropworks","2.5 s slower, first runs",main,1,guest_hosts_after_s,25.9
+"slow host, Dropworks","2.5 s slower, first runs",main,1,two_pages_host_for_s,30.8
+"slow host, Dropworks","2.5 s slower, first runs",K1,1,guest_hosts_after_s,27.3
+"slow host, Dropworks","2.5 s slower, first runs",K1,1,two_pages_host_for_s,132.7
+"slow host, Dropworks","2.5 s slower, first runs",K2,1,guest_hosts_after_s,27.4
+"slow host, Dropworks","2.5 s slower, first runs",K2,1,two_pages_host_for_s,28.8
+"slow host, Dropworks","1.5 s slower, first runs",K1,2,guest_hosts_after_s,66.3
+"slow host, Dropworks","1.5 s slower, first runs",K1,2,two_pages_host_for_s,48.1
+"slow host, Dropworks","1.5 s slower, first runs",K2,2,guest_hosts_after_s,62.3
+"slow host, Dropworks","1.5 s slower, first runs",K2,2,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, first runs",main,2,guest_hosts_after_s,62.2
+"slow host, Dropworks","1.5 s slower, first runs",main,2,two_pages_host_for_s,0.0
+"slow host, Dropworks","2.5 s slower, first runs",K1,2,guest_hosts_after_s,27.3
+"slow host, Dropworks","2.5 s slower, first runs",K1,2,two_pages_host_for_s,132.7
+"slow host, Dropworks","2.5 s slower, first runs",K2,2,guest_hosts_after_s,27.3
+"slow host, Dropworks","2.5 s slower, first runs",K2,2,two_pages_host_for_s,29.9
+"slow host, Dropworks","2.5 s slower, first runs",main,2,guest_hosts_after_s,27.3
+"slow host, Dropworks","2.5 s slower, first runs",main,2,two_pages_host_for_s,29.3
+"slow host, Dropworks","1.5 s slower, first runs",K2,3,guest_hosts_after_s,62.2
+"slow host, Dropworks","1.5 s slower, first runs",K2,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, first runs",main,3,guest_hosts_after_s,61.8
+"slow host, Dropworks","1.5 s slower, first runs",main,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, first runs",K1,3,guest_hosts_after_s,66.4
+"slow host, Dropworks","1.5 s slower, first runs",K1,3,two_pages_host_for_s,47.6
+"slow host, Dropworks","2.5 s slower, first runs",K2,3,guest_hosts_after_s,27.4
+"slow host, Dropworks","2.5 s slower, first runs",K2,3,two_pages_host_for_s,28.9
+"slow host, Dropworks","2.5 s slower, first runs",main,3,guest_hosts_after_s,27.3
+"slow host, Dropworks","2.5 s slower, first runs",main,3,two_pages_host_for_s,29.4
+"slow host, Dropworks","2.5 s slower, first runs",K1,3,guest_hosts_after_s,25.8
+"slow host, Dropworks","2.5 s slower, first runs",K1,3,two_pages_host_for_s,134.2
+"slow host, Dropworks","1.5 s slower, start moved",main,1,guest_hosts_after_s,60.8
+"slow host, Dropworks","1.5 s slower, start moved",main,1,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, start moved",K2,1,guest_hosts_after_s,65.2
+"slow host, Dropworks","1.5 s slower, start moved",K2,1,two_pages_host_for_s,1.5
+"slow host, Dropworks","1.5 s slower, start moved",main,2,guest_hosts_after_s,62.7
+"slow host, Dropworks","1.5 s slower, start moved",main,2,two_pages_host_for_s,0.5
+"slow host, Dropworks","1.5 s slower, start moved",K2,2,guest_hosts_after_s,62.8
+"slow host, Dropworks","1.5 s slower, start moved",K2,2,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, start moved",main,3,guest_hosts_after_s,67.8
+"slow host, Dropworks","1.5 s slower, start moved",main,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, start moved",K2,3,guest_hosts_after_s,67.8
+"slow host, Dropworks","1.5 s slower, start moved",K2,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, start moved",main,4,guest_hosts_after_s,53.6
+"slow host, Dropworks","1.5 s slower, start moved",main,4,two_pages_host_for_s,2.0
+"slow host, Dropworks","1.5 s slower, start moved",K2,4,guest_hosts_after_s,53.6
+"slow host, Dropworks","1.5 s slower, start moved",K2,4,two_pages_host_for_s,1.5
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,1,guest_hosts_after_s,74
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,1,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,1,guest_hosts_after_s,73.9
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,1,two_pages_host_for_s,0.0
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,1,guest_hosts_after_s,26.5
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,1,two_pages_host_for_s,43.6
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,1,guest_hosts_after_s,27.4
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,1,two_pages_host_for_s,40.6
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,2,guest_hosts_after_s,65.6
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,2,two_pages_host_for_s,1.0
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,2,guest_hosts_after_s,76
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,2,two_pages_host_for_s,0.0
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,2,guest_hosts_after_s,26.3
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,2,two_pages_host_for_s,44.0
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,2,guest_hosts_after_s,26.4
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,2,two_pages_host_for_s,43.9
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,3,guest_hosts_after_s,61.2
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",main,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,3,guest_hosts_after_s,74.3
+"slow host, Dropworks","1.5 s slower, with the renewal repaired",K2,3,two_pages_host_for_s,0.0
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,3,guest_hosts_after_s,26.8
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",main,3,two_pages_host_for_s,43.4
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,3,guest_hosts_after_s,26.2
+"slow host, Dropworks","2.5 s slower, with the renewal repaired",K2,3,two_pages_host_for_s,29.8
+"two minutes, the server's list",ws,main,1,readings,120
+"two minutes, the server's list",ws,main,1,listed_pct,90.8
+"two minutes, the server's list",ws,main,2,readings,120
+"two minutes, the server's list",ws,main,2,listed_pct,93.3
+"two minutes, the server's list",ws,main,3,readings,120
+"two minutes, the server's list",ws,main,3,listed_pct,90.0
+"two minutes, the server's list",ws,K2,1,readings,120
+"two minutes, the server's list",ws,K2,1,listed_pct,100.0
+"two minutes, the server's list",ws,K2,2,readings,120
+"two minutes, the server's list",ws,K2,2,listed_pct,100.0
+"two minutes, the server's list",ws,K2,3,readings,120
+"two minutes, the server's list",ws,K2,3,listed_pct,100.0
+way back,good path,today,"1, break 1",kind,counted
+way back,good path,today,"1, break 1",off_the_list_s,0.8
+way back,good path,today,"1, break 1",from_socket_open_to_listed_s,0.3
+way back,good path,today,"1, break 1",commands_sent_meanwhile,6
+way back,good path,today,"1, break 1",commands_never_received,4
+way back,good path,today,"1, break 1",of_those_acknowledged,4
+way back,good path,today,"1, break 2",kind,counted
+way back,good path,today,"1, break 2",off_the_list_s,1.2
+way back,good path,today,"1, break 2",from_socket_open_to_listed_s,0.2
+way back,good path,today,"1, break 2",commands_sent_meanwhile,8
+way back,good path,today,"1, break 2",commands_never_received,8
+way back,good path,today,"1, break 2",of_those_acknowledged,8
+way back,good path,today,"1, break 3",kind,counted
+way back,good path,today,"1, break 3",off_the_list_s,1.0
+way back,good path,today,"1, break 3",from_socket_open_to_listed_s,0.3
+way back,good path,today,"1, break 3",commands_sent_meanwhile,8
+way back,good path,today,"1, break 3",commands_never_received,6
+way back,good path,today,"1, break 3",of_those_acknowledged,6
+way back,good path,today,"1, break 4",kind,counted
+way back,good path,today,"1, break 4",off_the_list_s,1.0
+way back,good path,today,"1, break 4",from_socket_open_to_listed_s,0.3
+way back,good path,today,"1, break 4",commands_sent_meanwhile,9
+way back,good path,today,"1, break 4",commands_never_received,6
+way back,good path,today,"1, break 4",of_those_acknowledged,6
+way back,good path,shorter,"1, break 1",kind,counted
+way back,good path,shorter,"1, break 1",off_the_list_s,0.8
+way back,good path,shorter,"1, break 1",from_socket_open_to_listed_s,0.4
+way back,good path,shorter,"1, break 1",commands_sent_meanwhile,7
+way back,good path,shorter,"1, break 1",commands_never_received,5
+way back,good path,shorter,"1, break 1",of_those_acknowledged,5
+way back,good path,shorter,"1, break 2",kind,counted
+way back,good path,shorter,"1, break 2",off_the_list_s,0.8
+way back,good path,shorter,"1, break 2",from_socket_open_to_listed_s,0.1
+way back,good path,shorter,"1, break 2",commands_sent_meanwhile,7
+way back,good path,shorter,"1, break 2",commands_never_received,7
+way back,good path,shorter,"1, break 2",of_those_acknowledged,7
+way back,good path,shorter,"1, break 3",kind,counted
+way back,good path,shorter,"1, break 3",off_the_list_s,0.8
+way back,good path,shorter,"1, break 3",from_socket_open_to_listed_s,0.4
+way back,good path,shorter,"1, break 3",commands_sent_meanwhile,7
+way back,good path,shorter,"1, break 3",commands_never_received,5
+way back,good path,shorter,"1, break 3",of_those_acknowledged,5
+way back,good path,shorter,"1, break 4",kind,counted
+way back,good path,shorter,"1, break 4",off_the_list_s,1.0
+way back,good path,shorter,"1, break 4",from_socket_open_to_listed_s,0.3
+way back,good path,shorter,"1, break 4",commands_sent_meanwhile,8
+way back,good path,shorter,"1, break 4",commands_never_received,7
+way back,good path,shorter,"1, break 4",of_those_acknowledged,7
+way back,bad path,today,"1, break 1",kind,counted
+way back,bad path,today,"1, break 1",off_the_list_s,1.6
+way back,bad path,today,"1, break 1",from_socket_open_to_listed_s,1.2
+way back,bad path,today,"1, break 1",commands_sent_meanwhile,14
+way back,bad path,today,"1, break 1",commands_never_received,13
+way back,bad path,today,"1, break 1",of_those_acknowledged,13
+way back,bad path,today,"1, break 2",kind,counted
+way back,bad path,today,"1, break 2",off_the_list_s,1.4
+way back,bad path,today,"1, break 2",from_socket_open_to_listed_s,1.2
+way back,bad path,today,"1, break 2",commands_sent_meanwhile,11
+way back,bad path,today,"1, break 2",commands_never_received,9
+way back,bad path,today,"1, break 2",of_those_acknowledged,9
+way back,bad path,today,"1, break 3",kind,counted
+way back,bad path,today,"1, break 3",off_the_list_s,1.2
+way back,bad path,today,"1, break 3",from_socket_open_to_listed_s,1.1
+way back,bad path,today,"1, break 3",commands_sent_meanwhile,9
+way back,bad path,today,"1, break 3",commands_never_received,9
+way back,bad path,today,"1, break 3",of_those_acknowledged,9
+way back,bad path,today,"1, break 4",kind,counted
+way back,bad path,today,"1, break 4",off_the_list_s,1.8
+way back,bad path,today,"1, break 4",from_socket_open_to_listed_s,1.2
+way back,bad path,today,"1, break 4",commands_sent_meanwhile,14
+way back,bad path,today,"1, break 4",commands_never_received,13
+way back,bad path,today,"1, break 4",of_those_acknowledged,13
+way back,bad path,today,"2, break 1",kind,counted
+way back,bad path,today,"2, break 1",off_the_list_s,1.6
+way back,bad path,today,"2, break 1",from_socket_open_to_listed_s,1.0
+way back,bad path,today,"2, break 1",commands_sent_meanwhile,13
+way back,bad path,today,"2, break 1",commands_never_received,12
+way back,bad path,today,"2, break 1",of_those_acknowledged,12
+way back,bad path,today,"2, break 2",kind,counted
+way back,bad path,today,"2, break 2",off_the_list_s,2.0
+way back,bad path,today,"2, break 2",from_socket_open_to_listed_s,1.2
+way back,bad path,today,"2, break 2",commands_sent_meanwhile,16
+way back,bad path,today,"2, break 2",commands_never_received,15
+way back,bad path,today,"2, break 2",of_those_acknowledged,15
+way back,bad path,today,"2, break 3",kind,the reset did not break the connection
+way back,bad path,today,"2, break 4",kind,not on the list before
+way back,bad path,today,"3, break 1",kind,counted
+way back,bad path,today,"3, break 1",off_the_list_s,1.6
+way back,bad path,today,"3, break 1",from_socket_open_to_listed_s,1.5
+way back,bad path,today,"3, break 1",commands_sent_meanwhile,12
+way back,bad path,today,"3, break 1",commands_never_received,12
+way back,bad path,today,"3, break 1",of_those_acknowledged,12
+way back,bad path,today,"3, break 2",kind,counted
+way back,bad path,today,"3, break 2",off_the_list_s,1.6
+way back,bad path,today,"3, break 2",from_socket_open_to_listed_s,1.2
+way back,bad path,today,"3, break 2",commands_sent_meanwhile,13
+way back,bad path,today,"3, break 2",commands_never_received,12
+way back,bad path,today,"3, break 2",of_those_acknowledged,12
+way back,bad path,today,"3, break 3",kind,counted
+way back,bad path,today,"3, break 3",off_the_list_s,1.2
+way back,bad path,today,"3, break 3",from_socket_open_to_listed_s,1.1
+way back,bad path,today,"3, break 3",commands_sent_meanwhile,9
+way back,bad path,today,"3, break 3",commands_never_received,8
+way back,bad path,today,"3, break 3",of_those_acknowledged,8
+way back,bad path,today,"3, break 4",kind,the reset did not break the connection
+way back,bad path,shorter,"1, break 1",kind,counted
+way back,bad path,shorter,"1, break 1",off_the_list_s,2.0
+way back,bad path,shorter,"1, break 1",from_socket_open_to_listed_s,1.5
+way back,bad path,shorter,"1, break 1",commands_sent_meanwhile,16
+way back,bad path,shorter,"1, break 1",commands_never_received,16
+way back,bad path,shorter,"1, break 1",of_those_acknowledged,16
+way back,bad path,shorter,"1, break 2",kind,the reset did not break the connection
+way back,bad path,shorter,"1, break 3",kind,not on the list before
+way back,bad path,shorter,"1, break 4",kind,not on the list before
+way back,bad path,shorter,"2, break 1",kind,counted
+way back,bad path,shorter,"2, break 1",off_the_list_s,1.8
+way back,bad path,shorter,"2, break 1",from_socket_open_to_listed_s,1.1
+way back,bad path,shorter,"2, break 1",commands_sent_meanwhile,14
+way back,bad path,shorter,"2, break 1",commands_never_received,13
+way back,bad path,shorter,"2, break 1",of_those_acknowledged,13
+way back,bad path,shorter,"2, break 2",kind,the reset did not break the connection
+way back,bad path,shorter,"2, break 3",kind,not on the list before
+way back,bad path,shorter,"2, break 4",kind,counted
+way back,bad path,shorter,"2, break 4",off_the_list_s,1.8
+way back,bad path,shorter,"2, break 4",from_socket_open_to_listed_s,1.1
+way back,bad path,shorter,"2, break 4",commands_sent_meanwhile,14
+way back,bad path,shorter,"2, break 4",commands_never_received,14
+way back,bad path,shorter,"2, break 4",of_those_acknowledged,14
+way back,bad path,shorter,"3, break 1",kind,counted
+way back,bad path,shorter,"3, break 1",off_the_list_s,1.6
+way back,bad path,shorter,"3, break 1",from_socket_open_to_listed_s,1.5
+way back,bad path,shorter,"3, break 1",commands_sent_meanwhile,12
+way back,bad path,shorter,"3, break 1",commands_never_received,12
+way back,bad path,shorter,"3, break 1",of_those_acknowledged,12
+way back,bad path,shorter,"3, break 2",kind,counted
+way back,bad path,shorter,"3, break 2",off_the_list_s,2.0
+way back,bad path,shorter,"3, break 2",from_socket_open_to_listed_s,1.3
+way back,bad path,shorter,"3, break 2",commands_sent_meanwhile,16
+way back,bad path,shorter,"3, break 2",commands_never_received,16
+way back,bad path,shorter,"3, break 2",of_those_acknowledged,16
+way back,bad path,shorter,"3, break 3",kind,the reset did not break the connection
+way back,bad path,shorter,"3, break 4",kind,not on the list before

@@ -4,6 +4,7 @@ import { battleship } from '../src/battleship/battleship.ts';
 import { blackHole } from '../src/black-hole/black-hole.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
+import * as FestivalFaces from '../src/festival-faces/festival-faces.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
 import {
@@ -14,10 +15,14 @@ import {
 import { createHarborTiles, harborTiles } from '../src/harbor-tiles/harbor-tiles.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
+import * as LanternCase from '../src/lantern-case/lantern-case.ts';
 import * as MistPatrol from '../src/mist-patrol/mist-patrol.ts';
+import { createNightMarket, nightMarket } from '../src/night-market/night-market.ts';
+import type { TableDecoder } from '../src/online/table-protocol.ts';
 import { stigespillGames } from '../src/party/games.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
 import { reversi } from '../src/reversi/reversi.ts';
+import { createRidgeLines, ridgeLines } from '../src/ridge-lines/ridge-lines.ts';
 import { rollDie } from '../src/roll-die.ts';
 import {
     createSignalRuns,
@@ -31,24 +36,60 @@ import {
     playTurn,
     type Match,
     type Seat,
-    type Turn
+    type TableRules,
+    type Turn,
+    type TurnState
 } from '../src/table-match.ts';
+import * as Waypoints from '../src/waypoints/waypoints.ts';
+import * as WordFerries from '../src/word-ferries/word-ferries.ts';
 import type { RoundAccess } from './verify-round.ts';
 
+interface EventRules<P extends TurnState, A> {
+    readonly rules: TableRules<P, A>;
+    readonly isAction: TableDecoder<A>;
+}
+
+interface EventMatch<Game extends NightGame, P extends TurnState> {
+    readonly game: Game;
+    readonly match: Match<P>;
+}
+
+const lanternRules = LanternCase.createLanternCase([0, 1] as const);
+const ferryRules = WordFerries.createWordFerries([0, 1] as const);
+const marketRules = createNightMarket([0, 1] as const);
+const waypointRules = Waypoints.createWaypoints([0, 1] as const);
+const festivalRules = FestivalFaces.createFestivalFaces([0, 1] as const);
+const ridgeRules = createRidgeLines([0, 1] as const);
 const harborRules = createHarborTiles([0, 1] as const);
 const patrolRules = MistPatrol.mistPatrol.rules(2);
 const signalRules = createSignalRuns([0, 1] as const);
 const navalRules = battleship.rules(2);
 export type RoundMatch =
     | {
-        [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
+        [Game in keyof PublicPositions]: EventMatch<Game, PublicPositions[Game]>;
     }[keyof PublicPositions]
-    | { readonly game: 'mist-patrol'; readonly match: Match<MistPatrol.Position>; }
-    | { readonly game: 'signal-runs'; readonly match: Match<ReturnType<typeof signalRules.initial>>; }
-    | { readonly game: 'battleship'; readonly match: Match<ReturnType<typeof navalRules.initial>>; };
+    | EventMatch<'lantern-case', LanternCase.Position<Seat>>
+    | EventMatch<'word-ferries', WordFerries.Position<Seat>>
+    | EventMatch<'waypoints', Waypoints.Position<Seat>>
+    | EventMatch<'festival-faces', FestivalFaces.Position<Seat>>
+    | EventMatch<'mist-patrol', MistPatrol.Position>
+    | EventMatch<'signal-runs', ReturnType<typeof signalRules.initial>>
+    | EventMatch<'battleship', ReturnType<typeof navalRules.initial>>;
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
+        case 'lantern-case':
+            return { game, match: createMatch(lanternRules, id) };
+        case 'word-ferries':
+            return { game, match: createMatch(ferryRules, id) };
+        case 'night-market':
+            return { game, match: createMatch(marketRules, id) };
+        case 'waypoints':
+            return { game, match: createMatch(waypointRules, id) };
+        case 'festival-faces':
+            return { game, match: createMatch(festivalRules, id) };
+        case 'ridge-lines':
+            return { game, match: createMatch(ridgeRules, id) };
         case 'mist-patrol':
             return { game, match: createMatch(patrolRules, id) };
         case 'signal-runs':
@@ -96,52 +137,62 @@ export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess)
     return seat === 0 || seat === 1 ? seat : null;
 }
 
-export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
-    const { game, match } = play;
+function applyRoundTurn<Game extends NightGame, P extends TurnState, A>(
+    play: EventMatch<Game, P>,
+    turn: Turn<ApiJsonValue>,
+    { rules, isAction }: EventRules<P, A>
+): EventMatch<Game, P> {
     const { action } = turn;
-    switch (game) {
+    if (!isAction(action)) {
+        return play;
+    }
+    const match = playTurn(rules, play.match, { ...turn, action });
+    return { game: play.game, match };
+}
+
+export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>, roll = rollDie): RoundMatch {
+    switch (play.game) {
+        case 'lantern-case':
+            return applyRoundTurn(play, turn, { rules: lanternRules, isAction: LanternCase.lanternCase.isAction });
+        case 'word-ferries':
+            return applyRoundTurn(play, turn, { rules: ferryRules, isAction: WordFerries.wordFerries.isAction });
+        case 'night-market':
+            return applyRoundTurn(play, turn, { rules: marketRules, isAction: nightMarket.isAction });
+        case 'waypoints':
+            return applyRoundTurn(play, turn, { rules: waypointRules, isAction: Waypoints.waypoints.isAction });
+        case 'festival-faces':
+            return applyRoundTurn(play, turn, { rules: festivalRules, isAction: FestivalFaces.festivalFaces.isAction });
+        case 'ridge-lines':
+            return applyRoundTurn(play, turn, { rules: ridgeRules, isAction: ridgeLines.isAction });
         case 'mist-patrol':
-            return MistPatrol.mistPatrol.isAction(action)
-                ? { game, match: playTurn(patrolRules, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: patrolRules, isAction: MistPatrol.mistPatrol.isAction });
         case 'signal-runs':
-            return signalRuns.isAction(action)
-                ? { game, match: playTurn(signalRules, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: signalRules, isAction: signalRuns.isAction });
         case 'harbor-tiles':
-            return harborTiles.isAction(action)
-                ? { game, match: playTurn(harborRules, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: harborRules, isAction: harborTiles.isAction });
         case 'sugoroku':
-            return sugoroku.isAction(action)
-                ? { game, match: playTurn(createSugoroku([0, 1] as const, roll), match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, {
+                rules: createSugoroku([0, 1] as const, roll),
+                isAction: sugoroku.isAction
+            });
         case 'stigespill':
         case 'stigespill-tactical': {
-            const index = game === 'stigespill' ? 0 : 1;
+            const index = play.game === 'stigespill' ? 0 : 1;
             const rules = createStigespill(stigespillGames[index], [0, 1] as const, roll);
-            return stigespillDefinitions[index].isAction(action)
-                ? { game, match: playTurn(rules, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules, isAction: stigespillDefinitions[index].isAction });
         }
         case 'black-hole':
-            return blackHole.isAction(action)
-                ? { game, match: playTurn(blackHole.rules(2), match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: blackHole.rules(2), isAction: blackHole.isAction });
         case 'checkers':
-            return isPath(action) ? { game, match: playTurn(checkers, match, { ...turn, action }) } : play;
+            return applyRoundTurn(play, turn, { rules: checkers, isAction: isPath });
         case 'hex':
-            return Hex.isAction(action) ? { game, match: playTurn(hex, match, { ...turn, action }) } : play;
+            return applyRoundTurn(play, turn, { rules: hex, isAction: Hex.isAction });
         case 'reversi':
-            return Reversi.isAction(action) ? { game, match: playTurn(reversi, match, { ...turn, action }) } : play;
+            return applyRoundTurn(play, turn, { rules: reversi, isAction: Reversi.isAction });
         case 'four-in-a-row':
-            return FourInARow.isAction(action)
-                ? { game, match: playTurn(fourInARow, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: fourInARow, isAction: FourInARow.isAction });
         case 'battleship':
-            return battleship.isAction(action)
-                ? { game, match: playTurn(navalRules, match, { ...turn, action }) }
-                : play;
+            return applyRoundTurn(play, turn, { rules: navalRules, isAction: battleship.isAction });
     }
 }
 
@@ -149,16 +200,36 @@ export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, se
     if (!play) {
         return { game };
     }
+    const activeSeat = play.match.result ? null : seat;
+    if (play.game === 'lantern-case') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: LanternCase.toView(match.position, activeSeat) } };
+    }
+    if (play.game === 'word-ferries') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: WordFerries.toView(match.position, activeSeat) } };
+    }
+    if (play.game === 'waypoints') {
+        const { match } = play;
+        return { game: play.game, match: { ...match, position: Waypoints.toView(match.position, activeSeat) } };
+    }
+    if (play.game === 'festival-faces') {
+        const { match } = play;
+        return {
+            game: play.game,
+            match: { ...match, position: FestivalFaces.toView(match.position, activeSeat) }
+        };
+    }
     if (play.game === 'mist-patrol') {
         const { match } = play;
         return {
             game: play.game,
-            match: { ...match, position: MistPatrol.toView(match.position, match.result ? null : seat) }
+            match: { ...match, position: MistPatrol.toView(match.position, activeSeat) }
         };
     }
     if (play.game === 'signal-runs') {
         const { match } = play;
-        return { game: play.game, match: { ...match, position: toView(match.position, match.result ? null : seat) } };
+        return { game: play.game, match: { ...match, position: toView(match.position, activeSeat) } };
     }
     if (play.game !== 'battleship') {
         return play;

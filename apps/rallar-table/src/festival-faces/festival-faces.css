@@ -1,0 +1,32 @@
+[data-game=festival-faces] .colour0,.festival .colour0{background:#ab343b}
+[data-game=festival-faces] .colour1,.festival .colour1{background:#2458ae}
+[data-game=festival-faces] .colour2,.festival .colour2{background:#126944}
+[data-game=festival-faces] .colour3,.festival .colour3{background:#884e09}
+.festival{
+    width:min(100%,30rem);padding:10px;display:grid;justify-items:center;gap:8px;
+    grid-template-columns:minmax(0,1fr);background:linear-gradient(150deg,#41183c,#142446);
+    border:3px solid #edb95d;border-radius:18px;color:#fff8de;text-align:center;
+    overflow-wrap:anywhere;font-size:.92rem;
+}
+.festival-scores,.festival-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;align-items:center}
+.festival-scores b{padding:4px;border-radius:5px;color:white}
+.festival button{background:#ffefc4;color:#311836;min-height:44px;padding:6px 12px}
+.festival button:disabled{opacity:.62}
+.festival-choices button{font-size:.86em;padding:4px 6px}
+.festival-choices button[aria-pressed=true]{background:#ffbd56;text-decoration:underline}
+.festival button:focus-visible{outline:3px dashed white;outline-offset:1px;z-index:1}
+.festival-mask{display:grid;width:min(100%,21rem);grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.festival-mask>button,.festival-mask>span{
+    position:relative;display:flex;justify-content:center;align-items:center;
+    background:#fff7d5;color:#311836;border:1px solid #efb24d;
+    border-radius:8px;aspect-ratio:1;min-height:48px;padding:0;
+}
+.festival-mask small{font-size:.8rem}
+.festival-mask :has(>svg)>small{position:absolute;left:2px;top:0;font-size:.64rem}
+.festival-mask b{position:absolute;bottom:1px;font-size:.67rem}
+.festival-mask svg{width:48%;margin-bottom:3px;transform:translateX(6%)}
+.festival details{width:100%;color:inherit;background:none;padding:0}
+.festival summary{color:inherit;padding:6px}
+.festival summary:hover{color:#ffcf72}
+.festival table{width:100%;font-size:.83em;table-layout:fixed}
+.festival th,.festival td{padding:2px 0;border-bottom:1px solid #ffffff36}
