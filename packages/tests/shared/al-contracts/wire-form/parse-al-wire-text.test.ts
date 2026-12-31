@@ -98,6 +98,13 @@ describe('parseALWireText', () => {
         });
     });
 
+    it('reads a null expiry as absent where the message has no expiry time either', () => {
+        const { constraints: _constraints, ...header } = USUAL_HEADER;
+        const message = decodeALMessageValue(parseALWireText(toText({ ...header, qos: { expiry: null } }))).right;
+
+        expect(message?.qos).toEqual({ durability: { algo: 'volatile' } });
+    });
+
     it('gives a typing message the shorter staleness its receiver would give it', () => {
         const text = toText({ ...USUAL_HEADER, payload: { typeId: 'chat.typing.v1' } });
 

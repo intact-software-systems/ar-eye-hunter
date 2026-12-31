@@ -3829,8 +3829,8 @@ al5{"id":{"random":"<uuid>","ts":1700000000000,"senderId":"session-a"},"route":{
 ```
 
 It is the marker `al5`, one line of JSON, and after that line's break the text of `payload.resource`, unchanged. The marker
-names the form of the text; the version of the envelope stays 4. The line is as long as `JSON.stringify` writes it, with no
-space of its own. It is the envelope, and a field it leaves out has this value:
+names the form of the text; the version of the envelope stays 4. A sender writes the line with `JSON.stringify`, and a reader
+refuses one of another length. It is the envelope, and a field it leaves out has this value:
 
 | Left out                              | Value                                                                                                                                  |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
