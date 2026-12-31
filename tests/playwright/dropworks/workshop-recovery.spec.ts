@@ -10,6 +10,7 @@ import {
 } from 'node:crypto';
 
 import { isTemporaryRoomAdmission } from '../../../packages/shared/api/room-guests/temporary-room.ts';
+import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { readBoundingBox } from './board-browser.ts';
 import { expectSharedPoses } from './expect-shared-poses.ts';
 import { workshopTest } from './workshop-test.ts';
@@ -525,6 +526,39 @@ workshopTest(
         await host.reload();
         await host.locator('#multiplayer').click();
         await expect(host.locator('#status')).toHaveText('Invalid workshop checkpoint.', { timeout: 10000 });
+    }
+);
+
+workshopTest(
+    'a guest who hides the page again while it reads its board on the way back returns to the room by itself',
+    async ({ player }) => {
+        const host = await player('/');
+        const guest = await player(await host.locator('#invite').inputValue(), async (page) => {
+            await page.addInitScript(installPageVisibility);
+            await page.reload();
+        });
+        await expect(guest.locator('#room-status')).toContainText('2/4');
+        await setPageVisibility(guest, 'hidden');
+        await expect(guest.locator('#room-status')).toContainText('Still trying to connect you');
+
+        const reading = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        await guest.route(/\/checkpoint(\?|$)/, async (route) => {
+            reading.resolve();
+            await answer.promise;
+            await route.continue();
+        });
+        await setPageVisibility(guest, 'visible');
+        await reading.promise;
+        await setPageVisibility(guest, 'hidden');
+        const answered = guest.waitForResponse((response) => response.url().includes('/checkpoint'));
+        answer.resolve();
+        await answered;
+        await expect(guest.locator('#room-status')).toContainText('Still trying to connect you');
+        await setPageVisibility(guest, 'visible');
+        await expect(guest.locator('#room-status')).toContainText('2/4', { timeout: 15000 });
+        await tapShape(guest);
+        await expect(host.locator('#count')).toHaveText('1 shape');
     }
 );
 
