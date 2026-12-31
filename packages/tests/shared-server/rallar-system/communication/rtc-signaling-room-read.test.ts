@@ -39,14 +39,15 @@ describe('RTC signals that wait for a room read', () => {
         const handed = Promise.all([...toReceiver, ...toElsewhere].map((message) => process.hand(message)));
         await settle();
         expect([process.receiver.sent, process.linked, process.reads.length]).toEqual([[], [], 1]);
-        expect(process.delivery.getCounts().waiting).toEqual({ signals: 5, bytes: expect.any(Number) });
+        expect(process.delivery.getCounts().waiting).toEqual({ messages: 5, bytes: expect.any(Number) });
         read.resolve(createRtcSignalingRoom(['sender', 'receiver', 'elsewhere']));
         await handed;
-        expect(process.delivery.getCounts().waiting).toEqual({ signals: 0, bytes: 0 });
+        expect(process.delivery.getCounts().waiting).toEqual({ messages: 0, bytes: 0 });
 
         expect(process.receiver.sent).toEqual(toText(toReceiver));
         expect(process.linked).toEqual(toText(toElsewhere));
         expect(process.reads).toHaveLength(1);
+        expect(process.timers.pendingCount()).toBe(0);
     });
 
     it('are all refused by the one read that started after they arrived', async () => {
@@ -113,7 +114,7 @@ describe('RTC signals that wait for a room read', () => {
         await handed;
 
         expect(process.hasLeft(message)).toBe(true);
-        expect(process.delivery.getCounts().lateRoomReads).toBe(1);
+        expect(process.roomCheck.getLateReadCount()).toBe(1);
     });
 
     it('do not count how long the read waited before the store took it up: only its answer ages', async () => {
@@ -131,7 +132,20 @@ describe('RTC signals that wait for a room read', () => {
         expect(await process.send()).toBe('delivered');
         await process.timers.advanceTo(6_000);
         expect(await process.send()).toBe('refused');
-        expect(process.delivery.getCounts().lateRoomReads).toBe(0);
+        expect(process.roomCheck.getLateReadCount()).toBe(0);
+    });
+
+    it('are delivered by a read that begins to answer only after five seconds', async () => {
+        const process = await createRoomProcess([createRtcSignalingRoom()]);
+        const [slow] = holdReads(process, 1, 5_000);
+
+        const sent = process.send();
+        await settle();
+        process.timeOfDay.offsetMs = 5_000;
+        await process.timers.advanceTo(5_000);
+        slow.resolve(createRtcSignalingRoom());
+
+        expect(await sent).toBe('delivered');
     });
 
     it('are refused when the recipient has left by the read after a late one', async () => {
@@ -189,6 +203,7 @@ describe('RTC signals that wait for a room read', () => {
         const handed = process.hand(message);
         await settle();
         process.timeOfDay.offsetMs = 30_001;
+        await process.timers.advanceTo(30_001);
         silent.resolve(createRtcSignalingRoom());
         await handed;
 
@@ -258,7 +273,7 @@ describe('RTC signals that wait for a room read', () => {
         expect(await sent).toEqual(['refused', 'refused', 'refused']);
         expect(await process.send(RTC_SIGNALING_ROOM, RTC_SIGNALING_ROOM.groupId)).toBe('refused');
         expect(process.reads).toHaveLength(2);
-        expect(process.delivery.getCounts().waiting.signals).toBe(0);
+        expect(process.delivery.getCounts().waiting.messages).toBe(0);
         expect(reported).not.toHaveBeenCalled();
     });
 

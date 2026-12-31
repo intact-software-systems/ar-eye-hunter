@@ -2,13 +2,13 @@ import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 import type { ApiV1StateApiConfiguration } from '../../../src/configuration/api-v1-configuration.ts';
-import { createStateApiResilienceMiddleware } from '../../../src/services/state-api/state-api-resilience-middleware.ts';
+import { createStateApiRateLimitMiddleware } from '../../../src/services/state-api/state-api-rate-limit-middleware.ts';
 
 test('state API event-list middleware uses event-list rate limits', async () => {
     const app = new Hono();
     app.use(
         '/api/state/*',
-        createStateApiResilienceMiddleware({
+        createStateApiRateLimitMiddleware({
             namespace: `test-${crypto.randomUUID()}`,
             configuration: createStateApiConfiguration({ request: 100, eventList: 1 })
         })
@@ -38,7 +38,7 @@ test('state API event page middleware uses event-list rate limits', async () => 
     const app = new Hono();
     app.use(
         '/api/state/*',
-        createStateApiResilienceMiddleware({
+        createStateApiRateLimitMiddleware({
             namespace: `test-${crypto.randomUUID()}`,
             configuration: createStateApiConfiguration({ request: 100, eventList: 1 })
         })
@@ -64,69 +64,30 @@ test('state API event page middleware uses event-list rate limits', async () => 
     });
 });
 
-test('state API circuit breaker opens after repeated server failures', async () => {
+test('a state request is answered by its route, whatever the earlier answers were', async () => {
     const app = new Hono();
     app.use(
         '/api/state/*',
-        createStateApiResilienceMiddleware({
+        createStateApiRateLimitMiddleware({
             namespace: `test-${crypto.randomUUID()}`,
-            configuration: createStateApiConfiguration({
-                request: 100,
-                failureThreshold: 0,
-                circuitDurationMs: 60_000
-            })
+            configuration: createStateApiConfiguration({ request: 100 })
         })
     );
     app.get('/api/state/failing', (c) => c.json({ error: 'failed' }, 500));
+    app.get('/api/state/working', (c) => c.json({ ok: true }));
 
-    const first = await app.request('/api/state/failing', {
-        headers: { 'x-client-id': 'alice' }
-    });
-    const second = await app.request('/api/state/failing', {
-        headers: { 'x-client-id': 'alice' }
-    });
+    for (let index = 0; index < 20; index += 1) {
+        assert.equal((await app.request('/api/state/failing', { headers: { 'x-client-id': 'alice' } })).status, 500);
+    }
 
-    assert.equal(first.status, 500);
-    assert.equal(second.status, 503);
-    assert.deepEqual(await second.json(), {
-        error: 'State API is temporarily unavailable'
-    });
-});
-
-test('state API circuit breaker ignores repeated revision-floor conflicts', async () => {
-    const app = new Hono();
-    app.use(
-        '/api/state/*',
-        createStateApiResilienceMiddleware({
-            namespace: `test-${crypto.randomUUID()}`,
-            configuration: createStateApiConfiguration({
-                request: 100,
-                failureThreshold: 0,
-                circuitDurationMs: 60_000
-            })
-        })
-    );
-    app.get(
-        '/api/state/client-error',
-        (c) => c.json({ code: 'state-revision-floor-not-satisfied' }, 409)
-    );
-
-    const first = await app.request('/api/state/client-error', {
-        headers: { 'x-client-id': 'alice' }
-    });
-    const second = await app.request('/api/state/client-error', {
-        headers: { 'x-client-id': 'alice' }
-    });
-
-    assert.equal(first.status, 409);
-    assert.equal(second.status, 409);
+    assert.equal((await app.request('/api/state/working', { headers: { 'x-client-id': 'alice' } })).status, 200);
 });
 
 test('state API rate limiting uses the canonical client mutation failure', async () => {
     const app = new Hono();
     app.use(
         '/api/state/*',
-        createStateApiResilienceMiddleware({
+        createStateApiRateLimitMiddleware({
             namespace: `test-${crypto.randomUUID()}`,
             configuration: createStateApiConfiguration({ windowMs: 12_500, request: 1 })
         })
@@ -161,56 +122,13 @@ test('state API rate limiting uses the canonical client mutation failure', async
     });
 });
 
-test('state API circuit breaking uses the canonical client mutation failure', async () => {
-    const app = new Hono();
-    app.use(
-        '/api/state/*',
-        createStateApiResilienceMiddleware({
-            namespace: `test-${crypto.randomUUID()}`,
-            configuration: createStateApiConfiguration({
-                request: 100,
-                failureThreshold: 0,
-                circuitDurationMs: 60_000
-            })
-        })
-    );
-    const path = '/api/state/apps/app/workspaces/workspace/clients/alice/principal/' +
-        'requests/Request_ID-012345678';
-    app.put(path, (context) => context.json({ error: 'failed' }, 500));
-
-    assert.equal((await app.request(path, { method: 'PUT' })).status, 500);
-    const response = await app.request(path, { method: 'PUT' });
-
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), {
-        type: 'api-mutation-failure',
-        version: 'canonical.v2',
-        code: 'api-mutation-unavailable',
-        status: 503,
-        message: 'State API is temporarily unavailable',
-        issues: null,
-        denial: null,
-        retry: {
-            kind: 'unavailable',
-            retryAfterMs: null,
-            attempts: null,
-            lane: null,
-            queueAgeMs: null,
-            dueAgeMs: null
-        }
-    });
-});
-
 function createStateApiConfiguration(
     input: Readonly<{
         windowMs?: number;
         request: number;
         eventList?: number;
-        failureThreshold?: number;
-        circuitDurationMs?: number;
     }>
 ): ApiV1StateApiConfiguration {
-    const circuitDurationMs = input.circuitDurationMs ?? 10_000;
     return {
         strictReadAuthorization: false,
         rateLimits: {
@@ -218,12 +136,6 @@ function createStateApiConfiguration(
             request: input.request,
             eventList: input.eventList ?? 60,
             refusedLogin: 600
-        },
-        circuitBreaker: {
-            failureThreshold: input.failureThreshold ?? 10,
-            openDurationMs: circuitDurationMs,
-            resetDurationMs: circuitDurationMs,
-            samplingDurationMs: circuitDurationMs
         }
     };
 }
@@ -245,7 +157,7 @@ test('anonymous room operations share the ingress budget across caller-supplied 
         const app = new Hono();
         app.use(
             '/api/state/*',
-            createStateApiResilienceMiddleware({
+            createStateApiRateLimitMiddleware({
                 namespace: crypto.randomUUID(),
                 configuration: createStateApiConfiguration({ request: 1, eventList: 1 })
             })

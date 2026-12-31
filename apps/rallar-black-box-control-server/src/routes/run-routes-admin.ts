@@ -173,7 +173,7 @@ async function issueAgentTokenRoute(
     // The token names the run's creation, so a restarted server accepts it only when it knows this run.
     const createdAtEpochMs = controlService.readRunCreatedAtEpochMs(runId);
     const saved = createdAtEpochMs !== undefined && await persistence.saveRun({ runId, createdAtEpochMs });
-    return saved ? responses.json(token, 201) : responses.rejection(RUN_NOT_SAVED);
+    return saved ? responses.jsonWithToken(token, 201) : responses.rejection(RUN_NOT_SAVED);
 }
 
 async function readBulkRequest(

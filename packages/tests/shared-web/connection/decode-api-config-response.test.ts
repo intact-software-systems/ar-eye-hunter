@@ -98,7 +98,7 @@ describe('the /api/config boundary decoder', () => {
 
         expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy }, API_URL).left).toBe(
             'The /api/config response states no valid wsTopicPolicy: ' +
-                'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid scope or payload limit.'
+                'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid scope, payload limit or allowsFast.'
         );
     });
 

@@ -300,6 +300,11 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('origin', 'unauthorized'),
         'rtc-with-ws-fallback': toHandedToWsAtAdmission('no-route')
     },
+    'receipted-list-naming-nobody-there': {
+        ws: toRefusedBy('trusted-server', 'unauthorized'),
+        rtc: toRefusedBy('origin', 'unauthorized'),
+        'rtc-with-ws-fallback': toHandedToWsAtAdmission('no-route')
+    },
     'ordered-gap-repair': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
     'repair-budget-exhausted': {
         ws: toUndelivered('skipped', 'repair-exhausted'),

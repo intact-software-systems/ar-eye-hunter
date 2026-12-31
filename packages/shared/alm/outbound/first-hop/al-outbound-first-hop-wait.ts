@@ -92,7 +92,7 @@ export class ALOutboundFirstHopWait<TPrepared> {
                     })),
             replanRefusal: live && resolveALOutboundReplanRefusalSettlement(
                 live.msg,
-                toALOutboundAdmissionVerdict(live.plan),
+                { verdict: toALOutboundAdmissionVerdict(live.plan), dropReasonCode: live.plan.dropReasonCode },
                 'first-hop-timeout'
             ),
             nowMs

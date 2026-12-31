@@ -741,6 +741,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
+                    plannedAtMs: effect.entry.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds,
                     getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
                 },
                 attempts: effect.attempts

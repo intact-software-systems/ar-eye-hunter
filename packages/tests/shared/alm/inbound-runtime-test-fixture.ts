@@ -229,6 +229,8 @@ export interface CreateInboundTestRuntimeInput {
     /** The carrier of the sources the test admits, so the runtime claims the rows they write. */
     readonly carrier: ALDeliveryCarrier;
     readonly effectWorkerId: string;
+    /** Absent, an engine of the runtime's own; the two carriers of one page share one. */
+    readonly queueEngine?: InboxOutboxEngine;
     /** Absent leaves the runtime's own default: every planned local delivery may be dispatched. */
     readonly canDispatchMessage?: (msg: ALMessage) => boolean;
     /** Absent leaves the policy's plan as it stands; `msg` is the very object planned. */
@@ -290,7 +292,7 @@ export interface CreateInboundTestRuntimeInput {
 
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
 export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): InboundTestRuntime {
-    const queueEngine = new InboxOutboxEngine();
+    const queueEngine = input.queueEngine ?? new InboxOutboxEngine();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const delivered: string[] = [];
     const deliveredMessages: ALMessage[] = [];
