@@ -13,7 +13,7 @@ const item = {
     ...createObject(createWorld('fjord'), 'Squid', { x: 0, z: 0 }),
     sketch: { ...sketch, depth: 16, grid: sketch.grid.map((_, i) => i === centre ? 4 : 0) }
 };
-const pull = { item, tool: 'Pull', address: front * 6 + 5, points: [front, front + 18] } as const;
+const pull = { item, tool: 'Pull', shape: 'Curl', address: front * 6 + 5, points: [front, front + 18] } as const;
 const { protectedBlock } = createSpaceDrawing(item, undefined);
 
 it('sweeps a rounded taper along every bend from a full-depth face and keeps the anchor colour', () => {

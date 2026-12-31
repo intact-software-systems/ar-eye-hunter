@@ -1,9 +1,10 @@
-import type { SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import type { PullShape, SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { SpatialStage } from './spatial-stage.ts';
 import type { CanvasPoint, DrawingPlane } from './spatial-view.ts';
 
 export interface DrawingSession {
     readonly mode: SpatialStroke['tool'] | 'Turn';
+    readonly shape: PullShape;
     readonly item: SpatialStroke['item'];
     readonly offset: number;
     readonly ink: number;
@@ -49,6 +50,7 @@ export class SpatialInput {
                     points: [guide.start],
                     item,
                     tool: mode,
+                    shape: session.shape,
                     guide,
                     address: guide.address,
                     backRoom: guide.backRoom
@@ -81,10 +83,16 @@ export class SpatialInput {
             session.report(edge);
             return;
         }
-        if (cell !== stroke.points.at(-1)) {
-            stroke.points.push(cell);
-            this.stage.trace(stroke);
+        if (cell === stroke.points.at(-1)) {
+            return;
         }
+        if (stroke.tool === 'Pull' && stroke.shape !== 'Curl') {
+            stroke.points[1] = cell;
+            session.report(this.stage.trace(stroke) ?? '');
+            return;
+        }
+        stroke.points.push(cell);
+        this.stage.trace(stroke);
     }
 
     private release(session: DrawingSession) {
@@ -182,25 +190,26 @@ export class SpatialInput {
         }
         const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
         const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
-        if (session.mode === 'Turn' || key === '+' || key === '-') {
-            this.stage.view.turn(dx / 12, dy / 12, key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1);
+        const zoom = key === '+' ? 1.2 : key === '-' ? 1 / 1.2 : 1;
+        if (session.mode === 'Turn' || zoom !== 1) {
+            this.stage.view.turn(dx / 12, dy / 12, zoom);
             this.stage.render();
+            return;
         }
-        else if (this.keyPoint && (key === 'Enter' || key === ' ')) {
+        if (this.keyPoint && (key === 'Enter' || key === ' ')) {
             this.release(session);
+            return;
         }
-        else {
-            if (!this.keyPoint) {
-                this.keyPoint = { x: .5, y: .5 };
-                session.busy(true);
-                this.begin(this.keyPoint, session);
-            }
-            const camera = this.stage.view.camera;
-            this.keyPoint = {
-                x: this.keyPoint.x + dx / (2 * camera.right),
-                y: this.keyPoint.y + dy / (2 * camera.top)
-            };
-            this.extend(this.keyPoint, session);
+        if (!this.keyPoint) {
+            this.keyPoint = { x: .5, y: .5 };
+            session.busy(true);
+            this.begin(this.keyPoint, session);
         }
+        const camera = this.stage.view.camera;
+        this.keyPoint = {
+            x: this.keyPoint.x + dx / (2 * camera.right),
+            y: this.keyPoint.y + dy / (2 * camera.top)
+        };
+        this.extend(this.keyPoint, session);
     }
 }

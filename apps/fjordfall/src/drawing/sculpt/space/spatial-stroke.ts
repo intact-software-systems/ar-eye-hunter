@@ -8,12 +8,22 @@ import {
     resolveFaceInk,
     type Volume
 } from '../../extrusion.ts';
+import type { GeometricForm } from '../../forms/geometric-forms.ts';
 import { padBack } from '../apply-sculpt.ts';
 import { shiftAttachments } from '../block-stroke.ts';
 import { connectedLine } from '../connected-line.ts';
 import { applySpaceStroke } from './apply-space-stroke.ts';
 import { computePull } from './compute-pull.ts';
+import { computeSolidPull } from './compute-solid-pull.ts';
 import type { SpaceDrawing } from './space-guide.ts';
+
+export const pullShapes = [
+    'Curl',
+    'Cube',
+    'Ball',
+    'Cylinder'
+] as const satisfies readonly ('Curl' | GeometricForm['name'])[];
+export type PullShape = typeof pullShapes[number];
 
 interface SpatialPath {
     readonly item: WorldObject;
@@ -25,6 +35,7 @@ export type SpatialStroke =
     & SpatialPath
     & ({ readonly tool: 'Pencil' | 'Brush'; readonly ink: number; } | {
         readonly tool: 'Pull';
+        readonly shape: PullShape;
         readonly address: number;
     });
 
@@ -34,7 +45,7 @@ export function drawSpatialStroke(
     path: SpatialStroke,
     protectedBlock: SpaceDrawing['protectedBlock']
 ): WorldObject | string {
-    const { item, points, tool, backRoom = 0 } = path;
+    const { item, points, backRoom = 0 } = path;
     const volume = computeVolume(item.sketch);
     const ink = resolveSpatialInk(path, volume);
     if (ink === undefined) {
@@ -43,7 +54,16 @@ export function drawSpatialStroke(
     if (!Number.isInteger(ink) || ink < 1 || ink > item.sketch.palette.length) {
         return 'Pick a colour first.';
     }
-    const stroke = spatialFootprint(points, tool);
+    if (path.tool === 'Pull') {
+        const issue = protectedBlock(Math.floor(path.address / 6));
+        if (issue) {
+            return issue;
+        }
+    }
+    const stroke = computeSpatialBlocks(path, volume);
+    if (typeof stroke === 'string') {
+        return stroke;
+    }
     if (!stroke.size) {
         return points.length > capacity ? 'Try a shorter stroke.' : 'Start inside the drawing area.';
     }
@@ -83,6 +103,20 @@ function drawBehind({ item, volume, protectedBlock }: SpaceDrawing, stroke: Read
         protectedBlock: (block: number) => protectedBlock(block - before * AREA)
     };
     return applySpaceStroke(shifted, Array.from(stroke, (block) => block - unused * AREA), ink);
+}
+
+export function computeSpatialBlocks(path: SpatialStroke, volume: Volume) {
+    const { points, tool, backRoom = 0 } = path;
+    if (tool === 'Pull' && path.shape !== 'Curl') {
+        if (
+            points.length > capacity ||
+            points.some((point) => !Number.isInteger(point) || point < 0 || point >= capacity)
+        ) {
+            return 'Stay inside the drawing area.';
+        }
+        return computeSolidPull({ shape: path.shape, start: points[0], end: points.at(-1)!, backRoom }, volume);
+    }
+    return spatialFootprint(points, tool);
 }
 
 export function spatialFootprint(points: readonly number[], tool: SpatialStroke['tool']): ReadonlySet<number> {

@@ -68,3 +68,25 @@ dialog.stroke-colour {
 @media(max-height:440px) and (max-width:570px) {
     .spatial-drawing small {min-height:2.5em;}
 }
+.spatial-tools > select {
+    min-height:44px;
+    flex:1;
+    max-width:160px;
+    min-width:100px;
+    padding:4px;
+    background:#203c55;
+    color:#f1fbff;
+    border:1px solid #90efcf;
+    border-radius:10px;
+    font:inherit;
+    font-size:15px;
+    font-weight:600;
+    text-align:center;
+}
+@media(max-width:570px) {
+    .spatial-tools > select {min-width:82px;font-size:13px;padding:1px;}
+}
+@media(max-width:360px) {
+    .spatial-drawing .spatial-tools {gap:4px;}
+    .spatial-tools > button {padding:1px;font-size:13px;}
+}

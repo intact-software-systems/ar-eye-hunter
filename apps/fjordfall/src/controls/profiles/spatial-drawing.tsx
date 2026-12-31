@@ -12,7 +12,12 @@ import { useRef, useState } from 'react';
 import { AREA } from '../../drawing/extrusion.ts';
 import { colourNames, colours } from '../../drawing/palette.ts';
 import { createSpaceDrawing } from '../../drawing/sculpt/space/space-guide.ts';
-import { drawSpatialStroke, type SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import {
+    drawSpatialStroke,
+    pullShapes,
+    type PullShape,
+    type SpatialStroke
+} from '../../drawing/sculpt/space/spatial-stroke.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
@@ -37,6 +42,7 @@ function useDrawing(props: ShapeDialogProps) {
     // Adding blocks preserves the original owners, but a larger volume no longer matches the source layers.
     const [opening] = useState(() => createSpaceDrawing(props.item, source));
     const [mode, choose] = useState<DrawingSession['mode']>('Pencil');
+    const [shape, selectShape] = useState<PullShape>('Curl');
     const [ink, paint] = useState(props.studio.snapshot().ink);
     const [history, record] = useState([{ item: props.item, offset: 0 }]);
     const [index, select] = useState(0);
@@ -59,8 +65,8 @@ function useDrawing(props: ShapeDialogProps) {
         select(next);
     }
 
-    const session = { mode, item, offset, ink, finish, busy, report };
-    return { session, drawing, notice, apply, index, history, step, choose, paint };
+    const session = { mode, shape, item, offset, ink, finish, busy, report };
+    return { session, drawing, notice, apply, index, history, step, choose, selectShape, paint };
 }
 
 function nextAction(mode: DrawingSession['mode'], count: number) {
@@ -115,7 +121,7 @@ function SpatialDialog(props: ShapeDialogProps) {
 
 const modes = { Pencil, Brush, Pull: Spline, Turn: Rotate3D };
 
-function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof useDrawing>) {
+function DrawingTools({ session, drawing, choose, selectShape, paint }: ReturnType<typeof useDrawing>) {
     const { ink, mode, report } = session;
     return (
         <div className="spatial-tools">
@@ -136,7 +142,21 @@ function DrawingTools({ session, drawing, choose, paint }: ReturnType<typeof use
                     </button>
                 );
             })}
-            <StrokeColour ink={ink} drawing={drawing} paint={paint} />
+            {mode === 'Pull'
+                ? (
+                    <select
+                        aria-label="Pull shape"
+                        value={session.shape}
+                        disabled={drawing}
+                        onChange={(event) => {
+                            report('');
+                            selectShape(pullShapes[event.currentTarget.selectedIndex]);
+                        }}
+                    >
+                        {pullShapes.map((name) => <option key={name}>{name}</option>)}
+                    </select>
+                )
+                : <StrokeColour ink={ink} drawing={drawing} paint={paint} />}
         </div>
     );
 }

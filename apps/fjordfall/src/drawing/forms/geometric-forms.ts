@@ -102,6 +102,10 @@ function fitGrid(grid: Sketch['grid'], bounds: Volume, square: boolean) {
     return draw([start, start + (MAX_DEPTH - 1) * diagonal]);
 }
 
+export function computeSectionRadiusSquared(size: number, x: number, y: number) {
+    return (size / 2) ** 2 - x ** 2 - y ** 2;
+}
+
 function toBall(solid: Sketch): Sketch {
     const { grid, depth } = solid;
     const { minX, minRow } = computeVolume(solid);
@@ -113,7 +117,7 @@ function toBall(solid: Sketch): Sketch {
         }
         const x = pixel % GRID_SIZE - minX - centre;
         const y = Math.floor(pixel / GRID_SIZE) - minRow - centre;
-        const radiusSquared = (depth / 2) ** 2 - x ** 2 - y ** 2;
+        const radiusSquared = computeSectionRadiusSquared(depth, x, y);
         // Retain even the outermost painted pixels on the central slice.
         for (let z = 0; z < Math.floor(centre) && (centre - z) ** 2 > radiusSquared; z++) {
             overrides[pixel + z * AREA] = 0;

@@ -169,3 +169,100 @@ test.describe('touch pull', () => {
         expect(computeVolume(world.objects[0].sketch).maxX).toBeGreaterThan(44);
     });
 });
+
+test('choose a solid, resize by dragging, and place the whole cube', async ({ page }) => {
+    const dialog = await openPull(page, 'Cube');
+    const shape = dialog.getByRole('combobox', { name: 'Pull shape' });
+    await expect(shape).toHaveValue('Curl', { timeout: 2000 });
+    await shape.focus();
+    await shape.press('End');
+    await expect(shape).toHaveValue('Cylinder');
+    for (const [width, height] of [[320, 568], [480, 320], [820, 1180]]) {
+        await page.setViewportSize({ width, height });
+        await checkTools(dialog);
+        await expect(shape).toBeInViewport({ ratio: .99 });
+        expect((await shape.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await picture(page, 'solid-' + width);
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await shape.selectOption('Cube');
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const size = Math.min(box.width, box.height);
+    const apply = button(page, 'Apply');
+    await page.mouse.click(x, y);
+    await expect(apply).toBeDisabled();
+    await page.mouse.down();
+    const before = await canvas.screenshot();
+    await page.mouse.move(x + .4 * size, y);
+    const large = await canvas.screenshot();
+    expect(large.equals(before)).toBe(false);
+    await page.mouse.move(x + .22 * size, y);
+    const small = await canvas.screenshot();
+    expect(small.equals(large)).toBe(false);
+    expect(small.equals(before)).toBe(false);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(apply).toBeDisabled();
+    await page.mouse.down();
+    await page.mouse.move(x + .32 * size, y, { steps: 6 });
+    await picture(page, 'cube-preview');
+    await page.mouse.up();
+    await dialog.getByRole('button', { name: 'Undo' }).click();
+    await expect(apply).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Redo' }).click();
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const volume = computeVolume(world.objects[0].sketch);
+    const side = volume.maxX - volume.minX + 1 - 16;
+    expect(side).toBeGreaterThan(4);
+    expect(volume.count).toBe(16 ** 3 + side ** 3);
+});
+
+test('keep the selected solid after turning and pull with the keyboard', async ({ page }) => {
+    const dialog = await openPull(page, 'Cube');
+    const shape = dialog.getByRole('combobox', { name: 'Pull shape' });
+    const canvas = dialog.getByLabel('3D drawing canvas');
+    await shape.selectOption('Ball');
+    await button(page, 'Turn').click();
+    await canvas.press('ArrowRight');
+    await button(page, 'Pull').click();
+    await expect(shape).toHaveValue('Ball', { timeout: 1500 });
+    for (let i = 0; i < 6; i++) {
+        await canvas.press('ArrowRight');
+    }
+    await canvas.press('Enter');
+    await expect(button(page, 'Apply')).toBeEnabled();
+    await picture(page, 'keyboard-ball');
+});
+
+test.describe('solid touch', () => {
+    test.use({ hasTouch: true });
+    test('pull a cylinder by touch and undo locally @chromium-touch', async ({ page }) => {
+        const dialog = await openPull(page, 'Cube');
+        await dialog.getByRole('combobox', { name: 'Pull shape' }).selectOption('Cylinder');
+        await page.setViewportSize({ width: 480, height: 320 });
+        const canvas = dialog.getByLabel('3D drawing canvas');
+        const box = (await canvas.boundingBox())!;
+        const first = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+        const touch = await page.context().newCDPSession(page);
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+        await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ ...first, x: first.x + 40 }]
+        });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch.detach();
+        const apply = button(page, 'Apply');
+        await expect(apply).toBeEnabled();
+        await picture(page, 'touch-cylinder');
+        await dialog.getByRole('button', { name: 'Undo' }).tap();
+        await expect(apply).toBeDisabled({ timeout: 1500 });
+        await dialog.getByRole('button', { name: 'Redo' }).tap();
+        await expect(apply).toBeEnabled();
+    });
+});

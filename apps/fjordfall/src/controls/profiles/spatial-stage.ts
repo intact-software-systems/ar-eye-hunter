@@ -2,7 +2,11 @@ import * as THREE from 'three';
 
 import { AREA, BLOCK_SIZE, computeVolume, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
-import { resolveSpatialInk, spatialFootprint, type SpatialStroke } from '../../drawing/sculpt/space/spatial-stroke.ts';
+import {
+    computeSpatialBlocks,
+    resolveSpatialInk,
+    type SpatialStroke
+} from '../../drawing/sculpt/space/spatial-stroke.ts';
 import { createVoxelMesh, SurfaceAtlas, type VoxelMesh } from '../../scene/voxel-mesh.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { cellCentre, SpatialView } from './spatial-view.ts';
@@ -55,7 +59,7 @@ export class SpatialStage {
     }
 
     trace(path: SpatialStroke) {
-        const { points, tool, item, backRoom = 0 } = path;
+        const { item, backRoom = 0 } = path;
         const ink = resolveSpatialInk(path, this.volume);
         if (ink === undefined) {
             return;
@@ -63,7 +67,12 @@ export class SpatialStage {
         const matrix = new THREE.Matrix4();
         this.preview.material.color.set(item.sketch.palette[ink - 1].colour);
         this.preview.count = 0;
-        for (const cell of spatialFootprint(points, tool)) {
+        const blocks = computeSpatialBlocks(path, this.volume);
+        if (typeof blocks === 'string') {
+            this.clear();
+            return blocks;
+        }
+        for (const cell of blocks) {
             const block = cell - backRoom * AREA;
             if (!this.volume.cells[block]) {
                 const position = cellCentre(cell);
