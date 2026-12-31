@@ -2005,23 +2005,23 @@ the same 4 cores as in step 6, and 30 sessions in one room, ten on each process.
 
 | Mean of a run, ms, 8 runs of each               | Objective | At that rate | Three times the rate | While 30 more join |  Step 6, with browsers |
 | ----------------------------------------------- | --------: | -----------: | -------------------: | -----------------: | ---------------------: |
-| Local relay, arrival to socket                  |   below 1 | 0.26 to 0.69 |         0.24 to 0.45 |       0.62 to 1.47 |               13 to 39 |
-| Relay between processes, the handoff            |   below 5 | 0.52 to 1.04 |         0.52 to 0.79 |       3.10 to 6.82 |               43 to 96 |
-| Relay between processes, from arrival to socket |         - | 0.81 to 1.59 |         0.75 to 1.10 |       3.82 to 7.76 |                      - |
-| API timer lag, all three processes              |  below 20 | 0.22 to 0.51 |         0.24 to 0.35 |       1.63 to 4.07 | 19 to 34, each process |
+| Local relay, arrival to socket                  |   below 1 | 0.18 to 0.56 |         0.23 to 0.34 |       0.45 to 1.30 |               13 to 39 |
+| Relay between processes, the handoff            |   below 5 | 0.47 to 1.04 |         0.51 to 0.64 |       2.31 to 3.94 |               43 to 96 |
+| Relay between processes, from arrival to socket |         - | 0.76 to 1.48 |         0.68 to 0.90 |       2.90 to 4.89 |                      - |
+| API timer lag, all three processes              |  below 20 | 0.19 to 0.35 |         0.21 to 0.37 |       1.56 to 2.57 | 19 to 34, each process |
 
 - **Signals alone meet all three objectives,** also at three times the rate.
-- **While others join, the timer lag does. The two relay times are at the edge:** the local mean was below 1 ms in 2 of 8 runs and the handoff below 5 ms in 4 of 8.
-- **Where the time goes, locally:** a signal that asks for the room read, or comes while one is under way, against one that finds the room remembered: 2.4 against 0.35 ms at the
-  single rate, 8.0 against 0.44 ms while others join. The first kind is 7 to 8 % of the local signals and a third of their time, and 62 % while others join. The read itself takes 2.6 ms and 7.7 ms on average.
-- **Where it goes between processes:** while others join, the processes do 2 cores of other work together and stand still for up to 102 ms at a time. A signal for a busy process waits for
-  its turn there. The room read is a smaller part: without the signals that wait for it the mean from arrival to socket is still 5.0 of 5.6 ms.
+- **While others join they are met too, but for one run:** the local mean was below 1 ms in 7 of 8 runs, and the handoff below 5 ms and the lag below 20 ms in all 8.
+- **Where the time goes, locally:** a signal that asks for the room read, or comes while one is under way, against one that finds the room remembered: 2.2 against 0.26 ms at the
+  single rate, 5.5 against 0.43 ms while others join. The first kind is 7 % of the local signals and 40 % of their time, and 49 % while others join. The read itself takes 2.3 ms and 5.8 ms on average.
+- **Where it goes between processes:** while others join, the API processes and PostgreSQL use 2.9 cores together, and a timer came up to 53 ms late. A signal for a busy process waits for
+  its turn there. The room read is a smaller part: without the signals that wait for it the mean from arrival to socket is still 3.6 of 4.0 ms.
 - **So most of what step 6 measured is not the signals' own cost.** What the pages do besides signals (their requests, and the browsers' use of the 4 cores) was not taken apart further. A page asks the
   API for more than a joining session does here.
-- The rule for the runs: thrown out when other programs of the machine used more than 0.6 of a core on average. It threw out the first two boots, whose means at the single rate are
-  up to 0.73 ms locally and 1.26 ms for the handoff. The start condition was loosened twice and the bound once, to 1.5 cores, before any time was read; the eight boots shown keep the first bound. The clocks have whole milliseconds, so a mean below 1 ms says how often a signal crossed one.
-- **Not repeated yet.** The servers' logs of these runs are gone, so nobody can work out the times again. A repeat on the same day, by the first rule, gave no run that
-  counts: in 90 minutes three boots started, and other programs used 1.5 to 3.8 cores in each part of them.
+- The rule for the runs was written before the first one: a run starts when the machine is quiet, and a replay is thrown out when other programs used more than 0.6 of a core on average. None was thrown
+  out; other programs used 0.04 of a core at most. The clocks have whole milliseconds, so a mean below 1 ms says how often a signal crossed one.
+- **This is the second series.** The first, of the same day, had 0.26 to 0.69, 0.52 to 1.04 and 0.22 to 0.51 ms at the single rate, and 0.62 to 1.47, 3.10 to 6.82 and 1.63 to 4.07 ms while others join.
+  Its servers' logs are gone, so this series replaces it. Its rule was loosened twice before any time was read, this one's was not.
 
 **`RALLAR_LIVE_TRANSPORT` is dropped** (D1496). It was never built.
 
