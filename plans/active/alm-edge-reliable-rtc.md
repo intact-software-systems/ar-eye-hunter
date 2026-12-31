@@ -881,7 +881,14 @@ Rounds are set from the spread of a pilot. An agent that does not know which way
 
 **The question, put on 2026-12-31, word for word:** "May the test version let the server take over after 2 seconds?" The options: "Test it" (on a trial branch, for measurement only, side by side with today's way and the edge design with bundling on bad networks and at 15 pages; nothing ships without another answer), "Wait for the verdict" (nothing is built until the large-room comparison is judged), "Through AppInbox" (a design of its own first, cost not measured), "Drop it".
 
-**The answer:** open. No code of F before it.
+**Widened the same day, before an answer.** The rules of the joint trial (`plans/active/alm-edge-reliable-rtc-joint-trial.md` on `claude/alm-resend-wait-trial`) show two things the first question left out:
+
+- **The two ends hand over sooner as well,** after about 1.5 s where the round trip is short, against 8 s today. So EB writes outside AppInbox more often too, in the same three stores and with no new kind of row. How often on bad networks is not measured.
+- **F's old losses may no longer hold.** They come from the hand-over to the whole room, before #1473. With one page slowed on purpose that form lost messages in 15 of 18 runs, the hand-over to the missing players only in 0 of 12. Today's way collapsed in 2 of 56 runs, one with 31 missed pairs.
+
+**The question as it now stands, word for word:** "May the test versions let the server take over sooner than today, both for the 2-second idea and for the edge design?" The options: "Test both" (the joint trial of today's way, today's with bundling, F and EB on a trial branch, about 11 to 13 hours of machine time, for measurement only), "Wait for the verdict", "Through AppInbox" (a design of its own first, cost not measured), "Drop it" (only today's way and today's with bundling can run on bad networks).
+
+**The answer:** open. No code of F and no browser room of EB before it.
 
 ## After that
 
