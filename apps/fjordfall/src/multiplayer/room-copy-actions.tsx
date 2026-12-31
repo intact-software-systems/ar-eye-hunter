@@ -73,7 +73,8 @@ export function RoomCopyActions({ studio, room, close }: RoomCopyActionsProps) {
         <section className="room-copy-actions" aria-label="Keep a copy">
             <p>
                 {room.offline && 'Connection lost. '}Leaving restores your solo world. Pending drafts are lost. Save or
-                export accepted version {room.head.revision} before you leave.
+                export accepted version {room.head.revision}
+                {room.world !== room.head.world && ' with your latest changes'} before you leave.
             </p>
             <p>
                 Save in Worlds for anyone using this browser profile. Export downloads a file for backup or another
@@ -82,12 +83,12 @@ export function RoomCopyActions({ studio, room, close }: RoomCopyActionsProps) {
             <div className="row">
                 <button
                     className="primary"
-                    disabled={room.edits.saving || copy === 'Saving' || copy === 'Saved'}
+                    disabled={copy === 'Saving' || copy === 'Saved'}
                     onClick={() => void studio.saveRoomCopy()}
                 >
                     {copy === 'Saved' ? 'Saved locally' : copy === 'Saving' ? 'Saving copy…' : 'Save local copy'}
                 </button>
-                <button disabled={room.edits.saving} onClick={() => downloadWorld(room.head.world)}>
+                <button onClick={() => downloadWorld(room.world)}>
                     <Download />Export
                 </button>
             </div>

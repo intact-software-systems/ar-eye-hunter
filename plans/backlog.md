@@ -27,11 +27,18 @@ fault that was only read before building its repair.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
-- A late page reads a shared document's whole history, 64 KiB a round trip. Fjordfall gives up after 10 s:
-  a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
-  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Ideas, not tested: a
+- A late page reads a shared document's whole history, 64 KiB a round trip. When Fjordfall still gave up after 10 s in
+  all, a room of 300 saved edits of a 12,000-character drawing (3.9 MB) could not be joined, one of 150
+  could, in 6 to 8 s (local API, memory and PostgreSQL, busy 4-core machine). Now it waits while something new arrives,
+  for at most 60 s (D1490). Ideas, not tested: a
   snapshot cadence with a way for a large snapshot, or the history over HTTP, whose answers have no
-  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; local browser runs for the times]
+  size limit. [run: `rallar-crdt-catch-up-size.test.ts` for the answers' size; `large-drawings.test.ts` for the wait]
+- Joining and large shared documents cost processor time on a page; to be measured on the platform.
+- A Rallar CRDT document that sends its own pending updates again, at a rate the server takes: today a refused update
+  is answered `overloaded`, but the document is not told and nothing sends it again. Fjordfall does both itself
+  (`board-updates.ts`, D1490); once the platform does, that code goes. [run: `large-drawings.test.ts`, `lost-updates.test.ts`]
+- Every edit in a Fjordfall room sends the whole world again. Idea, not tested: send only the creations an edit
+  changed. [run: `large-drawings.test.ts`]
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
