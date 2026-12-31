@@ -2,9 +2,9 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { checkOffline } from '../creature/check-offline.ts';
 import { button, element } from '../creature/elements.ts';
 import { SaveStatus } from '../creature/save-status.ts';
-import { bindTouch } from './bind-touch.ts';
 import { Creation } from './creation.ts';
 import { Journey } from './journey.ts';
+import { TouchInput } from './touch-input.ts';
 import { Voyage } from './voyage.ts';
 import './island.css';
 
@@ -36,8 +36,9 @@ async function start() {
         throw new Error('No readable save');
     }
     let last = state ? current : undefined;
+    let pending: Journey['record'];
     const save = new SaveStatus(async () => {
-        const data = game.record;
+        const data = pending;
         if (!Voyage.restore(data.trip) || data.awake && !data.friend) {
             throw new Error('Cannot save this journey');
         }
@@ -47,10 +48,11 @@ async function start() {
         await store.set('current', data);
         last = data;
     });
-    const game = new Journey(previous.trip, previous.friend, previous.awake, () => {
+    const game = new Journey(previous, (data) => {
+        pending = data;
         void save.request();
     });
-    bindTouch(game);
+    new TouchInput(game);
     if (!state) {
         game.say('Your previous save was recovered.');
     }

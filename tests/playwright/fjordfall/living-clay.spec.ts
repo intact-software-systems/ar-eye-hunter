@@ -132,7 +132,7 @@ test('three lifts from water carry both across without wings', async ({ page }) 
     await expect(page.getByRole('button', { name: 'Return home' })).toHaveCount(0);
 });
 
-test('second contact cancels a pull without leaving an undo step', async ({ page }) => {
+test('@chromium-touch second contact cancels a pull without leaving an undo step', async ({ page }) => {
     await page.goto(island);
     await click(page, 'Draw a friend');
     await click(page, 'Start with a blob');
@@ -149,5 +149,35 @@ test('second contact cancels a pull without leaving an undo step', async ({ page
     await expect(page.getByRole('button', { name: 'Go back' })).toBeVisible();
     await click(page, 'Go back');
     await click(page, 'Wake up');
+    await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
+});
+
+test('new clay needs agreement before replacing a saved friend', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Draw a friend');
+    await click(page, 'Start with a blob');
+    await click(page, 'Suggest wings');
+    await click(page, 'Keep wings');
+    await click(page, 'Show me');
+    await click(page, 'Draw again');
+    await click(page, 'Start with a blob');
+    await click(page, 'Keep original');
+    await click(page, 'Wake up');
+    await click(page, 'Fly across');
+});
+
+test('a second finger on a button cancels a grab before the scene changes', async ({ page }) => {
+    await page.goto(island);
+    await click(page, 'Draw a friend');
+    await click(page, 'Start with a blob');
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.down();
+    const wake = page.getByRole('button', { name: 'Wake up' });
+    await wake.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'touch' });
+    await wake.dispatchEvent('click');
+    await page.mouse.move(width * .8, height * .25);
+    await page.mouse.up();
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Shape friend' })).toBeVisible();
 });

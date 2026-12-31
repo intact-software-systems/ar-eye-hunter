@@ -135,27 +135,28 @@ export class Lagoon {
         const play = this.mode === 'play';
         const home = this.mode === 'home';
         const trip = this.voyage;
-        this.sea.pose(
-            time,
-            play && (trip.bridge || this.previewBridge),
-            play ? Math.max(this.previewStones, trip.stones) : 0,
-            trip.discovered
-        );
+        this.sea.pose(time, {
+            bridge: play && (trip.bridge || this.previewBridge),
+            stones: play ? Math.max(this.previewStones, trip.stones) : 0,
+            found: trip.discovered
+        });
+        this.pet.rememberFlower(play && trip.discovered);
         this.sea.model.updateMatrixWorld();
-        this.person.visible = this.footprint.visible = play || home;
+        const onIsland = play || home;
+        this.person.visible = this.footprint.visible = onIsland;
         this.animal.visible = this.mode !== 'draw';
-        this.shade.visible = play || home;
+        this.shade.visible = onIsland;
         this.child.pose(time, play && trip.moving);
         this.person.scale.setScalar(home ? 1.14 : .84);
         this.animal.scale.setScalar(home ? .94 : play ? .68 : 1);
         this.animal.rotation.set(home ? -.15 : play ? -.2 : 0, home ? -.22 : play ? .14 : this.yaw, 0);
         this.person.rotation.y = home ? .34 : trip.away ? -.36 : .36;
-        if (home || play) {
+        if (onIsland) {
             this.poseIsland(time, seconds);
         }
         else {
             this.animal.position.set(0, 0, 0);
-            this.pet.pose(0, false, false);
+            this.pet.pose(0, { awake: false, moving: false });
             this.pet.model.position.y = 0;
         }
         this.renderer.render(this.scene, this.camera);
@@ -164,7 +165,7 @@ export class Lagoon {
         const play = this.mode === 'play';
         const home = !play;
         const trip = this.voyage;
-        this.pet.pose(time, play, trip.moving, trip.flying);
+        this.pet.pose(time, { awake: play, moving: trip.moving, flying: trip.flying });
         this.person.position.set(
             home ? -6.05 : trip.explorer.x,
             home ? 0 : trip.height,

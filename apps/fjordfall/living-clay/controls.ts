@@ -1,11 +1,11 @@
 import type { Journey } from './journey.ts';
-export function action(label: string, run: () => void, primary = false, icon?: string) {
+export function action(label: string, run: () => void, style: boolean | string = false) {
     const node = document.createElement('button');
-    node.textContent = icon ?? label;
+    node.textContent = typeof style === 'string' ? style : label;
     node.ariaLabel = label;
     node.title = label;
     node.onclick = run;
-    if (primary) {
+    if (style === true) {
         node.className = 'primary';
     }
     return node;
@@ -39,17 +39,16 @@ export function shapeControls(game: Journey) {
     game.say('Pull out an ear. Hold to bend it.');
     const label = game.awake ? 'Back together' : 'Wake up';
     game.actions.append(
-        action('Undo', () => game.undo(), false, '↶'),
+        action('Undo', () => game.undo(), '↶'),
         action(
             'Turn',
             () => {
                 game.view.yaw += Math.PI / 4;
                 game.say('Drag beside your friend to turn.');
             },
-            false,
             '⟳'
         ),
-        action('Suggest wings', () => game.suggest(), false, '✦'),
+        action('Suggest wings', () => game.suggest(), '✦'),
         action(label, () => {
             game.awake = true;
             game.trip.reconcile(!!game.friend?.canFly);
@@ -75,16 +74,7 @@ export function playControls(game: Journey) {
             : 'Can you reach the flower?'
     );
     if (game.trip.bridge || game.trip.stones) {
-        game.actions.append(action(
-            'Undo',
-            () => {
-                game.trip.undo();
-                controls(game);
-                game.save();
-            },
-            false,
-            '↶'
-        ));
+        game.actions.append(action('Undo', () => game.undo(), '↶'));
     }
     game.actions.append(action('Shape friend', () => game.show('shape')));
     if (route || fly || game.trip.away) {

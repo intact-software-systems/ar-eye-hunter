@@ -42,7 +42,7 @@ it('flexes wing tips in flight while leaving the face and authored surface at re
     friend.commit(friend.wings());
     const model = new ClayFriend();
     model.show(friend.volume, [], true);
-    model.pose(.13, true, true, true);
+    model.pose(.13, { awake: true, moving: true, flying: true });
     const mesh = model.body;
     const position = mesh.geometry.getAttribute('position');
     const flex = mesh.geometry.morphAttributes.position![0];
@@ -55,7 +55,20 @@ it('flexes wing tips in flight while leaving the face and authored surface at re
     }
     expect(tip).toBeGreaterThan(.15);
     expect(mesh.morphTargetInfluences![0]).not.toBe(0);
-    model.pose(.13, true, false, false);
+    model.pose(.13, { awake: true, moving: false });
     expect(mesh.morphTargetInfluences![0]).toBe(0);
     mesh.geometry.dispose();
+});
+
+it('wears a flower at the top of the player’s clay after discovery', async () => {
+    const { ClayFriend } = await import('../../../../apps/fjordfall/living-clay/clay-friend.ts');
+    const friend = Creation.draw(loop)!;
+    const model = new ClayFriend();
+    model.show(friend.volume, [], true);
+    model.rememberFlower(false);
+    expect(model.flower.visible).toBe(false);
+    model.rememberFlower(true);
+    expect(model.flower.visible).toBe(true);
+    expect(model.flower.position.y).toBeCloseTo(model.body.geometry.boundingBox!.max.y);
+    model.body.geometry.dispose();
 });

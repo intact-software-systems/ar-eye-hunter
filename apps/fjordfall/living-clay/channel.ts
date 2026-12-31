@@ -8,7 +8,7 @@ function oval(color: number, [x, y, z]: [number, number, number]) {
     return ball;
 }
 
-function blossom() {
+export function blossom() {
     const flower = new T.Group();
     const stem = oval(0x218552, [.09, .7, .09]);
     stem.position.y = .55;
@@ -40,6 +40,12 @@ export class Channel {
     constructor() {
         this.home.scale.setScalar(.7);
         this.other.scale.setScalar(.7);
+        this.other.rotation.y = .65;
+        this.other.traverse((object) => {
+            if (object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial) {
+                object.material.color.set(0xd5deff);
+            }
+        });
         this.home.position.x = -5;
         this.other.position.x = 5;
         this.flower.position.set(5.45, 0, -1.05);
@@ -76,7 +82,7 @@ export class Channel {
         this.model.add(this.glints);
     }
 
-    pose(t: number, bridge: boolean, stones: number, found: boolean) {
+    pose(t: number, { bridge, stones, found }: { bridge: boolean; stones: number; found: boolean; }) {
         this.flower.rotation.order = 'YXZ';
         this.flower.rotation.y = -this.model.rotation.y;
         this.glints.rotation.y = -this.model.rotation.y;

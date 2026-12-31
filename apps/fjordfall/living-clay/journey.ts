@@ -6,11 +6,18 @@ import { Lagoon, type Mode } from './lagoon.ts';
 import type { Voyage } from './voyage.ts';
 
 import { action, controls } from './controls.ts';
+import { pigment } from './features.ts';
 import { guide } from './guide.ts';
+interface Start {
+    trip: Voyage;
+    friend?: Creation;
+    awake: boolean;
+}
+
 export class Journey {
     readonly view: Lagoon;
     readonly trip: Voyage;
-    readonly save: () => void;
+    private readonly write: (data: Journey['record']) => void;
     friend?: Creation;
     awake = false;
     suggestion: Edit[] = [];
@@ -23,9 +30,9 @@ export class Journey {
     private previous = 0;
     private cheer = 0;
 
-    constructor(trip: Voyage, friend: Creation | undefined, awake: boolean, save: () => void) {
+    constructor({ trip, friend, awake }: Start, write: (data: Journey['record']) => void) {
         this.trip = trip;
-        this.save = save;
+        this.write = write;
         this.friend = friend;
         this.awake = awake;
         this.view = new Lagoon(document.querySelector('canvas')!, trip);
@@ -34,6 +41,9 @@ export class Journey {
         requestAnimationFrame(this.tick);
     }
 
+    save() {
+        this.write(this.record);
+    }
     get record() {
         return { version: 1, friend: this.friend?.record ?? null, awake: this.awake, trip: this.trip.record };
     }
@@ -85,7 +95,7 @@ export class Journey {
     preview(edit: Edit) {
         const candidate = this.friend?.preview([edit]);
         if (candidate && this.friend) {
-            this.view.pet.show(candidate, this.friend.ink, false);
+            this.view.pet.show(candidate, pigment([...this.friend.record.edits, [edit]]), false);
         }
         else {
             this.refresh();
@@ -116,6 +126,22 @@ export class Journey {
             }
             return;
         }
+        if (this.friend) {
+            this.show('shape');
+            this.view.pet.show(next.volume, [], false);
+            this.say('Replace your friend with this one?');
+            this.actions.replaceChildren();
+            this.help.hidden = true;
+            this.choices.hidden = false;
+            this.choices.replaceChildren(
+                action('Keep original', () => this.show('shape'), true),
+                action('Replace friend', () => this.keep(next))
+            );
+            return;
+        }
+        this.keep(next);
+    }
+    private keep(next: Creation) {
         this.friend = next;
         this.trip.reconcile(false);
         this.show('shape');
@@ -123,7 +149,14 @@ export class Journey {
     }
 
     undo() {
-        if (this.suggestion.length) {
+        if (this.view.mode === 'play') {
+            if (!this.trip.moving && this.trip.undo()) {
+                controls(this);
+                this.save();
+            }
+            return;
+        }
+        if (this.suggestion.length || !this.choices.hidden) {
             this.show('shape');
         }
         else if (this.view.mode === 'shape') {

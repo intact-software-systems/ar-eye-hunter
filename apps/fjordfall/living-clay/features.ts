@@ -28,7 +28,8 @@ export function pigment(edits: Edit[][]) {
 export function wings(volume: ClayVolume) {
     const pair: Edit[] = [];
     for (const sign of [-1, 1]) {
-        for (const y of [.12, 0, -.15, .32, -.32, .5, -.5]) {
+        const count = pair.length;
+        for (const y of [.12, 0, -.15, .32, -.32, .5, -.5, .7, -.7, .84, -.84]) {
             for (let i = 15; i >= 0; i--) {
                 const from = { x: sign * i / 16, y, z: 0 };
                 if (volume.sample(from) >= 0) {
@@ -36,12 +37,15 @@ export function wings(volume: ClayVolume) {
                     break;
                 }
             }
-            if (pair.length === (sign === -1 ? 1 : 2)) {
+            if (pair.length > count) {
                 break;
             }
         }
+        if (pair.length === count) {
+            return [];
+        }
     }
-    return pair.length === 2 ? pair : [];
+    return pair;
 }
 
 export function canFly(volume: ClayVolume, edits: Edit[][]) {

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { ClayVolume } from './clay-volume.ts';
 
+import { blossom } from './channel.ts';
 const sphere = new T.SphereGeometry(1, 20, 14);
 
 function bead(color: number, [x, y, z]: [number, number, number]) {
@@ -10,6 +11,7 @@ function bead(color: number, [x, y, z]: [number, number, number]) {
 }
 
 export class ClayFriend {
+    readonly flower = blossom();
     readonly model = new T.Group();
     readonly body = new T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>(
         new T.BufferGeometry(),
@@ -22,7 +24,9 @@ export class ClayFriend {
     private bounce = 1;
 
     constructor() {
-        this.model.add(this.body, ...this.eyes, this.smile, ...this.feet);
+        this.flower.scale.setScalar(.32);
+        this.flower.visible = false;
+        this.model.add(this.flower, this.body, ...this.eyes, this.smile, ...this.feet);
         for (const [i, eye] of this.eyes.entries()) {
             const iris = bead(0x231736, [.095, .132, .074]);
             const shine = bead(0xffffff, [.034, .034, .019]);
@@ -41,6 +45,14 @@ export class ClayFriend {
         const bounds = mesh.boundingBox!;
         this.floor = bounds.min.y;
         this.bounce = T.MathUtils.clamp((bounds.max.y - this.floor) / (bounds.max.x - bounds.min.x), .5, 1.6);
+        const centre = this.colorSkin(mesh, ink);
+        this.placeFace(volume, awake, centre);
+    }
+    rememberFlower(found: boolean) {
+        this.flower.visible = found;
+    }
+
+    private colorSkin(mesh: T.BufferGeometry, ink: T.Vector3[]) {
         const p = mesh.getAttribute('position');
         const flex = new Float32Array(p.count * 3);
         const colors = new Float32Array(p.count * 3);
@@ -69,6 +81,18 @@ export class ClayFriend {
         mesh.morphAttributes.position = [new T.BufferAttribute(flex, 3)];
         this.body.updateMorphTargets();
         mesh.setAttribute('color', new T.BufferAttribute(colors, 3));
+        return centre;
+    }
+    private placeFace(volume: ClayVolume, awake: boolean, centre: T.Vector3) {
+        const mesh = this.body.geometry;
+        const bounds = mesh.boundingBox!;
+        const vertices = mesh.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++) {
+            if (vertices.getY(i) === bounds.max.y) {
+                this.flower.position.fromBufferAttribute(vertices, i);
+                break;
+            }
+        }
         const space = Math.min(.3, (bounds.max.x - bounds.min.x) * .17, Math.max(.1, centre.z * .46));
         for (const [i, eye] of this.eyes.entries()) {
             const x = centre.x + (i ? space : -space);
@@ -89,7 +113,7 @@ export class ClayFriend {
         this.smile.visible = awake;
     }
 
-    pose(time: number, awake: boolean, moving: boolean, flying = false) {
+    pose(time: number, { awake, moving, flying = false }: { awake: boolean; moving: boolean; flying?: boolean; }) {
         this.body.morphTargetInfluences![0] = flying ? Math.sin(time * 12) : 0;
         const blink = awake ? Math.min(1, .08 + 12 * Math.abs(time % 4 - 3.74)) : .13;
         for (const [i, eye] of this.eyes.entries()) {
