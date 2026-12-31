@@ -22,11 +22,12 @@ import {
     newALMulticastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALAckPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+import { toALOriginUnstatedMessage } from '@shared/al-contracts/al-runtime.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -64,6 +65,7 @@ import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-unt
 import {
     toSlowlySignedReceiptProofs
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
+import { createSharedHeadCarrierStores } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -111,6 +113,8 @@ interface ReceiptLoopExpectation {
     readonly closesBeforeDelivery?: 'b';
     /** The sequence the message takes on the origin's ordered track; absent, the message is unordered. */
     readonly orderedSeq?: number;
+    /** The origin's carriers share the session's ordering heads, as in a browser; absent, each keeps its own. */
+    readonly sharesOrderingHeads?: true;
 }
 
 const RECEIVER_EXPECTATION: ReceiptLoopExpectation = {
@@ -141,6 +145,14 @@ const LEADER_BUFFERED_EXPECTATION: ReceiptLoopExpectation = {
 const LEADER_GIVEN_UP_EXPECTATION: ReceiptLoopExpectation = {
     ...LEADER_BUFFERED_EXPECTATION,
     delivered: { b: [], c: ['{"beforeStart":1}', '{"start":true}'] }
+};
+
+/** An ordered message b confirms over RTC and c gets only from the server, whose copy names the whole audience. */
+const BELOW_POSITION_EXPECTATION: ReceiptLoopExpectation = {
+    ...RECEIVER_EXPECTATION,
+    handedOverPeerIds: ['b', 'c'],
+    fanout: 'outbox',
+    sharesOrderingHeads: true
 };
 
 interface ReceiptLoopServer {
@@ -387,7 +399,7 @@ describe('cross-carrier receipts', () => {
 
     // With a low draw, c gives up gap 2 seven seconds after it opened, during the WS fallback, and releases the held
     // message. Its WS lane tells the skip and, with no app port, drops it. The WS copy after the release is a duplicate,
-    // which draws the WS answer the release owes; the late copy of 2 is refused as stale and answered before-entry.
+    // which draws the WS answer the release owes; the late copy of 2 is refused as stale, and c answers nothing for it.
     // The release commits c's signed RTC answer before it dispatches the message, so a slow signature delays the release.
     it.each([
         { signing: 'at once', receiptProofs: RECEIVER_RECEIPT_PROOFS },
@@ -425,7 +437,7 @@ describe('cross-carrier receipts', () => {
             expect(c.delivered).toEqual(LEADER_GIVEN_UP_EXPECTATION.delivered.c);
             expect(
                 c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
-            ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
+            ).toEqual([]);
             expect(c.skips).toEqual(['ws told gave-up 2-2']);
 
             await returnAckToServer(loop, 'c', releaseAck);
@@ -441,6 +453,48 @@ describe('cross-carrier receipts', () => {
             });
         }
     );
+
+    it('ends expired naming c unconfirmed when c gave the ordered message up before the server handed it over', async () => {
+        const loop = await createReceiptLoop({ ...BELOW_POSITION_EXPECTATION, orderedSeq: 2 }, 0);
+        const { b, c } = loop.receivers;
+        const entry = await sendOrderedPredecessorToC(loop, 1);
+        const entryOfB = loop.origin.rtc.channels.b!.sent.find((message) => message.id.msgId === entry.id.msgId)!;
+        expect((await b.rtc.admitIncomingMessage(entryOfB, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        await confirmAtBAndLoseAtC(loop);
+        const next = await sendOrderedPredecessorToC(loop, 3);
+        expect((await c.rtc.admitIncomingMessage(next, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        await handOverToServer(loop);
+
+        expect(await readAnswersToServerCopy(loop, 'b')).toEqual(['delivered']);
+        expect(await readAnswersToServerCopy(loop, 'c')).toEqual([]);
+        await returnReceiptToOrigin(loop, 'admitted');
+        await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
+        await loop.clock.advanceBy(100);
+
+        expect(c.skips.filter((skip) => skip.includes(' told '))).toEqual([expect.stringMatching(/ told gave-up 2-2$/)]);
+        expect(c.delivered).toEqual(['{"beforeStart":1}', '{"beforeStart":3}']);
+        await returnReceiptToOrigin(loop, 'timed-out');
+        expect(loop.origin.handle.lifecycle()).toMatchObject({
+            state: 'expired',
+            evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'], outsideAudienceRecipientPeerIds: [] }
+        });
+    });
+
+    it('answers before-entry to the server copy of an ordered message below where c joined the conversation', async () => {
+        const loop = await createReceiptLoop({ ...BELOW_POSITION_EXPECTATION, orderedSeq: 1 });
+        const { c } = loop.receivers;
+        await confirmAtBAndLoseAtC(loop);
+        // c's record of the conversation begins at 5, a message its sender says nothing went to it before.
+        const fifth = await sendOrderedPredecessorToC(loop, 5);
+        const entry = { ...fifth, ordering: { ...fifth.ordering!, priorSeqByRecipient: { c: 0 } } };
+        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        await handOverToServer(loop);
+
+        expect(await readAnswersToServerCopy(loop, 'b')).toEqual(['delivered']);
+        expect(await readAnswersToServerCopy(loop, 'c')).toEqual(['before-entry']);
+        expect(c.delivered).toEqual(['{"beforeStart":5}']);
+    });
 
     it('times out naming c, and keeps b that confirmed over RTC, when the ACK of c never reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
@@ -749,8 +803,12 @@ async function createReceiptLoop(
         cancel: () => {}
     });
     registerReceiptLoopCleanup([() => registry.releaseAll()]);
-    const ws = await createReceiptLoopPeer('a', (settlement) => registry.record(settlement), () => undefined);
+    const sharedStores = expectation.sharesOrderingHeads === true
+        ? createSharedHeadCarrierStores('a', new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now))
+        : undefined;
+    const ws = await createReceiptLoopPeer('a', (settlement) => registry.record(settlement), () => undefined, sharedStores?.ws);
     const rtc = createRtcOriginOverlayFixture({
+        stores: sharedStores?.rtc,
         snapshot,
         nextHopPeerIds: ['b', 'c'],
         onSettlement: (settlement) => registry.record(settlement)
@@ -852,7 +910,8 @@ function installReceiptLoopRouter(service: WsQueueBoxServerService, fanout: 'liv
 async function createReceiptLoopPeer(
     peerId: string,
     settle: (settlement: ALDeliverySettlement) => void,
-    readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility']
+    readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'],
+    sharedOutboundStores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>
 ): Promise<ReceiptLoopPeer> {
     const socket = new JsonWebSocketClient(`ws://client/${peerId}`, createPassThroughTransportFaultPort());
     registerReceiptLoopCleanup([() => socket.close()]);
@@ -860,7 +919,7 @@ async function createReceiptLoopPeer(
     const engine = new InboxOutboxEngine();
     registerReceiptLoopCleanup([() => engine.stop()]);
     const inboundStores = createReceiptLoopInboundStores(peerId);
-    const outboundStores = createDefaultInMemoryALOutboundRuntimeStores({
+    const outboundStores = sharedOutboundStores ?? createDefaultInMemoryALOutboundRuntimeStores({
         namespace: `receipt-loop/${peerId}/ws-outbound`,
         nowMs: Date.now,
         decodePrepared: decodeALOutboundTransportMessage
@@ -1001,7 +1060,10 @@ function createReceiptLoopOrigin(
         middleware: {
             wsTopicPolicy: { defaultFanout: expectation.readFanout ?? expectation.fanout ?? 'live-only' },
             qboxEngine: { wake: () => owners.ws.engine.wake() },
-            webSocketQueueBox: { enqueueOutboxIfAbsent: (message) => owners.ws.ws.enqueueOutboxIfAbsent(message) },
+            webSocketQueueBox: {
+                enqueueOutboxIfAbsent: (message) => owners.ws.ws.enqueueOutboxIfAbsent(message),
+                enqueueHandedOverIfAbsent: (message) => owners.ws.ws.enqueueHandedOverIfAbsent(message)
+            },
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, gap) => {
                     const admission = await owners.rtc.manager.enqueueLegIfAbsent(message, gap ?? 'hold');
@@ -1152,6 +1214,31 @@ async function deliverOriginalRtcMessage(loop: ReceiptLoop): Promise<void> {
     });
 }
 
+/** The loop's ordered message reaches b, whose answer the origin records, and is lost on its way to c. */
+async function confirmAtBAndLoseAtC(loop: ReceiptLoop): Promise<void> {
+    const { b } = loop.receivers;
+    const isLoopMessage = (message: ALMessage) => message.id.msgId === loop.origin.handle.msgId;
+    loop.origin.dispatch.send(loop.origin.delivery);
+    await loop.clock.advanceUntil(() => (['b', 'c'] as const).every((peerId) => loop.origin.rtc.channels[peerId]!.sent.some(isLoopMessage)));
+    const copy = loop.origin.rtc.channels.b!.sent.find(isLoopMessage)!;
+    expect((await b.rtc.admitIncomingMessage(copy, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+    await loop.clock.advanceUntil(() => b.rtcControls.length > 0);
+    await loop.origin.rtc.manager.acceptControlMessage(b.rtcControls[0]!);
+}
+
+/** What `peerId` answers the server's copy of the loop's message, each a status or a reason; the server hears it. */
+async function readAnswersToServerCopy(loop: ReceiptLoop, peerId: 'b' | 'c'): Promise<readonly string[]> {
+    const receiver = loop.receivers[peerId];
+    const readCopy = () => loop.server.sockets[peerId].sent.map(decodePersistedALMessage).find((message) => message.id.msgId === loop.origin.handle.msgId);
+    await loop.clock.advanceUntil(() => readCopy() !== undefined);
+    await receiver.ws.acceptIncomingMessage(readCopy()!);
+    await loop.clock.advanceBy(100);
+    for (const frame of receiver.socket.sent) {
+        await loop.server.sockets[peerId].receive(frame);
+    }
+    return receiver.socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource)).map(({ status, reason }) => status ?? reason);
+}
+
 /** The origin's seq on the ordered track, sent before the receipt loop's message and lost on the way to c. */
 async function sendOrderedPredecessorToC(loop: ReceiptLoop, seq: number): Promise<ALMessage> {
     const sentBefore = loop.origin.rtc.channels.c!.sent.length;
@@ -1216,7 +1303,7 @@ async function handOverToServer(loop: ReceiptLoop): Promise<ALMessage> {
     expect(submittedFrames).toHaveLength(1);
     const submittedFrame = submittedFrames[0]!;
     const submitted = decodePersistedALMessage(submittedFrame);
-    expect(submitted).toEqual(toHandedOverCopy(loop));
+    expect(toALOriginUnstatedMessage(submitted)).toEqual(toHandedOverCopy(loop));
     expect(submitted.constraints?.expiresAtMs).toBe(loop.origin.delivery.message.constraints?.expiresAtMs);
     expect(await loop.origin.rtc.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: submitted.id.msgId })).toBeUndefined();
     await loop.server.sockets.a.receive(submittedFrame);

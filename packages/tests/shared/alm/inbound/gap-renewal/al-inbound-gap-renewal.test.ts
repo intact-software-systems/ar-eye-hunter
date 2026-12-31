@@ -626,7 +626,7 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         }
     );
 
-    it('refuses the late WS send as before its entry once the hold has ended', async () => {
+    it('refuses the late WS send and answers nothing for it once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
@@ -635,7 +635,7 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         await advanceTo(fixture, 7_000);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
-        expect(readNackReasons(fixture, '2')).toEqual(['before-entry']);
+        expect(readNackReasons(fixture, '2')).toEqual([]);
     });
 
     it('arms an ordinary gap timer, holding no start, for a copy that follows a WS send above its delivered position', async () => {

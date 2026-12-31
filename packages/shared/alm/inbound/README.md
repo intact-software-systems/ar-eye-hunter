@@ -611,8 +611,11 @@ that recipient a relay forwards it upward, where it stands for the NACK
 ([`isALImpliedNotSubscribedNack`](../delivery/is-al-implied-not-subscribed-nack.ts)), so a lost NACK still records
 the recipient outside. Such a recipient witnesses the copy's ordering track: its position moves to the copy, nothing
 is buffered and no gap is ever asked for, so a copy past where a gap would have been is answered the same way. A
-recipient that receives a recorded frozen copy below the position it entered the track at answers `before-entry`
-for itself, which places it outside the audience as `not-subscribed` does. A relay admits a child's relayed NACK
+recipient that receives a recorded frozen copy below its position answers `before-entry` for itself, which places it
+outside the audience as `not-subscribed` does, when the record names it the prior `0`: the sender sent it nothing
+before that copy, so the copy may lie before its entry. With a prior above `0` it was already in the conversation and
+gave the copy up, so it answers nothing and the receipt leaves it unconfirmed (D1494). A relay admits a child's
+relayed NACK
 (`not-subscribed`, `before-entry`, `gap` -- the NACKs inbound control admission handles; every other NACK stays its
 outbound owner's) from a child hop its row waits on and for a recipient of the frozen audience it has neither
 recorded outside nor relayed a confirmation for by the same statement. When the history no longer holds any control
@@ -1361,8 +1364,9 @@ completed ([`al-inbound-delivery-progress.ts`](./admission/al-inbound-delivery-p
 position to the copy and buffers, asks and releases nothing; its progress passes the copy only when nothing below is
 pending delivery, so a session that witnessed while its own deliveries were pending, and is a recipient again,
 resyncs its next delivered copy. A recorded frozen copy below a recipient's position is `stale` and answers a
-`before-entry` NACK (above, under the relay); an unrecorded stale copy is dropped with no NACK, as before recorded
-tracks, and so is a copy of a WS send, which carries no frozen audience: over `ws` the server skips a copy below a
+`before-entry` NACK only where its prior is `0` (above, under the relay); one whose prior is above `0` is dropped with
+no NACK (D1494), and so are an unrecorded stale copy, as before recorded tracks, and a copy of a WS
+send, which carries no frozen audience: over `ws` the server skips a copy below a
 recorded position before it is sent. After each committed admission, replays included, and after a bounded hold's
 end that enters at a copy (below),
 [`recordALInboundOrderingPosition`](./admission/record-al-inbound-ordering-position.ts) states an `ordering-position`
@@ -1461,7 +1465,8 @@ admission does, so `readUsage().ordering` counts the hold's entry;
 does, and states no position event: it judges no copy, and none of the four statuses describes passing expired copies.
 Both are guarded by the track as read, so an arrival that moved the track first wins and the timer runs again, as does
 an end that cannot commit because its copy expired meanwhile. A copy below the new
-position that arrives later is `stale` and answers `before-entry`, as at any entry. A track that delivered anything,
+position that arrives later is `stale`: with a prior of `0` it answers `before-entry`, with a higher one nothing
+(D1494). A track that delivered anything,
 or whose start range's revealing copy owes no start (an unrecorded track, the WS server's initial window included),
 keeps the mid-track behaviour: the fourth request goes out and the track waits.
 

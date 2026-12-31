@@ -2420,7 +2420,9 @@ A `not-subscribed` NACK speaks for one recipient, as an ACK does: under a logica
 under `hop` and `subtree` only from the recipient itself. It comes from a next hop of the message or from a peer a repair may come from (a recipient the receipt expects, a unicast's addressee,
 a hop every frame passes), and a WS session's NACK speaks only for itself; it moves a recipient the receipt still owes
 into the row's `outsideAudiencePeerIds` and is refused for any other peer, a repeat or a confirmed one, and no ACK
-confirms a recipient after it. A dishonest peer can thus remove itself. Under a `receiver` or `leader` receipt on RTC
+confirms a recipient after it. A recipient that gave an ordered message up sends none, so it stays unconfirmed and the
+retries run on until the receipt is spent (D1494). A dishonest peer can thus remove itself. Under a
+`receiver` or `leader` receipt on RTC
 a NACK for a counted recipient must carry that recipient's verified signature, so a next hop can no longer remove a
 recipient it claims to relay for, though the origin does not know a hop's subtree. The recipient's own
 `subtree-complete-not-subscribed` ACK, from a next hop, is admitted as that hop's completion and confirms nobody;

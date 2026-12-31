@@ -3354,7 +3354,8 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. At the WS server a track that
+  start's first message, arriving later, answers `before-entry`; a later one of
+  the start answers nothing (below). At the WS server a track that
   delivered anything keeps waiting as before. A browser session ends every gap
   at the same bound, above its position too: it gives the range up, tells
   `rallar.messages.onOrderingTrackBreak` (`gave-up`, or `started-here` from 1
@@ -3373,10 +3374,14 @@ token -- witnesses the copy: its position moves, nothing is buffered and no gap
 is asked, so on activation it neither delivers nor asks for what it witnessed.
 A peer outside the frozen audience and a pure relay observe nothing and forward
 whatever the track. A recipient that receives a recorded frozen copy below its
-position answers a `before-entry` NACK for itself and asks no repair; relays
-carry it toward the origin as they carry `not-subscribed`, and the receipt
+position answers a `before-entry` NACK for itself and asks no repair, when the
+copy's record names it the prior `0` (the sender sent it nothing before);
+relays carry it toward the origin as they carry `not-subscribed`, and the receipt
 records the recipient in `outsideAudienceRecipientPeerIds`, never failing the
-message. A stale copy no authority recorded is dropped with no NACK, as before
+message. With a prior above `0` the recipient was there and gave the message up:
+it answers nothing, so a `receiver` or `leader` receipt over RTC ends `failed`
+with it unconfirmed, unless the message's deadline comes first (`expired`). A stale
+copy no authority recorded is dropped with no NACK, as before
 recorded tracks.
 
 Copies of a WS send carry no frozen audience (the server keeps the audience
@@ -3421,7 +3426,8 @@ records every captured session with a live connection generation anywhere, and a
 session whose socket closed before its close committed, or whose lease lapsed
 before the 60 s sweep, is judged at the receipt retry; a fresh receiver
 whose copy's prior exceeds 256 enters past the lost frames, and the lost frame,
-arriving later, answers `before-entry` on a recorded frozen copy; a start the
+arriving later, answers `before-entry` on a recorded frozen copy whose prior is
+`0`, and nothing otherwise; a start the
 origin cannot serve (its retention ended, it left, or the path repairs nothing)
 holds the later copies until the bounded hold ends and is then lost; under
 `rtc-with-ws-fallback` an RTC send whose track still has a report pending after

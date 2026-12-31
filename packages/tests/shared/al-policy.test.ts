@@ -842,11 +842,18 @@ describe('a frozen copy below the recipient\'s position', () => {
         });
     }
 
-    it('is answered before-entry when the copy is recorded: its track is one the recipient entered', () => {
+    it('is answered before-entry when its record says the sender sent the recipient nothing before it', () => {
         const plan = planBelow({ ...stale, priorSeq: 0 });
 
         expect(plan.dropReasonCode).toBe('ordering-rejected');
         expect(plan.nack).toEqual({ enabled: true, toPeerId: 'sender', reason: 'before-entry', missingRanges: [] });
+    });
+
+    it('is dropped with no NACK when its record names an earlier message sent to the recipient, which gave it up', () => {
+        const plan = planBelow({ ...stale, priorSeq: 2 });
+
+        expect(plan.dropReasonCode).toBe('ordering-rejected');
+        expect(plan.nack).toEqual({ enabled: false, missingRanges: [] });
     });
 
     it('is dropped with no NACK when no authority recorded the copy, as before recorded tracks', () => {

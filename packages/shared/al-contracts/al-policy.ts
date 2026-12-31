@@ -651,11 +651,12 @@ function planNack(
         return { enabled: true, toPeerId: context.fromPeerId, reason: 'resync-required', missingRanges: [] };
     }
 
-    // A recorded frozen copy below the position the recipient entered its track at is one it was never owed; a copy
-    // no authority recorded speaks for no entry, so its stale drop states nothing.
+    // A prior of 0 says the sender sent this recipient nothing before a stale recorded frozen copy, so the copy may lie
+    // before the recipient's entry. Above 0 the recipient was already in the conversation and gave the copy up: it stays
+    // silent, so the receipt never reads as confirmed (D1494). An unrecorded copy speaks for no entry either.
     if (
         drop?.code === 'ordering-rejected' && orderingRuntime.status === 'stale' && rejection.frozenRecipient &&
-        orderingRuntime.priorSeq !== undefined
+        orderingRuntime.priorSeq === 0
     ) {
         return { enabled: true, toPeerId: context.fromPeerId, reason: 'before-entry', missingRanges: [] };
     }
