@@ -86,6 +86,42 @@ One round of each room on 2026-12-31, all four ways in turn, code at b728e4f07. 
 
 **Code of the counted rounds: c9bb3445f.** After the pilot the harness got one more note, for every way alike: when and why a page's connection to the server ended, by code and reason, and who closed it. It is told apart from the marks. One run of T with the older code, slowed page 65300, had been made by then; it was set aside and the room began anew.
 
+## The counted rounds: the slowed page
+
+20 rounds on 2026-12-31, all four ways in turn, code at c9bb3445f. 80 runs, none failed, none void ([figures](alm-edge-reliable-rtc-joint-trial/slowed.jsonl)). All measured. Rounds with a case, and cases, of 20 rounds. A message lost to several players counts once for each.
+
+| What counts here                     |      T |             O |          F |         EB |
+| ------------------------------------ | -----: | ------------: | ---------: | ---------: |
+| Missed by a pair                     |  2; 62 |        3; 469 |          0 |       1; 2 |
+| Told undelivered though all had it   | 7; 138 |        6; 173 |     7; 102 |       1; 8 |
+| Given twice, or wrong `acknowledged` |      0 |             0 |          0 |          0 |
+| **Truth in this room, by the rules** |      — | **undecided** | **passes** | **passes** |
+
+- **F stays in the other rooms.** It lost nothing among the pages that were not slowed.
+- **O is undecided, not failed:** one round more with a loss than T (one-sided p 0.50), and more cases of both kinds. 375 of its 469 lost pairs are of round 65303, in which T, EB and the slowed page under F lost messages too. Read so far: nearly all copies arrived at the pages they were sent to, and the players behind the slowed page then lacked the message. Why the server's copies did not reach them in time is traced after the last counted round, for T and O alike.
+- **3 rounds started unlike** (65312, 65314, 65316): the slowed page served shares that differ by more than 0.15 between two ways. Without them the verdicts are the same.
+
+Told, and no mark in this room:
+
+| Told                                                |        T |        O |       F |       EB |
+| --------------------------------------------------- | -------: | -------: | ------: | -------: |
+| Rounds in which the slowed page lost its connection |       12 |       10 |       3 |        2 |
+| Pairs with the slowed page itself: missed           | 12; 1010 |  10; 848 |  3; 175 |   3; 248 |
+| The same: wrong `acknowledged`                      |   11; 90 |    6; 29 |    3; 5 |        0 |
+| The same: told undelivered though all had it        |  20; 501 |  20; 357 | 18; 187 |    1; 70 |
+| Pairs later than 3 s; than 8 s                      | 37; 25 % | 40; 26 % | 10; 1 % | 25; 15 % |
+| Server copies a message                             |      5.1 |      5.3 |     3.5 |      2.5 |
+| Rows inserted a message                             |     14.7 |     14.7 |    11.1 |      8.9 |
+| … `runtime_state_store`                             |      9.4 |      9.5 |     6.9 |      5.4 |
+| … `resource_inbox`                                  |      4.9 |      4.8 |     3.8 |      3.1 |
+| … all other tables together                         |      0.4 |      0.4 |     0.4 |      0.4 |
+
+- **The slowed page's lost connection is not special to O.** `main` has it in 12 of 20 rounds. In 79 of the 80 runs a message was lost if and only if that connection ended. The one exception is a single message of the slowed page under EB, to a player who had joined 1 s before; its end was told as expired.
+- **Why it ends:** the page closes it itself, with the reason `server-clock-unavailable`, 58 to 82 s after the slowing begins and 18 to 49 s after the page has its full speed again. That fits `main`'s rule that a page ends its connection when clock requests over an open socket have failed for 50 s (D1199). The record keeps the reason and not the single requests, so the 50 s are inferred.
+- **That is a finding about `main`, apart from this trial.** A repair would first need a failing test: clock requests fail while the page is slow, the page recovers, and its connection should stay. Nothing is begun for it.
+
+**The poor room was begun twice.** A run of the repository's tests had been started beside its first two runs, T and O of round 65000. They were stopped and set aside before anybody had read a figure of them.
+
 ## How many rounds
 
 ### What is known at 15 pages
