@@ -123,7 +123,7 @@ function toIdleRun(run: number, wireBytesPerRenewal: number): PlayedRun {
         role: 'creator',
         directions: { received: direction, sent: direction },
         httpConnectionBytes: httpBytes,
-        http: { count: RENEWAL_COUNT, receivedBytes: httpBytes.received, sentBytes: 0 },
+        http: { count: RENEWAL_COUNT, receivedBytes: 1_700 * RENEWAL_COUNT, sentBytes: 0 },
         exchanges: {
             count: 2 * RENEWAL_COUNT,
             http2Count: 2 * RENEWAL_COUNT,
