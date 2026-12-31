@@ -581,6 +581,10 @@ class UnusedRuntimeStateRepository implements RuntimeStateRepositoryLike {
         return rejectUnusedOperation();
     }
 
+    findExpiredKeys(): Promise<never> {
+        return rejectUnusedOperation();
+    }
+
     findEntriesByPrefixPage(): Promise<never> {
         return rejectUnusedOperation();
     }

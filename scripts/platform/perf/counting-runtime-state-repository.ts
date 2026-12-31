@@ -56,6 +56,10 @@ export class CountingRuntimeStateRepository implements RuntimeStateOptimisticTra
         );
     }
 
+    findExpiredKeys(): Promise<never> {
+        return Promise.reject(new Error('This benchmark reads no expired keys'));
+    }
+
     readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {

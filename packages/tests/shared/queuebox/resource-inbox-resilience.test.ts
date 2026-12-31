@@ -52,7 +52,12 @@ describe('ResourceInboxResilience', () => {
     it('takes the breaker policy, retry policy and reservation lease from an explicit input', () => {
         const breakerPolicy = toBreakerPolicy();
         const retryPolicy = { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 3, staleDueThresholdMs: 7 };
-        const resilience = ResourceInboxResilience.create({ circuitBreakerPolicy: breakerPolicy, retryPolicy, reservationLeaseMs: 1_234 });
+        const resilience = ResourceInboxResilience.create({
+            circuitBreakerPolicy: breakerPolicy,
+            retryPolicy,
+            reservationLeaseMs: 1_234,
+            isServerFailure: () => true
+        });
 
         expect(resilience.circuitBreaker.policy).toBe(breakerPolicy);
         expect(resilience.retryPolicy).toBe(retryPolicy);

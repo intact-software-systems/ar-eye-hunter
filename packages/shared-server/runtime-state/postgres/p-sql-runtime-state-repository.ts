@@ -159,6 +159,17 @@ export class PSqlRuntimeStateRepository
         return rows.map(decodeRuntimeStateRow);
     }
 
+    async findExpiredKeys(namespace: string, atEpochMs: number): Promise<readonly string[]> {
+        const rows = await this.sql<Array<{ store_key: string; }>>`
+            select store_key
+            from runtime_state_store
+            where store_namespace = ${namespace}
+              and expire_at_ts <= ${toPgDate(atEpochMs)}
+        `;
+
+        return rows.map((row) => row.store_key);
+    }
+
     async findEntriesByPrefix(
         namespace: string,
         keyPrefix: string

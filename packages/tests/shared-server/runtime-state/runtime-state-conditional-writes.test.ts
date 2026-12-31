@@ -110,6 +110,7 @@ describe('runtime-state conditional writes', () => {
         const repository: RuntimeStateRepositoryLike = {
             findEntry: () => Promise.resolve(undefined),
             findAllEntries: () => Promise.resolve([]),
+            findExpiredKeys: () => Promise.resolve([]),
             findEntriesByPrefixPage: () => Promise.resolve([]),
             readRuntimeStateBatch: (selectors) =>
                 Promise.resolve(
@@ -154,6 +155,7 @@ describe('runtime-state conditional writes', () => {
         const repository: RuntimeStateRepositoryLike = {
             findEntry: () => Promise.resolve(expiredEntry),
             findAllEntries: () => Promise.resolve([expiredEntry]),
+            findExpiredKeys: () => Promise.resolve([expiredEntry.key]),
             findEntriesByPrefixPage: () => Promise.resolve([expiredEntry]),
             readRuntimeStateBatch: (selectors) =>
                 Promise.resolve(
@@ -225,6 +227,7 @@ describe('runtime-state conditional writes', () => {
         const baseRepository: RuntimeStateRepositoryLike = {
             findEntry: () => Promise.resolve(undefined),
             findAllEntries: () => Promise.resolve([]),
+            findExpiredKeys: () => Promise.resolve([]),
             findEntriesByPrefixPage: () => Promise.resolve([]),
             readRuntimeStateBatch: (selectors) =>
                 Promise.resolve(

@@ -42,6 +42,8 @@ class GuestEvent {
     availableSeats = 2;
     mixed = false;
     matchedActivity?: string;
+    courtActivity?: string;
+    courtCapacity = 2;
     title: string;
     inactive: string | undefined;
     players = ['player-a', 'player-b'];
@@ -86,7 +88,18 @@ class GuestEvent {
             revision: 10 * occurrence,
             closesAt,
             closed: false,
-            courts: this.mixed
+            courts: this.courtActivity
+                ? [
+                    { groupId: 'first', capacity: 2, occurrence: 1, availableSeats: 2, activity: 'checkers' },
+                    {
+                        groupId: 'court',
+                        capacity: this.courtCapacity,
+                        occurrence,
+                        availableSeats: this.availableSeats,
+                        activity: this.courtActivity
+                    }
+                ]
+                : this.mixed
                 ? [
                     { groupId: 'human', capacity: 2, occurrence: 1, availableSeats: 0 },
                     { groupId: 'court', capacity: 1, occurrence, availableSeats: this.availableSeats }

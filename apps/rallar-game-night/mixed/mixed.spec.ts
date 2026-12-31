@@ -1,0 +1,236 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+import { dealAndCheck, playTrick, selectPass } from '../../rallar-cards/browser/hand.ts';
+import { finishUninterruptedHand } from '../../rallar-cards/browser/recovery.ts';
+import { host, join, pairTelevision, playCheckers, takeSeat } from '../browser/evening.ts';
+
+import { playReunion, seatFriends } from './reunion.ts';
+import { triviaEnabled } from './trivia-enabled.ts';
+
+interface EveningPages {
+    readonly tv: Page;
+    readonly guests: readonly Page[];
+}
+
+const cardsOrigin = 'http://127.0.0.1:5381';
+
+test('all game routes require guest authorization on the shared API', async ({ request }) => {
+    for (const application of ['rallar-table', 'rallar-cards', ...(triviaEnabled ? ['rallar-party'] : [])]) {
+        const response = await request.get('/api/games/' + application + '/default/unassigned');
+        expect(response.status()).toBe(401);
+    }
+});
+
+const evening = triviaEnabled
+    ? 'six players reunite for Trivia after Checkers and Hearts and return with one verified award each'
+    : 'six players swap courts and keep verified points after a phone disconnect, Cards outage and abandoned hand';
+
+test(evening, async ({ browser, page }) => {
+    test.setTimeout(1500000);
+    const { tv, guests } = await gather(browser, page);
+    try {
+        const [bea, cam, dan, eli, finn] = guests;
+        const totals = new Map<Page, number>();
+        const identities = new Map<Page, string>();
+        for (const player of [page, ...guests]) {
+            identities.set(player, await readIdentity(player));
+            totals.set(player, 0);
+        }
+        await tv.goto('/');
+        await tv.getByRole('link', { name: 'Show on TV' }).click();
+        for (const round of triviaEnabled ? [1] : [1, 2]) {
+            const [organizer, opponent] = round === 1 ? [page, bea] : [cam, dan];
+            const players = round === 1 ? [cam, dan, eli, finn] : [page, bea, eli, finn];
+            await organizer.getByText('Pair TV').click();
+            await pairTelevision(organizer, tv);
+            await expectTableRounds(tv, round);
+            await takeSeat(organizer, 'Checkers');
+            await takeSeat(opponent, 'Checkers');
+            for (const player of players) {
+                await takeSeat(player, 'Hearts');
+            }
+            await expect(tv.getByText('2 of 2 seats taken')).toBeVisible();
+            await expect(tv.getByText('4 of 4 seats taken')).toBeVisible();
+            if (round === 1) {
+                await playFirstTrick(players);
+                await reconnectPhone(players[0], players[1]);
+            }
+            else {
+                await interruptCards(players);
+            }
+
+            const { winner } = await playCheckers(organizer, opponent);
+            await organizer.getByRole('button', { name: 'Collect Checkers result' }).click();
+            await expect(organizer.getByText('Checkers result accepted')).toBeVisible();
+            await expect(organizer.getByText('4 of 4 seats taken')).toBeVisible();
+            totals.set(winner, totals.get(winner)! + 1);
+            if (round === 1) {
+                const points = await finishHearts(players);
+                for (const [index, player] of players.entries()) {
+                    totals.set(player, points[index]);
+                }
+                await organizer.getByRole('button', { name: 'Collect Hearts result' }).click();
+                await expect(organizer.getByText('Hearts result accepted')).toBeVisible();
+                await expect(tv.getByText('Result confirmed')).toHaveCount(2);
+                await organizer.getByRole('button', { name: 'Release Hearts' }).click();
+            }
+            else {
+                for (const player of players) {
+                    await player.unroute(cardsOrigin + '/**');
+                }
+                await playFirstTrick(players);
+                for (const player of players) {
+                    await expect(player.getByText('Last trick')).toBeVisible();
+                    await returnFromHearts(player);
+                }
+                await organizer.getByRole('button', { name: 'Abandon Hearts' }).click();
+                await organizer.getByRole('button', { name: 'Confirm abandonment' }).click();
+            }
+            await expect(tv.getByText('0 of 4 seats taken')).toBeVisible();
+            await expect(tv.getByText('Result confirmed')).toHaveCount(1);
+            await organizer.getByRole('button', { name: 'Release Checkers' }).click();
+            await expect(tv.getByText('0 of 2 seats taken')).toBeVisible();
+            await expect(tv.getByText('Result confirmed')).toHaveCount(0);
+            await expectTableRounds(tv, round + 1);
+            if (triviaEnabled) {
+                await playReunion([page, ...guests], tv, totals);
+            }
+
+            await organizer.reload();
+            for (const [player, total] of totals) {
+                await expect(player.getByText('Evening points · ' + total, { exact: true })).toBeVisible();
+                expect(await readIdentity(player) === identities.get(player)).toBe(true);
+            }
+            if (!triviaEnabled && round === 1) {
+                await page.getByRole('button', { name: /Offer hosting to Cam/ }).click();
+                await cam.getByRole('button', { name: 'Accept hosting' }).click();
+                await expect(page.getByText('You joined as a guest.')).toBeVisible();
+                await expect(cam.getByText('You are hosting.')).toBeVisible();
+                await expect(tv.getByText('TV disconnected')).toBeVisible();
+                await expect(tv.getByRole('article')).toHaveCount(0);
+                await tv.getByRole('button', { name: 'New code' }).click();
+            }
+        }
+    }
+    finally {
+        await Promise.all([tv, ...guests].map((guest) => guest.close()));
+    }
+});
+
+async function gather(browser: Browser, page: Page): Promise<EveningPages> {
+    await host(page);
+    await page.getByText('Invite players').click();
+    const invitation = await page.getByLabel('Private link').inputValue();
+    const tv = await browser.newPage();
+    const guests: Page[] = [];
+    for (const name of ['Bea', 'Cam', 'Dan', 'Eli', 'Finn']) {
+        const guest = await browser.newPage({ viewport: { width: 390, height: 800 } });
+        guests.push(guest);
+        await join(guest, invitation, name);
+    }
+    return { tv, guests };
+}
+
+if (triviaEnabled) {
+    test('closing the evening cuts off Trivia before the question deadline', async ({ browser, page }) => {
+        const { tv, guests } = await gather(browser, page);
+        try {
+            await tv.goto('/');
+            await tv.getByRole('link', { name: 'Show on TV' }).click();
+            await page.getByText('Pair TV').click();
+            await pairTelevision(page, tv);
+            await seatFriends([page, ...guests], tv);
+            await page.getByRole('link', { name: 'Return to Game Night' }).click();
+            await page.getByRole('button', { name: 'Close Game Night' }).click();
+            await expect(guests[0].getByRole('radio').first()).toBeEnabled();
+            await page.getByRole('button', { name: 'Confirm close' }).click();
+            await expect(guests[0].getByText(/Checking your seat/)).toBeVisible();
+            await expect(guests[0].getByRole('radio')).toHaveCount(0);
+            await expect(tv.getByText('TV disconnected')).toBeVisible();
+        }
+        finally {
+            await Promise.all([tv, ...guests].map((player) => player.close()));
+        }
+    });
+}
+
+async function expectTableRounds(tv: Page, round: number) {
+    const tables = tv.getByRole('article');
+    const games = triviaEnabled ? ['Checkers', 'Hearts', 'Trivia'] : ['Checkers', 'Hearts'];
+    await expect(tables).toHaveCount(games.length);
+    for (const [index, game] of games.entries()) {
+        const table = tables.filter({ has: tv.getByRole('heading', { name: game, exact: true }) });
+        const label = `Table ${index + 1} · Round ${game === 'Trivia' ? 1 : round}`;
+        await expect(table.getByText(label, { exact: true })).toBeVisible();
+    }
+}
+
+async function readIdentity(player: Page) {
+    return player.getByRole('paragraph').filter({ hasText: /#[A-Z0-9]{7}$/ }).innerText();
+}
+
+async function playFirstTrick(players: readonly Page[]) {
+    for (const player of players) {
+        await player.getByRole('button', { name: 'Open Hearts' }).click();
+        await expect(player.getByText(/players connected/)).toBeVisible();
+        expect(new URL(player.url()).origin).toBe(cardsOrigin);
+        expect(new URL(player.url()).hash === '').toBe(true);
+    }
+    await dealAndCheck(players);
+    await Promise.all(players.map(selectPass));
+    await Promise.all(players.map((player) => player.getByRole('button', { name: 'Confirm pass' }).click()));
+    await playTrick(players);
+}
+
+async function reconnectPhone(phone: Page, peer: Page) {
+    await expect(phone.getByText('Last trick')).toBeVisible();
+    const cards = phone.getByRole('group', { name: 'Your hand' }).getByRole('button');
+    const hand = await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+    expect(hand.length).toBe(12);
+    const game = phone.url();
+    await phone.context().setOffline(true);
+    await phone.goto('about:blank');
+    await expect(peer.getByText(/3 of 4 players connected · Paused/)).toBeVisible();
+    await phone.context().setOffline(false);
+    await phone.goto(game);
+    await expect(phone.getByText('Last trick')).toBeVisible();
+    await phone.reload();
+    await expect(phone.getByText('Last trick')).toBeVisible();
+    await expect(peer.getByText(/4 of 4 players connected/)).toBeVisible();
+    const resumed = await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+    expect(JSON.stringify(resumed) === JSON.stringify(hand)).toBe(true);
+}
+
+async function interruptCards(players: readonly Page[]) {
+    for (const player of players) {
+        await player.route(cardsOrigin + '/**', (route) => route.fulfill({ status: 503, body: 'Cards unavailable' }));
+        await player.getByRole('button', { name: 'Open Hearts' }).click();
+        await expect(player.getByText('Cards unavailable')).toBeVisible();
+        await player.goBack();
+        await expect(player.getByRole('button', { name: 'Open Hearts' })).toBeEnabled();
+    }
+}
+
+async function finishHearts(players: readonly Page[]) {
+    for (const player of players) {
+        await expect(player.getByText(/4 of 4 players connected/)).toBeVisible();
+    }
+    await finishUninterruptedHand(players);
+    const points: number[] = [];
+    for (const player of players) {
+        await expect(player.getByText(/South wins/)).toBeVisible();
+        const seat = await player.getByText(/You are /).innerText();
+        // South shoots the moon. The threshold deal finishes at 0, 101, 102 and 103 penalties.
+        points.push(['East', 'North', 'West', 'South'].findIndex((name) => seat.endsWith(name)));
+        await returnFromHearts(player);
+    }
+    expect(points.toSorted()).toEqual([0, 1, 2, 3]);
+    return points;
+}
+
+async function returnFromHearts(player: Page) {
+    await player.getByRole('link', { name: 'Return to Game Night' }).click();
+    await expect(player.getByText('4 of 4 seats taken')).toBeVisible();
+    expect(new URL(player.url()).origin).toBe('http://127.0.0.1:5481');
+    expect(new URL(player.url()).hash === '').toBe(true);
+}

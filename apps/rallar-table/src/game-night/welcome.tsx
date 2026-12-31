@@ -11,15 +11,14 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
-import type { GameNightChoices } from './pending-creation.ts';
+import { readHostChoices } from './lobby/read-host-choices.ts';
 import {
-    isNightGame,
+    activityNames,
     nightGames,
-    nightTitle,
     timedGame,
     turnSeconds
 } from './round.ts';
-import { matchedNight } from './table-layout.ts';
+import { courtGames, isCourtGame } from './table-layout.ts';
 import { tableRollout } from './table-rollout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
@@ -31,24 +30,20 @@ interface AdmissionForm {
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
-function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
-    const match = gameNightNavigation.match;
-    const game = match ? matchedNight.game : form.get('game');
-    if (!isNightGame(game)) {
-        return 'Choose an available game.';
-    }
-    const timed = match ? matchedNight.timed : game === timedGame && form.has('timed');
-    if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
-        return 'Please shorten your display name to fit the game title.';
-    }
-    const layout = match
-        ? matchedNight.layout
-        : form.has('computer')
-        ? 'mixed'
-        : form.has('twoTables')
-        ? 'double'
-        : 'single';
-    return { match, game, displayName, layout, timed };
+const hostGames = Object.entries(nightGames).filter(([id]) =>
+    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
+);
+
+interface AdmissionFieldsProps {
+    readonly entry: WelcomeProps<'host' | 'join'>['entry'];
+    readonly busy: boolean;
+}
+
+interface SecondTableFieldsProps {
+    readonly busy: boolean;
+    readonly first: string;
+    readonly second: string;
+    setSecond(game: string): void;
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
@@ -105,7 +100,9 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                         : 'Invite up to five friends to a private lobby.'
                     : (
                         <>
-                            Join the {nightGames[entry.game]} evening started by <bdi>{entry.host}</bdi>.
+                            Join the {nightGames[entry.game]}
+                            {entry.secondGame && ' + ' + activityNames[entry.secondGame]} evening started by{' '}
+                            <bdi>{entry.host}</bdi>.
                             {entry.timed && ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.'}
                         </>
                     )}
@@ -140,19 +137,10 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     );
 }
 
-const hostGames = Object.entries(nightGames).filter(([id]) =>
-    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
-);
-
-interface AdmissionFieldsProps {
-    readonly entry: WelcomeProps<'host' | 'join'>['entry'];
-    readonly busy: boolean;
-}
-
 function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
     const chooseFormat = entry.kind === 'host' && !gameNightNavigation.match;
-    const [twoTables, setTwoTables] = useState(false);
-    const [canTime, setCanTime] = useState(false);
+    const [first, setFirst] = useState(hostGames[0][0]);
+    const [second, setSecond] = useState('');
     return (
         <>
             {chooseFormat && (
@@ -160,34 +148,69 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     Game<select
                         name="game"
                         disabled={busy}
-                        onChange={(event) => setCanTime(event.target.value === timedGame)}
+                        onChange={(event) => {
+                            setFirst(event.target.value);
+                            setSecond('');
+                        }}
                     >
                         {hostGames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                 </label>
             )}
-            {tableRollout.hostTimedGames && canTime && (
+            {tableRollout.hostTimedGames && first === timedGame && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn
                 </label>
             )}
             <label>
-                Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
+                Display name<input
+                    autoFocus={entry.kind === 'join'}
+                    name="name"
+                    required
+                    maxLength={64}
+                    autoComplete="nickname"
+                    disabled={busy}
+                />
             </label>
-            {chooseFormat && (
-                <label className="night-size">
-                    <input
-                        type="checkbox"
-                        name="twoTables"
+            {chooseFormat && <SecondTableFields first={first} second={second} setSecond={setSecond} busy={busy} />}
+        </>
+    );
+}
+
+function SecondTableFields({ first, second, setSecond, busy }: SecondTableFieldsProps) {
+    const [twoTables, setTwoTables] = useState(false);
+    const chooseSecond = twoTables && tableRollout.hostCourtGames && tableRollout.hostExtraGames && isCourtGame(first);
+    return (
+        <>
+            <label className="night-size">
+                <input
+                    type="checkbox"
+                    name="twoTables"
+                    disabled={busy}
+                    checked={twoTables}
+                    onChange={(event) => setTwoTables(event.target.checked)}
+                />
+                Two tables · up to {second === 'hearts' ? 'six' : 'four'} playing at once
+            </label>
+            {chooseSecond && (
+                <label>
+                    Game at Table 2
+                    <select
+                        name="secondGame"
+                        value={second}
                         disabled={busy}
-                        checked={twoTables}
-                        onChange={(event) => setTwoTables(event.target.checked)}
-                    />
-                    Two tables · up to four playing at once
+                        onChange={(event) => setSecond(event.target.value)}
+                    >
+                        <option value="">Same as Table 1</option>
+                        {first === 'checkers' && tableRollout.hostHearts && <option value="hearts">Hearts</option>}
+                        {courtGames.filter((id) => id !== first).map((id) => (
+                            <option key={id} value={id}>{nightGames[id]}</option>
+                        ))}
+                    </select>
                 </label>
             )}
-            {tableRollout.hostMixedTables && twoTables && (
+            {tableRollout.hostMixedTables && twoTables && !second && (
                 <>
                     <label className="night-size">
                         <input type="checkbox" name="computer" disabled={busy} />
