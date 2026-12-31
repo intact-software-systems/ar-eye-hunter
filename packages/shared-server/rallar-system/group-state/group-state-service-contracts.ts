@@ -48,10 +48,12 @@ import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import type { RuntimeStateOptimisticTransactionalRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
 import type { IssuedAuthSession } from '../auth/persistence/auth-session-types.ts';
 import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-session.ts';
+import type { PSqlRoomDocumentRepository } from '../crdt/persistence/psql-room-document-repository.ts';
 import type { RallarTimingSink } from '../observability/timing.ts';
 import type { GroupStateEventStore } from '../state-events/group-state-event-store.ts';
 import type { StateEventListQuery } from '../state-events/state-event-listing.ts';
 import type { WsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
+import type { GroupClosureService } from './closure/group-closure-service.ts';
 import type { GroupMoveService } from './move/group-move-service.ts';
 import type {
     GroupMutationCommand,
@@ -65,7 +67,6 @@ import type {
 } from './mutation/group-mutation-contracts.ts';
 import type { GroupSessionCleanupInput } from './presence/group-session-cleanup.ts';
 import type { GroupQuickJoinService } from './quick-join/group-quick-join-service.ts';
-import type { GroupClosureService } from './closure/group-closure-service.ts';
 import type { GroupRetentionService } from './retention/group-retention-service.ts';
 
 import type {
@@ -269,7 +270,10 @@ export type GroupStateService =
             command: GroupMutationCommand,
             atEpochMs: number
         ): Promise<GroupMutationIngress>;
-        captureSessionSeatDeadlineMutationIngress(command: GroupMutationCommand, atEpochMs: number): Promise<GroupMutationIngress>;
+        captureSessionSeatDeadlineMutationIngress(
+            command: GroupMutationCommand,
+            atEpochMs: number
+        ): Promise<GroupMutationIngress>;
         captureTimelineDeadlineMutationIngress(
             command: GroupMutationCommand,
             atEpochMs: number
@@ -310,6 +314,8 @@ export interface GroupStateServiceDependencies {
     readonly runtimeRepository: RuntimeStateOptimisticTransactionalRepositoryLike;
     /** Configured room-owned stores; absent when the application owns no room data. */
     readonly groupOwnedAppData?: Pick<RoomOwnedAppData, 'read'>;
+    /** The shared documents of a room, which go with it; absent when the application stores none. */
+    readonly groupDocuments?: Pick<PSqlRoomDocumentRepository, 'readRoomDocuments'>;
     /**
      * Operational capacity defaults from runtime configuration; absent when the
      * runtime configures none, which keeps stored-cap-only admission.

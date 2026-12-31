@@ -118,7 +118,12 @@ async function startProcesses(serviceIds: readonly string[]): Promise<RetentionI
     const processes: RetentionInboxFixture[] = [];
     for (const serviceId of serviceIds) {
         const retention = new GroupRetentionService(
-            { runtime: fixture.runtime, repository: fixture.repository, groupOwnedAppData: { read: async () => [] } },
+            {
+                runtime: fixture.runtime,
+                repository: fixture.repository,
+                groupOwnedAppData: { read: async () => [] },
+                groupDocuments: { readRoomDocuments: async () => [] }
+            },
             { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId, now: () => fixture.nowEpochMs }
         );
         const process = createRetentionInbox(fixture, retention);

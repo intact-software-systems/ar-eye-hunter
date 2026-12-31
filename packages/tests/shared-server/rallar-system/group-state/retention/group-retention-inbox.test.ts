@@ -96,6 +96,7 @@ describe('retention through the registered AppInbox capability', () => {
         const retention = new GroupRetentionService({
             runtime: current.runtime,
             groupOwnedAppData: { read: async () => [] },
+            groupDocuments: { readRoomDocuments: async () => [] },
             repository: {
                 findGroupLobbyEntry: (ref) => current.repository.findGroupLobbyEntry(ref),
                 findLobbyCommitmentEntry: (ref, id) => current.repository.findLobbyCommitmentEntry(ref, id),

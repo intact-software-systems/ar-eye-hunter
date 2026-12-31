@@ -64,7 +64,8 @@ describe('transactional deletion of room-owned rows', () => {
                 workspaceId: RETENTION_REF.workspaceId,
                 namespace: own.namespace,
                 storeName: own.storeName
-            }])
+            }]),
+            groupDocuments: { readRoomDocuments: async () => [] }
         }, { finishedRetentionMs: 60000, serviceId: 'test', now: () => fixture!.nowEpochMs });
         const ingress = retention.capture({ groupRef: RETENTION_REF, requestId: 'delete-owned', observedAtEpochMs: fixture.nowEpochMs });
         const read = await retention.read(ingress, { attemptCount: 1, traceId: 'trace-group-retirement-owned-data' });
@@ -132,7 +133,12 @@ describe('transactional deletion of room-owned rows', () => {
             namespace: key.namespace,
             storeName: key.storeName
         }]);
-        const retention = new GroupRetentionService({ runtime: fixture.runtime, repository: fixture.repository, groupOwnedAppData: owned }, {
+        const retention = new GroupRetentionService({
+            runtime: fixture.runtime,
+            repository: fixture.repository,
+            groupOwnedAppData: owned,
+            groupDocuments: { readRoomDocuments: async () => [] }
+        }, {
             finishedRetentionMs: 60000,
             serviceId: 'test',
             now: () => fixture!.nowEpochMs

@@ -2,6 +2,7 @@ import { GROUP_RETENTION_METADATA_KEY, readGroupRetentionState } from '@shared/a
 import type { AuditStamp, Group } from '@shared/api/group-types.ts';
 import { computeEmptyGroupLifetime, type GroupRetentionObservation } from './compute-empty-group-lifetime.ts';
 import { computeGroupRetentionWrite, toGroupRetentionReceipt } from './compute-group-retention-write.ts';
+import { GROUP_DOCUMENT_PAGE_SIZE } from './group-document-page-size.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
 import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
 
@@ -51,15 +52,23 @@ function computeArchivedGroupRetention(
     ) {
         throw new TypeError('Archived temporary room requires a valid archival timestamp');
     }
-    return isArchivedGroupRetirementDue(group, read.attemptAtEpochMs)
-        ? computeGroupRetentionWrite(read, {
-            ...group,
-            status: 'deleted',
-            deleted: retentionAudit(read),
-            snapshotVersion: group.snapshotVersion + 1,
-            updated: retentionAudit(read)
-        }, RETENTION_REASON)
-        : noChange(read, group);
+    if (!isArchivedGroupRetirementDue(group, read.attemptAtEpochMs)) {
+        return noChange(read, group);
+    }
+    if (read.documents.length > GROUP_DOCUMENT_PAGE_SIZE) {
+        return {
+            outcome: 'document-page',
+            receipt: toGroupRetentionReceipt(read, { group, outcome: 'no-op', outboxIds: [] }),
+            documents: read.documents.slice(0, GROUP_DOCUMENT_PAGE_SIZE)
+        };
+    }
+    return computeGroupRetentionWrite(read, {
+        ...group,
+        status: 'deleted',
+        deleted: retentionAudit(read),
+        snapshotVersion: group.snapshotVersion + 1,
+        updated: retentionAudit(read)
+    }, RETENTION_REASON);
 }
 
 function noChange(read: GroupRetentionService.Read, group: Group): GroupRetentionService.Computed {
