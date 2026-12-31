@@ -8,10 +8,16 @@ import {
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundDequeueAuthority } from '../../alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundCopyAttempt } from '../../alm/outbound/attempt-identity/to-al-outbound-copy-attempt.ts';
 import { EnqueuedType } from '../../api/api-config.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Timers } from '../../resilience/timers.ts';
+import type { ConnectionContext } from '../../websocket/json-web-socket-server.ts';
+import {
+    isWsQueueBoxServerKeptCopy,
+    type WsQueueBoxServerPreparedRecipient
+} from './scope/is-ws-queue-box-server-kept-copy.ts';
 import { readWsQueueBoxServerEligibleAudience } from './scope/read-ws-queue-box-server-eligible-audience.ts';
 import { validateWsQueueBoxServerRecipientAuthority } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import {
@@ -112,6 +118,14 @@ export namespace WsQueueBoxServerDequeueAuthority {
         readonly dropped: readonly string[];
         /** Whether the re-check ran; false when the attempt passed the captured audience through. */
         readonly judged: boolean;
+    }
+
+    /** One recipient's prepared copy as its send finds it. */
+    export interface RecipientCopy {
+        readonly prepared: WsQueueBoxServerPreparedRecipient;
+        readonly lifecycle: ALOutboundCopyAttempt;
+        /** The connection the copy names, when this process holds it. */
+        readonly connection: ConnectionContext | undefined;
     }
 
     /** The durable re-check of a sent admission's audience, and the frozen recipients its route left out (B6). */
@@ -259,6 +273,32 @@ export class WsQueueBoxServerDequeueAuthority {
             dropped: admittedAudience.filter((sessionId) => !eligible.includes(sessionId)),
             judged: true
         };
+    }
+
+    /**
+     * The re-check of a room copy kept for its one recipient, as its send finds that recipient's connection open here
+     * (D1491): undefined when the copy may go out. A frozen row is judged on the connection generation its admission
+     * captured, which its stored row holds. A copy that is no kept one reads nothing.
+     */
+    async readKeptCopyRefusal(
+        message: ALMessage,
+        copy: WsQueueBoxServerDequeueAuthority.RecipientCopy
+    ): Promise<Pick<WsQueueBoxServerDequeueAuthority.CurrentAudience, 'dropped'> | undefined> {
+        const { prepared, lifecycle, connection } = copy;
+        if (!connection?.isOpen || !isWsQueueBoxServerKeptCopy({ prepared, message, lifecycle, connection })) {
+            return undefined;
+        }
+        const { admissionStore, targetResolution } = this.dependencies;
+        const stored = targetResolution.requiresFrozenAudience(message)
+            ? await admissionStore.readStoredMessage(message.id.msgId)
+            : undefined;
+        const audience = await this.readCurrentAudience(message, {
+            admittedAudience: [prepared.peerId],
+            admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
+            recipientScope: undefined,
+            sessionInvalidation: undefined
+        }, 'keptCopy');
+        return audience.eligible?.includes(prepared.peerId) ? undefined : audience;
     }
 
     /**

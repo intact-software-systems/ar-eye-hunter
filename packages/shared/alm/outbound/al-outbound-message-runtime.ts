@@ -46,6 +46,7 @@ import type { ALSessionInvalidationAuthority } from './admission/al-session-inva
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
+import type { ALOutboundCopyAttempt } from './attempt-identity/to-al-outbound-copy-attempt.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundCongestionDiagnostic } from './congestion/al-outbound-congestion-diagnostic.ts';
@@ -638,7 +639,7 @@ export namespace ALOutboundMessageRuntime {
         | PendingAdmissionAuthority
         | Readonly<{ status: 'follows-batch-predecessor'; seqs: readonly number[]; }>
         | Readonly<{ status: 'held'; reason: string; readReleased: () => Promise<boolean>; }>;
-    export interface SendLifecycle {
+    export interface SendLifecycle extends ALOutboundCopyAttempt {
         readonly deferReceiptObservation?: ALWorkObservationDeferral;
         readonly canonicalMessage: ALMessage;
         /** The positions the message's recording read, from which each copy's entry is derived; `null`: none. */
@@ -646,8 +647,6 @@ export namespace ALOutboundMessageRuntime {
         /** Aborted by `cancel(msgId, traceId)`, by disposal, and by its claim's loss (`isALWorkClaimLost`). */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
-        /** When the copy's work row was created. */
-        readonly plannedAtMs: number;
         /** The claim's lease end as the carrier submits: as last renewed while held, never before its first. */
         getLeaseUntilMs(): number;
     }

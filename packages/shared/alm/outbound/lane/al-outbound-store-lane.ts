@@ -63,6 +63,7 @@ import {
     type ALOutboundDequeueDeferral,
     type ALOutboundWorkDeferral
 } from '../al-outbound-work-entry.ts';
+import { toALOutboundCopyAttempt } from '../attempt-identity/to-al-outbound-copy-attempt.ts';
 import type { ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
 import {
@@ -741,7 +742,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
-                    plannedAtMs: effect.entry.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds,
+                    ...toALOutboundCopyAttempt(effect.entry, payload.attemptIdentity),
                     getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
                 },
                 attempts: effect.attempts

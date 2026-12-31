@@ -24,7 +24,7 @@ const keepsB: WsCapturedRecipientEligibilityFilter = (captured) => Promise.resol
 /** The room holds `e` connected; `f` never connected. */
 const keepsE: WsCapturedRecipientEligibilityFilter = (candidates) => Promise.resolve(candidates.candidateSessionIds.filter((sessionId) => sessionId === 'e'));
 const neverRead: WsCapturedRecipientEligibilityFilter = () => Promise.reject(new Error('the room\'s audience is never read'));
-const KEEPS_B_AND_D: WsCapturedRecipientEligibilityFilters = { durable: keepsBAndD, local: keepsB, socket: keepsB, roomAudience: keepsE };
+const KEEPS_B_AND_D: WsCapturedRecipientEligibilityFilters = { durable: keepsBAndD, local: keepsB, socket: keepsB, keptCopy: keepsB, roomAudience: keepsE };
 const SESSION_INVALIDATION: ALSessionInvalidationAuthority = {
     kind: 'auth-session-invalidation',
     sessionId: 'b',
@@ -102,7 +102,7 @@ describe('the frozen recipients a dequeue records outside the receipt though its
         const settlesAt4900: WsCapturedRecipientEligibilityFilter = (captured) =>
             new Promise((resolve) => timers.schedule(() => resolve(captured.candidateSessionIds), 4_900));
         const never: WsCapturedRecipientEligibilityFilter = () => new Promise(() => undefined);
-        const authority = createAuthority(true, { durable: settlesAt4900, local: keepsB, socket: keepsB, roomAudience: never }, timers);
+        const authority = createAuthority(true, { durable: settlesAt4900, local: keepsB, socket: keepsB, keptCopy: keepsB, roomAudience: never }, timers);
         const settlements: string[] = [];
 
         const read = authority.readAudienceAtDequeue(frozenFeedEvent(), FROZEN_ADMITTED);
@@ -184,7 +184,7 @@ describe('the audience one dequeue attempt finds for a row', () => {
     it('rejects the attempt at the read deadline when the durable re-check never settles, so the row retries', async () => {
         const timers = createManualTimers(1_000);
         const never: WsCapturedRecipientEligibilityFilter = () => new Promise(() => undefined);
-        const authority = createAuthority(true, { durable: never, local: keepsB, socket: keepsB, roomAudience: keepsE }, timers);
+        const authority = createAuthority(true, { durable: never, local: keepsB, socket: keepsB, keptCopy: keepsB, roomAudience: keepsE }, timers);
         const settlements: string[] = [];
 
         const read = authority.readCurrentAudience(feedEvent(), ADMITTED, 'durable');
@@ -208,7 +208,7 @@ describe('the audience one dequeue attempt finds for a row', () => {
                         ? () => resolve(captured.candidateSessionIds)
                         : () => reject(new Error('snapshot probe failed late'));
                 });
-            const authority = createAuthority(true, { durable: late, local: keepsB, socket: keepsB, roomAudience: keepsE }, timers);
+            const authority = createAuthority(true, { durable: late, local: keepsB, socket: keepsB, keptCopy: keepsB, roomAudience: keepsE }, timers);
 
             const read = authority.readCurrentAudience(feedEvent(), ADMITTED, 'durable');
             await timers.advance(5_000);

@@ -9,7 +9,6 @@ import {
     installQueueBoxPubSubBridge,
     type QueueBoxPubSubOutboxPublisher
 } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
-import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
@@ -30,6 +29,7 @@ import type { GroupMember, GroupPresenceSession, GroupRef, GroupSnapshot } from 
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsCapturedRecipientEligibilityFilters } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
@@ -38,7 +38,7 @@ import {
     type WsQueueBoxServerService
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
-import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { ConnectionContext, DROPPED_FRAME, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { NO_FAST_MESSAGES } from '@shared-test/shared-server/no-fast-messages.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
@@ -51,9 +51,10 @@ import {
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL, createApiV1LiveWsNoticeTransport } from '../../src/db/api-v1-live-ws-notice-transport.ts';
-import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
+import { createLocalQueuePubSubBridge, createLocalQueuePubSubBus, type LocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { filterDurablyLiveWsSessionIds } from '../../src/services/filter-durably-live-ws-session-ids.ts';
 import { filterGrantedWsRecipientSessionIds } from '../../src/services/filter-granted-ws-recipient-session-ids.ts';
+import { filterKeptCopyWsSessionIds } from '../../src/services/filter-kept-copy-ws-session-ids.ts';
 import { filterRoomAudienceWsSessionIds } from '../../src/services/filter-room-audience-ws-session-ids.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
 import { waitUntil } from '../wait-for.ts';
@@ -104,6 +105,8 @@ interface RecheckRead {
 }
 
 interface GrantedDeliveryHarness {
+    /** Claims this instance's work. */
+    readonly engine: InboxOutboxEngine;
     readonly service: WsQueueBoxServerService;
     readonly router: RallarServerWsRouter;
     readonly server: JsonWebSocketServer;
@@ -113,15 +116,41 @@ interface GrantedDeliveryHarness {
     readonly reads: RoomRead[];
     readonly recheck: RecheckRead;
     readonly readCount: () => number;
+    readonly cell: GrantedDeliveryCell;
+}
+
+/** What the instances of one database share. */
+interface GrantedDeliveryCell {
+    readonly stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
+    readonly receiptRecordStores: ALReceiptRecordStores;
+    readonly roomReads: RoomAuthorityReads;
+    readonly bus: LocalQueuePubSubBus;
 }
 
 interface GrantedDeliveryHarnessInput {
     /** The fanout of the granted feed and of the members topic `room.chat` the harness also defines. */
     readonly fanout: RallarServerWsFanout;
-    /** Installs a cluster bridge over a loopback pub/sub. */
+    /** Installs a cluster bridge, over a pub/sub this instance shares with those that share its `cell`. */
     readonly cluster?: boolean;
+    /** Another harness's, for a second instance over one database; its own when absent. */
+    readonly cell?: GrantedDeliveryCell;
     /** Wires the server, and the bridge when installed, without the D498 re-check port: the half-wired composition. */
     readonly withoutRecheck?: boolean;
+}
+
+/** What the check of Carol's kept copy reads. */
+interface KeptCopyRead {
+    readonly fact: string;
+    readonly topicId: string;
+    readonly read: RoomRead;
+}
+
+/** What differs for Carol, or for the whole room, from the room of `GRANTS`. */
+interface CarolReadInput {
+    readonly member?: Pick<GroupMember, 'status'>;
+    readonly group?: Pick<GroupSnapshot['group'], 'status'>;
+    /** False once the room holds no session of hers. */
+    readonly present?: boolean;
 }
 
 // The server-producer retry tests hold the wall clock.
@@ -831,6 +860,149 @@ for (const [ack, delivery] of OVER_WIRE_LIMIT_DELIVERIES) {
     });
 }
 
+const KEPT_COPY_REFUSALS: readonly KeptCopyRead[] = [
+    { fact: 'the grant is revoked', topicId: FEED, read: revokedReads() },
+    { fact: 'the topic is unsubscribed', topicId: FEED, read: subscriptionReads(UNSUBSCRIBED_CAROL) },
+    {
+        fact: 'the new connection subscribed anew',
+        topicId: FEED,
+        read: subscriptionReads({ ...SUBSCRIBED, carol: 'client-generation-carol-reopened' })
+    },
+    { fact: 'the member is removed', topicId: MEMBERS_TOPIC, read: carolReads({ member: { status: 'removed' } }) },
+    { fact: 'the member is banned', topicId: MEMBERS_TOPIC, read: carolReads({ member: { status: 'banned' } }) },
+    { fact: 'the room is archived', topicId: MEMBERS_TOPIC, read: carolReads({ group: { status: 'archived' } }) },
+    { fact: 'the room has no current snapshot', topicId: MEMBERS_TOPIC, read: () => Promise.resolve(undefined) }
+];
+
+for (const { fact, topicId, read } of KEPT_COPY_REFUSALS) {
+    test(`a kept copy is not sent, and recorded outside the audience, when ${fact} (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            const frames = { alice: addConnection(harness.server, 'alice'), bob: addConnection(harness.server, 'bob') };
+            const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-refused', topicId });
+            await keepCopyForCarol(harness, message);
+
+            harness.recheck.read = read;
+            const carol = addConnection(harness.server, 'carol');
+            await harness.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
+            await waitFor(() => readReceipts(frames.alice).some((receipt) => receipt.phase === 'complete'));
+
+            assertOutsideAudienceReceipt(readReceipts(frames.alice), { confirmed: ['bob'], outside: ['carol'] });
+            assert.equal(readDelivered(carol, message), 0);
+            assert.deepEqual(await readUnfinishedCopies(harness, message), []);
+        });
+    });
+}
+
+const KEPT_COPY_DELIVERIES: readonly KeptCopyRead[] = [
+    { fact: 'the subscription still holds', topicId: FEED, read: subscriptionReads(SUBSCRIBED) },
+    { fact: 'the member is not present in the room yet', topicId: MEMBERS_TOPIC, read: carolReads({ present: false }) }
+];
+
+for (const { fact, topicId, read } of KEPT_COPY_DELIVERIES) {
+    test(`a kept copy is sent once when ${fact} (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            addConnection(harness.server, 'alice');
+            addConnection(harness.server, 'bob');
+            const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-delivered', topicId });
+            await keepCopyForCarol(harness, message);
+
+            harness.recheck.read = read;
+            const carol = addConnection(harness.server, 'carol');
+            await waitFor(() => readDelivered(carol, message) > 0);
+            await settle();
+
+            assert.equal(readDelivered(carol, message), 1);
+            assert.deepEqual(await readUnfinishedCopies(harness, message), []);
+        });
+    });
+}
+
+for (const topicId of [FEED, MEMBERS_TOPIC]) {
+    test(`a kept copy whose check cannot read waits, and is sent once the check reads again (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            addConnection(harness.server, 'alice');
+            addConnection(harness.server, 'bob');
+            const message = feedMessage({ senderId: 'alice', msgId: 'kept-copy-unread', topicId });
+            await keepCopyForCarol(harness, message);
+
+            let failedReads = 0;
+            harness.recheck.read = () => {
+                failedReads += 1;
+                return Promise.reject(new Error('room read failed'));
+            };
+            const carol = addConnection(harness.server, 'carol');
+            await waitFor(() => failedReads >= 2);
+            assert.equal(readDelivered(carol, message), 0);
+            assert.equal((await readUnfinishedCopies(harness, message)).length, 1);
+
+            harness.recheck.read = subscriptionReads(SUBSCRIBED);
+            await waitFor(() => readDelivered(carol, message) > 0);
+            await settle();
+
+            assert.equal(readDelivered(carol, message), 1);
+        });
+    });
+
+    for (const cluster of [false, true]) {
+        test(`a copy planned again for a missing receipt is checked again before it is sent (${topicId}, cluster ${cluster})`, async () => {
+            await withHarness({ fanout: 'outbox', cluster }, async (harness) => {
+                const frames = addAudience(harness.server);
+                harness.recheck.read = entitledTwiceThen(toCarolRefusal(topicId));
+                const message = shortReceiptWaitMessage('second-copy', topicId, 50);
+
+                await harness.service.acceptIncomingMessage(message, 'alice');
+                await waitFor(() => readDelivered(frames.bob, message) >= 2);
+                await settle();
+
+                assert.equal(readDelivered(frames.carol, message), 1);
+            });
+        });
+    }
+}
+
+for (const topicId of [FEED, MEMBERS_TOPIC]) {
+    for (const refused of [true, false]) {
+        test(`a kept copy another instance planned is checked by the one that sends it (${topicId}, ${refused ? 'refused' : 'sent'})`, async () => {
+            await withHarness({ fanout: 'outbox', cluster: true }, async (planning) => {
+                addConnection(planning.server, 'alice');
+                addConnection(planning.server, 'bob');
+                // Long enough that the receipt still waits when the second instance takes the copy.
+                const message = shortReceiptWaitMessage('kept-copy-elsewhere', topicId, 500);
+                await keepCopyForCarol(planning, message, 'second');
+                await planning.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
+
+                await planning.engine.stop();
+
+                planning.recheck.read = refused ? toCarolRefusal(topicId) : subscriptionReads(SUBSCRIBED);
+                await withHarness({ fanout: 'outbox', cluster: true, cell: planning.cell }, async (sending) => {
+                    const carol = addConnection(sending.server, 'carol');
+                    await waitFor(async () => (await readUnfinishedCopies(sending, message)).length === 0);
+
+                    assert.equal(readDelivered(carol, message), refused ? 0 : 1);
+                });
+            });
+        });
+    }
+
+    test(`a copy whose send failed is checked again before its next attempt (${topicId})`, async () => {
+        await withHarness({ fanout: 'outbox' }, async (harness) => {
+            const frames = addAudience(harness.server);
+            const message = feedMessage({ senderId: 'alice', msgId: 'failed-send', topicId });
+            const carolSocket = harness.server.connections.get('carol')!.socket;
+            const send = spyOn(carolSocket, 'send').mockImplementationOnce(() => {
+                harness.recheck.read = toCarolRefusal(topicId);
+                return DROPPED_FRAME;
+            });
+
+            await harness.service.acceptIncomingMessage(message, 'alice');
+            await waitFor(() => send.mock.calls.length > 0 && readDelivered(frames.bob, message) > 0);
+            await waitFor(async () => (await readUnfinishedCopies(harness, message)).length === 0);
+
+            assert.equal(readDelivered(frames.carol, message), 0);
+        });
+    });
+}
+
 async function withHarness(
     input: GrantedDeliveryHarnessInput,
     body: (harness: GrantedDeliveryHarness) => Promise<void>
@@ -843,38 +1015,43 @@ async function withHarness(
     catch (caught) {
         bodyFailure = toError(caught);
     }
-    const disposed = await Promise.allSettled([harness.service.dispose()]);
+    const disposed = await Promise.allSettled([harness.service.dispose(), harness.engine.stop()]);
     if (bodyFailure) {
         throw bodyFailure;
     }
-    if (disposed[0]?.status === 'rejected') {
-        throw disposed[0].reason;
+    for (const disposal of disposed) {
+        if (disposal.status === 'rejected') {
+            throw disposal.reason;
+        }
     }
 }
 
 async function createHarness(input: GrantedDeliveryHarnessInput): Promise<GrantedDeliveryHarness> {
     const server = new JsonWebSocketServer();
-    const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
-    const receiptRecordStores = createInMemoryALReceiptRecordStores('room-granted-delivery', Date.now);
+    const cell = input.cell ?? createGrantedDeliveryCell();
+    const { stores, receiptRecordStores, roomReads } = cell;
     const grantedTopics = new WsGrantedTopicSet();
-    const roomReads = createRoomAuthorityReads();
     const filters = input.withoutRecheck === true ? undefined : createRecipientEligibilityFilters(server, grantedTopics, roomReads);
 
+    const publisherId = crypto.randomUUID();
     const publisher = input.cluster === true
         ? createQueueBoxPubSubOutboxPublisher({
-            bridge: new LoopbackBridge(),
+            bridge: createLocalQueuePubSubBridge({ bus: cell.bus, ignoredPublisherId: publisherId }),
             channel: 'granted',
-            publisherId: 'publisher',
+            publisherId,
             capturedRecipientEligibilityFilters: filters
         })
         : undefined;
-    const service = createGrantedDeliveryService({ server, stores, receiptRecordStores, grantedTopics, filters, publisher });
+    const engine = new InboxOutboxEngine();
+    const service = createGrantedDeliveryService({ server, engine, stores, receiptRecordStores, grantedTopics, filters, publisher });
     const router = createGrantedDeliveryRouter({ service, grantedTopics, roomReads, fanout: input.fanout });
     if (publisher !== undefined) {
         await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     }
 
+    engine.start();
     return {
+        engine,
         service,
         router,
         server,
@@ -882,7 +1059,17 @@ async function createHarness(input: GrantedDeliveryHarnessInput): Promise<Grante
         record: new ALReceiptRecord({ ...receiptRecordStores, nowMs: Date.now }),
         reads: roomReads.reads,
         recheck: roomReads.recheck,
-        readCount: roomReads.readCount
+        readCount: roomReads.readCount,
+        cell
+    };
+}
+
+function createGrantedDeliveryCell(): GrantedDeliveryCell {
+    return {
+        stores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
+        receiptRecordStores: createInMemoryALReceiptRecordStores('room-granted-delivery', Date.now),
+        roomReads: createRoomAuthorityReads(),
+        bus: createLocalQueuePubSubBus()
     };
 }
 
@@ -936,12 +1123,22 @@ function createRecipientEligibilityFilters(
             }),
         socket: (captured) => Promise.resolve(filterOpenSessionIds(captured.candidateSessionIds)),
         roomAudience: (candidates) =>
-            filterRoomAudienceWsSessionIds({ ...candidates, readPublicationAuthority: roomReads.readRecheckRoom, nowEpochMs: Date.now() })
+            filterRoomAudienceWsSessionIds({ ...candidates, readPublicationAuthority: roomReads.readRecheckRoom, nowEpochMs: Date.now() }),
+        keptCopy: (captured) =>
+            filterKeptCopyWsSessionIds({
+                ...captured,
+                principalIdBySessionId: new Map(filterOpenSessionIds(captured.candidateSessionIds).map((sessionId) => [sessionId, sessionId])),
+                grantedTopics,
+                serverPeerId: SERVER_PEER_ID,
+                readPublicationAuthority: roomReads.readRecheckRoom,
+                nowEpochMs: Date.now()
+            })
     };
 }
 
 interface GrantedDeliveryServiceInput {
     readonly server: JsonWebSocketServer;
+    readonly engine: InboxOutboxEngine;
     readonly stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
     readonly receiptRecordStores: ALReceiptRecordStores;
     readonly grantedTopics: WsGrantedTopicSet;
@@ -953,13 +1150,14 @@ interface GrantedDeliveryServiceInput {
 
 /** The WS server of one instance, whose target resolver reads Alice, Bob and Carol in the room whatever a test queues. */
 function createGrantedDeliveryService(
-    { server, stores, receiptRecordStores, grantedTopics, filters, publisher }: GrantedDeliveryServiceInput
+    { server, engine, stores, receiptRecordStores, grantedTopics, filters, publisher }: GrantedDeliveryServiceInput
 ): WsQueueBoxServerService {
     return createDefaultWsQueueBoxServerService({
         clusterPublisher: publisher?.publish,
         inboundVolatileStores: undefined,
         outbox: stores.workQueue,
         outboundStores: stores,
+        queueEngine: engine,
         receiptRecordStores,
         socket: server,
         name: SERVER_PEER_ID,
@@ -1012,6 +1210,31 @@ function revokedReads(): RoomRead {
 
 function subscriptionReads(subscriptions: Subscriptions): RoomRead {
     return () => Promise.resolve(createAuthority(GRANTS, { subscriptions }));
+}
+
+/** The room once Carol may no longer read the topic. */
+function toCarolRefusal(topicId: string): RoomRead {
+    return topicId === FEED ? revokedReads() : carolReads({ member: { status: 'removed' } });
+}
+
+/** The dequeue and the plan of the second copies find Carol entitled; every read after them is `next`. */
+function entitledTwiceThen(next: RoomRead): RoomRead {
+    const entitled = grantedReads(2);
+    return () => (entitled.shift() ?? next)();
+}
+
+function carolReads({ member, group, present = true }: CarolReadInput): RoomRead {
+    const { snapshot, ...rest } = createAuthority(GRANTS, { snapshotVersion: 4 });
+    const authority = {
+        ...rest,
+        snapshot: {
+            ...snapshot,
+            group: { ...snapshot.group, ...group } as GroupSnapshot['group'],
+            members: snapshot.members.map((entry) => entry.principalId === 'carol' ? { ...entry, ...member } as GroupMember : entry),
+            activeSessions: snapshot.activeSessions.filter((session) => present || session.sessionId !== 'carol')
+        }
+    };
+    return () => Promise.resolve(present ? authority : withoutLiveGeneration(authority, 'carol'));
 }
 
 interface CreateAuthorityOptions {
@@ -1130,6 +1353,14 @@ function feedMessage({ senderId, msgId, minSnapshotVersion, topicId = FEED }: Fe
     return { ...base, id: { ...base.id, msgId } };
 }
 
+/** A message whose copies are planned again when no receipt came in `timeoutMs`. */
+function shortReceiptWaitMessage(msgId: string, topicId: string, timeoutMs: number): ALMessage {
+    return {
+        ...feedMessage({ senderId: 'alice', msgId, topicId }),
+        qos: { ack: { algo: 'receiver', opts: { timeoutMs } } }
+    };
+}
+
 /** A server's world broadcast with a deadline, as another node publishes it live. */
 function worldMessage(topicId: string): ALMessage {
     const base = newALBroadcastMessage({
@@ -1224,6 +1455,52 @@ function assertOutsideAudienceReceipt(
     assert.deepEqual(complete?.outsideAudienceRecipientPeerIds, expected.outside);
 }
 
+/**
+ * Leaves one copy of the message for Carol waiting: her socket ends between the plan of it and its send. Without a
+ * cluster publisher that is her first copy, with one the copy planned again for her missing receipt.
+ */
+async function keepCopyForCarol(
+    harness: GrantedDeliveryHarness,
+    message: ALMessage,
+    copy: 'first' | 'second' = 'first'
+): Promise<void> {
+    const socket = new TestWebSocket('ws://carol');
+    socket.open();
+    attachTestWebSocket(harness.server, new ConnectionContext({ id: 'carol', socket }));
+    if (copy === 'second') {
+        await harness.service.acceptIncomingMessage(message, 'alice');
+        await waitFor(() => readDelivered(socket.sent, message) > 0);
+    }
+    const deliveredBefore = readDelivered(socket.sent, message);
+    const encode = harness.server.encode.bind(harness.server);
+    const encoding = spyOn(harness.server, 'encode').mockImplementation((sent) => {
+        if ((sent as Partial<ALMessage>).id?.msgId === message.id.msgId) {
+            socket.disconnect(1006, '');
+        }
+        return encode(sent);
+    });
+    if (copy === 'first') {
+        await harness.service.acceptIncomingMessage(message, 'alice');
+    }
+    const bob = harness.server.connections.get('bob')?.socket as TestWebSocket;
+    await waitFor(() => readDelivered(bob.sent, message) > deliveredBefore);
+    await waitFor(async () => {
+        const [kept, ...others] = await readUnfinishedCopies(harness, message);
+        return others.length === 0 && kept?.resource.includes('"peerId":"carol"') === true;
+    });
+    encoding.mockRestore();
+    assert.equal(readDelivered(socket.sent, message), deliveredBefore);
+}
+
+async function readUnfinishedCopies(harness: GrantedDeliveryHarness, message: ALMessage) {
+    const workQueue = harness.stores.workQueue;
+    const rows = await Promise.all((await workQueue.getAllKeys()).map((key) => workQueue.getItem(key)));
+    return rows.filter((row) =>
+        row?.key.topicId === 'AL_OUTBOUND' && row.status !== EntityStatus.COMPLETED && row.resource.includes('"send-prepared"') &&
+        row.resource.includes(`"msgId":"${message.id.msgId}"`)
+    );
+}
+
 async function readRelayRows(harness: GrantedDeliveryHarness, message: ALMessage) {
     const workQueue = harness.stores.workQueue;
     const rows = await Promise.all((await workQueue.getAllKeys()).map((key) => workQueue.getItem(key)));
@@ -1252,17 +1529,6 @@ async function waitFor(isSettled: () => boolean | Promise<boolean>): Promise<voi
 
 async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 60));
-}
-
-/** One instance's pub/sub: a published key reaches no other instance, so only the publisher's local send runs. */
-class LoopbackBridge implements QueueBoxPubSubBridge {
-    publish(_channel: string, _message: QueueBoxPubSubMessage): Promise<void> {
-        return Promise.resolve();
-    }
-
-    subscribe(): Promise<void> {
-        return Promise.resolve();
-    }
 }
 
 /** The authority with no live client generation of the session left: it is live on no instance. */
