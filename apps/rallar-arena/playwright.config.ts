@@ -40,7 +40,7 @@ export default defineConfig({
         ...(privateGames || publicGames
             ? [
                 {
-                    stderr: 'ignore',
+                    stderr: 'ignore' as const,
                     cwd: publicGames ? '../rallar-cards' : '../rallar-game-night/mixed',
                     command: publicGames ? 'npm run dev:api' : 'bun run --no-env-file serve-mixed-api.ts',
                     url: 'http://127.0.0.1:18381/api/config',
@@ -53,7 +53,7 @@ export default defineConfig({
                 },
                 {
                     cwd: '../rallar-party',
-                    stderr: 'ignore',
+                    stderr: 'ignore' as const,
                     command: 'npm run dev:api',
                     url: 'http://127.0.0.1:18282/api/config',
                     timeout: 90000
