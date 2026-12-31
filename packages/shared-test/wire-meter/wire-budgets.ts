@@ -35,9 +35,9 @@ const TOWN_MATCH_FRAME_BUDGET: WireBudget = {
     workload: TOWN_WORKLOAD,
     unit: { kind: 'message', role: 'guest', topicId: TOWN_MATCH_TOPIC_ID },
     maximumBytes: { wire: 460, plain: undefined },
-    // Recorded since PR 1474 and 1574 made this traffic smaller, 27 runs here and on GitHub's machines: 8.1 to 12.9 a second and 410
+    // Recorded since PR 1474 and 1574 made this traffic smaller, 33 runs here and on GitHub's machines: 8.1 to 12.9 a second and 410
     // to 437 B. A frame alone is 375 to 392 B and all other traffic 380 to 436 B a second at any pace. So the dearest of both make
-    // 454 B at 7 a second, or 461 B with a frame at the window's edge: any slower and this traffic can pass the limit by itself. A
+    // 454 B at 7 a second, or 463 B with a frame at the window's edge: any slower and this traffic can pass the limit by itself. A
     // host's agreement takes at most 15 sends a second (D1237); more means that live poses left RTC for the WebSocket, whose small
     // frames lower the bytes a frame.
     plausibleUnitsPerSecond: { minimum: 7, maximum: 15 }

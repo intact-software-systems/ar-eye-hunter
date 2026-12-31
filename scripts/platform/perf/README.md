@@ -153,14 +153,15 @@ RW28). It measures each budget's workload three times on servers of its own, tak
   frames lower the bytes a frame. On 2026-12-28 that took a fifth off.
 - Lost compression shows as exceeded, with the wire figure near the one before compression.
 - The figure depends on the pace: a frame alone is 375 to 392 B compressed, and everything else 380 to 436 B a second
-  however many frames come, together 410 to 437 B a frame (27 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
+  however many frames come, together 410 to 437 B a frame (33 runs since PR 1474 and 1574, here and on GitHub's machines). More frames
   a second lower the bytes a frame while the guest receives more, so the report gives both parts and the total a second. Read
   them before you say what grew.
 - The limit stands 5% above the highest of those runs. On 2026-12-31 the same traffic read 558 to 583 B without PR 1474 and
-  459.5 to 470 B without PR 1574, seven of nine runs above the limit. A setback as small as the second shows at the paces of GitHub's
-  machines (8 to 11 a second) and can be missed above 12.
+  459.5 to 470 B without PR 1574. Seven of those last nine runs, at least two of each check's three, were above the limit; the two
+  others had 11.1 and 12.3 frames a second. So one run can miss a setback that small from about 11 a second on. At the slower
+  paces of GitHub's machines it should show better, which was not measured.
 - Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
-  lower on 2026-12-28 (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
+  lower on 2026-12-28, before PR 1474 and 1574 (six runs: 601 to 625 B, against 608 to 662 B). Do not compare its figures with those of `npm run perf:wire`.
 
 **The idle room.** Two members of a room with nobody else, each a page with the platform and no app, renew their presence every
 second for 60 s, 15 s after the last one joined. They reach the API over TLS and HTTP/2, through the api role's own Caddyfile.
