@@ -106,6 +106,7 @@ async function choose(page: Page, game: string, table: number) {
     await page.getByRole('button', { name: 'Play ' + game, exact: true }).click();
     await expect(page.getByText('Your seat is ready at Table ' + table + ' · ' + game)).toBeVisible();
     await page.getByRole('button', { name: 'Take seat' }).click();
+    await expect(page.getByRole('region', { name: game + ' round' })).toBeVisible();
 }
 
 test('Hex fills before Checkers, both reconnect and only a released table changes games', async ({ page, browser }) => {
@@ -124,20 +125,25 @@ test('Hex fills before Checkers, both reconnect and only a released table change
     await admit(cam, link, 'Cam');
     await admit(dani, link, 'Dani');
     await choose(bea, 'Hex', 2);
+    await expect(bea.getByText('Waiting for opponent')).toBeVisible();
     await choose(cam, 'Hex', 2);
+    await expect(cam.getByText('Opponent’s turn')).toBeVisible();
     const waiting = await browser.newPage();
     await admit(waiting, link, 'Eli');
     await waiting.getByRole('button', { name: 'Play Hex' }).click();
     await expect(waiting.getByText('Waiting for a seat · Hex')).toBeVisible();
     await choose(page, 'Checkers', 1);
+    await expect(page.getByText('Waiting for opponent')).toBeVisible();
     await choose(dani, 'Checkers', 1);
+    await expect(dani.getByText('Opponent’s turn')).toBeVisible();
     await play(bea, ['A1']);
     await play(page, ['c3', 'd4']);
-    for (const player of [cam, dani]) {
+    for (const [player, game] of [[cam, 'Hex'], [dani, 'Checkers']] as const) {
         await expect(player.getByText('Your turn')).toBeVisible();
         await player.reload();
         await expect(player.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible({ timeout: 45000 });
         await player.getByRole('button', { name: 'Resume seat' }).click();
+        await expect(player.getByRole('region', { name: game + ' round' })).toBeVisible();
         await expect(player.getByText('Your turn')).toBeVisible();
     }
     await play(cam, ['K1']);
