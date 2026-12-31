@@ -21,7 +21,7 @@ installFakeBroadcastChannelPerTest();
 beforeEach(() => {
     resetRoomEventTestRuntime();
     vi.stubGlobal('window', new EventTarget());
-    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible', querySelector: () => null }));
     vi.stubGlobal('navigator', { onLine: true });
     configureApiClient({ apiBaseUrl: '' });
 });

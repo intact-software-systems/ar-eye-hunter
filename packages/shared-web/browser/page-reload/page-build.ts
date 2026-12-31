@@ -1,27 +1,45 @@
 // Relative paths: each app's Vite config loads this file, and a config is loaded without the path aliases.
 import type { PlatformBuild } from '../../../shared/api/api-config.ts';
 import { decodePlatformBuildEnvironment } from '../../../shared/api/platform-build/decode-platform-build-environment.ts';
+import { decodePlatformBuildJson } from '../../../shared/api/platform-build/decode-platform-build-json.ts';
 
-// Each app's Vite build replaces this name with the define below; where nothing defined it, it names no binding.
-declare const __RALLAR_PAGE_BUILD__: PlatformBuild | null;
+/** The part of Vite's plugin contract the page build uses; this package does not depend on Vite. */
+export interface PageBuildPlugin {
+    readonly name: string;
+    readonly transformIndexHtml: () => PageBuildTag[];
+}
 
-/** The build this page was built from, or null for a page built without one, as a local build or a test. */
+export interface PageBuildTag {
+    readonly tag: 'meta';
+    readonly attrs: Record<'name' | 'content', string>;
+    readonly injectTo: 'head';
+}
+
+const PAGE_BUILD_NAME = 'rallar-page-build';
+
+/** The build this page was built from, or null for a page that states none, as a local build, or states it damaged. */
 export function getPageBuild(): PlatformBuild | null {
-    return typeof __RALLAR_PAGE_BUILD__ === 'undefined' ? null : __RALLAR_PAGE_BUILD__;
+    if (typeof document === 'undefined') {
+        return null;
+    }
+    const tag = document.querySelector<HTMLMetaElement>(`meta[name=${PAGE_BUILD_NAME}]`);
+    return tag && decodePlatformBuildJson(tag.content);
 }
 
 /**
- * The Vite `define` each app's config bakes into its pages, from the two values the API is started with: both, or
- * neither for a local build. A deploy must not ship a page with a wrong build, so any other input fails the build.
- * It lives beside `getPageBuild` so the one defined name has one owner.
+ * The Vite plugin with which each app's config states the page's build in its HTML, from the two values the API is
+ * started with: both, or neither for a local build. A deploy must not ship a page with a wrong build, so any other
+ * input fails the build. No script or style may hold the build: it would rename them on every release, and a player
+ * would download again what did not change.
  */
-export function toPageBuildDefine(
-    environment: Readonly<Record<string, string | undefined>>
-): { readonly __RALLAR_PAGE_BUILD__: string; } {
+export function createPageBuildPlugin(environment: Readonly<Record<string, string | undefined>>): PageBuildPlugin {
     const build = decodePlatformBuildEnvironment(environment);
     if (build.left !== undefined) {
-        // A Vite config is the framework's exception boundary: this one throw fails the build for all six apps.
+        // A Vite config is the framework's exception boundary: this one throw fails the build for every app.
         throw new Error(`The page build is invalid: ${build.left.join(' ')}`);
     }
-    return { __RALLAR_PAGE_BUILD__: JSON.stringify(build.right) };
+    const tags: PageBuildTag[] = build.right
+        ? [{ tag: 'meta', attrs: { name: PAGE_BUILD_NAME, content: JSON.stringify(build.right) }, injectTo: 'head' }]
+        : [];
+    return { name: PAGE_BUILD_NAME, transformIndexHtml: () => tags };
 }

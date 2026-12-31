@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+<defs>
+<linearGradient id="night" x2=".7" y2="1"><stop stop-color="#641949"/><stop offset="1" stop-color="#132342"/></linearGradient>
+<pattern id="spark" width="64" height="72" patternUnits="userSpaceOnUse"><path d="M12 2l2 10 9 2-9 2-2 10-2-10-9-2 9-2z" fill="#ffc656"/><circle cx="49" cy="46" r="4" fill="#65cbd5"/></pattern>
+</defs>
+<path fill="url(#night)" d="M0 0h400v260H0z"/><path fill="url(#spark)" d="M0 0h400v260H0z"/>
+<g transform="translate(200 130) rotate(-9)" stroke="#341e40" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+<path d="M-106 -46Q0 -122 106 -46Q123 66 0 115Q-123 66 -106 -46Z" fill="#fff3c9" stroke="#ffc558"/>
+<path d="M-42 -54L-57 -105L-21 -80L0 -117L21 -80L57 -105L42 -54Z" fill="#ffbf39"/>
+<path d="M-88 -6Q-52 -49 -20 -6Q-52 30 -88 -6Z" fill="white"/>
+<circle cx="-54" cy="-8" r="15" fill="#1cb8b2"/><circle cx="-59" cy="-14" r="5" fill="white" stroke="none"/>
+<path d="M82 -20L31 -4L78 7M78 -4L91 -6M80 9L86 14" fill="none"/>
+<path d="M-19 31L0 -7L19 31Q0 45 -19 31Z" fill="#ff9754"/>
+<path d="M-45 50Q0 67 45 50Q0 119 -45 50Z" fill="#f04953"/>
+</g></svg>

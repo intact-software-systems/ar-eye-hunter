@@ -4,8 +4,9 @@ import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts'
 import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 import { randomBytes } from 'node:crypto';
 
+import { eightsGame } from '../../../rallar-cards/server/eights-game.ts';
 import { heartsGame } from '../../../rallar-cards/server/hearts-game.ts';
-import { createTemporaryGameEnvironment } from '../../src/game/serve-temporary-game.ts';
+import { createTemporaryGameEnvironment } from '../../src/game/temporary-game-environment.ts';
 
 const CARDS_ROOT = new URL('../../../rallar-cards', import.meta.url).pathname;
 const START_POLL_MS = 100;
@@ -32,8 +33,11 @@ export async function startTemporaryGameProcess(): Promise<TemporaryGameProcess>
         stderr: 'inherit',
         env: {
             PATH: process.env['PATH'] ?? '',
-            ...createTemporaryGameEnvironment({ binding: heartsGame.binding, origin: baseUrl, port, capacity: 4 }),
-            RALLAR_GAME_PUBLICATION: 'true'
+            ...createTemporaryGameEnvironment({
+                origin: baseUrl,
+                port,
+                rooms: [heartsGame, eightsGame].map(({ binding }) => ({ binding, capacity: 4 }))
+            })
         }
     });
     while (!await isAnswering(baseUrl)) {

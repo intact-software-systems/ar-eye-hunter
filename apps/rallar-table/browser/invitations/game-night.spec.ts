@@ -88,7 +88,20 @@ test('Four players reconnect during a vote and move to a compatible game', async
     await choose.click();
     const choices = phone.getByRole('group', { name: 'Next game for 4' });
     await expect.soft(choices).toHaveCSS('color', ink, { timeout: 1000 });
-    const compatible = ['Ludo', 'Stigespill Classic', 'Stigespill Tactical', 'Sugoroku', 'Harbor Tiles', 'Signal Runs'];
+    const compatible = [
+        'Ludo',
+        'Stigespill Classic',
+        'Stigespill Tactical',
+        'Sugoroku',
+        'Harbor Tiles',
+        'Festival Faces',
+        'Ridge Lines',
+        'Night Market',
+        'Waypoints',
+        'Lantern Case',
+        'Word Ferries',
+        'Signal Runs'
+    ];
     await expect(choices.getByRole('button', { name: /^Suggest / })).toHaveCount(compatible.length);
     for (const title of compatible) {
         await expect(choices.getByRole('button', { name: 'Suggest ' + title, exact: true })).toBeVisible();

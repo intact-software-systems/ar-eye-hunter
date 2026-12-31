@@ -9,9 +9,13 @@ import {
 import { flushSync } from 'react-dom';
 
 import type { Tile } from '../dominoes/dominoes.ts';
+import { festivalFacesMetadata } from '../festival-faces/festival-faces-metadata.ts';
+import { lanternCaseMetadata } from '../lantern-case/lantern-case-metadata.ts';
 import { mistPatrolMetadata } from '../mist-patrol/mist-patrol-metadata.ts';
 import { battleshipGame, dominoesGame } from '../party/games.ts';
 import { signalRunsMetadata } from '../signal-runs/signal-runs-metadata.ts';
+import { waypointsMetadata } from '../waypoints/waypoints-metadata.ts';
+import { wordFerriesMetadata } from '../word-ferries/word-ferries-metadata.ts';
 
 export interface PrivateDraft {
     readonly deployment?: { readonly fleet: readonly number[]; readonly ship: number; readonly vertical: boolean; };
@@ -31,8 +35,15 @@ export function usePrivateDraft() {
 }
 
 export function isPrivateGame(id: string) {
-    return id === mistPatrolMetadata.id || id === signalRunsMetadata.id || id === battleshipGame.id ||
+    return id === mistPatrolMetadata.id || id === festivalFacesMetadata.id || id === waypointsMetadata.id ||
+        id === lanternCaseMetadata.id || id === wordFerriesMetadata.id || id === signalRunsMetadata.id ||
+        id === battleshipGame.id ||
         id === dominoesGame.id;
+}
+
+export function showsPublicFinish(id: string) {
+    return id === festivalFacesMetadata.id || id === waypointsMetadata.id || id === lanternCaseMetadata.id ||
+        id === wordFerriesMetadata.id;
 }
 
 export function usePrivateCover(privateTurn: boolean, cover: () => void) {

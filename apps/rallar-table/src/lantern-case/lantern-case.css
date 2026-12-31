@@ -1,0 +1,46 @@
+[data-game=lantern-case] .colour0,.lantern-case .colour0 {background:#a93333}
+[data-game=lantern-case] .colour1,.lantern-case .colour1 {background:#2455a4}
+[data-game=lantern-case] .colour2,.lantern-case .colour2 {background:#106644}
+[data-game=lantern-case] .colour3,.lantern-case .colour3 {background:#87500d}
+.lantern-case {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    width:min(100%,32rem);
+    gap:7px;
+    border:3px solid #d4994e;
+    border-radius:16px;
+    padding:12px;
+    text-align:center;
+    font-size:.88rem;
+    color:#fff2d7;
+    background:radial-gradient(ellipse at top,#4f3c59,#151b32 76%);
+}
+.lantern-roster {display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.lantern-roster b {padding:4px 8px;border-radius:6px;color:white}
+.lantern-notes {padding:9px;border-radius:9px;color:#41263a;background:#faedd7;line-height:1.6}
+.lantern-notes div {text-align:left;font-size:.9em;border-top:1px solid #b992704d}
+.lantern-notes div b {display:inline-block;text-transform:capitalize;margin-right:8px}
+.lantern-case button {
+    padding:4px;
+    min-width:0;
+    min-height:44px;
+    color:#fff3d6;
+    background:#473249;
+    border:1px solid #eec387;
+    font-size:.84rem;
+}
+.lantern-case button:enabled:hover {color:white;border-color:white}
+.lantern-case button:focus-visible {outline:3px solid #fff;outline-offset:1px}
+.lantern-leads {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));
+    gap:5px;
+}
+.lantern-leads b {display:block;text-transform:capitalize;color:#ffcc76}
+.lantern-leads span {font-size:.85em;font-weight:400}
+.lantern-choices {display:grid;gap:5px;grid-template-columns:4.3em repeat(3,minmax(0,1fr));align-items:center}
+.lantern-choices span {text-align:left}
+.lantern-case button[aria-pressed=true],.lantern-case button.lantern-seal:enabled {color:#2d1d31;background:#ffcc76}
+.lantern-choices [aria-pressed=true] {text-decoration:underline;text-underline-offset:.25em}
+.lantern-case button:disabled {opacity:.7}
+.lantern-finish p {font-size:1.35em;margin:6px;color:#ffcc76}

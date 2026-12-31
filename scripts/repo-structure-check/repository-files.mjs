@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
 import { readChangedPaths } from '../repository-changes/read-git-changes.mjs';
 
 export const authoredCodeRoots = Object.freeze([
@@ -297,7 +298,11 @@ function runGit(repoRoot, args) {
 }
 
 function runGitResult(repoRoot, args) {
-    return spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
+    const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: commandOutputMaxBuffer });
+    if (result.error) {
+        throw result.error;
+    }
+    return result;
 }
 
 const toRelativePath = (repoRoot, file) => path.relative(repoRoot, file).split(path.sep).join('/');

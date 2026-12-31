@@ -1,7 +1,6 @@
 import {
     expect,
-    test,
-    type Page
+    test
 } from '@playwright/test';
 
 import { deployFleet } from '../battleship/deploy-fleet.ts';
@@ -13,9 +12,9 @@ import {
     takeSeat
 } from '../game-night/guest-lobby.ts';
 import { startTable } from '../players.ts';
+import { diagnosticsName, observeClipboard, openDiagnostics } from './clipboard.ts';
 
 const field = process.env.VITE_TABLE_DIAGNOSTICS === 'true';
-const name = 'Rallar diagnostics';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 
@@ -23,11 +22,11 @@ test('ordinary builds keep the developer drawer out of the library and lobby', a
     test.skip(field, 'Ordinary build only');
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
-    await expect(page.getByRole('button', { name })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: diagnosticsName })).toHaveCount(0);
     if (process.env.TABLE_GAME_NIGHT_API !== 'false') {
         await createGameNight(page);
         await expect(page.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible();
-        await expect(page.getByRole('button', { name })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: diagnosticsName })).toHaveCount(0);
     }
 });
 
@@ -72,21 +71,7 @@ test('a Battleship spectator can share only the preview while the game proceeds'
     await expect(moves).toHaveCount(2);
     const connections: string[] = [];
     page.on('websocket', () => connections.push('WebSocket'));
-    await page.evaluate(() => {
-        let copied = '';
-        Object.defineProperty(navigator, 'clipboard', {
-            value: {
-                writeText: async (text: string) => {
-                    // The displayed age may change between Playwright actions.
-                    const preview = document.querySelector('[aria-label="Diagnostics preview"]');
-                    if (preview?.textContent === text) {
-                        copied = text;
-                    }
-                },
-                readText: async () => copied
-            }
-        });
-    });
+    await observeClipboard(page);
     const dialog = await openDiagnostics(page);
     await expect(dialog).toContainText(/spectator|watching/i);
     await expect(dialog).toContainText(/revision\D*2\b/i);
@@ -130,10 +115,3 @@ test('Friend diagnostics distinguish the director from the local opponent', asyn
     }
     await guest.close();
 });
-
-async function openDiagnostics(page: Page) {
-    await page.getByRole('button', { name }).click();
-    const dialog = page.getByRole('dialog', { name });
-    await expect(dialog).toBeVisible();
-    return dialog;
-}
