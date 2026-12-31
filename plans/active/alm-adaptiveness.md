@@ -789,7 +789,7 @@ not show. The weaknesses it looks for:
     raised the weak player's `command`s in time by 17 points over `ws` and 46 with fallback, with a limit at the server as well by 44 and 53. The price over `ws`: 3 to 5 % of its own `notification`s arrive in time, 58 to 68 % today.
     In some conditions healthy players lose `live`, and in a room of 8 with fallback some `command`s. The later resend with the server's limit alone gave 23.5 points over `ws` at no price found, in the one condition it was run in, and 9.4 with fallback, below the 10 asked for. Over `ws` the connection was lost in every judged run.
     In a room of 8 over `rtc` a weak player harms the healthy ones first; no repair of the lane passed, and a mesh from 5 players failed too. With the judged mix, a path of 160 kbit/s is full without any `live` past 17 sending players at most (calculated).
-    Followed up: a room that stays online in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` given up while it has time, from the severe baseline, is on trial in [#1512](https://github.com/intact-software-systems/ar-eye-hunter/pull/1512).
+    Followed up: a room that stays online in [#1513](https://github.com/intact-software-systems/ar-eye-hunter/pull/1513). A `command` given up while it has time, from the severe baseline, was tried and stopped (D1446, below).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -801,6 +801,8 @@ not show. The weaknesses it looks for:
     channel is full ends after 8 to 10 s of its 30 s; 11, 7, 11, 13 and 8 of 236 copies never arrived. This is the
     hold per recipient that the [limits page](../../docs/rallar-alm-limits.md) names, and the maintainer
     kept the limit for 1.0 (D1346).
+    **Tried twice and stopped** (D1446, [first](../../playground/alm/alm-command-kept-trial.md) and [second report](../../playground/alm/alm-command-kept-second-trial.md)). With three players on a poor network it brought the copies missed from 12.8 to 0.4 of 236. With five it missed clearly fewer
+    `command`s too, but ordered ones were not shown safe and the page's outbound work was clearly more, so it broke its rules. The next attempt is "Timing follows the path" above: the wait before a resend follows how quickly confirmations really arrive.
   - **The server sends no second copy into a connection that is still full** (one run of "narrow" over `ws`).
     The page that only receives is offered twice its cap. 23 of its 120 `command` messages arrived after
     their 30 s and were refused as expired, while the server published 295 messages again in that

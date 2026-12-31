@@ -25,8 +25,9 @@ completion record here.
   on a bad network `alm-severe-baseline.md` with `alm-severe-baseline-summary.md`, its every figure. Beside them stand the reports of the
   finished trials that the decision record cites: `alm-server-path-hold-comparison.md` with its rules in
   `alm-server-path-hold-rules.md` (D1378), the report of its two later forms
-  `alm-server-path-later-forms.md` with its two CSV files (D1448), `alm-shed-trial.md` (D1379), `alm-live-lifetime-trial.md` with its two CSV files (D1383), and `alm-live-pace-trial.md` with its rules in
-  `alm-live-pace-rules.md` and its runs in a CSV file (D1484). The snapshot
+  `alm-server-path-later-forms.md` with its two CSV files (D1448), `alm-shed-trial.md` (D1379), `alm-live-lifetime-trial.md` with its two CSV files (D1383), `alm-live-pace-trial.md` with its rules in
+  `alm-live-pace-rules.md` and its runs in a CSV file (D1484), and `alm-command-kept-trial.md` and `alm-command-kept-second-trial.md`, each with its rules
+  (`alm-command-kept-rules.md`, `alm-command-kept-second-rules.md`) and its values in a JSON file (D1446). The snapshot
   readers in `playground/alm/tools/` read a control run snapshot from the hosted
   ALM lane artifact `alm-conformance-lane-<carrier>-<scope>-<sha>`
   (`alm-observation/<carrier>-<scope>-snapshot.json`, such as
