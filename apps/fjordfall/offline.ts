@@ -18,6 +18,20 @@ self.addEventListener('install', (event) => {
 });
 
 async function install() {
+    // After an unregister, a worker of this same release can still serve open pages from its cache: keep that one.
+    const existed = await caches.has(version);
+    try {
+        await writeShell();
+    }
+    catch (error) {
+        if (!existed) {
+            await caches.delete(version);
+        }
+        throw error;
+    }
+}
+
+async function writeShell() {
     const cache = await caches.open(version);
     // Asset names carry a content hash, so an older release's copy is the same file. Only the stable HTML entry needs
     // a fresh build check. Copy only after every download succeeded.

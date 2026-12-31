@@ -241,9 +241,11 @@ test(
             });
             await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
             downloads.length = 0;
+            const installed = await page.evaluate(() => caches.keys());
 
             pageMissing = true;
             expect(await installUpdate(page)).toBe('redundant');
+            expect(await page.evaluate(() => caches.keys())).toEqual(installed);
             await context.setOffline(true);
             await page.reload();
             await expect(button(page, 'Start drawing')).toBeVisible();
@@ -266,17 +268,17 @@ test(
     }
 );
 
+/** Resolves with the state in which the update's install ends: `installed` or `redundant`. */
 function installUpdate(page: Page) {
     return page.evaluate(async () => {
         const registration = await navigator.serviceWorker.ready;
-        await registration.update();
-        const worker = registration.installing;
-        return new Promise<ServiceWorkerState | undefined>((resolve) => {
-            if (!worker) {
-                resolve(undefined);
-                return;
-            }
-            worker.addEventListener('statechange', () => resolve(worker.state), { once: true });
+        const ended = new Promise<ServiceWorkerState>((resolve) => {
+            registration.addEventListener('updatefound', () => {
+                const worker = registration.installing;
+                worker?.addEventListener('statechange', () => resolve(worker.state), { once: true });
+            }, { once: true });
         });
+        await registration.update();
+        return ended;
     });
 }
