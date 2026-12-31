@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { request as openRequest } from 'node:http';
 
@@ -10,7 +11,7 @@ import {
 
 interface GameAnswer {
     readonly status: number;
-    readonly body: unknown;
+    readonly body: ApiJsonValue;
 }
 
 const START_TIMEOUT_MS = 60_000;
