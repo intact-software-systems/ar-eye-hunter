@@ -286,6 +286,41 @@ The marks were agreed: a way never loses a pair that today delivers, and tells n
 
 This page decides nothing about rooms above 15, phones, `live`, ordered or stored messages, or a server that goes silent. **A silent server is what F leans on most;** its own room stays in [the trial of the wait](alm-edge-reliable-rtc-resend-wait.md#the-runs) and comes before F could ship.
 
+## What the report ranks, since 2026-12-31
+
+**The maintainer objected on 2026-12-31 to F standing beside the others:** an ever-present server is plainly a fast route, and ways that repair peer to peer solve a harder problem. This came after the slowed-page room was counted and before a figure of any other counted room was read. It changes no code, order, mark or limit of the rounds, only what is set beside what:
+
+1. **F leaves the ranking.** It answers another question: when should the server step in? T, O and EB could all have that setting. F's collapses at 15 pages are judged as planned.
+2. **T, O and EB are ranked with each other.** For each room the report gives the pairs whose first copy came over RTC, and of those the shares within 1, 3 and 8 s; the pairs that the server served first; and the hand-overs, how many and when. The records name the route of each first copy, for every way.
+3. **Where EB hands over sooner than T and O, it gets the same help as F.** That is named by room. In the pilot it handed over at about 8 s on poor and with the slowed page, like T.
+
+## Prepared on paper: T, O and EB without the server's help
+
+**Nothing of this is built or run. The maintainer is being asked.** It would answer what the rounds above cannot: how far each way gets peer to peer. The server still signs pages in and carries presence, the layout and the messages that open a link. It carries no room message.
+
+**How today's way differs over `rtc` alone** (read in the code):
+
+- **It tries as often as now:** a copy, then a resend after 2, 4 and 6 s, and it gives up at 8 s. Then it is told as failed, though it may live for 30 s. Waits for a copy that has not left the page are not charged, so the end can come later.
+- **What goes to the server at once today has no other way then:** a first copy with no route, refused by a full channel, or not ready three times.
+- **EB as judged would give up sooner,** since it resends once and then relies on the server. Without a server its harness also sends a refused first copy again after 250 ms; T and O have no such step in the code read so far. That is part of the design and is told, not levelled.
+
+**What must be the same for all three:**
+
+| Setting                       | For all three                               | Why, and what it takes                                                                                                                                                        |
+| ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Carrier                       | `rtc` alone                                 | T and O: the harness has it, as the arm `today`. EB: `--hand-over off`, which the harness has too                                                                             |
+| Most resends of a message     | 8                                           | 8 is the most that `main` lets a message ask for. T and O: an option of the harness, no change of the product. EB: `--resends 8`                                              |
+| Last moment for a try         | 18 s after the send, the message lives 30 s | With 2 s between tries T and O end there by themselves. EB needs a limit of its own, a few lines. Its waits stay its own, 0.5 to 8 s: when to try again is part of the design |
+| Room, rounds, seeds, messages | As in the rounds above                      | Poor 65000 to 65019 and mobile-like 65100 to 65111                                                                                                                            |
+
+Up to 8 s T and O then behave as they ship, but for the load of the tries after that. So **the shares within 1, 3 and 8 s show today's setting,** and those within 18 and 30 s what more patience brings. With as many tries as this a slow link may fill up; frames, bytes and full-channel answers are told for each way.
+
+**Marks:** pairs that arrived within 1, 3, 8, 18 and 30 s, all peer to peer; pairs never reached; messages told wrongly; the load of the busiest page. A missed pair is expected here and fails no way by itself. Limits would be written before the first run.
+
+**Time** (calculated from 2.4 minutes a run): poor 20 rounds of three ways 2.4 hours, mobile-like 12 rounds 1.4 hours, a pilot of one round each a quarter of an hour. **About 4 hours,** and void rounds on top. Before it the one small change of the harness, EB's limit of 18 s, test first.
+
+**This adds no write at the server.** Room messages do not reach it, so its ALM stores should get fewer rows than today (assumed, to be counted).
+
 ## Writes outside AppInbox
 
 **This writes outside AppInbox.** The rule is "AppInbox is mandatory for every incoming database mutation". No way here adds a write place or a kind of row. But whatever hands over more often than today makes the registered ALM stores (`alm-inbound-admission`, `alm-receipt-record`, `alm-outbound-admission`) write more often on an incoming path, partly for messages that would have arrived anyway.
