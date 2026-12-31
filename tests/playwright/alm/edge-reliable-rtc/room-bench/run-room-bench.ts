@@ -173,6 +173,7 @@ export class SimulatedRoom {
                 stoppedAtMs,
                 participants: this.ended,
                 failedJoins: this.failedJoins,
+                load: [],
                 network: { condition, stalls: [], stretches: [], bypassIssues: [] },
                 hostBusyShare: 0,
                 closedLink
@@ -339,6 +340,7 @@ export class SimulatedRoom {
             name,
             joinedAtMs,
             leftAtMs,
+            leftBy: leftAtMs === undefined ? undefined : 'closed-context',
             taskMs: 0,
             measuredMs: endedAtMs - measuredFromMs,
             consoleErrors: simulated.consoleErrors,

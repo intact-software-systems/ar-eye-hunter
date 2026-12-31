@@ -15,6 +15,7 @@ export function createTrialParticipant(
         name: sessionId,
         joinedAtMs: TRIAL_STARTED_AT_MS - 10_000,
         leftAtMs: undefined,
+        leftBy: undefined,
         taskMs: 9_000,
         measuredMs: 90_000,
         consoleErrors: [],
@@ -41,6 +42,7 @@ export function createTrialParticipant(
         network: { peerRoundTripsMs: [], serverRoundTripsMs: [], peerConnectionStates: {} },
         longestLedgerDelayMs: 0,
         errors: [],
+        settlements: [],
         linkObservation: undefined,
         ...observed
     };
@@ -49,6 +51,8 @@ export function createTrialParticipant(
 export function createTrialSend(observed: Partial<EdgeTrialSendRecord> = {}): EdgeTrialSendRecord {
     return {
         key: 'a-1',
+        msgId: 'message-a-1',
+        handedOver: undefined,
         atMs: TRIAL_SENT_AT_MS,
         audience: ['b', 'c'],
         state: 'acknowledged',
@@ -88,7 +92,9 @@ export function createTrialRun(
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
-            chromiumPath: undefined
+            chromiumPath: undefined,
+            leavesAs: 'closed-context',
+            rowsPath: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,
         stoppedAtMs: TRIAL_STARTED_AT_MS + 90_000,
@@ -96,6 +102,7 @@ export function createTrialRun(
         failedJoins: [],
         network: { condition: 'good', stalls: [], stretches: [], bypassIssues: [] },
         hostBusyShare: 0.5,
+        load: [],
         closedLink: undefined,
         ...observed
     };

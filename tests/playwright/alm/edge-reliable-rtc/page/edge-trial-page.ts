@@ -20,9 +20,11 @@ import {
     type EdgeTrialPayload,
     type EdgeTrialReceiptRecord,
     type EdgeTrialResendRecord,
-    type EdgeTrialSendRecord
+    type EdgeTrialSendRecord,
+    type EdgeTrialSettlement
 } from '../edge-trial-contract.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { observeOutboundSettlements } from './observe-outbound-settlements.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
@@ -42,6 +44,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
+const settlements = observeOutboundSettlements();
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -205,7 +208,9 @@ function sendOne(filler: string): void {
         audience: readOtherSessionIds(),
         state: 'open',
         endedAtMs: undefined,
-        missing: []
+        missing: [],
+        msgId: undefined,
+        handedOver: undefined
     };
     sends.push(record);
     if (record.audience.length > 0) {
@@ -235,6 +240,13 @@ function startLinkFaults(): LinkFaults {
 function readLinkObservation(): EdgeTrialLinkObservation | undefined {
     const probed = linkFaults?.probe.readRecord() ?? { probeSends: [], probeReceipts: [] };
     return linkObserver && { ...linkObserver.readObservation(), ...probed };
+}
+
+/** A page passes on only what a frame brought it, so its own sends and those frames name every trial message it knows. */
+function readTrialSettlements(): readonly EdgeTrialSettlement[] {
+    const arrived = peerConnections.readRecord().framesArrived.map(({ frameId }) => frameId);
+    const known = new Set<string | undefined>([...arrived, ...sends.map(({ msgId }) => msgId)]);
+    return settlements.filter(({ msgId }) => known.has(msgId));
 }
 
 const page: EdgeTrialPage = {
@@ -297,6 +309,7 @@ const page: EdgeTrialPage = {
             receipts,
             ...cost,
             ...peerConnections.readRecord(),
+            settlements: readTrialSettlements(),
             cache: cacheCounts,
             refusals,
             resends,

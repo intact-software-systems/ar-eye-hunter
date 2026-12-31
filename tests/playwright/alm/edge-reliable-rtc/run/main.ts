@@ -33,6 +33,10 @@ const { values } = parseArgs({
         degree: { type: 'string', default: '5' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
+        /** Half of the leavers close their tab and half crash; otherwise the browser context closes. */
+        'tab-and-crash': { type: 'boolean', default: false },
+        /** Notes the rows that the server's database inserts, changes and deletes. */
+        'count-rows': { type: 'boolean', default: false },
         /** Notes the layouts, links and frames of each page. */
         observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
@@ -88,6 +92,8 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             cacheForgetShare: Number(values.forget),
             degreeLimit: Number(values.degree),
             meshMinSize: Number(values.mesh),
+            leavesAs: values['tab-and-crash'] ? 'tab-and-crash' : 'closed-context',
+            rowsPath: values['count-rows'] ? join(values.out, `${name}.rows.jsonl`) : undefined,
             closedLink,
             observesLinks: values.observe,
             port: Number(values.port),

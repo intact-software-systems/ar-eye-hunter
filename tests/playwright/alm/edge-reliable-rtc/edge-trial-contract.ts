@@ -1,3 +1,6 @@
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOutboundAttemptDispatchKind } from '@shared/alm/outbound/attempt-identity/al-outbound-attempt-identity.ts';
+
 import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
 
 /**
@@ -59,6 +62,33 @@ export interface EdgeTrialSendRecord {
     endedAtMs: number | undefined;
     /** Who had not confirmed when the ledger ended the message; empty for today's receipt. */
     missing: readonly string[];
+    /** The platform's id of the message; undefined in the arms of the two ends and for a send that failed at the call. */
+    msgId: string | undefined;
+    /** When and why today's carrier handed the message to the server; undefined when it did not. */
+    handedOver: EdgeTrialHandOver | undefined;
+}
+
+export interface EdgeTrialHandOver {
+    readonly atMs: number;
+    /** `receipt-exhausted` or another end of an RTC leg, or why RTC did not take the message at all, as `no-route`. */
+    readonly reason: string;
+    /** Who had not confirmed to the sender at that moment. */
+    readonly unconfirmed: readonly string[];
+}
+
+/** One statement of the page's carriers on a message, its own or one it passes on; a control's own tries are left out. */
+export interface EdgeTrialSettlement {
+    readonly atMs: number;
+    readonly msgId: string;
+    readonly carrier: 'rtc' | 'ws';
+    readonly kind: ALDeliverySettlement['kind'];
+    readonly attemptId?: string;
+    /** Why the copy was written. A queued message claimed again reads as an admission's, so a second such id is a resend. */
+    readonly reason?: ALOutboundAttemptDispatchKind | 'unknown';
+    readonly outcome?: string;
+    /** Of a receipt: everybody who has confirmed so far. */
+    readonly confirmed?: readonly string[];
+    readonly complete?: boolean;
 }
 
 /**
@@ -86,11 +116,15 @@ export interface EdgeTrialFrameSent {
     readonly keys: readonly string[];
     readonly toSessionId: string;
     readonly atMs: number;
+    /** What the channel still held when it took this frame. A page cannot see when a frame leaves it. */
+    readonly unsentBytes: number;
 }
 
 export interface EdgeTrialFrameArrived {
     readonly frameId: string;
     readonly atMs: number;
+    /** The neighbour it came from; undefined when the page never sent that neighbour anything over the link. */
+    readonly fromSessionId: string | undefined;
 }
 
 /** What shows that the network was as asked: round trips as the page saw them, and what became of its peer connections. */
@@ -208,6 +242,8 @@ export interface EdgeTrialPageRecord {
     /** Data and lent frames alone. With `framesArrived` of the other pages it tells each copy's way hop by hop. */
     readonly framesSent: readonly EdgeTrialFrameSent[];
     readonly framesArrived: readonly EdgeTrialFrameArrived[];
+    /** Of the trial's messages alone. */
+    readonly settlements: readonly EdgeTrialSettlement[];
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;

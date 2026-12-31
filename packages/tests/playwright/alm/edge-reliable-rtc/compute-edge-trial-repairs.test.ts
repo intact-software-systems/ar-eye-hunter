@@ -103,11 +103,12 @@ function computeRepairs(
                 frameId,
                 keys: [key],
                 toSessionId: hop.slice(2),
-                atMs: TRIAL_SENT_AT_MS + sentAfterMs
+                atMs: TRIAL_SENT_AT_MS + sentAfterMs,
+                unsentBytes: 0
             })),
             framesArrived: hops.flatMap(({ frameId, hop, arrivedAfterMs }) =>
                 hop.endsWith(`>${id}`) && arrivedAfterMs !== undefined
-                    ? [{ frameId, atMs: TRIAL_SENT_AT_MS + arrivedAfterMs }]
+                    ? [{ frameId, atMs: TRIAL_SENT_AT_MS + arrivedAfterMs, fromSessionId: hop.slice(0, 1) }]
                     : []
             ),
             ...observed

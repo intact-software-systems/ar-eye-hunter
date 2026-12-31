@@ -2,7 +2,7 @@
 
 An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md): relays confirm hop by hop and the page that sent the message, the origin, sends it again. Only its wait is no longer always 2 s. The maintainer was asked "Shall I start preparing the trial now, without building anything yet?" and answered "Prepare the trial" (2026-12-30).
 
-**Status: prepared, nothing built and nothing run.** Building needs a new yes. Code is cited from `main` at a296d4bf4. Figures are marked **measured**, **calculated** or **assumed**. "The bench" is the [room simulated without a browser](alm-edge-reliable-rtc-large-room-bench.md); "the two ends" is the plan's new design, in which relays keep no receipts.
+**Status: prepared, and the [first look](#the-first-look-set-before-its-first-counted-run) at today's code is running.** The maintainer was asked "Shall I start the 8 short browser runs for smarter waiting?" and answered "Start the 8 short runs" (2026-12-31). Nothing of W, WH or F is built. Building needs a new yes. Code is cited from `main` at a296d4bf4. Figures are marked **measured**, **calculated** or **assumed**. "The bench" is the [room simulated without a browser](alm-edge-reliable-rtc-large-room-bench.md); "the two ends" is the plan's new design, in which relays keep no receipts.
 
 ## In short
 
@@ -12,6 +12,36 @@ An adjustment of today's way of [reliable RTC delivery](alm-edge-reliable-rtc.md
 4. **A doubled wait must be kept until a clean sample comes.** Otherwise the page never learns that its network is slow: on poor, 17 of 20 estimates had no sample for over 40 s at the end of the bad minute (measured).
 5. **The rule has a strong, simpler rival: no resend at all, and the server after 2 s.** It was the earliest of the ways measured on the good and the poor network at 7 pages. It has to be in the comparison, and may win.
 6. **It and the second variant have a price:** the server's message stores write more often outside AppInbox, which needs the maintainer's own answer before either is built. And with a silent server they may lose what today repairs. A cell of its own decides that.
+
+## The first look, set before its first counted run
+
+Written on 2026-12-31 after three trial rounds that do not count, and before any counted one. Today's way alone runs. No switch, no code of W, WH or F, no hosted run.
+
+**What runs.** The product of `main` at 1476ad98f, without any change; the trial's harness of this branch is laid over it. `rtc-with-ws-fallback`, `today-fallback`, the API on PGlite, 90 s of sending and 32 s of waiting after it, 200 bytes, somebody leaves and somebody joins every 6.5 s, half of the leavers close the tab and half crash.
+
+| Network, pages | A page sends every | A pair counts if both stay | Rounds       | In place of a void one, in this order |
+| -------------- | -----------------: | -------------------------: | ------------ | ------------------------------------- |
+| Good, 7        |                1 s |                        9 s | 60000, 60001 | 60002, 60003                          |
+| Good, 15       |              2.5 s |                        9 s | 60100, 60101 | 60102, 60103                          |
+| Mobile-like, 7 |                1 s |                       31 s | 60200, 60201 | 60202, 60203                          |
+| Poor, 7        |                4 s |                       31 s | 60300, 60301 | 60302, 60303                          |
+
+The seed is the round's number and 1,000. They run one after the other, alone on the machine (4 cores, 15 GB).
+
+**Void** is a round with one of these, as `computeVoidReasons` finds them: the machine more than 90 % busy on the mean of the round, a rate refusal, traffic beside the relays, or on the good network a refusal for a full channel. The next number takes its place. If both of them are void too, the network has no result, and that is the result. A round that is slow, late or ugly without one of these counts. Void rounds are named with their reason.
+
+**Recorded for each copy** on a data channel: the message, the page that wrote it and the next page, when it was handed to the channel, the bytes the channel then still held, when it came out at the other end, the try, and why it was written: first copy, resend after a receipt wait (with its number), a repair that a refusal asked for, or passed on. **When it left the channel cannot be seen by a page**; the bytes in front of it stand for that. **For each message:** each confirmation and its time, when and why the server took over, when each player got it and by which carrier. **For each round:** how busy the machine was in each second, the API's processor time, the rows each table got every 5 s, and what the network did. All of it is noted in the harness; the product is not touched.
+
+**The two rules by which W and WH drop,** unchanged from [below](#first-before-anything-is-built), and how they are read:
+
+1. **W and WH are dropped** if W's resends are above two thirds of today's on mobile-like, or above one third on poor. Both counts come from the same replay of the same messages, both rounds together. A resend is one message sent again after a wait, to however many next pages.
+2. **WH is dropped** if fewer than two thirds of the sends at 15 pages would end RTC before 3 s, so `L` under 0.75 s. Counted are all messages that RTC took, both rounds together.
+
+**How the replay treats what the old one did not have.** Each player's first copy is traced back over the relays to the sender's try that caused it. A confirmation that needed no resend keeps its time. One that needed the nth comes as long after the first replayed resend that is no earlier. A player who has left stays unconfirmed; tries go on being charged for them, but no copy is written, as in the product. Messages that went to the server at once, for want of a route or an open channel, are left out. **A second reading** says that every confirmation after a resend needed it. That is the most that can be said for resends, and hard on W. The first reading decides; if the second would decide otherwise, that is said beside the result.
+
+**A resend is needless** if no player had the message first through it. Shown apart: everybody who still owed a confirmation had the message already when it was sent; it came by another copy later; only players who had left still owed. **A hand-over is needless** in the same sense, for the server's copies.
+
+**Known before the counted rounds, from the trial rounds:** the replay of today's rule gives the resends really sent for 266 of 270 messages on mobile-like and 150 of 151 on good. On mobile-like W had about half of today's resends by the first reading and nine tenths by the second. 15 pages kept the machine 66 % busy, with single seconds above 90 %.
 
 ## The rule
 
@@ -143,7 +173,7 @@ An app's figures travel in the message, so relays and the server read them too. 
 **Rulings**
 
 - **D828, "Keep 2 s, state the limit (Recommended)", does not cover this 2 s.** It asked "does the 2 s floor stay?" after a run of room sends through the server, and stands under "The live-path resend's plan". The limit it states is the server's: "When ACK counting on the server runs more than one ACK timeout behind, the resend sends copies again" (`docs/rallar-alm-limits.md:412`). It rules the server's resend, which stays here. It is no ruling on the origin's wait over RTC.
-- **When it may land.** The [plan's](alm-adaptiveness.md) ruling 4 put adaptive behaviour after ALM 1.0. D1449 lets it land earlier: "I think we should go ahead with the adaptive behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." Quoted on the branch of #1514, which does not name ruling 4; the decision's own entry was not found on any branch read.
+- **When it may land.** The [plan's](alm-adaptiveness.md) ruling 4 put adaptive behaviour after ALM 1.0. D1449 replaced it on 2026-12-28: "I think we should go ahead with the adaptive behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." (`docs/decisions/alm/d1449.md` and the plan's own note, both on `claude/quiet-empty-inbound-store`, #1524; not yet on `main`.)
 - **Still binding:** an app's figure is a target within bounds (ruling 1); only the sending page adapts (section 5.5); the figures are fixed at admission and recorded with the message (principle 4).
 - D262 found no gain in an adaptive retry, one more reason for a fixed rival. The plan's open question 10, what moves a wait up when a slow path gives no samples, is answered by the kept doubling.
 

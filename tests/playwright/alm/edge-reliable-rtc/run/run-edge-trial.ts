@@ -21,7 +21,7 @@ import {
     type EdgeTrialArm,
     type EdgeTrialPageRecord
 } from '../edge-trial-contract.ts';
-import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
+import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork } from './edge-trial-network.ts';
 import { evaluateTrialPage } from './evaluate-trial-page.ts';
 import { runEdgeTrialChurn } from './run-edge-trial-churn.ts';
@@ -29,6 +29,7 @@ import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.
 
 const PAGE_ORIGIN = `http://localhost:${EDGE_TRIAL_PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
+const LOAD_SAMPLE_MS = 1_000;
 /** Longer than a room takes to end its sends, leave and be read after the drain, so the network stays bad to the end. */
 const CONDITION_MARGIN_MS = 60_000;
 
@@ -61,6 +62,10 @@ export interface EdgeTrialRunInput {
     /** The pages reach the API here, through a relay; the API itself listens on the port after it. */
     readonly port: number;
     readonly meshMinSize: number;
+    /** `closed-context` closes the leaver's browser context; `tab-and-crash` closes one tab as a user does and crashes the next. */
+    readonly leavesAs: 'closed-context' | 'tab-and-crash';
+    /** Undefined for a run that does not count the rows of the database. */
+    readonly rowsPath: string | undefined;
     /** Undefined for a run that closes no link. */
     readonly closedLink: ClosedLinkPlan | undefined;
     /** Whether each page notes its layouts, links and frames; a run that closes a link does so anyway. */
@@ -74,11 +79,24 @@ export interface EdgeTrialRunInput {
     readonly chromiumPath: string | undefined;
 }
 
+/** A `closed-tab` hears `pagehide`; a page that `crashed` hears nothing. The server finds its socket closed either way. */
+export type EdgeTrialLeaving = 'closed-context' | 'closed-tab' | 'crashed';
+
+/** Since the sending began, about once a second to the end of the drain. */
+export interface EdgeTrialLoadSample {
+    readonly atMs: number;
+    /** The share of the machine in use since the sample before. */
+    readonly hostBusyShare: number;
+    /** Processor time of the server since it started. */
+    readonly serverCpuMs: number;
+}
+
 export interface EdgeTrialParticipant extends EdgeTrialPageRecord {
     readonly name: string;
     readonly joinedAtMs: number;
     /** Undefined when the page stayed to the end. */
     readonly leftAtMs: number | undefined;
+    readonly leftBy: EdgeTrialLeaving | undefined;
     /** Main-thread time of the page while the room was sending. */
     readonly taskMs: number;
     readonly measuredMs: number;
@@ -97,6 +115,7 @@ export interface EdgeTrialRun {
     readonly network: EdgeTrialNetworkEvidence;
     /** The share of the machine's CPU in use while the room was sending; near 1, the run measures the machine. */
     readonly hostBusyShare: number;
+    readonly load: readonly EdgeTrialLoadSample[];
     /** Undefined in a run that closed no link. */
     readonly closedLink: ClosedLinkRecord | undefined;
 }
@@ -123,13 +142,14 @@ export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Pr
             pageOrigin: PAGE_ORIGIN,
             meshMinSize: input.meshMinSize,
             degreeLimit: input.degreeLimit,
-            logPath: input.apiLogPath
+            logPath: input.apiLogPath,
+            rowsPath: input.rowsPath
         });
         try {
             const { port: advertisedPort, condition, seed } = input;
             const network = await EdgeTrialNetwork.open({ advertisedPort, apiListenPort, condition, seed });
             try {
-                return await runInBrowser(input, network);
+                return await runInBrowser(input, network, api);
             }
             finally {
                 await network.close();
@@ -149,10 +169,14 @@ function toAdvertisedBaseUrl({ port }: EdgeTrialRunInput): string {
     return `http://localhost:${port}`;
 }
 
-async function runInBrowser(input: EdgeTrialRunInput, network: EdgeTrialNetwork): Promise<EdgeTrialRun> {
+async function runInBrowser(
+    input: EdgeTrialRunInput,
+    network: EdgeTrialNetwork,
+    api: EdgeTrialApiServer
+): Promise<EdgeTrialRun> {
     const browser = await chromium.launch({ executablePath: input.chromiumPath });
     try {
-        return await new EdgeTrialRoom(input, network, browser).run();
+        return await new EdgeTrialRoom({ input, network, browser, api }).run();
     }
     finally {
         await browser.close();
@@ -171,22 +195,32 @@ async function startPageServer(script: string): Promise<Server> {
     return server;
 }
 
+interface EdgeTrialRoomInput {
+    readonly input: EdgeTrialRunInput;
+    readonly network: EdgeTrialNetwork;
+    readonly browser: Browser;
+    readonly api: EdgeTrialApiServer;
+}
+
 class EdgeTrialRoom {
     private readonly input: EdgeTrialRunInput;
     private readonly network: EdgeTrialNetwork;
     private readonly browser: Browser;
+    private readonly api: EdgeTrialApiServer;
     private readonly random: () => number;
     private readonly ended: EdgeTrialParticipant[] = [];
     private readonly failedJoins: string[] = [];
     private present: OpenParticipant[] = [];
     private opened = 0;
+    private leaveCount = 0;
     /** Sessions that no churn closes. */
     private keptSessionIds: readonly string[] = [];
 
-    constructor(input: EdgeTrialRunInput, network: EdgeTrialNetwork, browser: Browser) {
+    constructor({ input, network, browser, api }: EdgeTrialRoomInput) {
         this.input = input;
         this.network = network;
         this.browser = browser;
+        this.api = api;
         this.random = createSeededRandom(input.seed);
     }
 
@@ -201,6 +235,7 @@ class EdgeTrialRoom {
         const condition = this.network.startCondition(durationMs + drainMs + CONDITION_MARGIN_MS);
         const startedAtMs = Date.now();
         const hostAtStart = readHostCpuTimes();
+        const load = startLoadSampling(this.api);
         this.present = await Promise.all(this.present.map(async (participant) => ({
             ...participant,
             measuredFromMs: startedAtMs,
@@ -223,10 +258,16 @@ class EdgeTrialRoom {
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
         await this.writeProfiles();
         await delay(drainMs);
+        load.stop();
         const network = await this.network.endCondition(condition);
         await Promise.all(this.present.map(async (participant, index) => {
             this.ended.push(
-                await toEnded(participant, { leftAtMs: undefined, endedAtMs: stoppedAtMs, taskMs: taskMs[index]! })
+                await toEnded(participant, {
+                    leftAtMs: undefined,
+                    leftBy: undefined,
+                    endedAtMs: stoppedAtMs,
+                    taskMs: taskMs[index]!
+                })
             );
         }));
         return {
@@ -237,6 +278,7 @@ class EdgeTrialRoom {
             failedJoins: this.failedJoins,
             network,
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
+            load: load.samples,
             closedLink
         };
     }
@@ -288,10 +330,26 @@ class EdgeTrialRoom {
     private async leave(participant: OpenParticipant): Promise<void> {
         this.present = this.present.filter((stayer) => stayer !== participant);
         const leftAtMs = Date.now();
+        const leftBy = this.resolveLeaving();
+        this.leaveCount += 1;
         this.ended.push(
-            await toEnded(participant, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant.cdp) })
+            await toEnded(participant, {
+                leftAtMs,
+                leftBy,
+                endedAtMs: leftAtMs,
+                taskMs: await readTaskMs(participant.cdp)
+            })
         );
-        await participant.page.context().close();
+        await endPage(participant.page, leftBy);
+    }
+
+    /** By turns, so that each kind is half of the leaves; the seed says which comes first. */
+    private resolveLeaving(): EdgeTrialLeaving {
+        const { leavesAs, seed } = this.input;
+        if (leavesAs === 'closed-context') {
+            return leavesAs;
+        }
+        return (seed + this.leaveCount) % 2 === 0 ? 'closed-tab' : 'crashed';
     }
 
     /** On a bad network a page may fail to connect; the room then goes on without it. */
@@ -414,7 +472,7 @@ function readHostCpuTimes(): { readonly busy: number; readonly total: number; } 
 
 async function toEnded(
     participant: OpenParticipant,
-    end: { readonly leftAtMs: number | undefined; readonly endedAtMs: number; readonly taskMs: number; }
+    end: Pick<EdgeTrialParticipant, 'leftAtMs' | 'leftBy' | 'taskMs'> & { readonly endedAtMs: number; }
 ): Promise<EdgeTrialParticipant> {
     const { name, page, joinedAtMs, measuredFromMs, taskMsAtStart, consoleErrors, contactedHosts } = participant;
     const record = await evaluateTrialPage(page, 'readRecord');
@@ -423,11 +481,42 @@ async function toEnded(
         name,
         joinedAtMs,
         leftAtMs: end.leftAtMs,
+        leftBy: end.leftBy,
         taskMs: end.taskMs - taskMsAtStart,
         measuredMs: end.endedAtMs - measuredFromMs,
         consoleErrors,
         contactedHosts: [...contactedHosts]
     };
+}
+
+async function endPage(page: Page, leftBy: EdgeTrialLeaving): Promise<void> {
+    if (leftBy === 'closed-tab') {
+        await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
+    }
+    if (leftBy === 'crashed') {
+        const crashed = page.waitForEvent('crash');
+        // The navigation itself never ends well: the page it was to replace is gone.
+        void page.goto('chrome://crash').catch(() => undefined);
+        await crashed;
+    }
+    await page.context().close();
+}
+
+function startLoadSampling(
+    api: EdgeTrialApiServer
+): { readonly samples: readonly EdgeTrialLoadSample[]; readonly stop: () => void; } {
+    const samples: EdgeTrialLoadSample[] = [];
+    let last = readHostCpuTimes();
+    const sampling = setInterval(() => {
+        const now = readHostCpuTimes();
+        samples.push({
+            atMs: Date.now(),
+            hostBusyShare: (now.busy - last.busy) / (now.total - last.total),
+            serverCpuMs: api.readCpuMs()
+        });
+        last = now;
+    }, LOAD_SAMPLE_MS);
+    return { samples, stop: () => clearInterval(sampling) };
 }
 
 async function startProfile(cdp: CDPSession): Promise<void> {

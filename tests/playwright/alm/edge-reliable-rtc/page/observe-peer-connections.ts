@@ -26,7 +26,10 @@ export interface ObservedPeerConnections {
  */
 export function observePeerConnections(): ObservedPeerConnections {
     const framesSent: EdgeTrialFrameSent[] = [];
-    const framesArrived: EdgeTrialFrameArrived[] = [];
+    const framesArrived: (Pick<EdgeTrialFrameArrived, 'frameId' | 'atMs'> & { readonly channel: RTCDataChannel; })[] =
+        [];
+    /** Whoever the page sends to over a channel is at its other end, and sends what comes out of it. */
+    const peerByChannel = new Map<RTCDataChannel, string>();
     const peerRoundTripsMs: number[] = [];
     const serverRoundTripsMs: number[] = [];
     const peerConnectionStates: Record<string, number> = {};
@@ -35,18 +38,23 @@ export function observePeerConnections(): ObservedPeerConnections {
         channel.addEventListener('message', ({ data }) => {
             const frameId = toTracedFrameId(data);
             if (frameId !== undefined) {
-                framesArrived.push({ frameId, atMs: Date.now() });
+                framesArrived.push({ frameId, atMs: Date.now(), channel });
             }
         });
         const send = channel.send;
         channel.send = ((text: string) => {
+            const peerId = peerByChannel.has(channel) ? undefined : NEXT_HOP.exec(text)?.[1];
+            if (peerId !== undefined) {
+                peerByChannel.set(channel, peerId);
+            }
             const frameId = toTracedFrameId(text);
             if (frameId !== undefined) {
                 framesSent.push({
                     frameId,
                     keys: [...text.matchAll(MESSAGE_KEYS)].map(([, key]) => key!),
                     toSessionId: NEXT_HOP.exec(text)?.[1] ?? '',
-                    atMs: Date.now()
+                    atMs: Date.now(),
+                    unsentBytes: channel.bufferedAmount
                 });
             }
             Reflect.apply(send, channel, [text]);
@@ -84,7 +92,11 @@ export function observePeerConnections(): ObservedPeerConnections {
         },
         readRecord: () => ({
             framesSent,
-            framesArrived,
+            framesArrived: framesArrived.map(({ frameId, atMs, channel }) => ({
+                frameId,
+                atMs,
+                fromSessionId: peerByChannel.get(channel)
+            })),
             network: { peerRoundTripsMs, serverRoundTripsMs, peerConnectionStates }
         })
     };
