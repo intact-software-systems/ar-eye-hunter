@@ -44,11 +44,15 @@ for (
                 await page.getByRole('button', { name: 'Call match ' + (index + 1) + ' · Station 1' }).click();
                 await readyTablet(tablet);
                 await playToDraw(tablet, tv, title);
-                await expect(tablet.getByText('Waiting for a pairing')).toBeVisible();
-                await expect(tv.getByRole('group', { name: title + ' board' })).toBeVisible();
-                await expect(tv.getByText('Draw', { exact: true })).toBeVisible();
+                for (const screen of [tablet, tv]) {
+                    const table = screen.getByRole('region', { name: 'Table 1', exact: true });
+                    await expect(table.getByRole('group', { name: title + ' board' })).toBeVisible();
+                    await expect(table.getByText('Draw', { exact: true })).toBeVisible();
+                }
             }
-            await expect(page.getByText(/Joint champions/)).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Joint champions · Ari, Bo, Cal' })).toBeVisible();
+            const standings = page.getByRole('table', { name: 'Championship points' });
+            await expect(standings.getByRole('cell', { name: '1', exact: true })).toHaveCount(3);
             await expect(page.getByRole('button', { name: /Call match/ })).toHaveCount(0);
         }
         finally {
