@@ -41,6 +41,12 @@
     "reason": "Mobile canvas-effects checks remain a separate manual workload after Linux-runner timeouts. Establish reliable headless rendering before adding them to a release lane."
   },
   {
+    "paths": ["apps/rallar-arena/browser"],
+    "owner": "Knut-Helge Vik",
+    "command": "npm --workspace rallar-arena run test:browser && RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_TEST_PARTY_OFFERS=true RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser && RALLAR_ARENA_FULL_STACK=1 RELIC_HUNTERS_FULL_STACK=1 npm --workspace rallar-arena run test:browser",
+    "reason": "Local Chromium checks for anonymous browsing, independent game catalogues and cross-site launches from the standalone Arena build. The game lanes cover play after arrival."
+  },
+  {
     "paths": [
       "tests/playwright/alm/durable-send-plain-page.spec.ts"
     ],
