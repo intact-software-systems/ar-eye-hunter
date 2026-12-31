@@ -1,6 +1,6 @@
 # A wait between failed presence renewals that grows
 
-> **Finished, nothing is built.** A growing wait cuts the requests of a page whose renewals fail, but the form tried missed three of the rules, and a second form was ruled out on paper. Follow-up to the repair in [#1595](https://github.com/intact-software-systems/ar-eye-hunter/pull/1595) (D1492). Measured in simulated time only. The trial's code is not in the repository.
+> **Finished, nothing is built.** A growing wait cuts the requests of a page whose renewals fail, but the form tried missed two of the three rules, in three places, and a second form was ruled out on paper. Follow-up to the repair in [#1595](https://github.com/intact-software-systems/ar-eye-hunter/pull/1595) (D1492). Measured in simulated time only. The trial's code is not in the repository.
 
 **The question.** When the renewals of a room fail, a page asks again after `retryMs`, 300 ms in Dropworks and 250 ms in Grumpy Town, however often they have failed. While everything fails that is up to 190 and 235 rounds a minute for each page. Can the wait grow without a player losing a room they keep today?
 
@@ -18,9 +18,12 @@ Written on 2026-12-31, before any code and any figure of a form.
 **1. No room is lost that is kept today.** Dropworks' settings (15 s lease, 2.5 s interval, 2.5 s attempt, 0.3 s retry) and Grumpy Town's (11, 1, 2, 0.25). The server fails from any moment of a renewal cycle on and is well again after any length up to the lease, in steps of 0.1 s. It fails at once, after 0.1 s, after 1 s, or never answers. When it is well it takes 0.05, 1 or 1.5 s to answer. A room is kept if a renewal reaches the server before the lease it holds there ends.
 
 - Every case that is kept today must be kept, at the shortest and the longest spread. One exception, since the moments of the tries shift against today's: the server is well again less than one `retryMs` before the last moment at which a try still helps. There today's page depends on chance too. Those cases are counted.
-  **2. The load falls.** Rounds in the first 60 s in which everything fails, at once or after 0.1 s: at most half of today's, for guests and for accounts. With slower failures it must not rise.
-  **3. The way back after a longer failure.** Once the lease is over the page asks no later than one `renewalIntervalMs` and one attempt after the server is well. Today it is one `retryMs` and one attempt. That is a price and is shown.
-  **4. The rest stays:** a healthy page sends what it sends today, and a page without `groupPresence` is not changed (5 s between its tries, 12 a minute).
+
+**2. The load falls.** Rounds in the first 60 s in which everything fails, at once or after 0.1 s: at most half of today's, for guests and for accounts. With slower failures it must not rise.
+
+**3. The way back after a longer failure.** Once the lease is over the page asks no later than one `renewalIntervalMs` and one attempt after the server is well. Today it is one `retryMs` and one attempt. That is a price and is shown.
+
+**4. The rest stays:** a healthy page sends what it sends today, and a page without `groupPresence` is not changed (5 s between its tries, 12 a minute).
 
 If 1 and 2 cannot both hold, that is the result.
 
@@ -59,7 +62,7 @@ Judged by the real heartbeat and not by the model: requests, with an account's f
 
 ## F3 through the real heartbeat, 2026-12-31: it misses the rules in three places
 
-The heartbeat of three builds with only `fetch` replaced: `main` 1476ad98f, the repair of D1492, and the repair with F3. "Today" for the last stretch is D1492's build, which keeps the pace of `main`. "Record missing" is a guest whose page has to read its own record, as while a failure lasts.
+The heartbeat of three builds with only `fetch` replaced: `main` 1476ad98f, the build of D1492, and that build with F3. "Today" for the last stretch is the build of D1492, which keeps the pace of `main`. "Record missing" is a guest whose page has to read its own record, as while a failure lasts. Cases in which the round under way at the start of the failure brought the record back are left out: the read has to fail while the lease still runs. Spread: the wait is shortened at random, at most to half; "shortest spread" means that every wait is halved.
 
 | Settings  | Who                   | Fails         | Good time, kept: `main`, D1492, F3 | Last stretch, kept: `main`, D1492, F3 | Requests in 60 s, mean: `main`, D1492, F3 | F3, shortest spread |
 | --------- | --------------------- | ------------- | ---------------------------------- | ------------------------------------- | ----------------------------------------- | ------------------- |
@@ -67,10 +70,10 @@ The heartbeat of three builds with only `fetch` replaced: `main` 1476ad98f, the 
 | Dropworks | Guest                 | after 0.1 s   | 100, 100, 100 %                    | 58, 58, 63 %                          | 146, 152, 46                              | 61                  |
 | Dropworks | Guest                 | after 1 s     | 100, 100, 100 %                    | 39, 39, 56 %                          | 45, 45, 26                                | 33                  |
 | Dropworks | Guest                 | never answers | 100, 100, 100 %                    | 49, 49, 43 %                          | 21, 22, 16                                | 18                  |
-| Dropworks | Guest, record missing | at once       | 72, 100, 100 %                     | 10, 59, 48 %                          | 194, 377, 97                              | 132                 |
-| Dropworks | Guest, record missing | after 0.1 s   | 72, 100, 100 %                     | 5, 58, 63 %                           | 146, 283, 86                              | 117                 |
-| Dropworks | Guest, record missing | after 1 s     | 83.2, 100, 100 %                   | 38, 39, 56 %                          | 45, 88, 48                                | 61                  |
-| Dropworks | Guest, record missing | never answers | 82.7, 100, 100 %                   | 27, 49, 43 %                          | 21, 41, 30                                | 34                  |
+| Dropworks | Guest, record missing | at once       | 93.7, 100, 100 %                   | 26, 60, 44 %                          | 195, 387, 100                             | 132                 |
+| Dropworks | Guest, record missing | after 0.1 s   | 93.6, 100, 100 %                   | 0, 62, 62 %                           | 147, 291, 88                              | 117                 |
+| Dropworks | Guest, record missing | after 1 s     | 98, 100, 100 %                     | 13, 39, 58 %                          | 45, 90, 50                                | 61                  |
+| Dropworks | Guest, record missing | never answers | 95.3, 100, 100 %                   | 23, 52, 46 %                          | 21, 42, 30                                | 34                  |
 | Dropworks | Account               | at once       | 100, 100, 97.5 %                   | 12, 12, 4 %                           | 194, 194, 50                              | 67                  |
 | Dropworks | Account               | after 0.1 s   | 100, 100, 97.7 %                   | 6, 6, 9 %                             | 146, 146, 44                              | 59                  |
 | Dropworks | Account               | after 1 s     | 100, 100, 99.2 %                   | 41, 41, 17 %                          | 45, 45, 25                                | 31                  |
@@ -79,22 +82,24 @@ The heartbeat of three builds with only `fetch` replaced: `main` 1476ad98f, the 
 | Grumpy    | Guest                 | after 0.1 s   | 100, 100, 100 %                    | 63, 63, 41 %                          | 170, 173, 81                              | 107                 |
 | Grumpy    | Guest                 | after 1 s     | 100, 100, 100 %                    | 40, 40, 53 %                          | 48, 48, 37                                | 41                  |
 | Grumpy    | Guest                 | never answers | 100, 100, 100 %                    | 22, 22, 27 %                          | 27, 28, 23                                | 25                  |
-| Grumpy    | Guest, record missing | at once       | 60.6, 100, 100 %                   | 2, 6, 71 %                            | 237, 450, 175                             | 258                 |
-| Grumpy    | Guest, record missing | after 0.1 s   | 60.7, 100, 100 %                   | 10, 63, 41 %                          | 170, 322, 150                             | 212                 |
-| Grumpy    | Guest, record missing | after 1 s     | 94.3, 100, 100 %                   | 18, 40, 53 %                          | 48, 91, 68                                | 82                  |
-| Grumpy    | Guest, record missing | never answers | 94, 100, 100 %                     | 45, 22, 27 %                          | 27, 51, 43                                | 49                  |
+| Grumpy    | Guest, record missing | at once       | 90.5, 100, 100 %                   | 14, 8, 64 %                           | 237, 473, 184                             | 258                 |
+| Grumpy    | Guest, record missing | after 0.1 s   | 91.9, 100, 100 %                   | 24, 61, 39 %                          | 170, 339, 158                             | 212                 |
+| Grumpy    | Guest, record missing | after 1 s     | 91.3, 100, 100 %                   | 1, 36, 50 %                           | 48, 96, 72                                | 82                  |
+| Grumpy    | Guest, record missing | never answers | 100, 100, 100 %                    | 20, 27, 33 %                          | 27, 54, 46                                | 49                  |
 | Grumpy    | Account               | at once       | 100, 100, 99.9 %                   | 3, 3, 11 %                            | 237, 237, 92                              | 130                 |
 | Grumpy    | Account               | after 0.1 s   | 100, 100, 99.8 %                   | 17, 17, 11 %                          | 170, 170, 79                              | 107                 |
 | Grumpy    | Account               | after 1 s     | 100, 100, 99.8 %                   | 18, 18, 25 %                          | 48, 48, 36                                | 41                  |
 | Grumpy    | Account               | never answers | 100, 100, 99.7 %                   | 46, 46, 48 %                          | 27, 27, 23                                | 25                  |
 
+Where an account's page waits for its first request before it renews the room, the time of that answer is taken off "good time" as well. The rule did not say so. Without it `main` too misses good time for accounts, by up to 12 points.
+
 **Missed:**
 
-1. **Rooms in good time, rule 1:** a player with an account whose answers take 1.5 s loses 908 of 19,584 cases with Dropworks' settings and 37 of 8,061 with Grumpy Town's. All are kept today. Every guest's case is kept, and every account's with answers of 0.05 or 1 s. The cause: at 1.5 s each such round is cut before its answer, so the page holds an older lease than the server. It takes the lease for over, and waits 2.5 s while the server's lease still runs.
-2. **No setting more than 10 points down in the last stretch, rule 1:** three are: Dropworks, guest, at once, 59 to 47 %; Dropworks, account, after 1 s, 41 to 17 %; Grumpy Town, guest, after 0.1 s, 63 to 41 %. Over all settings together the share does not fall: 34.7 to 35.6 %.
-3. **Half the requests, rule 2, for a guest whose record is missing, against `main`:** 194 to 97 is half, but 146 to 86, 237 to 175 and 170 to 150 are not, and with slow failures it rises, 21 to 30 at the most in Dropworks and 48 to 68 in Grumpy Town. There `main` sends only the read until it is answered, and loses the room more often. Against the repair of D1492 it is less than half in all four.
+1. **Rooms in good time, rule 1:** a player with an account whose answers take 1.5 s loses 908 of 19,584 cases with Dropworks' settings (4.6 %) and 37 of 8,061 with Grumpy Town's (0.5 %). All are kept today. In the game itself every Dropworks player is a guest, so nobody meets the larger figure there. Every guest's case is kept, and every account's with answers of 0.05 or 1 s. The cause: at 1.5 s each such round is cut before its answer in this simulation, so the page holds an older lease than the server. It takes the lease for over, and waits 2.5 s while the server's lease still runs. In a browser every third round passed ([report](alm-room-online.md), "What stays open").
+2. **No setting more than 10 points down in the last stretch, rule 1:** three are: Dropworks, guest, at once, 59 to 48 %; Dropworks, account, after 1 s, 41 to 17 %; Grumpy Town, guest, after 0.1 s, 63 to 41 %. Over all settings together the share stays the same, 32.3 to 32.4 % with each guest counted once. For accounts alone it falls, 27.4 to 25.7 %, for guests it rises, 41.7 to 45.0 %.
+3. **Half the requests, rule 2, for a guest whose record is missing, against `main`:** 195 to 100, 147 to 88, 237 to 184 and 170 to 158, so none of the four is half. With slow failures it rises, 45 to 50 and 21 to 30 in Dropworks, 48 to 72 and 27 to 46 in Grumpy Town. There `main` sends only the read until it is answered, and loses the room more often. Against the build of D1492 it is less than half in all four fast cases.
 
-**Held:** for guests with their record at hand and for accounts the requests fall to 26 to 48 % with fast failures, and do not rise with slow ones. The price of rule 3 is 2.5 s and one attempt in Dropworks, 1.1 s and one attempt in Grumpy Town.
+**Held:** for guests with their record at hand and for accounts the requests fall to 26 to 47 % with fast failures, and do not rise with slow ones. The price of rule 3 is 2.5 s and one attempt in Dropworks, 1.1 s and one attempt in Grumpy Town.
 
 **Not done, since the rules are missed:** no further form, no reviews. Two older tests pin the pace of 300 ms and fail on this build: "stores the renewal of a room beside one that cannot be written just now" (26 renewals expected, 8 sent) and "leaves the client session alone while it retries a room" (5 expected, 3 sent). They were not changed.
 
@@ -102,17 +107,17 @@ The heartbeat of three builds with only `fetch` replaced: `main` 1476ad98f, the 
 
 **F4,** the one more form the coordinating session allowed, against miss 1 only: a page that does not know its lease at the server does not take it for over. While a round was cut without an answer since the last renewal it knows of, it keeps today's pace, for at most one lease length after the last end it knows. Then it slows down as F3. The rules are the same.
 
-**Is miss 2 chance?** Asked for before F4: today's page against itself, with the moments moved by 0.1 s. Read in two ways:
+**Is miss 2 chance?** The coordinating session asked this before F4 was written: today's page against itself, with the moments moved by 0.1 s. Read in two ways:
 
 - The failure begins 0.1 s later: at most 2 points of change in any cell. But the tries hang on the last renewal, so this does not move them against the end of the lease.
-- The tries themselves come 0.1 s later (`renewalIntervalMs` + 100): Grumpy Town's guest changes by +50 points at once and by -19 after 0.1 s. Every other cell changes by at most 8.3. With 0.2 s Dropworks' guest changes by -41 at once.
+- The tries themselves come 0.1 s later (`renewalIntervalMs` + 100): Grumpy Town's guest changes by +50 points at once and by -19 after 0.1 s. Every other cell changes by at most 8.3. With 0.2 s six of the 16 cells change by more than 10 points, Dropworks' guest at once by -41.
 
-So in some cells a tenth of a second of today's own pace decides more than 10 points, and in most it does not. Taken cell by cell, the limit becomes 50 and 19 points in those two and stays 10 in the others. **F3's three misses are still misses then:** 12 against 10, 23 against 10 and 21 against 19. It is not shown to be chance.
+So in some cells a tenth of a second of today's own pace decides more than 10 points, and in most it does not. Taken cell by cell, the limit becomes 50 and 19 points in those two and stays 10 in the others. **Against 0.1 s all three stay misses:** 12 against 10, 23 against 10 and 21 against 19. Against 0.2 s the first is within chance. So the first is not certain, the second is clear and the third is close.
 
-**Why F4 fails without being run:** it differs from F3 only where a round was cut. With failures at once or after 0.1 s and answers of 0.05 s none is. So in these cells it does exactly what F3 does:
+**Why F4 fails without being run:** it differs from F3 only where a round was cut. For a guest no round is cut when requests fail at once or after 0.1 s, at any of the three answer times, since its two requests go side by side. So in these cells it does exactly what F3 does:
 
 - Dropworks' guest at once stays 12 points down, and Grumpy Town's guest after 0.1 s 21.
-- A guest whose record is missing sends 86 requests against 146 on `main`, and 175 and 150 against 237 and 170. That is not half.
+- A guest whose record is missing sends 88 requests against 147 on `main`, and 184 and 158 against 237 and 170. That is not half.
 
 Read from the rule, not run: a player with an account who has had answers of 1.5 s for longer than two leases is past F4's limit when the server fails. Such a page would wait 2.5 s again, and miss 1 would come back.
 
