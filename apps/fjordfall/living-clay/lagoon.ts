@@ -51,6 +51,7 @@ export class Lagoon {
     private mix = this.start;
     private time = 0;
     private readonly centre = new T.Vector3();
+    private readonly flowerPosition = new T.Vector3();
 
     constructor(canvas: HTMLCanvasElement, voyage: Voyage) {
         this.canvas = canvas;
@@ -220,15 +221,27 @@ export class Lagoon {
         this.footprint.scale.setScalar(.48 * this.sea.model.scale.x);
     }
 
+    private computeExpression(): ClayFriend.Expression | undefined {
+        const { play } = this.mix;
+        if (!play || this.reduced.matches) {
+            return;
+        }
+        const waking = this.mode === 'play' ? 4 * play * (1 - play) : 0;
+        const delight = play * T.MathUtils.smoothstep(this.joy - this.time, 0, .55);
+        const flower = this.sea.flower.getWorldPosition(this.flowerPosition);
+        const curiosity = T.MathUtils.smoothstep(Math.sin(this.time * .9), -.6, .6);
+        const explorerSide = Math.tanh(2 * (this.person.position.x - this.animal.position.x));
+        const flowerSide = Math.tanh(2 * (flower.x - this.animal.position.x));
+        const direction = T.MathUtils.lerp(explorerSide, flowerSide, curiosity * (1 - delight));
+        const turn = this.voyage.moving ? 0 : .23 * play * direction;
+        return { waking, delight, turn };
+    }
+
     private poseFriend() {
         const { home, draw, shape, play } = this.mix;
         const trip = this.voyage;
-        this.pet.pose(this.time, { awake: play > 0, moving: play > 0 && trip.moving, flying: play > 0 && trip.flying });
-        this.pet.model.position.y *= 1 - shape;
-        this.pet.model.scale.y = T.MathUtils.lerp(this.pet.model.scale.y, 1, shape);
-        this.pet.model.rotation.z *= 1 - shape;
         this.animal.scale.setScalar(home * .94 + play * .68 + shape + draw * .21);
-        this.animal.rotation.set(-.15 * home - .2 * play, -.22 * home + .14 * play + this.mix.turn, 0);
+        this.animal.rotation.set(-.15 * home - .2 * play, -.22 * home + this.mix.turn, 0);
         const position = this.animal.position;
         position.set(
             -4.03 * home - 1.78 * draw + play * trip.friend.x,
@@ -237,13 +250,22 @@ export class Lagoon {
         );
         this.sea.model.localToWorld(position);
         position.multiplyScalar(1 - shape);
+        const moving = play > 0 && trip.moving && !this.reduced.matches;
+        this.pet.pose(
+            home + play > 0 ? this.time : 0,
+            { awake: play > 0, moving, flying: moving && trip.flying },
+            this.computeExpression()
+        );
+        this.pet.model.position.y *= 1 - shape;
+        this.pet.model.scale.y = T.MathUtils.lerp(this.pet.model.scale.y, 1, shape + draw);
+        this.pet.model.rotation.z *= home + play;
         this.shade.position.copy(position);
         this.shade.position.y = this.sea.model.position.y + .025;
         this.shade.position.z -= .15 * home + .14 * play;
         this.shade.rotation.x = this.footprint.rotation.x;
         this.shade.scale.setScalar(.91 * home + .62 * play + .21 * draw);
         if (this.joy > this.time && !this.reduced.matches) {
-            position.y += play * .5 * Math.abs(Math.sin((this.joy - this.time) * 7));
+            position.y += play * .22 * Math.sin(Math.min(Math.PI, (this.joy - this.time) * Math.PI / .88));
         }
     }
 }

@@ -143,3 +143,58 @@ it('keeps the pulled point under the finger while approaching a small tilted fri
     expect((end.x - a.x) * 195).toBeCloseTo(14);
     expect((a.y - end.y) * 422).toBeCloseTo(-8);
 });
+
+it('opens its mouth on waking and beams briefly when greeted', () => {
+    const view = createLagoon(844, 390);
+    show(view, 'shape');
+    view.pet.show(new ClayVolume(), [], true);
+    view.mode = 'play';
+    view.render(.24, .24);
+    const mouth = view.pet.smile.scale;
+    const surprised = mouth.y;
+    view.render(.5, .26);
+    expect(surprised).toBeGreaterThan(mouth.y);
+    const resting = mouth.clone();
+    view.joy = 1.38;
+    view.render(.8, .3);
+    expect(mouth.x).toBeGreaterThan(resting.x);
+    view.render(1.5, .7);
+    expect(mouth).toEqual(resting);
+});
+
+it.each([[390, 844], [844, 390]])('turns toward the flower then back toward the explorer at %i by %i', (width, height) => {
+    const view = createLagoon(width, height);
+    show(view, 'play');
+    const turns = [];
+    const turnsAfterMovingFlower = [];
+    const flowerX = view.sea.flower.position.x;
+    for (let frame = 0; frame < 100; frame++) {
+        view.render(frame / 10, .1);
+        turns.push(view.pet.model.rotation.y);
+        view.sea.flower.position.x = -8;
+        view.render(frame / 10, 0);
+        turnsAfterMovingFlower.push(view.pet.model.rotation.y);
+        view.sea.flower.position.x = flowerX;
+    }
+    expect(Math.min(...turns)).toBeLessThan(0);
+    expect(Math.max(...turns)).toBeGreaterThan(0);
+    expect(Math.max(...turns.map(Math.abs))).toBeLessThan(.3);
+    expect(Math.max(...turnsAfterMovingFlower)).toBeLessThan(0);
+});
+
+it('stays still in the editor and suppresses animation for reduced motion', () => {
+    const view = createLagoon(390, 844);
+    for (const mode of ['draw', 'shape', 'play'] as const) {
+        if (mode === 'play') {
+            Object.defineProperty(view.reduced, 'matches', { value: true });
+        }
+        show(view, mode);
+        view.render(1, 1);
+        const body = view.pet.body.matrixWorld.clone();
+        const smile = view.pet.smile.matrixWorld.clone();
+        view.joy = 2;
+        view.render(1.5, .5);
+        expect(view.pet.body.matrixWorld).toEqual(body);
+        expect(view.pet.smile.matrixWorld).toEqual(smile);
+    }
+});

@@ -1,14 +1,29 @@
 import * as T from 'three';
+
+import { blossom } from './channel.ts';
 import type { ClayVolume } from './clay-volume.ts';
 import { paintMask } from './paint.ts';
 
-import { blossom } from './channel.ts';
 const sphere = new T.SphereGeometry(1, 20, 14);
 
-function bead(color: number, [x, y, z]: [number, number, number]) {
+function createBead(color: number, [x, y, z]: [number, number, number]) {
     const mesh = new T.Mesh(sphere, new T.MeshStandardMaterial({ color }));
     mesh.scale.set(x, y, z);
     return mesh;
+}
+
+export namespace ClayFriend {
+    export interface Motion {
+        readonly awake: boolean;
+        readonly moving: boolean;
+        readonly flying?: boolean;
+    }
+
+    export interface Expression {
+        readonly waking: number;
+        readonly delight: number;
+        readonly turn: number;
+    }
 }
 
 export class ClayFriend {
@@ -19,20 +34,20 @@ export class ClayFriend {
         new T.MeshStandardMaterial({ vertexColors: true, roughness: .72 })
     );
     private readonly eyes = [new T.Group(), new T.Group()];
-    private readonly smile = bead(0x301f3b, [.067, .044, .027]);
-    private readonly feet = [bead(0xfc7551, [.23, .16, .28]), bead(0xfc7551, [.23, .16, .28])];
+    readonly smile = createBead(0x301f3b, [.067, .044, .027]);
+    private readonly feet = [createBead(0xfc7551, [.23, .16, .28]), createBead(0xfc7551, [.23, .16, .28])];
     private floor = -1;
-    private bounce = 1;
+    private tallness = .5;
 
     constructor() {
         this.flower.scale.setScalar(.32);
         this.flower.visible = false;
         this.model.add(this.flower, this.body, ...this.eyes, this.smile, ...this.feet);
         for (const [i, eye] of this.eyes.entries()) {
-            const iris = bead(0x231736, [.095, .132, .074]);
-            const shine = bead(0xffffff, [.034, .034, .019]);
+            const iris = createBead(0x231736, [.095, .132, .074]);
+            const shine = createBead(0xffffff, [.034, .034, .019]);
             shine.position.set(-.027, .048, .065);
-            const cheek = bead(0xfc4f67, [.1, .051, .05]);
+            const cheek = createBead(0xfc4f67, [.1, .051, .05]);
             cheek.position.set(i ? .105 : -.105, -.154, -.05);
             eye.add(iris, shine, cheek);
         }
@@ -45,7 +60,7 @@ export class ClayFriend {
         mesh.computeBoundingBox();
         const bounds = mesh.boundingBox!;
         this.floor = bounds.min.y;
-        this.bounce = T.MathUtils.clamp((bounds.max.y - this.floor) / (bounds.max.x - bounds.min.x), .5, 1.6);
+        this.tallness = T.MathUtils.smoothstep((bounds.max.y - this.floor) / (bounds.max.x - bounds.min.x), .5, 1.6);
         const centre = this.colorSkin(mesh, ink);
         this.placeFace(volume, awake, centre);
     }
@@ -115,18 +130,26 @@ export class ClayFriend {
         this.smile.visible = awake;
     }
 
-    pose(time: number, { awake, moving, flying = false }: { awake: boolean; moving: boolean; flying?: boolean; }) {
-        this.body.morphTargetInfluences![0] = flying ? Math.sin(time * 12) : 0;
+    pose(time: number, { awake, moving, flying }: ClayFriend.Motion, expression?: ClayFriend.Expression) {
+        const waking = expression?.waking ?? 0;
+        const delight = expression?.delight ?? 0;
         const blink = awake ? Math.min(1, .08 + 12 * Math.abs(time % 4 - 3.74)) : .13;
-        for (const [i, eye] of this.eyes.entries()) {
-            eye.children[0].scale.y = .132 * blink;
-            eye.children[1].visible = blink > .7;
-            this.feet[i].position.z = moving ? .2 * Math.sin(time * 13 + i * Math.PI) : .05;
+        const open = blink * (1 + .22 * waking - .7 * delight);
+        this.smile.scale.set(.067 + .046 * delight, .044 + .032 * waking + .017 * delight, .027);
+        for (const eye of this.eyes) {
+            eye.children[0].scale.y = .132 * open;
+            eye.children[1].visible = open > .7;
+            eye.children[2].scale.set(.1 + .025 * delight, .051 + .025 * delight, .05);
         }
+
+        const stride = moving && !flying ? Math.sin(time * (8 - 2 * this.tallness)) : 0;
+        this.feet[0].position.z = .05 + .2 * stride;
+        this.feet[1].position.z = .05 - .2 * stride;
+        this.body.morphTargetInfluences![0] = flying ? Math.sin(time * 12) : 0;
         const breath = Math.sin(time * 3) * .022;
         this.model.scale.y = 1 + breath;
-        this.model.rotation.z = moving ? .13 * Math.sin(time * 10) : breath;
-        this.model.position.y = -this.floor + (awake ? .15 : 0) +
-            (moving ? .22 * this.bounce * Math.abs(Math.sin(time * 6.5)) : 0);
+        this.model.rotation.y = expression?.turn ?? 0;
+        this.model.rotation.z = moving ? (.16 - .1 * this.tallness) * stride : breath;
+        this.model.position.y = -this.floor + (awake ? .15 : 0) + (.1 + .19 * this.tallness) * Math.abs(stride);
     }
 }
