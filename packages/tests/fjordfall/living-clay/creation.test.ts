@@ -55,7 +55,7 @@ it('flexes wing tips in flight while leaving the face and authored surface at re
     }
     expect(tip).toBeGreaterThan(.15);
     expect(mesh.morphTargetInfluences![0]).not.toBe(0);
-    model.pose(.13, { awake: true, moving: false });
+    model.pose(.13, { awake: true, moving: false, flying: false });
     expect(mesh.morphTargetInfluences![0]).toBe(0);
     mesh.geometry.dispose();
 });
