@@ -528,4 +528,10 @@ The first judged round of each size, one sender, one message a second. The busie
 
 **What it cannot show:** one page, one machine, one round a size; the neighbours answer as on the bench and take no time to work, which makes EB and O join too little; no limit on the network's upload; no phone and no game beside it. EQ is not run.
 
-**Added before the first counted run:** if the product's limit can be put into EB's joining in a few lines, that EB runs beside the judged one, as "EB with the limit". The judged EB stays as it is. Processor and bytes are not added up to one score.
+**Added on 2026-12-31, after uncounted practice and before the first counted run:**
+
+- **"EB with the limit" runs beside the judged EB.** It took 28 lines, off by default: what the joining holds counts as unsent, so the product's own check refuses the next frame. The judged EB is unchanged; its runs were made again with that code switched off and are equal. It is fed with EB's recordings, so its neighbours act as EB's.
+- **At 50 pages the higher rates are read on p28 and not on p45.** In those short runs p45 is almost a leaf and sends 5 to 9 kB a message, against 24 to 42 at p28. At one message a second p45 stays.
+- **Not due** are EB's own confirmations that the sender no longer asks for, and, in all ways, a confirmation that the bench sent more than 1 s after its message. Both numbers are printed. A message without its last confirmation counts as late.
+- All nine recorded runs at one message a second equal the judged runs.
+- Processor and bytes are not added up to one score. The verdict says for each way at which size and rate a page first stops keeping up.
