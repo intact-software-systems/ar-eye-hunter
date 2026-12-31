@@ -52,3 +52,24 @@ it('keeps overshoots within the bay and a central clearing near the origin', () 
     expect(shore.contains({ x: 0, z: 2.8 })).toBe(false);
     expect(shore.contains({ x: 0, z: -4.6 })).toBe(false);
 });
+
+it('breaks up long edges with stone ledges and casts a translucent reflection just beyond them', () => {
+    const shore = Shore.draw(inlet);
+    assert.isDefined(shore);
+    const island = shore.model();
+    island.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 2, -2.42), new THREE.Vector3(0, -1, 0));
+    const reflection = ray.intersectObject(island)[0];
+    expect(reflection?.point.y).toBeCloseTo(0, 1);
+    assert.instanceOf(reflection.object, THREE.Mesh);
+    expect(reflection.object.material.transparent).toBe(true);
+    const heights = new Set<number>();
+    for (let x = -2; x < 2; x += 0.1) {
+        ray.ray.origin.set(x, 2, -2.075);
+        const hit = ray.intersectObject(island)[0];
+        if (hit && hit.point.y > 0.05) {
+            heights.add(Math.round(hit.point.y * 100));
+        }
+    }
+    expect(heights.size).toBeGreaterThan(3);
+});
