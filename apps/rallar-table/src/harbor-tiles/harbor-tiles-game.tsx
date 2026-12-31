@@ -2,12 +2,11 @@ import type { SetupProps } from '../game-setup.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import { PartyMatch } from '../party/party-match.tsx';
 import { PartySetup } from '../party/party-setup.tsx';
-import HarborTilesWorker from './computer.worker.ts?worker&inline';
 import { HarborTilesBoard } from './harbor-tiles-board.tsx';
 import { harborTiles } from './harbor-tiles.ts';
 
 function createWorker() {
-    return new HarborTilesWorker();
+    return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });
 }
 
 export function HarborTilesGame(props: SetupProps) {

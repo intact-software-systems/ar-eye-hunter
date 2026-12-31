@@ -2,12 +2,11 @@ import type { SetupProps } from '../game-setup.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import { PartyMatch } from '../party/party-match.tsx';
 import { PartySetup } from '../party/party-setup.tsx';
-import SugorokuWorker from './computer.worker.ts?worker&inline';
 import { SugorokuBoard } from './sugoroku-board.tsx';
 import { sugoroku } from './sugoroku.ts';
 
 function createWorker() {
-    return new SugorokuWorker();
+    return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });
 }
 
 export function SugorokuGame(props: SetupProps) {

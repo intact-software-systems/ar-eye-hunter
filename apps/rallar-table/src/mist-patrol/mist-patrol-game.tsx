@@ -2,12 +2,11 @@ import type { SetupProps } from '../game-setup.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
 import { PartyMatch } from '../party/party-match.tsx';
 import { PartySetup } from '../party/party-setup.tsx';
-import MistPatrolWorker from './computer.worker.ts?worker&inline';
 import { MistPatrolBoard } from './mist-patrol-board.tsx';
 import { mistPatrol } from './mist-patrol.ts';
 
 function createWorker() {
-    return new MistPatrolWorker();
+    return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });
 }
 
 export function MistPatrolGame(props: SetupProps) {
