@@ -383,7 +383,8 @@ function createHarness(
     const inboxResilience = ResourceInboxResilience.create({
         circuitBreakerPolicy: new CircuitBreakerPolicy(failuresBeforePause, pause, pause, pause),
         retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts },
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS,
+        isServerFailure: () => true
     });
     const finalized: string[] = [];
     const engine = new InboxOutboxEngine({ nowEpochMs: () => Date.now(), random: () => 0.5, reportTaskFailure: () => undefined });

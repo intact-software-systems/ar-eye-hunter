@@ -595,6 +595,15 @@ default) ends the connection of a handler idle inside a transaction, a
 suspended server's included, so its locks do not outlast it. That attempt
 fails with SQLSTATE `25P03`, a retryable failure, and nothing it wrote remains.
 
+**Limit: a command does not outlive a long partial fault.** While a queue can claim rows but its commands fail, for
+example because a table they need is missing, each command uses its 20 attempts in about five and a half minutes and
+ends `FAILED`. None of its writes remain. Its caller reads 503 with the code `app-inbox-retry-exhausted`, and so does
+every repetition of the same request id for the finished retention (24 hours by default), also after the repair. A new
+request id runs the command again. An operator can read the row through the admin routes but has no action that runs it
+again. A database that cannot be reached at all costs a waiting row no attempts, since no row can be claimed; a row
+claimed before has used that one. Only such a failure of the server pauses a queue; a missing table does not (D1454).
+`APP_OUTBOX` rows have the same 20 attempts and no caller.
+
 ## Outbox and publication boundary
 
 `APP_OUTBOX` and `WS_OUTBOX` are semantic intents written with authoritative
