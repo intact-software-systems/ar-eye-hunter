@@ -1,5 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { parseALWireText } from '@shared/al-contracts/wire-form/parse-al-wire-text.ts';
 
 import type {
     RoomSendCellArrival,
@@ -64,7 +65,7 @@ export class RoomSendObservationLog {
      * envelope, which the server never writes to a session's socket.
      */
     recordSocketFrame(readerPeerId: string, frame: string): RoomSendRecordedFrame | undefined {
-        const message = decodePersistedALMessage(frame);
+        const message = decodePersistedALMessageValue(parseALWireText(frame));
         if (!this.observing) {
             return undefined;
         }
