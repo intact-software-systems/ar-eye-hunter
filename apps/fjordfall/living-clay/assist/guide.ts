@@ -3,21 +3,20 @@ import type { Journey } from '../journey.ts';
 import { demonstrate, example } from './demonstration.ts';
 
 export function guide(game: Journey) {
-    if (game.view.mode === 'draw') {
-        game.loopSample?.remove();
-        game.choices.hidden = !game.choices.hidden;
-        if (!game.choices.hidden && !document.querySelector('polyline')!.hasAttribute('points')) {
-            game.say('Trace a loop, then lift your finger.');
-        }
-        game.choices.replaceChildren(action('Show a loop', () => demonstrate(game)));
-        return;
-    }
-    if (!game.choices.hidden || game.suggestion.length) {
-        game.show(game.view.mode);
+    if (game.blocked) {
+        dismissHelp(game);
         return;
     }
     game.choices.replaceChildren();
     game.choices.hidden = false;
+    if (game.view.mode === 'draw') {
+        game.loopSample?.remove();
+        if (!document.querySelector('polyline')!.hasAttribute('points')) {
+            game.say('Trace a loop, then lift your finger.');
+        }
+        game.choices.append(action('Show a loop', () => demonstrate(game)));
+        return;
+    }
     if (game.view.mode === 'play') {
         guideCrossing(game);
     }
@@ -54,4 +53,13 @@ function guideCrossing(game: Journey) {
             game.suggest({ name: 'wings', edits: game.friend!.wings() });
         })
     );
+}
+
+export function dismissHelp(game: Journey) {
+    if (game.view.mode === 'draw') {
+        game.choices.hidden = true;
+        game.loopSample?.remove();
+        return;
+    }
+    game.show(game.view.mode);
 }

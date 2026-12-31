@@ -5,7 +5,7 @@ import { Creation, type Edit } from './creation.ts';
 import { Lagoon, type Mode } from './lagoon.ts';
 import type { Voyage } from './voyage.ts';
 
-import { guide } from './assist/guide.ts';
+import { dismissHelp, guide } from './assist/guide.ts';
 import type { Idea } from './assist/inspiration.ts';
 import { confirmShape, recover } from './assist/repair.ts';
 import { action, controls } from './controls.ts';
@@ -156,8 +156,8 @@ export class Journey {
             }
             return;
         }
-        if (this.blocked) {
-            this.show(this.view.mode);
+        if (this.view.mode === 'draw' || this.blocked) {
+            dismissHelp(this);
         }
         else if (this.view.mode === 'shape' && this.friend?.undo()) {
             this.refresh();

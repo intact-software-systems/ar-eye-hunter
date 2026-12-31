@@ -111,3 +111,30 @@ it.each([
     game.actions.querySelector<HTMLButtonElement>('button.primary')!.click();
     expect(game.friend!.record.edits[0][0].kind).toBe(kind);
 });
+
+it('keeps the same sketch repairable through repeated keyboard dismissals', async () => {
+    const { TouchInput } = await import('../../../../../apps/fjordfall/living-clay/touch-input.ts');
+    const game = crossedSketch();
+    new TouchInput(game);
+    for (
+        const shortcut of [
+            { key: 'Escape', sample: false },
+            { key: 'Escape', sample: true },
+            { key: 'z', ctrlKey: true, sample: false },
+            { key: 'z', metaKey: true, sample: true }
+        ]
+    ) {
+        game.help.click();
+        if (shortcut.sample) {
+            choose('Show a loop');
+            vi.advanceTimersByTime(200);
+        }
+        document.dispatchEvent(new KeyboardEvent('keydown', shortcut));
+        vi.advanceTimersByTime(1500);
+        expect(game.choices.hidden).toBe(true);
+        expect(document.querySelectorAll('polyline[points]')).toHaveLength(1);
+        expect(document.querySelector('polyline')!.getAttribute('points')).toBe('0,0 120,120 100,0 0,80 0,0');
+    }
+    choose('Try outer shape');
+    expect(game.view.mode).toBe('shape');
+});

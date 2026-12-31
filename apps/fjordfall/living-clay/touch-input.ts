@@ -1,3 +1,4 @@
+import { dismissHelp } from './assist/guide.ts';
 import { controls } from './controls.ts';
 import { finishStroke } from './finish-stroke.ts';
 import type { Journey } from './journey.ts';
@@ -41,7 +42,7 @@ export class TouchInput {
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 this.interrupt();
-                game.show(view.mode);
+                dismissHelp(game);
             }
             else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
                 event.preventDefault();
