@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { createAuthMutationService } from '@shared-server/rallar-system/auth/auth-mutation-service.ts';
 import { createAuthPasswordVerifier, createRandomAuthPasswordSalt } from '@shared-server/rallar-system/auth/credentials/auth-password-verifier.ts';
 import type { AuthMutationCommand } from '@shared-server/rallar-system/auth/mutation/auth-mutation-contracts.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 
 import {
     createAuthPasswordTestWorld,
+    createRaceService,
     FIRST_PASSWORD,
+    prepareRaceWrite,
     requireStored,
     type AuthPasswordTestWorld
 } from './auth-password-test-world.ts';
@@ -23,7 +24,7 @@ describe('changing the password of the signed-in account', () => {
 
         const changed = await world.run(change(world, caller));
 
-        expect(changed.right).toEqual({ username: 'Player', endedSessionCount: 1 });
+        expect(changed.right).toEqual({ username: 'Player', blocked: false, endedSessionCount: 1 });
         expect(await world.accepts('player', SECOND_PASSWORD)).toBe(true);
         expect(await world.accepts('player', FIRST_PASSWORD)).toBe(false);
         expect(await world.users.findByClientId(caller.clientId)).toEqual(await world.users.findByUsername('player'));
@@ -98,20 +99,15 @@ describe('changing the password of the signed-in account', () => {
     it.each(['change', 'login'] as const)('conflicts with a login that runs at the same time when the %s commits first', async (firstToCommit) => {
         const world = await createAuthPasswordTestWorld();
         const caller = await world.login('player', 'login-1');
-        const service = createRaceService(world);
-        const prepare = async (command: AuthMutationCommand) => {
-            const facts = { kind: command.kind, serviceId: 'race', traceId: 'race' };
-            const computed = service.compute(command, await service.read(command), facts);
-            expect(service.validate({ command, read: computed.read, facts, computed })).toEqual([]);
-            return computed;
-        };
-        const pair = [await prepare(await changeCommand(world, caller)), await prepare(await loginCommand(world))];
+        const pair = [
+            await prepareRaceWrite(world, await changeCommand(world, caller)),
+            await prepareRaceWrite(world, await loginCommand(world))
+        ];
         const [first, second] = firstToCommit === 'change' ? pair : pair.toReversed();
 
-        await world.runtime.database.begin(async (transaction) => await service.write(transaction, first));
+        await first.commit();
 
-        await expect(world.runtime.database.begin(async (transaction) => await service.write(transaction, second)))
-            .rejects.toThrow();
+        await expect(second.commit()).rejects.toThrow();
     });
 });
 
@@ -128,10 +124,6 @@ function change(
         newPassword: SECOND_PASSWORD,
         ...passwords
     });
-}
-
-function createRaceService(world: AuthPasswordTestWorld) {
-    return createAuthMutationService({ runtimeRepository: world.repository, serviceId: 'race' });
 }
 
 async function changeCommand(world: AuthPasswordTestWorld, caller: IssuedAuthSession): Promise<AuthMutationCommand> {

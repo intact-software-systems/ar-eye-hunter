@@ -60,14 +60,13 @@ function validateDiscriminatedResult(result: JsonWireObject): void {
             requireString(result.clientId, 'Auth result clientId');
             requireString(result.username, 'Auth result username');
             requireTimestamp(result.endedSessionCount, 'Auth result endedSessionCount');
-            if (result.status !== 'active' && result.status !== 'disabled') {
-                throw new TypeError('Auth result account status is invalid');
-            }
+            requireAccountStatus(result.status);
             return;
         case 'password-replaced':
-            requireExactKeys(result, ['requestId', 'kind', 'username', 'endedSessionCount']);
+            requireExactKeys(result, ['requestId', 'kind', 'username', 'status', 'endedSessionCount']);
             requireString(result.username, 'Auth result username');
             requireTimestamp(result.endedSessionCount, 'Auth result endedSessionCount');
+            requireAccountStatus(result.status);
             return;
         case 'password-reset-issued':
             requireExactKeys(result, ['requestId', 'kind', 'clientId', 'username', 'codeDigest', 'expiresAtEpochMs']);
@@ -201,5 +200,11 @@ function requireString(value: JsonWireValue, label: string): asserts value is st
 function requireTimestamp(value: JsonWireValue, label: string): asserts value is number {
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
         throw new TypeError(`${label} is invalid`);
+    }
+}
+
+function requireAccountStatus(status: JsonWireValue): void {
+    if (status !== 'active' && status !== 'disabled') {
+        throw new TypeError('Auth result account status is invalid');
     }
 }

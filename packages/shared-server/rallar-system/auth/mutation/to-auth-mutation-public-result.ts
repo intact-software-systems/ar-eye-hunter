@@ -48,8 +48,8 @@ export async function toAuthMutationPublicResult(
             return await toIssuedPasswordResetPublicResult(request, result, credentialIssuer);
         case 'change-password':
         case 'reset-password': {
-            const { username, endedSessionCount } = requireResultKind(result, 'password-replaced');
-            return { username, endedSessionCount };
+            const { username, status, endedSessionCount } = requireResultKind(result, 'password-replaced');
+            return { username, blocked: status === 'disabled', endedSessionCount };
         }
     }
 }

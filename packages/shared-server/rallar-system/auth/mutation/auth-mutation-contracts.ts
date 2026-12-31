@@ -308,6 +308,7 @@ export type AuthMutationResult =
         | Readonly<{
             kind: 'password-replaced';
             username: string;
+            status: AuthUserStatus;
             endedSessionCount: number;
         }>
         | Readonly<{

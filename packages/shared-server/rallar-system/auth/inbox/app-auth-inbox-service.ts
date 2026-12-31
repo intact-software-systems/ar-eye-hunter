@@ -3,6 +3,7 @@ import type { AdminPasswordResetResponse } from '@shared/api/admin-moderation/ad
 import type {
     AgentSessionTicketResponse,
     AuthSession,
+    ChangePasswordRequest,
     LoginResponse,
     LogoutResponse,
     PasswordReplacedResponse,
@@ -590,11 +591,8 @@ export class AppAuthInboxService {
     async changePassword(
         input:
             & AppAuthInboxService.RequestIdentity
-            & Readonly<{
-                session: IssuedAuthSession;
-                currentPassword: string;
-                newPassword: string;
-            }>
+            & ChangePasswordRequest
+            & Readonly<{ session: IssuedAuthSession; }>
     ): Promise<Either<AppInboxFailure, PasswordReplacedResponse>> {
         validatePassword(input.newPassword);
         const { clientId, sessionId } = input.session;

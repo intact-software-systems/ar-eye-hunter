@@ -233,6 +233,8 @@ export interface ResetPasswordRequest {
 
 export interface PasswordReplacedResponse {
     readonly username: string;
+    /** An administrator blocked the account: the new password holds, and no sign-in is accepted until it is unblocked. */
+    readonly blocked: boolean;
     /** How many signed-in sessions this request ended. */
     readonly endedSessionCount: number;
 }

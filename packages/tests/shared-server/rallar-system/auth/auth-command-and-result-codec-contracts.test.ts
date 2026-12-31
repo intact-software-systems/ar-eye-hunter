@@ -249,7 +249,7 @@ const resultFixtures = [
         status: 'disabled',
         endedSessionCount: 1
     },
-    { requestId: 'password-change-request', kind: 'password-replaced', username: 'alice', endedSessionCount: 1 },
+    { requestId: 'password-change-request', kind: 'password-replaced', username: 'alice', status: 'active', endedSessionCount: 1 },
     {
         requestId: 'password-reset-issue-request',
         kind: 'password-reset-issued',

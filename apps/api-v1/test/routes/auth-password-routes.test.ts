@@ -13,7 +13,7 @@ type ChangePasswordInput = Parameters<AppAuthInboxService['changePassword']>[0];
 type ResetPasswordInput = Parameters<AppAuthInboxService['resetPassword']>[0];
 
 const PASSWORDS = { currentPassword: 'the first password', newPassword: 'the second password' };
-const REPLACED = { username: 'Player', endedSessionCount: 1 };
+const REPLACED = { username: 'Player', blocked: false, endedSessionCount: 1 };
 
 /** Each test has its own account and address, because the limits hold for the whole process. */
 function createApp(account: string | null) {

@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { PASSWORD_RESET_CODE_TTL_MS } from '@shared-server/rallar-system/auth/credentials/password-reset-code.ts';
+import { createAuthPasswordVerifier, createRandomAuthPasswordSalt } from '@shared-server/rallar-system/auth/credentials/auth-password-verifier.ts';
+import { hashPasswordResetCode, PASSWORD_RESET_CODE_TTL_MS } from '@shared-server/rallar-system/auth/credentials/password-reset-code.ts';
+import type { AuthMutationCommand } from '@shared-server/rallar-system/auth/mutation/auth-mutation-contracts.ts';
+import { PASSWORD_RESET_CODE_REFUSAL } from '@shared-server/rallar-system/auth/mutation/auth-mutation-rejected-error.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 
 import {
     createAuthPasswordTestWorld,
     FIRST_PASSWORD,
+    prepareRaceWrite,
     requireStored,
     type AuthPasswordTestWorld
 } from './auth-password-test-world.ts';
@@ -29,7 +33,7 @@ describe('a password reset with a code from an administrator', () => {
 
         const reset = await world.run(redeem(world, issued.code));
 
-        expect(reset.right).toEqual({ username: 'Player', endedSessionCount: 1 });
+        expect(reset.right).toEqual({ username: 'Player', blocked: false, endedSessionCount: 1 });
         expect(await world.accepts('player', SECOND_PASSWORD)).toBe(true);
         expect(await world.accepts('player', FIRST_PASSWORD)).toBe(false);
         expect(await world.sessions.findByAccessToken(session.accessToken)).toBeUndefined();
@@ -67,6 +71,20 @@ describe('a password reset with a code from an administrator', () => {
         expect((await redeem(world, code, { requestId: 'reset-2' })).left?.status).toBe(403);
         expect((await redeem(world, code, { newPassword: 'a third password' })).left?.status).toBe(409);
         expect(await world.accepts('player', SECOND_PASSWORD)).toBe(true);
+    });
+
+    it('takes a code once when two requests use it at the same time', async () => {
+        const { world, administrator } = await createResetWorld();
+        const { code } = requireStored((await world.run(issue(world, administrator))).right);
+        const first = await prepareRaceWrite(world, await resetCommand(world, code, 'the first new password'));
+        const second = await prepareRaceWrite(world, await resetCommand(world, code, 'the second new password'));
+
+        await first.commit();
+
+        await expect(second.commit()).rejects.toThrow();
+        expect(await world.accepts('player', 'the first new password')).toBe(true);
+        await expect(prepareRaceWrite(world, await resetCommand(world, code, 'the second new password')))
+            .rejects.toThrow(PASSWORD_RESET_CODE_REFUSAL);
     });
 
     it('refuses a wrong code, another account and an unknown name alike, before anything is queued', async () => {
@@ -110,7 +128,7 @@ describe('a password reset with a code from an administrator', () => {
         expect(await world.accepts('player', 'changed by the player')).toBe(true);
     });
 
-    it('leaves a blocked account blocked', async () => {
+    it('leaves a blocked account blocked, and says so to the holder of the code', async () => {
         const { world, administrator } = await createResetWorld();
         await world.run(world.runtime.service.setAccountAccess({
             requestId: 'block-1',
@@ -121,7 +139,7 @@ describe('a password reset with a code from an administrator', () => {
         }));
         const { code } = requireStored((await world.run(issue(world, administrator))).right);
 
-        expect((await world.run(redeem(world, code))).right).toBeDefined();
+        expect((await world.run(redeem(world, code))).right).toEqual({ username: 'Player', blocked: true, endedSessionCount: 0 });
 
         expect((await world.users.findByUsername('player'))?.status).toBe('disabled');
         expect(await world.accepts('player', SECOND_PASSWORD)).toBe(true);
@@ -137,6 +155,21 @@ describe('a password reset with a code from an administrator', () => {
         expect(await refused(administrator, 'operator')).toBe(409);
         expect(await refused(administrator, 'nobody')).toBe(404);
         expect(await refused(player, 'neighbour')).toBe(403);
+    });
+
+    it('helps an administrator who forgot their password while another account is the only administrator', async () => {
+        const world = await createAuthPasswordTestWorld();
+        const [forgetful] = world.adminClientIds.splice(0);
+        const helper = await world.login('neighbour', 'login-helper');
+        world.adminClientIds.push(helper.clientId);
+
+        const issued = await world.run(issue(world, helper, { normalizedUsername: 'operator' }));
+        const { code, clientId } = requireStored(issued.right);
+        const reset = await world.run(redeem(world, code, { username: 'operator' }));
+
+        expect(reset.right?.username).toBe('Operator');
+        expect(await world.accepts('operator', SECOND_PASSWORD)).toBe(true);
+        expect(clientId, 'the id that names the administrator again').toBe(forgetful);
     });
 
     it('refuses the code of an account that has become an administrator', async () => {
@@ -186,4 +219,16 @@ function redeem(
         newPassword: SECOND_PASSWORD,
         ...input
     });
+}
+
+async function resetCommand(world: AuthPasswordTestWorld, code: string, newPassword: string): Promise<AuthMutationCommand> {
+    return {
+        version: 1,
+        kind: 'reset-password',
+        requestId: `race-${newPassword}`,
+        capturedAtEpochMs: world.clock.nowEpochMs,
+        normalizedUsername: 'player',
+        codeDigest: await hashPasswordResetCode(code),
+        verifier: await createAuthPasswordVerifier(newPassword, createRandomAuthPasswordSalt())
+    };
 }

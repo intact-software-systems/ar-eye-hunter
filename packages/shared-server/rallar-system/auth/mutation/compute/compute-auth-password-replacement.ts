@@ -43,6 +43,7 @@ export function computeAuthPasswordReplacement(
             requestId: command.requestId,
             kind: 'password-replaced',
             username: user.username,
+            status: user.status,
             endedSessionCount: read.sessions.length
         },
         outcome: 'write'

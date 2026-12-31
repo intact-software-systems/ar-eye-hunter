@@ -10247,10 +10247,13 @@ components:
     PasswordReplacedResponse:
       type: object
       additionalProperties: false
-      required: [username, endedSessionCount]
+      required: [username, blocked, endedSessionCount]
       properties:
         username:
           type: string
+        blocked:
+          type: boolean
+          description: Whether the account is blocked, so that no sign-in is accepted until an administrator unblocks it.
         endedSessionCount:
           type: integer
           minimum: 0
