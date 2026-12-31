@@ -896,6 +896,9 @@ test('keeps Direction A Advanced contained across desktop, tablet, and genuine t
                 await page.keyboard.press('Tab');
                 await expect(advanced.getByText('Block or unblock an account', { exact: true })).toBeFocused();
                 await page.keyboard.press('Tab');
+                await expect(advanced.getByText('Help a player who forgot their password', { exact: true }))
+                    .toBeFocused();
+                await page.keyboard.press('Tab');
                 await expect(firstLink).toBeFocused();
                 await page.keyboard.press('Tab');
                 await expect(links.nth(1)).toBeFocused();
@@ -937,6 +940,8 @@ test('keeps Advanced motionless and keyboard-operable without hover', async ({ b
         await roomOperations.press('Enter');
         await page.keyboard.press('Tab');
         await expect(advanced.getByText('Block or unblock an account', { exact: true })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(advanced.getByText('Help a player who forgot their password', { exact: true })).toBeFocused();
         await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
         await expect(auth).toBeFocused();
